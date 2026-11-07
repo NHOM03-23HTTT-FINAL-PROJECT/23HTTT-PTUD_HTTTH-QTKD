@@ -1,0 +1,279 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.ContractApprovals;
+using QTKD.Application.Features.Identity;
+using QTKD.Domain.Notifications;
+using QTKD.Infrastructure.Persistence;
+using QTKD.Infrastructure.Persistence.Schema;
+using UserRole = QTKD.Domain.Identity.UserRole;
+using UserStatus = QTKD.Domain.Identity.UserStatus;
+
+namespace QTKD.Infrastructure.Repositories;
+
+public sealed class ContractApprovalRepository(
+    QtkdDbContext db, INotificationDeliveryRepository deliveries, IHttpContextAccessor? http = null) : IApprovalStore
+{
+    public async Task<ReviewDocument?> Read(Guid id, CancellationToken ct) =>
+        (await LoadAsync(db, id, ct))?.Document;
+
+    public async Task<IReadOnlyList<ReviewDocument>> Inbox(ReviewActor actor, string step, bool done, CancellationToken ct)
+    {
+        var ids = await (from round in db.Set<ApprovalRound>()
+                         join task in db.Set<ApprovalStep>() on round.RoundId equals task.RoundId
+                         where round.RecordType == DocumentRecordType.Contract && round.ContractId != null
+                             && task.AssigneeId == actor.Id
+                             && (done ? task.StepStatus == ApprovalStepStatus.Completed : round.Result == ApprovalResult.Running)
+                         select round.ContractId!.Value).Distinct().ToListAsync(ct);
+        var documents = new List<ReviewDocument>();
+        foreach (var id in ids)
+            if (await Read(id, ct) is { } document) documents.Add(document);
+        return documents;
+    }
+
+    public Task<T> Locked<T>(Guid id, Func<IApprovalTransaction, Task<T>> action, CancellationToken ct) =>
+        InLockedContractAsync(db, id, async () =>
+        {
+            await db.Database.SqlQuery<Guid>($"""
+                SELECT round_id AS "Value" FROM qtkd.approval_round
+                WHERE contract_id={id} ORDER BY round_no DESC LIMIT 1 FOR UPDATE
+                """).ToListAsync(ct);
+            var stored = await LoadAsync(db, id, ct) ?? throw new ReviewFailure(409, "STEP_NOT_READY");
+            return await action(new ApprovalTransaction(db, stored.Document, stored.OwnerId,
+                http?.HttpContext?.Connection.RemoteIpAddress?.ToString()));
+        }, ct);
+
+    public async Task RetryNotifications(Guid id, CancellationToken ct)
+    {
+        while (await deliveries.PublishPendingAsync(100, id, ct) == 100) { }
+    }
+
+    internal static async Task<T> InLockedContractAsync<T>(QtkdDbContext db, Guid id, Func<Task<T>> action, CancellationToken ct)
+    {
+        // A caller that already started a transaction (e.g. rollback integration tests) retains ownership.
+        await using var owned = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        if (!await LockContractAsync(db, id, ct)) throw new ReviewFailure(404, "NOT_FOUND");
+        var result = await action();
+        if (owned is not null) await owned.CommitAsync(ct);
+        return result;
+    }
+
+    internal static async Task<bool> LockContractAsync(QtkdDbContext db, Guid id, CancellationToken ct) =>
+        (await db.Database.SqlQuery<Guid>($"""
+            SELECT contract_id AS "Value" FROM qtkd.contract WHERE contract_id={id} FOR UPDATE
+            """).ToListAsync(ct)).Count != 0;
+
+    internal static async Task AssertActorAsync(QtkdDbContext db, ReviewActor actor, CancellationToken ct)
+    {
+        // Row locks protect the mutable identity/grant until the approval transaction commits.
+        var rows = await db.Database.SqlQuery<ReviewerRole>($"""
+            SELECT u.role::text AS "Role", d.code AS "Department"
+            FROM qtkd.user_account u JOIN qtkd.department d USING(department_id)
+            JOIN qtkd.role_permission p ON p.role=u.role AND p.permission_code={actor.Permission}
+            WHERE u.user_id={actor.Id} AND u.status='Active' AND NOT u.must_change_password
+            FOR SHARE OF u,p
+            """).ToListAsync(ct);
+        var row = rows.SingleOrDefault();
+        if (row is null || !Enum.TryParse<UserRole>(row.Role, out var role)
+            || !IdentityCodes.RoleCodes.TryGetValue(role, out var code) || code != actor.Role || row.Department != actor.Department)
+            throw new ReviewFailure(403, "FORBIDDEN");
+    }
+
+    private sealed record ReviewerRole(string Role, string Department);
+
+    internal static async Task<AssignmentDocument?> LoadAsync(QtkdDbContext db, Guid id, CancellationToken ct)
+    {
+        var source = await (from contract in db.Contracts.AsNoTracking()
+                            join customer in db.Set<Customer>().AsNoTracking() on contract.CustomerId equals customer.CustomerId
+                            join owner in db.UserAccounts.AsNoTracking() on contract.OwnerId equals owner.UserId
+                            join department in db.Set<Department>().AsNoTracking() on owner.DepartmentId equals department.DepartmentId
+                            join candidateRound in db.Set<ApprovalRound>().AsNoTracking() on contract.ContractId equals candidateRound.ContractId
+                            where contract.ContractId == id
+                            orderby candidateRound.RoundNo descending
+                            select new { Contract = contract, Round = candidateRound, customer.CustomerName, owner.FullName, department.Code })
+            .FirstOrDefaultAsync(ct);
+        if (source is null) return null;
+
+        var round = source.Round;
+        using var snapshot = JsonDocument.Parse(round.RecordSnapshot);
+        if (!snapshot.RootElement.TryGetProperty("workflow", out var config) || !config.TryGetProperty("stages", out var stages))
+            throw new ReviewFailure(409, "WORKFLOW_SNAPSHOT_MISSING");
+        var configured = stages.EnumerateArray().Select(s => s.ValueKind == JsonValueKind.String
+            ? s.GetString() : s.GetProperty("key").GetString()).ToArray();
+
+        var tasks = await (from task in db.Set<ApprovalStep>().AsNoTracking()
+                           join user in db.UserAccounts.AsNoTracking() on task.AssigneeId equals user.UserId into assignees
+                           from assignee in assignees.DefaultIfEmpty()
+                           where task.RoundId == round.RoundId
+                           orderby task.StepOrder
+                           select new { Task = task, AssigneeName = assignee == null ? null : assignee.FullName }).ToListAsync(ct);
+        var steps = new List<ReviewStep>();
+        foreach (var item in tasks)
+        {
+            var task = item.Task;
+            if (task.StepOrder < 1 || task.StepOrder > configured.Length)
+                throw new ReviewFailure(409, "WORKFLOW_SNAPSHOT_MISSING");
+            var key = configured[task.StepOrder - 1] switch
+            {
+                "SalesManager" or "sales" => "sales",
+                "LegalStaff" or "legal" => "legal",
+                "BoardMember" or "board" => "board",
+                _ => throw new ReviewFailure(409, "WORKFLOW_CONFIGURATION_INVALID")
+            };
+            var predecessorsApproved = steps.All(s => s.State == "done" && s.Decision == "approve" && s.ReviewedVersion == round.RecordVersion);
+            var state = ApprovalStageState.Project(task.StepStatus.ToString(), task.AssigneeId.HasValue,
+                predecessorsApproved, round.Result == ApprovalResult.Running);
+            var decision = task.Decision switch
+            {
+                null => null, ApprovalDecision.Approve => "approve", ApprovalDecision.RequestRevision => "revision", _ => "reject"
+            };
+            steps.Add(new(task.StepId, key, task.StepOrder, task.AssigneeId, item.AssigneeName, state,
+                decision, task.StepStatus == ApprovalStepStatus.Completed ? round.RecordVersion : null,
+                task.Comment, task.DecidedAt, key == "legal"));
+        }
+
+        var attachments = await db.Set<Attachment>().AsNoTracking().Where(a => a.ContractId == id)
+            .Select(a => new ReviewAttachment(a.FileName, a.FilePath)).ToListAsync(ct);
+        var notificationPending = await db.Notifications.AnyAsync(n => n.RecordType == RecordType.Contract
+            && n.RecordId == id && (n.SendStatus == SendStatus.Pending || n.SendStatus == SendStatus.Failed), ct);
+        var pending = string.Join(" ", new[]
+        {
+            round.Result == ApprovalResult.Running && steps.Any(s => s.State == "unassigned")
+                ? "Bước hiện tại đang chờ trưởng bộ phận phân công." : null,
+            notificationPending ? "Thông báo đang chờ gửi; kết quả duyệt đã được lưu." : null
+        }.Where(part => part is not null));
+        var services = await (from item in db.Set<ContractItem>().AsNoTracking()
+                              join service in db.Services.AsNoTracking() on item.ServiceId equals service.ServiceId
+                              where item.ContractId == id
+                              select new ReviewService(service.ServiceName, item.AreaNameSnapshot, service.Unit)).ToListAsync(ct);
+        var contractRecord = source.Contract;
+        return new(new ReviewDocument(id, contractRecord.Title, source.CustomerName, source.FullName, source.Code,
+            contractRecord.ContractValue, Status(contractRecord.Status), contractRecord.Version, round.RoundId, round.RoundNo,
+            round.RecordVersion, Result(round.Result), round.SubmittedAt, steps, contractRecord.Content,
+            contractRecord.PaymentTerms, attachments, pending.Length == 0 ? null : pending, contractRecord.ContractType,
+            contractRecord.StartDate, contractRecord.EndDate, services, contractRecord.ContractCode), contractRecord.OwnerId);
+    }
+
+    private static string Status(ContractStatus value) => value switch
+    {
+        ContractStatus.Submitted => "submitted", ContractStatus.UnderReview => "under-review",
+        ContractStatus.RevisionRequested => "revision-requested", ContractStatus.Approved => "approved",
+        ContractStatus.Rejected => "rejected", ContractStatus.Cancelled => "cancelled", _ => "draft"
+    };
+
+    private static string Result(ApprovalResult value) => value switch
+    {
+        ApprovalResult.Running => "in-progress", ApprovalResult.Completed => "completed",
+        ApprovalResult.RevisionRequested => "revision", ApprovalResult.Rejected => "rejected", _ => "withdrawn"
+    };
+
+    private sealed class ApprovalTransaction(QtkdDbContext db, ReviewDocument document, Guid ownerId, string? ip) : IApprovalTransaction
+    {
+        public ReviewDocument Document => document;
+        public Guid OwnerId => ownerId;
+
+        public async Task<IReadOnlyList<Guid>> AssignmentManagers(string step, CancellationToken ct)
+        {
+            var department = step == "legal" ? "PC" : "BGD";
+            var role = step == "legal" ? UserRole.LegalManager : UserRole.BoardChair;
+            return await (from d in db.Set<Department>()
+                          join u in db.UserAccounts on d.ManagerId equals u.UserId
+                          join permission in db.Set<RolePermission>() on u.Role equals permission.Role
+                          where d.Code == department && u.Role == role && u.Status == UserStatus.Active
+                              && !u.MustChangePassword && permission.PermissionCode == "approvals.assign"
+                          select u.UserId).Distinct().ToListAsync(ct);
+        }
+
+        public Task AssertActor(ReviewActor actor, CancellationToken ct) => AssertActorAsync(db, actor, ct);
+
+        public async Task<ApprovalReceipt?> Receipt(Guid actorId, string key, CancellationToken ct)
+        {
+            // Receipt keys live inside the existing jsonb audit payload.
+            var rows = await db.Database.SqlQuery<string>($"""
+                SELECT value_after::text AS "Value" FROM qtkd.audit_log
+                WHERE entity_type='ContractApproval' AND entity_id={Document.Id} AND actor_id={actorId}
+                    AND value_after->>'key'={key} ORDER BY acted_at DESC LIMIT 1
+                """).ToListAsync(ct);
+            if (rows.SingleOrDefault() is not { } value) return null;
+            using var json = JsonDocument.Parse(value);
+            return new(json.RootElement.GetProperty("fingerprint").GetString()!,
+                json.RootElement.GetProperty("outcome").Deserialize<ReviewOutcome>()!);
+        }
+
+        public async Task Save(ReviewCommand command, ReviewDocument next, string fingerprint, IReadOnlyList<ApprovalMessage> messages, CancellationToken ct)
+        {
+            // Apply steps in workflow order so PostgreSQL's history guard sees the completed predecessor.
+            foreach (var step in next.Steps.OrderBy(s => s.Order))
+            {
+                if (step == Document.Steps.Single(s => s.Id == step.Id)) continue;
+                var status = step.State switch
+                {
+                    "done" => ApprovalStepStatus.Completed, "reviewing" => ApprovalStepStatus.Reviewing,
+                    "pending-accept" => ApprovalStepStatus.Pending, "stopped" => ApprovalStepStatus.Skipped,
+                    _ => ApprovalStepStatus.NotStarted
+                };
+                ApprovalDecision? decision = step.Decision switch
+                {
+                    "approve" => ApprovalDecision.Approve, "revision" => ApprovalDecision.RequestRevision,
+                    "reject" => ApprovalDecision.Reject, _ => null
+                };
+                Guid? decidedBy = step.State == "done" ? command.Actor.Id : null;
+                var conclusion = step.Key == "legal" ? step.Comment : null;
+                var assigned = status is ApprovalStepStatus.Pending or ApprovalStepStatus.Reviewing;
+                var accepted = status == ApprovalStepStatus.Reviewing;
+                await db.Set<ApprovalStep>().Where(s => s.StepId == step.Id)
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.StepStatus, status)
+                        .SetProperty(s => s.Decision, decision).SetProperty(s => s.Comment, step.Comment)
+                        .SetProperty(s => s.LegalConclusion, conclusion).SetProperty(s => s.DecidedBy, decidedBy)
+                        .SetProperty(s => s.DecidedAt, step.DecidedAt)
+                        .SetProperty(s => s.AssignedAt, s => assigned ? s.AssignedAt ?? DateTime.UtcNow : s.AssignedAt)
+                        .SetProperty(s => s.AcceptedAt, s => accepted ? s.AcceptedAt ?? DateTime.UtcNow : s.AcceptedAt), ct);
+            }
+
+            if (next.RoundResult != Document.RoundResult)
+            {
+                var result = next.RoundResult switch
+                {
+                    "completed" => ApprovalResult.Completed, "revision" => ApprovalResult.RevisionRequested,
+                    "rejected" => ApprovalResult.Rejected, _ => ApprovalResult.Running
+                };
+                await db.Set<ApprovalRound>().Where(r => r.RoundId == next.RoundId)
+                    .ExecuteUpdateAsync(u => u.SetProperty(r => r.Result, result).SetProperty(r => r.EndedAt, _ => (DateTime?)DateTime.UtcNow), ct);
+            }
+
+            var sourceStatus = next.Status switch
+            {
+                "approved" => ContractStatus.Approved, "revision-requested" => ContractStatus.RevisionRequested,
+                "rejected" => ContractStatus.Rejected, _ => ContractStatus.UnderReview
+            };
+            if (await db.Contracts.Where(c => c.ContractId == next.Id && c.Version == next.Version)
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.Status, sourceStatus), ct) != 1)
+                throw new ReviewFailure(409, "VERSION_MISMATCH");
+
+            db.Notifications.AddRange(messages.Select(m => new Notification
+            {
+                RecipientId = m.RecipientId, RecordType = RecordType.Contract, RecordId = next.Id,
+                Content = m.Content, SendStatus = SendStatus.Pending
+            }));
+            var action = command.Action switch
+            {
+                "accept" => "REVIEW_ACCEPTED", "handoff" => "REVIEW_HANDED_OFF",
+                "approve" when command.Expected.Step == "legal" => "REVIEW_APPROVED_AND_FORWARDED",
+                "approve" => "REVIEW_APPROVED", "revision" => "REVIEW_REVISION_REQUESTED",
+                "reject" => "REVIEW_REJECTED", var other => other
+            };
+            db.Add(new AuditLog
+            {
+                EntityType = "ContractApproval", EntityId = next.Id, Action = action, ActorId = command.Actor.Id,
+                StatusBefore = Document.Status, StatusAfter = next.Status, Note = command.Comment, IpAddress = ip,
+                ValueAfter = JsonSerializer.Serialize(new
+                {
+                    key = command.IdempotencyKey, fingerprint, outcome = new ReviewOutcome(next, next.PendingTask),
+                    roundId = next.RoundId, stepId = command.Expected.StepId, version = next.SubmittedVersion
+                })
+            });
+            await db.SaveChangesAsync(ct);
+        }
+    }
+}

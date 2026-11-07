@@ -608,6 +608,23 @@ try {
   const decisionRequest = { roundId: ready.roundId, stepId: ready.steps[1].id, viewedVersion: ready.version, step: 'legal', decision: 'approve', comment: 'Verified legal terms' };
   assert.equal((await call(`/approvals/contracts/${ready.id}/decisions`, legalStaff, 'POST', decisionRequest, randomUUID())).status, 409);
   assert.equal((await call(`/approvals/contracts/${ready.id}/accept`, legalStaff, 'POST', decisionRequest, randomUUID())).status, 200);
+  const coordinationPath = `/approvals/contracts/${ready.id}/coordination`;
+  const coordination = await call(coordinationPath, legalStaff, 'POST', {
+    expected: decisionRequest, department: 'KD', content: 'Verify commercial terms',
+  });
+  assert.equal(coordination.status, 200, JSON.stringify(coordination.body));
+  const replyPath = `${coordinationPath}/${coordination.body.id}/reply`;
+  assert.equal((await call(replyPath, board, 'POST', { reply: 'Wrong department' })).status, 403);
+  const response = await call(replyPath, manager, 'POST', { reply: 'Confirmed' });
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.equal((await call(replyPath, manager, 'POST', { reply: 'Duplicate' })).status, 409);
+  const legalExchange = await call(coordinationPath, legalStaff);
+  assert.equal(legalExchange.status, 200, JSON.stringify(legalExchange.body));
+  assert.deepEqual(legalExchange.body.map(({ id, reply }) => ({ id, reply })), [{ id: coordination.body.id, reply: 'Confirmed' }]);
+  const coordinationInbox = await call('/approvals/coordination-inbox', manager);
+  assert.equal(coordinationInbox.status, 200, JSON.stringify(coordinationInbox.body));
+  assert(coordinationInbox.body.some(item => item.id === coordination.body.id && item.reply === 'Confirmed'));
+  pass('coordination controllers scope replies to the requested department and retain one reply per request');
   const idempotency = randomUUID();
   const approved = await call(`/approvals/contracts/${ready.id}/decisions`, legalStaff, 'POST', decisionRequest, idempotency);
   assert.equal(approved.status, 200, JSON.stringify(approved.body));

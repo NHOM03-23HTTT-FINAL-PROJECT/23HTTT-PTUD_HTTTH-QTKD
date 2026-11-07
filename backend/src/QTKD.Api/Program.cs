@@ -19,10 +19,8 @@ using QTKD.Application.Features.Notifications;
 using QTKD.Application.Features.Audit;
 using QTKD.Domain.Contracts;
 using QTKD.Api.Authorization;
-using QTKD.Api.Endpoints;
 using QTKD.Application.Features.ContractApprovals;
 using QTKD.Application.Features.Workflows;
-using QTKD.Infrastructure.ContractApprovals;
 using QTKD.Application.Features.Identity;
 using QTKD.Domain.Enums;
 using QTKD.Domain.Identity;
@@ -75,11 +73,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<PasswordRecoveryQu
 builder.Services.AddAuthOpenApi();
 builder.Services.AddScoped<ContractApprovalService>();
 builder.Services.AddSingleton<WorkflowEngine>();
-builder.Services.AddScoped<PostgresApprovalStore>();
-builder.Services.AddScoped<IApprovalDbSessions, ApprovalDbSessions>();
 builder.Services.AddScoped<ContractCoordinationService>();
 builder.Services.AddScoped<ApprovalAssignmentService>();
-builder.Services.AddScoped<IApprovalStore>(sp => sp.GetRequiredService<PostgresApprovalStore>());
 builder.Services.AddScoped<IContractApprovalEngine, ContractApprovalEngine>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
@@ -244,7 +239,6 @@ app.Use(async (context, next) =>
     await next(context);
 });
 app.UseAuthorization();
-app.MapContractApprovals(allowedOrigins);
 
 const string cookieName = "__Host-qtkd-refresh";
 bool IsClientHttps(HttpContext context)
