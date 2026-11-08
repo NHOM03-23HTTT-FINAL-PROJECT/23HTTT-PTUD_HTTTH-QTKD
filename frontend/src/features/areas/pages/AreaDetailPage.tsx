@@ -147,7 +147,13 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
     document.querySelector('.app-shell__workspace')?.scrollTo(0, 0);
   }, []);
 
-  const tree = areasApi.getTree();
+  // Cây từ API như các trang khu vực khác; bản lưu cục bộ chỉ để hiển thị ngay trong lúc chờ.
+  const [tree, setTree] = useState<Area[]>(() => areasApi.getTree());
+  useEffect(() => {
+    areasApi.fetchTreeAsync().then((t) => {
+      if (t?.length) setTree(t);
+    });
+  }, [area.code, area.version]);
   const chain = ancestryOf(tree, area.code);
   const parent = chain.length > 1 ? chain[chain.length - 2] : null;
   const children = childrenOf(tree, area.code);
@@ -370,13 +376,14 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
                 <div className="side-card__item">
                   <span className="side-card__label">Phiên bản</span>
                   <span className="side-card__value">
-                    Phiên bản {area.version} · {formatDateTime(versionEntry.at)} · {versionEntry.by}
+                    Phiên bản {area.version}
+                    {versionEntry.at ? ` · ${formatDateTime(versionEntry.at)} · ${versionEntry.by}` : ''}
                   </span>
                 </div>
                 <div className="side-card__item">
                   <span className="side-card__label">Người tạo</span>
                   <span className="side-card__value">
-                    {area.createdBy} · {formatDateTime(area.createdAt)}
+                    {area.createdAt ? `${area.createdBy} · ${formatDateTime(area.createdAt)}` : 'Chưa có nhật ký tạo (dữ liệu nạp sẵn)'}
                   </span>
                 </div>
                 <div className="side-card__item">
@@ -386,8 +393,10 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
                       lastEntry.changes?.length
                         ? `${lastEntry.action}: ${lastEntry.changes.map((c) => (AREA_FIELD_LABELS[c.field] || c.field).toLowerCase()).join(', ')}`
                         : `${lastEntry.action}${lastEntry.detail ? ` – ${lastEntry.detail}` : ''}`
-                    ) : (
+                    ) : area.createdAt ? (
                       `Tạo mới khu vực lúc ${formatDateTime(area.createdAt)}`
+                    ) : (
+                      'Chưa có nhật ký'
                     )}
                   </span>
                 </div>

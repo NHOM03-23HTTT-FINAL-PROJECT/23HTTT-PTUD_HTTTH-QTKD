@@ -17,6 +17,7 @@ import {
   mockUpdateArea,
 } from '@/mocks/areasServer';
 import { mockStore } from '@/mocks/mockStore';
+import { parseAreaNumber } from '../utils/areaValidation';
 import {
   AreaSearchError,
   CreateAreaError,
@@ -53,6 +54,20 @@ import {
 /**
  * Chuyển đổi AreaDto từ Backend API thành Area object của Frontend UI.
  */
+/** Lỗi API của các thao tác trên trang chi tiết → mã lỗi mà hộp thoại hiển thị được. */
+function toOperationError(error: unknown): unknown {
+  if (!(error instanceof ApiError)) return error;
+  if (error.status === 401 || error.code === 'SESSION_ENDED') return new AreaOperationError('SESSION_ENDED');
+  if (error.code === 'ALREADY_ASSIGNED' || error.code === 'SAME_STATUS' || error.code === 'PARENT_SUSPENDED') {
+    return new AreaOperationError(error.code);
+  }
+  if (error.status === 400) return new AreaOperationError('VALIDATION');
+  if (error.status === 403) return new AreaOperationError('FORBIDDEN');
+  if (error.status === 404) return new AreaOperationError('NOT_FOUND');
+  if (error.status === 409) return new AreaOperationError('CONFLICT');
+  return error;
+}
+
 function mapDtoToArea(dto: any): Area {
   let parentCode: string | null = dto.parentAreaCode || null;
   if (!parentCode && dto.hierarchyPath) {
@@ -71,24 +86,12 @@ function mapDtoToArea(dto: any): Area {
     kind: (h.kind || 'update') as AreaHistoryKind,
     action: h.action || 'Thao tác hồ sơ',
     by: h.by || 'Hệ thống',
-    byTitle: h.byTitle || 'Quản trị viên',
+    byTitle: h.byTitle ?? '',
     at: h.at || new Date().toISOString(),
     version: Number(h.version || 1),
     detail: h.detail || '',
     reason: h.reason || undefined,
   }));
-
-  if (historyEntries.length === 0) {
-    historyEntries.push({
-      kind: 'create',
-      action: 'Tạo mới khu vực',
-      by: dto.createdBy || 'Phạm Dung Demo',
-      byTitle: dto.createdByTitle || 'Trưởng phòng Khai thác',
-      at: dto.createdAt || new Date().toISOString(),
-      version: 1,
-      detail: `Khởi tạo hồ sơ khu vực ${dto.areaCode || dto.code || ''}`,
-    });
-  }
 
   return {
     id: dto.areaId || dto.id,
@@ -105,9 +108,10 @@ function mapDtoToArea(dto: any): Area {
     standards: dto.technicalDescription || dto.standards || '',
     status: statusStr,
     version: dto.rowVersion != null ? dto.rowVersion : (dto.version || 1),
-    createdAt: dto.createdAt || new Date().toISOString(),
-    createdBy: dto.createdBy || 'Hệ thống',
-    createdByTitle: dto.createdByTitle || 'Quản trị viên',
+    // Rỗng khi BE không có nhật ký tạo (dữ liệu nạp sẵn): không tự điền thời điểm hay người tạo.
+    createdAt: dto.createdAt || '',
+    createdBy: dto.createdBy || '',
+    createdByTitle: dto.createdByTitle || '',
     history: historyEntries,
   };
 }
@@ -153,20 +157,15 @@ export const areasApi = {
   /** UC-ARE-01: Tạo mới khu vực khai thác. */
   async create(request: CreateAreaRequest): Promise<CreateAreaResult> {
     try {
-      let parentAreaId: string | null = null;
-      if (request.draft.parentCode) {
-        const parent = mockGetArea(request.draft.parentCode);
-        if (parent) parentAreaId = parent.id;
-      }
-
+      // Gửi mã khu vực cha: BE tự tra id, không dựa vào id trong dữ liệu cục bộ (có thể là id mẫu).
       const payload = {
         areaCode: request.draft.code || '',
         areaName: request.draft.name,
         areaType: request.draft.type,
-        parentAreaId,
+        parentCode: request.draft.parentCode || null,
         coordinates: request.draft.gps || null,
-        areaM2: Number(request.draft.areaSize || 0),
-        capacity: Number(request.draft.capacity || 0),
+        areaM2: parseAreaNumber(request.draft.areaSize) ?? 0,
+        capacity: parseAreaNumber(request.draft.capacity) ?? 0,
         technicalDescription: request.draft.standards || null,
       };
 
@@ -186,8 +185,11 @@ export const areasApi = {
       if (error instanceof ApiError && error.status === 403) {
         throw new CreateAreaError('FORBIDDEN');
       }
-      if (error instanceof ApiError && error.status === 409) {
-        throw new CreateAreaError('DUPLICATE_CODE');
+      if (error instanceof ApiError) {
+        const detail = error.detail as any;
+        if (error.code === 'DUPLICATE_CODE') throw new CreateAreaError('DUPLICATE_CODE', { existing: detail.existing });
+        if (error.code === 'DUPLICATE_NAME') throw new CreateAreaError('DUPLICATE_NAME', { existing: detail.existing, parent: detail.parent ?? undefined });
+        if (error.code === 'INVALID_PARENT') throw new CreateAreaError('INVALID_PARENT', { parentRejection: detail.reason });
       }
       if (!IS_MOCK_AUTH) {
         throw new CreateAreaError('VALIDATION');
@@ -200,13 +202,16 @@ export const areasApi = {
   async update(request: UpdateAreaRequest): Promise<UpdateAreaResult> {
     try {
       const payload = {
+        // Mã mới (ARE-07): BE từ chối CODE_LOCKED khi khu vực đã có tham chiếu.
+        areaCode: request.draft.code,
         areaName: request.draft.name,
         areaType: request.draft.type,
         coordinates: request.draft.gps || null,
-        areaM2: Number(request.draft.areaSize || 0),
-        capacity: Number(request.draft.capacity || 0),
+        areaM2: parseAreaNumber(request.draft.areaSize) ?? 0,
+        capacity: parseAreaNumber(request.draft.capacity) ?? 0,
         technicalDescription: request.draft.standards || null,
         rowVersion: request.baseVersion,
+        reason: request.reason,
       };
 
       const res = await apiRequest<any>(`/areas/${encodeURIComponent(request.code)}`, {
@@ -225,8 +230,16 @@ export const areasApi = {
       if (error instanceof ApiError && error.status === 403) {
         throw new UpdateAreaError('FORBIDDEN');
       }
-      if (error instanceof ApiError && error.status === 409) {
-        throw new UpdateAreaError('CONFLICT');
+      if (error instanceof ApiError) {
+        const detail = error.detail as any;
+        if (error.code === 'DUPLICATE_NAME') throw new UpdateAreaError('DUPLICATE_NAME', { existing: detail.existing, parent: detail.parent ?? undefined });
+        if (error.code === 'DUPLICATE_CODE') throw new UpdateAreaError('DUPLICATE_CODE', { existing: detail.existing });
+        if (error.code === 'CODE_LOCKED') throw new UpdateAreaError('CODE_LOCKED', { references: detail.references });
+        if (error.status === 409) {
+          throw new UpdateAreaError('CONFLICT', detail.latest
+            ? { conflict: { latest: mapDtoToArea(detail.latest), updatedBy: detail.updatedBy ?? '', updatedAt: detail.updatedAt ?? '' } }
+            : {});
+        }
       }
       if (!IS_MOCK_AUTH) {
         throw new UpdateAreaError('VALIDATION');
@@ -275,6 +288,12 @@ export const areasApi = {
       }
       if (error instanceof ApiError && error.status === 409) {
         throw new ChangeAreaParentError('CONFLICT');
+      }
+      if (error instanceof ApiError) {
+        const detail = error.detail as any;
+        if (error.code === 'INVALID_PARENT') throw new ChangeAreaParentError('INVALID_PARENT', { parentRejection: detail.reason });
+        if (error.code === 'DUPLICATE_NAME') throw new ChangeAreaParentError('DUPLICATE_NAME', { existing: detail.existing });
+        if (error.status === 404) throw new ChangeAreaParentError('NOT_FOUND');
       }
       if (!IS_MOCK_AUTH) {
         throw new ChangeAreaParentError('INVALID_PARENT');
@@ -505,7 +524,8 @@ export const areasApi = {
     try {
       const payload = {
         staffCode: request.staffCode,
-        fromDate: request.since ? new Date(request.since).toISOString() : new Date().toISOString(),
+        // "2026-11-09" là ngày theo giờ địa phương: lấy nửa đêm địa phương, không phải nửa đêm UTC (sớm hơn 7 giờ ở VN).
+        fromDate: request.since ? new Date(`${request.since}T00:00:00`).toISOString() : new Date().toISOString(),
       };
 
       const res = await apiRequest<any>(`/areas/${encodeURIComponent(request.code)}/assignments`, {
@@ -522,7 +542,7 @@ export const areasApi = {
 
       return person;
     } catch (error) {
-      if (!IS_MOCK_AUTH) throw error;
+      if (!IS_MOCK_AUTH) throw toOperationError(error);
       return mockAssignAreaStaff(request);
     }
   },
@@ -530,11 +550,12 @@ export const areasApi = {
   /** Kết thúc phân công nhân viên khỏi khu vực. */
   async endStaff(request: EndStaffRequest): Promise<void> {
     try {
-      await apiRequest<void>(`/areas/${encodeURIComponent(request.code)}/assignments/${encodeURIComponent(request.staffCode)}`, {
-        method: 'DELETE',
+      await apiRequest<void>(`/areas/${encodeURIComponent(request.code)}/assignments/${encodeURIComponent(request.staffCode)}/end`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: request.reason }),
       });
     } catch (error) {
-      if (!IS_MOCK_AUTH) throw error;
+      if (!IS_MOCK_AUTH) throw toOperationError(error);
       mockEndAreaStaff(request);
     }
   },
@@ -551,7 +572,7 @@ export const areasApi = {
         body: JSON.stringify(payload),
       });
     } catch (error) {
-      if (!IS_MOCK_AUTH) throw error;
+      if (!IS_MOCK_AUTH) throw toOperationError(error);
       mockSetAreaServices(request);
     }
   },
@@ -591,13 +612,7 @@ export const areasApi = {
       mockStore.saveAreas([updated]);
       return updated;
     } catch (error) {
-      if (error instanceof ApiError) {
-        if (error.status === 409) throw new AreaOperationError('CONFLICT');
-        if (error.status === 403) throw new AreaOperationError('FORBIDDEN');
-        if (error.status === 404) throw new AreaOperationError('NOT_FOUND');
-        if (error.status === 401 || error.code === 'SESSION_ENDED') throw new AreaOperationError('SESSION_ENDED');
-      }
-      if (!IS_MOCK_AUTH) throw error;
+      if (!IS_MOCK_AUTH) throw toOperationError(error);
       return mockChangeAreaStatus(request);
     }
   },
@@ -646,6 +661,15 @@ export const areasApi = {
   /** Tham chiếu trong bảng giá, hợp đồng, sản lượng – quyết định khóa mã. */
   getReferences(areaId: string): AreaReferences {
     return mockGetAreaReferences(areaId);
+  },
+
+  /** Tham chiếu thật từ API (GET /areas/{code}/references); null khi không tải được để giữ giá trị hiện có. */
+  async fetchReferencesAsync(code: string): Promise<AreaReferences | null> {
+    try {
+      return await apiRequest<AreaReferences>(`/areas/${encodeURIComponent(code)}/references`);
+    } catch {
+      return null;
+    }
   },
 
   /** Sơ đồ phân cấp mặt bằng cảng hiện hành. */
