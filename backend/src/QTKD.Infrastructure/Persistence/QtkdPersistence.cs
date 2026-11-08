@@ -40,6 +40,7 @@ public static class QtkdPersistence
         services.AddScoped<IApprovalStore, ContractApprovalRepository>();
         services.AddScoped<IContractCoordinationRepository, ContractCoordinationRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IAreaRepository, AreaRepository>();
         return services;
     }
 
