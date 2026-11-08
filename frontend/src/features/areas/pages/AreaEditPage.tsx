@@ -332,7 +332,8 @@ function EditAreaForm({ area }: { area: Area }) {
             <div className="side-card__item">
               <span className="side-card__label">Phiên bản đang sửa</span>
               <span className="side-card__value">
-                Phiên bản {original.version} · {formatDateTime(versionEntry.at)} · {versionEntry.by}
+                Phiên bản {original.version}
+                {versionEntry.at ? ` · ${formatDateTime(versionEntry.at)} · ${versionEntry.by}` : ''}
               </span>
             </div>
             <div className="side-card__item">

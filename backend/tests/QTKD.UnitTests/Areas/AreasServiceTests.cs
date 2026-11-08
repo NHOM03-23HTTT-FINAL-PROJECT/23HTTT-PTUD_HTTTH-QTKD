@@ -201,6 +201,58 @@ public sealed class AreasServiceTests
     }
 
     [Fact]
+    public async Task Create_accepts_the_parent_by_code_and_rejects_an_unknown_one()
+    {
+        var created = await Service().CreateAreaAsync(actor, null, new CreateAreaDto
+        {
+            AreaCode = "KV-KHO-A", AreaName = "Kho A", AreaType = "KHO_CFS", ParentCode = " kv-kho ", AreaM2 = 1, Capacity = 1,
+        }, default);
+        Assert.Equal((kho.AreaId, 2, "/KV-KHO/KV-KHO-A"), (created.ParentAreaId!.Value, created.Level, created.HierarchyPath));
+
+        var error = await Fails(() => Service().CreateAreaAsync(actor, null, new CreateAreaDto
+        {
+            AreaCode = "KV-X", AreaName = "X", AreaType = "CANG", ParentCode = "KV-KHONG-CO", AreaM2 = 1, Capacity = 1,
+        }, default), "INVALID_PARENT", 400);
+        Assert.Equal("NOT_FOUND", Details(error).GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task Update_requires_a_reason_and_records_it()
+    {
+        var dto = new UpdateAreaDto { AreaName = "Kho tổng", AreaType = "KHO_CFS", AreaM2 = 1, Capacity = 1, RowVersion = 1 };
+        await Fails(() => Service().UpdateAreaAsync(actor, null, "KV-KHO", dto, default), "VALIDATION", 400);
+        Assert.Empty(repository.Saved);
+
+        dto.Reason = " Đo đạc lại ranh giới ";
+        await Service().UpdateAreaAsync(actor, null, "KV-KHO", dto, default);
+
+        Assert.Equal(("AREA_UPDATED", "Đo đạc lại ranh giới"), (repository.Saved[0]!.Action, repository.Saved[0]!.Note));
+    }
+
+    [Fact]
+    public async Task Created_info_comes_from_the_create_row_and_reason_only_from_status_and_update_rows()
+    {
+        repository.History =
+        [
+            new("AREA_CREATED", new DateTime(2026, 11, 1, 1, 0, 0, DateTimeKind.Utc), null, "Active", "Tạo mới khu vực KV-KHO", "An", UserRole.OperationsManager),
+            new("AREA_UPDATED", new DateTime(2026, 11, 2, 1, 0, 0, DateTimeKind.Utc), null, null, "Đo đạc lại", "An", UserRole.OperationsManager),
+            new("AREA_STATUS_CHANGED", new DateTime(2026, 11, 3, 1, 0, 0, DateTimeKind.Utc), "Active", "Suspended", "Bảo trì", "An", UserRole.OperationsManager),
+            new("AREA_STAFF_ASSIGNED", new DateTime(2026, 11, 4, 1, 0, 0, DateTimeKind.Utc), null, null, "Phân công nhân sự: B", "An", UserRole.OperationsManager),
+        ];
+
+        var area = await Service().GetByIdOrCodeAsync("KV-KHO", default);
+
+        Assert.Equal(("2026-11-01T01:00:00Z", "An", "Trưởng phòng Khai thác"), (area.CreatedAt, area.CreatedBy, area.CreatedByTitle));
+        Assert.Equal(new string?[] { null, "Đo đạc lại", "Bảo trì", null }, area.History.Select(h => h.Reason));
+        Assert.Equal("Tạo mới khu vực KV-KHO", area.History[0].Detail);
+
+        repository.History = [];
+        var seeded = await Service().GetByIdOrCodeAsync("KV-KHO", default);
+        Assert.Null(seeded.CreatedAt);
+        Assert.Null(seeded.CreatedBy);
+    }
+
+    [Fact]
     public async Task History_is_empty_without_audit_rows_and_never_invents_an_actor()
     {
         Assert.Empty((await Service().GetByIdOrCodeAsync("KV-KHO", default)).History);
@@ -264,6 +316,17 @@ public sealed class AreasServiceTests
         Assert.NotNull(onKho.ToDate);
         var audit = Assert.Single(repository.Saved)!;
         Assert.Equal((kho.AreaId, "AREA_STAFF_ENDED", "Kết thúc phân công Nhân viên KT (nv.kt). Lý do: Điều chuyển"), (audit.AreaId, audit.Action, audit.Note));
+    }
+
+    [Fact]
+    public async Task Ending_an_assignment_that_has_not_started_is_rejected_not_a_database_error()
+    {
+        var future = new AreaAssignment { AssignmentId = Guid.NewGuid(), AreaId = kho.AreaId, UserId = repository.User.UserId, FromDate = DateTime.UtcNow.AddHours(5) };
+        repository.Assignments.Add(future);
+
+        await Fails(() => Service().EndStaffAsync(actor, null, "KV-KHO", future.AssignmentId.ToString(), new EndStaffDto { Reason = "Điều chuyển" }, default), "ASSIGNMENT_NOT_STARTED", 400);
+        Assert.Null(future.ToDate);
+        Assert.Empty(repository.Saved);
     }
 
     [Fact]
