@@ -10,7 +10,6 @@ using Customer = QTKD.Infrastructure.Persistence.Schema.Customer;
 using PriceList = QTKD.Infrastructure.Persistence.Schema.PriceList;
 using PriceListLine = QTKD.Infrastructure.Persistence.Schema.PriceListLine;
 using PriceListStatus = QTKD.Infrastructure.Persistence.Schema.PriceListStatus;
-using UserAccount = QTKD.Infrastructure.Persistence.Schema.UserAccount;
 
 namespace QTKD.Infrastructure.Repositories;
 
@@ -68,52 +67,26 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
     public async Task<IReadOnlyList<AreaUserRecord>> UsersAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         await db.UserAccounts.AsNoTracking()
             .Where(u => ids.Contains(u.UserId))
-            .Select(u => new AreaUserRecord(u.UserId, u.FullName, u.Username, u.Role))
+            .Select(u => new AreaUserRecord(u.UserId, u.FullName, u.Username, u.Role, u.Status))
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<AreaUserRecord>> ActiveUsersAsync(CancellationToken ct) =>
         await db.UserAccounts.AsNoTracking()
             .Where(u => u.Status == UserStatus.Active)
-            .Select(u => new AreaUserRecord(u.UserId, u.FullName, u.Username, u.Role))
+            .Select(u => new AreaUserRecord(u.UserId, u.FullName, u.Username, u.Role, u.Status))
             .ToListAsync(ct);
 
-    public Task<AreaUserRecord?> FindUserAsync(string staffCode, CancellationToken ct) =>
+    public Task<AreaUserRecord?> FindUserAsync(Guid? userId, string? username, CancellationToken ct) =>
         db.UserAccounts.AsNoTracking()
-            .Where(u => u.Username == staffCode || u.FullName == staffCode)
-            .Select(u => new AreaUserRecord(u.UserId, u.FullName, u.Username, u.Role))
+            .Where(u => userId != null ? u.UserId == userId : u.Username == username)
+            .Select(u => new AreaUserRecord(u.UserId, u.FullName, u.Username, u.Role, u.Status))
             .FirstOrDefaultAsync(ct);
-
-    public async Task<AreaUserRecord> UserForAssignmentAsync(Guid? userId, string? staffCode, CancellationToken ct)
-    {
-        UserAccount? user = null;
-        if (userId is { } id && id != Guid.Empty)
-            user = await db.UserAccounts.FirstOrDefaultAsync(u => u.UserId == id, ct);
-        else if (!string.IsNullOrWhiteSpace(staffCode))
-            user = await db.UserAccounts.FirstOrDefaultAsync(u => u.Username == staffCode || u.FullName == staffCode, ct);
-
-        user ??= await db.UserAccounts.FirstOrDefaultAsync(ct);
-        if (user is null)
-        {
-            user = new UserAccount
-            {
-                UserId = Guid.NewGuid(),
-                Username = staffCode ?? "NV-KT-0001",
-                FullName = staffCode ?? "Nhân viên Khai thác",
-                CompanyEmail = "khaithac@cang.vn",
-                Role = UserRole.OperationsStaff,
-                Status = UserStatus.Active,
-            };
-            db.UserAccounts.Add(user);
-        }
-
-        return new AreaUserRecord(user.UserId, user.FullName, user.Username, user.Role);
-    }
 
     public Task<AreaAssignment?> OpenAssignmentAsync(Guid areaId, Guid userId, DateTime now, CancellationToken ct) =>
         db.AreaAssignments.FirstOrDefaultAsync(a => a.AreaId == areaId && a.UserId == userId && (a.ToDate == null || a.ToDate > now), ct);
 
-    public Task<AreaAssignment?> FindAssignmentAsync(Guid assignmentId, CancellationToken ct) =>
-        db.AreaAssignments.FirstOrDefaultAsync(a => a.AssignmentId == assignmentId, ct);
+    public Task<AreaAssignment?> FindAssignmentAsync(Guid areaId, Guid assignmentId, CancellationToken ct) =>
+        db.AreaAssignments.FirstOrDefaultAsync(a => a.AreaId == areaId && a.AssignmentId == assignmentId, ct);
 
     public Task<List<Service>> ServicesAsync(CancellationToken ct) => db.Services.ToListAsync(ct);
 
@@ -122,7 +95,6 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
 
     public void Add(Area area) => db.Areas.Add(area);
     public void Add(AreaAssignment assignment) => db.AreaAssignments.Add(assignment);
-    public void Add(Service service) => db.Services.Add(service);
 
     public async Task ReplaceServicesAsync(Guid areaId, IReadOnlyCollection<Guid> serviceIds, CancellationToken ct)
     {

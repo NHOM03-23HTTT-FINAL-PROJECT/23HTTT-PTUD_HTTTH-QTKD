@@ -61,6 +61,11 @@ public class AssignStaffDto
     public DateTime? ToDate { get; set; }
 }
 
+public class EndStaffDto
+{
+    public string? Reason { get; set; }
+}
+
 public class SetServicesDto
 {
     public List<Guid> ServiceIds { get; set; } = new();

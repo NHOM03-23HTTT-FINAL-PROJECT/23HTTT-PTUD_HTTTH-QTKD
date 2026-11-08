@@ -143,16 +143,17 @@ public class AreasController : ControllerBase
         await _service.AssignStaffAsync(await _actor.Get(ct), Ip, idOrCode, dto, ct);
 
     /// <summary>
-    /// Kết thúc phân công nhân viên khỏi khu vực (UC-ARE-13).
+    /// Kết thúc phân công nhân viên khỏi khu vực, bắt buộc nhập lý do (UC-ARE-13 A5b).
     /// </summary>
-    [HttpDelete("{idOrCode}/assignments/{assignmentIdOrStaffCode}")]
+    [HttpPost("{idOrCode}/assignments/{assignmentIdOrStaffCode}/end")]
     [Authorize(Policy = "areas.manage")]
     [RequireCsrf]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> EndStaff(string idOrCode, string assignmentIdOrStaffCode, CancellationToken ct)
+    public async Task<IActionResult> EndStaff(string idOrCode, string assignmentIdOrStaffCode, [FromBody] EndStaffDto dto, CancellationToken ct)
     {
-        await _service.EndStaffAsync(await _actor.Get(ct), Ip, idOrCode, assignmentIdOrStaffCode, ct);
+        await _service.EndStaffAsync(await _actor.Get(ct), Ip, idOrCode, assignmentIdOrStaffCode, dto, ct);
         return NoContent();
     }
 

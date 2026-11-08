@@ -53,6 +53,18 @@ import {
 /**
  * Chuyển đổi AreaDto từ Backend API thành Area object của Frontend UI.
  */
+/** Lỗi API của các thao tác trên trang chi tiết → mã lỗi mà hộp thoại hiển thị được. */
+function toOperationError(error: unknown): unknown {
+  if (!(error instanceof ApiError)) return error;
+  if (error.status === 401 || error.code === 'SESSION_ENDED') return new AreaOperationError('SESSION_ENDED');
+  if (error.code === 'ALREADY_ASSIGNED') return new AreaOperationError('ALREADY_ASSIGNED');
+  if (error.status === 400) return new AreaOperationError('VALIDATION');
+  if (error.status === 403) return new AreaOperationError('FORBIDDEN');
+  if (error.status === 404) return new AreaOperationError('NOT_FOUND');
+  if (error.status === 409) return new AreaOperationError('CONFLICT');
+  return error;
+}
+
 function mapDtoToArea(dto: any): Area {
   let parentCode: string | null = dto.parentAreaCode || null;
   if (!parentCode && dto.hierarchyPath) {
@@ -522,7 +534,7 @@ export const areasApi = {
 
       return person;
     } catch (error) {
-      if (!IS_MOCK_AUTH) throw error;
+      if (!IS_MOCK_AUTH) throw toOperationError(error);
       return mockAssignAreaStaff(request);
     }
   },
@@ -530,11 +542,12 @@ export const areasApi = {
   /** Kết thúc phân công nhân viên khỏi khu vực. */
   async endStaff(request: EndStaffRequest): Promise<void> {
     try {
-      await apiRequest<void>(`/areas/${encodeURIComponent(request.code)}/assignments/${encodeURIComponent(request.staffCode)}`, {
-        method: 'DELETE',
+      await apiRequest<void>(`/areas/${encodeURIComponent(request.code)}/assignments/${encodeURIComponent(request.staffCode)}/end`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: request.reason }),
       });
     } catch (error) {
-      if (!IS_MOCK_AUTH) throw error;
+      if (!IS_MOCK_AUTH) throw toOperationError(error);
       mockEndAreaStaff(request);
     }
   },
@@ -551,7 +564,7 @@ export const areasApi = {
         body: JSON.stringify(payload),
       });
     } catch (error) {
-      if (!IS_MOCK_AUTH) throw error;
+      if (!IS_MOCK_AUTH) throw toOperationError(error);
       mockSetAreaServices(request);
     }
   },
