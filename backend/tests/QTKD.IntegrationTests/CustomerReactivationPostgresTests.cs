@@ -30,7 +30,7 @@ public sealed class LocalCustomerPostgresFactAttribute : FactAttribute
     }
 }
 
-public sealed class CustomerReactivationPostgresTests
+public sealed partial class CustomerReactivationPostgresTests
 {
     private sealed class ControlledSource : ICustomerStatusSource
     {
@@ -68,7 +68,7 @@ public sealed class CustomerReactivationPostgresTests
         }
     }
 
-    private sealed class CustomerFactory(string connection, ControlledSource source, bool productionSource = false) : WebApplicationFactory<Program>
+    private sealed class CustomerFactory(string connection, ControlledSource source, bool productionSource = false, bool browser = false) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -77,7 +77,9 @@ public sealed class CustomerReactivationPostgresTests
             {
                 ["ConnectionStrings:Identity"] = connection,
                 ["Jwt:SigningKey"] = "isolated-customer-test-signing-key-at-least-32-bytes",
-                ["Notifications:Delivery:Enabled"] = "false",
+                ["Notifications:Delivery:Enabled"] = browser ? "true" : "false",
+                ["Notifications:Delivery:PollSeconds"] = "1",
+                ["Cors:Origins:0"] = browser ? "http://localhost:5175" : "http://localhost:5173",
                 ["Jwt:Issuer"] = "qtkd-api", ["Jwt:Audience"] = "qtkd-web"
             }));
             builder.ConfigureTestServices(services =>
@@ -110,7 +112,8 @@ public sealed class CustomerReactivationPostgresTests
         }
         public ControlledSource Source => source;
         public Dictionary<string, Guid> Users => users;
-        public static async Task<Fixture> Create(bool productionSource = false)
+        public Dictionary<string, string> Names => names;
+        public static async Task<Fixture> Create(bool productionSource = false, bool browser = false)
         {
             var port = int.Parse(Environment.GetEnvironmentVariable("QTKD_CUSTOMER_TEST_PORT") ?? "0");
             if (port is < 1024 or > 65535) throw new InvalidOperationException("Explicit loopback test port required.");
@@ -132,8 +135,12 @@ public sealed class CustomerReactivationPostgresTests
                 cmd.Parameters.AddWithValue("role", role); cmd.Parameters.AddWithValue("department", department);
                 users[name] = (Guid)(await cmd.ExecuteScalarAsync())!;
             }
-            var source = new ControlledSource(); return new(db, new(connection, source, productionSource), users, names, source);
+            var source = new ControlledSource();
+            var factory = new CustomerFactory(connection, source, productionSource, browser);
+            if (browser) factory.UseKestrel(7158);
+            return new(db, factory, users, names, source);
         }
+        public void StartBrowserServer() => _ = factory.Services;
 
         public async Task<HttpClient> Client(string name)
         {
@@ -270,7 +277,7 @@ public sealed class CustomerReactivationPostgresTests
                 Assert.Equal(suspended ? "suspended" : "active", existing.GetProperty("status").GetString());
             }
             Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.customer WHERE customer_id=@id", id));
-            Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.customer_operation WHERE customer_id=@id", id));
+            Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.idempotency_request WHERE operation LIKE 'customer:%' AND response->>'customerId'=@id::text", id));
             Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE entity_id=@id", id));
         }
     }
@@ -314,7 +321,7 @@ public sealed class CustomerReactivationPostgresTests
         f.Source.SuspensionComplete = true;
         var code = await f.Customer(suspended: false); var path = "/api/v1/customers/" + code;
         var request = Suspend(await ReviewToken(manager, path));
-        await f.Execute("ALTER TABLE qtkd.customer_status_outbox ADD CONSTRAINT customer_test_reject CHECK (payload->>'reason' <> 'simulate suspend failure')");
+        await f.Execute("ALTER TABLE qtkd.notification ADD CONSTRAINT customer_test_reject CHECK (record_type <> 'Customer') NOT VALID");
         try
         {
             Assert.Equal(HttpStatusCode.Conflict, (await Post(manager, path + "/suspend", request with { Reason = "simulate suspend failure" }, Guid.NewGuid().ToString())).StatusCode);
@@ -322,9 +329,9 @@ public sealed class CustomerReactivationPostgresTests
             Assert.Equal("active", unchanged.GetProperty("status").GetString()); Assert.Equal(1, unchanged.GetProperty("version").GetInt32());
             Assert.Empty(unchanged.GetProperty("statusDecisions").EnumerateArray());
             Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE actor_id=@id AND action='CUSTOMER_SUSPENDED'", f.Users["manager"]));
-            Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.customer_operation WHERE actor_id=@id AND operation='suspend'", f.Users["manager"]));
+            Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.idempotency_request WHERE actor_id=@id AND operation='customer:suspend'", f.Users["manager"]));
         }
-        finally { await f.Execute("ALTER TABLE qtkd.customer_status_outbox DROP CONSTRAINT customer_test_reject"); }
+        finally { await f.Execute("ALTER TABLE qtkd.notification DROP CONSTRAINT customer_test_reject"); }
         var keys = new[] { Guid.NewGuid().ToString(), Guid.NewGuid().ToString() };
         var responses = await Task.WhenAll(keys.Select(key => Post(manager, path + "/suspend", request, key)));
         Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }, responses.Select(r => r.StatusCode).Order().ToArray());
@@ -336,14 +343,14 @@ public sealed class CustomerReactivationPostgresTests
         Assert.Equal("IDEMPOTENCY_KEY_REUSED", await Error(await Post(manager, path + "/suspend", request with { Reason = "Other" }, keys[winner])));
         Assert.Equal("ALREADY_IN_STATUS", await Error(await Post(manager, path + "/suspend", request, Guid.NewGuid().ToString())));
         Assert.Single(result.GetProperty("customer").GetProperty("statusDecisions").EnumerateArray());
-        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.customer_status_outbox o JOIN qtkd.customer_status_decision d USING(decision_id) WHERE d.confirmed_by=@id", f.Users["manager"]));
+        Assert.Equal(1, await f.Count("SELECT count(DISTINCT n.source_event_key) FROM qtkd.notification n JOIN qtkd.customer_status_decision d ON n.source_event_key='customer:decision:'||d.decision_id::text WHERE d.confirmed_by=@id", f.Users["manager"]));
         Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE actor_id=@id AND action='CUSTOMER_SUSPENDED'", f.Users["manager"]));
-        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.customer_operation WHERE actor_id=@id AND operation='suspend'", f.Users["manager"]));
-        // No notification configuration is a valid completion, with no extra outbox row.
+        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.idempotency_request WHERE actor_id=@id AND operation='customer:suspend'", f.Users["manager"]));
+        // No extra routing still records the decision for the active Sales audience.
         f.Source.Notifications = [];
         var noNoticePath = "/api/v1/customers/" + await f.Customer(suspended: false);
         Assert.Equal(HttpStatusCode.OK, (await Post(manager, noNoticePath + "/suspend", Suspend(await ReviewToken(manager, noNoticePath)), Guid.NewGuid().ToString())).StatusCode);
-        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.customer_status_outbox o JOIN qtkd.customer_status_decision d USING(decision_id) WHERE d.confirmed_by=@id", f.Users["manager"]));
+        Assert.Equal(2, await f.Count("SELECT count(DISTINCT n.source_event_key) FROM qtkd.notification n JOIN qtkd.customer_status_decision d ON n.source_event_key='customer:decision:'||d.decision_id::text WHERE d.confirmed_by=@id", f.Users["manager"]));
     }
 
     [LocalCustomerPostgresFact]
@@ -370,40 +377,30 @@ public sealed class CustomerReactivationPostgresTests
     }
 
     [LocalCustomerPostgresFact]
-    public async Task Suspension_delegation_is_action_specific_owner_scoped_and_rechecked_after_slow_review()
+    public async Task Status_actions_require_sales_manager_role_and_scope_and_delegation_routes_are_removed()
     {
         await using var f = await Fixture.Create(); using var manager = await f.Client("manager"); using var staff = await f.Client("staff");
-        f.Source.SuspensionComplete = true;
-        var path = "/api/v1/customers/" + await f.Customer(suspended: false);
-        var peerPath = "/api/v1/customers/" + await f.Customer("other", suspended: false);
-        var body = new { granteeId = f.Users["staff"], action = "suspend", expiresAt = DateTimeOffset.UtcNow.AddHours(1) };
-        var grantResponse = await manager.PostAsJsonAsync("/api/v1/customers/delegations", body);
-        Assert.Equal(HttpStatusCode.OK, grantResponse.StatusCode);
-        var grant = await grantResponse.Content.ReadFromJsonAsync<JsonElement>();
-        var id = grant.GetProperty("id").GetGuid(); Assert.Equal("suspend", grant.GetProperty("action").GetString());
-        Assert.Equal("DELEGATION_EXISTS", await Error(await manager.PostAsJsonAsync("/api/v1/customers/delegations", body)));
-        var permissions = await staff.GetFromJsonAsync<JsonElement>(path + "/status-permissions");
-        Assert.True(permissions.GetProperty("canSuspend").GetBoolean()); Assert.False(permissions.GetProperty("canReactivate").GetBoolean());
-        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync(peerPath + "/suspension-review")).StatusCode);
-        var request = Suspend(await ReviewToken(staff, path));
-        f.Source.SuspensionStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        f.Source.SuspensionContinue = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pending = Post(staff, path + "/suspend", request, Guid.NewGuid().ToString());
-        await f.Source.SuspensionStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
-        await f.Execute("UPDATE qtkd.customer_status_delegation SET granted_at=clock_timestamp()-interval '2 minutes',expires_at=clock_timestamp()-interval '1 minute' WHERE delegation_id=@id", ("id", id));
-        f.Source.SuspensionContinue.SetResult(true);
-        Assert.Equal(HttpStatusCode.Forbidden, (await pending).StatusCode);
-        var unchanged = await manager.GetFromJsonAsync<JsonElement>(path); Assert.Equal("active", unchanged.GetProperty("status").GetString());
-        Assert.Equal(HttpStatusCode.OK, (await manager.PostAsJsonAsync("/api/v1/customers/delegations/" + id + "/revoke", new { })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await manager.PostAsJsonAsync("/api/v1/customers/delegations", new { granteeId = f.Users["staff"], action = "suspend" })).StatusCode);
-        var key = Guid.NewGuid().ToString();
-        Assert.Equal(HttpStatusCode.OK, (await Post(staff, path + "/suspend", request, key)).StatusCode);
-        var list = await manager.GetFromJsonAsync<JsonElement>("/api/v1/customers/delegations");
-        var currentId = list.EnumerateArray().Single(d => d.GetProperty("state").GetString() == "active"
-            && d.GetProperty("granteeId").GetGuid() == f.Users["staff"]
-            && d.GetProperty("action").GetString() == "suspend").GetProperty("id").GetGuid();
-        await manager.PostAsJsonAsync("/api/v1/customers/delegations/" + currentId + "/revoke", new { });
-        Assert.Equal(HttpStatusCode.Forbidden, (await Post(staff, path + "/suspend", request, key)).StatusCode);
+        f.Source.Complete = f.Source.Allowed = f.Source.SuspensionComplete = true;
+        foreach (var suspended in new[] { false, true })
+        {
+            var path = "/api/v1/customers/" + await f.Customer(suspended: suspended);
+            var permission = await staff.GetFromJsonAsync<JsonElement>(path + "/status-permissions");
+            Assert.False(permission.GetProperty("canSuspend").GetBoolean()); Assert.False(permission.GetProperty("canReactivate").GetBoolean());
+            var allowed = await manager.GetFromJsonAsync<JsonElement>(path + "/status-permissions");
+            Assert.True(allowed.GetProperty("canSuspend").GetBoolean()); Assert.True(allowed.GetProperty("canReactivate").GetBoolean());
+            Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync(path + "/suspension-review")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync(path + "/reactivation-context")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Post(staff, path + "/suspend", Suspend("unused"), Guid.NewGuid().ToString())).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Post(staff, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())).StatusCode);
+        }
+        var hidden = "/api/v1/customers/" + await f.Customer("outside");
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.GetAsync(hidden + "/status-permissions")).StatusCode);
+        foreach (var client in new[] { staff, manager })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/customers/delegations/candidates")).StatusCode);
+            var removed = await client.PostAsJsonAsync("/api/v1/customers/delegations", new { granteeId = f.Users["staff"], action = "suspend" });
+            Assert.Contains(removed.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+        }
     }
 
     [LocalCustomerPostgresFact]
@@ -434,18 +431,12 @@ public sealed class CustomerReactivationPostgresTests
         Assert.Equal(3, review.GetProperty("items").GetArrayLength());
         Assert.Contains(review.GetProperty("missingSources").EnumerateArray(), x => x.GetString() == "operations_jobs");
         Assert.Contains(review.GetProperty("missingSources").EnumerateArray(), x => x.GetString() == "unbilled_services");
-        Assert.Empty(review.GetProperty("notificationDepartments").EnumerateArray());
+        Assert.Contains(review.GetProperty("notificationDepartments").EnumerateArray(), d => d.GetString() == "Kinh doanh");
         var oldToken = review.GetProperty("reviewToken").GetString();
         await f.Execute("UPDATE qtkd.contract SET status='Active' WHERE owner_id=@id AND title='Visible review fixture'", ("id", f.Users["staff"]));
         Assert.NotEqual(oldToken, await ReviewToken(manager, path));
-        Assert.Equal(HttpStatusCode.OK, (await manager.PostAsJsonAsync("/api/v1/customers/delegations", new { granteeId = f.Users["staff"], action = "suspend" })).StatusCode);
-        var limitedResponse = await staff.GetAsync(path + "/suspension-review"); var limitedText = await limitedResponse.Content.ReadAsStringAsync();
-        Assert.Equal(HttpStatusCode.OK, limitedResponse.StatusCode); Assert.DoesNotContain("Hidden peer contract", limitedText);
-        var limited = JsonSerializer.Deserialize<JsonElement>(limitedText);
-        Assert.Equal(2, limited.GetProperty("items").GetArrayLength());
-        Assert.Contains(limited.GetProperty("missingSources").EnumerateArray(), x => x.GetString() == "restricted_contracts");
-        Assert.Equal("REVIEW_INCOMPLETE", await Error(await Post(manager, path + "/suspend", Suspend(await ReviewToken(manager, path)), Guid.NewGuid().ToString())));
-        var view = await manager.GetFromJsonAsync<JsonElement>(path); Assert.Equal("active", view.GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync(path + "/suspension-review")).StatusCode);
+
     }
 
     [LocalCustomerPostgresFact]
@@ -481,7 +472,7 @@ public sealed class CustomerReactivationPostgresTests
         Assert.Equal("REVIEW_INCOMPLETE", await Error(await Post(manager, "/api/v1/customers/" + noDecision + "/reactivate", Reactivate(), Guid.NewGuid().ToString())));
 
         // Force a storage failure after state/decision/audit writes; everything must roll back.
-        await f.Execute("ALTER TABLE qtkd.customer_status_outbox ADD CONSTRAINT customer_test_reject CHECK (payload->>'reason' <> 'simulate outbox failure')");
+        await f.Execute("ALTER TABLE qtkd.notification ADD CONSTRAINT customer_test_reject CHECK (record_type <> 'Customer') NOT VALID");
         try
         {
             Assert.Equal(HttpStatusCode.Conflict, (await Post(manager, path + "/reactivate", Reactivate(reason: "simulate outbox failure"), Guid.NewGuid().ToString())).StatusCode);
@@ -489,7 +480,7 @@ public sealed class CustomerReactivationPostgresTests
             Assert.Equal("suspended", unchanged.GetProperty("status").GetString()); Assert.Equal(1, unchanged.GetProperty("version").GetInt32());
             Assert.Single(unchanged.GetProperty("statusDecisions").EnumerateArray());
         }
-        finally { await f.Execute("ALTER TABLE qtkd.customer_status_outbox DROP CONSTRAINT customer_test_reject"); }
+        finally { await f.Execute("ALTER TABLE qtkd.notification DROP CONSTRAINT customer_test_reject"); }
 
         var keys = new[] { Guid.NewGuid().ToString(), Guid.NewGuid().ToString() };
         var responses = await Task.WhenAll(keys.Select(key => Post(manager, path + "/reactivate", Reactivate(), key)));
@@ -504,9 +495,9 @@ public sealed class CustomerReactivationPostgresTests
         await using var find = new NpgsqlCommand("SELECT customer_id FROM qtkd.customer WHERE customer_code=@code", f.Db);
         find.Parameters.AddWithValue("code", code); var id = (Guid)(await find.ExecuteScalarAsync())!;
         Assert.Equal(2, await f.Count("SELECT count(*) FROM qtkd.customer_status_decision WHERE customer_id=@id", id)); // legacy + new
-        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.customer_status_outbox o JOIN qtkd.customer_status_decision d USING(decision_id) WHERE d.customer_id=@id", id));
+        Assert.True(await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id AND source_event_key IS NOT NULL", id) > 0);
         Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE entity_id=@id AND action='CUSTOMER_REACTIVATED'", id));
-        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.customer_operation WHERE customer_id=@id AND operation='reactivate'", id));
+        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.idempotency_request WHERE response->>'customerId'=@id::text AND operation='customer:reactivate'", id));
     }
 
     [LocalCustomerPostgresFact]
@@ -563,84 +554,72 @@ public sealed class CustomerReactivationPostgresTests
     }
 
     [LocalCustomerPostgresFact]
-    public async Task Customer_notification_invalid_routing_is_retained_and_inactive_recipients_are_excluded()
+    public async Task Invalid_notification_routing_rolls_back_before_commit_and_active_recipients_are_deduplicated()
     {
         await using var f = await Fixture.Create(); using var manager = await f.Client("manager");
         f.Source.Complete = f.Source.Allowed = true; f.Source.Notifications = ["NOT_A_DEPARTMENT"];
-        var code = await f.Customer(); var path = "/api/v1/customers/" + code;
-        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())).StatusCode);
-        await using var find = new NpgsqlCommand("SELECT customer_id FROM qtkd.customer WHERE customer_code=@code", f.Db);
-        find.Parameters.AddWithValue("code", code); var id = (Guid)(await find.ExecuteScalarAsync())!;
-        await f.PublishNotifications();
-        Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id", id));
-        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.customer_status_outbox o JOIN qtkd.customer_status_decision d USING(decision_id) WHERE d.customer_id=@id AND o.status='Failed' AND o.attempts>0", id));
+        var path = "/api/v1/customers/" + await f.Customer();
+        Assert.Equal("NOTIFICATION_CONFIGURATION_INVALID", await Error(await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())));
+        Assert.Equal("suspended", (await manager.GetFromJsonAsync<JsonElement>(path)).GetProperty("status").GetString());
         await f.Execute("UPDATE qtkd.user_account SET status='Disabled' WHERE user_id=@id", ("id", f.Users["other"]));
-        await f.Execute("UPDATE qtkd.customer_status_outbox SET payload=jsonb_set(payload,'{departments}','[\"KD\",\"KD\"]'::jsonb) WHERE decision_id IN (SELECT decision_id FROM qtkd.customer_status_decision WHERE customer_id=@id)", ("id", id));
+        f.Source.Notifications = ["KD", "Kinh doanh", "KD"];
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())).StatusCode);
         await f.PublishNotifications();
-        Assert.True(await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id AND send_status='Sent'", id) > 0);
         Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.notification WHERE recipient_id=@id", f.Users["other"]));
-        Assert.Equal(0, await f.Count("SELECT count(*) FROM (SELECT recipient_id FROM qtkd.notification WHERE record_id=@id GROUP BY recipient_id HAVING count(*)>1) x", id));
+        Assert.Equal(0, await f.Count("SELECT count(*) FROM (SELECT source_event_key,recipient_id FROM qtkd.notification WHERE source_event_key IS NOT NULL GROUP BY source_event_key,recipient_id HAVING count(*)>1) x", f.Users["other"]));
     }
 
     [LocalCustomerPostgresFact]
-    public async Task Delegation_checks_recipient_owner_expiry_revocation_and_running_request()
+    public async Task Missing_recipient_is_a_precommit_storage_error_and_does_not_lose_or_partially_commit_a_decision()
     {
-        await using var f = await Fixture.Create(); using var manager = await f.Client("manager"); using var employee = await f.Client("staff");
-        var code = await f.Customer(); var peer = await f.Customer("other"); var path = "/api/v1/customers/" + code;
-        f.Source.Complete = true; f.Source.Allowed = true;
-        Assert.Equal(HttpStatusCode.Forbidden, (await employee.GetAsync("/api/v1/customers/delegations")).StatusCode);
-        var candidates = await manager.GetFromJsonAsync<JsonElement>("/api/v1/customers/delegations/candidates");
-        Assert.Contains(candidates.EnumerateArray(), c => c.GetProperty("id").GetGuid() == f.Users["staff"]);
-        Assert.DoesNotContain(candidates.EnumerateArray(), c => c.GetProperty("id").GetGuid() == f.Users["outside"]);
-        foreach (var invalid in new[] { f.Users["manager"], f.Users["outside"], Guid.Empty })
-            Assert.Equal(HttpStatusCode.BadRequest, (await manager.PostAsJsonAsync("/api/v1/customers/delegations", new { granteeId = invalid, action = "reactivate" })).StatusCode);
-        Assert.Equal("DELEGATION_EXPIRY_INVALID", await Error(await manager.PostAsJsonAsync("/api/v1/customers/delegations",
-            new { granteeId = f.Users["staff"], action = "reactivate", expiresAt = DateTimeOffset.UtcNow.AddMinutes(-1) })));
-        var body = new { granteeId = f.Users["staff"], action = "reactivate", reason = "Ủy quyền kiểm thử" };
-        var grants = await Task.WhenAll(manager.PostAsJsonAsync("/api/v1/customers/delegations", body), manager.PostAsJsonAsync("/api/v1/customers/delegations", body));
-        Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }, grants.Select(r => r.StatusCode).Order().ToArray());
-        var grant = await grants.Single(r => r.StatusCode == HttpStatusCode.OK).Content.ReadFromJsonAsync<JsonElement>();
-        var grantId = grant.GetProperty("id").GetGuid();
-        var permission = await employee.GetFromJsonAsync<JsonElement>(path + "/status-permissions");
-        Assert.False(permission.GetProperty("canSuspend").GetBoolean()); Assert.True(permission.GetProperty("canReactivate").GetBoolean());
-        Assert.Equal(HttpStatusCode.Forbidden, (await Post(employee, "/api/v1/customers/" + peer + "/reactivate", Reactivate(), Guid.NewGuid().ToString())).StatusCode);
-        var revoke = "/api/v1/customers/delegations/" + grantId + "/revoke";
-        Assert.Equal(HttpStatusCode.OK, (await manager.PostAsJsonAsync(revoke, new { })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await manager.PostAsJsonAsync(revoke, new { })).StatusCode);
-        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE entity_id=@id AND action='CUSTOMER_DELEGATION_REVOKED'", grantId));
-        Assert.Equal(HttpStatusCode.Forbidden, (await Post(employee, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())).StatusCode);
+        await using var f = await Fixture.Create(); using var manager = await f.Client("manager");
+        f.Source.Complete = f.Source.Allowed = true; f.Source.Notifications = ["PC"];
+        var path = "/api/v1/customers/" + await f.Customer(); var key = Guid.NewGuid().ToString();
+        var recipients = new List<Guid>();
+        await using (var command = new NpgsqlCommand("UPDATE qtkd.user_account SET status='Disabled' WHERE status='Active' AND department_id IN (SELECT department_id FROM qtkd.department WHERE code='PC') RETURNING user_id", f.Db))
+        await using (var reader = await command.ExecuteReaderAsync())
+            while (await reader.ReadAsync()) recipients.Add(reader.GetGuid(0));
+        try
+        {
+            Assert.Equal("NOTIFICATION_RECIPIENTS_UNAVAILABLE", await Error(await Post(manager, path + "/reactivate", Reactivate(), key)));
+            var current = await manager.GetFromJsonAsync<JsonElement>(path);
+            Assert.Equal("suspended", current.GetProperty("status").GetString()); Assert.Equal(1, current.GetProperty("version").GetInt32());
+            Assert.Single(current.GetProperty("statusDecisions").EnumerateArray());
+            Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.idempotency_request WHERE actor_id=@id AND operation='customer:reactivate'", f.Users["manager"]));
+            Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE actor_id=@id AND action='CUSTOMER_REACTIVATED'", f.Users["manager"]));
+        }
+        finally { await f.Execute("UPDATE qtkd.user_account SET status='Active' WHERE user_id=ANY(@users)", ("users", recipients.ToArray())); }
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/reactivate", Reactivate(), key)).StatusCode);
+    }
 
-        var timed = await manager.PostAsJsonAsync("/api/v1/customers/delegations", new { granteeId = f.Users["staff"], action = "reactivate", expiresAt = DateTimeOffset.UtcNow.AddHours(1) });
-        var timedId = (await timed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        await f.Execute("UPDATE qtkd.customer_status_delegation SET granted_at=clock_timestamp()-interval '2 minutes',expires_at=clock_timestamp()-interval '1 minute' WHERE delegation_id=@id", ("id", timedId));
-        permission = await employee.GetFromJsonAsync<JsonElement>(path + "/status-permissions");
-        Assert.False(permission.GetProperty("canReactivate").GetBoolean());
-        Assert.Equal(HttpStatusCode.Forbidden, (await Post(employee, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())).StatusCode);
-
-        // Expiry is rechecked after loading a slow authoritative source.
-        var expires = DateTimeOffset.UtcNow.AddSeconds(3);
-        Assert.Equal(HttpStatusCode.OK, (await manager.PostAsJsonAsync("/api/v1/customers/delegations",
-            new { granteeId = f.Users["staff"], action = "reactivate", expiresAt = expires })).StatusCode);
-        f.Source.Started = new(TaskCreationOptions.RunContinuationsAsynchronously); f.Source.Continue = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pending = Post(employee, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString());
+    [LocalCustomerPostgresFact]
+    public async Task Role_permission_is_rechecked_after_slow_verification_and_before_replaying_a_success()
+    {
+        await using var f = await Fixture.Create(); using var manager = await f.Client("manager");
+        f.Source.Complete = f.Source.Allowed = true;
+        var path = "/api/v1/customers/" + await f.Customer(); var key = Guid.NewGuid().ToString();
+        f.Source.Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Source.Continue = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = Post(manager, path + "/reactivate", Reactivate(), key);
         await f.Source.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var delay = expires - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(200);
-        if (delay > TimeSpan.Zero) await Task.Delay(delay);
-        f.Source.Continue.SetResult(true);
-        Assert.Equal(HttpStatusCode.Forbidden, (await pending).StatusCode);
-        Assert.Equal("suspended", (await employee.GetFromJsonAsync<JsonElement>(path)).GetProperty("status").GetString());
-
-        var renewed = await manager.PostAsJsonAsync("/api/v1/customers/delegations", body);
-        var renewedId = (await renewed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        f.Source.Started = new(TaskCreationOptions.RunContinuationsAsynchronously); f.Source.Continue = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var running = Post(employee, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString());
-        await f.Source.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var revoking = manager.PostAsJsonAsync($"/api/v1/customers/delegations/{renewedId}/revoke", new { });
-        await Task.Delay(200); Assert.False(revoking.IsCompleted);
-        f.Source.Continue.SetResult(true);
-        Assert.Equal(HttpStatusCode.OK, (await running).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await revoking).StatusCode);
-        permission = await employee.GetFromJsonAsync<JsonElement>(path + "/status-permissions");
-        Assert.False(permission.GetProperty("canReactivate").GetBoolean());
+        try
+        {
+            await f.Execute("DELETE FROM qtkd.role_permission WHERE role='SalesManager' AND permission_code='customers.change-status'");
+            f.Source.Continue.SetResult(true);
+            Assert.Equal(HttpStatusCode.Forbidden, (await pending).StatusCode);
+            Assert.Equal("suspended", (await manager.GetFromJsonAsync<JsonElement>(path)).GetProperty("status").GetString());
+        }
+        finally
+        {
+            f.Source.Continue.TrySetResult(true);
+            await f.Execute("INSERT INTO qtkd.role_permission(role,permission_code) VALUES('SalesManager','customers.change-status') ON CONFLICT DO NOTHING");
+        }
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/reactivate", Reactivate(), key)).StatusCode);
+        try
+        {
+            await f.Execute("DELETE FROM qtkd.role_permission WHERE role='SalesManager' AND permission_code='customers.change-status'");
+            Assert.Equal(HttpStatusCode.Forbidden, (await Post(manager, path + "/reactivate", Reactivate(), key)).StatusCode);
+        }
+        finally { await f.Execute("INSERT INTO qtkd.role_permission(role,permission_code) VALUES('SalesManager','customers.change-status') ON CONFLICT DO NOTHING"); }
     }
 }

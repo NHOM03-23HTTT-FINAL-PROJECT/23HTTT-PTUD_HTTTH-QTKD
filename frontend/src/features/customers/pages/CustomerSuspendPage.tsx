@@ -44,7 +44,7 @@ const KIND_META: Record<ImpactKind, { label: string; stat: string; icon: IconNam
 };
 const KINDS = Object.keys(KIND_META) as ImpactKind[];
 
-type ServerAlert = 'save-failed' | 'network' | 'conflict' | 'forbidden' | 'review-incomplete' | 'review-failed' | 'plan-incomplete';
+type ServerAlert = 'notification-unavailable' | 'save-failed' | 'network' | 'conflict' | 'forbidden' | 'review-incomplete' | 'review-failed' | 'plan-incomplete';
 
 function newIdempotencyKey() {
   return typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
@@ -181,6 +181,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
         navigate(ROUTES.customerDetail(customer.code), { replace: true, state });
       } else if (code === 'CONFLICT' || code === 'NOT_FOUND') setServerAlert('conflict');
       else if (code === 'FORBIDDEN') setServerAlert('forbidden');
+      else if (code === 'NOTIFICATION_UNAVAILABLE') setServerAlert('notification-unavailable');
       else if (code === 'REVIEW_INCOMPLETE') setServerAlert('review-incomplete');
       else if (code === 'REVIEW_CHANGED') { setServerAlert('review-incomplete'); setReview(null); }
       else if (code === 'PLAN_INCOMPLETE') setServerAlert('plan-incomplete');
@@ -519,7 +520,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
             )}
             {(IS_MOCK_AUTH || noticeDepartments.length > 0) && <li>
               <Icon name="check" className="icon-tone--success" />
-              {(noticeDepartments.length ? noticeDepartments : ['Kế toán']).join(', ')} {IS_MOCK_AUTH ? 'nhận thông báo quyết định và phương án.' : 'được ghi vào hàng đợi thông báo quyết định và phương án.'}
+              {(noticeDepartments.length ? noticeDepartments : ['Kế toán']).join(', ')} sẽ nhận thông báo về thay đổi trạng thái khách hàng.
             </li>}
           </ul>
         </Dialog>
@@ -540,6 +541,8 @@ function SuspendAlertBanner({ kind, retrying, onRetry, onReload }: AlertBannerPr
   switch (kind) {
     case 'plan-incomplete':
       return <Alert tone="warning" title="Phương án xử lý chưa đầy đủ">Chọn hướng xử lý cho từng hồ sơ và ghi căn cứ phối hợp trước khi xác nhận.</Alert>;
+    case 'notification-unavailable':
+      return <Alert tone="danger" title="Chưa ghi nhận được thông báo">Thao tác chưa được lưu. Liên hệ quản trị để kiểm tra thiết lập người nhận thông báo.</Alert>;
     case 'save-failed':
       return (
         <Alert tone="danger" title="Tạm ngưng không thành công" action={retry('Kiểm tra kết quả và thử lại')}>

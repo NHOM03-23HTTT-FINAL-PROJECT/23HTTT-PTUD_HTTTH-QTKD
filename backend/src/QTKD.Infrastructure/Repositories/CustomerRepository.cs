@@ -1,5 +1,6 @@
 using System.Data;
 using System.Linq.Expressions;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -73,26 +74,32 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
     public Task LockRequest(Guid actor, string operation, string key, CancellationToken ct) => db.Database.IsNpgsql()
         ? db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({$"customer:{actor}:{operation}:{key}"}, 0))", ct)
         : Task.CompletedTask;
-    public async Task<CustomerReceipt?> Receipt(Guid actor, string operation, string key, CancellationToken ct) =>
-        await db.Set<CustomerOperation>().AsNoTracking().Where(r => r.ActorId == actor && r.Operation == operation && r.RequestKey == key)
-            .Select(r => new CustomerReceipt(r.CustomerId, r.RequestHash, r.Response)).SingleOrDefaultAsync(ct);
+    private static string ReceiptOperation(string operation) => "customer:" + operation;
+    public async Task<CustomerReceipt?> Receipt(Guid actor, string operation, string key, CancellationToken ct)
+    {
+        var receipt = await db.Set<IdempotencyRequest>().AsNoTracking()
+            .SingleOrDefaultAsync(r => r.ActorId == actor && r.Operation == ReceiptOperation(operation) && r.Key == key, ct);
+        if (receipt is null) return null;
+        using var document = JsonDocument.Parse(receipt.Response);
+        return new(document.RootElement.GetProperty("customerId").GetGuid(), receipt.Fingerprint,
+            document.RootElement.GetProperty("result").GetRawText());
+    }
     public async Task SaveReceipt(Guid actor, string operation, string key, string hash, Guid customer, string response, CancellationToken ct)
     {
-        db.Add(new CustomerOperation { ActorId = actor, Operation = operation, RequestKey = key, RequestHash = hash,
-            CustomerId = customer, Response = response, CreatedAt = await Now(ct) });
+        using var document = JsonDocument.Parse(response);
+        db.Add(new IdempotencyRequest { ActorId = actor, Operation = ReceiptOperation(operation), Key = key, Fingerprint = hash,
+            Response = JsonSerializer.Serialize(new { customerId = customer, result = document.RootElement }), CreatedAt = await Now(ct) });
         await db.SaveChangesAsync(ct);
     }
     private IQueryable<CustomerRecord> Records(IQueryable<Customer> source) =>
         from c in source
         join owner in Users on c.AccountManagerId equals owner.UserId
-        join profile in db.Set<CustomerProfileData>().AsNoTracking() on c.CustomerId equals profile.CustomerId into profiles
-        from p in profiles.DefaultIfEmpty()
-        join creator in Users on p.CreatedBy equals (Guid?)creator.UserId into creators
+        join creator in Users on c.CreatedBy equals (Guid?)creator.UserId into creators
         from creator in creators.DefaultIfEmpty()
         select new CustomerRecord(c.CustomerId, c.CustomerName, c.TaxCode, c.Address, c.LegalRepresentative,
             c.ContactName ?? "", c.ContactTitle ?? "", c.Phone ?? "", c.Email ?? "", c.CustomerGroup ?? "",
-            p == null ? new string[0] : p.ServiceGroups ?? new string[0], c.Status == ActiveStatus.Active ? "Active" : "Suspended",
-            c.AccountManagerId, owner.FullName, c.Version, p == null ? null : p.CreatedAt,
+            c.ServiceGroups, c.Status == ActiveStatus.Active ? "Active" : "Suspended",
+            c.AccountManagerId, owner.FullName, c.Version, c.CreatedAt,
             creator == null ? null : creator.FullName, c.CustomerUpdatedAt, c.CustomerCode, c.InterestedServices);
     public async Task<CustomerRecord?> Find(Guid department, string code, bool forUpdate, CancellationToken ct)
     {
@@ -159,13 +166,15 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
     {
         entity.CustomerName = v.Name; entity.Address = v.Address; entity.LegalRepresentative = v.Representative;
         entity.ContactName = v.ContactName; entity.ContactTitle = v.ContactTitle; entity.Phone = v.Phone; entity.Email = v.Email; entity.CustomerGroup = v.Group;
+        entity.ServiceGroups = v.Services;
     }
     public async Task<CustomerInsert> Insert(CustomerActor actor, CustomerValues values, CancellationToken ct)
     {
         var transaction = db.Database.CurrentTransaction ?? throw new InvalidOperationException("A customer write requires a transaction.");
         await transaction.CreateSavepointAsync("customer_insert", ct);
         var now = await Now(ct);
-        var entity = new Customer { CustomerCode = null!, TaxCode = values.TaxCode, AccountManagerId = actor.Id, CustomerUpdatedAt = now };
+        var entity = new Customer { CustomerCode = null!, TaxCode = values.TaxCode, AccountManagerId = actor.Id,
+            CustomerUpdatedAt = now, CreatedAt = now, CreatedBy = actor.Id, ProfileUpdatedAt = now };
         Assign(entity, values); db.Add(entity);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "customer_tax_code_key" })
@@ -174,18 +183,13 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
             db.ChangeTracker.Clear();
             return new(null, await Records(Scoped(actor.DepartmentId).Where(c => c.TaxCode == values.TaxCode)).SingleOrDefaultAsync(ct));
         }
-        db.Add(new CustomerProfileData { CustomerId = entity.CustomerId, ServiceGroups = values.Services,
-            CreatedAt = now, CreatedBy = actor.Id, UpdatedAt = now });
-        await db.SaveChangesAsync(ct);
         return new(entity.CustomerId, null);
     }
     public async Task Update(Guid customer, CustomerValues values, CancellationToken ct)
     {
         var entity = await db.Set<Customer>().SingleAsync(c => c.CustomerId == customer, ct);
         Assign(entity, values); entity.CustomerUpdatedAt = await Now(ct); entity.FlowRevision++;
-        var profile = await db.Set<CustomerProfileData>().SingleOrDefaultAsync(p => p.CustomerId == customer, ct);
-        if (profile is null) { profile = new CustomerProfileData { CustomerId = customer }; db.Add(profile); }
-        profile.ServiceGroups = values.Services; profile.UpdatedAt = entity.CustomerUpdatedAt;
+        entity.ProfileUpdatedAt = entity.CustomerUpdatedAt;
         await db.SaveChangesAsync(ct);
         // The existing DB trigger owns version increments. Refresh before building history/response.
         await db.Entry(entity).ReloadAsync(ct);
@@ -206,11 +210,6 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
             Reason = reason, Basis = basis, FollowUpPlan = plan, ConfirmedBy = actor, DecidedAt = await Now(ct), ReviewMetadata = metadata };
         db.Add(entity); await db.SaveChangesAsync(ct); return entity.DecisionId;
     }
-    public async Task AddOutbox(Guid decision, string payload, CancellationToken ct)
-    {
-        db.Add(new CustomerStatusOutbox { DecisionId = decision, Payload = payload, CreatedAt = await Now(ct) });
-        await db.SaveChangesAsync(ct);
-    }
     public async Task Audit(CustomerAuditEntry entry, CancellationToken ct)
     {
         db.Add(new AuditLog { EntityType = entry.EntityType, EntityId = entry.EntityId, Action = entry.Action, ActorId = entry.ActorId,
@@ -218,43 +217,5 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
             ValueBefore = entry.ValueBefore, ValueAfter = entry.ValueAfter, Note = entry.Note,
             IpAddress = http?.HttpContext?.Connection.RemoteIpAddress?.ToString() });
         await db.SaveChangesAsync(ct);
-    }
-    public async Task<bool> HasDelegation(Guid actor, Guid department, string action, CancellationToken ct)
-    {
-        var now = await Now(ct); var type = DecisionType(action);
-        return await db.Set<CustomerStatusDelegation>().AnyAsync(d => d.GranteeId == actor && d.DepartmentId == department
-            && d.Action == type && d.RevokedAt == null && (d.ExpiresAt == null || d.ExpiresAt > now), ct);
-    }
-    public Task<CustomerDelegatePerson[]> Candidates(Guid department, CancellationToken ct) =>
-        Users.Where(u => u.DepartmentId == department && u.Role == UserRole.SalesStaff && u.Status == UserStatus.Active)
-            .OrderBy(u => u.FullName).ThenBy(u => u.Username).Select(u => new CustomerDelegatePerson(u.UserId, u.FullName, u.Username)).ToArrayAsync(ct);
-    public Task<bool> EligibleRecipient(Guid id, CustomerActor grantor, CancellationToken ct) =>
-        Users.AnyAsync(u => u.UserId == id && u.UserId != grantor.Id && u.DepartmentId == grantor.DepartmentId
-            && u.Role == UserRole.SalesStaff && u.Status == UserStatus.Active, ct);
-    private IQueryable<CustomerDelegation> DelegationRows(Guid department, Guid? id = null) =>
-        from d in db.Set<CustomerStatusDelegation>().AsNoTracking()
-        join grantee in Users on d.GranteeId equals grantee.UserId
-        join grantor in Users on d.GrantedBy equals grantor.UserId
-        join revoker in Users on d.RevokedBy equals (Guid?)revoker.UserId into revokers
-        from revoker in revokers.DefaultIfEmpty()
-        where d.DepartmentId == department && (id == null || d.DelegationId == id)
-        orderby d.GrantedAt descending, d.DelegationId
-        select new CustomerDelegation(d.DelegationId, d.GranteeId, grantee.FullName, grantee.Username,
-            d.Action == CustomerDecisionType.Suspend ? "suspend" : "reactivate", d.Reason,
-            grantor.FullName, d.GrantedAt, d.ExpiresAt, d.RevokedAt, revoker == null ? null : revoker.FullName,
-            grantee.Status == UserStatus.Active && grantee.Role == UserRole.SalesStaff && grantee.DepartmentId == d.DepartmentId);
-    public Task<CustomerDelegation[]> Delegations(Guid department, CancellationToken ct) => DelegationRows(department).ToArrayAsync(ct);
-    public Task<CustomerDelegation?> Delegation(Guid department, Guid id, CancellationToken ct) =>
-        DelegationRows(department, id).SingleOrDefaultAsync(ct);
-    public async Task<Guid> Grant(CustomerActor actor, Guid grantee, string action, DateTime? expires, string? reason, CancellationToken ct)
-    {
-        var d = new CustomerStatusDelegation { GranteeId = grantee, GrantedBy = actor.Id, DepartmentId = actor.DepartmentId,
-            Action = DecisionType(action), Reason = reason, GrantedAt = await Now(ct), ExpiresAt = expires };
-        db.Add(d); await db.SaveChangesAsync(ct); return d.DelegationId;
-    }
-    public async Task Revoke(Guid department, Guid id, Guid actor, CancellationToken ct)
-    {
-        var d = await db.Set<CustomerStatusDelegation>().SingleAsync(d => d.DepartmentId == department && d.DelegationId == id, ct);
-        d.RevokedAt = await Now(ct); d.RevokedBy = actor; await db.SaveChangesAsync(ct);
     }
 }

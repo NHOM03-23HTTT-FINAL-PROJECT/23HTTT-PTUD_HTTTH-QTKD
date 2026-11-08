@@ -43,7 +43,7 @@ const CHECK_VIEW: Record<ReactivationCheck['status'], { icon: IconName; tone: st
   unknown: { icon: 'info', tone: 'neutral', badge: 'Chưa xác minh', badgeTone: 'neutral' },
 };
 
-type ServerAlert = 'save-failed' | 'network' | 'conflict' | 'forbidden' | 'conditions';
+type ServerAlert = 'notification-unavailable' | 'save-failed' | 'network' | 'conflict' | 'forbidden' | 'conditions';
 
 function newIdempotencyKey() {
   return typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
@@ -183,6 +183,7 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
         navigate(ROUTES.customerDetail(customer.code), { replace: true, state });
       } else if (code === 'CONFLICT' || code === 'NOT_FOUND') setServerAlert('conflict');
       else if (code === 'FORBIDDEN') setServerAlert('forbidden');
+      else if (code === 'NOTIFICATION_UNAVAILABLE') setServerAlert('notification-unavailable');
       else if (code === 'CONDITIONS_NOT_MET' || code === 'REVIEW_INCOMPLETE') setServerAlert('conditions');
       else if (code !== 'VALIDATION') setServerAlert(code === 'SAVE_FAILED' ? 'save-failed' : 'network');
     } finally {
@@ -478,6 +479,8 @@ function ReactivateAlertBanner({ kind, retrying, onRetry, onReload }: AlertBanne
     </button>
   );
   switch (kind) {
+    case 'notification-unavailable':
+      return <Alert tone="danger" title="Chưa ghi nhận được thông báo">Thao tác chưa được lưu. Liên hệ quản trị để kiểm tra thiết lập người nhận thông báo.</Alert>;
     case 'save-failed':
       return (
         <Alert tone="danger" title="Kích hoạt lại không thành công" action={retry}>

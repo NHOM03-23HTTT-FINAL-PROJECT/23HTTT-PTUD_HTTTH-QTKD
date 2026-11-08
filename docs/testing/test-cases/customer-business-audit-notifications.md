@@ -1,5 +1,7 @@
 # Kiểm thử Customer: BusinessException, audit và thông báo — 08/11/2026
 
+> Báo cáo lịch sử trước yêu cầu gộp storage/bỏ ủy quyền. Thiết kế và kết quả mới nằm ở [Customer storage consolidation](customer-storage-consolidation.md); không dùng nội dung outbox/ủy quyền dưới đây làm mô tả runtime mới.
+
 Phạm vi: SYS-CUS-01…06 hiện có và tích hợp tối thiểu vào Audit/Notifications chung. Nhánh `cus-flow` đã ghép main `0fe35ea` bằng commit `b6524cf`, không conflict. Commit `8a31daf` lưu phần thay CustomerFailure trước khi sửa tiếp. Không push trong lượt này.
 
 ## Thay đổi đã kiểm tra

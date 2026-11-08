@@ -3,6 +3,7 @@ using QTKD.Application.Features.Customers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using QTKD.Domain.Contracts;
 
 namespace QTKD.Infrastructure.Customers;
 
@@ -37,10 +38,12 @@ public sealed class PostgresCustomerStatusSource(ICustomerRepository repository,
         if (snapshot.HasPaymentApprovals) { failed.Add("approval"); missing.Add("payment_approval_review"); }
         // Schema alone cannot prove that these unfinished modules contain all work.
         // Keep their absence explicit; never manufacture zero jobs or unbilled services.
-        var departments = configuration.GetSection("Customers:SuspensionNotifications:Departments").Get<string[]>() ?? [];
+        var configured = configuration.GetSection("Customers:SuspensionNotifications:Departments").Get<string[]>();
+        var departments = configured is { Length: > 0 } ? configured
+            : items.Select(i => i.Department).Append("Kinh doanh").Distinct().ToArray();
         var knownDepartments = new[] { "Kinh doanh", "Khai thác", "Kế toán", "Pháp chế" };
         if (departments.Any(d => !knownDepartments.Contains(d)))
-            throw new InvalidOperationException("Invalid customer suspension notification department.");
+            throw new BusinessException("NOTIFICATION_CONFIGURATION_INVALID", 503);
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(snapshot)));
         return new(false, items.ToArray(), failed.Order().ToArray(), missing.Distinct().Order().ToArray(),
             fingerprint, departments.Distinct().Order().ToArray());
@@ -56,9 +59,15 @@ public sealed class PostgresCustomerStatusSource(ICustomerRepository repository,
             "VAN_HANH" => new[] { new ReactivationCheck("operation", "Vận hành", "unknown", "Chưa có xác nhận từ Khai thác") },
             _ => new[] { new ReactivationCheck("operation", "Căn cứ tiếp tục hợp tác", "unknown", "Chưa xác minh được điều kiện theo lý do tạm ngưng") }
         };
-        var departments = configuration.GetSection("Customers:ReactivationNotifications:Departments").Get<string[]>() ?? [];
+        var configured = configuration.GetSection("Customers:ReactivationNotifications:Departments").Get<string[]>();
+        var related = reasonGroup switch
+        {
+            "CONG_NO" => "Kế toán", "VAN_HANH" => "Khai thác",
+            "TRANH_CHAP" or "VI_PHAM_HD" => "Pháp chế", _ => "Kinh doanh"
+        };
+        var departments = configured is { Length: > 0 } ? configured : new[] { "Kinh doanh", related };
         if (departments.Any(d => !new[] { "Kinh doanh", "Khai thác", "Kế toán", "Pháp chế" }.Contains(d)))
-            throw new InvalidOperationException("Invalid customer reactivation notification department.");
+            throw new BusinessException("NOTIFICATION_CONFIGURATION_INVALID", 503);
         return Task.FromResult(new ReactivationSourceResult(false, false, ["authoritative_confirmation"], checks, null,
             departments.Distinct().Order().ToArray()));
     }

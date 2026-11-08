@@ -277,61 +277,36 @@ try {
     assert.equal(Number((await db.query('SELECT count(*) n FROM qtkd.customer WHERE tax_code=$1', [lostTax])).rows[0].n), 1);
     await page.unroute(pattern);
   });
-  await check('reactivation is connected, delegated by person, and blocked for missing real confirmation', page, async () => {
-    await manager.goto(base + '/khach-hang');
-    await manager.getByRole('link', { name: 'Ủy quyền trạng thái', exact: true }).click();
-    await manager.getByLabel('Nhân viên', { exact: false }).selectOption(staff.id);
-    assert.equal(await manager.getByLabel('Thao tác được giao').inputValue(), 'reactivate');
-    await manager.getByLabel('Hết hiệu lực lúc').fill('2020-01-01T00:00');
-    await manager.getByRole('button', { name: 'Giao quyền', exact: true }).click();
-    await manager.getByText('Thời điểm hết hạn phải ở trong tương lai.', { exact: true }).waitFor();
-    await manager.getByLabel('Hết hiệu lực lúc').fill('');
-    await manager.getByLabel('Ghi chú').fill('Kiểm thử UI API ' + prefix);
-    const granting = manager.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/customers/delegations' && r.request().method() === 'POST');
-    await manager.getByRole('button', { name: 'Giao quyền', exact: true }).click();
-    const granted = await granting; assert.equal(granted.status(), 200); const grant = await granted.json();
-    await manager.locator('.delegation-item').filter({ hasText: prefix + '.staff' }).waitFor();
+  await check('only the manager opens reactivation and incomplete real sources keep the customer suspended', manager, async () => {
     await page.goto(base + '/khach-hang/' + suspended + '/kich-hoat-lai');
-    await page.getByText('Chưa đủ dữ liệu xác minh', { exact: true }).waitFor();
-    assert(await page.getByRole('button', { name: 'Xác nhận kích hoạt lại', exact: true }).isDisabled());
-    assert.equal((await row(suspended)).status, 'Suspended');
-    await manager.locator('.delegation-item').filter({ hasText: prefix + '.staff' }).getByRole('button', { name: 'Thu hồi', exact: true }).click();
-    const revoking = manager.waitForResponse(r => new URL(r.url()).pathname.endsWith('/delegations/' + grant.id + '/revoke'));
-    await manager.getByRole('alertdialog').getByRole('button', { name: 'Thu hồi quyền', exact: true }).click();
-    assert.equal((await revoking).status(), 200);
-    await manager.getByText('Đã thu hồi quyền.', { exact: true }).waitFor();
-    await page.reload();
     await page.getByText('Bạn không có quyền kích hoạt lại khách hàng này', { exact: true }).waitFor();
+    await manager.goto(base + '/khach-hang/' + suspended + '/kich-hoat-lai');
+    await manager.getByText('Chưa đủ dữ liệu xác minh', { exact: true }).waitFor();
+    assert(await manager.getByRole('button', { name: 'Xác nhận kích hoạt lại', exact: true }).isDisabled());
+    assert.equal((await row(suspended)).status, 'Suspended');
+    await manager.screenshot({ path: join(output, 'reactivation-real-review.png'), fullPage: true });
   });
-  await check('ordinary employee cannot open delegation management or read its API', page, async () => {
-    let requests = 0;
-    const observe = r => { if (new URL(r.url()).pathname.startsWith('/api/v1/customers/delegations')) requests++; };
-    page.on('request', observe);
-    await page.goto(base + '/khach-hang/uy-quyen');
-    await page.waitForURL(u => u.pathname === '/');
-    assert.equal(await page.getByRole('heading', { name: 'Ủy quyền trạng thái khách hàng', exact: true }).count(), 0);
-    assert.equal(requests, 0); page.off('request', observe);
-  });
-  await check('personal suspend grant opens only the assigned customer route and revocation closes it', page, async () => {
+  await check('delegation management is removed from the customer UI and backend', manager, async () => {
+    for (const current of [page, manager]) {
+      await current.goto(base + '/khach-hang');
+      await current.getByRole('heading', { name: 'Danh sách khách hàng', exact: true }).waitFor();
+      assert.equal(await current.getByRole('link', { name: 'Ủy quyền trạng thái', exact: true }).count(), 0);
+    }
+    const removed = await lead.context.request.get(base + '/api/v1/customers/delegations/candidates',
+      { headers: { Authorization: 'Bearer ' + lead.token } });
+    assert.equal(removed.status(), 404);
     await manager.goto(base + '/khach-hang/uy-quyen');
-    await manager.getByLabel('Nhân viên', { exact: false }).selectOption(staff.id);
-    await manager.getByLabel('Thao tác được giao').selectOption('suspend');
-    const granting = manager.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/customers/delegations' && r.request().method() === 'POST');
-    await manager.getByRole('button', { name: 'Giao quyền', exact: true }).click();
-    const granted = await granting; assert.equal(granted.status(), 200); const grant = await granted.json();
-    await page.goto(base + '/khach-hang/' + code);
-    await page.getByRole('button', { name: 'Thao tác khác', exact: true }).click();
-    await page.getByRole('menuitem').filter({ hasText: 'Tạm ngưng khách hàng' }).click();
-    await page.getByRole('button', { name: 'Tiếp tục rà soát', exact: true }).waitFor();
-    await page.goto(base + '/khach-hang/' + peer + '/tam-ngung');
-    await page.getByText('Bạn không có quyền tạm ngưng khách hàng này', { exact: true }).waitFor();
-    const grantItem = manager.locator('.delegation-item').filter({ hasText: prefix + '.staff' }).filter({ hasText: 'Tạm ngưng khách hàng' });
-    await grantItem.getByRole('button', { name: 'Thu hồi', exact: true }).click();
-    const revoking = manager.waitForResponse(r => new URL(r.url()).pathname.endsWith('/delegations/' + grant.id + '/revoke'));
-    await manager.getByRole('alertdialog').getByRole('button', { name: 'Thu hồi quyền', exact: true }).click();
-    assert.equal((await revoking).status(), 200);
+    assert.equal(await manager.getByRole('heading', { name: 'Ủy quyền trạng thái khách hàng', exact: true }).count(), 0);
+  });
+  await check('staff cannot change status even on an assigned customer and manager receives both role permissions', page, async () => {
     await page.goto(base + '/khach-hang/' + code + '/tam-ngung');
     await page.getByText('Bạn không có quyền tạm ngưng khách hàng này', { exact: true }).waitFor();
+    for (const [actor, expected] of [[staff, false], [lead, true]]) {
+      const response = await actor.context.request.get(base + '/api/v1/customers/' + code + '/status-permissions',
+        { headers: { Authorization: 'Bearer ' + actor.token } });
+      assert.equal(response.status(), 200);
+      assert.deepEqual(await response.json(), { canSuspend: expected, canReactivate: expected });
+    }
     assert.equal((await row(code)).status, 'Active');
   });
   await check('suspension opens its real review, displays known contracts and blocks missing dependencies without writing', manager, async () => {
@@ -401,7 +376,7 @@ try {
     await auditPage.screenshot({ path: join(output, 'customer-shared-audit.png'), fullPage: true });
   });
   let notificationCustomer, notificationId;
-  await check('committed customer outbox reaches the real notification inbox and opens the authorized customer', page, async () => {
+  await check('a committed Pending notification reaches the real inbox and opens the authorized customer', page, async () => {
     // A historical decision fixture exercises delivery; it is not a claim that the missing production review source succeeds.
     notificationCustomer = await seedCustomer(actors.staff.id, 'Suspended');
     const current = await row(notificationCustomer);
@@ -410,8 +385,9 @@ try {
       await db.query("UPDATE qtkd.customer SET status='Active',customer_updated_at=clock_timestamp() WHERE customer_id=$1", [current.customer_id]);
       const decision = (await db.query(`INSERT INTO qtkd.customer_status_decision(customer_id,decision_type,reason,basis,confirmed_by)
         VALUES($1,'Reactivate','Fixture kiểm tra gửi thông báo','Nguồn fixture, không phải xác nhận Supabase',$2) RETURNING decision_id`, [current.customer_id, actors.manager.id])).rows[0];
-      await db.query('INSERT INTO qtkd.customer_status_outbox(decision_id,payload) VALUES($1,$2::jsonb)',
-        [decision.decision_id, JSON.stringify({ customerCode: notificationCustomer, type: 'Reactivate', departments: ['Kinh doanh'] })]);
+      await db.query(`INSERT INTO qtkd.notification(recipient_id,record_type,record_id,content,send_status,source_event_key)
+        VALUES($1,'Customer',$2,$3,'Pending',$4)`,
+        [staff.id,current.customer_id,'Khách hàng '+notificationCustomer+' đã được kích hoạt lại.','customer:decision:'+decision.decision_id]);
       await db.query('COMMIT');
     } catch (error) { await db.query('ROLLBACK'); throw error; }
     for (let attempt = 0; attempt < 40; attempt++) {

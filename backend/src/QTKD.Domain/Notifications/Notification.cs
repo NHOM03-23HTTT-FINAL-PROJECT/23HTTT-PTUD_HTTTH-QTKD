@@ -11,6 +11,7 @@ public sealed class Notification
     public bool IsRead { get; set; }
     public SendStatus SendStatus { get; set; }
     public DateTime CreatedAt { get; set; }
+    public string? SourceEventKey { get; set; }
 }
 
 /// <summary>Values of PostgreSQL enum qtkd.record_type. Names must match the database labels exactly.</summary>

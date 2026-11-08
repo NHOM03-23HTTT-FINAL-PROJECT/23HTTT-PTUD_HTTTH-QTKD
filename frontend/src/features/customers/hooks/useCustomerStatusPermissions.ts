@@ -5,13 +5,13 @@ import { apiRequest } from '@/lib/http/client';
 
 type Permissions = { canSuspend: boolean; canReactivate: boolean };
 
-/** The server evaluates the current person, action, customer ownership and delegation. */
+/** The server checks the Sales Manager role, permission and current department scope. */
 export function useCustomerStatusPermissions(code: string) {
   const { can, user } = useAuth();
   const scope = user ? [user.id, user.signedInAt, user.department, ...user.roles, ...[...user.permissions].sort()].join('|') : '';
   const key = scope + ':' + code;
   const [loadedKey, setLoadedKey] = useState('');
-  const mockAllowed = IS_MOCK_AUTH && can('customers.change-status');
+  const mockAllowed = IS_MOCK_AUTH && Boolean(user?.roles.includes('TP_KD')) && can('customers.change-status');
   const [permissions, setPermissions] = useState<Permissions>({ canSuspend: mockAllowed, canReactivate: mockAllowed });
   const [loading, setLoading] = useState(!IS_MOCK_AUTH && Boolean(code));
   const [failed, setFailed] = useState(false);

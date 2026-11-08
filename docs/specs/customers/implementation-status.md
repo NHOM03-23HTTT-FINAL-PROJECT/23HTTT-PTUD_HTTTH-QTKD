@@ -1,33 +1,32 @@
-# Trạng thái triển khai luồng khách hàng
+# Trạng thái triển khai khách hàng
 
-## Quyết định phạm vi đã thống nhất
+Cập nhật ngày 09/11/2026 theo yêu cầu gộp profile/receipt/outbox và bỏ ủy quyền cá nhân. Đã ghép main `c53b92c` gồm hotfix đăng nhập, không xung đột; phạm vi thay đổi chỉ customer và các điểm tích hợp tối thiểu của Notifications/Audit. Supabase đã áp hai migration customer còn chờ, hiện 16 applied / 0 pending và 32 bảng ứng dụng; API mới đang dùng env Supabase hiện có.
 
-- Nhân viên Kinh doanh có quyền xem khách hàng thuộc phạm vi phòng Kinh doanh; quyền cập nhật của nhân viên chỉ áp dụng cho khách do chính người đó phụ trách. Trưởng phòng có quyền cập nhật khách trong phạm vi phòng nếu được cấp quyền.
-- Quyền thay đổi trạng thái không mặc định cấp cho nhân viên. Customer có bảng/API ủy quyền riêng cho từng người, tách `suspend` và `reactivate`, chỉ áp dụng với khách họ phụ trách, có thời hạn/thu hồi và kiểm tra lại khi ghi. Trưởng phòng có `customers.change-status` xử lý khách trong phòng. Theo yêu cầu mới ngày 06/11/2026, SYS-CUS-03 backend được bổ sung lại.
-- Thiếu nguồn dữ liệu bắt buộc không đồng nghĩa với không có công việc, công nợ hoặc tranh chấp. Chưa có xác minh đáng tin cậy thì không được xác nhận chuyển trạng thái. Nhập số quyết định ngoại lệ không tự chứng minh quyết định đã được phê duyệt.
+## Quy tắc hiện tại
 
-## Đã có trong nhánh này
+- Nhân viên Kinh doanh xem khách trong phòng, chỉ sửa khách mình phụ trách. Trưởng phòng cần quyền tương ứng và phạm vi phòng.
+- SYS-CUS-03/04 chỉ Trưởng phòng Kinh doanh có `customers.change-status` và `customers.view`; kiểm tra lại quyền khi xác nhận/replay. Đã bỏ trang, nút, API, service và model cấp/thu hồi cá nhân.
+- Thiếu dữ liệu bắt buộc khác với xác minh đầy đủ không có hồ sơ. Không yêu cầu khách phải có khu vực/hợp đồng. Không tự hủy/khôi phục hợp đồng hoặc nghĩa vụ cũ khi đổi trạng thái.
 
-- Sau ghép main `0fe35ea` ngày 08/11/2026, API customer dùng Controller → service Application → Repository EF Core trên QtkdDbContext; giữ đăng ký Audit/Notifications của main. DTO/validator nằm trong Application, records ở Domain. CRUD, phạm vi, phân trang và lịch sử dùng LINQ; SQL đặc thù khóa/đồng hồ DB nằm trong repository. Service không nhận DbContext/Npgsql/connection string. Tạo/sửa ghi cùng audit/receipt trong một transaction, kiểm tra phiên bản; MST giữ số 0 đầu và duy nhất kể cả Suspended.
-- Giao diện API dùng dữ liệu thật cho các chức năng trên. Các nhóm khách hàng/dịch vụ đang là danh mục tạm của Sprint 1, chưa phải danh mục quản trị chung. Văn bản dịch vụ từ dữ liệu cũ được giữ và hiển thị riêng, không tự chuyển sang mã danh mục.
-- Khách hàng cũ có thể thiếu người tạo, ngày tạo và lịch sử; giao diện hiển thị chưa rõ thay vì tự đặt giá trị. Migration bổ sung mã mà không tăng phiên bản hồ sơ cũ.
-- Khi truy cập hồ sơ liên quan, backend kiểm tra quyền nhóm trước. Nguồn chưa tích hợp trả lỗi thay vì kết luận không có hồ sơ. Trong chế độ API, thao tác tải tệp căn cứ và báo sai lệch chưa được kết nối.
-- Backend tạm ngưng có endpoint nhóm lý do, rà soát và xác nhận. Service kiểm tra quyền cá nhân/phạm vi, lý do, phiên bản, token kết quả rà soát mới, từng phương án và ghi chú phối hợp; trạng thái/quyết định/audit/receipt và outbox khi có cấu hình cùng transaction. Hợp đồng Active/Approved và lượt duyệt hợp đồng Running được đọc bằng Repository EF Core theo quyền xem hợp đồng. Nguồn công việc Khai thác/dịch vụ chưa tính phí còn thiếu, không giả thành 0; xác nhận trên Supabase vẫn trả `REVIEW_INCOMPLETE` theo SYS-CUS-03 E2. Không có cấu hình thông báo thì không ghi outbox (A9).
-- Kích hoạt lại giữ giao dịch trạng thái/quyết định/audit/outbox/receipt, chống gửi lặp và xung đột; bổ sung kiểm tra phiên còn hiệu lực sau xác minh. Ca thành công hai chiều được kiểm thử với nguồn có kiểm soát trên DB thử. Nguồn xác nhận kích hoạt lại thật vẫn chưa nối. Không coi tên tệp hay lời khai ngoại lệ từ trình duyệt là căn cứ đã duyệt.
-- Form tạm ngưng hiện có đã nối API, route cho phép kiểm tra ủy quyền cá nhân. Sửa lỗi thẻ bảng ảnh hưởng bị co gần về 0; bảng giữ chiều cao nội dung, cuộn ngang, thẻ thống kê xếp 2 cột khi cửa sổ hẹp. Chế độ API yêu cầu tự chọn phương án; nút xác nhận bị khóa thể hiện mờ. Giữ bố cục main.
-- MST trùng trả tham chiếu tối thiểu trong phạm vi để mở hồ sơ có sẵn; ngoài phạm vi chỉ báo trùng. Cảnh báo rời form tạo/sửa đã xử lý menu/Back và tránh hỏi lại sau lưu/Hủy. Bảng khách hàng giữ cột tên khi cửa sổ hẹp bằng cuộn ngang trong thẻ kết quả.
-- Đã thay `CustomerFailure` bằng `BusinessException` và middleware chung, đồng bộ FE/test với cấu trúc lỗi `{code, ...details}`. Audit có snapshot/trạng thái trước/sau và IP; lịch sử cũ vẫn đọc được. Customer outbox đã nối worker Notifications chung, có retry/chống gửi trùng và kiểm tra quyền khi mở hồ sơ từ thông báo. Không thêm màn hình nhật ký hoặc hộp thư riêng.
+## Đã triển khai
 
-## Còn cần thực hiện trước khi nghiệm thu toàn bộ
+- Controller → Application service → Repository EF Core; BusinessException và middleware chung. CRUD, MST duy nhất, tìm kiếm/phân trang, phạm vi, audit/lịch sử, version và retry giữ nguyên nghiệp vụ.
+- Dữ liệu profile vào customer: service_groups, created_at, created_by, profile_updated_at; giữ mô tả dịch vụ cũ. Không gán metadata tạo giả cho khách cũ. customer_updated_at tiếp tục dùng cho mọi cập nhật; profile_updated_at cho cập nhật thông tin.
+- Receipts dùng idempotency_request chung với namespace customer và envelope nội bộ chứa customerId; không trùng thao tác hợp đồng, không bypass quyền khi replay.
+- Quyết định đổi trạng thái, audit, notification.Pending và receipt cùng transaction. Worker chung công bố lại hàng đã lưu khi lỗi, không tạo thêm thông báo. source_event_key + recipient_id chống trùng; không thêm outbox thay thế.
+- Migration tiến giữ dữ liệu/phiên bản, chặn nâng cấp nếu dữ liệu cũ xung đột hoặc định tuyến chưa chuyển được, lưu lịch sử quyền/queue thành audit migration có actor NULL. Không sửa các migration đã áp. Ngày 09/11 đã dừng API cũ, áp lên Supabase, đối chiếu hash dữ liệu trước/sau đạt rồi khởi động binary mới.
+- UI giữ bố cục main, bỏ quản lý ủy quyền, giữ cảnh báo rời form và xử lý xung đột/mất phản hồi. Các cảnh báo về thông báo phân biệt lỗi ghi trước commit với lỗi công bố sau commit.
 
-1. Thống nhất nguồn có thẩm quyền và cách kiểm tra tính đầy đủ, thời điểm cập nhật của công việc Khai thác, dịch vụ chưa tính phí, công nợ, tranh chấp và hồ sơ liên quan. Tích hợp nguồn và kiểm tra lại tại thời điểm xác nhận; không dùng dữ liệu demo làm bằng chứng.
-2. Nối các nguồn còn thiếu cho rà soát tạm ngưng và xác nhận kích hoạt lại, bảo vệ độ mới đến cuối transaction rồi chạy lại ca thành công với nguồn thật. Worker customer outbox đã có; việc gửi thông báo không thay thế bước xác minh nghiệp vụ.
-3. Đồng bộ tài liệu nghiệp vụ về thẩm quyền với cơ chế ủy quyền cá nhân đã triển khai; không coi việc cấp quyền theo vai trò là cấp riêng cho một người.
-4. Tích hợp lưu tệp căn cứ thật, danh mục thật và hồ sơ hợp đồng/bảng giá/thanh toán theo quyền riêng. Các phân hệ tạo giao dịch mới phải tự kiểm tra trạng thái khách; hợp đồng và khoản phí đã phát sinh không tự bị hủy hay khôi phục khi đổi trạng thái.
-5. Chạy lại các ca thành công và thất bại trên môi trường thử có đủ nguồn, cùng kiểm thử giao diện từ đầu đến cuối. Chưa thể kết luận toàn bộ phần khách hàng đạt chỉ dựa trên các ca đang chạy được.
+## Còn phụ thuộc
 
-## Kiểm thử cục bộ
+Nguồn công việc Khai thác/dịch vụ chưa tính phí, xác nhận kích hoạt lại có thẩm quyền, tệp căn cứ và một số nhóm hồ sơ chưa tích hợp đầy đủ. Không thay bằng prototype hoặc khai báo của trình duyệt. REVIEW_INCOMPLETE trên nguồn thật vẫn là giới hạn hiện có, không phải yêu cầu khách cần có thêm hồ sơ.
 
-`backend/tests/customer-flow-postgres.mjs` cần `QTKD_CUSTOMER_TEST_DISPOSABLE=true`, `QTKD_CUSTOMER_TEST_PORT` và DB `qtkdtest` dùng một lần đã migrate/seed. `QTKD_CUSTOMER_TEST_API` chọn HTTP API loopback (mặc định 7156); lần kiểm chứng dùng riêng 7157. Script tạo dữ liệu tổng hợp và kiểm tra đúng DB trước khi ghi. Không fallback sang Supabase.
+Danh mục nhóm khách/dịch vụ là danh mục tạm Sprint 1. Phân hệ tạo giao dịch mới phải tự kiểm tra khách Active; không tự sửa phần của phân hệ khác trong lượt này.
 
-`backend/tests/customer-main-api-ui.mjs` kiểm tra UI → API → PostgreSQL dùng một lần. Lượt 08/11/2026: 23 unit customer, 17 integration customer (13 PostgreSQL + 4 SQLite), 5 test frontend liên quan customer và 23 kịch bản browser, tổng 68 mục; không cộng script business, kiểm tra CUA hay 4 test lỗi dùng chung để tránh đếm trùng. Toàn bộ unit backend 107/107 và frontend 39/39 cũng đạt. [Báo cáo mới nhất](../../testing/test-cases/customer-business-audit-notifications.md) ghi kết quả theo từng lượt và giới hạn nguồn thật. [Báo cáo SYS-CUS-03](../../testing/test-cases/customer-suspension.md) và [báo cáo UI trước đó](../../testing/test-cases/customers-api-ui.md) giữ kết quả lịch sử. DB thử dùng một lần, không trở thành cấu hình mặc định hoặc fallback của ứng dụng Supabase.
+## Kiểm thử
+
+[Báo cáo mới nhất](../../testing/test-cases/customer-storage-consolidation.md) ghi từng lượt backend/API/DB/UI, ca thành công với nguồn kiểm soát và giới hạn nguồn thật. DB test dùng một lần, không fallback hoặc thay env Supabase của ứng dụng. Hai script HTTP/UI chuẩn dùng API 7157, UI 5174, DB qtkdtest loopback và guard QTKD_CUSTOMER_TEST_DISPOSABLE. Lượt UI thành công dùng WebApplicationFactory/Kestrel 7158, Vite 5175 và nguồn test-only; không đăng ký nguồn đó trong runtime.
+
+Sau khi ghép main ngày 09/11: build backend/frontend đạt; 111 unit backend, 47 integration không skip (gồm 7 kiểm tra UI nguồn kiểm soát), 40 frontend đạt. DB dùng một lần cổng 55442. Sau migration, kiểm tra qua Vite 5173 → API 7156 → Supabase bằng demo.sales.manager/demo.sales: đăng nhập, đọc danh sách 11 khách, chi tiết, quyền trạng thái và đăng xuất đạt; nhân viên nhận cả hai quyền false. Không thực hiện mutation khách trên Supabase trong smoke test.
+
+Trang Physical schema trong sơ đồ Drive đã cập nhật customer/decision và các bảng dùng chung liên quan; đọc lại file khớp nội dung đã lưu, giữ nguyên 11 trang khác. Sơ đồ không phải nguồn chạy migration; EF Core vẫn sở hữu schema.

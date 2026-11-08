@@ -12,7 +12,6 @@ import { AreaLookupPage } from '@/features/areas/pages/AreaLookupPage';
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { CustomerCreatePage } from '@/features/customers/pages/CustomerCreatePage';
-import { CustomerDelegationsPage } from '@/features/customers/pages/CustomerDelegationsPage';
 import { CustomerDetailPage } from '@/features/customers/pages/CustomerDetailPage';
 import { CustomerEditPage } from '@/features/customers/pages/CustomerEditPage';
 import { CustomerListPage } from '@/features/customers/pages/CustomerListPage';
@@ -116,11 +115,6 @@ export function AppRoutes() {
                 </BusinessRoute>
               }
             />
-            <Route path={ROUTES.customerDelegations} element={
-              <BusinessRoute permission="customers.change-status" label="Ủy quyền trạng thái khách hàng" apiReady>
-                <CustomerDelegationsPage />
-              </BusinessRoute>
-            } />
             <Route
               path="/khach-hang/:code/chinh-sua"
               element={

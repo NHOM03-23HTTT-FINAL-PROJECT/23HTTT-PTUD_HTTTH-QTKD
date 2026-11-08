@@ -279,6 +279,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(SendStatus.Pending)
                         .HasColumnName("send_status");
 
+                    b.Property<string>("SourceEventKey")
+                        .HasColumnType("character varying(180)")
+                        .HasColumnName("source_event_key");
+
                     b.HasKey("NotificationId")
                         .HasName("notification_pkey");
 
@@ -287,6 +291,11 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SendStatus", "CreatedAt")
                         .HasDatabaseName("notification_send_status_created_at_idx");
+
+                    b.HasIndex("SourceEventKey", "RecipientId")
+                        .IsUnique()
+                        .HasDatabaseName("notification_source_event_recipient_key")
+                        .HasFilter("source_event_key IS NOT NULL");
 
                     b.HasIndex("RecipientId", "IsRead", "CreatedAt")
                         .HasDatabaseName("notification_recipient_id_is_read_created_at_idx");
@@ -1028,6 +1037,14 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(150)")
                         .HasColumnName("contact_title");
 
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp(6) with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
                     b.Property<string>("CustomerCode")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1071,6 +1088,17 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("phone");
 
+                    b.Property<DateTime?>("ProfileUpdatedAt")
+                        .HasColumnType("timestamp(6) with time zone")
+                        .HasColumnName("profile_updated_at");
+
+                    b.PrimitiveCollection<string[]>("ServiceGroups")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("service_groups")
+                        .HasDefaultValueSql("ARRAY[]::text[]");
+
                     b.Property<ActiveStatus>("Status")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("qtkd.active_status")
@@ -1103,79 +1131,6 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("customer_tax_code_key");
 
                     b.ToTable("customer", "qtkd");
-                });
-
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerOperation", b =>
-                {
-                    b.Property<Guid>("ActorId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("actor_id");
-
-                    b.Property<string>("Operation")
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("operation");
-
-                    b.Property<string>("RequestKey")
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("request_key");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("timestamp(6) with time zone")
-                        .HasColumnName("created_at")
-                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                    b.Property<Guid>("CustomerId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("customer_id");
-
-                    b.Property<string>("RequestHash")
-                        .IsRequired()
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("request_hash");
-
-                    b.Property<string>("Response")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasColumnName("response");
-
-                    b.HasKey("ActorId", "Operation", "RequestKey")
-                        .HasName("customer_operation_pkey");
-
-                    b.HasIndex("CustomerId")
-                        .HasDatabaseName("customer_operation_customer_id_idx");
-
-                    b.ToTable("customer_operation", "qtkd");
-                });
-
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerProfileData", b =>
-                {
-                    b.Property<Guid>("CustomerId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("customer_id");
-
-                    b.Property<DateTime?>("CreatedAt")
-                        .HasColumnType("timestamp(6) with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("created_by");
-
-                    b.PrimitiveCollection<string[]>("ServiceGroups")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text[]")
-                        .HasColumnName("service_groups")
-                        .HasDefaultValueSql("ARRAY[]::text[]");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp(6) with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.HasKey("CustomerId")
-                        .HasName("customer_profile_data_pkey");
-
-                    b.ToTable("customer_profile_data", "qtkd");
                 });
 
             modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerStatusDecision", b =>
@@ -1231,100 +1186,6 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("customer_status_decision_customer_id_idx");
 
                     b.ToTable("customer_status_decision", "qtkd");
-                });
-
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerStatusDelegation", b =>
-                {
-                    b.Property<Guid>("DelegationId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("delegation_id")
-                        .HasDefaultValueSql("gen_random_uuid()");
-
-                    b.Property<CustomerDecisionType>("Action")
-                        .HasColumnType("qtkd.customer_decision_type")
-                        .HasColumnName("action");
-
-                    b.Property<Guid>("DepartmentId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("department_id");
-
-                    b.Property<DateTime?>("ExpiresAt")
-                        .HasColumnType("timestamp(6) with time zone")
-                        .HasColumnName("expires_at");
-
-                    b.Property<DateTime>("GrantedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("timestamp(6) with time zone")
-                        .HasColumnName("granted_at")
-                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                    b.Property<Guid>("GrantedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("granted_by");
-
-                    b.Property<Guid>("GranteeId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("grantee_id");
-
-                    b.Property<string>("Reason")
-                        .HasColumnType("text")
-                        .HasColumnName("reason");
-
-                    b.Property<DateTime?>("RevokedAt")
-                        .HasColumnType("timestamp(6) with time zone")
-                        .HasColumnName("revoked_at");
-
-                    b.Property<Guid?>("RevokedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("revoked_by");
-
-                    b.HasKey("DelegationId")
-                        .HasName("customer_status_delegation_pkey");
-
-                    b.HasIndex("DepartmentId")
-                        .HasDatabaseName("customer_status_delegation_department_id_idx");
-
-                    b.HasIndex("GranteeId", "Action")
-                        .HasDatabaseName("customer_status_delegation_grantee_id_action_idx");
-
-                    b.ToTable("customer_status_delegation", "qtkd");
-                });
-
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerStatusOutbox", b =>
-                {
-                    b.Property<Guid>("DecisionId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("decision_id");
-
-                    b.Property<int>("Attempts")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(0)
-                        .HasColumnName("attempts");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("timestamp(6) with time zone")
-                        .HasColumnName("created_at")
-                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-                    b.Property<string>("Payload")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasColumnName("payload");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("character varying(20)")
-                        .HasDefaultValue("Pending")
-                        .HasColumnName("status");
-
-                    b.HasKey("DecisionId")
-                        .HasName("customer_status_outbox_pkey");
-
-                    b.ToTable("customer_status_outbox", "qtkd");
                 });
 
             modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Department", b =>
@@ -2467,39 +2328,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("customer_account_manager_id_fkey");
-                });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerOperation", b =>
-                {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
-                        .WithMany()
-                        .HasForeignKey("ActorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("customer_operation_actor_id_fkey");
-
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Customer", null)
-                        .WithMany()
-                        .HasForeignKey("CustomerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("customer_operation_customer_id_fkey");
-                });
-
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerProfileData", b =>
-                {
                     b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("customer_profile_data_created_by_fkey");
-
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Customer", null)
-                        .WithMany()
-                        .HasForeignKey("CustomerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("customer_profile_data_customer_id_fkey");
+                        .HasConstraintName("customer_created_by_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerStatusDecision", b =>
@@ -2517,46 +2351,6 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("customer_status_decision_customer_id_fkey");
-                });
-
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerStatusDelegation", b =>
-                {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Department", null)
-                        .WithMany()
-                        .HasForeignKey("DepartmentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("customer_status_delegation_department_id_fkey");
-
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
-                        .WithMany()
-                        .HasForeignKey("GrantedBy")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("customer_status_delegation_granted_by_fkey");
-
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
-                        .WithMany()
-                        .HasForeignKey("GranteeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("customer_status_delegation_grantee_id_fkey");
-
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
-                        .WithMany()
-                        .HasForeignKey("RevokedBy")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("customer_status_delegation_revoked_by_fkey");
-                });
-
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerStatusOutbox", b =>
-                {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.CustomerStatusDecision", null)
-                        .WithMany()
-                        .HasForeignKey("DecisionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("customer_status_outbox_decision_id_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Department", b =>

@@ -122,6 +122,7 @@ export type StatusChangeErrorCode =
   | 'REVIEW_INCOMPLETE' // A4.4
   | 'REVIEW_CHANGED'
   | 'PLAN_INCOMPLETE'
+  | 'NOTIFICATION_UNAVAILABLE'
   | 'NOT_FOUND'
   | 'FORBIDDEN'
   | 'LOAD_FAILED' // A4.4 / A2.1

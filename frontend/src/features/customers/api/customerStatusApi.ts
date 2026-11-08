@@ -31,6 +31,8 @@ function statusError(error: unknown): never {
     if (error.code === 'REVIEW_INCOMPLETE') throw new StatusChangeError('REVIEW_INCOMPLETE');
     if (error.code === 'REVIEW_CHANGED') throw new StatusChangeError('REVIEW_CHANGED');
     if (error.code === 'PLAN_INCOMPLETE') throw new StatusChangeError('PLAN_INCOMPLETE');
+    if (error.code === 'NOTIFICATION_CONFIGURATION_INVALID' || error.code === 'NOTIFICATION_RECIPIENTS_UNAVAILABLE')
+      throw new StatusChangeError('NOTIFICATION_UNAVAILABLE');
     if (error.code === 'ALREADY_IN_STATUS') throw new StatusChangeError('ALREADY_IN_STATUS');
     if (error.code === 'CONDITIONS_NOT_MET') throw new StatusChangeError('CONDITIONS_NOT_MET');
     if (error.status === 409) throw new StatusChangeError('CONFLICT');

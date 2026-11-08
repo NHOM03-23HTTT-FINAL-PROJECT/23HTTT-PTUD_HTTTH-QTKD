@@ -202,11 +202,11 @@ function CustomerProfile({ customer }: { customer: Customer }) {
               <h2>Lịch sử thay đổi</h2>
               <p>Thông tin tạo và cập nhật, mới nhất trước. Lịch sử trạng thái được hiển thị riêng.</p>
             </div>
-            <ol className="history-timeline">
+            {customer.history.length === 0 ? <p>Chưa có lịch sử tạo hoặc cập nhật thông tin được ghi nhận.</p> : <ol className="history-timeline">
               {[...customer.history].reverse().map((entry, index) => (
                 <HistoryItem key={`${entry.action}-${entry.at}`} entry={entry} latest={index === 0} catalogs={catalogs} />
               ))}
-            </ol>
+            </ol>}
           </section>
           <aside className="customer-layout__side">
             <StatusHistoryCard customer={customer} />
