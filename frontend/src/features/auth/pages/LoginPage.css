@@ -14,17 +14,6 @@
   text-decoration: underline;
 }
 
-.login-countdown {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--bg-subtle);
-  font-size: 13px;
-  font-weight: 500;
-}
-
 .login-submit--busy {
   opacity: 0.6;
 }

@@ -206,8 +206,45 @@ public sealed class IdentityApiTests : IDisposable
     public async Task Five_failures_share_username_email_lockout_and_do_not_issue_token()
     {
         using var client = await factory.Client();
-        for (int i = 0; i < 5; i++) await client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = factory.Prefix + ".staff" + (i % 2 == 0 ? "" : "@example.invalid"), password = "Wrong.Password@2026" });
-        Assert.Equal((HttpStatusCode)423, (await client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = factory.Prefix + ".staff", password = factory.Password })).StatusCode);
+        var identifier = factory.Prefix + ".staff";
+        var beforeLock = DateTimeOffset.UtcNow;
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            var loginIdentifier = attempt % 2 == 0 ? identifier + "@example.invalid" : identifier;
+            using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = loginIdentifier, password = "Wrong.Password@2026" });
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.False(response.Headers.Contains("Set-Cookie"));
+            Assert.False(body.TryGetProperty("accessToken", out _));
+
+            if (attempt < 5)
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+                Assert.Equal("INVALID_CREDENTIALS", body.GetProperty("code").GetString());
+                continue;
+            }
+
+            Assert.Equal(HttpStatusCode.Locked, response.StatusCode);
+            Assert.Equal("LOCKED", body.GetProperty("code").GetString());
+            Assert.InRange(body.GetProperty("lockedUntil").GetDateTimeOffset(),
+                beforeLock.AddMinutes(15), DateTimeOffset.UtcNow.AddMinutes(15));
+        }
+
+        foreach (var password in new[] { "Wrong.Password@2026", factory.Password })
+        {
+            using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { identifier, password });
+            Assert.Equal(HttpStatusCode.Locked, response.StatusCode);
+            Assert.False(response.Headers.Contains("Set-Cookie"));
+        }
+
+        await Mutate(async db => (await db.Users.SingleAsync(x => x.UserId == factory.StaffId)).LockedUntil = DateTime.UtcNow.AddSeconds(-1));
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { identifier, password = "Wrong.Password@2026" });
+            Assert.Equal(attempt < 5 ? HttpStatusCode.Unauthorized : HttpStatusCode.Locked, response.StatusCode);
+        }
+
+        await Mutate(async db => (await db.Users.SingleAsync(x => x.UserId == factory.StaffId)).LockedUntil = DateTime.UtcNow.AddSeconds(-1));
+        await Login(client, "staff");
     }
     [Fact]
     public async Task Missing_role_input_is_400_and_broken_role_configuration_is_500_without_session()
