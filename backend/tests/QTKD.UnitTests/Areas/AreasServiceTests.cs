@@ -319,14 +319,40 @@ public sealed class AreasServiceTests
     }
 
     [Fact]
-    public async Task Ending_an_assignment_that_has_not_started_is_rejected_not_a_database_error()
+    public async Task Ending_an_assignment_that_has_not_started_cancels_it()
     {
-        var future = new AreaAssignment { AssignmentId = Guid.NewGuid(), AreaId = kho.AreaId, UserId = repository.User.UserId, FromDate = DateTime.UtcNow.AddHours(5) };
+        var future = new AreaAssignment { AssignmentId = Guid.NewGuid(), AreaId = kho.AreaId, UserId = repository.User.UserId, FromDate = DateTime.UtcNow.AddDays(3) };
         repository.Assignments.Add(future);
 
-        await Fails(() => Service().EndStaffAsync(actor, null, "KV-KHO", future.AssignmentId.ToString(), new EndStaffDto { Reason = "Điều chuyển" }, default), "ASSIGNMENT_NOT_STARTED", 400);
+        await Service().EndStaffAsync(actor, null, "KV-KHO", future.AssignmentId.ToString(), new EndStaffDto { Reason = "Đổi kế hoạch" }, default);
+
+        Assert.DoesNotContain(future, repository.Assignments);
         Assert.Null(future.ToDate);
+        var audit = Assert.Single(repository.Saved)!;
+        Assert.Equal("AREA_STAFF_ENDED", audit.Action);
+        Assert.StartsWith("Hủy phân công Nhân viên KT (nv.kt)", audit.Note);
+        Assert.EndsWith("Lý do: Đổi kế hoạch", audit.Note);
+    }
+
+    [Fact]
+    public async Task Code_change_renames_the_branch_paths_unless_the_area_is_referenced_or_the_code_is_taken()
+    {
+        UpdateAreaDto Edit(string code) => new() { AreaCode = code, AreaName = "KV-BAI", AreaType = "BAI_CY", AreaM2 = 1, Capacity = 1, Reason = "Chuẩn hóa mã" };
+
+        repository.References = new(1, 0, 2);
+        var locked = await Fails(() => Service().UpdateAreaAsync(actor, null, "KV-BAI", Edit("KV-BAI-01"), default), "CODE_LOCKED", 409);
+        Assert.Equal((1, 2), (Details(locked).GetProperty("references").GetProperty("priceLists").GetInt32(),
+            Details(locked).GetProperty("references").GetProperty("outputPeriods").GetInt32()));
+
+        repository.References = new(0, 0, 0);
+        await Fails(() => Service().UpdateAreaAsync(actor, null, "KV-BAI", Edit("kv-kho"), default), "DUPLICATE_CODE", 400);
         Assert.Empty(repository.Saved);
+
+        var renamed = await Service().UpdateAreaAsync(actor, null, "KV-BAI", Edit("kv-bai-01"), default);
+
+        Assert.Equal(("KV-BAI-01", "/KV-CANG/KV-BAI-01"), (renamed.AreaCode, renamed.HierarchyPath));
+        Assert.Equal(("/KV-CANG/KV-BAI-01/KV-BLOCK", 2), (block.HierarchyPath, block.RowVersion));
+        Assert.Equal("Chuẩn hóa mã", Assert.Single(repository.Saved)!.Note);
     }
 
     [Fact]
@@ -399,6 +425,9 @@ public sealed class AreasServiceTests
         public Task<IReadOnlyList<AreaService>> AreaServicesAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaService>>([]);
         public void Add(Area area) => Areas.Add(area);
         public void Add(AreaAssignment assignment) => Assignments.Add(assignment);
+        public void Remove(AreaAssignment assignment) => Assignments.Remove(assignment);
+        public AreaReferenceCounts References = new(0, 0, 0);
+        public Task<AreaReferenceCounts> ReferencesAsync(Guid areaId, CancellationToken ct) => Task.FromResult(References);
         public Task ReplaceServicesAsync(Guid areaId, IReadOnlyCollection<Guid> serviceIds, CancellationToken ct)
         {
             Replaced.Add(serviceIds);

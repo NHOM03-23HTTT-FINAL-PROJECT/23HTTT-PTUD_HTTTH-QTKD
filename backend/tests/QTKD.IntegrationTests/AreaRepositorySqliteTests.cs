@@ -7,6 +7,9 @@ using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Repositories;
 using AuditLog = QTKD.Infrastructure.Persistence.Schema.AuditLog;
+using ContractItem = QTKD.Infrastructure.Persistence.Schema.ContractItem;
+using PriceListLine = QTKD.Infrastructure.Persistence.Schema.PriceListLine;
+using VolumeLine = QTKD.Infrastructure.Persistence.Schema.VolumeLine;
 using UserAccount = QTKD.Infrastructure.Persistence.Schema.UserAccount;
 using Xunit;
 
@@ -123,6 +126,24 @@ public sealed class AreaRepositorySqliteTests : IDisposable
         Assert.Equal(UserStatus.Active, (await repository.FindUserAsync(manager, null, default))!.Status);
         Assert.Null(await repository.FindAssignmentAsync(a.AreaId, onB.AssignmentId, default));
         Assert.NotNull(await repository.FindAssignmentAsync(b.AreaId, onB.AssignmentId, default));
+    }
+
+    [Fact]
+    public async Task References_count_distinct_price_lists_contracts_and_output_periods_of_the_area()
+    {
+        var area = Seed("KV-A", "A");
+        var other = Seed("KV-B", "B");
+        Guid priceList = Guid.NewGuid(), contract = Guid.NewGuid(), period = Guid.NewGuid();
+        db.AddRange(
+            new PriceListLine { LineId = Guid.NewGuid(), PriceListId = priceList, ServiceId = Guid.NewGuid(), AreaId = area.AreaId, Unit = "Cont" },
+            new PriceListLine { LineId = Guid.NewGuid(), PriceListId = priceList, ServiceId = Guid.NewGuid(), AreaId = area.AreaId, Unit = "Cont" },
+            new ContractItem { ItemId = Guid.NewGuid(), ContractId = contract, ServiceId = Guid.NewGuid(), AreaId = area.AreaId, AreaNameSnapshot = "A" },
+            new ContractItem { ItemId = Guid.NewGuid(), ContractId = Guid.NewGuid(), ServiceId = Guid.NewGuid(), AreaId = other.AreaId, AreaNameSnapshot = "B" },
+            new VolumeLine { VolumeLineId = Guid.NewGuid(), VolumePeriodId = period, AreaId = area.AreaId, ServiceId = Guid.NewGuid() });
+        db.SaveChanges();
+
+        Assert.Equal(new AreaReferenceCounts(1, 1, 1), await Repository().ReferencesAsync(area.AreaId, default));
+        Assert.Equal(new AreaReferenceCounts(0, 1, 0), await Repository().ReferencesAsync(other.AreaId, default));
     }
 
     [Fact]

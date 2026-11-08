@@ -18,6 +18,8 @@ public class CreateAreaDto
 
 public class UpdateAreaDto
 {
+    /// <summary>New code; blank or unchanged keeps the current one (ARE-07).</summary>
+    public string? AreaCode { get; set; }
     public string AreaName { get; set; } = string.Empty;
     public string AreaType { get; set; } = string.Empty;
     public string? Coordinates { get; set; }
@@ -227,6 +229,13 @@ public class AreaOutputSummaryDto
     public string Period { get; set; } = string.Empty;
     public int Lifts { get; set; }
     public int StorageTeuDays { get; set; }
+}
+
+public class AreaReferencesDto
+{
+    public int PriceLists { get; set; }
+    public int Contracts { get; set; }
+    public int OutputPeriods { get; set; }
 }
 
 public class AreaContractsDto

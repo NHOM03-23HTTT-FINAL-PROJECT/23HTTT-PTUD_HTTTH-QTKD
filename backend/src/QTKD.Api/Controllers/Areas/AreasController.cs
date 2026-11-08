@@ -169,6 +169,16 @@ public class AreasController : ControllerBase
         await _service.SetServicesAsync(await _actor.Get(ct), Ip, idOrCode, dto, ct);
 
     /// <summary>
+    /// Số bảng giá, hợp đồng, kỳ sản lượng tham chiếu khu vực – quyết định khóa mã (UC-ARE-04, ARE-07).
+    /// </summary>
+    [HttpGet("{idOrCode}/references")]
+    [Authorize(Policy = "areas.view")]
+    [ProducesResponseType(typeof(AreaReferencesDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<AreaReferencesDto> GetReferences(string idOrCode, CancellationToken ct) =>
+        await _service.GetReferencesAsync(idOrCode, ct);
+
+    /// <summary>
     /// Danh sách bảng giá áp dụng tại khu vực (UC-ARE-13 tab Bảng giá).
     /// </summary>
     [HttpGet("{idOrCode}/price-lists")]
