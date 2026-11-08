@@ -1,0 +1,180 @@
+@startuml SYS-CTR-04_sequence
+' Sequence Diagram – SYS-CTR-04 Trình duyệt hợp đồng (US-CTR-03)
+' Mục đích: trình tự gọi từ màn hình chi tiết hợp đồng tới CSDL khi kiểm tra trình (bước 3–5)
+'           và xác nhận trình (bước 6–9), gồm A1, A2, E1–E6.
+' Phạm vi: AS-IS theo mã nguồn hiện tại (ContractsController → ContractService → IContractRepository / ContractRepository, EF Core).
+' Nguồn: docs/specs/contracts/sys uc hợp đồng.md (SYS-CTR-04); docs/specs/contracts/list_api-contract.md.
+' Trạng thái: Chưa kiểm tra kết xuất sơ đồ.
+
+title SYS-CTR-04 – Trình duyệt hợp đồng
+autonumber
+skinparam responseMessageBelowArrow true
+skinparam sequenceMessageAlign left
+
+actor "Nhân viên Kinh doanh\n(người phụ trách)" as User
+participant "ContractDetailPage\n+ serverContractsApi" as FE
+boundary "ContractsController" as Ctl
+participant "ICurrentActor" as CurrentActor
+control "ContractService" as Svc
+participant "IContractRepository\n(ContractRepository)" as Repo
+database "PostgreSQL\n(QtkdDbContext)" as DB
+
+== Bước 1–5: Kiểm tra trước khi trình ==
+
+User -> FE : Chọn "Gửi trình duyệt" (hoặc "Trình lại" khi Yêu cầu chỉnh sửa)
+FE -> Ctl : GET /api/v1/contracts/{code}/submit-check
+note right of Ctl
+  [Authorize(Policy = "contracts.create")]
+  Không có quyền → 403 FORBIDDEN
+end note
+Ctl -> CurrentActor : Get()
+CurrentActor --> Ctl : actor
+Ctl -> Svc : SubmitCheck(actor, code)
+
+Svc -> Repo : FindAsync(actor, code)
+Repo -> DB : SELECT contract trong phạm vi actor (EF LINQ)\n+ khách hàng, hạng mục, tệp, lượt duyệt, nhật ký, lịch sử
+DB --> Repo : rows
+Repo --> Svc : ContractRecord?
+
+ref over Svc, Repo, DB : CheckSubmit(actor, current, submitting = false)\n(xem khối "Kiểm tra hồ sơ" bên dưới)
+
+Svc --> Ctl : { salesReviewer, resubmit }
+Ctl --> FE : 200 OK
+FE --> User : Hộp thoại "Gửi trình duyệt hợp đồng?" (A1: "Trình lại hồ sơ sau chỉnh sửa?"):\nmã hợp đồng, khách hàng, tuyến TP Kinh doanh → Pháp chế → Ban Giám đốc,\nbước đầu giao cho Trưởng phòng Kinh doanh
+
+opt A2 – Người dùng chọn "Hủy" hoặc đóng hộp thoại
+  User -> FE : Hủy / Esc
+  FE --> User : Đóng hộp thoại; không gọi BE,\nkhông tạo lượt duyệt
+end
+
+== Bước 6–9: Người dùng chọn "Xác nhận trình" ==
+
+User -> FE : Xác nhận trình
+FE -> Ctl : POST /api/v1/contracts/{code}/submit\nHeaders: Idempotency-Key, X-QTKD-CSRF: 1, Origin
+note right of Ctl
+  [Authorize(Policy = "contracts.create")]
+  [RequireCsrf]: sai header/Origin → 403 CSRF_REJECTED
+  Thiếu Idempotency-Key → 400 IDEMPOTENCY_KEY_REQUIRED
+end note
+Ctl -> CurrentActor : Get()
+CurrentActor --> Ctl : actor
+Ctl -> Svc : Submit(actor, code, key)
+Svc -> Repo : IdempotentAsync(actor, "contracts:{code}:submit", key, {code}, SubmitIn)
+
+group Transaction (IdempotentAsync) [E6: lỗi bất kỳ → ROLLBACK, không để lại lượt dở dang]
+  Repo -> DB : BEGIN
+  Repo -> DB : SELECT idempotency_request (actor, operation, key)
+  DB --> Repo : stored?
+
+  alt Đã có key (gửi lặp)
+    alt Fingerprint khác
+      Repo --> Svc : BusinessException IDEMPOTENCY_CONFLICT
+      Svc --> Ctl : lỗi
+      Ctl --> FE : 409 IDEMPOTENCY_CONFLICT
+    else Cùng payload
+      Repo -> DB : COMMIT
+      Repo --> Svc : response đã lưu, replayed = true
+      Svc -> Repo : FindAsync(actor, code)
+      note right of Svc : Phản hồi lặp chỉ trả khi hồ sơ\nvẫn trong phạm vi actor (nếu không → 404)
+      Repo --> Svc : ContractRecord
+      Svc --> Ctl : { contract, replayed: true }
+      Ctl --> FE : 200 OK (không tạo thêm lượt – E2/E6)
+    end
+  else Chưa có key
+    Repo -> DB : INSERT idempotency_request (response = {})
+    note right of DB
+      Request trùng key đang chạy đồng thời phải chờ dòng này;
+      sau khi bản đầu COMMIT, nó đọc lại và trả phản hồi lặp.
+    end note
+    Repo -> Svc : SubmitIn(actor, code)
+
+    loop Cho đến khi đổi trạng thái thành công
+      Svc -> Repo : FindAsync(actor, code)
+      Repo -> DB : SELECT contract + dữ liệu chi tiết
+      DB --> Repo : rows
+      Repo --> Svc : current (status, version)
+      ref over Svc, Repo, DB : CheckSubmit(actor, current, submitting = true)
+      Svc -> Repo : TryMarkSubmittedAsync(id, status, version)
+      Repo -> DB : UPDATE contract SET status = 'Submitted'\nWHERE id AND status = :status AND version = :version
+      DB --> Repo : số dòng cập nhật
+      Repo --> Svc : true / false
+      note right of Svc : false = hồ sơ vừa bị giao dịch khác thay đổi\n→ đọc lại và kiểm tra lại từ đầu
+    end
+
+    Svc -> Repo : HasPendingCancellationAsync(id)
+    Repo -> DB : SELECT contract_cancellation_request đang chờ
+    DB --> Repo : có / không
+    Repo --> Svc : bool
+    opt Có đề nghị hủy đang chờ
+      Svc --> Ctl : throw BusinessException CANCELLATION_PENDING\n(ROLLBACK)
+      Ctl --> FE : 409 CANCELLATION_PENDING
+    end
+
+    Svc -> Repo : StartRoundAsync(id, actor.Id, reviewer.Id)
+    Repo -> DB : SELECT max(round_no), contract, contract_item
+    Repo -> DB : INSERT approval_round\n(round_no + 1, record_version, record_snapshot + workflow.stages)
+    Repo -> DB : INSERT approval_step ×3\n1. Rà soát kinh doanh – TP KD – Pending\n2. Rà soát pháp lý – chưa phân công – NotStarted\n3. Phê duyệt – chưa phân công – NotStarted
+    Repo --> Svc : round_no
+
+    Svc -> Repo : NotifyAsync(reviewer.Id, id,\n"Hồ sơ {code} – {title} cần Rà soát kinh doanh.")
+    Repo -> DB : INSERT notification
+
+    Svc -> Repo : FindAsync(actor, code)
+    Repo --> Svc : next (status = Submitted)
+    Svc -> Repo : AuditAsync(id, "CONTRACT_SUBMITTED", before, after + auditActor,\nnote = "Lượt N" | "Trình lại, lượt N" (A1))
+    Repo -> DB : INSERT audit_log (kèm ip_address)
+
+    Svc --> Repo : { contract, replayed: false }
+    Repo -> DB : UPDATE idempotency_request SET response
+    Repo -> DB : COMMIT
+    Repo --> Svc : { contract, replayed: false }
+    Svc --> Ctl : { contract, replayed: false }
+    Ctl --> FE : 200 OK
+    FE --> User : "Gửi trình duyệt thành công"; hồ sơ Đã trình, khóa chỉnh sửa trực tiếp.\nTuyến duyệt: bước 1 Chờ tiếp nhận; bước 2, 3 Chưa đến lượt
+  end
+end
+
+== Khối "Kiểm tra hồ sơ": CheckSubmit (bước 3–4, E1–E5) ==
+
+alt Không tìm thấy trong phạm vi actor
+  Svc --> Ctl : throw BusinessException NOT_FOUND (404)
+else E1 – Không phải người phụ trách
+  Svc --> Ctl : throw BusinessException NOT_OWNER (403)
+else E2 – Không ở Draft / Revision Requested
+  Svc --> Ctl : throw BusinessException STATUS (409) { status mới nhất }
+else Đang có đề nghị hủy chờ duyệt (chỉ khi submitting = true)
+  Svc -> Repo : HasPendingCancellationAsync(id)
+  Repo --> Svc : true
+  Svc --> Ctl : throw BusinessException CANCELLATION_PENDING (409)
+else E3 – Thiếu thông tin bắt buộc\n(≥1 hạng mục, khu vực cho hạng mục cần khu vực, ≥1 tệp)
+  Svc --> Ctl : throw BusinessException MISSING (409) { items }
+else E4 – Khu vực (hoặc khu vực cha) không còn Active
+  Svc -> Repo : InactiveAreaItemsAsync(id)
+  Repo -> DB : SELECT hạng mục, khu vực và chuỗi khu vực cha
+  Repo --> Svc : danh sách "Dịch vụ · Khu vực"
+  Svc --> Ctl : throw BusinessException AREA_INACTIVE (409) { items }
+else E5 – Không có Trưởng phòng KD hợp lệ
+  Svc -> Repo : FindSalesReviewerAsync(id)
+  Repo -> DB : SELECT TP KD của phòng sở hữu (hoặc phòng người phụ trách):\nrole SalesManager, Active, có approvals.approve, khác người trình
+  Repo --> Svc : null
+  Svc --> Ctl : throw BusinessException NO_APPROVER (409)
+else Hợp lệ
+  Svc -> Repo : FindSalesReviewerAsync(id)
+  Repo --> Svc : SalesReviewer(id, name)
+end
+
+note over FE, Ctl
+  Xử lý lỗi trên FE (ContractDetailPage): NOT_OWNER / FORBIDDEN → "Không đủ quyền" (E1);
+  STATUS → "Hồ sơ không ở trạng thái được trình", kèm trạng thái mới nhất (E2);
+  MISSING → "Hồ sơ thiếu thông tin bắt buộc" (E3); AREA_INACTIVE → "Có hạng mục dùng khu vực đã Tạm ngưng" (E4);
+  NO_APPROVER → "Chưa xác định được người duyệt" (E5); mã khác → "Không thể thực hiện thao tác".
+  Lưu ý: khi mất kết nối, FE hiện thông báo chung thay vì "Chưa nhận được kết quả" (lỗi đã ghi ở test case 04 - 026).
+end note
+
+note over Svc, DB
+  Mọi BusinessException được middleware trong Program.cs trả về JSON { ...details, code };
+  hồ sơ giữ nguyên trạng thái, không tạo lượt duyệt (hậu điều kiện thất bại).
+  Truy cập dữ liệu trong luồng trình duyệt dùng EF Core LINQ trên QtkdDbContext, không có SQL viết tay.
+end note
+
+@enduml
