@@ -1,3 +1,4 @@
+using QTKD.Domain.Contracts;
 using System.Text.RegularExpressions;
 
 namespace QTKD.Application.Features.Customers;
@@ -8,7 +9,7 @@ public static class CustomerValidator
     private static readonly HashSet<string> Services = ["LUU_KHO", "BOC_XEP", "VAN_CHUYEN_ND", "KHAI_THAC_CANG", "VAN_HANH_TB"];
     public static CustomerDraft Validate(CustomerDraft? draft, string? taxCode = null, string? legacyGroup = null)
     {
-        if (draft is null) throw new CustomerFailure(400, "VALIDATION");
+        if (draft is null) throw new BusinessException("VALIDATION", 400);
         static string Clean(string? s) => (s ?? "").Trim();
         var d = draft with { Name = Clean(draft.Name), TaxCode = Clean(taxCode ?? draft.TaxCode), Address = Clean(draft.Address),
             Representative = Clean(draft.Representative), ContactName = Clean(draft.ContactName), ContactTitle = Clean(draft.ContactTitle),
@@ -22,12 +23,12 @@ public static class CustomerValidator
             || (d.CustomerGroup.Length > 0 && !Groups.Contains(d.CustomerGroup) && d.CustomerGroup != legacyGroup)
             || d.ServiceGroups.Length > Services.Count || d.ServiceGroups.Any(s => s is null || !Services.Contains(s))
             || d.ServiceGroups.Distinct(StringComparer.Ordinal).Count() != d.ServiceGroups.Length)
-            throw new CustomerFailure(400, "VALIDATION");
+            throw new BusinessException("VALIDATION", 400);
         return d;
     }
     public static void Key(string key)
     {
         if (string.IsNullOrWhiteSpace(key) || key.Length > 100 || key.Any(ch => ch < 33 || ch > 126))
-            throw new CustomerFailure(400, "IDEMPOTENCY_KEY_REQUIRED");
+            throw new BusinessException("IDEMPOTENCY_KEY_REQUIRED", 400);
     }
 }

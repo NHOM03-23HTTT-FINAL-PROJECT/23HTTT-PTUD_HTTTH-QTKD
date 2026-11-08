@@ -1,5 +1,7 @@
 # Kiểm thử backend tạm ngưng khách hàng — 06/11/2026
 
+> Đây là kết quả lịch sử ngày 06/11. Lượt 08/11 đã chuyển sang BusinessException, bổ sung audit trước/sau và nối worker thông báo: xem [báo cáo mới nhất](customer-business-audit-notifications.md). Giới hạn nguồn xác minh thật vẫn còn.
+
 Phạm vi: bổ sung lại SYS-CUS-03 / US-CUS-04 sau yêu cầu mới, trên nền `cus-flow` đã ghép main `65d3092` tại `42445dd`. Trước khi cập nhật PR #33, đã ghép tiếp main `e9deffe` (Audit) và chạy lại các bộ kiểm tra bên dưới. Không sửa nghiệp vụ phân hệ khác; chỉ nối lại form customer hiện có và sửa lỗi hiển thị tại đó.
 
 ## Kiểm tra ghép main trước khi push

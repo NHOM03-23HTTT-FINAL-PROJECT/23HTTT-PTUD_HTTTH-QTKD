@@ -17,7 +17,7 @@ import { auditLogApi } from '../api/auditLogApi';
 import {
   EMPTY_AUDIT_FILTERS, type AuditFieldChange, type AuditFilterOptions, type AuditFilters, type AuditLogDetail, type AuditLogItem, type AuditLogPage,
 } from '../types/auditLog';
-import { actionLabel, entityTypeLabel, formatAuditValue } from '../utils/auditLabels';
+import { actionLabel, entityTypeLabel, formatAuditValue, customerAuditFieldLabel, auditStatusLabel } from '../utils/auditLabels';
 import { auditFilterMessage, validateAuditFilters, type AuditFilterError } from '../utils/auditQuery';
 import './AuditLogPage.css';
 
@@ -104,7 +104,7 @@ export function AuditLogPage() {
         </span>
       ),
     },
-    { key: 'status', header: 'Trạng thái', render: (row) => (row.statusBefore || row.statusAfter ? `${row.statusBefore ?? '—'} → ${row.statusAfter ?? '—'}` : '—') },
+    { key: 'status', header: 'Trạng thái', render: (row) => (row.statusBefore || row.statusAfter ? `${auditStatusLabel(row.entityType, row.statusBefore)} → ${auditStatusLabel(row.entityType, row.statusAfter)}` : '—') },
     { key: 'ip', header: 'IP', width: 130, render: (row) => row.ipAddress ?? '—' },
     { key: 'open', header: '', width: 110, align: 'end', render: (row) => <Button variant="secondary" onClick={() => setDetail(row)}>Chi tiết</Button> },
   ];
@@ -195,12 +195,13 @@ function AuditDetailDialog({ item, onClose }: { item: AuditLogItem; onClose: () 
   // A2: mở đối tượng liên quan nếu còn tồn tại và người xem có quyền xem loại đó.
   function entityLink() {
     if (!item.entityCode) {
-      return item.entityType === 'Contract' || item.entityType === 'Area'
+      return item.entityType === 'Contract' || item.entityType === 'Area' || item.entityType === 'Customer'
         ? <span>Đối tượng không còn tồn tại.</span>
         : <span>—</span>;
     }
     if (item.entityType === 'Contract' && can('contracts.view')) return <Link to={ROUTES.contractDetail(item.entityCode)}>{item.entityCode}</Link>;
     if (item.entityType === 'Area' && can('areas.view')) return <Link to={ROUTES.areaDetail(item.entityCode)}>{item.entityCode}</Link>;
+    if (item.entityType === 'Customer' && can('customers.view')) return <Link to={ROUTES.customerDetail(item.entityCode)}>{item.entityCode}</Link>;
     return <span>{item.entityCode}</span>;
   }
 
@@ -211,7 +212,7 @@ function AuditDetailDialog({ item, onClose }: { item: AuditLogItem; onClose: () 
         <dt>Người thực hiện</dt><dd>{item.actorName ?? '—'}</dd>
         <dt>Hành động</dt><dd>{actionLabel(item.action)}</dd>
         <dt>Đối tượng</dt><dd>{entityTypeLabel(item.entityType)} · {entityLink()}</dd>
-        <dt>Trạng thái</dt><dd>{item.statusBefore || item.statusAfter ? <><StatusBadge label={item.statusBefore ?? '—'} /> → <StatusBadge label={item.statusAfter ?? '—'} /></> : '—'}</dd>
+        <dt>Trạng thái</dt><dd>{item.statusBefore || item.statusAfter ? <><StatusBadge label={auditStatusLabel(item.entityType, item.statusBefore)} /> → <StatusBadge label={auditStatusLabel(item.entityType, item.statusAfter)} /></> : '—'}</dd>
         <dt>IP</dt><dd>{item.ipAddress ?? '—'}</dd>
       </dl>
       {failed && <Alert tone="danger" title="Không tải được chi tiết">Thử mở lại dòng nhật ký.</Alert>}
@@ -221,14 +222,14 @@ function AuditDetailDialog({ item, onClose }: { item: AuditLogItem; onClose: () 
           <h3>Thay đổi</h3>
           {full.changes.length === 0
             ? <p>Không có trường nào thay đổi.</p>
-            : <ChangeTable changes={full.changes} />}
+            : <ChangeTable changes={full.changes} entityType={item.entityType} />}
         </>
       )}
     </Dialog>
   );
 }
 
-function ChangeTable({ changes }: { changes: AuditFieldChange[] }) {
+function ChangeTable({ changes, entityType }: { changes: AuditFieldChange[]; entityType: string }) {
   return (
     // Giá trị JSON có thể rất dài: bảng tự cuộn để hộp thoại không vượt quá màn hình.
     <div className="audit-changes__scroll">
@@ -237,7 +238,7 @@ function ChangeTable({ changes }: { changes: AuditFieldChange[] }) {
         <tbody>
           {changes.map((change) => (
             <tr key={change.field}>
-              <td>{change.field}</td>
+              <td>{entityType === 'Customer' ? customerAuditFieldLabel(change.field) : change.field}</td>
               <td><pre>{formatAuditValue(change.before)}</pre></td>
               <td><pre>{formatAuditValue(change.after)}</pre></td>
             </tr>

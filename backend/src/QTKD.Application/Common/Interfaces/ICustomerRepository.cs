@@ -22,7 +22,7 @@ public interface ICustomerRepository
     Task<CustomerRecord?> Find(Guid department, string code, bool forUpdate, CancellationToken ct);
     Task<CustomerRecord?> Find(Guid department, Guid id, CancellationToken ct);
     Task<(CustomerRecord[] Items, int Total)> Search(Guid department, string term, string status, string sort, int page, int size, CancellationToken ct);
-    Task<string[]> History(Guid customer, CancellationToken ct);
+    Task<CustomerAuditRecord[]> History(Guid customer, CancellationToken ct);
     Task<CustomerDecision[]> Decisions(Guid customer, CancellationToken ct);
     Task<CustomerInsert> Insert(CustomerActor actor, CustomerValues values, CancellationToken ct);
     Task Update(Guid customer, CustomerValues values, CancellationToken ct);
@@ -30,7 +30,7 @@ public interface ICustomerRepository
     Task<Guid> AddDecision(Guid customer, Guid actor, string action, string reason, string? basis, string? plan, string metadata, CancellationToken ct);
     Task<CustomerSuspensionSnapshot> SuspensionSnapshot(Guid customer, Guid actor, bool forConfirmation, CancellationToken ct);
     Task AddOutbox(Guid decision, string payload, CancellationToken ct);
-    Task Audit(Guid actor, Guid entity, string entityType, string action, string value, string? note, CancellationToken ct);
+    Task Audit(CustomerAuditEntry entry, CancellationToken ct);
     Task<bool> HasDelegation(Guid actor, Guid department, string action, CancellationToken ct);
     Task<CustomerDelegatePerson[]> Candidates(Guid department, CancellationToken ct);
     Task<bool> EligibleRecipient(Guid id, CustomerActor grantor, CancellationToken ct);

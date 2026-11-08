@@ -1,6 +1,6 @@
 # API Khách hàng
 
-Cập nhật trên `cus-flow` ngày 06/11/2026, sau khi ghép `main` tại `e9deffe`. Tiền tố: `/api/v1`. Các thao tác ghi dùng JWT, CSRF chung của backend; tạo/sửa/tạm ngưng/kích hoạt lại cần `Idempotency-Key`. Kết quả thực chạy và test case ở [báo cáo kiểm thử](../../testing/test-cases/customer-suspension.md).
+Cập nhật trên `cus-flow` ngày 08/11/2026, sau khi ghép `main` tại `0fe35ea`. Tiền tố: `/api/v1`. Các thao tác ghi dùng JWT, CSRF chung của backend; tạo/sửa/tạm ngưng/kích hoạt lại cần `Idempotency-Key`. Kết quả thực chạy và test case ở [báo cáo lỗi nghiệp vụ, audit và thông báo](../../testing/test-cases/customer-business-audit-notifications.md).
 
 Theo yêu cầu mới ngày 06/11/2026, **backend SYS-CUS-03 đã được bổ sung lại**, thay thế trạng thái đã gỡ ở commit `42445dd`. Tạm ngưng và kích hoạt lại có quyền riêng theo từng người; backend kiểm tra hồ sơ phụ trách và hiệu lực ủy quyền. [Kết quả kiểm thử và phụ thuộc thực tế](../../testing/test-cases/customer-suspension.md).
 
@@ -29,7 +29,7 @@ Trưởng phòng mở **Ủy quyền trạng thái** từ danh sách khách hàn
 
 Báo cáo sai lệch thanh toán và tải tệp căn cứ chưa được tích hợp. Các nhóm hồ sơ ngoài customer giữ nguyên phạm vi hiện tại.
 
-MST trùng trả `409 DUPLICATE_TAX_CODE`, với `detail.existing` là `{code,name,taxCode,status}` khi hồ sơ thuộc phạm vi được xem, hoặc `null` khi ngoài phạm vi. FE chỉ mở hồ sơ khi có mã do server trả về. Lỗi này không ghi thêm operation/audit.
+Lỗi nghiệp vụ dùng `BusinessException` và middleware chung: JSON `{code, ...details}`. MST trùng trả `409 DUPLICATE_TAX_CODE`, với `existing` ở cấp ngoài cùng, là `{code,name,taxCode,status}` khi hồ sơ thuộc phạm vi được xem, hoặc `null` khi ngoài phạm vi. Xung đột sửa trả `{code:"CONFLICT", latest:...}`; nguồn thiếu có `sources` ở cấp ngoài cùng. FE chỉ mở hồ sơ khi có mã do server trả về. Lỗi này không ghi thêm operation/audit.
 
 ## Quyền và xác minh
 
@@ -37,7 +37,17 @@ Nhân viên xem khách trong phòng Kinh doanh nhưng chỉ sửa khách mình p
 
 Nguồn thật hiện chưa có xác nhận có thẩm quyền: kích hoạt lại trả `REVIEW_INCOMPLETE`, giữ nguyên dữ liệu. Tệp chỉ có tên/kích thước không được coi là bằng chứng đã lưu; gửi tệp như vậy trả `EVIDENCE_UNAVAILABLE`. Không tự tin lời khai ngoại lệ từ trình duyệt. Các ca thành công trong test dùng nguồn kiểm soát riêng, không thay nguồn thật trong ứng dụng.
 
-MST trùng đã trả tham chiếu hồ sơ trong phạm vi cho nhánh A5.3 của SYS-CUS-01. Outbox mới lưu yêu cầu, chưa có worker chuyển tới hộp Notifications.
+MST trùng trả tham chiếu hồ sơ trong phạm vi cho nhánh A5.3 của SYS-CUS-01.
+
+## Nhật ký và thông báo dùng chung
+
+Customer không còn `CustomerFailure` hoặc bộ bắt lỗi riêng. Controller, validator và service dùng `BusinessException`; middleware chung giữ HTTP status và trải các trường chi tiết ra JSON cấp ngoài cùng. Không bắt lỗi nghiệp vụ thành thành công hoặc dùng dữ liệu mẫu khi API lỗi.
+
+Audit tạo/sửa/đổi trạng thái/ủy quyền ghi vào `audit_log` trong cùng transaction với thao tác. Bản ghi mới có trạng thái trước/sau, snapshot trước/sau, lý do, actor, thời điểm và IP request. Màn nhật ký chung hiển thị mã khách và nhãn tiếng Việt; API lịch sử khách vẫn đọc được payload cũ, không sửa các bản ghi append-only.
+
+Worker Notifications có sẵn trên main chuyển customer outbox đã commit sang hàng đợi thông báo chung. Cấu hình tùy chọn `Customers:SuspensionNotifications:Departments` và `Customers:ReactivationNotifications:Departments` nhận Kinh doanh/Khai thác/Kế toán/Pháp chế. Không cấu hình thì không ghi outbox mới. Người nhận là tài khoản Active thuộc bộ phận được cấu hình; không có người nhận hợp lệ hoặc định tuyến sai thì giữ Failed để thử lại, không hoàn tác trạng thái khách.
+
+Customer outbox `Sent` nghĩa là đã chuyển nguyên tử vào hàng đợi chung; `notification.send_status` quyết định việc công bố vào hộp thư. Retry và worker chạy đồng thời không tạo thêm thông báo cho cùng quyết định/người nhận. Thông báo chỉ chứa mã khách và hành động, không gửi lý do/công nợ/căn cứ. Khi mở thông báo, FE kiểm tra lại quyền xem hồ sơ hiện tại qua API; quyền đọc/đánh dấu thông báo vẫn kiểm tra người nhận ở backend. Đây là thông báo trong ứng dụng, chưa phải email.
 
 ## Lưu trữ
 

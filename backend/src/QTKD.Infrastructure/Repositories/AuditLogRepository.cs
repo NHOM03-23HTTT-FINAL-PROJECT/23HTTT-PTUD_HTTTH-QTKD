@@ -69,5 +69,6 @@ public sealed class AuditLogRepository(QtkdDbContext db) : IAuditLogRepository
         Users.Where(u => u.UserId == l.ActorId).Select(u => u.FullName).FirstOrDefault(),
         l.Action, l.EntityType, l.EntityId, l.StatusBefore, l.StatusAfter, l.ValueBefore, l.ValueAfter, l.Note, l.IpAddress,
         Contracts.Where(c => c.ContractId == l.EntityId).Select(c => c.ContractCode).FirstOrDefault()
-            ?? Areas.Where(a => a.AreaId == l.EntityId).Select(a => a.AreaCode).FirstOrDefault()));
+            ?? Areas.Where(a => a.AreaId == l.EntityId).Select(a => a.AreaCode).FirstOrDefault()
+            ?? db.Set<Customer>().Where(c => c.CustomerId == l.EntityId).Select(c => c.CustomerCode).FirstOrDefault()));
 }

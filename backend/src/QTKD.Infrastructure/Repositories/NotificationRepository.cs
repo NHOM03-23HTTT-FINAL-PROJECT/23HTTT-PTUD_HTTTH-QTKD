@@ -44,10 +44,13 @@ public sealed class NotificationRepository(QtkdDbContext db) : INotificationRepo
     private IQueryable<Notification> Delivered(Guid recipient) =>
         db.Notifications.Where(n => n.RecipientId == recipient && n.SendStatus == SendStatus.Sent);
 
-    // RecordTitle is a list label only. Only contracts have one today; other record types return null.
+    // RecordTitle is a list label only; customer notices expose the code without contact or review details.
     private IQueryable<NotificationRecord> WithTitle(IQueryable<Notification> source) => source.Select(n => new NotificationRecord(
         n,
         n.RecordType == RecordType.Contract
             ? db.Contracts.Where(k => k.ContractId == n.RecordId).Select(k => k.Title).FirstOrDefault()
-            : null));
+            : n.RecordType == RecordType.Customer
+                ? db.Set<QTKD.Infrastructure.Persistence.Schema.Customer>().Where(c => c.CustomerId == n.RecordId)
+                    .Select(c => c.CustomerCode).FirstOrDefault()
+                : null));
 }

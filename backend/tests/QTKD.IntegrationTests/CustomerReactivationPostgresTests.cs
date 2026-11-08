@@ -64,7 +64,7 @@ public sealed class CustomerReactivationPostgresTests
             Started?.TrySetResult(true);
             if (Continue is { } continuation) await continuation.Task.WaitAsync(ct);
             return new(Complete, Allowed, Missing ? ["debt"] : [],
-                [new("debt", "Công nợ", CheckStatus, "Nguồn kiểm thử có kiểm soát")], Basis);
+                [new("debt", "Công nợ", CheckStatus, "Nguồn kiểm thử có kiểm soát")], Basis, Notifications);
         }
     }
 
@@ -77,6 +77,7 @@ public sealed class CustomerReactivationPostgresTests
             {
                 ["ConnectionStrings:Identity"] = connection,
                 ["Jwt:SigningKey"] = "isolated-customer-test-signing-key-at-least-32-bytes",
+                ["Notifications:Delivery:Enabled"] = "false",
                 ["Jwt:Issuer"] = "qtkd-api", ["Jwt:Audience"] = "qtkd-web"
             }));
             builder.ConfigureTestServices(services =>
@@ -92,6 +93,12 @@ public sealed class CustomerReactivationPostgresTests
         Dictionary<string, string> names, ControlledSource source) : IAsyncDisposable
     {
         public NpgsqlConnection Db => db;
+        public async Task<int> PublishNotifications()
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<INotificationDeliveryRepository>()
+                .PublishPendingAsync(1000, null, default);
+        }
         private Guid? previousManager;
         private bool restoreManager;
         public async Task AssignSalesManager()
@@ -252,7 +259,7 @@ public sealed class CustomerReactivationPostgresTests
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
             var body = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal("DUPLICATE_TAX_CODE", body.GetProperty("code").GetString());
-            var existing = body.GetProperty("detail").GetProperty("existing");
+            var existing = body.GetProperty("existing");
             if (owner == "outside")
                 Assert.Equal(JsonValueKind.Null, existing.ValueKind);
             else
@@ -392,7 +399,9 @@ public sealed class CustomerReactivationPostgresTests
         var key = Guid.NewGuid().ToString();
         Assert.Equal(HttpStatusCode.OK, (await Post(staff, path + "/suspend", request, key)).StatusCode);
         var list = await manager.GetFromJsonAsync<JsonElement>("/api/v1/customers/delegations");
-        var currentId = list.EnumerateArray().Single(d => d.GetProperty("state").GetString() == "active").GetProperty("id").GetGuid();
+        var currentId = list.EnumerateArray().Single(d => d.GetProperty("state").GetString() == "active"
+            && d.GetProperty("granteeId").GetGuid() == f.Users["staff"]
+            && d.GetProperty("action").GetString() == "suspend").GetProperty("id").GetGuid();
         await manager.PostAsJsonAsync("/api/v1/customers/delegations/" + currentId + "/revoke", new { });
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(staff, path + "/suspend", request, key)).StatusCode);
     }
@@ -498,6 +507,79 @@ public sealed class CustomerReactivationPostgresTests
         Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.customer_status_outbox o JOIN qtkd.customer_status_decision d USING(decision_id) WHERE d.customer_id=@id", id));
         Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE entity_id=@id AND action='CUSTOMER_REACTIVATED'", id));
         Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.customer_operation WHERE customer_id=@id AND operation='reactivate'", id));
+    }
+
+    [LocalCustomerPostgresFact]
+    public async Task Customer_audit_and_notifications_use_shared_fields_and_queue_without_duplicate_delivery()
+    {
+        await using var f = await Fixture.Create(); using var manager = await f.Client("manager"); using var staff = await f.Client("staff");
+        f.Source.SuspensionComplete = f.Source.Complete = f.Source.Allowed = true; f.Source.Notifications = ["Kinh doanh", "KD"];
+        var code = await f.Customer(suspended: false); var path = "/api/v1/customers/" + code;
+        var key = Guid.NewGuid().ToString(); var request = Suspend(await ReviewToken(manager, path));
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/suspend", request, key)).StatusCode);
+        await using var find = new NpgsqlCommand("SELECT customer_id FROM qtkd.customer WHERE customer_code=@code", f.Db);
+        find.Parameters.AddWithValue("code", code); var id = (Guid)(await find.ExecuteScalarAsync())!;
+        Assert.Equal(1, await f.Count("""
+            SELECT count(*) FROM qtkd.audit_log WHERE entity_id=@id AND action='CUSTOMER_SUSPENDED'
+              AND status_before='Active' AND status_after='Suspended'
+              AND value_before->>'version'='1' AND value_after->>'version'='2'
+              AND value_before->>'name'=value_after->>'name'
+            """, id));
+        await Task.WhenAll(f.PublishNotifications(), f.PublishNotifications());
+        var total = await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id AND record_type='Customer' AND send_status='Sent'", id);
+        Assert.True(total >= 3);
+        Assert.Equal(0, await f.Count("SELECT count(*) FROM (SELECT recipient_id FROM qtkd.notification WHERE record_id=@id GROUP BY recipient_id HAVING count(*)>1) x", id));
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/suspend", request, key)).StatusCode);
+        await f.PublishNotifications();
+        Assert.Equal(total, await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id", id));
+        var inbox = await staff.GetFromJsonAsync<JsonElement>("/api/v1/notifications?page=1&pageSize=100");
+        Assert.Contains(inbox.GetProperty("items").EnumerateArray(), n => n.GetProperty("recordId").GetGuid() == id
+            && n.GetProperty("recordType").GetString() == "Customer" && n.GetProperty("recordTitle").GetString() == code);
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/reactivate", Reactivate(2), Guid.NewGuid().ToString())).StatusCode);
+        await f.PublishNotifications();
+        Assert.Equal(total * 2, await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id AND send_status='Sent'", id));
+        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE entity_id=@id AND action='CUSTOMER_REACTIVATED' AND status_before='Suspended' AND status_after='Active'", id));
+    }
+
+    [LocalCustomerPostgresFact]
+    public async Task Customer_notification_publication_failure_keeps_committed_state_and_retries_same_messages()
+    {
+        await using var f = await Fixture.Create(); using var manager = await f.Client("manager");
+        f.Source.Complete = f.Source.Allowed = true; f.Source.Notifications = ["KD"];
+        var code = await f.Customer(); var path = "/api/v1/customers/" + code;
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())).StatusCode);
+        await using var find = new NpgsqlCommand("SELECT customer_id FROM qtkd.customer WHERE customer_code=@code", f.Db);
+        find.Parameters.AddWithValue("code", code); var id = (Guid)(await find.ExecuteScalarAsync())!;
+        await f.Execute($"ALTER TABLE qtkd.notification ADD CONSTRAINT customer_test_publish CHECK (record_id <> '{id}'::uuid OR send_status <> 'Sent'::qtkd.send_status)");
+        try { await Assert.ThrowsAsync<PostgresException>(() => f.PublishNotifications()); }
+        finally { await f.Execute("ALTER TABLE qtkd.notification DROP CONSTRAINT customer_test_publish"); }
+        var pending = await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id AND send_status='Pending'", id);
+        Assert.True(pending > 0);
+        Assert.Equal("active", (await manager.GetFromJsonAsync<JsonElement>(path)).GetProperty("status").GetString());
+        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE entity_id=@id AND action='CUSTOMER_REACTIVATED'", id));
+        await f.PublishNotifications(); await f.PublishNotifications();
+        Assert.Equal(pending, await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id AND send_status='Sent'", id));
+        Assert.Equal(pending, await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id", id));
+    }
+
+    [LocalCustomerPostgresFact]
+    public async Task Customer_notification_invalid_routing_is_retained_and_inactive_recipients_are_excluded()
+    {
+        await using var f = await Fixture.Create(); using var manager = await f.Client("manager");
+        f.Source.Complete = f.Source.Allowed = true; f.Source.Notifications = ["NOT_A_DEPARTMENT"];
+        var code = await f.Customer(); var path = "/api/v1/customers/" + code;
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())).StatusCode);
+        await using var find = new NpgsqlCommand("SELECT customer_id FROM qtkd.customer WHERE customer_code=@code", f.Db);
+        find.Parameters.AddWithValue("code", code); var id = (Guid)(await find.ExecuteScalarAsync())!;
+        await f.PublishNotifications();
+        Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id", id));
+        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.customer_status_outbox o JOIN qtkd.customer_status_decision d USING(decision_id) WHERE d.customer_id=@id AND o.status='Failed' AND o.attempts>0", id));
+        await f.Execute("UPDATE qtkd.user_account SET status='Disabled' WHERE user_id=@id", ("id", f.Users["other"]));
+        await f.Execute("UPDATE qtkd.customer_status_outbox SET payload=jsonb_set(payload,'{departments}','[\"KD\",\"KD\"]'::jsonb) WHERE decision_id IN (SELECT decision_id FROM qtkd.customer_status_decision WHERE customer_id=@id)", ("id", id));
+        await f.PublishNotifications();
+        Assert.True(await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id AND send_status='Sent'", id) > 0);
+        Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.notification WHERE recipient_id=@id", f.Users["other"]));
+        Assert.Equal(0, await f.Count("SELECT count(*) FROM (SELECT recipient_id FROM qtkd.notification WHERE record_id=@id GROUP BY recipient_id HAVING count(*)>1) x", id));
     }
 
     [LocalCustomerPostgresFact]

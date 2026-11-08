@@ -18,6 +18,8 @@ after(() => { globalThis.window = originalWindow; });
 // SSR checks that blocked screens never mount (including their synchronous mock reads).
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
+    // Route/adapter SSR tests do not mount the browser-only map; real browser tests use Leaflet itself.
+    if (specifier === 'leaflet') return { url: 'data:text/javascript,export default {}', shortCircuit: true };
     const mode = new URL(context.parentURL ?? import.meta.url).searchParams.get('authMode');
     if (specifier.startsWith('@/') || (mode && specifier.startsWith('.'))) {
       const url = specifier.startsWith('@/') ? new URL(specifier.slice(2), sourceRoot) : new URL(specifier, context.parentURL);
@@ -32,9 +34,9 @@ const hooks = registerHooks({
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
-    if (!url.startsWith(sourceRoot.href)) return nextLoad(url, context);
     const parsed = new URL(url);
     if (parsed.pathname.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+    if (!url.startsWith(sourceRoot.href)) return nextLoad(url, context);
     const source = parsed.pathname.endsWith('/app/providers/AuthProvider.tsx') ? `
       let user = null;
       export function setUser(next) { user = next; }
@@ -61,6 +63,7 @@ async function harness(mode) {
     ...await load('lib/http/client.ts'), ...await load('constants/routes.ts'),
     ...await load('features/customers/api/customersApi.ts'),
     ...await load('features/customers/api/customerStatusApi.ts'),
+    ...await load('features/notifications/utils/notificationTarget.ts'),
     ...await load('mocks/contractsServer.ts'), ...await load('mocks/seed/users.ts'),
     renderRoute(path, user) {
       setUser(user);
@@ -76,6 +79,7 @@ async function harness(mode) {
 }
 
 const api = await harness('api');
+
 const mock = await harness('mock');
 hooks.deregister();
 const user = {
@@ -106,6 +110,25 @@ const routes = [
   ['/phe-duyet/tien-do', 'approvals.track'], ['/phe-duyet/phan-cong', 'approvals.assign'],
 ];
 
+test('customer notifications resolve the customer code and verify current access before opening', async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const item = { recordType: 'Customer', recordId: 'customer-uuid', recordTitle: 'KH-000123', kind: 'General' };
+  const viewer = { permissions: new Set(['customers.view']) };
+  let requested;
+  globalThis.fetch = async path => { requested = path;
+    return new Response(JSON.stringify(path.endsWith('/auth/login') ? authResult : { code: item.recordTitle }), { status: 200 }); };
+  await api.loginHttp({ identifier: 'synthetic', password: 'synthetic' });
+  const target = api.notificationTarget(item, viewer, false);
+  assert.equal(target.path, '/khach-hang/KH-000123');
+  await target.verify();
+  assert.equal(requested, '/api/v1/customers/KH-000123');
+  assert.equal(api.notificationTarget(item, { permissions: new Set() }, false), null);
+  assert.equal(api.notificationTarget({ ...item, recordTitle: '../hop-dong' }, viewer, false), null);
+  globalThis.fetch = async () => new Response(JSON.stringify({ code: 'NOT_FOUND' }), { status: 404 });
+  await assert.rejects(target.verify, { code: 'NOT_FOUND' });
+});
+
 test('customer duplicate API keeps scoped reference and handles a hidden duplicate without inventing a link', async t => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
@@ -117,7 +140,7 @@ test('customer duplicate API keeps scoped reference and handles a hidden duplica
   ];
   let responseExisting;
   globalThis.fetch = async path => new Response(JSON.stringify(path.endsWith('/auth/login') ? authResult
-    : { code: 'DUPLICATE_TAX_CODE', detail: { existing: responseExisting } }), { status: path.endsWith('/auth/login') ? 200 : 409 });
+    : { code: 'DUPLICATE_TAX_CODE', existing: responseExisting }), { status: path.endsWith('/auth/login') ? 200 : 409 });
   await api.loginHttp({ identifier: 'synthetic', password: 'synthetic' });
   for (responseExisting of cases) {
     await assert.rejects(api.customersApi.create({ userId: user.id, signedInAt: user.signedInAt,
@@ -129,6 +152,21 @@ test('customer duplicate API keeps scoped reference and handles a hidden duplica
   }
 });
 
+test('customer conflict API preserves the latest version from the shared business error response', async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  api.acceptAuth(authResult);
+  const latest = { code: 'KH-000123', version: 4, createdAt: '2026-11-01T00:00:00Z',
+    history: [{ by: 'Other staff', at: '2026-11-08T00:00:00Z' }] };
+  globalThis.fetch = async () => new Response(JSON.stringify({ code: 'CONFLICT', latest }), { status: 409 });
+  await assert.rejects(api.customersApi.update({ code: latest.code, baseVersion: 3,
+    idempotencyKey: 'stale-edit', draft: {}, reason: 'Update' }), error => {
+    assert.equal(error.code, 'CONFLICT');
+    assert.deepEqual(error.conflict, { latest, updatedBy: 'Other staff', updatedAt: '2026-11-08T00:00:00Z' });
+    return true;
+  });
+});
+
 test('suspension API sends the reviewed snapshot with CSRF and never trusts browser actor or falls back on missing sources', async t => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
@@ -136,7 +174,7 @@ test('suspension API sends the reviewed snapshot with CSRF and never trusts brow
   const calls = [];
   globalThis.fetch = async (path, options) => {
     calls.push({ path, options });
-    return new Response(JSON.stringify({ code: 'REVIEW_INCOMPLETE', detail: { sources: ['operations_jobs'] } }), { status: 503 });
+    return new Response(JSON.stringify({ code: 'REVIEW_INCOMPLETE', sources: ['operations_jobs'] }), { status: 503 });
   };
   await assert.rejects(api.customerStatusApi.suspend({ userId: 'untrusted-actor', signedInAt: 'untrusted-time',
     idempotencyKey: 'suspend-request', code: 'KH-000123', baseVersion: 4, reasonGroup: 'KHAC', reason: 'Tạm ngưng',

@@ -178,11 +178,6 @@ app.Use(async (context, next) =>
     context.Response.Headers["Cache-Control"] = "no-store";
     context.Response.Headers["X-Correlation-ID"] = context.TraceIdentifier;
     try { await next(context); }
-    catch (CustomerFailure error)
-    {
-        context.Response.StatusCode = error.Status;
-        await context.Response.WriteAsJsonAsync(new { code = error.Code, detail = error.Detail, traceId = context.TraceIdentifier });
-    }
     catch (BusinessException error)
     {
         context.Response.StatusCode = error.Status;

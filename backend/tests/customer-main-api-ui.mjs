@@ -71,7 +71,7 @@ async function mutation(actor, path, data) {
 try {
   await db.connect();
   const hash = bcrypt.hashSync(password, 10);
-  for (const [name,role,department] of [['staff','SalesStaff','KD'],['manager','SalesManager','KD'],['other','SalesStaff','KD'],['outside','OperationsStaff','KT']]) {
+  for (const [name,role,department] of [['staff','SalesStaff','KD'],['manager','SalesManager','KD'],['other','SalesStaff','KD'],['outside','OperationsStaff','KT'],['admin','SystemAdmin','QTHT']]) {
     const username = prefix + '.' + name;
     const r = await db.query(`INSERT INTO qtkd.user_account(username,company_email,password_hash,full_name,department_id,role,status,must_change_password)
       SELECT $1,$2,$3,$1,department_id,$4::qtkd.user_role,'Active',false FROM qtkd.department WHERE code=$5 RETURNING user_id`,
@@ -381,6 +381,65 @@ try {
     await picker.fill(suspended);
     await page.getByText('Không tìm thấy khách hàng', { exact: false }).first().waitFor();
     assert.equal(await page.locator('.contract-customer-options button').filter({ hasText: suspended }).count(), 0);
+  });
+  Object.assign(actors.admin, await login('admin'));
+  await check('customer audit is readable in the shared log with real before-after values and request IP', actors.admin.page, async () => {
+    const auditPage = actors.admin.page;
+    const current = await row(code);
+    const audit = (await db.query("SELECT value_before,value_after,ip_address FROM qtkd.audit_log WHERE entity_id=$1 AND action='CUSTOMER_UPDATED' ORDER BY acted_at DESC,log_id DESC LIMIT 1", [current.customer_id])).rows[0];
+    assert(audit.ip_address);
+    await auditPage.goto(base + '/quan-tri/nhat-ky');
+    await auditPage.getByLabel('Mã đối tượng (UUID)', { exact: true }).fill(current.customer_id);
+    await auditPage.getByRole('button', { name: 'Tìm', exact: true }).click();
+    const latest = auditPage.getByRole('row').filter({ hasText: code }).filter({ hasText: 'Cập nhật khách hàng' }).first();
+    await latest.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+    const dialog = auditPage.getByRole('alertdialog', { name: 'Chi tiết nhật ký', exact: true });
+    const nameChange = dialog.getByRole('row').filter({ hasText: 'Tên khách hàng' });
+    await nameChange.getByRole('cell', { name: audit.value_before.name, exact: true }).waitFor();
+    await nameChange.getByRole('cell', { name: audit.value_after.name, exact: true }).waitFor();
+    await dialog.getByText('Hoạt động', { exact: true }).first().waitFor();
+    await auditPage.screenshot({ path: join(output, 'customer-shared-audit.png'), fullPage: true });
+  });
+  let notificationCustomer, notificationId;
+  await check('committed customer outbox reaches the real notification inbox and opens the authorized customer', page, async () => {
+    // A historical decision fixture exercises delivery; it is not a claim that the missing production review source succeeds.
+    notificationCustomer = await seedCustomer(actors.staff.id, 'Suspended');
+    const current = await row(notificationCustomer);
+    await db.query('BEGIN');
+    try {
+      await db.query("UPDATE qtkd.customer SET status='Active',customer_updated_at=clock_timestamp() WHERE customer_id=$1", [current.customer_id]);
+      const decision = (await db.query(`INSERT INTO qtkd.customer_status_decision(customer_id,decision_type,reason,basis,confirmed_by)
+        VALUES($1,'Reactivate','Fixture kiểm tra gửi thông báo','Nguồn fixture, không phải xác nhận Supabase',$2) RETURNING decision_id`, [current.customer_id, actors.manager.id])).rows[0];
+      await db.query('INSERT INTO qtkd.customer_status_outbox(decision_id,payload) VALUES($1,$2::jsonb)',
+        [decision.decision_id, JSON.stringify({ customerCode: notificationCustomer, type: 'Reactivate', departments: ['Kinh doanh'] })]);
+      await db.query('COMMIT');
+    } catch (error) { await db.query('ROLLBACK'); throw error; }
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const notice = (await db.query("SELECT notification_id FROM qtkd.notification WHERE record_id=$1 AND recipient_id=$2 AND send_status='Sent'", [current.customer_id, actors.staff.id])).rows[0];
+      if (notice) { notificationId = notice.notification_id; break; }
+      await page.waitForTimeout(250);
+    }
+    assert(notificationId, 'The actual background worker must publish the customer notification');
+    await page.goto(base + '/thong-bao/' + notificationId);
+    await page.waitForURL(u => u.pathname === '/khach-hang/' + notificationCustomer);
+    await page.getByRole('heading', { name: 'Hồ sơ local ' + prefix, exact: true }).waitFor();
+    const notice = (await db.query('SELECT is_read FROM qtkd.notification WHERE notification_id=$1', [notificationId])).rows[0];
+    assert.equal(notice.is_read, true);
+    const other = await login('other');
+    const hidden = await other.context.request.post(base + '/api/v1/notifications/' + notificationId + '/read',
+      { headers: { Authorization: 'Bearer ' + other.token, Origin: new URL(base).origin, 'X-QTKD-CSRF': '1' } });
+    assert.equal(hidden.status(), 404, 'A peer must not mark or read another recipient notification');
+    await page.screenshot({ path: join(output, 'customer-notification-open.png'), fullPage: true });
+  });
+  await check('notification rechecks current customer scope after an ownership change', page, async () => {
+    const current = await row(notificationCustomer);
+    await db.query('UPDATE qtkd.customer SET account_manager_id=$1 WHERE customer_id=$2', [actors.outside.id, current.customer_id]);
+    try {
+      await page.goto(base + '/thong-bao/' + notificationId);
+      await page.getByText('Hồ sơ không còn khả dụng', { exact: true }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/thong-bao/' + notificationId);
+      await page.screenshot({ path: join(output, 'customer-notification-scope-denied.png'), fullPage: true });
+    } finally { await db.query('UPDATE qtkd.customer SET account_manager_id=$1 WHERE customer_id=$2', [actors.staff.id, current.customer_id]); }
   });
   await check('no unhandled application errors', page, async () => assert.deepEqual(errors, []));
   await page.goto(base + '/khach-hang/' + code);

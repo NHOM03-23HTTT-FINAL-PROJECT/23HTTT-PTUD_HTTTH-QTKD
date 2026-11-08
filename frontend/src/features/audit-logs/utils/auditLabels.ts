@@ -9,6 +9,12 @@ const ACTIONS: Record<string, string> = {
   CANCELLATION_REQUESTED: 'Yêu cầu hủy hợp đồng',
   CANCELLATION_DECIDED: 'Quyết định hủy hợp đồng',
   CUSTOMER_INACTIVE: 'Ngừng hoạt động khách hàng',
+  CUSTOMER_CREATED: 'Tạo khách hàng',
+  CUSTOMER_UPDATED: 'Cập nhật khách hàng',
+  CUSTOMER_SUSPENDED: 'Tạm ngưng khách hàng',
+  CUSTOMER_REACTIVATED: 'Kích hoạt lại khách hàng',
+  CUSTOMER_DELEGATION_GRANTED: 'Cấp quyền đổi trạng thái khách hàng',
+  CUSTOMER_DELEGATION_REVOKED: 'Thu hồi quyền đổi trạng thái khách hàng',
   AREA_INACTIVE: 'Khu vực ngừng hoạt động',
   AREA_CREATED: 'Tạo khu vực',
   AREA_UPDATED: 'Cập nhật khu vực',
@@ -59,6 +65,8 @@ const ACTIONS: Record<string, string> = {
 
 /** Nhãn loại đối tượng. */
 const ENTITY_TYPES: Record<string, string> = {
+  Customer: 'Khách hàng',
+  CustomerDelegation: 'Ủy quyền khách hàng',
   Contract: 'Hợp đồng',
   ContractApproval: 'Duyệt hợp đồng',
   ContractApprovalAssignment: 'Phân công người duyệt',
@@ -74,6 +82,21 @@ export function actionLabel(action: string): string {
 
 export function entityTypeLabel(type: string): string {
   return ENTITY_TYPES[type] ?? type;
+}
+
+export function customerAuditFieldLabel(field: string): string {
+  return ({ code: 'Mã khách hàng', name: 'Tên khách hàng', taxCode: 'Mã số thuế', address: 'Địa chỉ',
+    representative: 'Người đại diện', contactName: 'Người liên hệ', contactTitle: 'Chức vụ', phone: 'Điện thoại',
+    email: 'Email', customerGroup: 'Nhóm khách hàng', serviceGroups: 'Nhóm dịch vụ', ownerId: 'Người phụ trách',
+    version: 'Phiên bản', decision: 'Quyết định', status: 'Trạng thái' } as Record<string, string>)[field] ?? field;
+}
+
+export function auditStatusLabel(entityType: string, status: string | null | undefined): string {
+  if (entityType === 'Customer') {
+    if (status === 'Active') return 'Hoạt động';
+    if (status === 'Suspended') return 'Tạm ngưng';
+  }
+  return status ?? '—';
 }
 
 /** Hiển thị một giá trị JSON trong bảng trước/sau. */

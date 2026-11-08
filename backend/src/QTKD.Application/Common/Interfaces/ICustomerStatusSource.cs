@@ -15,4 +15,4 @@ public sealed record SuspensionSourceResult(bool Complete, SuspensionImpact[] It
     string[] MissingSources, string Fingerprint, string[] NotificationDepartments);
 
 public sealed record ReactivationSourceResult(bool Complete, bool Allowed, string[] MissingSources,
-    ReactivationCheck[] Checks, string? VerifiedBasis);
+    ReactivationCheck[] Checks, string? VerifiedBasis, string[]? NotificationDepartments = null);

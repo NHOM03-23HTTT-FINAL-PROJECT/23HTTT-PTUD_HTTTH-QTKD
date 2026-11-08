@@ -1,3 +1,4 @@
+using QTKD.Domain.Contracts;
 using System.Reflection;
 using System.Text.Json;
 using QTKD.Application.Common.Interfaces;
@@ -17,18 +18,19 @@ public sealed class CustomerServiceTests
             "", [], "Suspended", Guid.NewGuid(), "Đồng nghiệp", 4, null, null, null, "KH-000001", null);
         public readonly TestTransaction Transaction = new();
         public readonly List<string> Calls = [];
+        public CustomerAuditRecord[] HistoryRows = [];
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             var name = method!.Name; Calls.Add(name);
             return name switch
             {
                 nameof(ICustomerRepository.Begin) => Task.FromResult<ICustomerTransaction>(Transaction),
-                nameof(ICustomerRepository.AuthorizeMutation) => Task.FromResult<CustomerActor?>(Actor),
+                nameof(ICustomerRepository.AuthorizeMutation) or nameof(ICustomerRepository.Actor) => Task.FromResult<CustomerActor?>(Actor),
                 nameof(ICustomerRepository.SessionValid) or nameof(ICustomerRepository.HasPermission) => Task.FromResult(true),
                 nameof(ICustomerRepository.LockRequest) => Task.CompletedTask,
                 nameof(ICustomerRepository.Find) => Task.FromResult<CustomerRecord?>(Row),
                 nameof(ICustomerRepository.Receipt) => Task.FromResult<CustomerReceipt?>(null),
-                nameof(ICustomerRepository.History) => Task.FromResult(Array.Empty<string>()),
+                nameof(ICustomerRepository.History) => Task.FromResult(HistoryRows),
                 nameof(ICustomerRepository.Decisions) => Task.FromResult(new[] { new CustomerDecision("Suspend", "Lý do cũ", null, null, "Trưởng phòng", DateTime.UtcNow, null) }),
                 _ => throw new InvalidOperationException("Unexpected persistence call: " + name)
             };
@@ -59,7 +61,7 @@ public sealed class CustomerServiceTests
     public async Task Staff_cannot_edit_a_peers_record_and_transaction_is_not_committed()
     {
         var (service, repo) = Fixture();
-        var error = await Assert.ThrowsAsync<CustomerFailure>(() => service.Update(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code, "peer-edit", Edit(4), default));
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.Update(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code, "peer-edit", Edit(4), default));
         Assert.Equal((403, "FORBIDDEN"), (error.Status, error.Code));
         Assert.DoesNotContain(nameof(ICustomerRepository.Update), repo.Calls);
         Assert.False(repo.Transaction.Committed); Assert.True(repo.Transaction.Disposed);
@@ -68,9 +70,9 @@ public sealed class CustomerServiceTests
     public async Task Stale_edit_returns_latest_version_without_saving_or_committing()
     {
         var (service, repo) = Fixture(); repo.Row = repo.Row with { OwnerId = repo.Actor.Id };
-        var error = await Assert.ThrowsAsync<CustomerFailure>(() => service.Update(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code, "stale-edit", Edit(3), default));
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.Update(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code, "stale-edit", Edit(3), default));
         Assert.Equal((409, "CONFLICT"), (error.Status, error.Code));
-        var detail = JsonSerializer.SerializeToElement(error.Detail, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var detail = JsonSerializer.SerializeToElement(error.Details, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal(4, detail.GetProperty("latest").GetProperty("version").GetInt32());
         Assert.DoesNotContain(nameof(ICustomerRepository.Update), repo.Calls);
         Assert.False(repo.Transaction.Committed);
@@ -79,12 +81,40 @@ public sealed class CustomerServiceTests
     public async Task Missing_authoritative_source_never_writes_state_decision_or_history()
     {
         var (service, repo) = Fixture(); repo.Actor = repo.Actor with { Role = UserRole.SalesManager };
-        var error = await Assert.ThrowsAsync<CustomerFailure>(() => service.Reactivate(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code,
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.Reactivate(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code,
             "missing-source", new(4, "Tiếp tục hợp tác", [], null), default));
         Assert.Equal((503, "REVIEW_INCOMPLETE"), (error.Status, error.Code));
+        var details = JsonSerializer.SerializeToElement(error.Details);
+        Assert.Equal("authoritative_confirmation", details.GetProperty("sources")[0].GetString());
         Assert.DoesNotContain(nameof(ICustomerRepository.SetStatus), repo.Calls);
         Assert.DoesNotContain(nameof(ICustomerRepository.AddDecision), repo.Calls);
         Assert.DoesNotContain(nameof(ICustomerRepository.Audit), repo.Calls);
         Assert.False(repo.Transaction.Committed);
+    }
+
+    [Fact]
+    public async Task History_reads_append_only_legacy_payloads_without_rewriting_them()
+    {
+        var (service, repo) = Fixture();
+        repo.HistoryRows = [new("CUSTOMER_UPDATED", "Tên hiện tại", DateTime.UtcNow, null,
+            """{"action":"Cập nhật thông tin","by":"Tên đã lưu","at":"2026-11-06T00:00:00Z","version":4,"fromVersion":3,"reason":"Sửa địa chỉ"}""", "Sửa địa chỉ")];
+        var history = Assert.Single((await service.Get(repo.Actor.Id, repo.Row.Code, default)).History);
+        Assert.Equal("Tên đã lưu", history.By);
+        Assert.Equal((3, 4, "Sửa địa chỉ"), (history.FromVersion, history.Version, history.Reason));
+    }
+
+    [Fact]
+    public async Task History_projects_shared_audit_snapshots_back_to_customer_field_changes()
+    {
+        var (service, repo) = Fixture();
+        repo.HistoryRows = [new("CUSTOMER_UPDATED", "Nhân viên", DateTime.UtcNow,
+            """{"name":"Tên cũ","phone":"0900000000","version":3}""",
+            """{"name":"Tên mới","phone":"0900000000","version":4}""", "Đổi tên")];
+        var history = Assert.Single((await service.Get(repo.Actor.Id, repo.Row.Code, default)).History);
+        var change = Assert.Single(history.Changes!);
+        Assert.Equal("name", change.Field);
+        Assert.Equal("Tên cũ", Assert.IsType<JsonElement>(change.Before).GetString());
+        Assert.Equal("Tên mới", Assert.IsType<JsonElement>(change.After).GetString());
+        Assert.Equal((3, 4, "Đổi tên"), (history.FromVersion, history.Version, history.Reason));
     }
 }

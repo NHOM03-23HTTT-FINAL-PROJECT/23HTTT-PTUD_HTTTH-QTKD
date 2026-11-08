@@ -45,10 +45,3 @@ public sealed record StatusDelegationCandidate(Guid Id, string Name, string User
 public sealed record GrantStatusDelegationRequest(Guid GranteeId, string? Action, DateTimeOffset? ExpiresAt, string? Reason);
 public sealed record StatusDelegationView(Guid Id, Guid GranteeId, string GranteeName, string GranteeUsername, string Action,
     string? Reason, string GrantedBy, DateTime GrantedAt, DateTime? ExpiresAt, DateTime? RevokedAt, string? RevokedBy, string State);
-
-public sealed class CustomerFailure(int status, string code, object? detail = null) : Exception(code)
-{
-    public int Status { get; } = status;
-    public string Code { get; } = code;
-    public object? Detail { get; } = detail;
-}
