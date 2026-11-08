@@ -41,9 +41,12 @@ public sealed partial class CustomerService
         var now = await repository.Now(ct);
         return (await repository.Delegations(actor.DepartmentId, ct)).Select(d => DelegationView(d, now)).ToArray();
     }
-    private Task AuditDelegation(CustomerActor actor, StatusDelegationView d, string action, CancellationToken ct) =>
-        repository.Audit(actor.Id, d.Id, "CustomerDelegation", action, JsonSerializer.Serialize(new
-        { d.GranteeId, d.Action, actor.DepartmentId, d.ExpiresAt, d.RevokedAt, scope = "assigned_customers", d.Reason }, Json), d.Reason, ct);
+    private static string DelegationSnapshot(StatusDelegationView d) => JsonSerializer.Serialize(new
+        { d.GranteeId, d.GranteeName, d.Action, d.ExpiresAt, d.RevokedAt, scope = "assigned_customers", d.Reason }, Json);
+    private Task AuditDelegation(CustomerActor actor, StatusDelegationView d, string action, CancellationToken ct,
+        StatusDelegationView? before = null) =>
+        repository.Audit(new(actor.Id, d.Id, "CustomerDelegation", action, before?.State, d.State,
+            before is null ? null : DelegationSnapshot(before), DelegationSnapshot(d), d.Reason), ct);
     public async Task<StatusDelegationView> GrantDelegation(Guid actorId, Guid sessionId, GrantStatusDelegationRequest request, CancellationToken ct)
     {
         var reason = (request.Reason ?? "").Trim();
@@ -67,7 +70,7 @@ public sealed partial class CustomerService
         if (existing.RevokedAt is not null) { await tx.Commit(ct); return existing; }
         await repository.Revoke(actor.DepartmentId, id, actor.Id, ct);
         var result = await Delegation(actor, id, ct);
-        await AuditDelegation(actor, result, "CUSTOMER_DELEGATION_REVOKED", ct);
+        await AuditDelegation(actor, result, "CUSTOMER_DELEGATION_REVOKED", ct, existing);
         await tx.Commit(ct); return result;
     }
 }

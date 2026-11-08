@@ -68,13 +68,11 @@ public sealed partial class CustomerService
         var decision = await repository.AddDecision(row.Id, actor.Id, "reactivate", reason, review.VerifiedBasis, null,
             JsonSerializer.Serialize(new { metadata?.ReasonGroup, checks = review.Checks }, Json), ct);
         var updated = await Find(actor, row.Id, ct);
-        await repository.Audit(actor.Id, row.Id, "Customer", "CUSTOMER_REACTIVATED", JsonSerializer.Serialize(new
-        {
-            decisionId = decision, before = Status(row.Status), after = Status(updated.Status),
-            fromVersion = row.Version, version = updated.Version, reason, basis = review.VerifiedBasis, plan = (string?)null
-        }, Json), reason, ct);
-        await repository.AddOutbox(decision, JsonSerializer.Serialize(new { customerCode = row.Code, type = "Reactivate", reason,
-            plan = (string?)null, departments = Array.Empty<string>() }, Json), ct);
+        await Audit(actor.Id, "CUSTOMER_REACTIVATED", row, updated, reason, ct,
+            new { id = decision, basis = review.VerifiedBasis });
+        if (review.NotificationDepartments is { Length: > 0 })
+            await repository.AddOutbox(decision, JsonSerializer.Serialize(new { customerCode = row.Code, type = "Reactivate", reason,
+                plan = (string?)null, departments = review.NotificationDepartments }, Json), ct);
         var result = new StatusChangeResult(await View(updated, ct), false);
         await Receipt(actorId, "reactivate", key, hash, row.Id, result, ct);
         await tx.Commit(ct); return result;

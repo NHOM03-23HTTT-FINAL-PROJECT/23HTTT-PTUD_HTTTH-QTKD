@@ -5,12 +5,14 @@ using QTKD.Infrastructure.Persistence;
 
 namespace QTKD.Infrastructure.Repositories;
 
-public sealed class NotificationDeliveryRepository(QtkdDbContext db) : INotificationDeliveryRepository
+public sealed class NotificationDeliveryRepository(QtkdDbContext db, ICustomerNotificationOutbox? customerOutbox = null) : INotificationDeliveryRepository
 {
-    public Task<int> PublishPendingAsync(int batchSize, Guid? contractId, CancellationToken ct)
+    public async Task<int> PublishPendingAsync(int batchSize, Guid? contractId, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(batchSize, 1000);
+        if (contractId is null && customerOutbox is not null)
+            await customerOutbox.EnqueuePendingAsync(batchSize, ct);
         var pending = db.Notifications.Where(n => n.SendStatus == SendStatus.Pending || n.SendStatus == SendStatus.Failed);
         if (contractId.HasValue)
             pending = pending.Where(n => n.RecordType == RecordType.Contract && n.RecordId == contractId.Value);
@@ -19,7 +21,7 @@ public sealed class NotificationDeliveryRepository(QtkdDbContext db) : INotifica
         // Publication is the status change on the SAME durable inbox row. No copy, network send or second insert:
         // concurrent workers/manual retries cannot create duplicate messages or replay approval actions.
         // A failed statement leaves the rows queued for the next attempt, even across API restarts.
-        return pending.Where(n => ids.Contains(n.NotificationId))
+        return await pending.Where(n => ids.Contains(n.NotificationId))
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.SendStatus, SendStatus.Sent), ct);
     }
 }

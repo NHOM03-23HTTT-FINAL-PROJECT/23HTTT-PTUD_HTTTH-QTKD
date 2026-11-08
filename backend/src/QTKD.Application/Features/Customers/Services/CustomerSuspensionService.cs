@@ -80,12 +80,8 @@ public sealed partial class CustomerService
             followUp, JsonSerializer.Serialize(new { request.ReasonGroup, plan, coordinationNote = note,
                 reviewToken = request.ReviewToken, source.Fingerprint }, Json), ct);
         var updated = await Find(actor, row.Id, ct);
-        await repository.Audit(actor.Id, row.Id, "Customer", "CUSTOMER_SUSPENDED", JsonSerializer.Serialize(new
-        {
-            decisionId = decision, action = "Tạm ngưng khách hàng", by = actor.Name, at = await repository.Now(ct),
-            before = Status(row.Status), after = Status(updated.Status), fromVersion = row.Version,
-            version = updated.Version, reason, plan, coordinationNote = note
-        }, Json), reason, ct);
+        await Audit(actor.Id, "CUSTOMER_SUSPENDED", row, updated, reason, ct,
+            new { id = decision, plan, coordinationNote = note });
         // No applicable notification configuration means no outbox request (SYS-CUS-03 A9).
         if (source.NotificationDepartments.Length > 0)
             await repository.AddOutbox(decision, JsonSerializer.Serialize(new { customerCode = row.Code, type = "Suspend",

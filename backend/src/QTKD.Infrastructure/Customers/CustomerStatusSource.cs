@@ -56,6 +56,10 @@ public sealed class PostgresCustomerStatusSource(ICustomerRepository repository,
             "VAN_HANH" => new[] { new ReactivationCheck("operation", "Vận hành", "unknown", "Chưa có xác nhận từ Khai thác") },
             _ => new[] { new ReactivationCheck("operation", "Căn cứ tiếp tục hợp tác", "unknown", "Chưa xác minh được điều kiện theo lý do tạm ngưng") }
         };
-        return Task.FromResult(new ReactivationSourceResult(false, false, ["authoritative_confirmation"], checks, null));
+        var departments = configuration.GetSection("Customers:ReactivationNotifications:Departments").Get<string[]>() ?? [];
+        if (departments.Any(d => !new[] { "Kinh doanh", "Khai thác", "Kế toán", "Pháp chế" }.Contains(d)))
+            throw new InvalidOperationException("Invalid customer reactivation notification department.");
+        return Task.FromResult(new ReactivationSourceResult(false, false, ["authoritative_confirmation"], checks, null,
+            departments.Distinct().Order().ToArray()));
     }
 }

@@ -38,7 +38,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
     private async Task<CustomerView> View(CustomerRecord row, CancellationToken ct)
     {
         var history = (await repository.History(row.Id, ct))
-            .Select(s => JsonSerializer.Deserialize<CustomerHistory>(s, Json)).OfType<CustomerHistory>().ToArray();
+            .Select(ReadHistory).ToArray();
         var decisions = (await repository.Decisions(row.Id, ct))
             .Select(d => new CustomerDecisionView(d.Type, d.Reason, d.Basis, d.Plan, d.By, d.At)).ToArray();
         return new(row.Code, row.Name, row.TaxCode, row.Address, row.Representative, row.ContactName, row.ContactTitle,
@@ -58,8 +58,40 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         d.ContactName!, d.ContactTitle!, d.Phone!, d.Email!, d.CustomerGroup!, d.ServiceGroups!);
     private Task Receipt(Guid actor, string operation, string key, string hash, Guid customer, object response, CancellationToken ct) =>
         repository.SaveReceipt(actor, operation, key, hash, customer, JsonSerializer.Serialize(response, Json), ct);
-    private Task Audit(Guid actor, Guid customer, string action, CustomerHistory history, CancellationToken ct) =>
-        repository.Audit(actor, customer, "Customer", action, JsonSerializer.Serialize(history, Json), history.Reason, ct);
+    private static string Snapshot(CustomerRecord row, object? decision = null) => JsonSerializer.Serialize(new
+    {
+        row.Code, row.Name, row.TaxCode, row.Address, row.Representative, row.ContactName, row.ContactTitle,
+        row.Phone, row.Email, customerGroup = row.Group, serviceGroups = row.Services, row.OwnerId, row.Version, decision
+    }, Json);
+    private Task Audit(Guid actor, string action, CustomerRecord? before, CustomerRecord after,
+        string? reason, CancellationToken ct, object? decision = null) =>
+        repository.Audit(new(actor, after.Id, "Customer", action, before?.Status, after.Status,
+            before is null ? null : Snapshot(before), Snapshot(after, decision), reason), ct);
+    private static CustomerHistory ReadHistory(CustomerAuditRecord record)
+    {
+        using var afterDocument = JsonDocument.Parse(record.ValueAfter!);
+        var after = afterDocument.RootElement;
+        // Existing append-only rows keep their original payload; new rows use the shared audit schema.
+        if (after.TryGetProperty("action", out _) && after.TryGetProperty("by", out _))
+            return JsonSerializer.Deserialize<CustomerHistory>(after, Json)!;
+        using var beforeDocument = record.ValueBefore is null ? null : JsonDocument.Parse(record.ValueBefore);
+        var before = beforeDocument?.RootElement;
+        var changes = new List<CustomerChange>();
+        if (before is { } previous)
+            foreach (var field in new[] { "name", "address", "representative", "contactName", "contactTitle", "phone", "email", "customerGroup", "serviceGroups" })
+            {
+                var oldValue = previous.TryGetProperty(field, out var old) ? old.Clone() : (JsonElement?)null;
+                var newValue = after.TryGetProperty(field, out var next) ? next.Clone() : (JsonElement?)null;
+                if (oldValue is null && newValue is null) continue;
+                if (oldValue is not null && newValue is not null && JsonElement.DeepEquals(oldValue.Value, newValue.Value)) continue;
+                changes.Add(new(field, oldValue ?? JsonSerializer.SerializeToElement<object?>(null),
+                    newValue ?? JsonSerializer.SerializeToElement<object?>(null)));
+            }
+        return new(record.Action == "CUSTOMER_CREATED" ? "Tạo hồ sơ khách hàng" : "Cập nhật thông tin",
+            record.ActorName ?? "Không rõ", record.ActedAt, after.GetProperty("version").GetInt32(),
+            before is { } b && b.TryGetProperty("version", out var version) ? version.GetInt32() : null,
+            record.Note, changes.Count == 0 ? null : changes.ToArray());
+    }
     private static string Fold(string value) => new string(value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD)
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
         .Select(c => c == 'đ' ? 'd' : c).ToArray()).Normalize(NormalizationForm.FormC);
@@ -101,7 +133,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
             throw new BusinessException("DUPLICATE_TAX_CODE", 409, new { existing });
         }
         var row = await Find(actor, id, ct);
-        await Audit(actorId, id, "CUSTOMER_CREATED", new("Tạo hồ sơ khách hàng", actor.Name, await repository.Now(ct), row.Version), ct);
+        await Audit(actorId, "CUSTOMER_CREATED", null, row, null, ct);
         var response = new CreateCustomerResult(await View(row, ct), false);
         await Receipt(actorId, "create", key, hash, id, response, ct);
         await tx.Commit(ct); return response;
@@ -130,8 +162,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         if (changes.Count == 0) throw new BusinessException("NO_CHANGES", 400);
         await repository.Update(row.Id, Values(d), ct);
         var updated = await Find(actor, row.Id, ct);
-        await Audit(actorId, row.Id, "CUSTOMER_UPDATED", new("Cập nhật thông tin", actor.Name, await repository.Now(ct),
-            updated.Version, row.Version, reason, changes.ToArray()), ct);
+        await Audit(actorId, "CUSTOMER_UPDATED", row, updated, reason, ct);
         var response = new UpdateCustomerResult(await View(updated, ct), changes.Select(c => c.Field).ToArray(), false);
         await Receipt(actorId, "update", key, hash, row.Id, response, ct);
         await tx.Commit(ct); return response;

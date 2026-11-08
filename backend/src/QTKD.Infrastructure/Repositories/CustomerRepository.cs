@@ -1,5 +1,6 @@
 using System.Data;
 using System.Linq.Expressions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
@@ -19,7 +20,7 @@ namespace QTKD.Infrastructure.Repositories;
 /// Customer persistence through the request-scoped QtkdDbContext. SQL is limited
 /// to PostgreSQL locks and the database clock; CRUD, scope and paging use EF LINQ.
 /// </summary>
-public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor<TokenOptions> tokens) : ICustomerRepository
+public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor<TokenOptions> tokens, IHttpContextAccessor? http = null) : ICustomerRepository
 {
     private IQueryable<DbUser> Users => db.Set<DbUser>().AsNoTracking();
     private IQueryable<Customer> Customers => db.Set<Customer>().AsNoTracking();
@@ -141,10 +142,14 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
         var records = await Records(Scoped(department).Where(c => ids.Contains(c.CustomerId))).ToDictionaryAsync(c => c.Id, ct);
         return (ids.Select(id => records[id]).ToArray(), total);
     }
-    public async Task<string[]> History(Guid customer, CancellationToken ct) =>
-        await db.Set<AuditLog>().AsNoTracking().Where(a => a.EntityType == "Customer" && a.EntityId == customer
-            && (a.Action == "CUSTOMER_CREATED" || a.Action == "CUSTOMER_UPDATED") && a.ValueAfter != null)
-            .OrderBy(a => a.ActedAt).ThenBy(a => a.LogId).Select(a => a.ValueAfter!).ToArrayAsync(ct);
+    public Task<CustomerAuditRecord[]> History(Guid customer, CancellationToken ct) =>
+        (from a in db.Set<AuditLog>().AsNoTracking()
+         from u in Users.Where(u => u.UserId == a.ActorId).DefaultIfEmpty()
+         where a.EntityType == "Customer" && a.EntityId == customer
+            && (a.Action == "CUSTOMER_CREATED" || a.Action == "CUSTOMER_UPDATED") && a.ValueAfter != null
+         orderby a.ActedAt, a.LogId
+         select new CustomerAuditRecord(a.Action, u == null ? null : u.FullName, a.ActedAt,
+             a.ValueBefore, a.ValueAfter, a.Note)).ToArrayAsync(ct);
     public Task<CustomerDecision[]> Decisions(Guid customer, CancellationToken ct) =>
         (from d in db.Set<CustomerStatusDecision>().AsNoTracking() join u in Users on d.ConfirmedBy equals u.UserId
          where d.CustomerId == customer orderby d.DecidedAt, d.DecisionId
@@ -206,10 +211,12 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
         db.Add(new CustomerStatusOutbox { DecisionId = decision, Payload = payload, CreatedAt = await Now(ct) });
         await db.SaveChangesAsync(ct);
     }
-    public async Task Audit(Guid actor, Guid entity, string entityType, string action, string value, string? note, CancellationToken ct)
+    public async Task Audit(CustomerAuditEntry entry, CancellationToken ct)
     {
-        db.Add(new AuditLog { EntityType = entityType, EntityId = entity, Action = action, ActorId = actor,
-            ActedAt = await Now(ct), ValueAfter = value, Note = note });
+        db.Add(new AuditLog { EntityType = entry.EntityType, EntityId = entry.EntityId, Action = entry.Action, ActorId = entry.ActorId,
+            ActedAt = await Now(ct), StatusBefore = entry.StatusBefore, StatusAfter = entry.StatusAfter,
+            ValueBefore = entry.ValueBefore, ValueAfter = entry.ValueAfter, Note = entry.Note,
+            IpAddress = http?.HttpContext?.Connection.RemoteIpAddress?.ToString() });
         await db.SaveChangesAsync(ct);
     }
     public async Task<bool> HasDelegation(Guid actor, Guid department, string action, CancellationToken ct)

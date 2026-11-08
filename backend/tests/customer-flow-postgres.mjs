@@ -116,6 +116,17 @@ try {
     body: { baseVersion: current.version, draft: managerDraft, reason: 'Cập nhật đầu mối' } }), 200);
   const audit = await db.query("SELECT action, count(*)::int AS count FROM qtkd.audit_log WHERE entity_id=(SELECT customer_id FROM qtkd.customer WHERE customer_code=$1) AND entity_type='Customer' GROUP BY action", [created.code]);
   assert.deepEqual(Object.fromEntries(audit.rows.map(r => [r.action, r.count])), { CUSTOMER_CREATED: 1, CUSTOMER_UPDATED: 3 });
+  const snapshots = (await db.query(`SELECT action,status_before,status_after,value_before,value_after,ip_address
+    FROM qtkd.audit_log WHERE entity_type='Customer' AND entity_id=(SELECT customer_id FROM qtkd.customer WHERE customer_code=$1)
+    ORDER BY acted_at,log_id`, [created.code])).rows;
+  assert.equal(snapshots[0].value_before, null);
+  assert.equal(snapshots[0].status_after, 'Active');
+  assert.equal(snapshots[0].value_after.code, created.code);
+  for (const snapshot of snapshots.filter(s => s.action === 'CUSTOMER_UPDATED')) {
+    assert.equal(snapshot.status_before, 'Active'); assert.equal(snapshot.status_after, 'Active');
+    assert.equal(snapshot.value_after.version, snapshot.value_before.version + 1);
+    assert(snapshot.ip_address, 'Real HTTP audit must record the request IP');
+  }
 
   const outsideTax = '1' + String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, '0');
   const outside = await db.query(`INSERT INTO qtkd.customer(customer_name,tax_code,address,legal_representative,phone,account_manager_id)
@@ -124,7 +135,7 @@ try {
   expect(hidden, 200); assert.equal(hidden.data.total, 0);
   expect(await call(`/customers/${outside.rows[0].customer_code}`, { token: tokens.staff }), 404, 'NOT_FOUND');
   const duplicateOutside = await call('/customers', { ...request, key: randomUUID(), body: { draft: { ...draft, taxCode: outsideTax } } });
-  expect(duplicateOutside, 409, 'DUPLICATE_TAX_CODE'); assert.equal(duplicateOutside.data.detail.existing, null);
+  expect(duplicateOutside, 409, 'DUPLICATE_TAX_CODE'); assert.equal(duplicateOutside.data.existing, null);
 
   const suspendedTax = '2' + String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, '0');
   const legacy = await db.query(`INSERT INTO qtkd.customer(customer_name,tax_code,address,legal_representative,phone,account_manager_id,status,customer_group,interested_services)

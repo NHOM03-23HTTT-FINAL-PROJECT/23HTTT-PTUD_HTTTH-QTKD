@@ -11,6 +11,10 @@ public sealed record CustomerRecord(Guid Id, string Name, string TaxCode, string
 public sealed record CustomerValues(string Name, string TaxCode, string Address, string Representative,
     string ContactName, string ContactTitle, string Phone, string Email, string Group, string[] Services);
 public sealed record CustomerReceipt(Guid CustomerId, string Hash, string Response);
+public sealed record CustomerAuditEntry(Guid ActorId, Guid EntityId, string EntityType, string Action,
+    string? StatusBefore, string? StatusAfter, string? ValueBefore, string? ValueAfter, string? Note);
+public sealed record CustomerAuditRecord(string Action, string? ActorName, DateTime ActedAt,
+    string? ValueBefore, string? ValueAfter, string? Note);
 public sealed record CustomerInsert(Guid? Id, CustomerRecord? Duplicate);
 public sealed record CustomerDecision(string Type, string Reason, string? Basis, string? Plan, string By, DateTime At, string? Metadata);
 public sealed record CustomerDelegatePerson(Guid Id, string Name, string Username);

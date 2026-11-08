@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildAuditQuery, validateAuditFilters, auditFilterMessage } from '../src/features/audit-logs/utils/auditQuery.ts';
-import { actionLabel, entityTypeLabel, formatAuditValue } from '../src/features/audit-logs/utils/auditLabels.ts';
+import { actionLabel, entityTypeLabel, formatAuditValue, customerAuditFieldLabel, auditStatusLabel } from '../src/features/audit-logs/utils/auditLabels.ts';
 import { EMPTY_AUDIT_FILTERS } from '../src/features/audit-logs/types/auditLog.ts';
 
 const UUID = '6f1c2e3a-1b2c-4d5e-8f90-123456789abc';
+test('customer audit actions and entity types have readable labels', () => {
+  assert.equal(actionLabel('CUSTOMER_UPDATED'), 'Cập nhật khách hàng');
+  assert.equal(actionLabel('CUSTOMER_SUSPENDED'), 'Tạm ngưng khách hàng');
+  assert.equal(actionLabel('CUSTOMER_REACTIVATED'), 'Kích hoạt lại khách hàng');
+  assert.equal(actionLabel('CUSTOMER_DELEGATION_REVOKED'), 'Thu hồi quyền đổi trạng thái khách hàng');
+  assert.equal(entityTypeLabel('Customer'), 'Khách hàng');
+  assert.equal(entityTypeLabel('CustomerDelegation'), 'Ủy quyền khách hàng');
+  assert.equal(customerAuditFieldLabel('name'), 'Tên khách hàng');
+  assert.equal(auditStatusLabel('Customer', 'Suspended'), 'Tạm ngưng');
+  assert.equal(auditStatusLabel('Contract', 'Approved'), 'Approved');
+});
 const filters = (patch) => ({ ...EMPTY_AUDIT_FILTERS, ...patch });
 
 test('blank date fields are not sent so the server applies its default window (A4, A1)', () => {

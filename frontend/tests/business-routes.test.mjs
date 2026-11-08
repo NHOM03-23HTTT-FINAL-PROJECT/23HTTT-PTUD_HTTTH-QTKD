@@ -18,6 +18,8 @@ after(() => { globalThis.window = originalWindow; });
 // SSR checks that blocked screens never mount (including their synchronous mock reads).
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
+    // Route/adapter SSR tests do not mount the browser-only map; real browser tests use Leaflet itself.
+    if (specifier === 'leaflet') return { url: 'data:text/javascript,export default {}', shortCircuit: true };
     const mode = new URL(context.parentURL ?? import.meta.url).searchParams.get('authMode');
     if (specifier.startsWith('@/') || (mode && specifier.startsWith('.'))) {
       const url = specifier.startsWith('@/') ? new URL(specifier.slice(2), sourceRoot) : new URL(specifier, context.parentURL);
@@ -32,9 +34,9 @@ const hooks = registerHooks({
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
-    if (!url.startsWith(sourceRoot.href)) return nextLoad(url, context);
     const parsed = new URL(url);
     if (parsed.pathname.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+    if (!url.startsWith(sourceRoot.href)) return nextLoad(url, context);
     const source = parsed.pathname.endsWith('/app/providers/AuthProvider.tsx') ? `
       let user = null;
       export function setUser(next) { user = next; }
@@ -61,6 +63,7 @@ async function harness(mode) {
     ...await load('lib/http/client.ts'), ...await load('constants/routes.ts'),
     ...await load('features/customers/api/customersApi.ts'),
     ...await load('features/customers/api/customerStatusApi.ts'),
+    ...await load('features/notifications/utils/notificationTarget.ts'),
     ...await load('mocks/contractsServer.ts'), ...await load('mocks/seed/users.ts'),
     renderRoute(path, user) {
       setUser(user);
@@ -76,6 +79,7 @@ async function harness(mode) {
 }
 
 const api = await harness('api');
+
 const mock = await harness('mock');
 hooks.deregister();
 const user = {
@@ -105,6 +109,25 @@ const routes = [
   ['/phe-duyet/da-ra-soat', 'approvals.review-legal'], ['/phe-duyet/cho-phe-duyet', 'approvals.approve'],
   ['/phe-duyet/tien-do', 'approvals.track'], ['/phe-duyet/phan-cong', 'approvals.assign'],
 ];
+
+test('customer notifications resolve the customer code and verify current access before opening', async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const item = { recordType: 'Customer', recordId: 'customer-uuid', recordTitle: 'KH-000123', kind: 'General' };
+  const viewer = { permissions: new Set(['customers.view']) };
+  let requested;
+  globalThis.fetch = async path => { requested = path;
+    return new Response(JSON.stringify(path.endsWith('/auth/login') ? authResult : { code: item.recordTitle }), { status: 200 }); };
+  await api.loginHttp({ identifier: 'synthetic', password: 'synthetic' });
+  const target = api.notificationTarget(item, viewer, false);
+  assert.equal(target.path, '/khach-hang/KH-000123');
+  await target.verify();
+  assert.equal(requested, '/api/v1/customers/KH-000123');
+  assert.equal(api.notificationTarget(item, { permissions: new Set() }, false), null);
+  assert.equal(api.notificationTarget({ ...item, recordTitle: '../hop-dong' }, viewer, false), null);
+  globalThis.fetch = async () => new Response(JSON.stringify({ code: 'NOT_FOUND' }), { status: 404 });
+  await assert.rejects(target.verify, { code: 'NOT_FOUND' });
+});
 
 test('customer duplicate API keeps scoped reference and handles a hidden duplicate without inventing a link', async t => {
   const originalFetch = globalThis.fetch;
