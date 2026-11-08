@@ -19,7 +19,9 @@ after(() => { globalThis.window = originalWindow; });
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     // Route/adapter SSR tests do not mount the browser-only map; real browser tests use Leaflet itself.
-    if (specifier === 'leaflet') return { url: 'data:text/javascript,export default {}', shortCircuit: true };
+    if (specifier === 'leaflet' || specifier === 'leaflet/dist/leaflet.css') {
+      return { url: 'data:text/javascript,export default {}', shortCircuit: true };
+    }
     const mode = new URL(context.parentURL ?? import.meta.url).searchParams.get('authMode');
     if (specifier.startsWith('@/') || (mode && specifier.startsWith('.'))) {
       const url = specifier.startsWith('@/') ? new URL(specifier.slice(2), sourceRoot) : new URL(specifier, context.parentURL);
@@ -277,6 +279,21 @@ test('API session verification uses BE for a real UUID and still ends expired or
   }
   assert.deepEqual(ended, ['disabled', 'expired']);
   assert.ok(calls.includes('/api/v1/auth/session'));
+});
+
+test('API login omits the remaining attempt count when the server returns null', async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async path => {
+    assert.equal(path, '/api/v1/auth/login');
+    return Response.json({ code: 'INVALID_CREDENTIALS', remainingAttempts: null, lockedUntil: null }, { status: 401 });
+  };
+
+  await assert.rejects(api.authApi.login({ identifier: 'synthetic', password: 'synthetic' }), error => {
+    assert.equal(error.code, 'INVALID_CREDENTIALS');
+    assert.equal(error.remainingAttempts, undefined);
+    return true;
+  });
 });
 
 test('API mode opens password recovery and calls the real send, verify and reset adapter', async t => {

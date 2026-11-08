@@ -37,7 +37,12 @@ public sealed class IdentityService(IdentityDbContext db, UserManager<UserAccoun
         {
             if (user.Status != UserStatus.Disabled && (user.LockedUntil is null || user.LockedUntil <= Now))
             {
-                if (user.LockedUntil is not null) user.FailedLoginCount = 0;
+                if (user.LockedUntil is not null)
+                {
+                    user.LockedUntil = null;
+                    user.Status = UserStatus.Active;
+                    user.FailedLoginCount = 0;
+                }
                 user.FailedLoginCount++;
                 if (user.FailedLoginCount >= 5) { user.LockedUntil = Now.AddMinutes(15); user.Status = UserStatus.TemporarilyLocked; await db.RevokeSessions(user.UserId, "locked", ct); }
             }
@@ -45,6 +50,8 @@ public sealed class IdentityService(IdentityDbContext db, UserManager<UserAccoun
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             log.LogWarning("LOGIN_FAILED {UserId}", user.UserId);
+            if (user.Status != UserStatus.Disabled && user.LockedUntil > Now)
+                throw new IdentityFailure(423, "LOCKED", lockedUntil: user.LockedUntil);
             throw new IdentityFailure(401, "INVALID_CREDENTIALS");
         }
         if (user.Status == UserStatus.Disabled) throw new IdentityFailure(403, "DISABLED");
