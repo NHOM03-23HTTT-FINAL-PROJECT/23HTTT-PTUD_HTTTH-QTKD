@@ -64,6 +64,7 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
 
         // An area loaded without going through this API (seed, import) has no audit rows: the history stays empty.
         dto.History = await History(area.AreaId, ct);
+        SetCreated(dto);
         return dto;
     }
 
@@ -75,19 +76,21 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
 
         if (await repository.FindAsync(code, ct) is { } sameCode)
             throw new BusinessException("DUPLICATE_CODE", 400, new { message = $"Mã khu vực '{code}' đã tồn tại trong hệ thống.", existing = Ref(sameCode) });
-        await CheckName(dto.ParentAreaId, name, null, ct);
 
-        var level = 1;
-        var path = $"/{code}";
-        if (dto.ParentAreaId is { } parentId)
+        // The parent is named by id, or by code when the client only knows the code.
+        var parentKey = dto.ParentAreaId?.ToString() ?? (string.IsNullOrWhiteSpace(dto.ParentCode) ? null : dto.ParentCode.Trim());
+        Area? parent = null;
+        if (parentKey is not null)
         {
-            var parent = await repository.FindAsync(parentId.ToString(), ct)
+            parent = await repository.FindAsync(parentKey, ct)
                 ?? throw InvalidParent("NOT_FOUND", "Khu vực cấp cha được chọn không tồn tại.");
             if (parent.Level >= MaxLevel)
                 throw InvalidParent("MAX_LEVEL", "Cây phân cấp khu vực tối đa chỉ cho phép 3 cấp (Cảng -> Bãi/Kho -> Block/Phân khu).");
-            level = parent.Level + 1;
-            path = $"{parent.HierarchyPath}/{code}";
         }
+        await CheckName(parent?.AreaId, name, null, ct);
+
+        var level = parent is null ? 1 : parent.Level + 1;
+        var path = parent is null ? $"/{code}" : $"{parent.HierarchyPath}/{code}";
 
         var area = new Area
         {
@@ -95,7 +98,7 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
             AreaCode = code,
             AreaName = name,
             AreaType = dto.AreaType.Trim(),
-            ParentAreaId = dto.ParentAreaId,
+            ParentAreaId = parent?.AreaId,
             Level = level,
             HierarchyPath = path,
             Coordinates = dto.Coordinates,
@@ -117,6 +120,8 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
         var area = await Find(idOrCode, ct);
         await CheckVersion(area, dto.RowVersion, ct);
         AreaValidator.Technical(dto.AreaName, dto.AreaType, dto.AreaM2, dto.Capacity);
+        if (string.IsNullOrWhiteSpace(dto.Reason))
+            throw new BusinessException("VALIDATION", 400, new { field = nameof(dto.Reason), message = "Vui lòng nhập lý do cập nhật." });
         var name = dto.AreaName.Trim();
         await CheckName(area.ParentAreaId, name, area.AreaId, ct);
 
@@ -127,8 +132,7 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
         area.Capacity = dto.Capacity;
         area.TechnicalDescription = dto.TechnicalDescription;
         area.RowVersion++;
-        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Updated, null, null,
-            "Cập nhật thông số mặt bằng và quy chuẩn kỹ thuật"), ct);
+        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Updated, null, null, dto.Reason.Trim()), ct);
 
         return await WithHistory(area, ct);
     }
@@ -296,6 +300,12 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
                 : null;
         if (assignment is null || assignment.ToDate <= Now)
             throw NotFound("Không tìm thấy phân công đang hiệu lực của nhân viên này tại khu vực.");
+        // area_assignment.assignment_dates requires to_date > from_date: an assignment that has not started cannot end now.
+        if (assignment.FromDate >= Now)
+            throw new BusinessException("ASSIGNMENT_NOT_STARTED", 400, new
+            {
+                message = $"Phân công bắt đầu từ {assignment.FromDate:yyyy-MM-dd HH:mm} (UTC), chưa thể kết thúc trước thời điểm này.",
+            });
 
         var user = (await repository.UsersAsync([assignment.UserId], ct)).FirstOrDefault();
         var reason = dto.Reason.Trim();
@@ -456,7 +466,16 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
     {
         var dto = ToDto(area);
         dto.History = await History(area.AreaId, ct);
+        SetCreated(dto);
         return dto;
+    }
+
+    private static void SetCreated(AreaDto dto)
+    {
+        var created = dto.History.FirstOrDefault(h => h.Kind == "create");
+        dto.CreatedAt = created?.At;
+        dto.CreatedBy = created?.By;
+        dto.CreatedByTitle = created?.ByTitle;
     }
 
     private static List<Area> Descendants(Guid parentId, List<Area> all)
@@ -547,7 +566,7 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
                     ("status", "Tạm ngưng khu vực", $"Chuyển Hoạt động → Tạm ngưng (phiên bản {version})"),
                 StatusChanged => ("status", "Mở lại hoạt động", $"Chuyển Tạm ngưng → Hoạt động (phiên bản {version})"),
                 Created => ("create", "Tạo mới khu vực", row.Note ?? "Khởi tạo hồ sơ khu vực"),
-                Updated => ("update", "Chỉnh sửa thông tin", row.Note ?? "Cập nhật thông số mặt bằng"),
+                Updated => ("update", "Chỉnh sửa thông tin", "Cập nhật thông số mặt bằng và quy chuẩn kỹ thuật"),
                 ParentChanged => ("update", "Điều chuyển khu vực cha", row.Note ?? "Điều chuyển vị trí phân cấp"),
                 StaffAssigned => ("assignment", "Phân công nhân sự", row.Note ?? "Gán nhân sự phụ trách địa bàn"),
                 StaffEnded => ("assignment", "Kết thúc phân công", row.Note ?? "Rút nhân sự khỏi địa bàn"),
@@ -577,7 +596,8 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
                 At = row.ActedAt.ToString("yyyy-MM-ddTHH:mm:ssZ"),
                 Version = version,
                 Detail = detail,
-                Reason = row.Note,
+                // Only status changes and updates store the user's reason in the note; elsewhere the note is the detail.
+                Reason = action is StatusChanged or Updated ? row.Note : null,
             });
         }
         return list;

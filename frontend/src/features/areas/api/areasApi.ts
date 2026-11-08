@@ -17,6 +17,7 @@ import {
   mockUpdateArea,
 } from '@/mocks/areasServer';
 import { mockStore } from '@/mocks/mockStore';
+import { parseAreaNumber } from '../utils/areaValidation';
 import {
   AreaSearchError,
   CreateAreaError,
@@ -57,7 +58,7 @@ import {
 function toOperationError(error: unknown): unknown {
   if (!(error instanceof ApiError)) return error;
   if (error.status === 401 || error.code === 'SESSION_ENDED') return new AreaOperationError('SESSION_ENDED');
-  if (error.code === 'ALREADY_ASSIGNED' || error.code === 'SAME_STATUS' || error.code === 'PARENT_SUSPENDED') {
+  if (error.code === 'ALREADY_ASSIGNED' || error.code === 'SAME_STATUS' || error.code === 'PARENT_SUSPENDED' || error.code === 'ASSIGNMENT_NOT_STARTED') {
     return new AreaOperationError(error.code);
   }
   if (error.status === 400) return new AreaOperationError('VALIDATION');
@@ -107,9 +108,10 @@ function mapDtoToArea(dto: any): Area {
     standards: dto.technicalDescription || dto.standards || '',
     status: statusStr,
     version: dto.rowVersion != null ? dto.rowVersion : (dto.version || 1),
-    createdAt: dto.createdAt || new Date().toISOString(),
-    createdBy: dto.createdBy || 'Hệ thống',
-    createdByTitle: dto.createdByTitle || 'Quản trị viên',
+    // Rỗng khi BE không có nhật ký tạo (dữ liệu nạp sẵn): không tự điền thời điểm hay người tạo.
+    createdAt: dto.createdAt || '',
+    createdBy: dto.createdBy || '',
+    createdByTitle: dto.createdByTitle || '',
     history: historyEntries,
   };
 }
@@ -155,20 +157,15 @@ export const areasApi = {
   /** UC-ARE-01: Tạo mới khu vực khai thác. */
   async create(request: CreateAreaRequest): Promise<CreateAreaResult> {
     try {
-      let parentAreaId: string | null = null;
-      if (request.draft.parentCode) {
-        const parent = mockGetArea(request.draft.parentCode);
-        if (parent) parentAreaId = parent.id;
-      }
-
+      // Gửi mã khu vực cha: BE tự tra id, không dựa vào id trong dữ liệu cục bộ (có thể là id mẫu).
       const payload = {
         areaCode: request.draft.code || '',
         areaName: request.draft.name,
         areaType: request.draft.type,
-        parentAreaId,
+        parentCode: request.draft.parentCode || null,
         coordinates: request.draft.gps || null,
-        areaM2: Number(request.draft.areaSize || 0),
-        capacity: Number(request.draft.capacity || 0),
+        areaM2: parseAreaNumber(request.draft.areaSize) ?? 0,
+        capacity: parseAreaNumber(request.draft.capacity) ?? 0,
         technicalDescription: request.draft.standards || null,
       };
 
@@ -208,10 +205,11 @@ export const areasApi = {
         areaName: request.draft.name,
         areaType: request.draft.type,
         coordinates: request.draft.gps || null,
-        areaM2: Number(request.draft.areaSize || 0),
-        capacity: Number(request.draft.capacity || 0),
+        areaM2: parseAreaNumber(request.draft.areaSize) ?? 0,
+        capacity: parseAreaNumber(request.draft.capacity) ?? 0,
         technicalDescription: request.draft.standards || null,
         rowVersion: request.baseVersion,
+        reason: request.reason,
       };
 
       const res = await apiRequest<any>(`/areas/${encodeURIComponent(request.code)}`, {
@@ -522,7 +520,8 @@ export const areasApi = {
     try {
       const payload = {
         staffCode: request.staffCode,
-        fromDate: request.since ? new Date(request.since).toISOString() : new Date().toISOString(),
+        // "2026-11-09" là ngày theo giờ địa phương: lấy nửa đêm địa phương, không phải nửa đêm UTC (sớm hơn 7 giờ ở VN).
+        fromDate: request.since ? new Date(`${request.since}T00:00:00`).toISOString() : new Date().toISOString(),
       };
 
       const res = await apiRequest<any>(`/areas/${encodeURIComponent(request.code)}/assignments`, {

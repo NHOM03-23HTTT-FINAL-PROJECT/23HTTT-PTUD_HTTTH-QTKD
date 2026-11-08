@@ -137,7 +137,8 @@ export function useEditAreaForm({ area, onUpdated, onSessionEnded }: Options) {
         draft: values,
         reason,
       });
-      onUpdated(result);
+      // API không trả danh sách trường đã đổi: dùng thay đổi đã đối chiếu trên biểu mẫu cho banner kết quả.
+      onUpdated(result.changes.length > 0 ? result : { ...result, changes });
       return 'saved';
     } catch (error) {
       if (!(error instanceof UpdateAreaError)) {

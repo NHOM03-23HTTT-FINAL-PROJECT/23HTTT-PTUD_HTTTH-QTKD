@@ -8,6 +8,8 @@ public class CreateAreaDto
     public string AreaName { get; set; } = string.Empty;
     public string AreaType { get; set; } = string.Empty;
     public Guid? ParentAreaId { get; set; }
+    /// <summary>Used when ParentAreaId is not sent.</summary>
+    public string? ParentCode { get; set; }
     public string? Coordinates { get; set; }
     public decimal AreaM2 { get; set; }
     public decimal Capacity { get; set; }
@@ -23,6 +25,7 @@ public class UpdateAreaDto
     public decimal Capacity { get; set; }
     public string? TechnicalDescription { get; set; }
     public int RowVersion { get; set; }
+    public string? Reason { get; set; }
 }
 
 public class ChangeAreaParentDto
@@ -89,6 +92,10 @@ public class AreaDto
     public string? TechnicalDescription { get; set; }
     public ActiveStatus Status { get; set; }
     public int RowVersion { get; set; }
+    /// <summary>From the AREA_CREATED audit row; null for areas loaded without one (seed, import).</summary>
+    public string? CreatedAt { get; set; }
+    public string? CreatedBy { get; set; }
+    public string? CreatedByTitle { get; set; }
     public List<AreaServiceSummaryDto> Services { get; set; } = new();
     public List<AreaAssignmentSummaryDto> Assignments { get; set; } = new();
     public List<AreaHistoryEntryDto> History { get; set; } = new();
