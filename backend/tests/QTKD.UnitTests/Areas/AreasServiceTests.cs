@@ -1,3 +1,4 @@
+using System.Text.Json;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Areas;
 using QTKD.Application.Features.Areas.Dtos;
@@ -130,6 +131,91 @@ public sealed class AreasServiceTests
         Assert.Empty(repository.Saved);
     }
 
+    // Error details as the API serializes them (camelCase, see the error middleware).
+    private static JsonElement Details(BusinessException error) => JsonSerializer.SerializeToElement(error.Details, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+    [Fact]
+    public async Task Duplicate_errors_name_the_existing_area_and_its_parent_for_the_form()
+    {
+        var code = Details(await Fails(() => Service().CreateAreaAsync(actor, null, Draft("KV-BAI"), default), "DUPLICATE_CODE", 400));
+        Assert.Equal(("KV-BAI", "KV-BAI"), (code.GetProperty("existing").GetProperty("code").GetString(), code.GetProperty("existing").GetProperty("name").GetString()));
+
+        var draft = Draft("KV-NEW", cang.AreaId);
+        draft.AreaName = "kv-bai";
+        var name = Details(await Fails(() => Service().CreateAreaAsync(actor, null, draft, default), "DUPLICATE_NAME", 400));
+        Assert.Equal(("KV-BAI", "KV-CANG"), (name.GetProperty("existing").GetProperty("code").GetString(), name.GetProperty("parent").GetProperty("code").GetString()));
+    }
+
+    [Theory]
+    [InlineData("KV-CANG", "KV-CANG", "SELF")]
+    [InlineData("KV-CANG", "KV-BLOCK", "DESCENDANT")]
+    [InlineData("KV-KHO", "KV-BLOCK", "MAX_LEVEL")]
+    [InlineData("KV-CANG", "KV-KHO", "SUBTREE_TOO_DEEP")]
+    [InlineData("KV-KHO", "KV-KHONG-CO", "NOT_FOUND")]
+    public async Task Change_parent_reports_why_the_parent_is_rejected(string area, string parentCode, string reason)
+    {
+        var error = await Fails(() => Service().ChangeParentAsync(actor, null, area, new ChangeAreaParentDto { NewParentCode = parentCode }, default), "INVALID_PARENT", 400);
+
+        Assert.Equal(reason, Details(error).GetProperty("reason").GetString());
+        Assert.Empty(repository.Saved);
+        Assert.Null(kho.ParentAreaId);
+    }
+
+    [Fact]
+    public async Task Change_parent_rejects_a_name_already_used_under_the_new_parent()
+    {
+        kho.AreaName = "KV-BAI";
+
+        await Fails(() => Service().ChangeParentAsync(actor, null, "KV-KHO", new ChangeAreaParentDto { NewParentCode = "KV-CANG" }, default), "DUPLICATE_NAME", 400);
+        Assert.Empty(repository.Saved);
+    }
+
+    [Fact]
+    public async Task Conflict_carries_the_stored_record_and_who_changed_it_last()
+    {
+        kho.RowVersion = 3;
+        repository.History = [new("AREA_UPDATED", new DateTime(2026, 11, 2, 0, 0, 0, DateTimeKind.Utc), null, null, "Sửa", "An", UserRole.OperationsStaff)];
+
+        var error = await Fails(() => Service().UpdateAreaAsync(actor, null, "KV-KHO", new UpdateAreaDto
+        {
+            AreaName = "Kho", AreaType = "KHO_CFS", AreaM2 = 1, Capacity = 1, RowVersion = 2,
+        }, default), "CONFLICT", 409);
+
+        var details = Details(error);
+        Assert.Equal((3, "An", "2026-11-02T00:00:00Z"), (details.GetProperty("latest").GetProperty("rowVersion").GetInt32(),
+            details.GetProperty("updatedBy").GetString(), details.GetProperty("updatedAt").GetString()));
+    }
+
+    [Fact]
+    public async Task Status_change_needs_a_reason_a_different_status_and_an_active_parent_to_reopen()
+    {
+        await Fails(() => Service().ChangeStatusAsync(actor, null, "KV-KHO", new ChangeAreaStatusDto { Status = ActiveStatus.Suspended, Reason = " " }, default), "VALIDATION", 400);
+        await Fails(() => Service().ChangeStatusAsync(actor, null, "KV-KHO", new ChangeAreaStatusDto { Status = ActiveStatus.Active, Reason = "x" }, default), "SAME_STATUS", 400);
+
+        cang.Status = ActiveStatus.Suspended;
+        block.Status = ActiveStatus.Suspended;
+        var error = await Fails(() => Service().ChangeStatusAsync(actor, null, "KV-BLOCK", new ChangeAreaStatusDto { Status = ActiveStatus.Active, Reason = "Mở lại" }, default), "PARENT_SUSPENDED", 400);
+        Assert.Equal("KV-CANG", Details(error).GetProperty("parent").GetProperty("code").GetString());
+        Assert.Empty(repository.Saved);
+        Assert.Equal((1, ActiveStatus.Suspended), (block.RowVersion, block.Status));
+    }
+
+    [Fact]
+    public async Task History_is_empty_without_audit_rows_and_never_invents_an_actor()
+    {
+        Assert.Empty((await Service().GetByIdOrCodeAsync("KV-KHO", default)).History);
+
+        repository.History =
+        [
+            new("AREA_UPDATED", DateTime.UtcNow, null, null, null, null, null),
+            new("AREA_UPDATED", DateTime.UtcNow, null, null, null, "Kế toán A", UserRole.Accountant),
+        ];
+        var history = (await Service().GetByIdOrCodeAsync("KV-KHO", default)).History;
+
+        Assert.Equal(("Không xác định", ""), (history[0].By, history[0].ByTitle));
+        Assert.Equal(("Kế toán A", "Nhân viên Kế toán"), (history[1].By, history[1].ByTitle));
+    }
+
     [Fact]
     public async Task Assign_rejects_an_unknown_inactive_or_non_operations_account_instead_of_picking_another()
     {
@@ -234,10 +320,8 @@ public sealed class AreasServiceTests
         public Task<List<Area>> ListAllAsync(CancellationToken ct) => Task.FromResult(Areas.ToList());
         public Task<Area?> FindAsync(string idOrCode, CancellationToken ct) => Task.FromResult(Areas.FirstOrDefault(a =>
             a.AreaId.ToString() == idOrCode || string.Equals(a.AreaCode, idOrCode, StringComparison.OrdinalIgnoreCase)));
-        public Task<bool> CodeExistsAsync(string code, CancellationToken ct) =>
-            Task.FromResult(Areas.Any(a => string.Equals(a.AreaCode, code, StringComparison.OrdinalIgnoreCase)));
-        public Task<bool> NameExistsAsync(Guid? parentId, string name, Guid? except, CancellationToken ct) =>
-            Task.FromResult(Areas.Any(a => a.AreaId != except && a.ParentAreaId == parentId && string.Equals(a.AreaName, name, StringComparison.OrdinalIgnoreCase)));
+        public Task<Area?> FindByNameAsync(Guid? parentId, string name, Guid? except, CancellationToken ct) =>
+            Task.FromResult(Areas.FirstOrDefault(a => a.AreaId != except && a.ParentAreaId == parentId && string.Equals(a.AreaName, name, StringComparison.OrdinalIgnoreCase)));
         public Task<IReadOnlyList<AreaUserRecord>> UsersAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<AreaUserRecord>>(Users.Where(u => ids.Contains(u.UserId)).ToList());
         public Task<IReadOnlyList<AreaUserRecord>> ActiveUsersAsync(CancellationToken ct) =>

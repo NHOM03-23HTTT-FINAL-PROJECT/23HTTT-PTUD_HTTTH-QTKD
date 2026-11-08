@@ -52,16 +52,11 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
             .FirstOrDefaultAsync(a => (isGuid && a.AreaId == id) || a.AreaCode.ToLower() == code, ct);
     }
 
-    public Task<bool> CodeExistsAsync(string code, CancellationToken ct)
-    {
-        var lower = code.ToLower();
-        return db.Areas.AnyAsync(a => a.AreaCode.ToLower() == lower, ct);
-    }
-
-    public Task<bool> NameExistsAsync(Guid? parentId, string name, Guid? except, CancellationToken ct)
+    public Task<Area?> FindByNameAsync(Guid? parentId, string name, Guid? except, CancellationToken ct)
     {
         var lower = name.ToLower();
-        return db.Areas.AnyAsync(a => a.AreaId != except && a.ParentAreaId == parentId && a.AreaName.ToLower() == lower, ct);
+        return db.Areas.Include(a => a.ParentArea)
+            .FirstOrDefaultAsync(a => a.AreaId != except && a.ParentAreaId == parentId && a.AreaName.ToLower() == lower, ct);
     }
 
     public async Task<IReadOnlyList<AreaUserRecord>> UsersAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
