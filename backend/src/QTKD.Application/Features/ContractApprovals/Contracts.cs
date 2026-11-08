@@ -14,6 +14,7 @@ public sealed record ReviewService(string Name, string Area, string Unit);
 public sealed record ReviewCoordination(Guid Id, Guid DocumentId, Guid RoundId, string Department, string Content,
     string RequestedBy, DateTime RequestedAt, string? Reply = null, string? RepliedBy = null, DateTime? RepliedAt = null);
 public sealed record CoordinationRequest(ReviewRequest Expected, string Department, string Content);
+public sealed record CoordinationReply(string Reply);
 public sealed record ReviewAttachment(string Name, string Url);
 public sealed record ReviewRequest(Guid RoundId, Guid StepId, int ViewedVersion, string Step);
 public sealed record DecisionRequest(Guid RoundId, Guid StepId, int ViewedVersion, string Step,

@@ -7,6 +7,7 @@ using Npgsql.NameTranslation;
 using QTKD.Domain.Identity;
 using QTKD.Domain.Notifications;
 using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.ContractApprovals;
 using QTKD.Infrastructure.Repositories;
 using QTKD.Infrastructure.Persistence.Schema;
 
@@ -36,6 +37,8 @@ public static class QtkdPersistence
         services.AddScoped<IContractRepository>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IContractManagementRepository>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IApprovalAssignmentRepository, ApprovalAssignmentRepository>();
+        services.AddScoped<IApprovalStore, ContractApprovalRepository>();
+        services.AddScoped<IContractCoordinationRepository, ContractCoordinationRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         return services;
     }

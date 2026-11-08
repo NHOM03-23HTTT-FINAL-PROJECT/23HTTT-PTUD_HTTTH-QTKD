@@ -1,13 +1,11 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.ContractApprovals;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Notifications;
-using QTKD.Infrastructure.ContractApprovals;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Persistence.Schema;
 
@@ -15,7 +13,7 @@ namespace QTKD.Infrastructure.Repositories;
 
 /// <summary>
 /// SYS-CTR-10 through EF Core on QtkdDbContext. The assigner and candidate checks are SQL because, inside the write
-/// transaction, they lock the rows they read (FOR SHARE); the contract document is read with PostgresApprovalStore.Load
+/// transaction, they lock the rows they read (FOR SHARE); the contract document is read with ContractApprovalRepository
 /// so the board returns the same shape as the review screens.
 /// </summary>
 public sealed class ApprovalAssignmentRepository(QtkdDbContext db, IHttpContextAccessor? http = null) : IApprovalAssignmentRepository
@@ -65,22 +63,8 @@ public sealed class ApprovalAssignmentRepository(QtkdDbContext db, IHttpContextA
             .Select(r => r.ContractId!.Value)
             .ToListAsync(ct);
 
-    public async Task<AssignmentDocument?> LoadAsync(Guid contractId, CancellationToken ct)
-    {
-        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
-        var opened = connection.State != System.Data.ConnectionState.Open;
-        if (opened) await db.Database.OpenConnectionAsync(ct);
-        try
-        {
-            var transaction = (NpgsqlTransaction?)db.Database.CurrentTransaction?.GetDbTransaction();
-            var loaded = await PostgresApprovalStore.Load(connection, transaction, contractId, ct);
-            return loaded is null ? null : new(loaded.Document, loaded.OwnerId);
-        }
-        finally
-        {
-            if (opened) await db.Database.CloseConnectionAsync();
-        }
-    }
+    public Task<AssignmentDocument?> LoadAsync(Guid contractId, CancellationToken ct) =>
+        ContractApprovalRepository.LoadAsync(db, contractId, ct);
 
     public async Task<IReadOnlyList<AssignmentCandidate>> FindCandidatesAsync(CandidateQuery query, CancellationToken ct)
     {
@@ -100,10 +84,8 @@ public sealed class ApprovalAssignmentRepository(QtkdDbContext db, IHttpContextA
         var owned = InTransaction ? null : await db.Database.BeginTransactionAsync(ct);
         try
         {
-            var locked = await db.Database
-                .SqlQuery<Guid>($"""SELECT contract_id AS "Value" FROM qtkd.contract WHERE contract_id = {contractId} FOR UPDATE""")
-                .ToListAsync(ct);
-            if (locked.Count == 0) throw new BusinessException("NOT_FOUND", 404);
+            if (!await ContractApprovalRepository.LockContractAsync(db, contractId, ct))
+                throw new BusinessException("NOT_FOUND", 404);
 
             var result = await action();
             if (owned is not null) await owned.CommitAsync(ct);

@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using QTKD.Application.Features.ContractApprovals;
 using QTKD.Domain.Contracts;
-using QTKD.Infrastructure.ContractApprovals;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Repositories;
 using Xunit;
@@ -25,12 +24,12 @@ public sealed class ApprovalAssignmentPostgresRollbackTests
         var prefix = "assign.rollback." + Guid.NewGuid().ToString("N")[..12];
         async Task Exec(string sql, params (string Name, object? Value)[] args)
         {
-            await using var cmd = PostgresApprovalStore.Command(connection, transaction, sql, args);
+            await using var cmd = ApprovalPostgresRollbackTests.Command(connection, transaction, sql, args);
             await cmd.ExecuteNonQueryAsync();
         }
         try
         {
-            await using (var applied = PostgresApprovalStore.Command(connection, transaction, "SELECT EXISTS(SELECT 1 FROM qtkd.permission WHERE code='approvals.assign')"))
+            await using (var applied = ApprovalPostgresRollbackTests.Command(connection, transaction, "SELECT EXISTS(SELECT 1 FROM qtkd.permission WHERE code='approvals.assign')"))
                 Assert.True((bool)(await applied.ExecuteScalarAsync())!, "Apply all migrations to the test DB first.");
 
             var people = new (string Role, string Dept)[] { ("SalesStaff", "KD"), ("SalesManager", "KD"), ("LegalStaff", "PC"), ("LegalManager", "PC"), ("BoardChair", "BGD") };
@@ -66,7 +65,7 @@ public sealed class ApprovalAssignmentPostgresRollbackTests
 
             var service = new ApprovalAssignmentService(new ApprovalAssignmentRepository(db));
             static Actor As(Guid user) => new(user, "", Guid.Empty, "");
-            ReviewDocument document = (await PostgresApprovalStore.Load(connection, transaction, id, ct))!.Document;
+            ReviewDocument document = (await ContractApprovalRepository.LoadAsync(db, id, ct))!.Document;
             AssignReviewRequest Request(string step, Guid assignee) =>
                 new(document.RoundId, document.Steps.Single(s => s.Key == step).Id, document.Version, assignee);
 
@@ -79,7 +78,7 @@ public sealed class ApprovalAssignmentPostgresRollbackTests
             await Exec("UPDATE qtkd.approval_step SET step_status='Completed',decision='Approve',comment='Rollback test approval',decided_by=@m,decided_at=now(),accepted_at=now() WHERE step_id=@s",
                 ("m", salesHead), ("s", document.Steps[0].Id));
             await Exec("UPDATE qtkd.contract SET status='UnderReview' WHERE contract_id=@id", ("id", id));
-            document = (await PostgresApprovalStore.Load(connection, transaction, id, ct))!.Document;
+            document = (await ContractApprovalRepository.LoadAsync(db, id, ct))!.Document;
             Assert.Equal(["legal"], (await service.Board(As(legalHead), ct)).Single(item => item.Document.Id == id).ManagedSteps);
             Assert.DoesNotContain(await service.Candidates(As(legalHead), id, "legal", ct), c => c.Id == owner);
             var foreign = await Assert.ThrowsAsync<BusinessException>(() => service.Assign(As(legalHead), id, Request("sales", legalStaff), ct));
@@ -100,7 +99,7 @@ public sealed class ApprovalAssignmentPostgresRollbackTests
             document = await service.Assign(As(boardHead), id, Request("board", boardHead), ct);
             Assert.Equal(("pending-accept", boardHead), (document.Steps[2].State, document.Steps[2].AssigneeId!.Value));
 
-            await using var notifications = PostgresApprovalStore.Command(connection, transaction,
+            await using var notifications = ApprovalPostgresRollbackTests.Command(connection, transaction,
                 "SELECT count(*) FROM qtkd.notification WHERE record_id=@id", ("id", id));
             Assert.Equal(2L, await notifications.ExecuteScalarAsync());
         }

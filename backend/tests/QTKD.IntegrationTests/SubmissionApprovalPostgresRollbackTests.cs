@@ -6,7 +6,6 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.ContractApprovals;
 using QTKD.Application.Features.Contracts;
 using QTKD.Domain.Contracts;
-using QTKD.Infrastructure.ContractApprovals;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Repositories;
 using Xunit;
@@ -33,12 +32,12 @@ public sealed class SubmissionApprovalPostgresRollbackTests
         var prefix = "submit.rollback." + Guid.NewGuid().ToString("N")[..12];
         async Task Exec(string sql, params (string Name, object? Value)[] args)
         {
-            await using var cmd = PostgresApprovalStore.Command(connection, transaction, sql, args);
+            await using var cmd = ApprovalPostgresRollbackTests.Command(connection, transaction, sql, args);
             await cmd.ExecuteNonQueryAsync();
         }
         async Task<object?> Scalar(string sql, params (string Name, object? Value)[] args)
         {
-            await using var cmd = PostgresApprovalStore.Command(connection, transaction, sql, args);
+            await using var cmd = ApprovalPostgresRollbackTests.Command(connection, transaction, sql, args);
             return await cmd.ExecuteScalarAsync();
         }
         try
@@ -82,7 +81,7 @@ public sealed class SubmissionApprovalPostgresRollbackTests
             var submitted = await Submit();
             Assert.Equal("submitted", submitted["contract"]!["status"]!.GetValue<string>());
 
-            var store = new RollbackStore(connection, transaction);
+            var store = new ContractApprovalRepository(db, new NotificationDeliveryRepository(db));
             var engine = new ContractApprovalEngine(store, new(), TimeProvider.System);
             var assignment = new ApprovalAssignmentService(new ApprovalAssignmentRepository(db));
             async Task<ReviewDocument> Read() => (await store.Read(id, ct))!;
@@ -147,18 +146,6 @@ public sealed class SubmissionApprovalPostgresRollbackTests
         await using var cleanup = new NpgsqlCommand("SELECT count(*) FROM qtkd.user_account WHERE username LIKE @prefix", connection);
         cleanup.Parameters.AddWithValue("prefix", prefix + "%");
         Assert.Equal(0L, await cleanup.ExecuteScalarAsync());
-    }
-
-    private sealed class RollbackStore(NpgsqlConnection c, NpgsqlTransaction tx) : IApprovalStore
-    {
-        public Task<IReadOnlyList<ReviewDocument>> Inbox(ReviewActor actor, string step, bool done, CancellationToken ct) => throw new NotSupportedException();
-        public async Task<ReviewDocument?> Read(Guid document, CancellationToken ct) => (await PostgresApprovalStore.Load(c, tx, document, ct))?.Document;
-        public async Task<T> Locked<T>(Guid document, Func<IApprovalTransaction, Task<T>> action, CancellationToken ct)
-        {
-            var stored = (await PostgresApprovalStore.Load(c, tx, document, ct))!;
-            return await action(new PostgresApprovalTransaction(c, tx, stored.Document, stored.OwnerId));
-        }
-        public Task RetryNotifications(Guid document, CancellationToken ct) => throw new NotSupportedException();
     }
 
     // The test transaction is already open and always rolls back: run the submission in it, like the API's
