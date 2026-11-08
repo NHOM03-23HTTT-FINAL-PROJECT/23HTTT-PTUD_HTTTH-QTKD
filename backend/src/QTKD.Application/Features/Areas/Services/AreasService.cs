@@ -229,7 +229,16 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
     public async Task<AreaAssignmentSummaryDto> AssignStaffAsync(Actor actor, string? ip, string idOrCode, AssignStaffDto dto, CancellationToken ct)
     {
         var area = await Find(idOrCode, ct);
-        var user = await repository.UserForAssignmentAsync(dto.UserId, dto.StaffCode, ct);
+        var userId = dto.UserId is { } id && id != Guid.Empty ? id : (Guid?)null;
+        var username = string.IsNullOrWhiteSpace(dto.StaffCode) ? null : dto.StaffCode.Trim();
+        if (userId is null && username is null)
+            throw new BusinessException("VALIDATION", 400, new { field = nameof(dto.StaffCode), message = "Vui lòng chọn nhân viên." });
+
+        var user = await repository.FindUserAsync(userId, username, ct);
+        if (user is null || user.Status != UserStatus.Active)
+            throw NotFound($"Không tìm thấy nhân viên đang hoạt động '{username ?? userId.ToString()}'.");
+        if (!IsOperationsStaff(user.Role))
+            throw new BusinessException("VALIDATION", 400, new { field = nameof(dto.StaffCode), message = "Chỉ phân công nhân sự phòng Khai thác phụ trách khu vực." });
         if (await repository.OpenAssignmentAsync(area.AreaId, user.UserId, Now, ct) is not null)
             throw Rule("ALREADY_ASSIGNED", $"Nhân viên '{user.FullName}' đã được phân công phụ trách khu vực này.");
 
@@ -256,46 +265,47 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
         };
     }
 
-    /// <summary>Ends by assignment id, or by the staff username/name among the area's open assignments.</summary>
-    public async Task EndStaffAsync(Actor actor, string? ip, string idOrCode, string assignmentIdOrStaffCode, CancellationToken ct)
+    /// <summary>
+    /// Ends an open assignment of this area, found by assignment id or by the staff username. A reason is required
+    /// (UC-ARE-13 A5b); an assignment of another area or one already ended is reported as missing.
+    /// </summary>
+    public async Task EndStaffAsync(Actor actor, string? ip, string idOrCode, string assignmentIdOrStaffCode, EndStaffDto dto, CancellationToken ct)
     {
-        var area = await repository.FindAsync(idOrCode, ct);
-        AreaAssignment? assignment = null;
-        if (Guid.TryParse(assignmentIdOrStaffCode, out var assignmentId))
-            assignment = await repository.FindAssignmentAsync(assignmentId, ct);
-        if (assignment is null && area is not null)
-        {
-            if (await repository.FindUserAsync(assignmentIdOrStaffCode, ct) is { } user)
-                assignment = await repository.OpenAssignmentAsync(area.AreaId, user.UserId, Now, ct);
-        }
-        if (assignment is null)
-            throw NotFound("Không tìm thấy bản ghi phân công.");
+        var area = await Find(idOrCode, ct);
+        if (string.IsNullOrWhiteSpace(dto.Reason))
+            throw new BusinessException("VALIDATION", 400, new { field = nameof(dto.Reason), message = "Vui lòng nhập lý do kết thúc phân công." });
 
+        AreaAssignment? assignment;
+        if (Guid.TryParse(assignmentIdOrStaffCode, out var assignmentId))
+            assignment = await repository.FindAssignmentAsync(area.AreaId, assignmentId, ct);
+        else
+            assignment = await repository.FindUserAsync(null, assignmentIdOrStaffCode, ct) is { } staff
+                ? await repository.OpenAssignmentAsync(area.AreaId, staff.UserId, Now, ct)
+                : null;
+        if (assignment is null || assignment.ToDate <= Now)
+            throw NotFound("Không tìm thấy phân công đang hiệu lực của nhân viên này tại khu vực.");
+
+        var user = (await repository.UsersAsync([assignment.UserId], ct)).FirstOrDefault();
+        var reason = dto.Reason.Trim();
         assignment.ToDate = Now;
-        await repository.SaveAsync(area is null ? null
-            : new(actor.Id, ip, area.AreaId, StaffEnded, null, null, "Kết thúc phân công nhân sự"), ct);
+        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, StaffEnded, null, null,
+            user is null ? $"Kết thúc phân công nhân sự. Lý do: {reason}" : $"Kết thúc phân công {user.FullName} ({user.Username}). Lý do: {reason}"), ct);
     }
 
-    /// <summary>Service names that are not in the catalog are added to it (unit "Lô").</summary>
+    /// <summary>Services are matched by id or by name (case-insensitive) in the port service catalog; anything else is VALIDATION.</summary>
     public async Task<List<AreaServiceSummaryDto>> SetServicesAsync(Actor actor, string? ip, string idOrCode, SetServicesDto dto, CancellationToken ct)
     {
         var area = await Find(idOrCode, ct);
+        var catalog = await repository.ServicesAsync(ct);
+        var unknown = dto.ServiceIds.Where(id => catalog.All(s => s.ServiceId != id)).Select(id => id.ToString())
+            .Concat((dto.ServiceNames ?? []).Where(n => catalog.All(s => !string.Equals(s.ServiceName, n, StringComparison.OrdinalIgnoreCase))))
+            .ToList();
+        if (unknown.Count > 0)
+            throw new BusinessException("VALIDATION", 400, new { field = nameof(dto.ServiceNames), message = $"Dịch vụ không có trong danh mục: {string.Join(", ", unknown)}." });
+
         var serviceIds = new HashSet<Guid>(dto.ServiceIds);
-        if (dto.ServiceNames is { Count: > 0 } names)
-        {
-            var catalog = await repository.ServicesAsync(ct);
-            foreach (var name in names)
-            {
-                var service = catalog.FirstOrDefault(s => string.Equals(s.ServiceName, name, StringComparison.OrdinalIgnoreCase));
-                if (service is null)
-                {
-                    service = new Service { ServiceId = Guid.NewGuid(), ServiceName = name, Unit = "Lô", IsMandatory = false };
-                    repository.Add(service);
-                    catalog.Add(service);
-                }
-                serviceIds.Add(service.ServiceId);
-            }
-        }
+        foreach (var name in dto.ServiceNames ?? [])
+            serviceIds.Add(catalog.First(s => string.Equals(s.ServiceName, name, StringComparison.OrdinalIgnoreCase)).ServiceId);
 
         await repository.ReplaceServicesAsync(area.AreaId, serviceIds, ct);
         await repository.SaveAsync(new(actor.Id, ip, area.AreaId, ServicesUpdated, null, null,
@@ -304,7 +314,7 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
         return (await repository.AreaServicesAsync(area.AreaId, ct)).Select(ToServiceDto).ToList();
     }
 
-    /// <summary>Operations staff and managers; every active account when there is none.</summary>
+    /// <summary>Active operations staff and managers: the only accounts an area can be assigned to.</summary>
     public async Task<AreaOperationCatalogsDto> GetOperationCatalogsAsync(CancellationToken ct)
     {
         var result = new AreaOperationCatalogsDto
@@ -315,9 +325,7 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
             }).ToList(),
         };
 
-        var active = await repository.ActiveUsersAsync(ct);
-        var staff = active.Where(u => u.Role is UserRole.OperationsStaff or UserRole.OperationsManager).ToList();
-        result.Staff = (staff.Count > 0 ? staff : active).Select(u => new StaffCatalogItemDto
+        result.Staff = (await repository.ActiveUsersAsync(ct)).Where(u => IsOperationsStaff(u.Role)).Select(u => new StaffCatalogItemDto
         {
             UserId = u.UserId,
             Name = u.FullName,
@@ -389,6 +397,8 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
     }
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    private static bool IsOperationsStaff(UserRole role) => role is UserRole.OperationsStaff or UserRole.OperationsManager;
 
     private async Task<Area> Find(string idOrCode, CancellationToken ct) =>
         await repository.FindAsync(idOrCode, ct) ?? throw NotFound($"Không tìm thấy khu vực với mã hoặc ID '{idOrCode}'.");

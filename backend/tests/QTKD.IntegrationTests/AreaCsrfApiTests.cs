@@ -40,17 +40,15 @@ public class AreaCsrfApiTests
         client.DefaultRequestHeaders.Add("Origin", "https://localhost:7156");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.GetProperty("accessToken").GetString());
 
-        // Bodies satisfy model validation, which runs before the CSRF filter.
-        const string technical = """{"areaCode":"KV-1","areaName":"Khu A","areaType":"CANG","areaM2":1,"capacity":1}""";
-        var endpoints = new (HttpMethod Method, string Path, string? Body)[]
+        var endpoints = new[]
         {
-            (HttpMethod.Post, "/api/v1/areas", technical),
-            (HttpMethod.Put, "/api/v1/areas/KV-1", technical),
-            (HttpMethod.Put, "/api/v1/areas/KV-1/parent", "{}"),
-            (HttpMethod.Patch, "/api/v1/areas/KV-1/status", "{}"),
-            (HttpMethod.Post, "/api/v1/areas/KV-1/assignments", "{}"),
-            (HttpMethod.Delete, "/api/v1/areas/KV-1/assignments/nv.kt", null),
-            (HttpMethod.Put, "/api/v1/areas/KV-1/services", "{}"),
+            (HttpMethod.Post, "/api/v1/areas"),
+            (HttpMethod.Put, "/api/v1/areas/KV-1"),
+            (HttpMethod.Put, "/api/v1/areas/KV-1/parent"),
+            (HttpMethod.Patch, "/api/v1/areas/KV-1/status"),
+            (HttpMethod.Post, "/api/v1/areas/KV-1/assignments"),
+            (HttpMethod.Post, "/api/v1/areas/KV-1/assignments/nv.kt/end"),
+            (HttpMethod.Put, "/api/v1/areas/KV-1/services"),
         };
         foreach (var invalidOrigin in new[] { false, true })
         {
@@ -61,10 +59,10 @@ public class AreaCsrfApiTests
                 client.DefaultRequestHeaders.Remove("Origin");
                 client.DefaultRequestHeaders.Add("Origin", "https://untrusted.example.invalid");
             }
-            foreach (var (method, path, body) in endpoints)
+            foreach (var (method, path) in endpoints)
             {
                 using var request = new HttpRequestMessage(method, path);
-                if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+                request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
                 using var response = await client.SendAsync(request);
                 Assert.True(403 == (int)response.StatusCode, $"{method} {path} → {(int)response.StatusCode}");
                 Assert.Equal("CSRF_REJECTED", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());

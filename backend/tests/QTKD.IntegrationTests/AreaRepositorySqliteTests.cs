@@ -107,6 +107,24 @@ public sealed class AreaRepositorySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task User_lookup_is_exact_and_assignment_lookup_is_scoped_to_the_area()
+    {
+        var a = Seed("KV-A", "A");
+        var b = Seed("KV-B", "B");
+        var onB = new AreaAssignment { AssignmentId = Guid.NewGuid(), AreaId = b.AreaId, UserId = manager, FromDate = DateTime.UtcNow };
+        db.AreaAssignments.Add(onB);
+        db.SaveChanges();
+
+        var repository = Repository();
+        Assert.Equal(manager, (await repository.FindUserAsync(null, "tp.kt", default))!.UserId);
+        Assert.Null(await repository.FindUserAsync(null, "Trưởng phòng KT", default));
+        Assert.Null(await repository.FindUserAsync(null, "khong-co", default));
+        Assert.Equal(UserStatus.Active, (await repository.FindUserAsync(manager, null, default))!.Status);
+        Assert.Null(await repository.FindAssignmentAsync(a.AreaId, onB.AssignmentId, default));
+        Assert.NotNull(await repository.FindAssignmentAsync(b.AreaId, onB.AssignmentId, default));
+    }
+
+    [Fact]
     public async Task Replace_services_removes_the_others_and_adds_the_missing()
     {
         var area = Seed("KV-CANG", "Cảng chính");

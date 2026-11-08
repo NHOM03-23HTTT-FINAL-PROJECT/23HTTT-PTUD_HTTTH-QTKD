@@ -29,19 +29,14 @@ public interface IAreaRepository
 
     Task<IReadOnlyList<AreaUserRecord>> ActiveUsersAsync(CancellationToken ct);
 
-    /// <summary>Any account whose username or full name is <paramref name="staffCode"/>.</summary>
-    Task<AreaUserRecord?> FindUserAsync(string staffCode, CancellationToken ct);
-
-    /// <summary>
-    /// The user to assign: by id, else by username or full name. When none matches, the first account; when there is
-    /// no account at all, a placeholder account is added (saved with the next <see cref="SaveAsync"/>).
-    /// </summary>
-    Task<AreaUserRecord> UserForAssignmentAsync(Guid? userId, string? staffCode, CancellationToken ct);
+    /// <summary>The account with this id, else the one with exactly this username; null when neither matches.</summary>
+    Task<AreaUserRecord?> FindUserAsync(Guid? userId, string? username, CancellationToken ct);
 
     /// <summary>An assignment of the user to the area that has not ended at <paramref name="now"/>.</summary>
     Task<AreaAssignment?> OpenAssignmentAsync(Guid areaId, Guid userId, DateTime now, CancellationToken ct);
 
-    Task<AreaAssignment?> FindAssignmentAsync(Guid assignmentId, CancellationToken ct);
+    /// <summary>The assignment only when it belongs to <paramref name="areaId"/>.</summary>
+    Task<AreaAssignment?> FindAssignmentAsync(Guid areaId, Guid assignmentId, CancellationToken ct);
 
     /// <summary>The whole port service catalog, tracked.</summary>
     Task<List<Service>> ServicesAsync(CancellationToken ct);
@@ -51,7 +46,6 @@ public interface IAreaRepository
 
     void Add(Area area);
     void Add(AreaAssignment assignment);
-    void Add(Service service);
 
     /// <summary>Makes the area's services exactly <paramref name="serviceIds"/> (removes the others, adds the missing).</summary>
     Task ReplaceServicesAsync(Guid areaId, IReadOnlyCollection<Guid> serviceIds, CancellationToken ct);
@@ -73,7 +67,7 @@ public interface IAreaRepository
 public sealed record AreaSearch(string? Keyword, ActiveStatus? Status, IReadOnlyList<string>? Types, int? Level,
     Guid? ParentAreaId, string? ParentCode, int Page, int PageSize);
 
-public sealed record AreaUserRecord(Guid UserId, string FullName, string Username, UserRole Role);
+public sealed record AreaUserRecord(Guid UserId, string FullName, string Username, UserRole Role, UserStatus Status);
 
 /// <summary>A new qtkd.audit_log row for entity_type 'Area'. acted_at is set by the database.</summary>
 public sealed record AreaAuditEntry(Guid ActorId, string? IpAddress, Guid AreaId, string Action,

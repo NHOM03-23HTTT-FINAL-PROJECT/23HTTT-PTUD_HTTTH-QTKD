@@ -131,6 +131,76 @@ public sealed class AreasServiceTests
     }
 
     [Fact]
+    public async Task Assign_rejects_an_unknown_inactive_or_non_operations_account_instead_of_picking_another()
+    {
+        var sales = new AreaUserRecord(Guid.NewGuid(), "NV Kinh doanh", "nv.kd", UserRole.SalesStaff, UserStatus.Active);
+        var locked = new AreaUserRecord(Guid.NewGuid(), "NV khóa", "nv.khoa", UserRole.OperationsStaff, UserStatus.Disabled);
+        repository.Users.AddRange([sales, locked]);
+
+        await Fails(() => Service().AssignStaffAsync(actor, null, "KV-KHO", new AssignStaffDto { StaffCode = "NV-KHONG-CO" }, default), "NOT_FOUND", 404);
+        await Fails(() => Service().AssignStaffAsync(actor, null, "KV-KHO", new AssignStaffDto { StaffCode = "nv.khoa" }, default), "NOT_FOUND", 404);
+        await Fails(() => Service().AssignStaffAsync(actor, null, "KV-KHO", new AssignStaffDto { UserId = sales.UserId }, default), "VALIDATION", 400);
+        await Fails(() => Service().AssignStaffAsync(actor, null, "KV-KHO", new AssignStaffDto(), default), "VALIDATION", 400);
+        Assert.Empty(repository.Saved);
+
+        var assigned = await Service().AssignStaffAsync(actor, null, "KV-KHO", new AssignStaffDto { StaffCode = " nv.kt " }, default);
+        Assert.Equal((repository.User.UserId, "nv.kt"), (assigned.UserId, assigned.Username));
+        Assert.Equal("AREA_STAFF_ASSIGNED", Assert.Single(repository.Saved)!.Action);
+    }
+
+    [Fact]
+    public async Task Staff_catalog_lists_only_active_operations_accounts()
+    {
+        repository.Users.Add(new(Guid.NewGuid(), "NV Kinh doanh", "nv.kd", UserRole.SalesStaff, UserStatus.Active));
+
+        var staff = (await Service().GetOperationCatalogsAsync(default)).Staff;
+
+        Assert.Equal("nv.kt", Assert.Single(staff).StaffCode);
+    }
+
+    [Fact]
+    public async Task End_requires_a_reason_and_an_open_assignment_of_the_same_area()
+    {
+        var onKho = new AreaAssignment { AssignmentId = Guid.NewGuid(), AreaId = kho.AreaId, UserId = repository.User.UserId };
+        var ended = new AreaAssignment { AssignmentId = Guid.NewGuid(), AreaId = kho.AreaId, UserId = repository.User.UserId, ToDate = DateTime.UtcNow.AddDays(-1) };
+        repository.Assignments.AddRange([onKho, ended]);
+        var reason = new EndStaffDto { Reason = "Điều chuyển" };
+
+        await Fails(() => Service().EndStaffAsync(actor, null, "KV-KHO", onKho.AssignmentId.ToString(), new EndStaffDto { Reason = " " }, default), "VALIDATION", 400);
+        await Fails(() => Service().EndStaffAsync(actor, null, "KV-CANG", onKho.AssignmentId.ToString(), reason, default), "NOT_FOUND", 404);
+        await Fails(() => Service().EndStaffAsync(actor, null, "KV-KHO", ended.AssignmentId.ToString(), reason, default), "NOT_FOUND", 404);
+        await Fails(() => Service().EndStaffAsync(actor, null, "KV-NONE", onKho.AssignmentId.ToString(), reason, default), "NOT_FOUND", 404);
+        Assert.Empty(repository.Saved);
+        Assert.Null(onKho.ToDate);
+
+        await Service().EndStaffAsync(actor, null, "KV-KHO", "nv.kt", reason, default);
+
+        Assert.NotNull(onKho.ToDate);
+        var audit = Assert.Single(repository.Saved)!;
+        Assert.Equal((kho.AreaId, "AREA_STAFF_ENDED", "Kết thúc phân công Nhân viên KT (nv.kt). Lý do: Điều chuyển"), (audit.AreaId, audit.Action, audit.Note));
+    }
+
+    [Fact]
+    public async Task Set_services_rejects_names_or_ids_outside_the_catalog_without_saving()
+    {
+        var lift = new Service { ServiceId = Guid.NewGuid(), ServiceName = "Nâng hạ container" };
+        var storage = new Service { ServiceId = Guid.NewGuid(), ServiceName = "Lưu bãi" };
+        repository.Catalog.AddRange([lift, storage]);
+
+        var error = await Fails(() => Service().SetServicesAsync(actor, null, "KV-KHO",
+            new SetServicesDto { ServiceNames = ["Nâng hạ cont"] }, default), "VALIDATION", 400);
+        await Fails(() => Service().SetServicesAsync(actor, null, "KV-KHO",
+            new SetServicesDto { ServiceIds = [Guid.NewGuid()] }, default), "VALIDATION", 400);
+        Assert.Empty(repository.Saved);
+        Assert.Empty(repository.Replaced);
+
+        await Service().SetServicesAsync(actor, null, "KV-KHO", new SetServicesDto { ServiceIds = [storage.ServiceId], ServiceNames = ["nâng hạ CONTAINER"] }, default);
+
+        Assert.Equal(new[] { storage.ServiceId, lift.ServiceId }.Order(), Assert.Single(repository.Replaced).Order());
+        Assert.Equal("AREA_SERVICES_UPDATED", Assert.Single(repository.Saved)!.Action);
+    }
+
+    [Fact]
     public async Task History_maps_legacy_actions_and_counts_versions()
     {
         repository.History =
@@ -149,9 +219,15 @@ public sealed class AreasServiceTests
     {
         public readonly List<Area> Areas = [];
         public readonly List<AreaAuditEntry?> Saved = [];
-        public readonly AreaUserRecord User = new(Guid.NewGuid(), "Nhân viên KT", "nv.kt", UserRole.OperationsStaff);
+        public readonly AreaUserRecord User = new(Guid.NewGuid(), "Nhân viên KT", "nv.kt", UserRole.OperationsStaff, UserStatus.Active);
+        public readonly List<AreaUserRecord> Users = [];
+        public readonly List<AreaAssignment> Assignments = [];
+        public readonly List<Service> Catalog = [];
+        public readonly List<IReadOnlyCollection<Guid>> Replaced = [];
         public AreaAssignment? OpenAssignment;
         public List<AreaHistoryRecord> History = [];
+
+        public FakeRepository() => Users.Add(User);
 
         public Task<(IReadOnlyList<Area> Items, int Total)> SearchAsync(AreaSearch query, CancellationToken ct) =>
             Task.FromResult<(IReadOnlyList<Area>, int)>((Areas, Areas.Count));
@@ -163,18 +239,24 @@ public sealed class AreasServiceTests
         public Task<bool> NameExistsAsync(Guid? parentId, string name, Guid? except, CancellationToken ct) =>
             Task.FromResult(Areas.Any(a => a.AreaId != except && a.ParentAreaId == parentId && string.Equals(a.AreaName, name, StringComparison.OrdinalIgnoreCase)));
         public Task<IReadOnlyList<AreaUserRecord>> UsersAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<AreaUserRecord>>([User]);
-        public Task<IReadOnlyList<AreaUserRecord>> ActiveUsersAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaUserRecord>>([User]);
-        public Task<AreaUserRecord?> FindUserAsync(string staffCode, CancellationToken ct) => Task.FromResult<AreaUserRecord?>(User);
-        public Task<AreaUserRecord> UserForAssignmentAsync(Guid? userId, string? staffCode, CancellationToken ct) => Task.FromResult(User);
-        public Task<AreaAssignment?> OpenAssignmentAsync(Guid areaId, Guid userId, DateTime now, CancellationToken ct) => Task.FromResult(OpenAssignment);
-        public Task<AreaAssignment?> FindAssignmentAsync(Guid assignmentId, CancellationToken ct) => Task.FromResult<AreaAssignment?>(null);
-        public Task<List<Service>> ServicesAsync(CancellationToken ct) => Task.FromResult(new List<Service>());
+            Task.FromResult<IReadOnlyList<AreaUserRecord>>(Users.Where(u => ids.Contains(u.UserId)).ToList());
+        public Task<IReadOnlyList<AreaUserRecord>> ActiveUsersAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<AreaUserRecord>>(Users.Where(u => u.Status == UserStatus.Active).ToList());
+        public Task<AreaUserRecord?> FindUserAsync(Guid? userId, string? username, CancellationToken ct) =>
+            Task.FromResult(Users.FirstOrDefault(u => userId != null ? u.UserId == userId : u.Username == username));
+        public Task<AreaAssignment?> OpenAssignmentAsync(Guid areaId, Guid userId, DateTime now, CancellationToken ct) =>
+            Task.FromResult(OpenAssignment ?? Assignments.FirstOrDefault(a => a.AreaId == areaId && a.UserId == userId && (a.ToDate == null || a.ToDate > now)));
+        public Task<AreaAssignment?> FindAssignmentAsync(Guid areaId, Guid assignmentId, CancellationToken ct) =>
+            Task.FromResult(Assignments.FirstOrDefault(a => a.AreaId == areaId && a.AssignmentId == assignmentId));
+        public Task<List<Service>> ServicesAsync(CancellationToken ct) => Task.FromResult(Catalog.ToList());
         public Task<IReadOnlyList<AreaService>> AreaServicesAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaService>>([]);
         public void Add(Area area) => Areas.Add(area);
-        public void Add(AreaAssignment assignment) { }
-        public void Add(Service service) { }
-        public Task ReplaceServicesAsync(Guid areaId, IReadOnlyCollection<Guid> serviceIds, CancellationToken ct) => Task.CompletedTask;
+        public void Add(AreaAssignment assignment) => Assignments.Add(assignment);
+        public Task ReplaceServicesAsync(Guid areaId, IReadOnlyCollection<Guid> serviceIds, CancellationToken ct)
+        {
+            Replaced.Add(serviceIds);
+            return Task.CompletedTask;
+        }
         public Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct)
         {
             Saved.Add(audit);
