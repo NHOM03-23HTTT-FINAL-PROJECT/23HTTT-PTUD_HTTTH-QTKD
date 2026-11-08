@@ -1,3 +1,4 @@
+using QTKD.Domain.Contracts;
 using QTKD.Application.Features.Customers;
 using Xunit;
 
@@ -33,7 +34,7 @@ public sealed class CustomerValidatorTests
             "services" => Valid with { ServiceGroups = ["UNKNOWN"] }, "repeated-services" => Valid with { ServiceGroups = ["BOC_XEP", "BOC_XEP"] },
             _ => Valid with { Name = new string('x', 251) }
         };
-        Assert.Equal("VALIDATION", Assert.Throws<CustomerFailure>(() => CustomerValidator.Validate(invalid)).Code);
+        Assert.Equal("VALIDATION", Assert.Throws<BusinessException>(() => CustomerValidator.Validate(invalid)).Code);
     }
 
     [Fact]
@@ -41,18 +42,18 @@ public sealed class CustomerValidatorTests
     {
         var input = Valid with { TaxCode = null, CustomerGroup = "Nhóm khách cũ" };
         Assert.Equal("0987654321", CustomerValidator.Validate(input, "0987654321", "Nhóm khách cũ").TaxCode);
-        Assert.Equal("VALIDATION", Assert.Throws<CustomerFailure>(() => CustomerValidator.Validate(input, "0987654321")).Code);
+        Assert.Equal("VALIDATION", Assert.Throws<BusinessException>(() => CustomerValidator.Validate(input, "0987654321")).Code);
     }
 
     [Theory]
     [InlineData("")] [InlineData(" ")] [InlineData("key with spaces")] [InlineData("key\nline")]
     public void Rejects_missing_or_unsafe_idempotency_keys(string key) =>
-        Assert.Equal("IDEMPOTENCY_KEY_REQUIRED", Assert.Throws<CustomerFailure>(() => CustomerValidator.Key(key)).Code);
+        Assert.Equal("IDEMPOTENCY_KEY_REQUIRED", Assert.Throws<BusinessException>(() => CustomerValidator.Key(key)).Code);
 
     [Fact]
     public void Accepts_retry_key_but_limits_its_size()
     {
         CustomerValidator.Key(Guid.NewGuid().ToString());
-        Assert.Throws<CustomerFailure>(() => CustomerValidator.Key(new string('k', 101)));
+        Assert.Throws<BusinessException>(() => CustomerValidator.Key(new string('k', 101)));
     }
 }

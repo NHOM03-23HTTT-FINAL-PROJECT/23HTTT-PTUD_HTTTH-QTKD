@@ -40,7 +40,7 @@ export const customersApi = {
       } catch (error) {
         if (error instanceof ApiError) {
           if (error.code === 'DUPLICATE_TAX_CODE') {
-            const detail = error.detail.detail as { existing?: DuplicateCustomer | null } | undefined;
+            const detail = error.detail as { existing?: DuplicateCustomer | null } | undefined;
             throw new CreateCustomerError('DUPLICATE_TAX_CODE', {
               existing: { ...detail?.existing, taxCode: request.draft.taxCode.trim() },
             });
@@ -65,7 +65,7 @@ export const customersApi = {
         return await apiRequest(`/customers/${encodeURIComponent(request.code)}`, { method: 'PATCH', headers: { 'Idempotency-Key': request.idempotencyKey }, body: JSON.stringify({ baseVersion: request.baseVersion, draft: request.draft, reason: request.reason }) });
       } catch (error) {
         if (error instanceof ApiError) {
-          const detail = error.detail.detail as { latest?: Customer } | undefined;
+          const detail = error.detail as { latest?: Customer } | undefined;
           if (error.code === 'CONFLICT' && detail?.latest) {
             const last = detail.latest.history.at(-1);
             const conflict: CustomerConflict = { latest: detail.latest, updatedBy: last?.by ?? 'Không rõ', updatedAt: last?.at ?? detail.latest.createdAt ?? '' };

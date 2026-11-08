@@ -1,3 +1,4 @@
+using QTKD.Domain.Contracts;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
@@ -19,18 +20,18 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
     private static readonly string[] CreateFields = ["name", "taxCode", "address", "representative", "contactName", "contactTitle", "phone", "email", "customerGroup", "serviceGroups"];
     private static readonly string[] UpdateFields = CreateFields.Where(x => x != "taxCode").ToArray();
     private string Key => Request.Headers["Idempotency-Key"].ToString();
-    private Guid Session => Guid.TryParse(User.FindFirstValue("sid"), out var id) ? id : throw new CustomerFailure(401, "SESSION_ENDED");
+    private Guid Session => Guid.TryParse(User.FindFirstValue("sid"), out var id) ? id : throw new BusinessException("SESSION_ENDED", 401);
     private async Task<Guid> Actor(CancellationToken ct) => (await currentActor.Get(ct)).Id;
 
     // Reject attempts to write server-owned fields rather than silently dropping them.
     private static T Parse<T>(JsonElement body, string[] outer, string[] draftFields)
     {
         if (body.ValueKind != JsonValueKind.Object || body.EnumerateObject().Any(p => !outer.Contains(p.Name)))
-            throw new CustomerFailure(400, "IMMUTABLE_FIELD");
+            throw new BusinessException("IMMUTABLE_FIELD", 400);
         if (body.TryGetProperty("draft", out var draft) && (draft.ValueKind != JsonValueKind.Object || draft.EnumerateObject().Any(p => !draftFields.Contains(p.Name))))
-            throw new CustomerFailure(400, "IMMUTABLE_FIELD");
-        try { return JsonSerializer.Deserialize<T>(body, Json) ?? throw new CustomerFailure(400, "VALIDATION"); }
-        catch (JsonException) { throw new CustomerFailure(400, "VALIDATION"); }
+            throw new BusinessException("IMMUTABLE_FIELD", 400);
+        try { return JsonSerializer.Deserialize<T>(body, Json) ?? throw new BusinessException("VALIDATION", 400); }
+        catch (JsonException) { throw new BusinessException("VALIDATION", 400); }
     }
 
     [HttpGet]
@@ -96,9 +97,9 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
     {
         var actor = await Actor(ct);
         await service.Get(actor, code, ct);
-        if (group == "priceLists") throw new CustomerFailure(503, "SOURCE_UNAVAILABLE");
-        var permission = group switch { "contracts" => "contracts.view", "payments" => "payments.view", _ => throw new CustomerFailure(404, "NOT_FOUND") };
-        if (!await identity.HasPermission(actor, permission, ct)) throw new CustomerFailure(403, "FORBIDDEN");
-        throw new CustomerFailure(503, "SOURCE_UNAVAILABLE");
+        if (group == "priceLists") throw new BusinessException("SOURCE_UNAVAILABLE", 503);
+        var permission = group switch { "contracts" => "contracts.view", "payments" => "payments.view", _ => throw new BusinessException("NOT_FOUND", 404) };
+        if (!await identity.HasPermission(actor, permission, ct)) throw new BusinessException("FORBIDDEN", 403);
+        throw new BusinessException("SOURCE_UNAVAILABLE", 503);
     }
 }

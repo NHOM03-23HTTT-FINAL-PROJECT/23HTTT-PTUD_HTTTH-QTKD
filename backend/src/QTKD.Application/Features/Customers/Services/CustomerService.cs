@@ -1,3 +1,4 @@
+using QTKD.Domain.Contracts;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,24 +16,24 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, Json)));
     private static string Code(string code) => Regex.IsMatch(code, "^KH-[0-9]{6,19}$", RegexOptions.CultureInvariant)
-        ? code : throw new CustomerFailure(404, "NOT_FOUND");
+        ? code : throw new BusinessException("NOT_FOUND", 404);
     private static string Status(string value) => value == "Active" ? "active" : "suspended";
     private async Task<CustomerActor> Actor(Guid id, CancellationToken ct) =>
-        await repository.Actor(id, ct) ?? throw new CustomerFailure(403, "FORBIDDEN");
+        await repository.Actor(id, ct) ?? throw new BusinessException("FORBIDDEN", 403);
     private async Task<CustomerActor> Authorize(Guid id, Guid session, string permission, CancellationToken ct, bool exclusive = false)
     {
         var actor = await repository.AuthorizeMutation(id, session, permission, exclusive, ct)
-            ?? throw new CustomerFailure(403, "FORBIDDEN");
-        if (!await repository.SessionValid(id, session, ct)) throw new CustomerFailure(401, "SESSION_ENDED");
+            ?? throw new BusinessException("FORBIDDEN", 403);
+        if (!await repository.SessionValid(id, session, ct)) throw new BusinessException("SESSION_ENDED", 401);
         return actor;
     }
     private async Task<CustomerRecord> Find(CustomerActor actor, string code, CancellationToken ct, bool locked = false) =>
-        await repository.Find(actor.DepartmentId, Code(code), locked, ct) ?? throw new CustomerFailure(404, "NOT_FOUND");
+        await repository.Find(actor.DepartmentId, Code(code), locked, ct) ?? throw new BusinessException("NOT_FOUND", 404);
     private async Task<CustomerRecord> Find(CustomerActor actor, Guid id, CancellationToken ct) =>
-        await repository.Find(actor.DepartmentId, id, ct) ?? throw new CustomerFailure(404, "NOT_FOUND");
+        await repository.Find(actor.DepartmentId, id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
     private static void MayEdit(CustomerActor actor, CustomerRecord row)
     {
-        if (actor.Role != UserRole.SalesManager && row.OwnerId != actor.Id) throw new CustomerFailure(403, "FORBIDDEN");
+        if (actor.Role != UserRole.SalesManager && row.OwnerId != actor.Id) throw new BusinessException("FORBIDDEN", 403);
     }
     private async Task<CustomerView> View(CustomerRecord row, CancellationToken ct)
     {
@@ -50,7 +51,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         var receipt = await repository.Receipt(actor, operation, key, ct);
         if (receipt is null) return null;
         if (receipt.Hash != hash || customer is { } id && id != receipt.CustomerId)
-            throw new CustomerFailure(409, "IDEMPOTENCY_KEY_REUSED");
+            throw new BusinessException("IDEMPOTENCY_KEY_REUSED", 409);
         return JsonSerializer.Deserialize<T>(receipt.Response, Json)!;
     }
     private static CustomerValues Values(CustomerDraft d) => new(d.Name!, d.TaxCode!, d.Address!, d.Representative!,
@@ -70,7 +71,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
     {
         if (page < 1 || !new[] { 8, 20, 50 }.Contains(size) || !new[] { "all", "active", "suspended" }.Contains(status)
             || !new[] { "updated-desc", "name-asc", "code-asc" }.Contains(sort) || (keyword?.Length ?? 0) > 200)
-            throw new CustomerFailure(400, "INVALID_QUERY");
+            throw new BusinessException("INVALID_QUERY", 400);
         var actor = await Actor(actorId, ct);
         await using var tx = await repository.Begin(ct, repeatableRead: true);
         var result = await repository.Search(actor.DepartmentId, Fold(keyword ?? ""), status!, sort!, page, size, ct);
@@ -97,7 +98,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         {
             var duplicate = inserted.Duplicate;
             var existing = duplicate is null ? null : new DuplicateCustomerReference(duplicate.Code, duplicate.Name, duplicate.TaxCode, Status(duplicate.Status));
-            throw new CustomerFailure(409, "DUPLICATE_TAX_CODE", new { existing });
+            throw new BusinessException("DUPLICATE_TAX_CODE", 409, new { existing });
         }
         var row = await Find(actor, id, ct);
         await Audit(actorId, id, "CUSTOMER_CREATED", new("Tạo hồ sơ khách hàng", actor.Name, await repository.Now(ct), row.Version), ct);
@@ -109,7 +110,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
     public async Task<UpdateCustomerResult> Update(Guid actorId, Guid sessionId, string code, string key, UpdateCustomerRequest request, CancellationToken ct)
     {
         Key(key); var customerCode = Code(code); var hash = Hash(request);
-        if (request.Draft?.TaxCode is not null) throw new CustomerFailure(400, "IMMUTABLE_FIELD");
+        if (request.Draft?.TaxCode is not null) throw new BusinessException("IMMUTABLE_FIELD", 400);
         await using var tx = await repository.Begin(ct);
         var actor = await Authorize(actorId, sessionId, "customers.update", ct);
         await repository.LockRequest(actorId, "update", key, ct);
@@ -117,7 +118,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         var replay = await Replay<UpdateCustomerResult>(actorId, "update", key, hash, row.Id, ct);
         if (replay is not null) { await tx.Commit(ct); return replay with { Replayed = true }; }
         if (request.BaseVersion != row.Version)
-            throw new CustomerFailure(409, "CONFLICT", new { latest = await View(row, ct) });
+            throw new BusinessException("CONFLICT", 409, new { latest = await View(row, ct) });
         var reason = RequiredReason(request.Reason);
         var d = Validate(request.Draft, row.TaxCode, row.Group);
         var changes = new List<CustomerChange>();
@@ -126,7 +127,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         Change("contactName", row.ContactName, d.ContactName!); Change("contactTitle", row.ContactTitle, d.ContactTitle!);
         Change("phone", row.Phone, d.Phone!); Change("email", row.Email, d.Email!); Change("customerGroup", row.Group, d.CustomerGroup!);
         if (!row.Services.SequenceEqual(d.ServiceGroups!)) changes.Add(new("serviceGroups", row.Services, d.ServiceGroups!));
-        if (changes.Count == 0) throw new CustomerFailure(400, "NO_CHANGES");
+        if (changes.Count == 0) throw new BusinessException("NO_CHANGES", 400);
         await repository.Update(row.Id, Values(d), ct);
         var updated = await Find(actor, row.Id, ct);
         await Audit(actorId, row.Id, "CUSTOMER_UPDATED", new("Cập nhật thông tin", actor.Name, await repository.Now(ct),

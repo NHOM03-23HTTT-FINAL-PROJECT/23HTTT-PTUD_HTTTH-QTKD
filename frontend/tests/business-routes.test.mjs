@@ -117,7 +117,7 @@ test('customer duplicate API keeps scoped reference and handles a hidden duplica
   ];
   let responseExisting;
   globalThis.fetch = async path => new Response(JSON.stringify(path.endsWith('/auth/login') ? authResult
-    : { code: 'DUPLICATE_TAX_CODE', detail: { existing: responseExisting } }), { status: path.endsWith('/auth/login') ? 200 : 409 });
+    : { code: 'DUPLICATE_TAX_CODE', existing: responseExisting }), { status: path.endsWith('/auth/login') ? 200 : 409 });
   await api.loginHttp({ identifier: 'synthetic', password: 'synthetic' });
   for (responseExisting of cases) {
     await assert.rejects(api.customersApi.create({ userId: user.id, signedInAt: user.signedInAt,
@@ -129,6 +129,21 @@ test('customer duplicate API keeps scoped reference and handles a hidden duplica
   }
 });
 
+test('customer conflict API preserves the latest version from the shared business error response', async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  api.acceptAuth(authResult);
+  const latest = { code: 'KH-000123', version: 4, createdAt: '2026-11-01T00:00:00Z',
+    history: [{ by: 'Other staff', at: '2026-11-08T00:00:00Z' }] };
+  globalThis.fetch = async () => new Response(JSON.stringify({ code: 'CONFLICT', latest }), { status: 409 });
+  await assert.rejects(api.customersApi.update({ code: latest.code, baseVersion: 3,
+    idempotencyKey: 'stale-edit', draft: {}, reason: 'Update' }), error => {
+    assert.equal(error.code, 'CONFLICT');
+    assert.deepEqual(error.conflict, { latest, updatedBy: 'Other staff', updatedAt: '2026-11-08T00:00:00Z' });
+    return true;
+  });
+});
+
 test('suspension API sends the reviewed snapshot with CSRF and never trusts browser actor or falls back on missing sources', async t => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
@@ -136,7 +151,7 @@ test('suspension API sends the reviewed snapshot with CSRF and never trusts brow
   const calls = [];
   globalThis.fetch = async (path, options) => {
     calls.push({ path, options });
-    return new Response(JSON.stringify({ code: 'REVIEW_INCOMPLETE', detail: { sources: ['operations_jobs'] } }), { status: 503 });
+    return new Response(JSON.stringify({ code: 'REVIEW_INCOMPLETE', sources: ['operations_jobs'] }), { status: 503 });
   };
   await assert.rejects(api.customerStatusApi.suspend({ userId: 'untrusted-actor', signedInAt: 'untrusted-time',
     idempotencyKey: 'suspend-request', code: 'KH-000123', baseVersion: 4, reasonGroup: 'KHAC', reason: 'Tạm ngưng',

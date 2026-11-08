@@ -1,3 +1,4 @@
+using QTKD.Domain.Contracts;
 using System.Reflection;
 using System.Text.Json;
 using QTKD.Application.Common.Interfaces;
@@ -59,7 +60,7 @@ public sealed class CustomerServiceTests
     public async Task Staff_cannot_edit_a_peers_record_and_transaction_is_not_committed()
     {
         var (service, repo) = Fixture();
-        var error = await Assert.ThrowsAsync<CustomerFailure>(() => service.Update(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code, "peer-edit", Edit(4), default));
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.Update(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code, "peer-edit", Edit(4), default));
         Assert.Equal((403, "FORBIDDEN"), (error.Status, error.Code));
         Assert.DoesNotContain(nameof(ICustomerRepository.Update), repo.Calls);
         Assert.False(repo.Transaction.Committed); Assert.True(repo.Transaction.Disposed);
@@ -68,9 +69,9 @@ public sealed class CustomerServiceTests
     public async Task Stale_edit_returns_latest_version_without_saving_or_committing()
     {
         var (service, repo) = Fixture(); repo.Row = repo.Row with { OwnerId = repo.Actor.Id };
-        var error = await Assert.ThrowsAsync<CustomerFailure>(() => service.Update(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code, "stale-edit", Edit(3), default));
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.Update(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code, "stale-edit", Edit(3), default));
         Assert.Equal((409, "CONFLICT"), (error.Status, error.Code));
-        var detail = JsonSerializer.SerializeToElement(error.Detail, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var detail = JsonSerializer.SerializeToElement(error.Details, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal(4, detail.GetProperty("latest").GetProperty("version").GetInt32());
         Assert.DoesNotContain(nameof(ICustomerRepository.Update), repo.Calls);
         Assert.False(repo.Transaction.Committed);
@@ -79,9 +80,11 @@ public sealed class CustomerServiceTests
     public async Task Missing_authoritative_source_never_writes_state_decision_or_history()
     {
         var (service, repo) = Fixture(); repo.Actor = repo.Actor with { Role = UserRole.SalesManager };
-        var error = await Assert.ThrowsAsync<CustomerFailure>(() => service.Reactivate(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code,
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.Reactivate(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code,
             "missing-source", new(4, "Tiếp tục hợp tác", [], null), default));
         Assert.Equal((503, "REVIEW_INCOMPLETE"), (error.Status, error.Code));
+        var details = JsonSerializer.SerializeToElement(error.Details);
+        Assert.Equal("authoritative_confirmation", details.GetProperty("sources")[0].GetString());
         Assert.DoesNotContain(nameof(ICustomerRepository.SetStatus), repo.Calls);
         Assert.DoesNotContain(nameof(ICustomerRepository.AddDecision), repo.Calls);
         Assert.DoesNotContain(nameof(ICustomerRepository.Audit), repo.Calls);
