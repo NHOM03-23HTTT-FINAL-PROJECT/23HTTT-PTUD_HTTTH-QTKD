@@ -10,6 +10,7 @@ using Customer = QTKD.Infrastructure.Persistence.Schema.Customer;
 using PriceList = QTKD.Infrastructure.Persistence.Schema.PriceList;
 using PriceListLine = QTKD.Infrastructure.Persistence.Schema.PriceListLine;
 using PriceListStatus = QTKD.Infrastructure.Persistence.Schema.PriceListStatus;
+using VolumeLine = QTKD.Infrastructure.Persistence.Schema.VolumeLine;
 
 namespace QTKD.Infrastructure.Repositories;
 
@@ -90,6 +91,12 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
 
     public void Add(Area area) => db.Areas.Add(area);
     public void Add(AreaAssignment assignment) => db.AreaAssignments.Add(assignment);
+    public void Remove(AreaAssignment assignment) => db.AreaAssignments.Remove(assignment);
+
+    public async Task<AreaReferenceCounts> ReferencesAsync(Guid areaId, CancellationToken ct) => new(
+        await db.Set<PriceListLine>().Where(l => l.AreaId == areaId).Select(l => l.PriceListId).Distinct().CountAsync(ct),
+        await db.Set<ContractItem>().Where(i => i.AreaId == areaId).Select(i => i.ContractId).Distinct().CountAsync(ct),
+        await db.Set<VolumeLine>().Where(v => v.AreaId == areaId).Select(v => v.VolumePeriodId).Distinct().CountAsync(ct));
 
     public async Task ReplaceServicesAsync(Guid areaId, IReadOnlyCollection<Guid> serviceIds, CancellationToken ct)
     {

@@ -58,7 +58,7 @@ import {
 function toOperationError(error: unknown): unknown {
   if (!(error instanceof ApiError)) return error;
   if (error.status === 401 || error.code === 'SESSION_ENDED') return new AreaOperationError('SESSION_ENDED');
-  if (error.code === 'ALREADY_ASSIGNED' || error.code === 'SAME_STATUS' || error.code === 'PARENT_SUSPENDED' || error.code === 'ASSIGNMENT_NOT_STARTED') {
+  if (error.code === 'ALREADY_ASSIGNED' || error.code === 'SAME_STATUS' || error.code === 'PARENT_SUSPENDED') {
     return new AreaOperationError(error.code);
   }
   if (error.status === 400) return new AreaOperationError('VALIDATION');
@@ -202,6 +202,8 @@ export const areasApi = {
   async update(request: UpdateAreaRequest): Promise<UpdateAreaResult> {
     try {
       const payload = {
+        // Mã mới (ARE-07): BE từ chối CODE_LOCKED khi khu vực đã có tham chiếu.
+        areaCode: request.draft.code,
         areaName: request.draft.name,
         areaType: request.draft.type,
         coordinates: request.draft.gps || null,
@@ -231,6 +233,8 @@ export const areasApi = {
       if (error instanceof ApiError) {
         const detail = error.detail as any;
         if (error.code === 'DUPLICATE_NAME') throw new UpdateAreaError('DUPLICATE_NAME', { existing: detail.existing, parent: detail.parent ?? undefined });
+        if (error.code === 'DUPLICATE_CODE') throw new UpdateAreaError('DUPLICATE_CODE', { existing: detail.existing });
+        if (error.code === 'CODE_LOCKED') throw new UpdateAreaError('CODE_LOCKED', { references: detail.references });
         if (error.status === 409) {
           throw new UpdateAreaError('CONFLICT', detail.latest
             ? { conflict: { latest: mapDtoToArea(detail.latest), updatedBy: detail.updatedBy ?? '', updatedAt: detail.updatedAt ?? '' } }
@@ -657,6 +661,15 @@ export const areasApi = {
   /** Tham chiếu trong bảng giá, hợp đồng, sản lượng – quyết định khóa mã. */
   getReferences(areaId: string): AreaReferences {
     return mockGetAreaReferences(areaId);
+  },
+
+  /** Tham chiếu thật từ API (GET /areas/{code}/references); null khi không tải được để giữ giá trị hiện có. */
+  async fetchReferencesAsync(code: string): Promise<AreaReferences | null> {
+    try {
+      return await apiRequest<AreaReferences>(`/areas/${encodeURIComponent(code)}/references`);
+    } catch {
+      return null;
+    }
   },
 
   /** Sơ đồ phân cấp mặt bằng cảng hiện hành. */

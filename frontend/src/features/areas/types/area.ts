@@ -360,7 +360,6 @@ export type AreaOperationErrorCode =
   | 'NO_CHANGES'
   | 'SAME_STATUS' // khu vực đã ở trạng thái yêu cầu
   | 'PARENT_SUSPENDED' // ARE-06: mở lại khi khu vực cấp trên còn tạm ngưng
-  | 'ASSIGNMENT_NOT_STARTED' // kết thúc phân công trước ngày bắt đầu
   | 'CONFLICT'
   | 'NOT_FOUND'
   | 'FORBIDDEN'

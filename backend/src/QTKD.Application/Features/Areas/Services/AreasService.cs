@@ -125,6 +125,33 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
         var name = dto.AreaName.Trim();
         await CheckName(area.ParentAreaId, name, area.AreaId, ct);
 
+        // ARE-07: the code can change only while no price list, contract or output period references the area.
+        var code = AreaValidator.Code(dto.AreaCode) ?? area.AreaCode;
+        var codeChanged = !string.Equals(code, area.AreaCode, StringComparison.Ordinal);
+        if (codeChanged)
+        {
+            var references = await repository.ReferencesAsync(area.AreaId, ct);
+            if (references.Any)
+                throw new BusinessException("CODE_LOCKED", 409, new
+                {
+                    message = $"Mã khu vực {area.AreaCode} đã có tham chiếu trong bảng giá, hợp đồng hoặc sản lượng nên không thể đổi (ARE-07).",
+                    references = new { priceLists = references.PriceLists, contracts = references.Contracts, outputPeriods = references.OutputPeriods },
+                });
+            if (await repository.FindAsync(code, ct) is { } sameCode && sameCode.AreaId != area.AreaId)
+                throw new BusinessException("DUPLICATE_CODE", 400, new { message = $"Mã khu vực '{code}' đã tồn tại trong hệ thống.", existing = Ref(sameCode) });
+
+            // The code is the last segment of the path, so this area and every area below it get the new path.
+            var oldPath = area.HierarchyPath;
+            var newPath = oldPath[..(oldPath.LastIndexOf('/') + 1)] + code;
+            foreach (var sub in Descendants(area.AreaId, await repository.ListAllAsync(ct)))
+            {
+                sub.HierarchyPath = newPath + sub.HierarchyPath[oldPath.Length..];
+                sub.RowVersion++;
+            }
+            area.AreaCode = code;
+            area.HierarchyPath = newPath;
+        }
+
         area.AreaName = name;
         area.AreaType = dto.AreaType.Trim();
         area.Coordinates = dto.Coordinates;
@@ -300,18 +327,23 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
                 : null;
         if (assignment is null || assignment.ToDate <= Now)
             throw NotFound("Không tìm thấy phân công đang hiệu lực của nhân viên này tại khu vực.");
-        // area_assignment.assignment_dates requires to_date > from_date: an assignment that has not started cannot end now.
-        if (assignment.FromDate >= Now)
-            throw new BusinessException("ASSIGNMENT_NOT_STARTED", 400, new
-            {
-                message = $"Phân công bắt đầu từ {assignment.FromDate:yyyy-MM-dd HH:mm} (UTC), chưa thể kết thúc trước thời điểm này.",
-            });
-
         var user = (await repository.UsersAsync([assignment.UserId], ct)).FirstOrDefault();
+        var who = user is null ? "nhân sự" : $"{user.FullName} ({user.Username})";
         var reason = dto.Reason.Trim();
-        assignment.ToDate = Now;
-        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, StaffEnded, null, null,
-            user is null ? $"Kết thúc phân công nhân sự. Lý do: {reason}" : $"Kết thúc phân công {user.FullName} ({user.Username}). Lý do: {reason}"), ct);
+        string note;
+        // area_assignment.assignment_dates requires to_date > from_date, so an assignment that has not started yet
+        // cannot get an end date: it never took effect and is cancelled (deleted); the audit row keeps the trace.
+        if (assignment.FromDate >= Now)
+        {
+            repository.Remove(assignment);
+            note = $"Hủy phân công {who} (chưa đến ngày bắt đầu {assignment.FromDate:yyyy-MM-dd}). Lý do: {reason}";
+        }
+        else
+        {
+            assignment.ToDate = Now;
+            note = $"Kết thúc phân công {who}. Lý do: {reason}";
+        }
+        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, StaffEnded, null, null, note), ct);
     }
 
     /// <summary>Services are matched by id or by name (case-insensitive) in the port service catalog; anything else is VALIDATION.</summary>
@@ -361,6 +393,13 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
             },
         }).ToList();
         return result;
+    }
+
+    /// <summary>What locks the area code (ARE-07): price lists, contracts and output periods referencing the area.</summary>
+    public async Task<AreaReferencesDto> GetReferencesAsync(string idOrCode, CancellationToken ct)
+    {
+        var references = await repository.ReferencesAsync((await Find(idOrCode, ct)).AreaId, ct);
+        return new AreaReferencesDto { PriceLists = references.PriceLists, Contracts = references.Contracts, OutputPeriods = references.OutputPeriods };
     }
 
     /// <summary>Empty when the area does not exist.</summary>

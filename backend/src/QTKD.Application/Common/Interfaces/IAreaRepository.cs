@@ -48,6 +48,12 @@ public interface IAreaRepository
     void Add(Area area);
     void Add(AreaAssignment assignment);
 
+    /// <summary>Deletes an assignment that never took effect (cancelled before its start date).</summary>
+    void Remove(AreaAssignment assignment);
+
+    /// <summary>Price lists, contracts and output periods that reference the area (ARE-07 code lock).</summary>
+    Task<AreaReferenceCounts> ReferencesAsync(Guid areaId, CancellationToken ct);
+
     /// <summary>Makes the area's services exactly <paramref name="serviceIds"/> (removes the others, adds the missing).</summary>
     Task ReplaceServicesAsync(Guid areaId, IReadOnlyCollection<Guid> serviceIds, CancellationToken ct);
 
@@ -67,6 +73,11 @@ public interface IAreaRepository
 /// <summary>Validated search filter. Types holds every stored spelling of the requested area type.</summary>
 public sealed record AreaSearch(string? Keyword, ActiveStatus? Status, IReadOnlyList<string>? Types, int? Level,
     Guid? ParentAreaId, string? ParentCode, int Page, int PageSize);
+
+public sealed record AreaReferenceCounts(int PriceLists, int Contracts, int OutputPeriods)
+{
+    public bool Any => PriceLists + Contracts + OutputPeriods > 0;
+}
 
 public sealed record AreaUserRecord(Guid UserId, string FullName, string Username, UserRole Role, UserStatus Status);
 
