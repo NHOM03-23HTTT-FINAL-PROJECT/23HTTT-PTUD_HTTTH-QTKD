@@ -17,6 +17,7 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
 using QTKD.Application.Features.Notifications;
 using QTKD.Application.Features.Audit;
+using QTKD.Application.Features.Areas;
 using QTKD.Domain.Contracts;
 using QTKD.Api.Authorization;
 using QTKD.Application.Features.ContractApprovals;
@@ -24,7 +25,6 @@ using QTKD.Application.Features.Workflows;
 using QTKD.Application.Features.Identity;
 using QTKD.Domain.Enums;
 using QTKD.Domain.Identity;
-using QTKD.Infrastructure;
 using QTKD.Infrastructure.Identity;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Repositories;
@@ -164,7 +164,7 @@ builder.Services.AddOptions<NotificationDeliveryOptions>().BindConfiguration("No
         "Notification delivery batch size or polling interval is invalid.").ValidateOnStart();
 builder.Services.AddHostedService<NotificationDeliveryWorker>();
 builder.Services.AddScoped<AuditLogService>();
-builder.Services.AddAreaInfrastructure(builder.Configuration);
+builder.Services.AddScoped<AreasService>();
 
 var app = builder.Build();
 app.Use(async (context, next) =>

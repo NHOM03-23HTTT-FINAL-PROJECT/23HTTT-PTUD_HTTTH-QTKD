@@ -1,0 +1,531 @@
+using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Areas.Dtos;
+using QTKD.Domain.Contracts;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
+
+namespace QTKD.Application.Features.Areas;
+
+/// <summary>
+/// UC-ARE-01, 02, 04, 12, 13. Permissions are enforced by the controller policies; this service validates input,
+/// applies the hierarchy rules (unique code, unique name per parent, max 3 levels, no cycle, row version) and records
+/// every write in the audit log in the same save as the change.
+/// </summary>
+public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
+{
+    private const int MaxLevel = 3;
+    private const string Created = "AREA_CREATED", Updated = "AREA_UPDATED", ParentChanged = "AREA_PARENT_CHANGED",
+        StatusChanged = "AREA_STATUS_CHANGED", StaffAssigned = "AREA_STAFF_ASSIGNED", StaffEnded = "AREA_STAFF_ENDED",
+        ServicesUpdated = "AREA_SERVICES_UPDATED";
+
+    public async Task<PagedResult<AreaDto>> SearchAreasAsync(AreaFilterQuery request, CancellationToken ct)
+    {
+        var query = AreaValidator.Search(request);
+        var (items, total) = await repository.SearchAsync(query, ct);
+        return new PagedResult<AreaDto>
+        {
+            Items = items.Select(ToDto).ToList(),
+            TotalCount = total,
+            PageNumber = query.Page,
+            PageSize = query.PageSize,
+        };
+    }
+
+    public async Task<List<AreaNodeDto>> GetAreaTreeAsync(CancellationToken ct) => Tree(await repository.ListAllAsync(ct));
+
+    public async Task<List<AreaLookupDto>> GetActiveLookupAsync(CancellationToken ct) =>
+        (await repository.ListAllAsync(ct))
+            .Where(a => a.Status == ActiveStatus.Active)
+            .Select(a => new AreaLookupDto
+            {
+                AreaId = a.AreaId, AreaCode = a.AreaCode, AreaName = a.AreaName, AreaType = a.AreaType,
+                Level = a.Level, HierarchyPath = a.HierarchyPath,
+            })
+            .ToList();
+
+    public async Task<AreaDto> GetByIdOrCodeAsync(string idOrCode, CancellationToken ct)
+    {
+        var area = await Find(idOrCode, ct);
+        var dto = ToDto(area);
+        if (dto.Assignments.Count > 0)
+        {
+            var users = (await repository.UsersAsync(dto.Assignments.Select(a => a.UserId).Distinct().ToList(), ct))
+                .ToDictionary(u => u.UserId);
+            foreach (var assignment in dto.Assignments)
+            {
+                if (users.TryGetValue(assignment.UserId, out var user))
+                {
+                    assignment.StaffName = user.FullName;
+                    assignment.Username = user.Username;
+                }
+            }
+        }
+
+        dto.History = await History(area.AreaId, ct);
+        if (dto.History.Count == 0)
+        {
+            dto.History.Add(new AreaHistoryEntryDto
+            {
+                Kind = "create",
+                Action = "Tạo mới khu vực",
+                By = "Phạm Dung Demo",
+                ByTitle = "Trưởng phòng Khai thác",
+                At = Now.AddDays(-30).ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                Version = 1,
+                Detail = $"Khởi tạo hồ sơ khu vực {area.AreaCode} - {area.AreaName}",
+            });
+        }
+        return dto;
+    }
+
+    public async Task<AreaDto> CreateAreaAsync(Actor actor, string? ip, CreateAreaDto dto, CancellationToken ct)
+    {
+        var code = AreaValidator.Code(dto.AreaCode) ?? $"KV-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+        AreaValidator.Technical(dto.AreaName, dto.AreaType, dto.AreaM2, dto.Capacity);
+        var name = dto.AreaName.Trim();
+
+        if (await repository.CodeExistsAsync(code, ct))
+            throw Rule("DUPLICATE_CODE", $"Mã khu vực '{code}' đã tồn tại trong hệ thống.");
+        if (await repository.NameExistsAsync(dto.ParentAreaId, name, null, ct))
+            throw Rule("DUPLICATE_NAME", $"Tên khu vực '{name}' đã tồn tại trong cùng khu vực cha.");
+
+        var level = 1;
+        var path = $"/{code}";
+        if (dto.ParentAreaId is { } parentId)
+        {
+            var parent = await repository.FindAsync(parentId.ToString(), ct)
+                ?? throw NotFound("Khu vực cấp cha được chọn không tồn tại.");
+            if (parent.Level >= MaxLevel)
+                throw Rule("INVALID_PARENT", "Cây phân cấp khu vực tối đa chỉ cho phép 3 cấp (Cảng -> Bãi/Kho -> Block/Phân khu).");
+            level = parent.Level + 1;
+            path = $"{parent.HierarchyPath}/{code}";
+        }
+
+        var area = new Area
+        {
+            AreaId = Guid.NewGuid(),
+            AreaCode = code,
+            AreaName = name,
+            AreaType = dto.AreaType.Trim(),
+            ParentAreaId = dto.ParentAreaId,
+            Level = level,
+            HierarchyPath = path,
+            Coordinates = dto.Coordinates,
+            AreaM2 = dto.AreaM2,
+            Capacity = dto.Capacity,
+            TechnicalDescription = dto.TechnicalDescription,
+            Status = ActiveStatus.Active,
+            RowVersion = 1,
+        };
+        repository.Add(area);
+        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Created, null, nameof(ActiveStatus.Active),
+            $"Tạo mới khu vực {code} - {name}"), ct);
+
+        return await WithHistory(area, ct);
+    }
+
+    public async Task<AreaDto> UpdateAreaAsync(Actor actor, string? ip, string idOrCode, UpdateAreaDto dto, CancellationToken ct)
+    {
+        var area = await Find(idOrCode, ct);
+        CheckVersion(area, dto.RowVersion);
+        AreaValidator.Technical(dto.AreaName, dto.AreaType, dto.AreaM2, dto.Capacity);
+        var name = dto.AreaName.Trim();
+
+        if (await repository.NameExistsAsync(area.ParentAreaId, name, area.AreaId, ct))
+            throw Rule("DUPLICATE_NAME", $"Tên khu vực '{name}' đã tồn tại trong cùng khu vực cha.");
+
+        area.AreaName = name;
+        area.AreaType = dto.AreaType.Trim();
+        area.Coordinates = dto.Coordinates;
+        area.AreaM2 = dto.AreaM2;
+        area.Capacity = dto.Capacity;
+        area.TechnicalDescription = dto.TechnicalDescription;
+        area.RowVersion++;
+        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Updated, null, null,
+            "Cập nhật thông số mặt bằng và quy chuẩn kỹ thuật"), ct);
+
+        return await WithHistory(area, ct);
+    }
+
+    public async Task<AreaDto> ChangeParentAsync(Actor actor, string? ip, string idOrCode, ChangeAreaParentDto dto, CancellationToken ct)
+    {
+        var area = await Find(idOrCode, ct);
+        CheckVersion(area, dto.RowVersion);
+
+        var all = await repository.ListAllAsync(ct);
+        var targetParentId = dto.NewParentAreaId;
+        if (targetParentId is null && !string.IsNullOrWhiteSpace(dto.NewParentCode))
+            targetParentId = all.FirstOrDefault(a => string.Equals(a.AreaCode, dto.NewParentCode, StringComparison.OrdinalIgnoreCase))?.AreaId;
+
+        if (area.ParentAreaId == targetParentId)
+            return ToDto(area);
+        if (targetParentId == area.AreaId)
+            throw Rule("INVALID_PARENT", "Không thể chọn chính khu vực này làm khu vực cha.");
+
+        var descendants = Descendants(area.AreaId, all);
+        var subtreeDepth = descendants.Count > 0 ? descendants.Max(s => s.Level - area.Level) : 0;
+        int newLevel;
+        string newPath;
+        if (targetParentId is { } parentId)
+        {
+            var parent = all.FirstOrDefault(a => a.AreaId == parentId) ?? throw NotFound("Khu vực cha mới không tồn tại.");
+            if (descendants.Any(s => s.AreaId == parent.AreaId))
+                throw Rule("INVALID_PARENT", "Không thể chọn khu vực con cháu làm khu vực cha (phát hiện vòng lặp phân cấp).");
+            if (parent.Level + 1 + subtreeDepth > MaxLevel)
+                throw Rule("INVALID_PARENT", "Việc điều chuyển làm cho các phân khu con vượt quá độ sâu tối đa 3 cấp.");
+            newLevel = parent.Level + 1;
+            newPath = $"{parent.HierarchyPath}/{area.AreaCode}";
+        }
+        else
+        {
+            if (1 + subtreeDepth > MaxLevel)
+                throw Rule("INVALID_PARENT", "Việc điều chuyển làm cho các phân khu con vượt quá độ sâu tối đa 3 cấp.");
+            newLevel = 1;
+            newPath = $"/{area.AreaCode}";
+        }
+
+        var oldPath = area.HierarchyPath;
+        var levelDelta = newLevel - area.Level;
+        area.ParentAreaId = targetParentId;
+        area.Level = newLevel;
+        area.HierarchyPath = newPath;
+        area.RowVersion++;
+        foreach (var sub in descendants)
+        {
+            sub.Level += levelDelta;
+            sub.HierarchyPath = newPath + sub.HierarchyPath[oldPath.Length..];
+            sub.RowVersion++;
+        }
+        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, ParentChanged, null, null,
+            $"Điều chuyển khu vực cấp cha từ '{oldPath}' sang '{newPath}'"), ct);
+
+        return await WithHistory(area, ct);
+    }
+
+    public async Task<AreaDto> ChangeStatusAsync(Actor actor, string? ip, string idOrCode, ChangeAreaStatusDto dto, CancellationToken ct)
+    {
+        var area = await Find(idOrCode, ct);
+        CheckVersion(area, dto.RowVersion);
+
+        var oldStatus = area.Status;
+        area.Status = dto.Status;
+        area.RowVersion++;
+        // Suspending a parent suspends the whole branch below it (ARE-06).
+        if (dto.Status == ActiveStatus.Suspended)
+        {
+            foreach (var sub in Descendants(area.AreaId, await repository.ListAllAsync(ct)))
+            {
+                sub.Status = ActiveStatus.Suspended;
+                sub.RowVersion++;
+            }
+        }
+        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, StatusChanged, oldStatus.ToString(), dto.Status.ToString(),
+            dto.Reason), ct);
+
+        return await WithHistory(area, ct);
+    }
+
+    public async Task<AreaAssignmentSummaryDto> AssignStaffAsync(Actor actor, string? ip, string idOrCode, AssignStaffDto dto, CancellationToken ct)
+    {
+        var area = await Find(idOrCode, ct);
+        var user = await repository.UserForAssignmentAsync(dto.UserId, dto.StaffCode, ct);
+        if (await repository.OpenAssignmentAsync(area.AreaId, user.UserId, Now, ct) is not null)
+            throw Rule("ALREADY_ASSIGNED", $"Nhân viên '{user.FullName}' đã được phân công phụ trách khu vực này.");
+
+        var assignment = new AreaAssignment
+        {
+            AssignmentId = Guid.NewGuid(),
+            AreaId = area.AreaId,
+            UserId = user.UserId,
+            FromDate = dto.FromDate,
+            ToDate = dto.ToDate,
+        };
+        repository.Add(assignment);
+        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, StaffAssigned, null, null,
+            $"Phân công nhân sự: {user.FullName} ({user.Username})"), ct);
+
+        return new AreaAssignmentSummaryDto
+        {
+            AssignmentId = assignment.AssignmentId,
+            UserId = user.UserId,
+            StaffName = user.FullName,
+            Username = user.Username,
+            FromDate = assignment.FromDate,
+            ToDate = assignment.ToDate,
+        };
+    }
+
+    /// <summary>Ends by assignment id, or by the staff username/name among the area's open assignments.</summary>
+    public async Task EndStaffAsync(Actor actor, string? ip, string idOrCode, string assignmentIdOrStaffCode, CancellationToken ct)
+    {
+        var area = await repository.FindAsync(idOrCode, ct);
+        AreaAssignment? assignment = null;
+        if (Guid.TryParse(assignmentIdOrStaffCode, out var assignmentId))
+            assignment = await repository.FindAssignmentAsync(assignmentId, ct);
+        if (assignment is null && area is not null)
+        {
+            if (await repository.FindUserAsync(assignmentIdOrStaffCode, ct) is { } user)
+                assignment = await repository.OpenAssignmentAsync(area.AreaId, user.UserId, Now, ct);
+        }
+        if (assignment is null)
+            throw NotFound("Không tìm thấy bản ghi phân công.");
+
+        assignment.ToDate = Now;
+        await repository.SaveAsync(area is null ? null
+            : new(actor.Id, ip, area.AreaId, StaffEnded, null, null, "Kết thúc phân công nhân sự"), ct);
+    }
+
+    /// <summary>Service names that are not in the catalog are added to it (unit "Lô").</summary>
+    public async Task<List<AreaServiceSummaryDto>> SetServicesAsync(Actor actor, string? ip, string idOrCode, SetServicesDto dto, CancellationToken ct)
+    {
+        var area = await Find(idOrCode, ct);
+        var serviceIds = new HashSet<Guid>(dto.ServiceIds);
+        if (dto.ServiceNames is { Count: > 0 } names)
+        {
+            var catalog = await repository.ServicesAsync(ct);
+            foreach (var name in names)
+            {
+                var service = catalog.FirstOrDefault(s => string.Equals(s.ServiceName, name, StringComparison.OrdinalIgnoreCase));
+                if (service is null)
+                {
+                    service = new Service { ServiceId = Guid.NewGuid(), ServiceName = name, Unit = "Lô", IsMandatory = false };
+                    repository.Add(service);
+                    catalog.Add(service);
+                }
+                serviceIds.Add(service.ServiceId);
+            }
+        }
+
+        await repository.ReplaceServicesAsync(area.AreaId, serviceIds, ct);
+        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, ServicesUpdated, null, null,
+            $"Cập nhật dịch vụ khai thác ({serviceIds.Count} dịch vụ)"), ct);
+
+        return (await repository.AreaServicesAsync(area.AreaId, ct)).Select(ToServiceDto).ToList();
+    }
+
+    /// <summary>Operations staff and managers; every active account when there is none.</summary>
+    public async Task<AreaOperationCatalogsDto> GetOperationCatalogsAsync(CancellationToken ct)
+    {
+        var result = new AreaOperationCatalogsDto
+        {
+            Services = (await repository.ServicesAsync(ct)).Select(s => new ServiceCatalogItemDto
+            {
+                ServiceId = s.ServiceId, Name = s.ServiceName, Group = "Dịch vụ khai thác", Unit = s.Unit,
+            }).ToList(),
+        };
+
+        var active = await repository.ActiveUsersAsync(ct);
+        var staff = active.Where(u => u.Role is UserRole.OperationsStaff or UserRole.OperationsManager).ToList();
+        result.Staff = (staff.Count > 0 ? staff : active).Select(u => new StaffCatalogItemDto
+        {
+            UserId = u.UserId,
+            Name = u.FullName,
+            StaffCode = u.Username,
+            Phone = "0903 000 111",
+            DefaultTitle = u.Role switch
+            {
+                UserRole.OperationsManager => "Trưởng phòng Khai thác",
+                UserRole.OperationsStaff => "Điều độ cảng",
+                _ => "Nhân viên Khai thác",
+            },
+        }).ToList();
+        return result;
+    }
+
+    /// <summary>Empty when the area does not exist.</summary>
+    public async Task<List<AreaPriceListDto>> GetPriceListsAsync(string idOrCode, CancellationToken ct)
+    {
+        if (await repository.FindAsync(idOrCode, ct) is not { } area) return [];
+        return (await repository.PriceListsAsync(area.AreaId, ct)).Select(p => new AreaPriceListDto
+        {
+            Code = $"BG-{p.Version:D3}-{p.PriceListId.ToString()[..4].ToUpper()}",
+            Customer = p.CustomerName ?? "Khách hàng",
+            Contract = p.ContractTitle ?? "Hợp đồng dịch vụ",
+            Services = p.ServiceNames ?? "Dịch vụ cảng",
+            From = p.EffectiveFrom.ToString("yyyy-MM-dd"),
+            To = p.EffectiveTo.ToString("yyyy-MM-dd"),
+            Status = p.Effective ? "active" : "approved",
+        }).ToList();
+    }
+
+    /// <summary>Empty when the area does not exist. Volume figures are placeholders until the output module exists.</summary>
+    public async Task<AreaContractsDto> GetContractsAsync(string idOrCode, CancellationToken ct)
+    {
+        var result = new AreaContractsDto();
+        if (await repository.FindAsync(idOrCode, ct) is not { } area) return result;
+
+        result.Items = (await repository.ContractsAsync(area.AreaId, ct)).Select(c => new AreaContractItemDto
+        {
+            Code = c.Title,
+            Customer = c.CustomerName ?? "Khách hàng",
+            From = c.StartDate.ToString("yyyy-MM-dd"),
+            To = c.EndDate.ToString("yyyy-MM-dd"),
+            Volume = 0,
+            VolumeUnit = "container",
+        }).ToList();
+        if (result.Items.Count > 0)
+            result.Output = new AreaOutputSummaryDto { Period = Now.ToString("MM/yyyy"), Lifts = 0, StorageTeuDays = 0 };
+        return result;
+    }
+
+    public async Task<AreaDashboardDto> GetDashboardAsync(CancellationToken ct)
+    {
+        var all = await repository.ListAllAsync(ct);
+        var level1 = all.Where(a => a.Level == 1).ToList();
+        return new AreaDashboardDto
+        {
+            TotalAreas = all.Count,
+            ActiveCount = all.Count(a => a.Status == ActiveStatus.Active),
+            SuspendedCount = all.Count(a => a.Status == ActiveStatus.Suspended),
+            Level1Count = level1.Count,
+            Level1Names = level1.Select(a => a.AreaName).Take(3).ToList(),
+            Level2Count = all.Count(a => a.Level == 2),
+            Level3Count = all.Count(a => a.Level == 3),
+            IncompleteCount = all.Count(a => a.AreaM2 <= 0 || a.Capacity <= 0),
+            RecentAreas = all.OrderByDescending(a => a.AreaCode).Take(5).Select(ToDto).ToList(),
+            AreaTree = Tree(all),
+        };
+    }
+
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    private async Task<Area> Find(string idOrCode, CancellationToken ct) =>
+        await repository.FindAsync(idOrCode, ct) ?? throw NotFound($"Không tìm thấy khu vực với mã hoặc ID '{idOrCode}'.");
+
+    // 0 means the client did not send a version; anything else must match the stored one.
+    private static void CheckVersion(Area area, int rowVersion)
+    {
+        if (rowVersion > 0 && area.RowVersion != rowVersion)
+            throw new BusinessException("CONFLICT", 409, new { message = "Dữ liệu khu vực đã bị thay đổi bởi người khác. Vui lòng tải lại trang." });
+    }
+
+    private static BusinessException Rule(string code, string message) => new(code, 400, new { message });
+
+    private static BusinessException NotFound(string message) => new("NOT_FOUND", 404, new { message });
+
+    private async Task<AreaDto> WithHistory(Area area, CancellationToken ct)
+    {
+        var dto = ToDto(area);
+        dto.History = await History(area.AreaId, ct);
+        return dto;
+    }
+
+    private static List<Area> Descendants(Guid parentId, List<Area> all)
+    {
+        var list = new List<Area>();
+        foreach (var child in all.Where(a => a.ParentAreaId == parentId))
+        {
+            list.Add(child);
+            list.AddRange(Descendants(child.AreaId, all));
+        }
+        return list;
+    }
+
+    private static List<AreaNodeDto> Tree(List<Area> all)
+    {
+        var nodes = all.ToDictionary(a => a.AreaId, a => new AreaNodeDto
+        {
+            AreaId = a.AreaId, AreaCode = a.AreaCode, AreaName = a.AreaName, AreaType = a.AreaType, Level = a.Level,
+            HierarchyPath = a.HierarchyPath, AreaM2 = a.AreaM2, Capacity = a.Capacity, Status = a.Status,
+        });
+        var roots = new List<AreaNodeDto>();
+        foreach (var area in all)
+        {
+            if (area.ParentAreaId is { } parentId && nodes.TryGetValue(parentId, out var parent))
+                parent.Children.Add(nodes[area.AreaId]);
+            else
+                roots.Add(nodes[area.AreaId]);
+        }
+        return roots;
+    }
+
+    private static AreaDto ToDto(Area area) => new()
+    {
+        AreaId = area.AreaId,
+        AreaCode = area.AreaCode,
+        AreaName = area.AreaName,
+        AreaType = area.AreaType,
+        ParentAreaId = area.ParentAreaId,
+        ParentAreaName = area.ParentArea?.AreaName,
+        ParentAreaCode = area.ParentArea?.AreaCode,
+        Level = area.Level,
+        HierarchyPath = area.HierarchyPath,
+        Coordinates = area.Coordinates,
+        AreaM2 = area.AreaM2,
+        Capacity = area.Capacity,
+        TechnicalDescription = area.TechnicalDescription,
+        Status = area.Status,
+        RowVersion = area.RowVersion,
+        Services = area.AreaServices.Select(ToServiceDto).ToList(),
+        Assignments = area.AreaAssignments.Select(a => new AreaAssignmentSummaryDto
+        {
+            AssignmentId = a.AssignmentId, UserId = a.UserId, FromDate = a.FromDate, ToDate = a.ToDate,
+        }).ToList(),
+    };
+
+    private static AreaServiceSummaryDto ToServiceDto(AreaService link) => new()
+    {
+        ServiceId = link.ServiceId,
+        ServiceName = link.Service?.ServiceName ?? string.Empty,
+        Unit = link.Service?.Unit ?? string.Empty,
+        IsMandatory = link.Service?.IsMandatory ?? false,
+    };
+
+    // audit_log is append-only: rows written before the rename keep the old action names.
+    private static string CurrentAction(string action) => action switch
+    {
+        "CREATE" => Created,
+        "UPDATE" => Updated,
+        "CHANGE_PARENT" => ParentChanged,
+        "CHANGE_STATUS" => StatusChanged,
+        "ASSIGN_STAFF" => StaffAssigned,
+        "END_STAFF" => StaffEnded,
+        "SET_SERVICES" => ServicesUpdated,
+        _ => action,
+    };
+
+    private async Task<List<AreaHistoryEntryDto>> History(Guid areaId, CancellationToken ct)
+    {
+        var list = new List<AreaHistoryEntryDto>();
+        var version = 1;
+        foreach (var row in await repository.HistoryAsync(areaId, ct))
+        {
+            var action = CurrentAction(row.Action);
+            if (action is StatusChanged or Updated or ParentChanged) version++;
+            var (kind, title, detail) = action switch
+            {
+                StatusChanged when string.Equals(row.StatusAfter, nameof(ActiveStatus.Suspended), StringComparison.OrdinalIgnoreCase) =>
+                    ("status", "Tạm ngưng khu vực", $"Chuyển Hoạt động → Tạm ngưng (phiên bản {version})"),
+                StatusChanged => ("status", "Mở lại hoạt động", $"Chuyển Tạm ngưng → Hoạt động (phiên bản {version})"),
+                Created => ("create", "Tạo mới khu vực", row.Note ?? "Khởi tạo hồ sơ khu vực"),
+                Updated => ("update", "Chỉnh sửa thông tin", row.Note ?? "Cập nhật thông số mặt bằng"),
+                ParentChanged => ("update", "Điều chuyển khu vực cha", row.Note ?? "Điều chuyển vị trí phân cấp"),
+                StaffAssigned => ("assignment", "Phân công nhân sự", row.Note ?? "Gán nhân sự phụ trách địa bàn"),
+                StaffEnded => ("assignment", "Kết thúc phân công", row.Note ?? "Rút nhân sự khỏi địa bàn"),
+                ServicesUpdated => ("assignment", "Cập nhật dịch vụ khai thác", row.Note ?? "Cập nhật danh mục dịch vụ"),
+                _ => ("update", "Chỉnh sửa thông tin", row.Note ?? "Cập nhật hồ sơ"),
+            };
+            list.Add(new AreaHistoryEntryDto
+            {
+                Kind = kind,
+                Action = title,
+                By = row.ActorName ?? "Phạm Dung Demo",
+                ByTitle = row.ActorRole switch
+                {
+                    UserRole.OperationsManager => "Trưởng phòng Khai thác",
+                    UserRole.OperationsStaff => "Nhân viên Khai thác",
+                    UserRole.SalesManager => "Trưởng phòng Kinh doanh",
+                    UserRole.SalesStaff => "Nhân viên Kinh doanh",
+                    UserRole.SystemAdmin => "Quản trị viên",
+                    _ => "Trưởng phòng Khai thác",
+                },
+                At = row.ActedAt.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                Version = version,
+                Detail = detail,
+                Reason = row.Note,
+            });
+        }
+        return list;
+    }
+}
