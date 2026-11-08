@@ -15,6 +15,8 @@ const ACTIONS: Record<string, string> = {
   CUSTOMER_REACTIVATED: 'Kích hoạt lại khách hàng',
   CUSTOMER_DELEGATION_GRANTED: 'Cấp quyền đổi trạng thái khách hàng',
   CUSTOMER_DELEGATION_REVOKED: 'Thu hồi quyền đổi trạng thái khách hàng',
+  CUSTOMER_DELEGATION_RETIRED: 'Lưu trữ lịch sử quyền cá nhân đã bỏ',
+  CUSTOMER_NOTIFICATION_QUEUE_MIGRATED: 'Chuyển dữ liệu thông báo khách hàng',
   AREA_INACTIVE: 'Khu vực ngừng hoạt động',
   AREA_CREATED: 'Tạo khu vực',
   AREA_UPDATED: 'Cập nhật khu vực',
@@ -67,6 +69,7 @@ const ACTIONS: Record<string, string> = {
 const ENTITY_TYPES: Record<string, string> = {
   Customer: 'Khách hàng',
   CustomerDelegation: 'Ủy quyền khách hàng',
+  CustomerNotificationMigration: 'Chuyển dữ liệu thông báo khách hàng',
   Contract: 'Hợp đồng',
   ContractApproval: 'Duyệt hợp đồng',
   ContractApprovalAssignment: 'Phân công người duyệt',

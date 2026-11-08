@@ -47,7 +47,7 @@ for (const name of (await readdir(sqlDir)).filter((n) => n.endsWith('.sql')).sor
 }
 
 const script = spawnSync('dotnet', ['ef', 'dbcontext', 'script', '-p', 'src/QTKD.Infrastructure', '-s', 'src/QTKD.Infrastructure',
-  '-c', 'QtkdDbContext'], { cwd: backend, encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32' });
+  '-c', 'QtkdDbContext', '--no-build'], { cwd: backend, encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32' });
 assert.equal(script.status, 0, script.stderr || script.stdout);
 const fromModel = await PGlite.create();
 await fromModel.exec(script.stdout.replace(/^Build (started|succeeded)\.\.?.*$/gm, ''));

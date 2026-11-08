@@ -57,6 +57,18 @@ public sealed class CustomerServiceTests
     private static UpdateCustomerRequest Edit(int version) => new(version,
         new CustomerDraft("Tên mới", null, "Địa chỉ", "Đại diện", "", "", "0900000000", "", "", []), "Cập nhật");
 
+    [Theory]
+    [InlineData(UserRole.SalesStaff, false)]
+    [InlineData(UserRole.SalesManager, true)]
+    [InlineData(UserRole.OperationsStaff, false)]
+    [InlineData(UserRole.SystemAdmin, false)]
+    public async Task Status_permissions_require_sales_manager_even_when_the_role_permission_check_returns_true(UserRole role, bool allowed)
+    {
+        var (service, repo) = Fixture(); repo.Actor = repo.Actor with { Role = role };
+        var permissions = await service.GetStatusPermissions(repo.Actor.Id, repo.Row.Code, default);
+        Assert.Equal(allowed, permissions.CanSuspend); Assert.Equal(allowed, permissions.CanReactivate);
+    }
+
     [Fact]
     public async Task Staff_cannot_edit_a_peers_record_and_transaction_is_not_committed()
     {

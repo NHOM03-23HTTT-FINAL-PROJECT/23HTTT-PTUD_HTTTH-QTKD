@@ -181,16 +181,11 @@ try {
   expect(await call(`/customers/${created.code}/suspend`, { token: tokens.manager, method: 'POST', key: randomUUID(),
     body: { baseVersion: currentVersion, reasonGroup: 'KHAC', reason: 'Kiểm tra nguồn thật', evidence: [], plan: [],
       coordinationNote: '', reviewToken: suspensionReview.data.reviewToken } }), 503, 'REVIEW_INCOMPLETE');
-  const staffId = (await db.query('SELECT user_id FROM qtkd.user_account WHERE username=$1', [names.staff])).rows[0].user_id;
-  const suspendGrant = await call('/customers/delegations', { method: 'POST', token: tokens.manager,
-    body: { granteeId: staffId, action: 'suspend' } });
-  expect(suspendGrant, 200);
-  const staffReview = await call(`/customers/${created.code}/suspension-review`, { token: tokens.staff });
-  expect(staffReview, 200); assert.equal(staffReview.data.items.length, 1);
-  assert(!JSON.stringify(staffReview.data).includes('Hợp đồng ngoài quyền nhân viên'));
   const statusPermission = await call(`/customers/${created.code}/status-permissions`, { token: tokens.staff });
-  expect(statusPermission, 200); assert.equal(statusPermission.data.canSuspend, true); assert.equal(statusPermission.data.canReactivate, false);
-  expect(await call(`/customers/delegations/${suspendGrant.data.id}/revoke`, { method: 'POST', token: tokens.manager, body: {} }), 200);
+  expect(statusPermission, 200); assert.equal(statusPermission.data.canSuspend, false); assert.equal(statusPermission.data.canReactivate, false);
+  const managerPermission = await call(`/customers/${created.code}/status-permissions`, { token: tokens.manager });
+  expect(managerPermission, 200); assert.equal(managerPermission.data.canSuspend, true); assert.equal(managerPermission.data.canReactivate, true);
+  expect(await call(`/customers/${created.code}/suspension-review`, { token: tokens.staff }), 403, 'FORBIDDEN');
   expect(await call(`/customers/${created.code}/records/payments`, { token: tokens.staff }), 403, 'FORBIDDEN');
   expect(await call(`/customers/${created.code}/records/contracts`, { token: tokens.staff }), 503, 'SOURCE_UNAVAILABLE');
   expect(await call(`/customers/${created.code}/records/priceLists`, { token: tokens.staff }), 503, 'SOURCE_UNAVAILABLE');

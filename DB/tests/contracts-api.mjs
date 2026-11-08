@@ -41,8 +41,9 @@ const pass = (name) => {
   console.log(`PASS ${name}`);
 };
 try {
-  // The original (pre-EF) migration files carry their own BEGIN/COMMIT; EF-native ones need the EF history table.
-  for (const name of (await readdir(sqlDir)).filter((n) => /^\d{12}_.*\.sql$/.test(n)).sort())
+  // Match the current schema, including customer consolidation used by the shared notification model.
+  // The history-RLS migration alone needs EF's history table; it has no application-schema change.
+  for (const name of (await readdir(sqlDir)).filter(n => n.endsWith('.sql') && !n.includes('_EfHistoryRls')).sort())
     await db.exec(await readFile(join(sqlDir, name), 'utf8'));
   pass('all migrations execute on PostgreSQL');
   const passwordHash = await hash(password, 12);

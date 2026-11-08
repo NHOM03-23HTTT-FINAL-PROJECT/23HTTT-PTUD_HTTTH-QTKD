@@ -57,19 +57,6 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
     public async Task<UpdateCustomerResult> Update(string code, JsonElement body, CancellationToken ct) =>
         await service.Update(await Actor(ct), Session, code, Key, Parse<UpdateCustomerRequest>(body, ["baseVersion", "draft", "reason"], UpdateFields), ct);
 
-    [HttpGet("delegations/candidates"), Authorize(Policy = "customers.change-status")]
-    public async Task<StatusDelegationCandidate[]> Candidates(CancellationToken ct) => await service.DelegationCandidates(await Actor(ct), ct);
-
-    [HttpGet("delegations"), Authorize(Policy = "customers.change-status")]
-    public async Task<StatusDelegationView[]> Delegations(CancellationToken ct) => await service.Delegations(await Actor(ct), ct);
-
-    [HttpPost("delegations"), RequireCsrf, Authorize(Policy = "customers.change-status")]
-    public async Task<StatusDelegationView> Grant(GrantStatusDelegationRequest request, CancellationToken ct) =>
-        await service.GrantDelegation(await Actor(ct), Session, request, ct);
-
-    [HttpPost("delegations/{id:guid}/revoke"), RequireCsrf, Authorize(Policy = "customers.change-status")]
-    public async Task<StatusDelegationView> Revoke(Guid id, CancellationToken ct) => await service.RevokeDelegation(await Actor(ct), Session, id, ct);
-
     [HttpGet("{code}/status-permissions")]
     public async Task<CustomerStatusPermissions> Permissions(string code, CancellationToken ct) => await service.GetStatusPermissions(await Actor(ct), code, ct);
 

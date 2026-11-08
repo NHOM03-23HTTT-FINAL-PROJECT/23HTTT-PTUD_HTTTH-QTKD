@@ -32,7 +32,7 @@ public sealed partial class CustomerService
         var actor = await Actor(actorId, ct);
         await using var tx = await repository.Begin(ct);
         var row = await Find(actor, code, ct);
-        await RequireStatusPermission(actor, row, ct);
+        await RequireStatusPermission(actor, ct);
         if (row.Status != "Suspended") throw new BusinessException("ALREADY_IN_STATUS", 409);
         var (previous, metadata) = await Previous(row, ct);
         var review = await statusSource.Reactivation(row.Id, actorId, metadata?.ReasonGroup, null, ct);
@@ -53,7 +53,7 @@ public sealed partial class CustomerService
         var actor = await Authorize(actorId, sessionId, "customers.view", ct);
         await repository.LockRequest(actorId, "reactivate", key, ct);
         var row = await Find(actor, customerCode, ct, locked: true);
-        await RequireStatusPermission(actor, row, ct);
+        await RequireStatusPermission(actor, ct);
         var replay = await Replay<StatusChangeResult>(actorId, "reactivate", key, hash, row.Id, ct);
         if (replay is not null) { await tx.Commit(ct); return replay with { Replayed = true }; }
         if (row.Status != "Suspended") throw new BusinessException("ALREADY_IN_STATUS", 409);
@@ -61,8 +61,8 @@ public sealed partial class CustomerService
         var (_, metadata) = await Previous(row, ct);
         var review = await statusSource.Reactivation(row.Id, actorId, metadata?.ReasonGroup, request.Exception, ct);
         RequireReady(review);
-        // Source checks may be slow; an expiring personal grant must be checked again.
-        await RequireStatusPermission(actor, row, ct);
+        // Source checks may be slow; current role permissions must be checked again.
+        await RequireStatusPermission(actor, ct);
         if (!await repository.SessionValid(actorId, sessionId, ct)) throw new BusinessException("SESSION_ENDED", 401);
         await repository.SetStatus(row.Id, "Active", ct);
         var decision = await repository.AddDecision(row.Id, actor.Id, "reactivate", reason, review.VerifiedBasis, null,
@@ -70,9 +70,7 @@ public sealed partial class CustomerService
         var updated = await Find(actor, row.Id, ct);
         await Audit(actor.Id, "CUSTOMER_REACTIVATED", row, updated, reason, ct,
             new { id = decision, basis = review.VerifiedBasis });
-        if (review.NotificationDepartments is { Length: > 0 })
-            await repository.AddOutbox(decision, JsonSerializer.Serialize(new { customerCode = row.Code, type = "Reactivate", reason,
-                plan = (string?)null, departments = review.NotificationDepartments }, Json), ct);
+        await repository.AddStatusNotifications(decision, review.NotificationDepartments ?? [], ct);
         var result = new StatusChangeResult(await View(updated, ct), false);
         await Receipt(actorId, "reactivate", key, hash, row.Id, result, ct);
         await tx.Commit(ct); return result;

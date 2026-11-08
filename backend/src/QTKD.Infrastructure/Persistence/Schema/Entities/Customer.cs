@@ -21,6 +21,10 @@ public sealed class Customer
     public string? Email { get; set; }
     public string? CustomerGroup { get; set; }
     public string? InterestedServices { get; set; }
+    public string[] ServiceGroups { get; set; } = [];
+    public DateTime? CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public DateTime? ProfileUpdatedAt { get; set; }
     public ActiveStatus Status { get; set; }
     public Guid AccountManagerId { get; set; }
     public int Version { get; set; }

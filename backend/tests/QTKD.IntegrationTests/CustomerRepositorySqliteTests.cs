@@ -73,6 +73,44 @@ public sealed class CustomerRepositorySqliteTests : IDisposable
         Assert.Null(await Repository().Find(department, hidden.CustomerId, default));
     }
     [Fact]
+    public async Task Profile_fields_are_read_from_customer_and_edit_keeps_creation_metadata_and_legacy_services()
+    {
+        var customer = Add(21, own, "Khách có thông tin tạo");
+        var created = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        var stored = await db.Set<Customer>().SingleAsync(c => c.CustomerId == customer.CustomerId);
+        stored.CreatedAt = created; stored.CreatedBy = own; stored.ServiceGroups = ["LOGISTICS"];
+        stored.InterestedServices = "Dịch vụ cũ chưa chuẩn hóa";
+        await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+        var repository = Repository();
+        await repository.Update(customer.CustomerId, new("Tên cập nhật", customer.TaxCode, "Địa chỉ", "Người thử",
+            "", "", "0900000000", "", "", ["WAREHOUSE"]), default);
+        var result = await repository.Find(department, customer.CustomerCode, false, default);
+        Assert.Equal(created, result!.CreatedAt); Assert.Equal("Người thử", result.CreatedBy);
+        Assert.Equal(["WAREHOUSE"], result.Services); Assert.Equal("Dịch vụ cũ chưa chuẩn hóa", result.LegacyInterestedServices);
+        stored = await db.Set<Customer>().SingleAsync(c => c.CustomerId == customer.CustomerId);
+        Assert.Equal(own, stored.CreatedBy); Assert.Equal(stored.CustomerUpdatedAt, stored.ProfileUpdatedAt);
+    }
+    [Fact]
+    public async Task Customer_receipts_share_idempotency_table_without_colliding_with_other_operations()
+    {
+        var customer = Add(22, own, "Khách chống gửi lặp");
+        db.Add(new IdempotencyRequest { ActorId = own, Operation = "create", Key = "same-key",
+            Fingerprint = "contract-hash", Response = "{\"source\":\"contract\"}", CreatedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+        var repository = Repository();
+        Assert.Null(await repository.Receipt(own, "create", "same-key", default));
+        await repository.SaveReceipt(own, "create", "same-key", "customer-hash", customer.CustomerId,
+            "{\"customer\":{\"code\":\"KH-000022\"},\"replayed\":false}", default);
+        var receipt = await repository.Receipt(own, "create", "same-key", default);
+        Assert.Equal(customer.CustomerId, receipt!.CustomerId); Assert.Equal("customer-hash", receipt.Hash);
+        Assert.Contains("KH-000022", receipt.Response);
+        Assert.Null(await repository.Receipt(peer, "create", "same-key", default));
+        Assert.Null(await repository.Receipt(own, "update", "same-key", default));
+        Assert.Equal(2, await db.Set<IdempotencyRequest>().CountAsync());
+        Assert.Equal("{\"source\":\"contract\"}", (await db.Set<IdempotencyRequest>().SingleAsync(r => r.Operation == "create")).Response);
+        Assert.Equal("customer:create", (await db.Set<IdempotencyRequest>().SingleAsync(r => r.Fingerprint == "customer-hash")).Operation);
+    }
+    [Fact]
     public async Task Folded_search_accepts_unaccented_vietnamese_and_keeps_injection_text_literal()
     {
         // SQLite LOWER is ASCII-only; PG's Unicode case folding is exercised

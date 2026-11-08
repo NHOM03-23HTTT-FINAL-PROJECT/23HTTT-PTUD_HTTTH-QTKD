@@ -5,14 +5,12 @@ using QTKD.Infrastructure.Persistence;
 
 namespace QTKD.Infrastructure.Repositories;
 
-public sealed class NotificationDeliveryRepository(QtkdDbContext db, ICustomerNotificationOutbox? customerOutbox = null) : INotificationDeliveryRepository
+public sealed class NotificationDeliveryRepository(QtkdDbContext db) : INotificationDeliveryRepository
 {
     public async Task<int> PublishPendingAsync(int batchSize, Guid? contractId, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(batchSize, 1000);
-        if (contractId is null && customerOutbox is not null)
-            await customerOutbox.EnqueuePendingAsync(batchSize, ct);
         var pending = db.Notifications.Where(n => n.SendStatus == SendStatus.Pending || n.SendStatus == SendStatus.Failed);
         if (contractId.HasValue)
             pending = pending.Where(n => n.RecordType == RecordType.Contract && n.RecordId == contractId.Value);

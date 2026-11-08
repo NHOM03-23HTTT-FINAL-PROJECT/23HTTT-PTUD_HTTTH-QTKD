@@ -28,6 +28,10 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         b.Property(x => x.Email).HasColumnName("email").HasColumnType("character varying(254)");
         b.Property(x => x.CustomerGroup).HasColumnName("customer_group").HasColumnType("character varying(100)");
         b.Property(x => x.InterestedServices).HasColumnName("interested_services").HasColumnType("text");
+        b.Property(x => x.ServiceGroups).HasColumnName("service_groups").HasColumnType("text[]").HasDefaultValueSql("ARRAY[]::text[]");
+        b.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp(6) with time zone");
+        b.Property(x => x.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
+        b.Property(x => x.ProfileUpdatedAt).HasColumnName("profile_updated_at").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.Status).HasColumnName("status").HasDefaultValue(ActiveStatus.Active);
         b.Property(x => x.AccountManagerId).HasColumnName("account_manager_id").HasColumnType("uuid");
         b.Property(x => x.Version).HasColumnName("version").HasDefaultValue(1);
@@ -38,5 +42,7 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         b.HasIndex(x => x.AccountManagerId).HasDatabaseName("customer_account_manager_id_idx");
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.AccountManagerId)
             .HasConstraintName("customer_account_manager_id_fkey").OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.CreatedBy)
+            .HasConstraintName("customer_created_by_fkey").OnDelete(DeleteBehavior.Restrict);
     }
 }

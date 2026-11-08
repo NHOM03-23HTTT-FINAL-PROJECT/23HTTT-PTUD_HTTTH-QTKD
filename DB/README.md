@@ -1,5 +1,13 @@
 # Database QTKD trên Supabase
 
+## Customer consolidation — 08/11/2026
+
+Migration EF mới `20261108152946_CustomerStorageConsolidation` chuyển 4 bảng phụ customer về storage dùng chung: profile vào `customer`, receipt vào `idempotency_request`, yêu cầu thông báo vào `notification`, lịch sử quyền cá nhân/queue vào `audit_log`. Sau nâng cấp còn 32 bảng ứng dụng; riêng nghiệp vụ customer còn `customer` và `customer_status_decision`. Các mô tả CustomerFlow bên dưới là lịch sử trước lần gộp này.
+
+Migration sao chép trước khi drop, giữ metadata tạo không rõ, trạng thái và version; chặn toàn bộ nâng cấp nếu receipt xung đột hoặc queue Pending/Failed cũ có định tuyến không chuyển được. Queue đã chuyển/Sent không gửi lại; trạng thái đã đọc của notification cũ không đổi. Khóa chống trùng `notification.source_event_key` nullable không ảnh hưởng thông báo cũ.
+
+Phải dừng API cũ trong lúc áp migration, triển khai API mới sau khi schema sẵn sàng. Không tự chạy migration khi pull code hoặc khởi động API. **Theo yêu cầu ngày 09/11/2026, Supabase đã áp cả CustomerAreaEnumAlignment và CustomerStorageConsolidation: 16 applied, 0 pending, 32 bảng ứng dụng.** Đối chiếu hash trước/sau xác nhận dữ liệu khách, phiên bản, quyết định, profile, receipt, hợp đồng, thông báo và audit cũ được giữ nguyên. API mới đã khởi động lại bằng env Supabase có sẵn; không seed/reset DB chung. Xem [báo cáo customer](../docs/testing/test-cases/customer-storage-consolidation.md).
+
 ## Cập nhật 04/11/2026: EF Core sở hữu schema
 
 Từ ngày này, **EF Core quản lý migration của toàn bộ schema `qtkd`** và Prisma đã bị gỡ khỏi repo. Schema giữ nguyên: 32 bảng, gồm 26 bảng dictionary, 3 bảng Identity và 3 bảng vận hành hợp đồng (`contract_cancellation_request`, `contract_delivery`, `idempotency_request`), cùng 20 enum, CHECK, trigger, RLS và dữ liệu quyền ban đầu. Code hợp đồng/phê duyệt vẫn dùng SQL thô. Notifications dùng EF Core LINQ.

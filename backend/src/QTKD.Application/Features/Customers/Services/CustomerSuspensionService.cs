@@ -24,7 +24,7 @@ public sealed partial class CustomerService
         var actor = await Actor(actorId, ct);
         await using var tx = await repository.Begin(ct, repeatableRead: true);
         var row = await Find(actor, code, ct);
-        await RequireStatusPermission(actor, row, ct, "suspend");
+        await RequireStatusPermission(actor, ct);
         if (row.Status != "Active") throw new BusinessException("ALREADY_IN_STATUS", 409);
         var source = await statusSource.Suspension(row.Id, actor.Id, false, ct);
         var result = new SuspensionReview(source.Items, source.FailedKinds, source.MissingSources,
@@ -50,7 +50,7 @@ public sealed partial class CustomerService
         var actor = await Authorize(actorId, sessionId, "customers.view", ct);
         await repository.LockRequest(actorId, "suspend", key, ct);
         var row = await Find(actor, customerCode, ct, locked: true);
-        await RequireStatusPermission(actor, row, ct, "suspend");
+        await RequireStatusPermission(actor, ct);
         var replay = await Replay<StatusChangeResult>(actorId, "suspend", key, hash, row.Id, ct);
         if (replay is not null) { await tx.Commit(ct); return replay with { Replayed = true }; }
         if (row.Status != "Active") throw new BusinessException("ALREADY_IN_STATUS", 409);
@@ -72,7 +72,7 @@ public sealed partial class CustomerService
         }).ToArray();
         if (plan.Length > 0 && note.Length == 0) throw new BusinessException("PLAN_INCOMPLETE", 409);
 
-        await RequireStatusPermission(actor, row, ct, "suspend");
+        await RequireStatusPermission(actor, ct);
         if (!await repository.SessionValid(actorId, sessionId, ct)) throw new BusinessException("SESSION_ENDED", 401);
         await repository.SetStatus(row.Id, "Suspended", ct);
         var followUp = plan.Length == 0 ? null : string.Join("\n", plan.Select(p => $"{p.Code}: {p.Option}"));
@@ -82,10 +82,7 @@ public sealed partial class CustomerService
         var updated = await Find(actor, row.Id, ct);
         await Audit(actor.Id, "CUSTOMER_SUSPENDED", row, updated, reason, ct,
             new { id = decision, plan, coordinationNote = note });
-        // No applicable notification configuration means no outbox request (SYS-CUS-03 A9).
-        if (source.NotificationDepartments.Length > 0)
-            await repository.AddOutbox(decision, JsonSerializer.Serialize(new { customerCode = row.Code, type = "Suspend",
-                reason, plan, coordinationNote = note, departments = source.NotificationDepartments }, Json), ct);
+        await repository.AddStatusNotifications(decision, source.NotificationDepartments, ct);
         var result = new StatusChangeResult(await View(updated, ct), false);
         await Receipt(actorId, "suspend", key, hash, row.Id, result, ct);
         await tx.Commit(ct);
