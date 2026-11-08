@@ -100,10 +100,11 @@ public sealed class AreaRepositorySqliteTests : IDisposable
         var bai = Seed("KV-BAI", "Bãi A", cang);
 
         var repository = Repository();
-        Assert.True(await repository.NameExistsAsync(cang.AreaId, "bãi a", null, default));
-        Assert.False(await repository.NameExistsAsync(null, "Bãi A", null, default));
-        Assert.False(await repository.NameExistsAsync(cang.AreaId, "Bãi A", bai.AreaId, default));
-        Assert.True(await repository.CodeExistsAsync("kv-bai", default));
+        var same = await repository.FindByNameAsync(cang.AreaId, "bãi a", null, default);
+        Assert.Equal(("KV-BAI", "KV-CANG"), (same!.AreaCode, same.ParentArea!.AreaCode));
+        Assert.Null(await repository.FindByNameAsync(null, "Bãi A", null, default));
+        Assert.Null(await repository.FindByNameAsync(cang.AreaId, "Bãi A", bai.AreaId, default));
+        Assert.Equal(bai.AreaId, (await repository.FindAsync("kv-bai", default))!.AreaId);
     }
 
     [Fact]

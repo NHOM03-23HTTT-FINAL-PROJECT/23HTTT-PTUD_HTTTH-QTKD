@@ -359,6 +359,7 @@ export type AreaOperationErrorCode =
   | 'ALREADY_ASSIGNED' // nhân viên đã phụ trách khu vực
   | 'NO_CHANGES'
   | 'SAME_STATUS' // khu vực đã ở trạng thái yêu cầu
+  | 'PARENT_SUSPENDED' // ARE-06: mở lại khi khu vực cấp trên còn tạm ngưng
   | 'CONFLICT'
   | 'NOT_FOUND'
   | 'FORBIDDEN'

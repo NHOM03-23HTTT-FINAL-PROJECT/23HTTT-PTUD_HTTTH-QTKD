@@ -20,10 +20,11 @@ public interface IAreaRepository
     /// <summary>By id or code (case-insensitive), tracked, with parent, services and assignments.</summary>
     Task<Area?> FindAsync(string idOrCode, CancellationToken ct);
 
-    Task<bool> CodeExistsAsync(string code, CancellationToken ct);
-
-    /// <summary>Same name (case-insensitive) under the same direct parent, other than <paramref name="except"/>.</summary>
-    Task<bool> NameExistsAsync(Guid? parentId, string name, Guid? except, CancellationToken ct);
+    /// <summary>
+    /// The area with the same name (case-insensitive) under the same direct parent, other than <paramref name="except"/>,
+    /// with its parent loaded.
+    /// </summary>
+    Task<Area?> FindByNameAsync(Guid? parentId, string name, Guid? except, CancellationToken ct);
 
     Task<IReadOnlyList<AreaUserRecord>> UsersAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
 

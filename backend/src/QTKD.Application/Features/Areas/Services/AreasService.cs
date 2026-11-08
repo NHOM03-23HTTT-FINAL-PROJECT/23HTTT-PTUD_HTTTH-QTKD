@@ -62,20 +62,8 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
             }
         }
 
+        // An area loaded without going through this API (seed, import) has no audit rows: the history stays empty.
         dto.History = await History(area.AreaId, ct);
-        if (dto.History.Count == 0)
-        {
-            dto.History.Add(new AreaHistoryEntryDto
-            {
-                Kind = "create",
-                Action = "Tạo mới khu vực",
-                By = "Phạm Dung Demo",
-                ByTitle = "Trưởng phòng Khai thác",
-                At = Now.AddDays(-30).ToString("yyyy-MM-ddTHH:mm:ssZ"),
-                Version = 1,
-                Detail = $"Khởi tạo hồ sơ khu vực {area.AreaCode} - {area.AreaName}",
-            });
-        }
         return dto;
     }
 
@@ -85,19 +73,18 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
         AreaValidator.Technical(dto.AreaName, dto.AreaType, dto.AreaM2, dto.Capacity);
         var name = dto.AreaName.Trim();
 
-        if (await repository.CodeExistsAsync(code, ct))
-            throw Rule("DUPLICATE_CODE", $"Mã khu vực '{code}' đã tồn tại trong hệ thống.");
-        if (await repository.NameExistsAsync(dto.ParentAreaId, name, null, ct))
-            throw Rule("DUPLICATE_NAME", $"Tên khu vực '{name}' đã tồn tại trong cùng khu vực cha.");
+        if (await repository.FindAsync(code, ct) is { } sameCode)
+            throw new BusinessException("DUPLICATE_CODE", 400, new { message = $"Mã khu vực '{code}' đã tồn tại trong hệ thống.", existing = Ref(sameCode) });
+        await CheckName(dto.ParentAreaId, name, null, ct);
 
         var level = 1;
         var path = $"/{code}";
         if (dto.ParentAreaId is { } parentId)
         {
             var parent = await repository.FindAsync(parentId.ToString(), ct)
-                ?? throw NotFound("Khu vực cấp cha được chọn không tồn tại.");
+                ?? throw InvalidParent("NOT_FOUND", "Khu vực cấp cha được chọn không tồn tại.");
             if (parent.Level >= MaxLevel)
-                throw Rule("INVALID_PARENT", "Cây phân cấp khu vực tối đa chỉ cho phép 3 cấp (Cảng -> Bãi/Kho -> Block/Phân khu).");
+                throw InvalidParent("MAX_LEVEL", "Cây phân cấp khu vực tối đa chỉ cho phép 3 cấp (Cảng -> Bãi/Kho -> Block/Phân khu).");
             level = parent.Level + 1;
             path = $"{parent.HierarchyPath}/{code}";
         }
@@ -128,12 +115,10 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
     public async Task<AreaDto> UpdateAreaAsync(Actor actor, string? ip, string idOrCode, UpdateAreaDto dto, CancellationToken ct)
     {
         var area = await Find(idOrCode, ct);
-        CheckVersion(area, dto.RowVersion);
+        await CheckVersion(area, dto.RowVersion, ct);
         AreaValidator.Technical(dto.AreaName, dto.AreaType, dto.AreaM2, dto.Capacity);
         var name = dto.AreaName.Trim();
-
-        if (await repository.NameExistsAsync(area.ParentAreaId, name, area.AreaId, ct))
-            throw Rule("DUPLICATE_NAME", $"Tên khu vực '{name}' đã tồn tại trong cùng khu vực cha.");
+        await CheckName(area.ParentAreaId, name, area.AreaId, ct);
 
         area.AreaName = name;
         area.AreaType = dto.AreaType.Trim();
@@ -151,17 +136,19 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
     public async Task<AreaDto> ChangeParentAsync(Actor actor, string? ip, string idOrCode, ChangeAreaParentDto dto, CancellationToken ct)
     {
         var area = await Find(idOrCode, ct);
-        CheckVersion(area, dto.RowVersion);
+        await CheckVersion(area, dto.RowVersion, ct);
 
         var all = await repository.ListAllAsync(ct);
         var targetParentId = dto.NewParentAreaId;
+        // A parent code that matches nothing is an error, not a move to level 1.
         if (targetParentId is null && !string.IsNullOrWhiteSpace(dto.NewParentCode))
-            targetParentId = all.FirstOrDefault(a => string.Equals(a.AreaCode, dto.NewParentCode, StringComparison.OrdinalIgnoreCase))?.AreaId;
+            targetParentId = all.FirstOrDefault(a => string.Equals(a.AreaCode, dto.NewParentCode.Trim(), StringComparison.OrdinalIgnoreCase))?.AreaId
+                ?? throw InvalidParent("NOT_FOUND", "Khu vực cha mới không tồn tại.");
 
         if (area.ParentAreaId == targetParentId)
             return ToDto(area);
         if (targetParentId == area.AreaId)
-            throw Rule("INVALID_PARENT", "Không thể chọn chính khu vực này làm khu vực cha.");
+            throw InvalidParent("SELF", "Không thể chọn chính khu vực này làm khu vực cha.");
 
         var descendants = Descendants(area.AreaId, all);
         var subtreeDepth = descendants.Count > 0 ? descendants.Max(s => s.Level - area.Level) : 0;
@@ -169,21 +156,25 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
         string newPath;
         if (targetParentId is { } parentId)
         {
-            var parent = all.FirstOrDefault(a => a.AreaId == parentId) ?? throw NotFound("Khu vực cha mới không tồn tại.");
+            var parent = all.FirstOrDefault(a => a.AreaId == parentId) ?? throw InvalidParent("NOT_FOUND", "Khu vực cha mới không tồn tại.");
             if (descendants.Any(s => s.AreaId == parent.AreaId))
-                throw Rule("INVALID_PARENT", "Không thể chọn khu vực con cháu làm khu vực cha (phát hiện vòng lặp phân cấp).");
+                throw InvalidParent("DESCENDANT", "Không thể chọn khu vực con cháu làm khu vực cha (phát hiện vòng lặp phân cấp).");
+            if (parent.Level >= MaxLevel)
+                throw InvalidParent("MAX_LEVEL", "Khu vực cha đã ở cấp 3, không thể có phân khu con.");
             if (parent.Level + 1 + subtreeDepth > MaxLevel)
-                throw Rule("INVALID_PARENT", "Việc điều chuyển làm cho các phân khu con vượt quá độ sâu tối đa 3 cấp.");
+                throw InvalidParent("SUBTREE_TOO_DEEP", "Việc điều chuyển làm cho các phân khu con vượt quá độ sâu tối đa 3 cấp.");
             newLevel = parent.Level + 1;
             newPath = $"{parent.HierarchyPath}/{area.AreaCode}";
         }
         else
         {
             if (1 + subtreeDepth > MaxLevel)
-                throw Rule("INVALID_PARENT", "Việc điều chuyển làm cho các phân khu con vượt quá độ sâu tối đa 3 cấp.");
+                throw InvalidParent("SUBTREE_TOO_DEEP", "Việc điều chuyển làm cho các phân khu con vượt quá độ sâu tối đa 3 cấp.");
             newLevel = 1;
             newPath = $"/{area.AreaCode}";
         }
+        // ARE-02 under the new parent as well.
+        await CheckName(targetParentId, area.AreaName, area.AreaId, ct);
 
         var oldPath = area.HierarchyPath;
         var levelDelta = newLevel - area.Level;
@@ -206,7 +197,28 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
     public async Task<AreaDto> ChangeStatusAsync(Actor actor, string? ip, string idOrCode, ChangeAreaStatusDto dto, CancellationToken ct)
     {
         var area = await Find(idOrCode, ct);
-        CheckVersion(area, dto.RowVersion);
+        await CheckVersion(area, dto.RowVersion, ct);
+        if (string.IsNullOrWhiteSpace(dto.Reason))
+            throw new BusinessException("VALIDATION", 400, new { field = nameof(dto.Reason), message = "Vui lòng nhập lý do thay đổi trạng thái." });
+        if (area.Status == dto.Status)
+            throw Rule("SAME_STATUS", "Khu vực đã ở trạng thái này.");
+
+        var all = await repository.ListAllAsync(ct);
+        // ARE-06: an area can only be reopened while every area above it is active.
+        if (dto.Status == ActiveStatus.Active)
+        {
+            for (var parentId = area.ParentAreaId; parentId is not null;)
+            {
+                var parent = all.First(a => a.AreaId == parentId);
+                if (parent.Status == ActiveStatus.Suspended)
+                    throw new BusinessException("PARENT_SUSPENDED", 400, new
+                    {
+                        message = $"Khu vực cấp trên {parent.AreaCode} đang tạm ngưng. Mở lại khu vực cấp trên trước.",
+                        parent = Ref(parent),
+                    });
+                parentId = parent.ParentAreaId;
+            }
+        }
 
         var oldStatus = area.Status;
         area.Status = dto.Status;
@@ -214,14 +226,14 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
         // Suspending a parent suspends the whole branch below it (ARE-06).
         if (dto.Status == ActiveStatus.Suspended)
         {
-            foreach (var sub in Descendants(area.AreaId, await repository.ListAllAsync(ct)))
+            foreach (var sub in Descendants(area.AreaId, all))
             {
                 sub.Status = ActiveStatus.Suspended;
                 sub.RowVersion++;
             }
         }
         await repository.SaveAsync(new(actor.Id, ip, area.AreaId, StatusChanged, oldStatus.ToString(), dto.Status.ToString(),
-            dto.Reason), ct);
+            dto.Reason.Trim()), ct);
 
         return await WithHistory(area, ct);
     }
@@ -403,12 +415,38 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
     private async Task<Area> Find(string idOrCode, CancellationToken ct) =>
         await repository.FindAsync(idOrCode, ct) ?? throw NotFound($"Không tìm thấy khu vực với mã hoặc ID '{idOrCode}'.");
 
-    // 0 means the client did not send a version; anything else must match the stored one.
-    private static void CheckVersion(Area area, int rowVersion)
+    // 0 means the client did not send a version; anything else must match the stored one. The conflict carries the
+    // stored record and its last change so the edit form can show what changed (UC-ARE-04 04.5).
+    private async Task CheckVersion(Area area, int rowVersion, CancellationToken ct)
     {
-        if (rowVersion > 0 && area.RowVersion != rowVersion)
-            throw new BusinessException("CONFLICT", 409, new { message = "Dữ liệu khu vực đã bị thay đổi bởi người khác. Vui lòng tải lại trang." });
+        if (rowVersion <= 0 || area.RowVersion == rowVersion) return;
+        var latest = await WithHistory(area, ct);
+        var last = latest.History.LastOrDefault();
+        throw new BusinessException("CONFLICT", 409, new
+        {
+            message = "Dữ liệu khu vực đã bị thay đổi bởi người khác. Vui lòng tải lại trang.",
+            latest,
+            updatedBy = last?.By,
+            updatedAt = last?.At,
+        });
     }
+
+    // ARE-02: the name is unique among the areas directly under the same parent.
+    private async Task CheckName(Guid? parentId, string name, Guid? except, CancellationToken ct)
+    {
+        if (await repository.FindByNameAsync(parentId, name, except, ct) is not { } same) return;
+        throw new BusinessException("DUPLICATE_NAME", 400, new
+        {
+            message = $"Tên khu vực '{name}' đã tồn tại trong cùng khu vực cha.",
+            existing = Ref(same),
+            parent = same.ParentArea is { } parent ? Ref(parent) : null,
+        });
+    }
+
+    /// <summary>Reason is one of the FE ParentRejection values: NOT_FOUND, SELF, DESCENDANT, MAX_LEVEL, SUBTREE_TOO_DEEP.</summary>
+    private static BusinessException InvalidParent(string reason, string message) => new("INVALID_PARENT", 400, new { message, reason });
+
+    private static object Ref(Area area) => new { code = area.AreaCode, name = area.AreaName };
 
     private static BusinessException Rule(string code, string message) => new(code, 400, new { message });
 
@@ -520,15 +558,21 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
             {
                 Kind = kind,
                 Action = title,
-                By = row.ActorName ?? "Phạm Dung Demo",
+                By = row.ActorName ?? "Không xác định",
+                // Same labels as the FE role catalog (constants/roles.ts).
                 ByTitle = row.ActorRole switch
                 {
-                    UserRole.OperationsManager => "Trưởng phòng Khai thác",
-                    UserRole.OperationsStaff => "Nhân viên Khai thác",
-                    UserRole.SalesManager => "Trưởng phòng Kinh doanh",
                     UserRole.SalesStaff => "Nhân viên Kinh doanh",
-                    UserRole.SystemAdmin => "Quản trị viên",
-                    _ => "Trưởng phòng Khai thác",
+                    UserRole.SalesManager => "Trưởng phòng Kinh doanh",
+                    UserRole.OperationsStaff => "Nhân viên Khai thác",
+                    UserRole.OperationsManager => "Trưởng phòng Khai thác",
+                    UserRole.Accountant => "Nhân viên Kế toán",
+                    UserRole.LegalStaff => "Nhân viên Pháp chế",
+                    UserRole.LegalManager => "Trưởng phòng Pháp chế",
+                    UserRole.BoardMember => "Giám đốc",
+                    UserRole.BoardChair => "Tổng Giám đốc",
+                    UserRole.SystemAdmin => "Quản trị hệ thống",
+                    _ => "",
                 },
                 At = row.ActedAt.ToString("yyyy-MM-ddTHH:mm:ssZ"),
                 Version = version,

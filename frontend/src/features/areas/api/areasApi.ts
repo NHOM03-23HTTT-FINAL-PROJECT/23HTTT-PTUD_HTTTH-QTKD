@@ -57,7 +57,9 @@ import {
 function toOperationError(error: unknown): unknown {
   if (!(error instanceof ApiError)) return error;
   if (error.status === 401 || error.code === 'SESSION_ENDED') return new AreaOperationError('SESSION_ENDED');
-  if (error.code === 'ALREADY_ASSIGNED') return new AreaOperationError('ALREADY_ASSIGNED');
+  if (error.code === 'ALREADY_ASSIGNED' || error.code === 'SAME_STATUS' || error.code === 'PARENT_SUSPENDED') {
+    return new AreaOperationError(error.code);
+  }
   if (error.status === 400) return new AreaOperationError('VALIDATION');
   if (error.status === 403) return new AreaOperationError('FORBIDDEN');
   if (error.status === 404) return new AreaOperationError('NOT_FOUND');
@@ -83,24 +85,12 @@ function mapDtoToArea(dto: any): Area {
     kind: (h.kind || 'update') as AreaHistoryKind,
     action: h.action || 'Thao tác hồ sơ',
     by: h.by || 'Hệ thống',
-    byTitle: h.byTitle || 'Quản trị viên',
+    byTitle: h.byTitle ?? '',
     at: h.at || new Date().toISOString(),
     version: Number(h.version || 1),
     detail: h.detail || '',
     reason: h.reason || undefined,
   }));
-
-  if (historyEntries.length === 0) {
-    historyEntries.push({
-      kind: 'create',
-      action: 'Tạo mới khu vực',
-      by: dto.createdBy || 'Phạm Dung Demo',
-      byTitle: dto.createdByTitle || 'Trưởng phòng Khai thác',
-      at: dto.createdAt || new Date().toISOString(),
-      version: 1,
-      detail: `Khởi tạo hồ sơ khu vực ${dto.areaCode || dto.code || ''}`,
-    });
-  }
 
   return {
     id: dto.areaId || dto.id,
@@ -198,8 +188,11 @@ export const areasApi = {
       if (error instanceof ApiError && error.status === 403) {
         throw new CreateAreaError('FORBIDDEN');
       }
-      if (error instanceof ApiError && error.status === 409) {
-        throw new CreateAreaError('DUPLICATE_CODE');
+      if (error instanceof ApiError) {
+        const detail = error.detail as any;
+        if (error.code === 'DUPLICATE_CODE') throw new CreateAreaError('DUPLICATE_CODE', { existing: detail.existing });
+        if (error.code === 'DUPLICATE_NAME') throw new CreateAreaError('DUPLICATE_NAME', { existing: detail.existing, parent: detail.parent ?? undefined });
+        if (error.code === 'INVALID_PARENT') throw new CreateAreaError('INVALID_PARENT', { parentRejection: detail.reason });
       }
       if (!IS_MOCK_AUTH) {
         throw new CreateAreaError('VALIDATION');
@@ -237,8 +230,14 @@ export const areasApi = {
       if (error instanceof ApiError && error.status === 403) {
         throw new UpdateAreaError('FORBIDDEN');
       }
-      if (error instanceof ApiError && error.status === 409) {
-        throw new UpdateAreaError('CONFLICT');
+      if (error instanceof ApiError) {
+        const detail = error.detail as any;
+        if (error.code === 'DUPLICATE_NAME') throw new UpdateAreaError('DUPLICATE_NAME', { existing: detail.existing, parent: detail.parent ?? undefined });
+        if (error.status === 409) {
+          throw new UpdateAreaError('CONFLICT', detail.latest
+            ? { conflict: { latest: mapDtoToArea(detail.latest), updatedBy: detail.updatedBy ?? '', updatedAt: detail.updatedAt ?? '' } }
+            : {});
+        }
       }
       if (!IS_MOCK_AUTH) {
         throw new UpdateAreaError('VALIDATION');
@@ -287,6 +286,12 @@ export const areasApi = {
       }
       if (error instanceof ApiError && error.status === 409) {
         throw new ChangeAreaParentError('CONFLICT');
+      }
+      if (error instanceof ApiError) {
+        const detail = error.detail as any;
+        if (error.code === 'INVALID_PARENT') throw new ChangeAreaParentError('INVALID_PARENT', { parentRejection: detail.reason });
+        if (error.code === 'DUPLICATE_NAME') throw new ChangeAreaParentError('DUPLICATE_NAME', { existing: detail.existing });
+        if (error.status === 404) throw new ChangeAreaParentError('NOT_FOUND');
       }
       if (!IS_MOCK_AUTH) {
         throw new ChangeAreaParentError('INVALID_PARENT');
@@ -604,13 +609,7 @@ export const areasApi = {
       mockStore.saveAreas([updated]);
       return updated;
     } catch (error) {
-      if (error instanceof ApiError) {
-        if (error.status === 409) throw new AreaOperationError('CONFLICT');
-        if (error.status === 403) throw new AreaOperationError('FORBIDDEN');
-        if (error.status === 404) throw new AreaOperationError('NOT_FOUND');
-        if (error.status === 401 || error.code === 'SESSION_ENDED') throw new AreaOperationError('SESSION_ENDED');
-      }
-      if (!IS_MOCK_AUTH) throw error;
+      if (!IS_MOCK_AUTH) throw toOperationError(error);
       return mockChangeAreaStatus(request);
     }
   },
