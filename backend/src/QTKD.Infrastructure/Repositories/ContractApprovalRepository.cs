@@ -5,6 +5,7 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.ContractApprovals;
 using QTKD.Application.Features.Identity;
 using QTKD.Domain.Notifications;
+using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Persistence.Schema;
 using UserRole = QTKD.Domain.Identity.UserRole;

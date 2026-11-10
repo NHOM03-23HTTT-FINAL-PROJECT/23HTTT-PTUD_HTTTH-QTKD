@@ -8,6 +8,7 @@ using Npgsql;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Notifications;
+using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Persistence.Schema;
 using UserRole = QTKD.Domain.Identity.UserRole;
