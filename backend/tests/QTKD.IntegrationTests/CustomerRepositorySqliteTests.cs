@@ -1,7 +1,8 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using QTKD.Infrastructure.Identity;
+using QTKD.Application.Features.Identity;
+using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Persistence.Schema;
 using QTKD.Infrastructure.Repositories;

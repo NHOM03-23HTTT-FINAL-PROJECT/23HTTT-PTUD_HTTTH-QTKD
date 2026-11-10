@@ -1,4 +1,5 @@
 using Microsoft.OpenApi;
+using QTKD.Api.Filters;
 using QTKD.Application.Features.Identity;
 
 namespace QTKD.Api.Authentication;
@@ -25,7 +26,7 @@ internal static class AuthOpenApi
         });
         options.AddOperationTransformer((operation, context, _) =>
         {
-            if (context.Description.HttpMethod == "POST" && context.Description.RelativePath != "api/v1/auth/activity")
+            if (context.Description.ActionDescriptor.EndpointMetadata.OfType<RequireAuthCsrfAttribute>().Any())
             {
                 operation.Parameters ??= [];
                 operation.Parameters.Add(new OpenApiParameter
@@ -39,16 +40,11 @@ internal static class AuthOpenApi
         });
     });
 
-    public static RouteHandlerBuilder AuthErrors(this RouteHandlerBuilder route, params int[] statuses)
-    {
-        foreach (var status in statuses) route.Produces<AuthErrorResponse>(status);
-        return route.Produces<AuthErrorResponse>(500);
-    }
 }
 
 internal sealed record AuthErrorResponse(string Code, string? TraceId, int? RemainingAttempts, DateTime? LockedUntil);
 
-internal sealed record AuthResponse(string AccessToken, DateTime AccessTokenExpiresAt, AuthUser User,
+public sealed record AuthResponse(string AccessToken, DateTime AccessTokenExpiresAt, AuthUser User,
     DateTime SignedInAt, DateTime IdleExpiresAt, DateTime ExpiresAt, LoginTrace? PreviousLogin, DateTime? PasswordChangedAt)
 {
     public static AuthResponse From(AuthResult result) => new(result.AccessToken, result.AccessTokenExpiresAt, result.User,

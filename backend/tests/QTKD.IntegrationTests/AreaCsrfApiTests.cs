@@ -22,7 +22,7 @@ public class AreaCsrfApiTests
         using var seedClient = await factory.Client();
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
             foreach (var permission in new[] { "areas.create", "areas.update", "areas.manage" })
             {
                 if (!await db.Grants.AnyAsync(g => g.Role == UserRole.SalesStaff && g.PermissionCode == permission))

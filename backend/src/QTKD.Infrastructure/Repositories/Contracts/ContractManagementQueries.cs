@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
 using QTKD.Domain.Contracts;
+using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence.Schema;
 using Area = QTKD.Domain.Entities.Area;
 using Service = QTKD.Domain.Entities.Service;

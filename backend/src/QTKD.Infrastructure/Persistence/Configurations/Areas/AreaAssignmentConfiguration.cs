@@ -1,3 +1,4 @@
+using QTKD.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using UserRole = QTKD.Domain.Identity.UserRole;

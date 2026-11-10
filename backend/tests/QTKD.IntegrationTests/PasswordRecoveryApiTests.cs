@@ -78,7 +78,7 @@ public sealed class PasswordRecoveryApiTests : IDisposable
         await AssertError(await Verify(client, code), "INVALID_CODE");
 
         await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
         var stored = await db.PasswordOtps.AsNoTracking().SingleAsync(x => x.UserId == factory.StaffId);
         Assert.Equal(5, stored.FailedCount);
         Assert.True(stored.IsUsed);

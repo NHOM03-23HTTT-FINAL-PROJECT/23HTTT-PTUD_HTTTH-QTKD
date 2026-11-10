@@ -10,7 +10,7 @@ using AuditLog = QTKD.Infrastructure.Persistence.Schema.AuditLog;
 using ContractItem = QTKD.Infrastructure.Persistence.Schema.ContractItem;
 using PriceListLine = QTKD.Infrastructure.Persistence.Schema.PriceListLine;
 using VolumeLine = QTKD.Infrastructure.Persistence.Schema.VolumeLine;
-using UserAccount = QTKD.Infrastructure.Persistence.Schema.UserAccount;
+using UserAccount = QTKD.Domain.Identity.UserAccount;
 using Xunit;
 
 namespace QTKD.IntegrationTests;

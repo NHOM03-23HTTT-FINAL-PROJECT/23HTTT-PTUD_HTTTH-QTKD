@@ -23,12 +23,12 @@ public sealed class ContractApprovalFlowApiTests
         store.Document = store.Document with { Steps = store.Document.Steps.Select((s, i) => s with { AssigneeId = ids[i] }).ToArray() };
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
             var roles = new[] { UserRole.SalesManager, UserRole.LegalStaff, UserRole.BoardMember };
             var departments = new[] { "KD", "PC", "BGD" };
             for (var i = 0; i < 3; i++)
             {
-                var user = await db.Users.SingleAsync(u => u.UserId == ids[i]); user.Role = roles[i];
+                var user = await db.UserAccounts.SingleAsync(u => u.UserId == ids[i]); user.Role = roles[i];
                 user.DepartmentId = (await db.Departments.SingleAsync(d => d.Code == departments[i])).DepartmentId;
                 db.Grants.Add(new() { Role = roles[i], PermissionCode = i == 1 ? "approvals.review-legal" : "approvals.approve" });
             }

@@ -22,8 +22,6 @@ public sealed class PasswordRecoveryMailOptions
         && MailAddress.TryCreate(From, out _) && (string.IsNullOrEmpty(Username) == string.IsNullOrEmpty(Password)));
 }
 
-internal sealed record RecoveryEmail(string Recipient, string Code);
-
 public interface IPasswordRecoveryMailSender
 {
     Task Send(string recipient, string code, CancellationToken ct);

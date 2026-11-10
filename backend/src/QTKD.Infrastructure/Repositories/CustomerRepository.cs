@@ -8,10 +8,11 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Customers;
-using QTKD.Infrastructure.Identity;
+using QTKD.Application.Features.Identity;
+using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Persistence.Schema;
-using DbUser = QTKD.Infrastructure.Persistence.Schema.UserAccount;
+using DbUser = QTKD.Domain.Identity.UserAccount;
 using UserRole = QTKD.Domain.Identity.UserRole;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
 
