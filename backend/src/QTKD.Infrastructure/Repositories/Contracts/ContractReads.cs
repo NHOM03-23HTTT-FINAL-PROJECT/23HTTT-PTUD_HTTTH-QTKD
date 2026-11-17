@@ -65,8 +65,9 @@ public partial class ContractRepository
             from a in Areas.Where(a => a.AreaId == ci.AreaId).DefaultIfEmpty()
             orderby ci.ItemId
             select new ContractItemRecord(ci.ItemId, s.ServiceCode, s.ServiceName, s.Unit, s.RequiresArea,
-                a == null ? null : a.AreaCode, a == null ? null : (bool?)(a.Status == AreaStatus.Active)))
+                a == null ? null : a.AreaCode, a == null ? null : (bool?)(a.Status == AreaStatus.Active), a == null ? null : a.AreaName))
             .ToListAsync(ct);
+        items = await WithSuspensionTimes(items, ct);
 
         var attachments = await db.Set<Attachment>().AsNoTracking()
             .Where(f => f.ContractId == id)
@@ -105,6 +106,43 @@ public partial class ContractRepository
             c.OwnerId, row.OwnerName, c.OwningDepartmentId, row.CustomerCode, row.CustomerName, c.CustomerSnapshot,
             c.Version, c.CreatedAt, c.UpdatedAt,
             items, attachments, await RoundsOf(id, ct), await CancellationRequestsOf(id, ct), cancellation, lastDecision, history);
+    }
+
+    /// <summary>
+    /// SYS-CTR-14 step 9: for items whose area is suspended, the start of the suspension now in effect. A suspended
+    /// branch is audited on the area the manager suspended, so the latest suspension of the area or any suspended
+    /// ancestor counts.
+    /// </summary>
+    private async Task<List<ContractItemRecord>> WithSuspensionTimes(List<ContractItemRecord> items, CancellationToken ct)
+    {
+        if (!items.Any(i => i.AreaActive == false)) return items;
+
+        var areas = await Areas.Select(a => new { a.AreaId, a.AreaCode, a.ParentAreaId, a.Status }).ToListAsync(ct);
+        var byCode = areas.ToDictionary(a => a.AreaCode, StringComparer.OrdinalIgnoreCase);
+        var byId = areas.ToDictionary(a => a.AreaId);
+        IEnumerable<Guid> SuspendedChain(string code)
+        {
+            var seen = new HashSet<Guid>();
+            for (var a = byCode.GetValueOrDefault(code); a is not null && a.Status != AreaStatus.Active && seen.Add(a.AreaId);
+                 a = a.ParentAreaId is { } p ? byId.GetValueOrDefault(p) : null)
+                yield return a.AreaId;
+        }
+
+        var chains = items.Where(i => i.AreaActive == false && i.AreaCode is not null)
+            .Select(i => i.AreaCode!).Distinct()
+            .ToDictionary(code => code, code => SuspendedChain(code).ToList(), StringComparer.OrdinalIgnoreCase);
+        var ids = chains.Values.SelectMany(c => c).Distinct().ToList();
+        var suspendedAt = await db.Set<AuditLog>().AsNoTracking()
+            .Where(l => l.EntityType == "Area" && l.EntityId != null && ids.Contains(l.EntityId.Value)
+                && (l.Action == "AREA_STATUS_CHANGED" || l.Action == "CHANGE_STATUS") && l.StatusAfter == "Suspended")
+            .GroupBy(l => l.EntityId!.Value)
+            .Select(g => new { AreaId = g.Key, At = g.Max(l => l.ActedAt) })
+            .ToDictionaryAsync(x => x.AreaId, x => x.At, ct);
+
+        return items.Select(i => i.AreaActive == false && i.AreaCode is not null
+                ? i with { AreaSuspendedAt = chains[i.AreaCode].Where(suspendedAt.ContainsKey).Select(id => (DateTime?)suspendedAt[id]).Max() }
+                : i)
+            .ToList();
     }
 
     // All scope checks happen before any other filter. A role alone never grants board/legal access.

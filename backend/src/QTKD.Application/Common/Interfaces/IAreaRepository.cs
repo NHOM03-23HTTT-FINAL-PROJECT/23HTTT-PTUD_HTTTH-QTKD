@@ -68,6 +68,12 @@ public interface IAreaRepository
 
     /// <summary>Contracts with at least one item in the area, latest start date first.</summary>
     Task<IReadOnlyList<AreaContractRecord>> ContractsAsync(Guid areaId, CancellationToken ct);
+
+    /// <summary>SYS-CTR-14: items of Active contracts placed in one of <paramref name="areaIds"/>, with who must be told.</summary>
+    Task<IReadOnlyList<SuspendedAreaContractItem>> ActiveContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct);
+
+    /// <summary>Queues an in-app notification on a contract; it is written by the next <see cref="SaveAsync"/>.</summary>
+    void AddContractNotification(Guid recipientId, Guid contractId, string content, string sourceEventKey);
 }
 
 /// <summary>Validated search filter. Types holds every stored spelling of the requested area type.</summary>
@@ -93,3 +99,10 @@ public sealed record AreaPriceListRecord(Guid PriceListId, int Version, DateOnly
     bool Effective, string? ContractTitle, string? CustomerName, string? ServiceNames);
 
 public sealed record AreaContractRecord(string Title, string? CustomerName, DateOnly StartDate, DateOnly EndDate);
+
+/// <summary>
+/// One contract item affected by an area suspension. OwnerActive is false when the owner account is locked or disabled;
+/// SalesManagerId is the active Sales Manager of the contract's owning department (A4 fallback), if any.
+/// </summary>
+public sealed record SuspendedAreaContractItem(Guid ContractId, string ContractCode, Guid OwnerId, bool OwnerActive,
+    Guid? SalesManagerId, string ServiceName, string AreaCode);

@@ -129,6 +129,7 @@ export function ContractDetailPage() {
     user.permissions.has('contracts.create') &&
     EDITABLE_STATUSES.includes(contract.status);
   const badge = CONTRACT_STATUS_BADGE[contract.status];
+  const suspendedItems = contract.services.filter((item) => item.requiresArea && item.areaCode && item.areaActive === false);
 
   function apply(next: Contract | null, nextNotice: PageNotice | null) {
     if (next) setLoad({ kind: 'ok', contract: next });
@@ -311,6 +312,22 @@ export function ContractDetailPage() {
           {notice && (
             <Alert tone={notice.tone} title={notice.title}>
               {notice.body}
+            </Alert>
+          )}
+          {suspendedItems.length > 0 && (
+            // SYS-CTR-14 bước 9: cảnh báo hạng mục ở khu vực tạm ngưng; trạng thái và hiệu lực hợp đồng giữ nguyên.
+            <Alert tone="warning" title="Khu vực thực hiện đang tạm ngưng">
+              <ul className="contract-suspended-areas">
+                {suspendedItems.map((item) => (
+                  <li key={item.id}>
+                    {item.serviceName} · {item.areaCode}
+                    {item.areaName ? ` – ${item.areaName}` : ''}
+                    {item.areaSuspendedAt ? ` · tạm ngưng từ ${formatDateTime(item.areaSuspendedAt)}` : ''}
+                  </li>
+                ))}
+              </ul>
+              Trạng thái và hiệu lực hợp đồng giữ nguyên. Vui lòng trao đổi với khách hàng và lập phụ lục chuyển địa điểm
+              nếu cần.
             </Alert>
           )}
           {!editable && isOwner && contract.status === 'submitted' && (

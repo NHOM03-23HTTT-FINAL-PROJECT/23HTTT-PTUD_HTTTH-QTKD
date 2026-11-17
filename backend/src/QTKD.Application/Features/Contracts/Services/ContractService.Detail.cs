@@ -43,7 +43,9 @@ public partial class ContractService
                 ["unit"] = i.Unit,
                 ["requiresArea"] = i.RequiresArea,
                 ["areaCode"] = i.AreaCode ?? "",
-                ["areaActive"] = i.AreaActive
+                ["areaActive"] = i.AreaActive,
+                ["areaName"] = i.AreaName,
+                ["areaSuspendedAt"] = i.AreaSuspendedAt is { } suspendedAt ? Time(suspendedAt) : null
             })),
             ["attachments"] = Array(c.Attachments.Select(f => new JsonObject
             {
