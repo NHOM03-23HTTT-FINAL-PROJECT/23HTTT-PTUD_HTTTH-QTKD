@@ -104,6 +104,7 @@ public class ContractListItem
     public string CustomerName { get; set; } = string.Empty;
     public DateOnly EffectiveFrom { get; set; }
     public DateOnly EffectiveTo { get; set; }
+    public decimal Value { get; set; }
     public string Status { get; set; } = string.Empty;
     public string OwnerName { get; set; } = string.Empty;
     public DateTime UpdatedAt { get; set; }

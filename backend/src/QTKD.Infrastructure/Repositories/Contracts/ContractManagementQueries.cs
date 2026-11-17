@@ -84,8 +84,15 @@ public partial class ContractRepository
         }
         if (!string.IsNullOrEmpty(query.Status))
         {
-            var status = Enum.Parse<ContractStatus>(query.Status.Replace("-", ""), true);
-            source = source.Where(c => c.Status == status);
+            if (query.Status == "in-progress")
+                source = source.Where(c => c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview);
+            else if (query.Status == "needs-action")
+                source = source.Where(c => c.Status == ContractStatus.Draft || c.Status == ContractStatus.RevisionRequested);
+            else
+            {
+                var status = Enum.Parse<ContractStatus>(query.Status.Replace("-", ""), true);
+                source = source.Where(c => c.Status == status);
+            }
         }
         if (!string.IsNullOrEmpty(query.ContractType))
             source = source.Where(c => c.ContractType == query.ContractType);
@@ -110,6 +117,7 @@ public partial class ContractRepository
                               CustomerName = customer.CustomerName,
                               EffectiveFrom = c.StartDate,
                               EffectiveTo = c.EndDate,
+                              Value = c.ContractValue,
                               Status = c.Status.ToString(),
                               OwnerName = owner.FullName,
                               UpdatedAt = c.UpdatedAt,

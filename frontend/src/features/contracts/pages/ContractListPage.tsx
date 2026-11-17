@@ -17,9 +17,9 @@ import {
   type ContractListQuery,
   type ContractListResult,
   type ContractScope,
-  type ContractStatus,
+  type ContractStatusFilter,
 } from '../types/contract';
-import { CONTRACT_STATUS_BADGE, CONTRACT_STATUS_OPTIONS } from '../utils/contractStatus';
+import { CONTRACT_STATUS_BADGE, CONTRACT_STATUS_OPTIONS, contractStatusFilterLabel } from '../utils/contractStatus';
 import type { ContractListState } from './ContractDetailPage';
 import type { ContractProgressState } from './ContractProgressPage';
 import './Contracts.css';
@@ -46,7 +46,7 @@ function readQuery(params: URLSearchParams, variant: ContractListVariant): Contr
   return {
     keyword: params.get('q') ?? '',
     status:
-      variant === 'revision' ? 'revision-requested' : ((params.get('status') ?? '') as ContractStatus | ''),
+      variant === 'revision' ? 'revision-requested' : ((params.get('status') ?? '') as ContractStatusFilter | ''),
     areaCode: params.get('area') ?? '',
     contractType: params.get('type') ?? '',
     page: Math.max(1, Number(params.get('page')) || 1),
@@ -270,7 +270,7 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
     variant !== 'revision' &&
       query.status && {
         key: 'status',
-        label: `Trạng thái: ${CONTRACT_STATUS_BADGE[query.status].label}`,
+        label: `Trạng thái: ${contractStatusFilterLabel(query.status)}`,
         clear: () => update({ status: '' }),
       },
     query.areaCode && {
@@ -343,7 +343,7 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
             <span className="visually-hidden">Trạng thái</span>
             <select
               value={query.status}
-              onChange={(event) => update({ status: event.target.value as ContractStatus | '' })}
+              onChange={(event) => update({ status: event.target.value as ContractStatusFilter | '' })}
             >
               <option value="">Tất cả trạng thái</option>
               {CONTRACT_STATUS_OPTIONS.map((option) => (

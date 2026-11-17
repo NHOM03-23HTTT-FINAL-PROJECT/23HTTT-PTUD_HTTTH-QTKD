@@ -13,6 +13,7 @@ import {
   DirectorWorkspace,
   LegalWorkspace,
   OperationsWorkspace,
+  SalesStaffWorkspace,
   SalesWorkspace,
 } from '../components/RoleWorkspaces';
 import { areasApi, type AreaDashboardDto } from '@/features/areas/api/areasApi';
@@ -71,6 +72,17 @@ export function DashboardPage() {
 
   const base = getDashboardBase(workspace);
   const forbidden = (location.state as ForbiddenRedirectState | null)?.forbidden;
+
+  if (user.primaryRole.code === 'NV_KD') {
+    return (
+      <SalesStaffWorkspace
+        user={user}
+        forbidden={forbidden}
+        unread={unread}
+        onOpenNotifications={() => setPanelOpen(true)}
+      />
+    );
+  }
 
   const greeting = opsData
     ? `Danh mục mặt bằng hiện có ${opsData.totalAreas} khu vực trên 3 cấp phân cấp.`

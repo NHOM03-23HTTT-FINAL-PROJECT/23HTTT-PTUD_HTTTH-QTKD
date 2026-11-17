@@ -21,6 +21,7 @@ export type StatItem = {
   value: string;
   hint: string;
   icon: IconName;
+  to?: string;
 };
 
 export type Badge = { label: string; tone: BadgeTone };
@@ -40,6 +41,16 @@ export type ContractProgress = {
   code: string;
   customer: string;
   steps: ProgressStep[];
+};
+
+export type PendingRecord = {
+  kind: string;
+  code: string;
+  title: string;
+  status: Badge;
+  assignedAt: string;
+  waitingDays: number;
+  to: string;
 };
 
 export type DashboardBase = {

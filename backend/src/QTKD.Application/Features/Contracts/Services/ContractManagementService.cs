@@ -74,7 +74,7 @@ public partial class ContractService
         query.Status ??= string.Empty;
         query.AreaCode ??= string.Empty;
         query.ContractType ??= string.Empty;
-        string[] statuses = ["", "draft", "submitted", "under-review", "revision-requested", "rejected", "approved", "active", "cancelled"];
+        string[] statuses = ["", "draft", "submitted", "under-review", "in-progress", "needs-action", "revision-requested", "rejected", "approved", "active", "cancelled"];
         if (query.Page < 1 || query.Page > 100000 || query.Size is < 1 or > 100 || query.Keyword.Length > 200 || !statuses.Contains(query.Status))
             throw new BusinessException("VALIDATION", 422);
         var page = await _management.ListAsync(actor, query, ct);
@@ -93,6 +93,7 @@ public partial class ContractService
                 c.CustomerName,
                 c.EffectiveFrom,
                 c.EffectiveTo,
+                c.Value,
                 status = ContractRules.ToClientStatus(c.Status),
                 c.OwnerName,
                 updatedAt = Time(c.UpdatedAt),

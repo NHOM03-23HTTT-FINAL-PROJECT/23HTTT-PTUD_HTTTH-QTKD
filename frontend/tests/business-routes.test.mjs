@@ -253,6 +253,40 @@ test('mock contract authorization still accepts a prototype account and rejects 
   assert.throws(() => mock.mockListContracts({ ...request, userId: user.id }), error => error.code === 'SESSION_ENDED');
 });
 
+test('sales staff dashboard source stays in owner scope and exposes newest contract values', t => {
+  const originalWindow = globalThis.window;
+  globalThis.window = { localStorage: { getItem: () => null, setItem() {} } };
+  t.after(() => { globalThis.window = originalWindow; });
+  const account = mock.SEED_ACCOUNTS.find(account => account.status === 'active' && account.roles.includes('NV_KD'));
+  const result = mock.mockListContracts({
+    userId: account.id,
+    signedInAt: user.signedInAt,
+    query: { page: 1, size: 5, keyword: '', status: '', areaCode: '', contractType: '' },
+    variant: 'all',
+  });
+  assert.equal(result.scope, 'own');
+  assert.ok(result.items.length > 0);
+  assert.ok(result.items.every(item => item.ownerName === account.fullName && Number.isFinite(item.value)));
+  assert.deepEqual(
+    result.items.map(item => item.updatedAt),
+    [...result.items].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).map(item => item.updatedAt),
+  );
+  const statusResult = status => mock.mockListContracts({
+    userId: account.id,
+    signedInAt: user.signedInAt,
+    query: { page: 1, size: 100, keyword: '', status, areaCode: '', contractType: '' },
+    variant: 'all',
+  });
+  assert.equal(
+    statusResult('in-progress').total,
+    statusResult('submitted').total + statusResult('under-review').total,
+  );
+  assert.equal(
+    statusResult('needs-action').total,
+    statusResult('draft').total + statusResult('revision-requested').total,
+  );
+});
+
 test('API session verification uses BE for a real UUID and still ends expired or disabled sessions', async t => {
   const originalFetch = globalThis.fetch;
   const originalWindow = globalThis.window;
