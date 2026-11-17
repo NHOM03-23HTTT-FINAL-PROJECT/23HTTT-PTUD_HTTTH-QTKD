@@ -119,6 +119,11 @@ function recordsOf(areaId: string) {
   return records;
 }
 
+/** Dashboard A4: khu vực có ít nhất một nhân sự đang được phân công trong dữ liệu prototype. */
+export function mockAreaHasStaff(areaId: string): boolean {
+  return recordsOf(areaId).staff.length > 0;
+}
+
 /** Số bảng giá, hợp đồng, kỳ sản lượng đang tham chiếu khu vực – có tham chiếu thì khóa mã (ARE-07). */
 export function mockGetAreaReferences(areaId: string): AreaReferences {
   const records = recordsOf(areaId);
@@ -636,6 +641,7 @@ export function mockSearchAreas(request: AreaSearchRequest): AreaSearchResult {
     .filter((a) => request.status === 'all' || a.status === request.status)
     .filter((a) => !request.type || a.type === request.type)
     .filter((a) => !request.parentCode || a.parentCode === request.parentCode)
+    .filter((a) => !request.incomplete || !a.areaSize || !a.capacity)
     .filter((a) => !keyword || normalizeAreaSearch(a.name).includes(keyword) || a.code.toLowerCase().includes(keyword));
 
   if (request.all) {

@@ -9,6 +9,7 @@ using QTKD.Domain.Notifications;
 using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Persistence.Schema;
+using UserStatus = QTKD.Domain.Identity.UserStatus;
 
 namespace QTKD.Infrastructure.Repositories;
 
@@ -67,6 +68,9 @@ public sealed class ApprovalAssignmentRepository(QtkdDbContext db, IHttpContextA
     public Task<AssignmentDocument?> LoadAsync(Guid contractId, CancellationToken ct) =>
         ContractApprovalRepository.LoadAsync(db, contractId, ct);
 
+    public Task<IReadOnlyList<AssignmentDocument>> LoadManyAsync(IReadOnlyCollection<Guid> contractIds, CancellationToken ct) =>
+        ContractApprovalRepository.LoadManyAsync(db, contractIds, ct);
+
     public async Task<IReadOnlyList<AssignmentCandidate>> FindCandidatesAsync(CandidateQuery query, CancellationToken ct)
     {
         var rows = await db.Database.SqlQueryRaw<CandidateRow>(InTransaction ? LockedCandidatesSql : CandidatesSql,
@@ -77,6 +81,25 @@ public sealed class ApprovalAssignmentRepository(QtkdDbContext db, IHttpContextA
                 new NpgsqlParameter("candidate", NpgsqlDbType.Uuid) { Value = (object?)query.Candidate ?? DBNull.Value })
             .ToListAsync(ct);
         return rows.Select(r => new AssignmentCandidate(r.Id, r.Name, r.Title, r.Department)).ToList();
+    }
+
+    public async Task<IReadOnlyList<AssignmentWorkload>> FindWorkloadAsync(WorkloadQuery query, CancellationToken ct)
+    {
+        var roles = query.Roles.Select(Enum.Parse<UserRole>).ToArray();
+        return await (
+            from user in db.UserAccounts.AsNoTracking()
+            join department in db.Set<Department>().AsNoTracking() on user.DepartmentId equals department.DepartmentId
+            join role in db.Set<RoleDefinition>().AsNoTracking() on user.Role equals role.Code
+            where roles.Contains(user.Role) && department.Code == query.DepartmentCode
+                && user.Status == UserStatus.Active && !user.MustChangePassword
+            orderby user.FullName
+            select new AssignmentWorkload(
+                user.UserId,
+                user.FullName,
+                role.Name,
+                db.Set<ApprovalStep>().Count(step => step.AssigneeId == user.UserId && step.StepStatus == ApprovalStepStatus.Pending),
+                db.Set<ApprovalStep>().Count(step => step.AssigneeId == user.UserId && step.StepStatus == ApprovalStepStatus.Reviewing)))
+            .ToListAsync(ct);
     }
 
     public async Task<T> InLockedContractAsync<T>(Guid contractId, Func<Task<T>> action, CancellationToken ct)

@@ -17,6 +17,7 @@ import {
   CustomerSearchError,
   type CustomerSearchRequest,
   type CustomerSearchResult,
+  type CustomerStatusDecisionItem,
 } from '@/features/customers/types/customerList';
 import { normalizeCustomerDraft, validateCustomerDraft } from '@/features/customers/utils/customerValidation';
 import { mockCheckSession } from './authServer';
@@ -53,6 +54,27 @@ function nextCustomerCode(): string {
 
 export function mockGetCustomer(code: string): Customer | undefined {
   return allCustomers().find((c) => c.code === code);
+}
+
+/** UC-CHUNG-07 A2: quyết định đổi trạng thái gần nhất của khách hàng trong phạm vi quyền người xem. */
+export function mockRecentStatusDecisions(request: { userId: string; signedInAt: string; size: number }): CustomerStatusDecisionItem[] {
+  const user = authorize(request.userId, request.signedInAt, 'customers.view', (code, sessionStatus) => new CustomerSearchError(code, { sessionStatus }));
+  return allCustomers()
+    .filter((c) => isInScope(user, c))
+    .flatMap((c) =>
+      c.history
+        .filter((entry) => entry.statusChange)
+        .map((entry): CustomerStatusDecisionItem => ({
+          customerCode: c.code,
+          customerName: c.name,
+          type: entry.statusChange?.to === 'suspended' ? 'Suspend' : 'Reactivate',
+          reason: entry.reason ?? 'Không ghi lý do',
+          by: entry.by,
+          at: entry.at,
+        })),
+    )
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, request.size);
 }
 
 export function mockGetCustomerFormOptions() {

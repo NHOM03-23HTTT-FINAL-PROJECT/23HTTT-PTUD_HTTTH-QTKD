@@ -28,6 +28,10 @@ public class ApprovalAssignmentsController : ControllerBase
     public async Task<IReadOnlyList<AssignmentCandidate>> Candidates(Guid id, [FromQuery] string step, CancellationToken ct) =>
         await _service.Candidates(await _actor.Get(ct), id, step, ct);
 
+    [HttpGet("assignments/workload")]
+    public async Task<IReadOnlyList<AssignmentWorkload>> Workload([FromQuery] string step, CancellationToken ct) =>
+        await _service.Workload(await _actor.Get(ct), step, ct);
+
     [HttpPost("contracts/{id:guid}/assignment")]
     [RequireCsrf]
     public async Task<ReviewDocument> Assign(Guid id, AssignReviewRequest request, CancellationToken ct) =>

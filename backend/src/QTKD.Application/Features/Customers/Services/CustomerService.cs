@@ -112,6 +112,15 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
             result.Total, page, size);
     }
 
+    /// <summary>UC-CHUNG-07 A2: latest suspend/reactivate decisions of customers in the actor's department, one query.</summary>
+    public async Task<CustomerRecentDecisionResult> RecentStatusDecisions(Guid actorId, int size, CancellationToken ct)
+    {
+        if (size is < 1 or > 20) throw new BusinessException("INVALID_QUERY", 400);
+        var actor = await Actor(actorId, ct);
+        var rows = await repository.RecentDecisions(actor.DepartmentId, size, ct);
+        return new(rows.Select(r => new CustomerRecentDecisionView(r.CustomerCode, r.CustomerName, r.Type, r.Reason, r.By, r.At)).ToArray());
+    }
+
     public async Task<CreateCustomerResult> Create(Guid actorId, Guid sessionId, string key, CreateCustomerRequest request, CancellationToken ct)
     {
         Key(key); var hash = Hash(request);

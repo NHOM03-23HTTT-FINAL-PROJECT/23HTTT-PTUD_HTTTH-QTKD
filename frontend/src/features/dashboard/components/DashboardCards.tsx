@@ -102,10 +102,10 @@ export function PendingTasksCard({ pending, unread, onOpenNotifications }: {
 }
 
 /** Stat Card theo component Figma 1:212. */
-export function StatGrid({ stats }: { stats: StatItem[] }) {
+export function StatGrid({ stats, compact = false }: { stats: StatItem[]; compact?: boolean }) {
   if (stats.length === 0) return null;
   return (
-    <div className="stat-grid">
+    <div className={compact ? 'stat-grid stat-grid--2' : 'stat-grid'}>
       {stats.map((stat) => {
         const content = (
           <>
@@ -140,6 +140,8 @@ export function PendingRecordsCard({
   error,
   onRetry,
   onOpenNotifications,
+  subtitle = 'Hợp đồng nháp và yêu cầu chỉnh sửa, sắp xếp hồ sơ chờ lâu nhất trước',
+  viewAllTo = `${ROUTES.contracts}?status=needs-action`,
 }: {
   records: PendingRecord[];
   unread: number | null;
@@ -147,13 +149,15 @@ export function PendingRecordsCard({
   error: boolean;
   onRetry: () => void;
   onOpenNotifications: () => void;
+  subtitle?: string;
+  viewAllTo?: string;
 }) {
   return (
     <section className="card pending-records" aria-label="Hồ sơ chờ tôi xử lý" aria-busy={loading}>
       <div className="pending-records__header">
         <div>
           <h2 className="card-title">Hồ sơ chờ tôi xử lý</h2>
-          <p className="card-subtitle">Hợp đồng nháp và yêu cầu chỉnh sửa, sắp xếp hồ sơ chờ lâu nhất trước</p>
+          <p className="card-subtitle">{subtitle}</p>
         </div>
         <button type="button" className="pending-card__unread" data-notification-trigger onClick={onOpenNotifications}>
           <Icon name="bell" />
@@ -181,16 +185,99 @@ export function PendingRecordsCard({
                 </div>
                 <StatusBadge label={record.status.label} tone={record.status.tone} />
                 <span className="pending-record__waiting">
-                  Cập nhật {record.assignedAt} · chờ {record.waitingDays} ngày
+                  {record.meta ?? `${record.timeLabel ?? 'Cập nhật'} ${record.assignedAt} · chờ ${record.waitingDays} ngày`}
                 </span>
-                <ButtonLink to={record.to} variant="ghost">Mở hồ sơ</ButtonLink>
+                <ButtonLink to={record.to} variant="ghost">{record.actionLabel ?? 'Mở hồ sơ'}</ButtonLink>
               </div>
             ))}
           </div>
           <div className="pending-records__footer">
-            <ButtonLink to={`${ROUTES.contracts}?status=needs-action`} variant="ghost">Xem tất cả</ButtonLink>
+            <ButtonLink to={viewAllTo} variant="ghost">Xem tất cả</ButtonLink>
           </div>
         </>
+      )}
+    </section>
+  );
+}
+
+/** Nút thông báo gọn đặt ở đầu trang (UC-CHUNG-05), thay cho dòng thông báo lặp trong từng khối. */
+export function NotificationButton({ unread, onOpen }: { unread: number | null; onOpen: () => void }) {
+  return (
+    <button type="button" className="btn btn--secondary dash-bell" data-notification-trigger onClick={onOpen}>
+      <Icon name="bell" />
+      {unread == null ? 'Thông báo' : unread > 0 ? `${unread} chưa đọc` : 'Thông báo'}
+    </button>
+  );
+}
+
+export type QueueTab = { key: string; label: string; count: number | null; urgent?: boolean };
+
+/**
+ * Hàng đợi việc duy nhất của trang: các tab vừa là bộ đếm vừa là bộ lọc, thay cho thẻ chỉ số và danh sách trùng nhau.
+ * Nội dung bảng do nơi gọi truyền vào; thẻ lo tiêu đề, tab, trạng thái đang tải, lỗi và trống.
+ */
+export function ActionQueueCard({
+  title,
+  subtitle,
+  tabs,
+  activeKey,
+  onTabChange,
+  status,
+  onRetry,
+  emptyText,
+  empty,
+  viewAllTo,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  tabs: QueueTab[];
+  activeKey: string;
+  onTabChange: (key: string) => void;
+  status: 'loading' | 'error' | 'ready';
+  onRetry: () => void;
+  emptyText: string;
+  empty: boolean;
+  viewAllTo?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="card table-card action-queue" aria-busy={status === 'loading'}>
+      <div className="table-card__header">
+        <div>
+          <h2 className="card-title">{title}</h2>
+          {subtitle && <p className="card-subtitle">{subtitle}</p>}
+        </div>
+        {viewAllTo && <ButtonLink to={viewAllTo} variant="ghost">Mở trang đầy đủ</ButtonLink>}
+      </div>
+      <div className="action-queue__tabs" role="tablist" aria-label={title}>
+        {tabs.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            role="tab"
+            aria-selected={tab.key === activeKey}
+            className={`action-queue__tab${tab.key === activeKey ? ' action-queue__tab--active' : ''}`}
+            onClick={() => onTabChange(tab.key)}
+          >
+            {tab.label}
+            <span className={`action-queue__count${tab.urgent && (tab.count ?? 0) > 0 ? ' action-queue__count--urgent' : ''}`}>
+              {tab.count ?? '…'}
+            </span>
+          </button>
+        ))}
+      </div>
+      {status === 'error' ? (
+        <div className="pending-records__message">
+          <strong>Không tải được dữ liệu</strong>
+          <button type="button" className="btn btn--ghost" onClick={onRetry}>Tải lại</button>
+        </div>
+      ) : status === 'loading' ? (
+        <p className="pending-records__message">Đang tải…</p>
+      ) : empty ? (
+        <p className="pending-records__message">{emptyText}</p>
+      ) : (
+        children
       )}
     </section>
   );
@@ -288,9 +375,21 @@ export function ActivityCard({ title, items }: { title: string; items: ActivityI
 
 const TREE_ICON = ['building', 'layers', 'map-pin'] as const;
 
-export function AreaTreeCard({ nodes }: { nodes: AreaTreeNode[] }) {
+export function AreaTreeCard({
+  nodes,
+  counts,
+}: {
+  nodes: AreaTreeNode[];
+  counts?: { level1: number; level2: number; level3: number };
+}) {
   return (
-    <PanelCard title="Sơ đồ phân cấp mặt bằng" subtitle="Cảng → Bến/Bãi → Ô/Vị trí" className="area-tree">
+    <PanelCard
+      title="Sơ đồ phân cấp mặt bằng"
+      subtitle={counts
+        ? `Cảng ${counts.level1} · Bến/Bãi ${counts.level2} · Ô/Vị trí ${counts.level3}`
+        : 'Cảng → Bến/Bãi → Ô/Vị trí'}
+      className="area-tree"
+    >
       {nodes.length === 0 ? (
         <p style={{ padding: '16px', color: 'var(--text-secondary)' }}>Chưa có khu vực nào trong hệ thống.</p>
       ) : (

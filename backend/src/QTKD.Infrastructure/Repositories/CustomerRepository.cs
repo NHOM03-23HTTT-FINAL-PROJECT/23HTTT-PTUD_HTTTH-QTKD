@@ -163,6 +163,14 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
          where d.CustomerId == customer orderby d.DecidedAt, d.DecisionId
          select new CustomerDecision(d.DecisionType == CustomerDecisionType.Suspend ? "Suspend" : "Reactivate",
              d.Reason, d.Basis, d.FollowUpPlan, u.FullName, d.DecidedAt, d.ReviewMetadata)).ToArrayAsync(ct);
+    public Task<CustomerRecentDecision[]> RecentDecisions(Guid department, int size, CancellationToken ct) =>
+        (from d in db.Set<CustomerStatusDecision>().AsNoTracking()
+         join c in Scoped(department) on d.CustomerId equals c.CustomerId
+         join u in Users on d.ConfirmedBy equals u.UserId
+         orderby d.DecidedAt descending, d.DecisionId
+         select new CustomerRecentDecision(c.CustomerCode, c.CustomerName,
+             d.DecisionType == CustomerDecisionType.Suspend ? "Suspend" : "Reactivate", d.Reason, u.FullName, d.DecidedAt))
+        .Take(size).ToArrayAsync(ct);
     private static void Assign(Customer entity, CustomerValues v)
     {
         entity.CustomerName = v.Name; entity.Address = v.Address; entity.LegalRepresentative = v.Representative;

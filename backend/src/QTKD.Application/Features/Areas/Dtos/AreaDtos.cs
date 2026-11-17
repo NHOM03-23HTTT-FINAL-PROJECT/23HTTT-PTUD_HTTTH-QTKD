@@ -52,6 +52,8 @@ public class AreaFilterQuery
     public int? Level { get; set; }
     public Guid? ParentAreaId { get; set; }
     public string? ParentCode { get; set; }
+    /// <summary>True keeps only areas missing area (m²) or capacity, the "Thiếu thông tin" dashboard card.</summary>
+    public bool Incomplete { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 20;
 }
@@ -199,8 +201,19 @@ public class AreaDashboardDto
     public int Level2Count { get; set; }
     public int Level3Count { get; set; }
     public int IncompleteCount { get; set; }
+    public List<AreaDto> IncompleteAreas { get; set; } = new();
+    public List<AreaDto> UnassignedAreas { get; set; } = new();
+    public List<SuspendedAreaDashboardDto> SuspendedAreas { get; set; } = new();
     public List<AreaDto> RecentAreas { get; set; } = new();
     public List<AreaNodeDto> AreaTree { get; set; } = new();
+}
+
+public class SuspendedAreaDashboardDto
+{
+    public AreaDto Area { get; set; } = new();
+    public string? Reason { get; set; }
+    public string? ChangedBy { get; set; }
+    public string? ChangedAt { get; set; }
 }
 
 public class AreaPriceListDto

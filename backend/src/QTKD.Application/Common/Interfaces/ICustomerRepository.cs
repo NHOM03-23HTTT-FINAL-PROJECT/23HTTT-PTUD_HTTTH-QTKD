@@ -24,6 +24,7 @@ public interface ICustomerRepository
     Task<(CustomerRecord[] Items, int Total)> Search(Guid department, string term, string status, string sort, int page, int size, CancellationToken ct);
     Task<CustomerAuditRecord[]> History(Guid customer, CancellationToken ct);
     Task<CustomerDecision[]> Decisions(Guid customer, CancellationToken ct);
+    Task<CustomerRecentDecision[]> RecentDecisions(Guid department, int size, CancellationToken ct);
     Task<CustomerInsert> Insert(CustomerActor actor, CustomerValues values, CancellationToken ct);
     Task Update(Guid customer, CustomerValues values, CancellationToken ct);
     Task SetStatus(Guid customer, string status, CancellationToken ct);

@@ -51,6 +51,9 @@ export type PendingRecord = {
   assignedAt: string;
   waitingDays: number;
   to: string;
+  actionLabel?: string;
+  timeLabel?: string;
+  meta?: string;
 };
 
 export type DashboardBase = {
@@ -93,6 +96,31 @@ export type AreaTreeNode = {
 export type OperationsDashboard = DashboardBase & {
   areas: AreaRow[];
   areaTree: AreaTreeNode[];
+};
+
+export type OperationsStaffDashboardData = {
+  totalAreas: number;
+  activeCount: number;
+  suspendedCount: number;
+  incompleteCount: number;
+  level1Count: number;
+  level2Count: number;
+  level3Count: number;
+  recentAreas: AreaRow[];
+  incompleteAreas: AreaRow[];
+  areaTree: AreaTreeNode[];
+};
+
+export type SuspendedAreaRow = {
+  area: AreaRow;
+  reason: string;
+  changedBy: string;
+  changedAt: string;
+};
+
+export type OperationsManagerDashboardData = OperationsStaffDashboardData & {
+  unassignedAreas: AreaRow[];
+  suspendedAreas: SuspendedAreaRow[];
 };
 
 export type AccountingDashboard = DashboardBase;

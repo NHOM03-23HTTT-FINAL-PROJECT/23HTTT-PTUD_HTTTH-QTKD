@@ -38,6 +38,10 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
     public async Task<CustomerSearchResult> Search(CancellationToken ct, string? keyword, string? status, string? sort, int? page, int? size) =>
         await service.Search(await Actor(ct), keyword, status ?? "active", sort ?? "updated-desc", page ?? 1, size ?? 8, ct);
 
+    [HttpGet("status-decisions")]
+    public async Task<CustomerRecentDecisionResult> RecentStatusDecisions(CancellationToken ct, int? size) =>
+        await service.RecentStatusDecisions(await Actor(ct), size ?? 5, ct);
+
     [HttpGet("form-options")]
     public object FormOptions() => new
     {

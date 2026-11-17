@@ -83,11 +83,18 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
   ],
   'khai-thac': [
     {
-      title: 'KHU VỰC KHAI THÁC',
+      title: 'KHU VỰC',
       items: [
         { ...AREA_LOOKUP, icon: 'search' },
         { label: 'Sơ đồ phân cấp', path: '/khu-vuc/so-do', icon: 'layers', permission: 'areas.view', module: 'Khu vực (ARE)' },
         { label: 'Tạo khu vực', path: '/khu-vuc/tao-moi', icon: 'map-pin', permission: 'areas.create', module: 'Khu vực (ARE)' },
+      ],
+    },
+    {
+      title: 'QUẢN LÝ KHU VỰC',
+      items: [
+        { label: 'Đổi khu vực cha', path: '/khu-vuc/doi-khu-vuc-cha', icon: 'edit', permission: 'areas.manage', module: 'Khu vực (ARE)' },
+        { label: 'Phân công nhân sự', path: '/khu-vuc/phan-cong-nhan-su', icon: 'users', permission: 'areas.manage', module: 'Khu vực (ARE)' },
       ],
     },
   ],

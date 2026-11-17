@@ -2,6 +2,7 @@ import {
   mockCreateCustomer,
   mockGetCustomer,
   mockGetCustomerFormOptions,
+  mockRecentStatusDecisions,
   mockSearchCustomers,
   mockUpdateCustomer,
 } from '@/mocks/customersServer';
@@ -9,7 +10,7 @@ import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { ApiError, apiRequest } from '@/lib/http/client';
 import { CustomerSearchError } from '../types/customerList';
 import { CreateCustomerError, UpdateCustomerError, type CustomerConflict } from '../types/customer';
-import type { CustomerSearchRequest, CustomerSearchResult } from '../types/customerList';
+import type { CustomerSearchRequest, CustomerSearchResult, CustomerStatusDecisionItem } from '../types/customerList';
 import type {
   CreateCustomerRequest,
   CreateCustomerResult,
@@ -104,6 +105,22 @@ export const customersApi = {
     }
     await delay(MOCK_SEARCH_LATENCY_MS);
     return mockSearchCustomers(request);
+  },
+
+  /** UC-CHUNG-07 A2: một lần gọi, tối đa `size` quyết định gần nhất; không tải từng hồ sơ khách hàng. */
+  async recentStatusDecisions(request: { userId: string; signedInAt: string; size: number }): Promise<CustomerStatusDecisionItem[]> {
+    if (IS_MOCK_AUTH) return mockRecentStatusDecisions(request);
+    try {
+      const result = await apiRequest<{ items: CustomerStatusDecisionItem[] }>(`/customers/status-decisions?size=${request.size}`);
+      return result.items;
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.status === 401) throw new CustomerSearchError('SESSION_ENDED');
+        if (error.status === 403) throw new CustomerSearchError('FORBIDDEN');
+        throw new CustomerSearchError('LOAD_FAILED');
+      }
+      throw error;
+    }
   },
 
   async getCustomer(code: string): Promise<Customer | undefined> {

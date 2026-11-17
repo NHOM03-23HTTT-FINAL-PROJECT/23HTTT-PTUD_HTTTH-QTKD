@@ -60,7 +60,7 @@ class AreaErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState
   }
 }
 
-type LookupVariant = 'list' | 'lookup' | 'hierarchy';
+type LookupVariant = 'list' | 'lookup' | 'hierarchy' | 'change-parent' | 'assign-staff';
 type ViewMode = 'table' | 'tree';
 
 const STATUS_OPTIONS: { value: AreaStatusFilter; label: string }[] = [
@@ -89,6 +89,7 @@ function readQuery(params: URLSearchParams): AreaSearchQuery {
     type: AREA_TYPES.some((t) => t.value === type) ? (type as AreaTypeCode) : '',
     parentCode: params.get('parent') ?? '',
     page: Math.max(1, Number(params.get('page')) || 1),
+    incomplete: params.get('missing') === 'info',
   };
 }
 
@@ -98,6 +99,7 @@ function toParams(query: AreaSearchQuery, view: ViewMode, defaultView: ViewMode)
   if (query.status !== 'active') params.set('status', query.status);
   if (query.type) params.set('type', query.type);
   if (query.parentCode) params.set('parent', query.parentCode);
+  if (query.incomplete) params.set('missing', 'info');
   if (query.page > 1) params.set('page', String(query.page));
   if (view !== defaultView) params.set('view', view);
   return params;
@@ -107,6 +109,8 @@ const VARIANT_TEXT: Record<LookupVariant, { crumb: string; title: string; defaul
   list: { crumb: 'Danh sách khu vực', title: 'Danh sách khu vực khai thác', defaultView: 'table' },
   lookup: { crumb: 'Tra cứu khu vực', title: 'Tra cứu khu vực khai thác', defaultView: 'table' },
   hierarchy: { crumb: 'Sơ đồ phân cấp', title: 'Sơ đồ phân cấp mặt bằng', defaultView: 'tree' },
+  'change-parent': { crumb: 'Đổi khu vực cha', title: 'Chọn khu vực cần đổi khu vực cha', defaultView: 'table' },
+  'assign-staff': { crumb: 'Phân công nhân sự', title: 'Chọn khu vực cần phân công nhân sự', defaultView: 'table' },
 };
 
 type LoadState = { kind: 'loading' } | { kind: 'ok'; result: AreaSearchResult } | { kind: 'error' } | { kind: 'forbidden' };
@@ -125,6 +129,8 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
   const view: ViewMode = searchParams.get('view') === 'tree' ? 'tree' : searchParams.get('view') === 'table' ? 'table' : text.defaultView;
   const queryKey = `${searchParams.toString()}|${view}`;
   const canCreate = can('areas.create');
+  const managerAction = variant === 'change-parent' ? 'parent' : variant === 'assign-staff' ? 'staff' : null;
+  const detailTarget = (code: string) => `${ROUTES.areaDetail(code)}${managerAction ? `?action=${managerAction}` : ''}`;
 
   const [draft, setDraft] = useState(query.keyword);
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
@@ -188,10 +194,14 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
     setSearchParams(toParams(DEFAULT_QUERY, view, text.defaultView));
   }
 
-  const filtered = query.keyword !== '' || query.status !== DEFAULT_QUERY.status || query.type !== '' || query.parentCode !== '';
+  const filtered = query.keyword !== '' || query.status !== DEFAULT_QUERY.status || query.type !== '' || query.parentCode !== '' || !!query.incomplete;
   const shown = state.kind === 'ok' ? state.result : state.kind === 'loading' ? lastResult.current : null;
   const subtitle =
-    variant === 'list'
+    variant === 'change-parent'
+      ? 'Tìm và chọn khu vực cần điều chỉnh phân cấp. Hệ thống sẽ mở trực tiếp thao tác đổi khu vực cha.'
+      : variant === 'assign-staff'
+        ? 'Tìm và chọn khu vực đang hoạt động để mở trực tiếp thao tác phân công nhân sự phụ trách.'
+        : variant === 'list'
       ? 'Danh mục mặt bằng, bến bãi do Phòng Khai thác quản lý. Chọn một dòng để xem chi tiết (UC-ARE-13).'
       : canCreate
         ? 'Tìm theo mã hoặc tên (không phân biệt hoa/thường, có dấu hoặc không dấu). Chọn một dòng để xem chi tiết (UC-ARE-13).'
@@ -234,7 +244,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
               ))}
             </div>
           )}
-          {canCreate && <ButtonLink to={ROUTES.areaCreate}>Thêm mới khu vực</ButtonLink>}
+          {canCreate && !managerAction && <ButtonLink to={ROUTES.areaCreate}>Thêm mới khu vực</ButtonLink>}
         </div>
       </div>
 
@@ -310,7 +320,8 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
               label={`Trạng thái: ${STATUS_OPTIONS.find((o) => o.value === query.status)!.label}`}
               onRemove={query.status === 'active' ? undefined : () => update({ status: 'active' })}
             />
-            {query.type && <Chip label={`Loại: ${areaTypeLabel(query.type)}`} onRemove={() => update({ type: '' })} />}
+            {query.incomplete && <Chip label="Thiếu diện tích hoặc sức chứa" onRemove={() => update({ incomplete: false })} />}
+            {query.type && <Chip label={`Loại:${areaTypeLabel(query.type)}`} onRemove={() => update({ type: '' })} />}
             {query.parentCode && (
               <Chip label={`Khu vực cha: ${parentLabel?.name ?? query.parentCode}`} onRemove={() => update({ parentCode: '' })} />
             )}
@@ -375,10 +386,10 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
           )}
 
           {state.kind !== 'error' && shown && shown.total > 0 && view === 'table' && (
-            <AreaErrorBoundary><LookupTable rows={shown.items} onOpen={(code) => navigate(ROUTES.areaDetail(code))} /></AreaErrorBoundary>
+            <AreaErrorBoundary><LookupTable rows={shown.items} targetFor={detailTarget} onOpen={(code) => navigate(detailTarget(code))} /></AreaErrorBoundary>
           )}
           {state.kind !== 'error' && shown && shown.total > 0 && view === 'tree' && (
-            <AreaErrorBoundary><LookupTree key={queryKey} result={shown} expandAll={filtered} onOpen={(code) => navigate(ROUTES.areaDetail(code))} /></AreaErrorBoundary>
+            <AreaErrorBoundary><LookupTree key={queryKey} result={shown} expandAll={filtered} onOpen={(code) => navigate(detailTarget(code))} /></AreaErrorBoundary>
           )}
         </section>
       )}
@@ -420,7 +431,7 @@ function openOnKey(event: KeyboardEvent, open: () => void) {
 }
 
 /** 12.1 · Bảng kết quả: nhấp một dòng để mở chi tiết khu vực (UC-ARE-13). */
-function LookupTable({ rows, onOpen }: { rows: AreaListItem[]; onOpen: (code: string) => void }) {
+function LookupTable({ rows, targetFor, onOpen }: { rows: AreaListItem[]; targetFor: (code: string) => string; onOpen: (code: string) => void }) {
   return (
     <div className="lookup-table__wrap">
       <table className="lookup-table">
@@ -441,7 +452,7 @@ function LookupTable({ rows, onOpen }: { rows: AreaListItem[]; onOpen: (code: st
           {rows.map((row) => (
             <tr key={row.code} tabIndex={0} onClick={() => onOpen(row.code)} onKeyDown={(e) => openOnKey(e, () => onOpen(row.code))}>
               <td>
-                <Link to={ROUTES.areaDetail(row.code)} className="area-code" onClick={(e) => e.stopPropagation()}>
+                <Link to={targetFor(row.code)} className="area-code" onClick={(e) => e.stopPropagation()}>
                   {row.code}
                 </Link>
               </td>

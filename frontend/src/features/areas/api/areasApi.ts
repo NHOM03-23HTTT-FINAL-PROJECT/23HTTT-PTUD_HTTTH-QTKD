@@ -2,6 +2,7 @@ import { apiRequest, ApiError } from '@/lib/http/client';
 import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import {
   mockAssignAreaStaff,
+  mockAreaHasStaff,
   mockChangeAreaParent,
   mockChangeAreaStatus,
   mockCreateArea,
@@ -311,6 +312,7 @@ export const areasApi = {
       else if (request.status === 'suspended') params.set('status', 'Suspended');
       if (request.type) params.set('areaType', request.type);
       if (request.parentCode) params.set('parentCode', request.parentCode);
+      if (request.incomplete) params.set('incomplete', 'true');
       params.set('pageNumber', String(request.page || 1));
       params.set('pageSize', String(request.all ? 1000 : 10));
 
@@ -388,7 +390,8 @@ export const areasApi = {
           .filter((a) => request.status === 'all' || a.status === request.status)
           .filter((a) => !request.type || a.type === request.type)
           .filter((a) => !request.parentCode || a.parentCode === request.parentCode)
-          .filter((a) => !kw || a.name.toLowerCase().includes(kw) || a.code.toLowerCase().includes(kw));
+          .filter((a) => !request.incomplete || !a.areaSize || !a.capacity)
+          .filter((a) => !kw|| a.name.toLowerCase().includes(kw) || a.code.toLowerCase().includes(kw));
 
         const page = request.page || 1;
         const size = request.all ? 1000 : 10;
@@ -698,6 +701,10 @@ export const areasApi = {
 
   /** Tải số liệu tổng hợp khu vực cho Bảng điều khiển từ Backend API (GET /api/v1/areas/dashboard). */
   async fetchDashboardAsync(): Promise<AreaDashboardDto | null> {
+    if (IS_MOCK_AUTH) {
+      _lastDashboard = buildMockAreaDashboard(mockGetAreaTree());
+      return _lastDashboard;
+    }
     try {
       const res = await apiRequest<AreaDashboardDto>('/areas/dashboard');
       if (res && typeof res.totalAreas === 'number') {
@@ -726,6 +733,95 @@ export interface AreaDashboardDto {
   level2Count: number;
   level3Count: number;
   incompleteCount: number;
-  recentAreas: any[];
-  areaTree: any[];
+  incompleteAreas: AreaDashboardArea[];
+  unassignedAreas: AreaDashboardArea[];
+  suspendedAreas: SuspendedAreaDashboardDto[];
+  recentAreas: AreaDashboardArea[];
+  areaTree: AreaDashboardNode[];
+}
+
+export interface SuspendedAreaDashboardDto {
+  area: AreaDashboardArea;
+  reason?: string | null;
+  changedBy?: string | null;
+  changedAt?: string | null;
+}
+
+export interface AreaDashboardArea {
+  areaCode: string;
+  areaName: string;
+  areaType: string;
+  parentAreaCode?: string | null;
+  parentAreaName?: string | null;
+  level: number;
+  hierarchyPath: string;
+  areaM2: number;
+  capacity: number;
+  technicalDescription?: string | null;
+  status: number | string;
+}
+
+export interface AreaDashboardNode extends AreaDashboardArea {
+  children: AreaDashboardNode[];
+}
+
+function mockDashboardArea(area: Area, byCode: Map<string, Area>): AreaDashboardArea {
+  return {
+    areaCode: area.code,
+    areaName: area.name,
+    areaType: area.type,
+    parentAreaCode: area.parentCode,
+    parentAreaName: area.parentCode ? byCode.get(area.parentCode)?.name ?? null : null,
+    level: area.level,
+    hierarchyPath: area.path,
+    areaM2: area.areaSize ?? 0,
+    capacity: area.capacity ?? 0,
+    technicalDescription: area.standards,
+    status: area.status,
+  };
+}
+
+function buildMockAreaDashboard(areas: Area[]): AreaDashboardDto {
+  const byCode = new Map(areas.map((area) => [area.code, area]));
+  const children = new Map<string | null, Area[]>();
+  for (const area of areas) {
+    const siblings = children.get(area.parentCode) ?? [];
+    siblings.push(area);
+    children.set(area.parentCode, siblings);
+  }
+  const nodes = (parentCode: string | null): AreaDashboardNode[] =>
+    (children.get(parentCode) ?? [])
+      .sort((a, b) => a.code.localeCompare(b.code))
+      .map((area) => ({ ...mockDashboardArea(area, byCode), children: nodes(area.code) }));
+  const incomplete = areas.filter((area) => !area.areaSize || !area.capacity);
+  const unassigned = areas.filter((area) => area.status === 'active' && !mockAreaHasStaff(area.id));
+  const suspended = areas.filter((area) => area.status === 'suspended').map((area) => {
+    const statusChange = [...area.history].reverse().find((entry) => entry.kind === 'status' && entry.action === 'Tạm ngưng khu vực');
+    return {
+      area: mockDashboardArea(area, byCode),
+      reason: statusChange?.reason ?? null,
+      changedBy: statusChange?.by ?? null,
+      changedAt: statusChange?.at ?? null,
+    };
+  });
+  const changedAt = (area: Area) => area.history.at(-1)?.at ?? area.createdAt;
+  const recent = [...areas]
+    .sort((a, b) => Date.parse(changedAt(b)) - Date.parse(changedAt(a)) || b.code.localeCompare(a.code))
+    .slice(0, 5);
+
+  return {
+    totalAreas: areas.length,
+    activeCount: areas.filter((area) => area.status === 'active').length,
+    suspendedCount: areas.filter((area) => area.status === 'suspended').length,
+    level1Count: areas.filter((area) => area.level === 1).length,
+    level1Names: areas.filter((area) => area.level === 1).slice(0, 3).map((area) => area.name),
+    level2Count: areas.filter((area) => area.level === 2).length,
+    level3Count: areas.filter((area) => area.level === 3).length,
+    incompleteCount: incomplete.length,
+    incompleteAreas: incomplete.slice(0, 5).map((area) => mockDashboardArea(area, byCode)),
+    unassignedAreas: unassigned.slice(0, 5).map((area) => mockDashboardArea(area, byCode)),
+    suspendedAreas: suspended.sort((a, b) => Date.parse(b.changedAt ?? '') - Date.parse(a.changedAt ?? '')),
+    recentAreas: recent.map((area) => mockDashboardArea(area, byCode)),
+    areaTree: nodes(null),
+  };
 }

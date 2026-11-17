@@ -27,10 +27,7 @@ public sealed class ContractApprovalRepository(
                              && task.AssigneeId == actor.Id
                              && (done ? task.StepStatus == ApprovalStepStatus.Completed : round.Result == ApprovalResult.Running)
                          select round.ContractId!.Value).Distinct().ToListAsync(ct);
-        var documents = new List<ReviewDocument>();
-        foreach (var id in ids)
-            if (await Read(id, ct) is { } document) documents.Add(document);
-        return documents;
+        return (await LoadManyAsync(db, ids, ct)).Select(d => d.Document).ToList();
     }
 
     public Task<T> Locked<T>(Guid id, Func<IApprovalTransaction, Task<T>> action, CancellationToken ct) =>
@@ -83,77 +80,102 @@ public sealed class ContractApprovalRepository(
 
     private sealed record ReviewerRole(string Role, string Department);
 
-    internal static async Task<AssignmentDocument?> LoadAsync(QtkdDbContext db, Guid id, CancellationToken ct)
+    internal static async Task<AssignmentDocument?> LoadAsync(QtkdDbContext db, Guid id, CancellationToken ct) =>
+        (await LoadManyAsync(db, [id], ct)).FirstOrDefault();
+
+    /// <summary>
+    /// Loads several contracts with their latest round in a fixed number of queries (not per contract), keeping the
+    /// order of <paramref name="ids"/>. Contracts that do not exist are skipped.
+    /// </summary>
+    internal static async Task<IReadOnlyList<AssignmentDocument>> LoadManyAsync(QtkdDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
-        var source = await (from contract in db.Contracts.AsNoTracking()
-                            join customer in db.Set<Customer>().AsNoTracking() on contract.CustomerId equals customer.CustomerId
-                            join owner in db.UserAccounts.AsNoTracking() on contract.OwnerId equals owner.UserId
-                            join department in db.Set<Department>().AsNoTracking() on owner.DepartmentId equals department.DepartmentId
-                            join candidateRound in db.Set<ApprovalRound>().AsNoTracking() on contract.ContractId equals candidateRound.ContractId
-                            where contract.ContractId == id
-                            orderby candidateRound.RoundNo descending
-                            select new { Contract = contract, Round = candidateRound, customer.CustomerName, owner.FullName, department.Code })
-            .FirstOrDefaultAsync(ct);
-        if (source is null) return null;
+        if (ids.Count == 0) return [];
+        var wanted = ids.Distinct().ToArray();
+        var sources = await (from contract in db.Contracts.AsNoTracking()
+                             join customer in db.Set<Customer>().AsNoTracking() on contract.CustomerId equals customer.CustomerId
+                             join owner in db.UserAccounts.AsNoTracking() on contract.OwnerId equals owner.UserId
+                             join department in db.Set<Department>().AsNoTracking() on owner.DepartmentId equals department.DepartmentId
+                             join candidateRound in db.Set<ApprovalRound>().AsNoTracking() on contract.ContractId equals candidateRound.ContractId
+                             where wanted.Contains(contract.ContractId)
+                                 && candidateRound.RoundNo == db.Set<ApprovalRound>()
+                                     .Where(r => r.ContractId == contract.ContractId).Max(r => r.RoundNo)
+                             select new { Contract = contract, Round = candidateRound, customer.CustomerName, owner.FullName, department.Code })
+            .ToListAsync(ct);
+        if (sources.Count == 0) return [];
 
-        var round = source.Round;
-        using var snapshot = JsonDocument.Parse(round.RecordSnapshot);
-        if (!snapshot.RootElement.TryGetProperty("workflow", out var config) || !config.TryGetProperty("stages", out var stages))
-            throw new ReviewFailure(409, "WORKFLOW_SNAPSHOT_MISSING");
-        var configured = stages.EnumerateArray().Select(s => s.ValueKind == JsonValueKind.String
-            ? s.GetString() : s.GetProperty("key").GetString()).ToArray();
+        var roundIds = sources.Select(s => s.Round.RoundId).ToArray();
+        var contractIds = sources.Select(s => s.Contract.ContractId).ToArray();
+        var tasks = (await (from task in db.Set<ApprovalStep>().AsNoTracking()
+                            join user in db.UserAccounts.AsNoTracking() on task.AssigneeId equals user.UserId into assignees
+                            from assignee in assignees.DefaultIfEmpty()
+                            where roundIds.Contains(task.RoundId)
+                            orderby task.StepOrder
+                            select new { Task = task, AssigneeName = assignee == null ? null : assignee.FullName }).ToListAsync(ct))
+            .ToLookup(t => t.Task.RoundId);
+        var attachments = (await db.Set<Attachment>().AsNoTracking()
+                .Where(a => a.ContractId != null && contractIds.Contains(a.ContractId.Value))
+                .Select(a => new { ContractId = a.ContractId!.Value, Item = new ReviewAttachment(a.FileName, a.FilePath) }).ToListAsync(ct))
+            .ToLookup(a => a.ContractId, a => a.Item);
+        var notificationPending = (await db.Notifications.AsNoTracking()
+                .Where(n => n.RecordType == RecordType.Contract && contractIds.Contains(n.RecordId)
+                    && (n.SendStatus == SendStatus.Pending || n.SendStatus == SendStatus.Failed))
+                .Select(n => n.RecordId).Distinct().ToListAsync(ct)).ToHashSet();
+        var services = (await (from item in db.Set<ContractItem>().AsNoTracking()
+                               join service in db.Services.AsNoTracking() on item.ServiceId equals service.ServiceId
+                               where contractIds.Contains(item.ContractId)
+                               select new { item.ContractId, Item = new ReviewService(service.ServiceName, item.AreaNameSnapshot, service.Unit) }).ToListAsync(ct))
+            .ToLookup(s => s.ContractId, s => s.Item);
 
-        var tasks = await (from task in db.Set<ApprovalStep>().AsNoTracking()
-                           join user in db.UserAccounts.AsNoTracking() on task.AssigneeId equals user.UserId into assignees
-                           from assignee in assignees.DefaultIfEmpty()
-                           where task.RoundId == round.RoundId
-                           orderby task.StepOrder
-                           select new { Task = task, AssigneeName = assignee == null ? null : assignee.FullName }).ToListAsync(ct);
-        var steps = new List<ReviewStep>();
-        foreach (var item in tasks)
+        var byId = new Dictionary<Guid, AssignmentDocument>();
+        foreach (var source in sources)
         {
-            var task = item.Task;
-            if (task.StepOrder < 1 || task.StepOrder > configured.Length)
+            var id = source.Contract.ContractId;
+            var round = source.Round;
+            using var snapshot = JsonDocument.Parse(round.RecordSnapshot);
+            if (!snapshot.RootElement.TryGetProperty("workflow", out var config) || !config.TryGetProperty("stages", out var stages))
                 throw new ReviewFailure(409, "WORKFLOW_SNAPSHOT_MISSING");
-            var key = configured[task.StepOrder - 1] switch
-            {
-                "SalesManager" or "sales" => "sales",
-                "LegalStaff" or "legal" => "legal",
-                "BoardMember" or "board" => "board",
-                _ => throw new ReviewFailure(409, "WORKFLOW_CONFIGURATION_INVALID")
-            };
-            var predecessorsApproved = steps.All(s => s.State == "done" && s.Decision == "approve" && s.ReviewedVersion == round.RecordVersion);
-            var state = ApprovalStageState.Project(task.StepStatus.ToString(), task.AssigneeId.HasValue,
-                predecessorsApproved, round.Result == ApprovalResult.Running);
-            var decision = task.Decision switch
-            {
-                null => null, ApprovalDecision.Approve => "approve", ApprovalDecision.RequestRevision => "revision", _ => "reject"
-            };
-            steps.Add(new(task.StepId, key, task.StepOrder, task.AssigneeId, item.AssigneeName, state,
-                decision, task.StepStatus == ApprovalStepStatus.Completed ? round.RecordVersion : null,
-                task.Comment, task.DecidedAt, key == "legal"));
-        }
+            var configured = stages.EnumerateArray().Select(s => s.ValueKind == JsonValueKind.String
+                ? s.GetString() : s.GetProperty("key").GetString()).ToArray();
 
-        var attachments = await db.Set<Attachment>().AsNoTracking().Where(a => a.ContractId == id)
-            .Select(a => new ReviewAttachment(a.FileName, a.FilePath)).ToListAsync(ct);
-        var notificationPending = await db.Notifications.AnyAsync(n => n.RecordType == RecordType.Contract
-            && n.RecordId == id && (n.SendStatus == SendStatus.Pending || n.SendStatus == SendStatus.Failed), ct);
-        var pending = string.Join(" ", new[]
-        {
-            round.Result == ApprovalResult.Running && steps.Any(s => s.State == "unassigned")
-                ? "Bước hiện tại đang chờ trưởng bộ phận phân công." : null,
-            notificationPending ? "Thông báo đang chờ gửi; kết quả duyệt đã được lưu." : null
-        }.Where(part => part is not null));
-        var services = await (from item in db.Set<ContractItem>().AsNoTracking()
-                              join service in db.Services.AsNoTracking() on item.ServiceId equals service.ServiceId
-                              where item.ContractId == id
-                              select new ReviewService(service.ServiceName, item.AreaNameSnapshot, service.Unit)).ToListAsync(ct);
-        var contractRecord = source.Contract;
-        return new(new ReviewDocument(id, contractRecord.Title, source.CustomerName, source.FullName, source.Code,
-            contractRecord.ContractValue, Status(contractRecord.Status), contractRecord.Version, round.RoundId, round.RoundNo,
-            round.RecordVersion, Result(round.Result), round.SubmittedAt, steps, contractRecord.Content,
-            contractRecord.PaymentTerms, attachments, pending.Length == 0 ? null : pending, contractRecord.ContractType,
-            contractRecord.StartDate, contractRecord.EndDate, services, contractRecord.ContractCode), contractRecord.OwnerId);
+            var steps = new List<ReviewStep>();
+            foreach (var item in tasks[round.RoundId])
+            {
+                var task = item.Task;
+                if (task.StepOrder < 1 || task.StepOrder > configured.Length)
+                    throw new ReviewFailure(409, "WORKFLOW_SNAPSHOT_MISSING");
+                var key = configured[task.StepOrder - 1] switch
+                {
+                    "SalesManager" or "sales" => "sales",
+                    "LegalStaff" or "legal" => "legal",
+                    "BoardMember" or "board" => "board",
+                    _ => throw new ReviewFailure(409, "WORKFLOW_CONFIGURATION_INVALID")
+                };
+                var predecessorsApproved = steps.All(s => s.State == "done" && s.Decision == "approve" && s.ReviewedVersion == round.RecordVersion);
+                var state = ApprovalStageState.Project(task.StepStatus.ToString(), task.AssigneeId.HasValue,
+                    predecessorsApproved, round.Result == ApprovalResult.Running);
+                var decision = task.Decision switch
+                {
+                    null => null, ApprovalDecision.Approve => "approve", ApprovalDecision.RequestRevision => "revision", _ => "reject"
+                };
+                steps.Add(new(task.StepId, key, task.StepOrder, task.AssigneeId, item.AssigneeName, state,
+                    decision, task.StepStatus == ApprovalStepStatus.Completed ? round.RecordVersion : null,
+                    task.Comment, task.DecidedAt, key == "legal", task.AssignedAt));
+            }
+
+            var pending = string.Join(" ", new[]
+            {
+                round.Result == ApprovalResult.Running && steps.Any(s => s.State == "unassigned")
+                    ? "Bước hiện tại đang chờ trưởng bộ phận phân công." : null,
+                notificationPending.Contains(id) ? "Thông báo đang chờ gửi; kết quả duyệt đã được lưu." : null
+            }.Where(part => part is not null));
+            var contractRecord = source.Contract;
+            byId[id] = new(new ReviewDocument(id, contractRecord.Title, source.CustomerName, source.FullName, source.Code,
+                contractRecord.ContractValue, Status(contractRecord.Status), contractRecord.Version, round.RoundId, round.RoundNo,
+                round.RecordVersion, Result(round.Result), round.SubmittedAt, steps, contractRecord.Content,
+                contractRecord.PaymentTerms, attachments[id].ToList(), pending.Length == 0 ? null : pending, contractRecord.ContractType,
+                contractRecord.StartDate, contractRecord.EndDate, services[id].ToList(), contractRecord.ContractCode), contractRecord.OwnerId);
+        }
+        return wanted.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
     }
 
     private static string Status(ContractStatus value) => value switch
