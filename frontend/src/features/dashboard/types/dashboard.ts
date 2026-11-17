@@ -111,6 +111,18 @@ export type OperationsStaffDashboardData = {
   areaTree: AreaTreeNode[];
 };
 
+export type SuspendedAreaRow = {
+  area: AreaRow;
+  reason: string;
+  changedBy: string;
+  changedAt: string;
+};
+
+export type OperationsManagerDashboardData = OperationsStaffDashboardData & {
+  unassignedAreas: AreaRow[];
+  suspendedAreas: SuspendedAreaRow[];
+};
+
 export type AccountingDashboard = DashboardBase;
 
 export type LegalReviewRow = {

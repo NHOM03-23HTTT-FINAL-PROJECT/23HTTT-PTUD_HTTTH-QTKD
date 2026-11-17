@@ -41,7 +41,11 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
     }
 
     public Task<List<Area>> ListAllAsync(CancellationToken ct) =>
-        db.Areas.OrderBy(a => a.Level).ThenBy(a => a.AreaCode).ToListAsync(ct);
+        db.Areas
+            .Include(a => a.ParentArea)
+            .Include(a => a.AreaAssignments)
+            .OrderBy(a => a.Level).ThenBy(a => a.AreaCode)
+            .ToListAsync(ct);
 
     public Task<Area?> FindAsync(string idOrCode, CancellationToken ct)
     {

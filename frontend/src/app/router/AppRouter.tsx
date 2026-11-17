@@ -46,6 +46,8 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.areaCreate,
   ROUTES.areaLookup,
   ROUTES.areaHierarchy,
+  ROUTES.areaChangeParent,
+  ROUTES.areaAssignStaff,
   ROUTES.contractCreate,
   ROUTES.contracts,
   ROUTES.contractRevision,
@@ -156,6 +158,22 @@ export function AppRoutes() {
               element={
                 <BusinessRoute permission="areas.view" label="Sơ đồ phân cấp">
                   <AreaLookupPage key="hierarchy" variant="hierarchy" />
+                </BusinessRoute>
+              }
+            />
+            <Route
+              path={ROUTES.areaChangeParent}
+              element={
+                <BusinessRoute permission="areas.manage" label="Đổi khu vực cha">
+                  <AreaLookupPage key="change-parent" variant="change-parent" />
+                </BusinessRoute>
+              }
+            />
+            <Route
+              path={ROUTES.areaAssignStaff}
+              element={
+                <BusinessRoute permission="areas.manage" label="Phân công nhân sự khu vực">
+                  <AreaLookupPage key="assign-staff" variant="assign-staff" />
                 </BusinessRoute>
               }
             />

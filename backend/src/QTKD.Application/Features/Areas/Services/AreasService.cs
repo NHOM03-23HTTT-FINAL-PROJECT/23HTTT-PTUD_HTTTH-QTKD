@@ -442,6 +442,21 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
     {
         var all = await repository.ListAllAsync(ct);
         var level1 = all.Where(a => a.Level == 1).ToList();
+        var now = Now;
+        var suspendedAreas = new List<SuspendedAreaDashboardDto>();
+        foreach (var area in all.Where(a => a.Status == ActiveStatus.Suspended))
+        {
+            var statusChange = (await repository.HistoryAsync(area.AreaId, ct))
+                .LastOrDefault(row => CurrentAction(row.Action) == StatusChanged
+                    && string.Equals(row.StatusAfter, nameof(ActiveStatus.Suspended), StringComparison.OrdinalIgnoreCase));
+            suspendedAreas.Add(new SuspendedAreaDashboardDto
+            {
+                Area = ToDto(area),
+                Reason = statusChange?.Note,
+                ChangedBy = statusChange?.ActorName,
+                ChangedAt = statusChange?.ActedAt.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            });
+        }
         return new AreaDashboardDto
         {
             TotalAreas = all.Count,
@@ -454,6 +469,14 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
             IncompleteCount = all.Count(a => a.AreaM2 <= 0 || a.Capacity <= 0),
             IncompleteAreas = all.Where(a => a.AreaM2 <= 0 || a.Capacity <= 0)
                 .OrderBy(a => a.AreaCode).Take(5).Select(ToDto).ToList(),
+            UnassignedAreas = all.Where(a => a.Status == ActiveStatus.Active
+                    && !a.AreaAssignments.Any(assignment => assignment.FromDate <= now
+                        && (assignment.ToDate == null || assignment.ToDate > now)))
+                .OrderBy(a => a.AreaCode).Take(5).Select(ToDto).ToList(),
+            SuspendedAreas = suspendedAreas
+                .OrderByDescending(area => area.ChangedAt)
+                .ThenBy(area => area.Area.AreaCode)
+                .ToList(),
             // RowVersion is the available change-order signal on Area; code is only the deterministic tie-breaker.
             RecentAreas = all.OrderByDescending(a => a.RowVersion).ThenByDescending(a => a.AreaCode)
                 .Take(5).Select(ToDto).ToList(),

@@ -2,6 +2,7 @@ import { apiRequest, ApiError } from '@/lib/http/client';
 import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import {
   mockAssignAreaStaff,
+  mockAreaHasStaff,
   mockChangeAreaParent,
   mockChangeAreaStatus,
   mockCreateArea,
@@ -733,8 +734,17 @@ export interface AreaDashboardDto {
   level3Count: number;
   incompleteCount: number;
   incompleteAreas: AreaDashboardArea[];
+  unassignedAreas: AreaDashboardArea[];
+  suspendedAreas: SuspendedAreaDashboardDto[];
   recentAreas: AreaDashboardArea[];
   areaTree: AreaDashboardNode[];
+}
+
+export interface SuspendedAreaDashboardDto {
+  area: AreaDashboardArea;
+  reason?: string | null;
+  changedBy?: string | null;
+  changedAt?: string | null;
 }
 
 export interface AreaDashboardArea {
@@ -784,6 +794,16 @@ function buildMockAreaDashboard(areas: Area[]): AreaDashboardDto {
       .sort((a, b) => a.code.localeCompare(b.code))
       .map((area) => ({ ...mockDashboardArea(area, byCode), children: nodes(area.code) }));
   const incomplete = areas.filter((area) => !area.areaSize || !area.capacity);
+  const unassigned = areas.filter((area) => area.status === 'active' && !mockAreaHasStaff(area.id));
+  const suspended = areas.filter((area) => area.status === 'suspended').map((area) => {
+    const statusChange = [...area.history].reverse().find((entry) => entry.kind === 'status' && entry.action === 'Tạm ngưng khu vực');
+    return {
+      area: mockDashboardArea(area, byCode),
+      reason: statusChange?.reason ?? null,
+      changedBy: statusChange?.by ?? null,
+      changedAt: statusChange?.at ?? null,
+    };
+  });
   const changedAt = (area: Area) => area.history.at(-1)?.at ?? area.createdAt;
   const recent = [...areas]
     .sort((a, b) => Date.parse(changedAt(b)) - Date.parse(changedAt(a)) || b.code.localeCompare(a.code))
@@ -799,6 +819,8 @@ function buildMockAreaDashboard(areas: Area[]): AreaDashboardDto {
     level3Count: areas.filter((area) => area.level === 3).length,
     incompleteCount: incomplete.length,
     incompleteAreas: incomplete.slice(0, 5).map((area) => mockDashboardArea(area, byCode)),
+    unassignedAreas: unassigned.slice(0, 5).map((area) => mockDashboardArea(area, byCode)),
+    suspendedAreas: suspended.sort((a, b) => Date.parse(b.changedAt ?? '') - Date.parse(a.changedAt ?? '')),
     recentAreas: recent.map((area) => mockDashboardArea(area, byCode)),
     areaTree: nodes(null),
   };

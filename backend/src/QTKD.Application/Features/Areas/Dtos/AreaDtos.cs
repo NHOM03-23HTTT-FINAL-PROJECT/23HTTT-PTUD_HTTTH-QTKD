@@ -202,8 +202,18 @@ public class AreaDashboardDto
     public int Level3Count { get; set; }
     public int IncompleteCount { get; set; }
     public List<AreaDto> IncompleteAreas { get; set; } = new();
+    public List<AreaDto> UnassignedAreas { get; set; } = new();
+    public List<SuspendedAreaDashboardDto> SuspendedAreas { get; set; } = new();
     public List<AreaDto> RecentAreas { get; set; } = new();
     public List<AreaNodeDto> AreaTree { get; set; } = new();
+}
+
+public class SuspendedAreaDashboardDto
+{
+    public AreaDto Area { get; set; } = new();
+    public string? Reason { get; set; }
+    public string? ChangedBy { get; set; }
+    public string? ChangedAt { get; set; }
 }
 
 public class AreaPriceListDto

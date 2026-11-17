@@ -62,7 +62,7 @@ async function harness(mode) {
     ...await load('features/contracts/utils/approvalReview.ts'),
     ...await load('features/contracts/api/approvalApi.ts'),
     ...await load('features/auth/api/authApi.ts'), ...await load('features/auth/api/passwordRecoveryApi.ts'),
-    ...await load('lib/http/client.ts'), ...await load('constants/routes.ts'),
+    ...await load('lib/http/client.ts'), ...await load('constants/routes.ts'), ...await load('constants/navigation.ts'),
     ...await load('features/customers/api/customersApi.ts'),
     ...await load('features/customers/api/customerStatusApi.ts'),
     ...await load('features/areas/api/areasApi.ts'),
@@ -354,6 +354,63 @@ test('operations staff dashboard follows A3 counts and quick links', async () =>
     mock.OPERATIONS_STAFF_QUICK_LINKS.map(link => link.label),
     ['Tra cứu khu vực', 'Sơ đồ phân cấp', 'Tạo khu vực'],
   );
+});
+
+test('operations manager dashboard adds the A4 management queues and quick links', async () => {
+  const dashboard = await mock.areasApi.fetchDashboardAsync();
+
+  assert.ok(dashboard);
+  assert.equal(dashboard.suspendedAreas.length, dashboard.suspendedCount);
+  assert.ok(dashboard.unassignedAreas.every(area => String(area.status).toLowerCase() === 'active'));
+  assert.ok(dashboard.suspendedAreas.every(item => String(item.area.status).toLowerCase() === 'suspended'));
+  assert.deepEqual(
+    mock.OPERATIONS_MANAGER_QUICK_LINKS.map(link => link.label),
+    ['Tra cứu khu vực', 'Sơ đồ phân cấp', 'Tạo khu vực', 'Đổi khu vực cha', 'Phân công nhân sự khu vực'],
+  );
+});
+
+test('operations sidebar shows A4 actions only to an area manager', () => {
+  const groups = mock.WORKSPACE_NAV['khai-thac'];
+  const visibleTo = permissions => groups
+    .map(group => ({ ...group, items: group.items.filter(item => !item.permission || permissions.has(item.permission)) }))
+    .filter(group => group.items.length > 0);
+  const staffGroups = visibleTo(new Set(['areas.view', 'areas.create', 'areas.update']));
+  const managerGroups = visibleTo(new Set(['areas.view', 'areas.create', 'areas.update', 'areas.manage']));
+  const staff = staffGroups.flatMap(group => group.items.map(item => item.label));
+  const manager = managerGroups.flatMap(group => group.items.map(item => item.label));
+
+  assert.ok(!staff.includes('Đổi khu vực cha'));
+  assert.ok(!staff.includes('Phân công nhân sự'));
+  assert.ok(manager.includes('Đổi khu vực cha'));
+  assert.ok(manager.includes('Phân công nhân sự'));
+  assert.deepEqual(staffGroups.map(group => group.title), ['KHU VỰC']);
+  assert.deepEqual(managerGroups.map(group => group.title), ['KHU VỰC', 'QUẢN LÝ KHU VỰC']);
+});
+
+test('legal staff dashboard follows the assigned legal-review scope and A6 quick links', () => {
+  const legal = mock.SEED_ACCOUNTS.find(account => account.status === 'active' && account.roles.includes('NV_PC'));
+  const request = { userId: legal.id, signedInAt: user.signedInAt, step: 'legal' };
+  const current = mock.mockListApprovalInbox({ ...request, done: false });
+  const done = mock.mockListApprovalInbox({ ...request, done: true });
+
+  assert.ok(current.length > 0);
+  assert.ok(current.every(item => item.reviewState === 'pending-accept' || item.reviewState === 'reviewing'));
+  assert.ok(done.every(item => item.decision && item.decidedAt));
+  assert.deepEqual(
+    mock.LEGAL_STAFF_QUICK_LINKS.map(link => link.label),
+    ['Chờ rà soát pháp lý', 'Đã rà soát', 'Danh sách hợp đồng', 'Theo dõi tiến độ'],
+  );
+});
+
+test('legal manager dashboard adds the A7 assignment workspace and manager quick link', () => {
+  assert.deepEqual(
+    mock.LEGAL_MANAGER_QUICK_LINKS.map(link => link.label),
+    ['Phân công người duyệt', 'Chờ rà soát pháp lý', 'Đã rà soát', 'Danh sách hợp đồng', 'Theo dõi tiến độ'],
+  );
+
+  const legalItems = mock.WORKSPACE_NAV['phap-che'].flatMap(group => group.items);
+  const assignment = legalItems.find(item => item.label === 'Phân công người duyệt');
+  assert.equal(assignment.permission, 'approvals.assign');
 });
 
 test('operations staff dashboard cards open lists with the same totals', async t => {

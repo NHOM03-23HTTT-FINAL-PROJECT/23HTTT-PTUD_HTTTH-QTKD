@@ -14,6 +14,8 @@ export const ROUTES = {
   areaCreate: '/khu-vuc/tao-moi',
   areaHierarchy: '/khu-vuc/so-do',
   areaLookup: '/khu-vuc/tra-cuu',
+  areaChangeParent: '/khu-vuc/doi-khu-vuc-cha',
+  areaAssignStaff: '/khu-vuc/phan-cong-nhan-su',
   areaDetail: (code: string) => `/khu-vuc/${code}`,
   areaEdit: (code: string) => `/khu-vuc/${code}/chinh-sua`,
   contracts: '/hop-dong',

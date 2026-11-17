@@ -61,7 +61,10 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
     setLoad({ kind: 'loading' });
     const request: Promise<InboxRow[]> = IS_MOCK_AUTH
       ? contractsApi.inbox({ userId: user.id, signedInAt: user.signedInAt, step, done })
-        .then(items => items.map(item => ({ ...item, state: item.status === 'submitted' ? 'pending-accept' as const : 'reviewing' as const })))
+        .then(items => items.map(item => ({
+          ...item,
+          state: item.reviewState === 'pending-accept' ? 'pending-accept' as const : 'reviewing' as const,
+        })))
       : approvalApi.inbox(step, done).then(docs => docs.map(d => {
         const reviewed = d.steps.find(s => s.key === step && s.assigneeId === user.id);
         return { code: d.code || d.id, detailCode: d.code, reviewId: d.id, title: d.title, customerName: d.customerName, ownerName: d.ownerName,

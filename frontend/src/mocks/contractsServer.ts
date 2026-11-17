@@ -634,6 +634,7 @@ export function mockListApprovalInbox({ userId, signedInAt, step, done }: InboxR
             assignedAt: item.assignedAt,
             decidedAt: item.decidedAt,
             decision: item.decision,
+            reviewState: item.state,
           };
         });
     })

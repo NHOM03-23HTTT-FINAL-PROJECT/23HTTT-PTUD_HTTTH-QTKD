@@ -142,6 +142,19 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
   // Phân công nhân sự, gán dịch vụ, tạm ngưng: chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4).
   const canManage = can('areas.manage');
 
+  // Các lối tắt quản lý mở đúng hộp thoại sau khi Trưởng phòng chọn khu vực từ sidebar.
+  const requestedAction = searchParams.get('action');
+  useEffect(() => {
+    if (!requestedAction) return;
+    if (requestedAction === 'parent' && canUpdate) setChangingParent(true);
+    if (requestedAction === 'staff' && canManage) setOperation({ kind: 'staff' });
+    const next = new URLSearchParams(searchParams);
+    next.delete('action');
+    setSearchParams(next, { replace: true, state: location.state });
+    // Chỉ xử lý một lần khi URL yêu cầu mở thao tác.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [area.code, requestedAction]);
+
   // Vùng làm việc giữ vị trí cuộn giữa các trang: đưa về đầu để thấy banner kết quả (01.6 / 02.7 / 04.7).
   useEffect(() => {
     document.querySelector('.app-shell__workspace')?.scrollTo(0, 0);

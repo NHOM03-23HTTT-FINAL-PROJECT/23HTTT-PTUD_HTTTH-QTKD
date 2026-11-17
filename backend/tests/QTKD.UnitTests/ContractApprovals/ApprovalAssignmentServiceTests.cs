@@ -30,6 +30,18 @@ public sealed class ApprovalAssignmentServiceTests
     }
 
     [Fact]
+    public async Task Workload_lists_active_reviewers_in_the_managed_step_department()
+    {
+        repository.Workloads.Add(new(Guid.NewGuid(), "Nhân viên Pháp chế", "Nhân viên Pháp chế", 2, 1));
+
+        var row = Assert.Single(await Service().Workload(legalHead, "legal", default));
+
+        Assert.Equal((2, 1), (row.PendingAccept, row.Reviewing));
+        Assert.Equal((IReadOnlyList<string>)["LegalStaff", "LegalManager"], repository.LastWorkloadQuery!.Roles);
+        Assert.Equal("PC", repository.LastWorkloadQuery.DepartmentCode);
+    }
+
+    [Fact]
     public async Task Without_approvals_assign_or_outside_the_department_is_forbidden()
     {
         repository.Assigners.Clear();
@@ -122,6 +134,8 @@ public sealed class ApprovalAssignmentServiceTests
         public List<(Guid Step, Guid Assignee, string Status)> Updates { get; } = [];
         public List<Guid> Notified { get; } = [];
         public List<string> Audits { get; } = [];
+        public List<AssignmentWorkload> Workloads { get; } = [];
+        public WorkloadQuery? LastWorkloadQuery { get; private set; }
 
         public void SetAssignee(string step, Guid assignee, string state) =>
             Document = Document with
@@ -148,6 +162,12 @@ public sealed class ApprovalAssignmentServiceTests
                 .Where(c => query.Candidate is null || c == query.Candidate)
                 .Select(c => new AssignmentCandidate(c, "Người duyệt", "Nhân viên", "Pháp chế"))
                 .ToList());
+
+        public Task<IReadOnlyList<AssignmentWorkload>> FindWorkloadAsync(WorkloadQuery query, CancellationToken ct)
+        {
+            LastWorkloadQuery = query;
+            return Task.FromResult<IReadOnlyList<AssignmentWorkload>>(Workloads);
+        }
 
         public async Task<T> InLockedContractAsync<T>(Guid contractId, Func<Task<T>> action, CancellationToken ct)
         {

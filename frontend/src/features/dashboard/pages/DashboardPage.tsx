@@ -10,8 +10,8 @@ import { DashboardHeader, PendingTasksCard, StatGrid } from '../components/Dashb
 import {
   AccountingWorkspace,
   AdminWorkspace,
-  DirectorWorkspace,
-  LegalWorkspace,
+  ReviewWorkspace,
+  OperationsManagerWorkspace,
   OperationsStaffWorkspace,
   OperationsWorkspace,
   SalesManagerWorkspace,
@@ -23,7 +23,8 @@ import {
   type AreaDashboardDto,
   type AreaDashboardNode,
 } from '@/features/areas/api/areasApi';
-import type { AreaRow, AreaTreeNode, OperationsStaffDashboardData } from '../types/dashboard';
+import { formatDateTime } from '@/utils/format';
+import type { AreaRow, AreaTreeNode, OperationsManagerDashboardData, OperationsStaffDashboardData } from '../types/dashboard';
 
 /** State gửi kèm khi bị chuyển về trang làm việc vì không có quyền với trang đã yêu cầu (01.9). */
 export type ForbiddenRedirectState = { forbidden?: string };
@@ -92,6 +93,19 @@ function operationsStaffData(dto: AreaDashboardDto): OperationsStaffDashboardDat
   };
 }
 
+function operationsManagerData(dto: AreaDashboardDto): OperationsManagerDashboardData {
+  return {
+    ...operationsStaffData(dto),
+    unassignedAreas: (dto.unassignedAreas ?? []).map((area) => areaDashboardRow(area)),
+    suspendedAreas: (dto.suspendedAreas ?? []).map((item) => ({
+      area: areaDashboardRow(item.area),
+      reason: item.reason || 'Chưa ghi nhận lý do',
+      changedBy: item.changedBy || 'Chưa xác định',
+      changedAt: item.changedAt ? formatDateTime(item.changedAt) : 'Chưa xác định',
+    })),
+  };
+}
+
 /** Trang làm việc theo vai trò sau đăng nhập (UC-CHUNG-01 bước 10, frame 05.1 → 05.6). */
 let cachedOpsData: AreaDashboardDto | null = null;
 
@@ -132,6 +146,7 @@ export function DashboardPage() {
   const base = getDashboardBase(workspace);
   const forbidden = (location.state as ForbiddenRedirectState | null)?.forbidden;
   const operations = opsData ? operationsStaffData(opsData) : null;
+  const operationsManager = opsData ? operationsManagerData(opsData) : null;
 
   if (user.primaryRole.code === 'NV_KD') {
     return (
@@ -149,8 +164,6 @@ export function DashboardPage() {
       <SalesManagerWorkspace
         user={user}
         forbidden={forbidden}
-        unread={unread}
-        onOpenNotifications={() => setPanelOpen(true)}
       />
     );
   }
@@ -168,6 +181,55 @@ export function DashboardPage() {
         onRetry={() => setOpsRetry((value) => value + 1)}
       />
     );
+  }
+
+  if (user.primaryRole.code === 'TP_KT') {
+    return (
+      <OperationsManagerWorkspace
+        user={user}
+        forbidden={forbidden}
+        unread={unread}
+        onOpenNotifications={() => setPanelOpen(true)}
+        data={operationsManager}
+        loading={opsLoading}
+        error={opsError}
+        onRetry={() => setOpsRetry((value) => value + 1)}
+      />
+    );
+  }
+
+  if (user.primaryRole.code === 'NV_PC') {
+    return (
+      <ReviewWorkspace
+        user={user}
+        forbidden={forbidden}
+      />
+    );
+  }
+
+  if (user.primaryRole.code === 'TP_PC') {
+    return (
+      <ReviewWorkspace
+        user={user}
+        forbidden={forbidden}
+        manager
+      />
+    );
+  }
+
+  if (user.primaryRole.code === 'GD' || user.primaryRole.code === 'TGD') {
+    return (
+      <ReviewWorkspace
+        user={user}
+        forbidden={forbidden}
+        stepKey="board"
+        manager={user.primaryRole.code === 'TGD'}
+      />
+    );
+  }
+
+  if (user.primaryRole.code === 'QTHT') {
+    return <AdminWorkspace user={user} forbidden={forbidden} />;
   }
 
   const greeting = opsData
@@ -250,9 +312,6 @@ export function DashboardPage() {
       <StatGrid stats={stats} />
       {workspace === 'khai-thac' && <OperationsWorkspace areas={recentAreas} areaTree={treeNodes} />}
       {workspace === 'ke-toan' && <AccountingWorkspace user={user} />}
-      {workspace === 'phap-che' && <LegalWorkspace />}
-      {workspace === 'bgd' && <DirectorWorkspace />}
-      {workspace === 'quan-tri' && <AdminWorkspace />}
     </>
   );
 }

@@ -227,6 +227,7 @@ export type ApprovalInboxItem = ContractListItem & {
   assignedAt?: string;
   decidedAt?: string;
   decision?: ApprovalDecision;
+  reviewState?: ApprovalStepState;
 };
 
 export type ContractActionErrorCode =
