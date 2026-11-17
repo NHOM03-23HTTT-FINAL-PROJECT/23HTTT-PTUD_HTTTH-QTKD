@@ -72,7 +72,7 @@ public interface IAreaRepository
 
 /// <summary>Validated search filter. Types holds every stored spelling of the requested area type.</summary>
 public sealed record AreaSearch(string? Keyword, ActiveStatus? Status, IReadOnlyList<string>? Types, int? Level,
-    Guid? ParentAreaId, string? ParentCode, int Page, int PageSize);
+    Guid? ParentAreaId, string? ParentCode, int Page, int PageSize, bool Incomplete = false);
 
 public sealed record AreaReferenceCounts(int PriceLists, int Contracts, int OutputPeriods)
 {

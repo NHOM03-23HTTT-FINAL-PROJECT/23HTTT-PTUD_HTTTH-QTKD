@@ -65,6 +65,8 @@ async function harness(mode) {
     ...await load('lib/http/client.ts'), ...await load('constants/routes.ts'),
     ...await load('features/customers/api/customersApi.ts'),
     ...await load('features/customers/api/customerStatusApi.ts'),
+    ...await load('features/areas/api/areasApi.ts'),
+    ...await load('features/dashboard/components/RoleWorkspaces.tsx'),
     ...await load('features/notifications/utils/notificationTarget.ts'),
     ...await load('mocks/contractsServer.ts'), ...await load('mocks/seed/users.ts'),
     renderRoute(path, user) {
@@ -285,6 +287,86 @@ test('sales staff dashboard source stays in owner scope and exposes newest contr
     statusResult('needs-action').total,
     statusResult('draft').total + statusResult('revision-requested').total,
   );
+});
+
+test('sales manager dashboard uses department scope and exposes only A2 quick links', t => {
+  const originalWindow = globalThis.window;
+  globalThis.window = { localStorage: { getItem: () => null, setItem() {} } };
+  t.after(() => { globalThis.window = originalWindow; });
+  const account = mock.SEED_ACCOUNTS.find(account => account.status === 'active' && account.roles.includes('TP_KD'));
+  const result = mock.mockListContracts({
+    userId: account.id,
+    signedInAt: user.signedInAt,
+    query: { page: 1, size: 100, keyword: '', status: '', areaCode: '', contractType: '' },
+    variant: 'all',
+  });
+  const inbox = mock.mockListApprovalInbox({
+    userId: account.id,
+    signedInAt: user.signedInAt,
+    step: 'sales',
+    done: false,
+  });
+
+  assert.equal(result.scope, 'department');
+  assert.ok(inbox.every(item => item.status === 'submitted' || item.status === 'under-review'));
+  assert.deepEqual(
+    mock.SALES_MANAGER_QUICK_LINKS.map(link => link.label),
+    ['Danh sách khách hàng', 'Danh sách hợp đồng', 'Theo dõi tiến độ', 'Tra cứu khu vực'],
+  );
+  assert.ok(!mock.SALES_MANAGER_QUICK_LINKS.some(link =>
+    ['Tạo hợp đồng', 'Tạo khách hàng', 'Phân công người duyệt'].includes(link.label)));
+});
+
+test('sales manager dashboard counts match their lists and decisions come from one lightweight source', async t => {
+  const originalWindow = globalThis.window;
+  globalThis.window = { localStorage: { getItem: () => null, setItem() {} } };
+  t.after(() => { globalThis.window = originalWindow; });
+  const manager = mock.SEED_ACCOUNTS.find(account => account.status === 'active' && account.roles.includes('TP_KD'));
+  const request = { userId: manager.id, signedInAt: user.signedInAt };
+  const list = status => mock.mockListContracts({
+    ...request, variant: 'all',
+    query: { page: 1, size: 100, keyword: '', status, areaCode: '', contractType: '' },
+  });
+  // The "đang ở bước sau" card opens ?status=later-step, so its count is that list's total.
+  const later = list('later-step');
+  assert.ok(later.items.length > 0);
+  assert.equal(later.total, later.items.length);
+  assert.ok(later.items.every(item => ['Pháp chế', 'Ban Giám đốc'].includes(item.stepLabel)));
+  // Inbox rows split exactly into the two cards (Chờ tiếp nhận / Đang rà soát).
+  const inbox = mock.mockListApprovalInbox({ ...request, step: 'sales', done: false });
+  const pending = inbox.filter(item => item.status === 'submitted').length;
+  const reviewing = inbox.filter(item => item.status !== 'submitted').length;
+  assert.equal(pending + reviewing, inbox.length);
+  // Customer decisions: at most 5, newest first, one call.
+  const decisions = await mock.customersApi.recentStatusDecisions({ ...request, size: 5 });
+  assert.ok(decisions.length > 0 && decisions.length <= 5);
+  assert.deepEqual(decisions.map(item => item.at), [...decisions].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map(item => item.at));
+});
+
+test('operations staff dashboard follows A3 counts and quick links', async () => {
+  const dashboard = await mock.areasApi.fetchDashboardAsync();
+
+  assert.ok(dashboard);
+  assert.equal(dashboard.totalAreas, dashboard.activeCount + dashboard.suspendedCount);
+  assert.ok(dashboard.recentAreas.length <= 5);
+  assert.equal(dashboard.incompleteAreas.length, Math.min(5, dashboard.incompleteCount));
+  assert.deepEqual(
+    mock.OPERATIONS_STAFF_QUICK_LINKS.map(link => link.label),
+    ['Tra cứu khu vực', 'Sơ đồ phân cấp', 'Tạo khu vực'],
+  );
+});
+
+test('operations staff dashboard cards open lists with the same totals', async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async () => { throw new TypeError('offline'); };
+  const dashboard = await mock.areasApi.fetchDashboardAsync();
+  const search = filter => mock.areasApi.search({
+    keyword: '', status: 'all', type: '', parentCode: '', page: 1, all: true, userId: user.id, signedInAt: user.signedInAt, ...filter,
+  });
+  assert.equal((await search({})).total, dashboard.totalAreas);
+  assert.equal((await search({ incomplete: true })).total, dashboard.incompleteCount);
+  assert.equal((await search({ status: 'suspended' })).total, dashboard.suspendedCount);
 });
 
 test('API session verification uses BE for a real UUID and still ends expired or disabled sessions', async t => {

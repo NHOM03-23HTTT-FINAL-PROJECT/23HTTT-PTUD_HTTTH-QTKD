@@ -26,6 +26,7 @@ export const CONTRACT_STATUS_BADGE: Record<ContractStatus, { label: string; tone
 export const CONTRACT_STATUS_OPTIONS: { value: ContractStatusFilter; label: string }[] = [
   { value: 'needs-action', label: 'Cần tôi xử lý' },
   { value: 'in-progress', label: 'Đang duyệt' },
+  { value: 'later-step', label: 'Đang ở Pháp chế / Ban Giám đốc' },
   ...(Object.keys(CONTRACT_STATUS_BADGE) as ContractStatus[]).map((value) => ({
     value,
     label: CONTRACT_STATUS_BADGE[value].label,
@@ -34,6 +35,7 @@ export const CONTRACT_STATUS_OPTIONS: { value: ContractStatusFilter; label: stri
 
 export function contractStatusFilterLabel(value: ContractStatusFilter): string {
   if (value === 'needs-action') return 'Cần tôi xử lý';
+  if (value === 'later-step') return 'Đang ở Pháp chế / Ban Giám đốc';
   return value === 'in-progress' ? 'Đang duyệt' : CONTRACT_STATUS_BADGE[value].label;
 }
 

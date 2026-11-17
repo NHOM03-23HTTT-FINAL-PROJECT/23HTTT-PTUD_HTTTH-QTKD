@@ -636,6 +636,7 @@ export function mockSearchAreas(request: AreaSearchRequest): AreaSearchResult {
     .filter((a) => request.status === 'all' || a.status === request.status)
     .filter((a) => !request.type || a.type === request.type)
     .filter((a) => !request.parentCode || a.parentCode === request.parentCode)
+    .filter((a) => !request.incomplete || !a.areaSize || !a.capacity)
     .filter((a) => !keyword || normalizeAreaSearch(a.name).includes(keyword) || a.code.toLowerCase().includes(keyword));
 
   if (request.all) {

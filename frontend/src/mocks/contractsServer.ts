@@ -271,6 +271,9 @@ export function mockListContracts({ userId, signedInAt, query, variant, retry }:
       !query.status ||
       (query.status === 'in-progress'
         ? contract.status === 'submitted' || contract.status === 'under-review'
+        : query.status === 'later-step'
+          ? (contract.status === 'submitted' || contract.status === 'under-review') &&
+            ['legal', 'board'].includes(activeStep(latestRound(contract))?.key ?? '')
         : query.status === 'needs-action'
           ? contract.status === 'draft' || contract.status === 'revision-requested'
           : contract.status === query.status),

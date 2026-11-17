@@ -45,7 +45,7 @@ export type ContractStatus =
   | 'cancelled';
 
 /** Bộ lọc tổng hợp chỉ dùng khi tra danh sách; không phải trạng thái lưu của hợp đồng. */
-export type ContractStatusFilter = ContractStatus | 'in-progress' | 'needs-action';
+export type ContractStatusFilter = ContractStatus | 'in-progress' | 'needs-action' | 'later-step';
 
 /** Tuyến duyệt hợp đồng: Trưởng phòng Kinh doanh → Pháp chế → Ban Giám đốc. */
 export type ApprovalStepKey = 'sales' | 'legal' | 'board';

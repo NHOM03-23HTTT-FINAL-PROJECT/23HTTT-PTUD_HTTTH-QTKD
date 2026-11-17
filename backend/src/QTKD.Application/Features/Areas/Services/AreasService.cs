@@ -452,7 +452,11 @@ public sealed class AreasService(IAreaRepository repository, TimeProvider clock)
             Level2Count = all.Count(a => a.Level == 2),
             Level3Count = all.Count(a => a.Level == 3),
             IncompleteCount = all.Count(a => a.AreaM2 <= 0 || a.Capacity <= 0),
-            RecentAreas = all.OrderByDescending(a => a.AreaCode).Take(5).Select(ToDto).ToList(),
+            IncompleteAreas = all.Where(a => a.AreaM2 <= 0 || a.Capacity <= 0)
+                .OrderBy(a => a.AreaCode).Take(5).Select(ToDto).ToList(),
+            // RowVersion is the available change-order signal on Area; code is only the deterministic tie-breaker.
+            RecentAreas = all.OrderByDescending(a => a.RowVersion).ThenByDescending(a => a.AreaCode)
+                .Take(5).Select(ToDto).ToList(),
             AreaTree = Tree(all),
         };
     }

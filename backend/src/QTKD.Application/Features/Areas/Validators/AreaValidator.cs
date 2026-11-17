@@ -38,7 +38,8 @@ public static class AreaValidator
             request.ParentAreaId,
             string.IsNullOrWhiteSpace(request.ParentCode) ? null : request.ParentCode.Trim().ToLower(),
             request.PageNumber > 0 ? request.PageNumber : 1,
-            request.PageSize > 0 ? request.PageSize : DefaultPageSize);
+            request.PageSize > 0 ? request.PageSize : DefaultPageSize,
+            request.Incomplete);
     }
 
     /// <summary>The upper-cased code, or null when it is blank and the service generates one.</summary>

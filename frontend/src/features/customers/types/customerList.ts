@@ -40,6 +40,16 @@ export type CustomerSearchResult = {
   size: number;
 };
 
+/** UC-CHUNG-07 A2: quyết định tạm ngưng / kích hoạt lại gần nhất trong phạm vi quyền, đã kèm tên khách hàng. */
+export type CustomerStatusDecisionItem = {
+  customerCode: string;
+  customerName: string;
+  type: 'Suspend' | 'Reactivate';
+  reason: string;
+  by: string;
+  at: string;
+};
+
 export type CustomerSearchErrorCode = 'INVALID_QUERY' | 'LOAD_FAILED' | 'FORBIDDEN' | 'SESSION_ENDED';
 
 export class CustomerSearchError extends Error {

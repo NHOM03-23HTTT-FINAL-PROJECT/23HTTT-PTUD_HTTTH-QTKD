@@ -123,6 +123,22 @@ public sealed class AreasServiceTests
     }
 
     [Fact]
+    public async Task Dashboard_counts_status_levels_and_returns_the_incomplete_areas_for_A3()
+    {
+        cang.AreaM2 = 0;
+        block.Capacity = 0;
+        bai.Status = ActiveStatus.Suspended;
+        block.RowVersion = 4;
+
+        var dashboard = await Service().GetDashboardAsync(default);
+
+        Assert.Equal((4, 3, 1), (dashboard.TotalAreas, dashboard.ActiveCount, dashboard.SuspendedCount));
+        Assert.Equal((2, 2, 1, 1), (dashboard.IncompleteCount, dashboard.Level1Count, dashboard.Level2Count, dashboard.Level3Count));
+        Assert.Equal(new[] { "KV-BLOCK", "KV-CANG" }, dashboard.IncompleteAreas.Select(a => a.AreaCode).ToArray());
+        Assert.Equal("KV-BLOCK", dashboard.RecentAreas[0].AreaCode);
+    }
+
+    [Fact]
     public async Task Assigning_someone_already_assigned_is_rejected()
     {
         repository.OpenAssignment = new AreaAssignment { AssignmentId = Guid.NewGuid(), AreaId = kho.AreaId, UserId = repository.User.UserId };

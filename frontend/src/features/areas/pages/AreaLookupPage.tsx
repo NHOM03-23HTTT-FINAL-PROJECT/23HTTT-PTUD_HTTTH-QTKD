@@ -89,6 +89,7 @@ function readQuery(params: URLSearchParams): AreaSearchQuery {
     type: AREA_TYPES.some((t) => t.value === type) ? (type as AreaTypeCode) : '',
     parentCode: params.get('parent') ?? '',
     page: Math.max(1, Number(params.get('page')) || 1),
+    incomplete: params.get('missing') === 'info',
   };
 }
 
@@ -98,6 +99,7 @@ function toParams(query: AreaSearchQuery, view: ViewMode, defaultView: ViewMode)
   if (query.status !== 'active') params.set('status', query.status);
   if (query.type) params.set('type', query.type);
   if (query.parentCode) params.set('parent', query.parentCode);
+  if (query.incomplete) params.set('missing', 'info');
   if (query.page > 1) params.set('page', String(query.page));
   if (view !== defaultView) params.set('view', view);
   return params;
@@ -188,7 +190,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
     setSearchParams(toParams(DEFAULT_QUERY, view, text.defaultView));
   }
 
-  const filtered = query.keyword !== '' || query.status !== DEFAULT_QUERY.status || query.type !== '' || query.parentCode !== '';
+  const filtered = query.keyword !== '' || query.status !== DEFAULT_QUERY.status || query.type !== '' || query.parentCode !== '' || !!query.incomplete;
   const shown = state.kind === 'ok' ? state.result : state.kind === 'loading' ? lastResult.current : null;
   const subtitle =
     variant === 'list'
@@ -310,7 +312,8 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
               label={`Trạng thái: ${STATUS_OPTIONS.find((o) => o.value === query.status)!.label}`}
               onRemove={query.status === 'active' ? undefined : () => update({ status: 'active' })}
             />
-            {query.type && <Chip label={`Loại: ${areaTypeLabel(query.type)}`} onRemove={() => update({ type: '' })} />}
+            {query.incomplete && <Chip label="Thiếu diện tích hoặc sức chứa" onRemove={() => update({ incomplete: false })} />}
+            {query.type && <Chip label={`Loại:${areaTypeLabel(query.type)}`} onRemove={() => update({ type: '' })} />}
             {query.parentCode && (
               <Chip label={`Khu vực cha: ${parentLabel?.name ?? query.parentCode}`} onRemove={() => update({ parentCode: '' })} />
             )}

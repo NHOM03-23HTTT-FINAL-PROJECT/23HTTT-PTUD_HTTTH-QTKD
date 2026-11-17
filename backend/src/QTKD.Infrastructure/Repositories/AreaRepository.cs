@@ -26,6 +26,7 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
             areas = areas.Where(a => a.AreaCode.ToLower().Contains(keyword) || a.AreaName.ToLower().Contains(keyword));
         if (query.Status is { } status) areas = areas.Where(a => a.Status == status);
         if (query.Types is { } types) areas = areas.Where(a => types.Contains(a.AreaType));
+        if (query.Incomplete) areas = areas.Where(a => a.AreaM2 <= 0 || a.Capacity <= 0);
         if (query.Level is { } level) areas = areas.Where(a => a.Level == level);
         if (query.ParentAreaId is { } parentId) areas = areas.Where(a => a.ParentAreaId == parentId);
         if (query.ParentCode is { } parentCode)

@@ -86,6 +86,11 @@ public partial class ContractRepository
         {
             if (query.Status == "in-progress")
                 source = source.Where(c => c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview);
+            else if (query.Status == "later-step")
+                // Sales review (step 1) is finished and the running round is waiting at Legal or Board.
+                source = source.Where(c => (c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview) &&
+                    Rounds.Any(r => r.ContractId == c.ContractId && r.Result == ApprovalResult.Running &&
+                        Steps.Any(s => s.RoundId == r.RoundId && s.StepOrder == 1 && s.StepStatus == ApprovalStepStatus.Completed)));
             else if (query.Status == "needs-action")
                 source = source.Where(c => c.Status == ContractStatus.Draft || c.Status == ContractStatus.RevisionRequested);
             else
