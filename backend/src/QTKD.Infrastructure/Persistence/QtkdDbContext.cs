@@ -49,6 +49,11 @@ public sealed class QtkdDbContext : DbContext
         b.ApplyConfigurationsFromAssembly(typeof(QtkdDbContext).Assembly,
             t => t.Namespace?.StartsWith("QTKD.Infrastructure.Persistence.Configurations", StringComparison.Ordinal) == true);
 
+        // One PostgreSQL enum has one provider CLR mapping. Area exposes a Domain enum;
+        // convert it at this shared persistence boundary instead of registering the same PG type twice.
+        b.Entity<QTKD.Domain.Entities.Area>().Property(a => a.Status)
+            .HasConversion(v => (Schema.ActiveStatus)(int)v, v => (QTKD.Domain.Enums.ActiveStatus)(int)v);
+
         if (Database.ProviderName?.Contains("Sqlite") == true)
         {
             UseSqliteTestShape(b);
@@ -58,6 +63,7 @@ public sealed class QtkdDbContext : DbContext
         b.HasSequence<long>("customer_code_seq");
         b.HasSequence<long>("service_code_seq");
         b.HasSequence<long>("contract_code_seq");
+        b.HasSequence<long>("appendix_code_seq").HasMin(1).HasMax(999999);
     }
 
     // Offline tests only: SQLite has no PostgreSQL enums, column types, default functions or sequences.

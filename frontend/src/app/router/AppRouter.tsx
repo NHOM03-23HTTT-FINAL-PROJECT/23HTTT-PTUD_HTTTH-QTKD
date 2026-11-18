@@ -24,6 +24,11 @@ import { ContractReviewPage } from '@/features/contracts/pages/ContractReviewPag
 import { CoordinationInboxPage } from '@/features/contracts/pages/LegalCoordinationPanel';
 import { ContractEditPage } from '@/features/contracts/pages/ContractEditPage';
 import { ContractListPage } from '@/features/contracts/pages/ContractListPage';
+import { AppendixCreatePage } from '@/features/contracts/pages/AppendixCreatePage';
+import { AppendixEditPage } from '@/features/contracts/pages/AppendixEditPage';
+import { AppendixDetailPage } from '@/features/contracts/pages/AppendixDetailPage';
+import { SigningCreatePage } from '@/features/contracts/pages/SigningCreatePage';
+import { SigningProgressPage } from '@/features/contracts/pages/SigningProgressPage';
 import { ContractProgressPage } from '@/features/contracts/pages/ContractProgressPage';
 import { ApprovalAssignmentPage } from '@/features/contracts/pages/ApprovalAssignmentPage';
 import { AuditLogPage } from '@/features/audit-logs/pages/AuditLogPage';
@@ -87,6 +92,13 @@ export function AppRoutes() {
         <Route element={<RequireAuth />}>
           <Route path={ROUTES.forcedPasswordChange} element={<ForcedPasswordChangePage />} />
           <Route element={<MainLayout />}>
+            <Route path="/hop-dong/:parentCode/phu-luc/tao-moi" element={<BusinessRoute permission="contracts.create" apiReady={CONTRACTS_API_ENABLED} label="Tạo phụ lục"><AppendixCreatePage /></BusinessRoute>} />
+            <Route path="/phu-luc/:code" element={<BusinessRoute permission="contracts.view" apiReady={CONTRACTS_API_ENABLED} label="Chi tiết phụ lục"><AppendixDetailPage /></BusinessRoute>} />
+            <Route path="/phu-luc/:code/chinh-sua" element={<BusinessRoute permission="contracts.create" apiReady={CONTRACTS_API_ENABLED} label="Chỉnh sửa phụ lục"><AppendixEditPage /></BusinessRoute>} />
+            <Route path="/phu-luc/:code/gui-ky" element={<BusinessRoute permission="contracts.create" apiReady={CONTRACTS_API_ENABLED} label="Gửi ký phụ lục"><SigningCreatePage kind="appendix" /></BusinessRoute>} />
+            <Route path="/hop-dong/:code/gui-ky" element={<BusinessRoute permission="contracts.create" apiReady={CONTRACTS_API_ENABLED} label="Gửi ký hợp đồng"><SigningCreatePage /></BusinessRoute>} />
+            <Route path="/phu-luc/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady={CONTRACTS_API_ENABLED} label="Theo dõi ký phụ lục"><SigningProgressPage kind="appendix" /></BusinessRoute>} />
+            <Route path="/hop-dong/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady={CONTRACTS_API_ENABLED} label="Theo dõi ký hợp đồng"><SigningProgressPage /></BusinessRoute>} />
             <Route path={ROUTES.dashboard} element={<DashboardPage />} />
             <Route path={ROUTES.changePassword} element={<ChangePasswordPage />} />
             {/* UC-CHUNG-05: mọi người dùng nội bộ đã đăng nhập; BE chỉ trả thông báo của chính họ. */}

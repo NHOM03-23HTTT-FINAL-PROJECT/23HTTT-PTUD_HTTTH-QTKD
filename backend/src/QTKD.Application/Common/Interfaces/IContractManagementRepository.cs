@@ -96,6 +96,9 @@ public class ContractPage
 
 public class ContractListItem
 {
+    public string DocumentType { get; set; } = "contract";
+    public string? ParentCode { get; set; }
+    public Guid OwnerId { get; set; }
     public Guid Id { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;

@@ -28,6 +28,7 @@ import { BACKEND_ENABLED } from '@/features/contracts/config/backend';
 import { CancellationPanel } from '../components/CancellationPanel';
 import { serverContractsApi } from '../api/serverContractsApi';
 import { formatDateTime } from '@/utils/format';
+import { RelatedAppendices } from '../components/RelatedAppendices';
 
 export type ContractDetailState = { created?: boolean; replayed?: boolean; updated?: boolean };
 export type ContractListState = { cancelled?: string };
@@ -260,6 +261,15 @@ export function ContractDetailPage() {
           </p>
         </div>
         <div className="page-header__actions">
+          {BACKEND_ENABLED && isOwner && user.permissions.has('contracts.create') && ['approved', 'signed', 'active'].includes(contract.status) && (
+            <ButtonLink to={ROUTES.appendixCreate(code)} variant="secondary">+ Tạo phụ lục</ButtonLink>
+          )}
+          {BACKEND_ENABLED && isOwner && user.permissions.has('contracts.create') && contract.status === 'approved' && (
+            <ButtonLink to={ROUTES.signing(code)}>Gửi ký</ButtonLink>
+          )}
+          {BACKEND_ENABLED && (
+            <ButtonLink to={ROUTES.signingProgress(code)} variant="secondary">Theo dõi ký kết</ButtonLink>
+          )}
           {editable && (
             <ButtonLink to={ROUTES.contractEdit(code)} variant="secondary">
               Chỉnh sửa
@@ -387,6 +397,7 @@ export function ContractDetailPage() {
         </aside>
       </div>
 
+      {BACKEND_ENABLED && <RelatedAppendices key={code} code={code} />}
       {BACKEND_ENABLED && !!contract.history?.length && (
         <section className="contract-card contract-section">
           <h2>Lịch sử thay đổi</h2>

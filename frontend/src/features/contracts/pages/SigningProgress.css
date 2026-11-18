@@ -1,0 +1,13 @@
+.signing-progress__table-wrap{overflow-x:auto;border:1px solid var(--border-default);border-radius:10px}
+.signing-progress__table{width:100%;min-width:700px;border-collapse:collapse;font-size:12px;text-align:left}
+.signing-progress__table th,.signing-progress__table td{padding:12px;border-bottom:1px solid var(--border-default);vertical-align:top;overflow-wrap:anywhere}
+.signing-progress__table thead th{background:var(--bg-subtle);color:var(--text-secondary);font-size:11px;font-weight:600}
+.signing-progress__table tbody th{color:var(--accent-strong);font-weight:500}
+.signing-progress__table tbody tr:last-child>*{border-bottom:0}
+.signing-progress__table small{display:block;margin-top:4px;color:var(--text-secondary)}
+.signing-progress__history{display:flex;flex-direction:column;gap:12px;margin:0;padding-left:16px;font-size:12px}
+.signing-progress__history li::marker{color:var(--accent)}
+.signing-progress__history time{display:block;color:var(--text-secondary)}
+.signing-progress__id{overflow-wrap:anywhere}
+.signing-progress__previous,.signing-progress__cancel{display:flex;flex-direction:column;gap:16px}
+.signing-progress__session-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere}

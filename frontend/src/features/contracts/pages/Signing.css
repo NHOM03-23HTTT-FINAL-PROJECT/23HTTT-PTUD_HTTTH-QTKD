@@ -1,0 +1,8 @@
+.signing-summary{padding:16px;border-radius:10px;background:var(--bg-subtle)}
+.signing-summary dd{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.signing-files{display:flex;flex-direction:column;gap:12px;padding:0;margin:0;list-style:none}
+.signing-files li{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border-default);border-radius:8px;font-size:13px}
+.signing-files li>svg{flex-shrink:0;color:var(--text-secondary)}
+.signing-files li>div{display:flex;min-width:0;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+.signing-files small,.signing-field-hint{color:var(--text-secondary);font-size:12px}
+.signing-field-hint{margin:0}

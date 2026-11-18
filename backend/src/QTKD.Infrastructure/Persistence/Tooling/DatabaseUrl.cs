@@ -12,6 +12,28 @@ namespace QTKD.Infrastructure.Persistence.Tooling;
 /// </summary>
 public static partial class DatabaseUrl
 {
+    /// <summary>Validate the API's resolved connection without switching to a different DIRECT_URL.</summary>
+    public static NpgsqlConnectionStringBuilder RequireApiConnection(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            throw new InvalidOperationException("Chưa có ConnectionStrings__Identity cho kiểm tra schema API.");
+        NpgsqlConnectionStringBuilder builder;
+        try { builder = new NpgsqlConnectionStringBuilder(raw); }
+        catch (ArgumentException) { throw new InvalidOperationException("ConnectionStrings__Identity không phải connection string Npgsql hợp lệ."); }
+        if (string.IsNullOrWhiteSpace(builder.Host) || !SupabaseHost().IsMatch(builder.Host) || builder.Port != 5432)
+            throw new InvalidOperationException("Schema API chỉ dùng Direct/Session Supabase cổng 5432.");
+        if (string.IsNullOrWhiteSpace(builder.Database) || string.IsNullOrWhiteSpace(builder.Username) ||
+            string.IsNullOrEmpty(builder.Password) || Placeholder().IsMatch(raw))
+            throw new InvalidOperationException("Cấu hình kết nối API chưa đầy đủ; không gửi secret qua chat.");
+        if (builder.SearchPath != "qtkd" || builder.SslMode is not (SslMode.Require or SslMode.VerifyCA or SslMode.VerifyFull))
+            throw new InvalidOperationException("Kết nối API phải dùng Search Path=qtkd và xác minh TLS theo cấu hình dự án.");
+        // The short-lived deployment process should not retain sessions in the shared pooler.
+        builder.Pooling = false;
+        builder.Timeout = 10;
+        builder.CommandTimeout = 120;
+        return builder;
+    }
+
     public static NpgsqlConnectionStringBuilder Require(string? raw, bool allowDisposableLocal = false, string? baseDirectory = null)
     {
         if (string.IsNullOrWhiteSpace(raw)) throw new InvalidOperationException("Chưa có DIRECT_URL. Các lệnh kiểm tra offline vẫn chạy được.");

@@ -62,15 +62,22 @@ try {
   await withServer(async (db) => {
     await db.exec('CREATE ROLE anon; CREATE ROLE authenticated;');
   }, async (port, db) => {
-    let r = await run(port, 'migrate');
+    let r = await run(port, 'check');
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /pending/);
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 0, 'check must not create schema or migration history');
+    r = await run(port, 'migrate');
     assert.equal(r.code, 0, r.out);
     r = await run(port, 'status');
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, new RegExp(`${migrationCount} applied, 0 pending`));
-    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 33); // 32 application tables + EF history after customer consolidation
+    r = await run(port, 'check');
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 36); // 32 consolidated application tables + 3 appendix/signing tables + EF history
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('customer_profile_data','customer_operation','customer_status_outbox','customer_status_delegation')"), 0);
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('contract_appendix_detail','signing_evidence','signing_mail') AND rowsecurity"), 3, 'appendix and signing tables exist with RLS enabled');
     for (const role of ['anon', 'authenticated'])
-      for (const table of ['customer', 'notification', 'idempotency_request']) {
+      for (const table of ['customer', 'notification', 'idempotency_request', 'contract_appendix_detail', 'signing_evidence', 'signing_mail']) {
         const result = await db.query('SELECT has_table_privilege($1, $2, $3) AS allowed', [role, 'qtkd.' + table, 'SELECT,INSERT,UPDATE,DELETE']);
         assert.equal(result.rows[0].allowed, false, role + ' must not have direct access to ' + table);
       }
@@ -222,7 +229,10 @@ try {
       await db.query("INSERT INTO qtkd._prisma_migrations(id, checksum, finished_at, migration_name) VALUES ($1, 'x', now(), $2)",
         [String(i), name.replace(/\.sql$/, '')]);
   }, async (port, db) => {
-    let r = await run(port, 'migrate');
+    let r = await run(port, 'check');
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /adopt/);
+    r = await run(port, 'migrate');
     assert.equal(r.code, 1, 'migrate must refuse a Prisma DB that was not adopted');
     assert.match(r.out, /adopt/);
     r = await run(port, 'adopt');

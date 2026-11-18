@@ -17,6 +17,8 @@
     "test:ef-parity": "node tests/ef-schema-parity.mjs",
     "test:dbtool": "dotnet build ../backend/src/QTKD.DbTool && node tests/dbtool-pglite.mjs",
     "test:contracts": "node tests/contracts-api.mjs",
+    "test:appendix-signing": "node tests/appendix-signing-schema.mjs",
+    "test:appendix-code": "node tests/appendix-code-sequence.mjs",
     "check": "npm test && npm run test:ef-parity && npm run test:dbtool"
   },
   "dependencies": {

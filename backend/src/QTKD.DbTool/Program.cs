@@ -10,6 +10,7 @@ using QTKD.Infrastructure.Persistence.Tooling;
 // QTKD.DbTool <command> [--disposable-local] [--env <file>]
 //   connection-check  SELECT 1 only
 //   status            applied / pending EF migrations
+//   check             fail if schema has pending migrations (read only)
 //   adopt             DB built by Prisma: record the baseline in EF history, no DDL
 //   migrate           apply pending EF migrations
 //   seed [--dry-run]  idempotent demo seed (--dry-run: offline fixture check, no connection)
@@ -42,15 +43,24 @@ try
             return 0;
         }
         case "status":
+        case "check":
         {
             await using var db = Context();
             if (await PrismaAdoption.NeedsAdoption(db, ct))
+            {
                 Console.WriteLine("DB do Prisma dựng, chưa adopt sang EF Core. Chạy lệnh adopt trước migrate.");
+                if (command == "check") return 2;
+            }
             var applied = (await db.Database.GetAppliedMigrationsAsync(ct)).ToList();
             var pending = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();
             foreach (var id in applied) Console.WriteLine($"applied  {id}");
             foreach (var id in pending) Console.WriteLine($"pending  {id}");
             Console.WriteLine($"{applied.Count} applied, {pending.Count} pending.");
+            if (command == "check" && pending.Count > 0)
+            {
+                Console.Error.WriteLine("Schema chưa sẵn sàng. Người phụ trách DB chạy backend/Start-Api.ps1 -Migrate rồi khởi động lại API.");
+                return 2;
+            }
             return 0;
         }
         case "adopt":
@@ -84,7 +94,7 @@ try
             return 0;
         }
         default:
-            Console.Error.WriteLine("Lệnh: connection-check | status | adopt | migrate | seed [--dry-run]. Tùy chọn: --env <file>, --disposable-local.");
+            Console.Error.WriteLine("Lệnh: connection-check | status | check | adopt | migrate | seed [--dry-run]. Tùy chọn: --env <file>, --api-connection, --disposable-local.");
             return 1;
     }
 }
@@ -101,8 +111,10 @@ catch (Exception error)
     return 1;
 }
 
-NpgsqlConnectionStringBuilder Connection() => DatabaseUrl.Require(Environment.GetEnvironmentVariable("DIRECT_URL"),
-    args.Contains("--disposable-local"), envFile is null ? null : Path.GetDirectoryName(Path.GetFullPath(envFile)));
+NpgsqlConnectionStringBuilder Connection() => args.Contains("--api-connection")
+    ? DatabaseUrl.RequireApiConnection(Environment.GetEnvironmentVariable("ConnectionStrings__Identity"))
+    : DatabaseUrl.Require(Environment.GetEnvironmentVariable("DIRECT_URL"),
+        args.Contains("--disposable-local"), envFile is null ? null : Path.GetDirectoryName(Path.GetFullPath(envFile)));
 
 QtkdDbContext Context() => new(QtkdPersistence.Options(Connection().ConnectionString));
 

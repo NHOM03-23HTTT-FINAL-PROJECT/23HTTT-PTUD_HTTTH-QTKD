@@ -41,7 +41,9 @@ export type ContractStatus =
   | 'revision-requested'
   | 'rejected'
   | 'approved'
+  | 'signed'
   | 'active'
+  | 'expired'
   | 'cancelled';
 
 /** Bộ lọc tổng hợp chỉ dùng khi tra danh sách; không phải trạng thái lưu của hợp đồng. */
@@ -199,11 +201,12 @@ export type ContractListItem = Pick<
   | 'status'
   | 'ownerName'
   | 'updatedAt'
-> & { stepLabel?: string; areaCodes: string[] };
+  > & { stepLabel?: string; areaCodes: string[]; documentType?: 'contract' | 'appendix'; parentCode?: string | null };
 
 export type ContractScope = 'own' | 'department' | 'granted' | 'assigned';
 
 export type ContractListQuery = {
+  documentType?: 'all' | 'contract' | 'appendix';
   keyword: string;
   status: ContractStatusFilter | '';
   areaCode: string;

@@ -190,7 +190,7 @@ public sealed class DatabaseToolingTests
         var tables = source["tables"]!.AsObject().ToDictionary(t => t.Key, t => t.Value!.AsArray().Select(c => c!.GetValue<string>()).ToList());
         var entities = Model.GetEntityTypes().ToDictionary(e => e.GetTableName()!);
         Assert.Equal(239, tables.Values.Sum(c => c.Count));
-        Assert.Equal(["contract_cancellation_request", "contract_delivery", "idempotency_request", "permission", "role_definition", "role_permission"],
+        Assert.Equal(["contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "idempotency_request", "permission", "role_definition", "role_permission", "signing_evidence", "signing_mail"],
             entities.Keys.Where(t => !tables.ContainsKey(t)).Order().ToArray());
         var additions = new Dictionary<string, string[]>
         {
@@ -218,6 +218,13 @@ public sealed class DatabaseToolingTests
                 .Select(fk => (Column: $"{e.Key}.{fk.Properties[0].GetColumnName()}", Target: fk.PrincipalEntityType.GetTableName())))
             .Where(fk => !later.Contains(fk.Column)).Select(fk => $"{fk.Column}->{fk.Target}").Order().ToArray();
         Assert.Equal(fks, actualFks);
+    }
+
+    [Fact]
+    public void Snapshot_matches_the_current_model_before_any_migration_is_applied()
+    {
+        using var db = new QtkdDbContext(QtkdPersistence.Options("Host=offline.invalid"));
+        Assert.False(db.Database.HasPendingModelChanges());
     }
 
     [Fact]
