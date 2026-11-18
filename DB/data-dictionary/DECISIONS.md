@@ -49,3 +49,10 @@ Theo yêu cầu người dùng, EF Core sở hữu migration của toàn bộ sc
 - EF không biểu diễn được `ON UPDATE` của FK. FK hiện có giữ `ON UPDATE RESTRICT/CASCADE` trong DB; FK do EF tạo về sau là `NO ACTION`.
 - Seed chuyển sang .NET (`QTKD.DbTool seed`). Fixture xuất nguyên từ `seed-data.ts` sang `demo-seed.json`, cùng ID, cùng thứ tự chèn, cùng quy tắc không ghi đè. Các kiểm tra của `validate-seed.ts` được port sang `DemoSeedValidator`.
 - Code hợp đồng/phê duyệt vẫn dùng SQL thô, không đổi trong lượt này. Chưa áp `adopt`/`migrate` lên Supabase dùng chung.
+
+## Bỏ Prisma, gộp entity, repository chỉ dùng EF Core (18/11/2026)
+
+- Bảng `_prisma_migrations` đã xóa (migration `20261118000100_DropPrismaHistory`); 9 migration đầu đổi tên `*_Baseline*`, lịch sử EF trên Supabase đã đổi tên tương ứng. Lệnh `adopt` bị gỡ.
+- Entity và enum của schema nằm ở `QTKD.Domain/Entities`, `QTKD.Domain/Enums`; một enum `ActiveStatus` cho cả khu vực và khách hàng.
+- Repository không còn SQL thô. Khóa dòng giữ nguyên ngữ nghĩa qua `RowLocks.ForUpdate/ForShare`; chuỗi khu vực cha (trước là CTE đệ quy) được đọc rồi khóa bằng một câu theo thứ tự `area_id` và đọc lại để bảo đảm không đổi.
+

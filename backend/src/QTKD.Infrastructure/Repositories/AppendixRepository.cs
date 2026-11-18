@@ -42,8 +42,8 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
         // Parent first is the common ordering for every operation that reserves an amendment interval.
         if (forUpdate)
         {
-            await db.Contracts.FromSqlInterpolated($"SELECT * FROM qtkd.contract WHERE contract_id = {row.ParentContractId} FOR UPDATE").AsNoTracking().ToListAsync(ct);
-            await db.Contracts.FromSqlInterpolated($"SELECT * FROM qtkd.contract WHERE contract_id = {row.ContractId} FOR UPDATE").AsNoTracking().ToListAsync(ct);
+            await db.Contracts.Where(c => c.ContractId == row.ParentContractId).Select(c => c.ContractId).ForUpdate().ToListAsync(ct);
+            await db.Contracts.Where(c => c.ContractId == row.ContractId).Select(c => c.ContractId).ForUpdate().ToListAsync(ct);
             row = await Scoped(actor).SingleOrDefaultAsync(c => c.ContractCode == code, ct);
             if (row == null) return null;
         }
@@ -206,7 +206,7 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
     {
         try
         {
-            var number = await db.Database.SqlQueryRaw<long>("SELECT nextval('qtkd.appendix_code_seq') AS \"Value\"").SingleAsync(ct);
+            var number = await db.NextValueAsync("appendix_code_seq", ct);
             return "PL-" + number.ToString("D6", CultureInfo.InvariantCulture);
         }
         catch (Npgsql.PostgresException error) when (error.SqlState == "2200H")
@@ -218,22 +218,18 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
     {
         foreach (var change in draft.ServiceChanges.OrderBy(c => c.ServiceCode, StringComparer.Ordinal).ThenBy(c => c.AreaCode, StringComparer.Ordinal))
         {
-            var service = await db.Set<Service>().FromSqlInterpolated($"SELECT * FROM qtkd.service WHERE service_code = {change.ServiceCode} FOR SHARE").AsNoTracking().SingleOrDefaultAsync(ct);
+            var service = (await db.Set<Service>().AsNoTracking().Where(s => s.ServiceCode == change.ServiceCode).ForShare().ToListAsync(ct)).SingleOrDefault();
             if (service == null) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ không tồn tại." } });
             // Existing pairs are validated against the contract's service timeline by AppendixEffectivity.
             // Removing a historical pair must remain possible if its catalog area/link was retired.
             if (change.Operation == "remove") continue;
             if (service.RequiresArea && string.IsNullOrWhiteSpace(change.AreaCode)) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ yêu cầu khu vực thực hiện." } });
             if (change.AreaCode == null) continue;
-            var chain = await db.Set<Area>().FromSqlInterpolated($"""
-                WITH RECURSIVE chain AS (
-                    SELECT area_id, parent_area_id FROM qtkd.area WHERE area_code = {change.AreaCode}
-                    UNION SELECT a.area_id, a.parent_area_id FROM qtkd.area a JOIN chain x ON a.area_id=x.parent_area_id
-                ) SELECT a.* FROM qtkd.area a JOIN chain x USING(area_id) ORDER BY a.area_id FOR SHARE OF a
-                """).AsNoTracking().ToListAsync(ct);
+            var chain = await AreaChains.LockAsync(db, change.AreaCode, ct);
             var area = chain.SingleOrDefault(a => a.AreaCode == change.AreaCode);
             if (area == null || chain.Any(a => a.Status != AreaStatus.Active)) throw new BusinessException("AREA_INACTIVE", 409);
-            var link = await db.Set<AreaService>().FromSqlInterpolated($"SELECT * FROM qtkd.area_service WHERE service_id={service.ServiceId} AND area_id={area.AreaId} FOR SHARE").AsNoTracking().SingleOrDefaultAsync(ct);
+            var link = (await db.Set<AreaService>().AsNoTracking().Where(l => l.ServiceId == service.ServiceId && l.AreaId == area.AreaId)
+                .ForShare().ToListAsync(ct)).SingleOrDefault();
             if (link == null) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ không khả dụng tại khu vực đã chọn." } });
         }
     }

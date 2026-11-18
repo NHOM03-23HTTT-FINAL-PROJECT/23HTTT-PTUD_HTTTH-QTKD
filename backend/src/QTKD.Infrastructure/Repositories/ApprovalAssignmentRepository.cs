@@ -1,7 +1,5 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using NpgsqlTypes;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.ContractApprovals;
 using QTKD.Domain.Contracts;
@@ -15,45 +13,27 @@ using UserStatus = QTKD.Domain.Identity.UserStatus;
 namespace QTKD.Infrastructure.Repositories;
 
 /// <summary>
-/// SYS-CTR-10 through EF Core on QtkdDbContext. The assigner and candidate checks are SQL because, inside the write
-/// transaction, they lock the rows they read (FOR SHARE); the contract document is read with ContractApprovalRepository
+/// SYS-CTR-10 through EF Core on QtkdDbContext. Inside the write transaction the assigner and candidate checks lock
+/// the rows they read (FOR SHARE); the contract document is read with ContractApprovalRepository
 /// so the board returns the same shape as the review screens.
 /// </summary>
 public sealed class ApprovalAssignmentRepository(QtkdDbContext db, IHttpContextAccessor? http = null) : IApprovalAssignmentRepository
 {
-    private const string AssignerSql = """
-        SELECT 1 AS "Value"
-        FROM qtkd.user_account u
-        JOIN qtkd.role_permission p ON p.role = u.role AND p.permission_code = 'approvals.assign'
-        WHERE u.user_id = @actor AND u.status = 'Active' AND NOT u.must_change_password
-        """;
-
-    private const string CandidatesSql = """
-        SELECT u.user_id AS "Id", u.full_name AS "Name", r.name AS "Title", d.department_name AS "Department"
-        FROM qtkd.user_account u
-        JOIN qtkd.role_definition r ON r.code = u.role
-        JOIN qtkd.role_permission p ON p.role = u.role AND p.permission_code = @permission
-        JOIN qtkd.department d USING (department_id)
-        WHERE u.role::text = ANY(@roles) AND u.status = 'Active' AND NOT u.must_change_password
-          AND u.user_id <> @owner AND d.code = @department
-          AND (@candidate::uuid IS NULL OR u.user_id = @candidate::uuid)
-        ORDER BY u.full_name
-        """;
-
-    // Inside the write transaction: a concurrent revocation of the role or permission waits for this one.
-    private const string Lock = " FOR SHARE OF u, p";
-    private const string LockedAssignerSql = AssignerSql + Lock;
-    private const string LockedCandidatesSql = CandidatesSql + " FOR SHARE OF u, p, d";
-
     private bool InTransaction => db.Database.CurrentTransaction is not null;
 
+    // Inside the write transaction the reads below lock their rows (FOR SHARE): a concurrent revocation of the role,
+    // permission or department waits for this transaction.
+    private IQueryable<T> Shared<T>(IQueryable<T> query) => InTransaction ? query.ForShare() : query;
+
     public async Task<bool> IsAssignerAsync(Guid actorId, CancellationToken ct) =>
-        (await db.Database.SqlQueryRaw<int>(InTransaction ? LockedAssignerSql : AssignerSql, new NpgsqlParameter("actor", actorId)).ToListAsync(ct)).Count > 0;
+        (await Shared(from u in db.UserAccounts
+                      join p in db.Set<RolePermission>() on u.Role equals p.Role
+                      where p.PermissionCode == "approvals.assign" && u.UserId == actorId
+                          && u.Status == UserStatus.Active && !u.MustChangePassword
+                      select u.UserId).ToListAsync(ct)).Count > 0;
 
     public async Task<IReadOnlySet<string>> ManagedDepartmentsAsync(Guid actorId, CancellationToken ct) =>
-        (InTransaction
-            ? await db.Database.SqlQueryRaw<string>("SELECT code AS \"Value\" FROM qtkd.department WHERE manager_id=@actor FOR SHARE", new NpgsqlParameter("actor", actorId)).ToListAsync(ct)
-            : await db.Set<Department>().AsNoTracking().Where(d => d.ManagerId == actorId).Select(d => d.Code).ToListAsync(ct)).ToHashSet();
+        (await Shared(db.Set<Department>().AsNoTracking().Where(d => d.ManagerId == actorId).Select(d => d.Code)).ToListAsync(ct)).ToHashSet();
 
     public async Task<IReadOnlyDictionary<string, string>> RoleDepartmentsAsync(CancellationToken ct) =>
         (await db.Set<RoleDefinition>().AsNoTracking().Select(r => new { r.Code, r.DepartmentCode }).ToListAsync(ct))
@@ -74,14 +54,22 @@ public sealed class ApprovalAssignmentRepository(QtkdDbContext db, IHttpContextA
 
     public async Task<IReadOnlyList<AssignmentCandidate>> FindCandidatesAsync(CandidateQuery query, CancellationToken ct)
     {
-        var rows = await db.Database.SqlQueryRaw<CandidateRow>(InTransaction ? LockedCandidatesSql : CandidatesSql,
-                new NpgsqlParameter("permission", query.Permission),
-                new NpgsqlParameter("roles", query.Roles.ToArray()),
-                new NpgsqlParameter("owner", query.OwnerId),
-                new NpgsqlParameter("department", query.DepartmentCode),
-                new NpgsqlParameter("candidate", NpgsqlDbType.Uuid) { Value = (object?)query.Candidate ?? DBNull.Value })
+        // Unknown role names match nobody, as before.
+        var roles = query.Roles.Select(r => Enum.TryParse<UserRole>(r, out var role) ? role : (UserRole?)null)
+            .Where(r => r.HasValue).Select(r => r!.Value).ToArray();
+        // The role title is read in a scalar subquery so role_definition is not locked.
+        return await Shared(
+            from u in db.UserAccounts
+            join p in db.Set<RolePermission>() on u.Role equals p.Role
+            join d in db.Set<Department>() on u.DepartmentId equals d.DepartmentId
+            where p.PermissionCode == query.Permission && roles.Contains(u.Role)
+                && u.Status == UserStatus.Active && !u.MustChangePassword
+                && u.UserId != query.OwnerId && d.Code == query.DepartmentCode
+                && (query.Candidate == null || u.UserId == query.Candidate)
+            orderby u.FullName
+            select new AssignmentCandidate(u.UserId, u.FullName,
+                db.Set<RoleDefinition>().Where(r => r.Code == u.Role).Select(r => r.Name).Single(), d.DepartmentName))
             .ToListAsync(ct);
-        return rows.Select(r => new AssignmentCandidate(r.Id, r.Name, r.Title, r.Department)).ToList();
     }
 
     public async Task<IReadOnlyList<AssignmentWorkload>> FindWorkloadAsync(WorkloadQuery query, CancellationToken ct)
@@ -154,13 +142,5 @@ public sealed class ApprovalAssignmentRepository(QtkdDbContext db, IHttpContextA
             ValueBefore = before, ValueAfter = after, IpAddress = http?.HttpContext?.Connection.RemoteIpAddress?.ToString()
         });
         await db.SaveChangesAsync(ct);
-    }
-
-    public sealed class CandidateRow
-    {
-        public Guid Id { get; set; }
-        public string Name { get; set; } = "";
-        public string Title { get; set; } = "";
-        public string Department { get; set; } = "";
     }
 }

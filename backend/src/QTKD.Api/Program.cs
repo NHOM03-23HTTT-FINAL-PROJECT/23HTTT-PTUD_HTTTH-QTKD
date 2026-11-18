@@ -134,9 +134,6 @@ builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
 });
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = 21 * 1024 * 1024);
-builder.Services.AddSingleton(sp => NpgsqlDataSource.Create(
-    sp.GetRequiredService<IConfiguration>().GetConnectionString("Identity")!));
-builder.Services.AddSingleton<PgDatabase>();
 builder.Services.AddScoped<ICurrentActor, CurrentActor>();
 builder.Services.AddScoped<IContractFileStorage>(_ => new ContractFileStorage(
     Path.GetFullPath(builder.Configuration["Storage:Root"] ?? Path.Combine(builder.Environment.ContentRootPath, ".data", "uploads"))));
@@ -184,7 +181,7 @@ app.Use(async (context, next) =>
     catch (BusinessException error)
     {
         context.Response.StatusCode = error.Status;
-        var body = System.Text.Json.JsonSerializer.SerializeToNode(error.Details ?? new { }, PgDatabase.Json)!.AsObject();
+        var body = System.Text.Json.JsonSerializer.SerializeToNode(error.Details ?? new { }, System.Text.Json.JsonSerializerOptions.Web)!.AsObject();
         body["code"] = error.Code;
         await context.Response.WriteAsJsonAsync(body);
     }

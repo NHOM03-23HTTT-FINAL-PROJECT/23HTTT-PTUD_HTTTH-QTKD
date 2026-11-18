@@ -37,6 +37,18 @@ public sealed class QtkdDbContext : DbContext
     public DbSet<RolePermission> Grants => Set<RolePermission>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    /// <summary>Next value of a qtkd sequence (PostgreSQL only).</summary>
+    public Task<long> NextValueAsync(string sequence, CancellationToken ct) =>
+        Database.SqlQuery<long>($"SELECT nextval({Schema + "." + sequence}::regclass) AS \"Value\"").SingleAsync(ct);
+
+    /// <summary>Database clock (clock_timestamp()), or UTC now outside PostgreSQL.</summary>
+    public Task<DateTime> ClockTimestampAsync(CancellationToken ct) => Database.IsNpgsql()
+        ? Database.SqlQuery<DateTime>($"SELECT clock_timestamp() AS \"Value\"").SingleAsync(ct)
+        : Task.FromResult(DateTime.UtcNow);
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.AddInterceptors(RowLockInterceptor.Instance);
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // The database only has the indexes the original DDL declared; EF must not add one per foreign key.

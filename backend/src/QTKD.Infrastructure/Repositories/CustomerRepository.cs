@@ -40,9 +40,7 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
     }
     public async Task<ICustomerTransaction> Begin(CancellationToken ct, bool repeatableRead = false) =>
         new Transaction(db, await db.Database.BeginTransactionAsync(repeatableRead ? IsolationLevel.RepeatableRead : IsolationLevel.ReadCommitted, ct));
-    public Task<DateTime> Now(CancellationToken ct) => db.Database.IsNpgsql()
-        ? db.Database.SqlQuery<DateTime>($"SELECT clock_timestamp() AS \"Value\"").SingleAsync(ct)
-        : Task.FromResult(DateTime.UtcNow);
+    public Task<DateTime> Now(CancellationToken ct) => db.ClockTimestampAsync(ct);
     public Task<CustomerActor?> Actor(Guid id, CancellationToken ct) =>
         (from u in Users join d in db.Set<Department>() on u.DepartmentId equals d.DepartmentId
          where u.UserId == id && u.Status == UserStatus.Active && d.Code == "KD"
@@ -52,13 +50,8 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
     public async Task<CustomerActor?> AuthorizeMutation(Guid id, Guid session, string permission, bool exclusive, CancellationToken ct)
     {
         // Same lock and user-lock order as Identity administration/logout.
-        if (db.Database.IsNpgsql())
-        {
-            if (exclusive) await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(22023)", ct);
-            else await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(22023)", ct);
-            await db.Set<DbUser>().FromSqlInterpolated($"SELECT * FROM qtkd.user_account WHERE user_id={id} FOR UPDATE")
-                .AsNoTracking().ToListAsync(ct);
-        }
+        await db.Database.AdvisoryLockAsync(RowLocks.AdministrationKey, shared: !exclusive, ct);
+        await Users.Where(u => u.UserId == id).Select(u => u.UserId).ForUpdate().ToListAsync(ct);
         var now = await Now(ct);
         return await (from u in Users join d in db.Set<Department>() on u.DepartmentId equals d.DepartmentId
                       where u.UserId == id && u.Status == UserStatus.Active && !u.MustChangePassword && d.Code == "KD"
@@ -73,9 +66,8 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
         return await db.Set<LoginSession>().AnyAsync(s => s.SessionId == session && s.UserId == id && !s.IsRevoked
             && s.ExpiresAt > now && s.LastActivityAt.AddMinutes(idle) > now, ct);
     }
-    public Task LockRequest(Guid actor, string operation, string key, CancellationToken ct) => db.Database.IsNpgsql()
-        ? db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({$"customer:{actor}:{operation}:{key}"}, 0))", ct)
-        : Task.CompletedTask;
+    public Task LockRequest(Guid actor, string operation, string key, CancellationToken ct) =>
+        db.Database.AdvisoryLockAsync($"customer:{actor}:{operation}:{key}", ct);
     private static string ReceiptOperation(string operation) => "customer:" + operation;
     public async Task<CustomerReceipt?> Receipt(Guid actor, string operation, string key, CancellationToken ct)
     {
@@ -105,11 +97,10 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
             creator == null ? null : creator.FullName, c.CustomerUpdatedAt, c.CustomerCode, c.InterestedServices);
     public async Task<CustomerRecord?> Find(Guid department, string code, bool forUpdate, CancellationToken ct)
     {
-        if (forUpdate && db.Database.IsNpgsql())
-            await db.Set<Customer>().FromSqlInterpolated($"""
-                SELECT c.* FROM qtkd.customer c JOIN qtkd.user_account owner ON owner.user_id=c.account_manager_id
-                WHERE c.customer_code={code} AND owner.department_id={department} FOR UPDATE OF c
-                """).AsNoTracking().ToListAsync(ct);
+        if (forUpdate)
+            await db.Set<Customer>().Where(c => c.CustomerCode == code
+                    && Users.Any(owner => owner.UserId == c.AccountManagerId && owner.DepartmentId == department))
+                .Select(c => c.CustomerId).ForUpdate().ToListAsync(ct);
         return await Records(Scoped(department).Where(c => c.CustomerCode == code)).SingleOrDefaultAsync(ct);
     }
     public Task<CustomerRecord?> Find(Guid department, Guid id, CancellationToken ct) =>

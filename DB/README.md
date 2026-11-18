@@ -10,7 +10,7 @@ Phải dừng API cũ trong lúc áp migration, triển khai API mới sau khi s
 
 ## Cập nhật 04/11/2026: EF Core sở hữu schema
 
-Từ ngày này, **EF Core quản lý migration của toàn bộ schema `qtkd`** . Schema giữ nguyên: 32 bảng, gồm 26 bảng dictionary, 3 bảng Identity và 3 bảng vận hành hợp đồng (`contract_cancellation_request`, `contract_delivery`, `idempotency_request`), cùng 20 enum, CHECK, trigger, RLS và dữ liệu quyền ban đầu. Code hợp đồng/phê duyệt vẫn dùng SQL thô. Notifications dùng EF Core LINQ.
+Từ ngày này, **EF Core quản lý migration của toàn bộ schema `qtkd`**. Schema giữ nguyên: 32 bảng, gồm 26 bảng dictionary, 3 bảng Identity và 3 bảng vận hành hợp đồng (`contract_cancellation_request`, `contract_delivery`, `idempotency_request`), cùng 20 enum, CHECK, trigger, RLS và dữ liệu quyền ban đầu. Mọi repository truy cập DB bằng EF Core LINQ (xem mục khóa dòng bên dưới).
 
 | Nội dung | Vị trí |
 | --- | --- |
@@ -88,7 +88,7 @@ dotnet ef migrations add <Ten> -p src/QTKD.Infrastructure -s src/QTKD.Infrastruc
 
 Sửa entity/configuration trước, rồi review file sinh ra. Thêm SQL cho CHECK/trigger/RLS nếu cần. Bảng mới phải bật RLS và thu hồi quyền `anon`/`authenticated` như các bảng khác. Sau đó chạy `npm run check` trong `DB/`.
 
-Các module duyệt/hợp đồng ghi DB bằng SQL thô. Đổi tên cột/enum thì phải sửa cả những chỗ đó.
+Repository chỉ dùng EF Core LINQ. Khóa dòng PostgreSQL viết bằng `.ForUpdate()` / `.ForShare()` (`Persistence/RowLocks.cs`): interceptor nối `FOR UPDATE`/`FOR SHARE` vào câu SELECT; bảng chỉ dùng để lọc đặt trong `Any()` để không bị khóa. Advisory lock dùng `Database.AdvisoryLockAsync`, sequence dùng `QtkdDbContext.NextValueAsync`. Bộ seed của `QTKD.DbTool` vẫn chèn bằng SQL vì đọc fixture JSON theo tên bảng.
 
 ## File
 

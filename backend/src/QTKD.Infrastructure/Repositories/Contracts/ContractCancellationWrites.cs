@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using QTKD.Infrastructure.Persistence;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Identity;
@@ -16,8 +17,9 @@ public partial class ContractRepository
             (s.Status == SigningStatus.Succeeded || s.CompanySignedAt != null || s.CustomerSignedAt != null), ct);
 
     public async Task<bool> HasRunningSigningAsync(Guid id, CancellationToken ct) =>
-        (await db.Set<SigningSession>().FromSqlInterpolated($"SELECT * FROM qtkd.signing_session WHERE contract_id = {id} AND status IN ('Signing','PendingSend') FOR UPDATE")
-            .AsNoTracking().ToListAsync(ct)).Count > 0;
+        (await db.Set<SigningSession>().AsNoTracking()
+            .Where(s => s.ContractId == id && (s.Status == SigningStatus.Signing || s.Status == SigningStatus.PendingSend))
+            .Select(s => s.SigningSessionId).ForUpdate().ToListAsync(ct)).Count > 0;
 
     public async Task<CancellationApprovers> ApproversAsync(Guid departmentId, CancellationToken ct) => new()
     {
@@ -52,9 +54,8 @@ public partial class ContractRepository
 
     public async Task<CancellationState?> LockCancellationAsync(Guid contractId, Guid requestId, CancellationToken ct)
     {
-        var rows = await db.Set<ContractCancellationRequest>()
-            .FromSqlInterpolated($"SELECT * FROM qtkd.contract_cancellation_request WHERE contract_id = {contractId} AND request_id = {requestId} FOR UPDATE")
-            .AsNoTracking().ToListAsync(ct);
+        var rows = await db.Set<ContractCancellationRequest>().AsNoTracking()
+            .Where(r => r.ContractId == contractId && r.RequestId == requestId).ForUpdate().ToListAsync(ct);
         var r = rows.SingleOrDefault();
         return r == null ? null : new CancellationState
         {

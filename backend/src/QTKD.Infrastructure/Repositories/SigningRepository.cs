@@ -65,8 +65,8 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         return result;
     }
 
-    private Task Lock(Guid id, CancellationToken ct) => db.Contracts.FromSqlInterpolated($"SELECT * FROM qtkd.contract WHERE contract_id={id} FOR UPDATE")
-        .AsNoTracking().ToListAsync(ct);
+    private Task Lock(Guid id, CancellationToken ct) =>
+        db.Contracts.Where(c => c.ContractId == id).Select(c => c.ContractId).ForUpdate().ToListAsync(ct);
 
     private async Task RequireLive(Contract document, CancellationToken ct)
     {

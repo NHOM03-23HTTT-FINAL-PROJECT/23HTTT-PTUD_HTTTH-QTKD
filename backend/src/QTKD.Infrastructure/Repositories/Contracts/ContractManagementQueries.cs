@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using QTKD.Infrastructure.Persistence;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
 using QTKD.Domain.Contracts;
@@ -173,35 +174,26 @@ public partial class ContractRepository
         var id = await Scoped(actor).Where(c => c.ContractCode == code).Select(c => (Guid?)c.ContractId).SingleOrDefaultAsync(ct);
         if (id == null)
             return null;
-        await db.Contracts.FromSqlInterpolated($"SELECT * FROM qtkd.contract WHERE contract_id = {id.Value} FOR UPDATE")
-            .AsNoTracking().ToListAsync(ct);
+        await db.Contracts.Where(c => c.ContractId == id.Value).Select(c => c.ContractId).ForUpdate().ToListAsync(ct);
         return await FindAsync(actor, code, ct);
     }
 
     public async Task<ContractReferences> LockReferencesAsync(Actor actor, ContractDraft draft, CancellationToken ct)
     {
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(22023)", ct);
+        await db.Database.AdvisoryLockAsync(RowLocks.AdministrationKey, shared: true, ct);
         var customerId = await AvailableCustomers(actor).Where(c => c.CustomerCode == draft.CustomerCode).Select(c => (Guid?)c.CustomerId).SingleOrDefaultAsync(ct);
         var customers = customerId is { } id
-            ? await db.Set<Customer>().FromSqlInterpolated($"SELECT * FROM qtkd.customer WHERE customer_id = {id} FOR SHARE").AsNoTracking().Select(CustomerData).ToListAsync(ct)
+            ? await db.Set<Customer>().AsNoTracking().Where(c => c.CustomerId == id).Select(CustomerData).ForShare().ToListAsync(ct)
             : new List<ContractCustomer>();
         var result = new ContractReferences { Customer = customers.SingleOrDefault() };
         var services = new List<ContractCatalogService>();
         foreach (var item in draft.Services.OrderBy(s => s.ServiceCode, StringComparer.Ordinal))
         {
-            var rows = await db.Set<Service>().FromSqlInterpolated($"SELECT * FROM qtkd.service WHERE service_code = {item.ServiceCode} FOR SHARE")
-                .AsNoTracking().ToListAsync(ct);
+            var rows = await db.Set<Service>().AsNoTracking().Where(s => s.ServiceCode == item.ServiceCode).ForShare().ToListAsync(ct);
             services.AddRange(rows.Select(ServiceData.Compile()));
             if (string.IsNullOrWhiteSpace(item.AreaCode) || result.AreaChains.ContainsKey(item.AreaCode))
                 continue;
-            var areas = await db.Set<Area>().FromSqlInterpolated($"""
-                WITH RECURSIVE chain AS (
-                    SELECT area_id, parent_area_id FROM qtkd.area WHERE area_code = {item.AreaCode}
-                    UNION
-                    SELECT a.area_id, a.parent_area_id FROM qtkd.area a JOIN chain x ON a.area_id = x.parent_area_id
-                )
-                SELECT a.* FROM qtkd.area a JOIN chain x USING(area_id) ORDER BY a.area_id FOR SHARE OF a
-                """).AsNoTracking().ToListAsync(ct);
+            var areas = await AreaChains.LockAsync(db, item.AreaCode, ct);
             result.AreaChains[item.AreaCode] = areas.Select(AreaData.Compile()).ToArray();
         }
         result.Services = services;

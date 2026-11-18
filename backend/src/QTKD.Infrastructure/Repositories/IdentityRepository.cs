@@ -18,20 +18,15 @@ public sealed class IdentityRepository(QtkdDbContext db) : IIdentityRepository
 
     public async Task LockUser(Guid id, CancellationToken ct)
     {
-        if (db.Database.IsNpgsql())
-            await db.UserAccounts.FromSqlInterpolated(
-                $"SELECT * FROM qtkd.user_account WHERE user_id = {id} FOR UPDATE").LoadAsync(ct);
+        await db.UserAccounts.Where(x => x.UserId == id).ForUpdate().LoadAsync(ct);
 
         // EF tracking queries do not overwrite a snapshot loaded earlier in this scope.
         var tracked = db.ChangeTracker.Entries<UserAccount>().FirstOrDefault(x => x.Entity.UserId == id);
         if (tracked is not null) await tracked.ReloadAsync(ct);
     }
 
-    public async Task LockAdministration(CancellationToken ct)
-    {
-        if (db.Database.IsNpgsql())
-            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(22023)", ct);
-    }
+    public Task LockAdministration(CancellationToken ct) =>
+        db.Database.AdvisoryLockAsync(RowLocks.AdministrationKey, shared: false, ct);
 
     public Task<Guid?> FindUserId(string identifier, CancellationToken ct) => db.UserAccounts
         .Where(x => x.Username.ToLower() == identifier || x.CompanyEmail.ToLower() == identifier)

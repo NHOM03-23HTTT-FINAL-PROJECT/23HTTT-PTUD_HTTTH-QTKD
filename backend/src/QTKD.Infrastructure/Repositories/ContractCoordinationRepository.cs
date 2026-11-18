@@ -17,13 +17,17 @@ public sealed class ContractCoordinationRepository(QtkdDbContext db, IHttpContex
 
     public async Task<IReadOnlyList<ReviewCoordination>> ListAsync(Guid? contractId, CancellationToken ct)
     {
-        // One entry per request, preferring a reply. Keep recognizing the immutable legacy action name.
-        var payloads = await db.Database.SqlQuery<string>($"""
-            SELECT DISTINCT ON (value_after->>'Id') value_after::text AS "Value" FROM qtkd.audit_log
-            WHERE entity_type='ContractCoordination' AND ({contractId}::uuid IS NULL OR entity_id={contractId}::uuid)
-            ORDER BY value_after->>'Id', CASE WHEN action IN ('coordination-reply',{Replied}) THEN 0 ELSE 1 END, acted_at DESC
-            """).ToListAsync(ct);
-        return payloads.Select(value => JsonSerializer.Deserialize<ReviewCoordination>(value)!).ToArray();
+        // One entry per request (ordered by request id), preferring a reply, then the newest.
+        // Keep recognizing the immutable legacy action name.
+        var rows = await db.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == "ContractCoordination" && (contractId == null || a.EntityId == contractId))
+            .Select(a => new { a.Action, a.ActedAt, a.ValueAfter }).ToListAsync(ct);
+        return rows
+            .Select(r => new { r.Action, r.ActedAt, Value = JsonSerializer.Deserialize<ReviewCoordination>(r.ValueAfter!)! })
+            .GroupBy(r => r.Value.Id.ToString(), StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => g.OrderBy(r => r.Action is "coordination-reply" or Replied ? 0 : 1).ThenByDescending(r => r.ActedAt).First().Value)
+            .ToArray();
     }
 
     public Task<T> InLockedContractAsync<T>(Guid contractId, Func<Task<T>> action, CancellationToken ct) =>
@@ -34,11 +38,10 @@ public sealed class ContractCoordinationRepository(QtkdDbContext db, IHttpContex
 
     public async Task AssertResponderAsync(Guid actorId, string department, CancellationToken ct)
     {
-        var matches = await db.Database.SqlQuery<int>($"""
-            SELECT 1 AS "Value" FROM qtkd.user_account u JOIN qtkd.department d USING(department_id)
-            WHERE u.user_id={actorId} AND d.code={department} AND u.status='Active' AND NOT u.must_change_password
-            FOR SHARE OF u
-            """).ToListAsync(ct);
+        var matches = await db.UserAccounts
+            .Where(u => u.UserId == actorId && u.Status == UserStatus.Active && !u.MustChangePassword
+                && db.Set<Department>().Any(d => d.DepartmentId == u.DepartmentId && d.Code == department))
+            .Select(u => u.UserId).ForShare().ToListAsync(ct);
         if (matches.Count == 0) throw new ReviewFailure(403, "FORBIDDEN");
     }
 

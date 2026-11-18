@@ -34,10 +34,8 @@ public sealed class ContractApprovalRepository(
     public Task<T> Locked<T>(Guid id, Func<IApprovalTransaction, Task<T>> action, CancellationToken ct) =>
         InLockedContractAsync(db, id, async () =>
         {
-            await db.Database.SqlQuery<Guid>($"""
-                SELECT round_id AS "Value" FROM qtkd.approval_round
-                WHERE contract_id={id} ORDER BY round_no DESC LIMIT 1 FOR UPDATE
-                """).ToListAsync(ct);
+            await db.Set<ApprovalRound>().Where(r => r.ContractId == id).OrderByDescending(r => r.RoundNo)
+                .Select(r => r.RoundId).Take(1).ForUpdate().ToListAsync(ct);
             var stored = await LoadAsync(db, id, ct) ?? throw new ReviewFailure(409, "STEP_NOT_READY");
             return await action(new ApprovalTransaction(db, stored.Document, stored.OwnerId,
                 http?.HttpContext?.Connection.RemoteIpAddress?.ToString()));
@@ -59,27 +57,26 @@ public sealed class ContractApprovalRepository(
     }
 
     internal static async Task<bool> LockContractAsync(QtkdDbContext db, Guid id, CancellationToken ct) =>
-        (await db.Database.SqlQuery<Guid>($"""
-            SELECT contract_id AS "Value" FROM qtkd.contract WHERE contract_id={id} FOR UPDATE
-            """).ToListAsync(ct)).Count != 0;
+        (await db.Contracts.Where(c => c.ContractId == id).Select(c => c.ContractId).ForUpdate().ToListAsync(ct)).Count != 0;
 
     internal static async Task AssertActorAsync(QtkdDbContext db, ReviewActor actor, CancellationToken ct)
     {
-        // Row locks protect the mutable identity/grant until the approval transaction commits.
-        var rows = await db.Database.SqlQuery<ReviewerRole>($"""
-            SELECT u.role::text AS "Role", d.code AS "Department"
-            FROM qtkd.user_account u JOIN qtkd.department d USING(department_id)
-            JOIN qtkd.role_permission p ON p.role=u.role AND p.permission_code={actor.Permission}
-            WHERE u.user_id={actor.Id} AND u.status='Active' AND NOT u.must_change_password
-            FOR SHARE OF u,p
-            """).ToListAsync(ct);
+        // Row locks (user, grant) protect the mutable identity/grant until the approval transaction commits.
+        // The department is read in a scalar subquery so it is not locked.
+        var rows = await (from u in db.UserAccounts
+                          join p in db.Set<RolePermission>() on u.Role equals p.Role
+                          where p.PermissionCode == actor.Permission && u.UserId == actor.Id
+                              && u.Status == UserStatus.Active && !u.MustChangePassword
+                          select new
+                          {
+                              u.Role,
+                              Department = db.Set<Department>().Where(d => d.DepartmentId == u.DepartmentId).Select(d => d.Code).Single()
+                          }).ForShare().ToListAsync(ct);
         var row = rows.SingleOrDefault();
-        if (row is null || !Enum.TryParse<UserRole>(row.Role, out var role)
-            || !IdentityCodes.RoleCodes.TryGetValue(role, out var code) || code != actor.Role || row.Department != actor.Department)
+        if (row is null || !IdentityCodes.RoleCodes.TryGetValue(row.Role, out var code) || code != actor.Role
+            || row.Department != actor.Department)
             throw new ReviewFailure(403, "FORBIDDEN");
     }
-
-    private sealed record ReviewerRole(string Role, string Department);
 
     internal static async Task<AssignmentDocument?> LoadAsync(QtkdDbContext db, Guid id, CancellationToken ct) =>
         (await LoadManyAsync(db, [id], ct)).FirstOrDefault();
@@ -214,12 +211,12 @@ public sealed class ContractApprovalRepository(
         public async Task<ApprovalReceipt?> Receipt(Guid actorId, string key, CancellationToken ct)
         {
             // Receipt keys live inside the existing jsonb audit payload.
-            var rows = await db.Database.SqlQuery<string>($"""
-                SELECT value_after::text AS "Value" FROM qtkd.audit_log
-                WHERE entity_type='ContractApproval' AND entity_id={Document.Id} AND actor_id={actorId}
-                    AND value_after->>'key'={key} ORDER BY acted_at DESC LIMIT 1
-                """).ToListAsync(ct);
-            if (rows.SingleOrDefault() is not { } value) return null;
+            var match = JsonSerializer.Serialize(new { key });
+            var value = await db.AuditLogs.AsNoTracking()
+                .Where(a => a.EntityType == "ContractApproval" && a.EntityId == Document.Id && a.ActorId == actorId
+                    && EF.Functions.JsonContains(a.ValueAfter!, match))
+                .OrderByDescending(a => a.ActedAt).Select(a => a.ValueAfter).FirstOrDefaultAsync(ct);
+            if (value is null) return null;
             using var json = JsonDocument.Parse(value);
             return new(json.RootElement.GetProperty("fingerprint").GetString()!,
                 json.RootElement.GetProperty("outcome").Deserialize<ReviewOutcome>()!);

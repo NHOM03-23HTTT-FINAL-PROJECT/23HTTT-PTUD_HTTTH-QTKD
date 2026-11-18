@@ -106,9 +106,6 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             else
             {
                 sqlite.Open(); services.AddDbContext<QtkdDbContext>(options => options.UseSqlite(sqlite));
-                // CurrentActor reads PostgreSQL via PgDatabase; on SQLite the same rule reads the test DbContext.
-                services.RemoveAll<ICurrentActor>();
-                services.AddScoped<ICurrentActor, SqliteCurrentActor>();
             }
         });
     }

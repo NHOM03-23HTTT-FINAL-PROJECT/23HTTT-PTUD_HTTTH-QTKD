@@ -19,9 +19,7 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
         foreach (var id in ids)
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var parent = db.Database.IsNpgsql()
-                ? await db.Contracts.FromSqlInterpolated($"SELECT * FROM qtkd.contract WHERE contract_id = {id} FOR UPDATE").SingleAsync(ct)
-                : await db.Contracts.SingleAsync(c => c.ContractId == id, ct);
+            var parent = await db.Contracts.Where(c => c.ContractId == id).ForUpdate().SingleAsync(ct);
             await db.Entry(parent).ReloadAsync(ct);
             var today = ContractCalendar.Today(clock);
             var effects = await effectivity.Effects(id, ct);
