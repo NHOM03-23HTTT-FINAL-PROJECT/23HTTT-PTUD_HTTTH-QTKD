@@ -1,0 +1,239 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Contracts;
+using QTKD.Domain.Contracts;
+using QTKD.Infrastructure.Persistence;
+using QTKD.Infrastructure.Persistence.Schema;
+using Area = QTKD.Domain.Entities.Area;
+using Service = QTKD.Domain.Entities.Service;
+using AreaService = QTKD.Domain.Entities.AreaService;
+using AreaStatus = QTKD.Domain.Enums.ActiveStatus;
+
+namespace QTKD.Infrastructure.Repositories;
+
+public sealed class AppendixRepository(QtkdDbContext db, IContractRepository contracts, IContractManagementRepository management,
+    IAppendixEffectivity effectivity, TimeProvider clock) : IAppendixRepository
+{
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+    private IQueryable<Contract> Scoped(Actor actor)
+    {
+        var source = db.Contracts.AsNoTracking().Where(c => c.DocumentType == ContractDocumentType.Appendix);
+        return actor.Role switch
+        {
+            "SalesStaff" => source.Where(c => c.OwnerId == actor.Id),
+            "SalesManager" when actor.ManagedDepartmentId is Guid department => source.Where(c => c.OwningDepartmentId == department),
+            "LegalStaff" or "LegalManager" or "BoardMember" or "BoardChair" => source.Where(c => db.Set<ApprovalRound>().Any(r => r.ContractId == c.ContractId && db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id))),
+            _ => source.Where(c => false)
+        };
+    }
+
+    public Task<ContractRecord?> ParentAsync(Actor actor, string code, bool forUpdate, CancellationToken ct) =>
+        forUpdate ? management.LockAsync(actor, code, ct) : contracts.FindAsync(actor, code, ct);
+
+    public async Task<AppendixDocument?> GetAsync(Actor actor, string code, bool forUpdate, CancellationToken ct)
+    {
+        var row = await Scoped(actor).SingleOrDefaultAsync(c => c.ContractCode == code, ct);
+        if (row == null) return null;
+        // Parent first is the common ordering for every operation that reserves an amendment interval.
+        if (forUpdate)
+        {
+            await db.Contracts.FromSqlInterpolated($"SELECT * FROM qtkd.contract WHERE contract_id = {row.ParentContractId} FOR UPDATE").AsNoTracking().ToListAsync(ct);
+            await db.Contracts.FromSqlInterpolated($"SELECT * FROM qtkd.contract WHERE contract_id = {row.ContractId} FOR UPDATE").AsNoTracking().ToListAsync(ct);
+            row = await Scoped(actor).SingleOrDefaultAsync(c => c.ContractCode == code, ct);
+            if (row == null) return null;
+        }
+        return await Read(row, ct);
+    }
+
+    private async Task<AppendixDocument> Read(Contract row, CancellationToken ct)
+    {
+        var parent = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == row.ParentContractId && c.DocumentType == ContractDocumentType.Contract, ct);
+        var detail = await db.Set<AppendixDetails>().AsNoTracking().SingleOrDefaultAsync(d => d.ContractId == row.ContractId, ct)
+            ?? throw new BusinessException("APPENDIX_DETAILS_UNAVAILABLE", 409,
+                new { message = "Phụ lục cũ chưa có dữ liệu điều chỉnh có cấu trúc; cần bổ sung từ nguồn gốc trước khi xử lý." });
+        var owner = await db.Set<UserAccount>().AsNoTracking().Where(u => u.UserId == row.OwnerId).Select(u => u.FullName).SingleAsync(ct);
+        var creator = await db.Set<UserAccount>().AsNoTracking().Where(u => u.UserId == detail.CreatedBy).Select(u => u.FullName).SingleAsync(ct);
+        var customer = await db.Set<Customer>().AsNoTracking().SingleAsync(c => c.CustomerId == row.CustomerId, ct);
+        var attachments = await db.Set<Attachment>().AsNoTracking().Where(f => f.ContractId == row.ContractId).OrderBy(f => f.UploadedAt)
+            .Select(f => new ContractAttachmentRecord(f.AttachmentId, f.FileName, f.FileSize)).ToListAsync(ct);
+        var rounds = await db.Set<ApprovalRound>().AsNoTracking().Where(r => r.ContractId == row.ContractId).OrderBy(r => r.RoundNo).ToListAsync(ct);
+        var approval = new List<ApprovalRoundRecord>();
+        foreach (var r in rounds)
+        {
+            var submittedBy = await db.Set<UserAccount>().Where(u => u.UserId == r.SubmittedBy).Select(u => u.FullName).SingleAsync(ct);
+            var steps = await (from s in db.Set<ApprovalStep>().AsNoTracking().Where(s => s.RoundId == r.RoundId)
+                               from a in db.Set<UserAccount>().Where(u => u.UserId == s.AssigneeId).DefaultIfEmpty()
+                               from d in db.Set<UserAccount>().Where(u => u.UserId == s.DecidedBy).DefaultIfEmpty()
+                               orderby s.StepOrder
+                               select new ApprovalStepRecord(s.StepId, s.StepOrder, s.StepName, s.AssigneeId, a == null ? null : a.FullName,
+                                   a == null ? null : a.Role.ToString(), s.AssignedAt, s.AcceptedAt, s.StepStatus.ToString(), s.Decision == null ? null : s.Decision.ToString(), d == null ? null : d.FullName, s.DecidedAt, s.Comment)).ToListAsync(ct);
+            approval.Add(new(r.RoundId, r.RoundNo, r.SubmittedBy, submittedBy, r.SubmittedAt, r.RecordVersion, r.RecordSnapshot, r.EndedAt, r.Result.ToString(), steps));
+        }
+        var history = await (from a in db.Set<AuditLog>().AsNoTracking().Where(a => a.EntityType == "Contract" && a.EntityId == row.ContractId)
+                             from u in db.Set<UserAccount>().Where(u => u.UserId == a.ActorId).DefaultIfEmpty()
+                             orderby a.ActedAt
+                             select new ContractHistoryRecord(a.ActedAt, a.Action, u == null ? null : u.FullName, a.ValueAfter, a.Note, a.StatusBefore, a.StatusAfter)).ToListAsync(ct);
+        var cancellation = row.CancelledAt is DateTime at ? new ContractCancellationRecord(await db.Set<UserAccount>().Where(u => u.UserId == row.CancelledBy).Select(u => u.FullName).SingleOrDefaultAsync(ct), at, row.CancellationReason) : null;
+        var last = approval.SelectMany(r => r.Steps).Where(s => s.Decision is "RequestRevision" or "Reject").OrderByDescending(s => s.DecidedAt).FirstOrDefault();
+        var record = new ContractRecord(row.ContractId, row.ContractCode, row.Title, row.ContractType, row.SourceMode, row.TemplateCode,
+            row.StartDate, row.EndDate, row.ContractValue, row.PaymentTerms, row.Content, row.Status.ToString(), row.OwnerId, owner,
+            row.OwningDepartmentId, customer.CustomerCode, customer.CustomerName, row.CustomerSnapshot, row.Version, row.CreatedAt, row.UpdatedAt,
+            [], attachments, approval, [], cancellation, last == null ? null : new ApprovalDecisionRecord(last.Label, last.DecidedByName ?? "", last.DecidedAt, last.Comment), history);
+        return new(record, detail, new(parent.ContractId, parent.ContractCode, parent.Title, customer.CustomerName, parent.ContractType, parent.Status.ToString(), parent.StartDate, parent.EndDate, parent.Version), creator);
+    }
+
+    private IQueryable<Contract> Filter(Actor actor, AppendixQuery q)
+    {
+        // Legacy demo appendices have no structured adjustments. Keep their metadata in the combined
+        // contract list, without inventing adjustment types or failing this whole structured list.
+        var source = Scoped(actor).Where(c => db.Set<AppendixDetails>().Any(d => d.ContractId == c.ContractId));
+        if (!string.IsNullOrWhiteSpace(q.Keyword))
+        {
+            var text = "%" + q.Keyword.Trim() + "%";
+            source = source.Where(c => EF.Functions.ILike(c.Title, text) || EF.Functions.ILike(c.ContractCode, text) || db.Set<Customer>().Any(u => u.CustomerId == c.CustomerId && EF.Functions.ILike(u.CustomerName, text)));
+        }
+        if (!string.IsNullOrEmpty(q.Status)) { var status = Enum.Parse<ContractStatus>(q.Status.Replace("-", ""), true); source = source.Where(c => c.Status == status); }
+        if (!string.IsNullOrEmpty(q.ParentCode)) source = source.Where(c => db.Contracts.Any(p => p.ContractId == c.ParentContractId && p.ContractCode == q.ParentCode));
+        if (!string.IsNullOrEmpty(q.CustomerCode)) source = source.Where(c => db.Set<Customer>().Any(p => p.CustomerId == c.CustomerId && p.CustomerCode == q.CustomerCode));
+        if (q.OwnerId is Guid owner) source = source.Where(c => c.OwnerId == owner);
+        if (q.EffectiveTo is DateOnly to) source = source.Where(c => c.StartDate <= to);
+        if (!string.IsNullOrEmpty(q.AreaCode)) source = source.Where(c => db.Set<ContractItem>().Any(i => i.ContractId == c.ContractId && db.Set<Area>().Any(a => a.AreaId == i.AreaId && a.AreaCode == q.AreaCode)));
+        return source;
+    }
+    private async Task<IQueryable<Contract>> DateFiltered(Actor actor, AppendixQuery query, CancellationToken ct)
+    {
+        var source = Filter(actor, query);
+        if (query.EffectiveFrom is not DateOnly from) return source;
+        var dates = await (from c in source
+                           join d in db.Set<AppendixDetails>().AsNoTracking() on c.ContractId equals d.ContractId
+                           select new { c.ContractId, c.ParentContractId, d.ApplicableUntil, d.NewContractEndDate }).ToListAsync(ct);
+        var ends = new Dictionary<Guid, DateOnly>();
+        var included = new List<Guid>();
+        foreach (var row in dates)
+        {
+            var parent = row.ParentContractId!.Value;
+            if (!ends.TryGetValue(parent, out var end))
+                ends[parent] = end = await effectivity.EffectiveEndAsync(parent, ContractCalendar.Today(clock), ct);
+            var planned = row.NewContractEndDate is DateOnly extension && extension > end ? extension : end;
+            if ((row.ApplicableUntil ?? planned) >= from) included.Add(row.ContractId);
+        }
+        return source.Where(c => included.Contains(c.ContractId));
+    }
+    public async Task<int> CountAsync(Actor actor, AppendixQuery query, CancellationToken ct) =>
+        await (await DateFiltered(actor, query, ct)).CountAsync(ct);
+    public async Task<IReadOnlyList<AppendixDocument>> ListAsync(Actor actor, AppendixQuery query, CancellationToken ct)
+    {
+        var rows = await (await DateFiltered(actor, query, ct)).OrderByDescending(c => c.UpdatedAt).ThenBy(c => c.ContractId).Skip((query.Page - 1) * query.Size).Take(query.Size).ToListAsync(ct);
+        var result = new List<AppendixDocument>();
+        foreach (var row in rows) result.Add(await Read(row, ct));
+        return result;
+    }
+
+    public async Task<string> SaveAsync(Actor actor, ContractRecord parent, AppendixDocument? current, AppendixDraft draft, DateOnly originalEnd, CancellationToken ct)
+    {
+        await ValidateCatalog(draft, ct);
+        var entity = current == null ? new Contract
+        {
+            ContractId = Guid.NewGuid(), ContractCode = await NextCode(ct), DocumentType = ContractDocumentType.Appendix,
+            ParentContractId = parent.Id, CustomerId = await db.Contracts.Where(p => p.ContractId == parent.Id).Select(p => p.CustomerId).SingleAsync(ct),
+            OwnerId = actor.Id, OwningDepartmentId = actor.DepartmentId, Status = ContractStatus.Draft, Version = 1,
+            SourceMode = "blank", CustomerSnapshot = parent.CustomerSnapshot, ContractType = parent.ContractType,
+            ContractValue = parent.Value, PaymentTerms = parent.PaymentTerms
+        } : await db.Contracts.SingleAsync(c => c.ContractId == current.Document.Id, ct);
+        if (current != null) { await db.Entry(entity).ReloadAsync(ct); entity.Version++; }
+        entity.Title = draft.Title.Trim();
+        entity.StartDate = DateOnly.ParseExact(draft.EffectiveFrom, "yyyy-MM-dd");
+        entity.EndDate = draft.ApplicableUntil == null ? draft.NewContractEndDate == null ? originalEnd : DateOnly.ParseExact(draft.NewContractEndDate, "yyyy-MM-dd") : DateOnly.ParseExact(draft.ApplicableUntil, "yyyy-MM-dd");
+        entity.Content = JsonSerializer.Serialize(draft, Web);
+        if (current == null) db.Add(entity);
+        var detail = current == null ? new AppendixDetails { ContractId = entity.ContractId, CreatedBy = actor.Id } : await db.Set<AppendixDetails>().SingleAsync(d => d.ContractId == entity.ContractId, ct);
+        detail.AdjustmentTypes = JsonSerializer.Serialize(draft.AdjustmentTypes, Web);
+        detail.EffectiveFrom = entity.StartDate;
+        detail.ApplicableUntil = draft.ApplicableUntil == null ? null : DateOnly.ParseExact(draft.ApplicableUntil, "yyyy-MM-dd");
+        detail.OriginalEndDate = draft.ExtensionBaseEndDate == null ? null : DateOnly.ParseExact(draft.ExtensionBaseEndDate, "yyyy-MM-dd");
+        detail.NewContractEndDate = draft.NewContractEndDate == null ? null : DateOnly.ParseExact(draft.NewContractEndDate, "yyyy-MM-dd");
+        detail.ServiceChanges = JsonSerializer.Serialize(draft.ServiceChanges, Web);
+        detail.TermsBefore = draft.TermsBefore?.Trim(); detail.TermsAfter = draft.TermsAfter?.Trim();
+        detail.OtherName = draft.OtherName?.Trim(); detail.OtherBefore = draft.OtherBefore?.Trim(); detail.OtherAfter = draft.OtherAfter?.Trim(); detail.Reason = draft.Reason.Trim();
+        if (current == null) db.Add(detail);
+        await db.SaveChangesAsync(ct);
+        await db.Set<ContractItem>().Where(i => i.ContractId == entity.ContractId).ExecuteDeleteAsync(ct);
+        foreach (var change in draft.ServiceChanges)
+        {
+            var serviceId = await db.Set<Service>().Where(s => s.ServiceCode == change.ServiceCode).Select(s => s.ServiceId).SingleAsync(ct);
+            var area = change.AreaCode == null ? null : await db.Set<Area>().AsNoTracking().SingleAsync(a => a.AreaCode == change.AreaCode, ct);
+            db.Add(new ContractItem { ContractId = entity.ContractId, ServiceId = serviceId, AreaId = area?.AreaId, AreaNameSnapshot = area?.AreaName ?? "" });
+        }
+        await db.SaveChangesAsync(ct);
+        return entity.ContractCode;
+    }
+    private async Task<string> NextCode(CancellationToken ct)
+    {
+        try
+        {
+            var number = await db.Database.SqlQueryRaw<long>("SELECT nextval('qtkd.appendix_code_seq') AS \"Value\"").SingleAsync(ct);
+            return "PL-" + number.ToString("D6", CultureInfo.InvariantCulture);
+        }
+        catch (Npgsql.PostgresException error) when (error.SqlState == "2200H")
+        {
+            throw new BusinessException("APPENDIX_CODE_EXHAUSTED", 409);
+        }
+    }
+    private async Task ValidateCatalog(AppendixDraft draft, CancellationToken ct)
+    {
+        foreach (var change in draft.ServiceChanges.OrderBy(c => c.ServiceCode, StringComparer.Ordinal).ThenBy(c => c.AreaCode, StringComparer.Ordinal))
+        {
+            var service = await db.Set<Service>().FromSqlInterpolated($"SELECT * FROM qtkd.service WHERE service_code = {change.ServiceCode} FOR SHARE").AsNoTracking().SingleOrDefaultAsync(ct);
+            if (service == null) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ không tồn tại." } });
+            // Existing pairs are validated against the contract's service timeline by AppendixEffectivity.
+            // Removing a historical pair must remain possible if its catalog area/link was retired.
+            if (change.Operation == "remove") continue;
+            if (service.RequiresArea && string.IsNullOrWhiteSpace(change.AreaCode)) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ yêu cầu khu vực thực hiện." } });
+            if (change.AreaCode == null) continue;
+            var chain = await db.Set<Area>().FromSqlInterpolated($"""
+                WITH RECURSIVE chain AS (
+                    SELECT area_id, parent_area_id FROM qtkd.area WHERE area_code = {change.AreaCode}
+                    UNION SELECT a.area_id, a.parent_area_id FROM qtkd.area a JOIN chain x ON a.area_id=x.parent_area_id
+                ) SELECT a.* FROM qtkd.area a JOIN chain x USING(area_id) ORDER BY a.area_id FOR SHARE OF a
+                """).AsNoTracking().ToListAsync(ct);
+            var area = chain.SingleOrDefault(a => a.AreaCode == change.AreaCode);
+            if (area == null || chain.Any(a => a.Status != AreaStatus.Active)) throw new BusinessException("AREA_INACTIVE", 409);
+            var link = await db.Set<AreaService>().FromSqlInterpolated($"SELECT * FROM qtkd.area_service WHERE service_id={service.ServiceId} AND area_id={area.AreaId} FOR SHARE").AsNoTracking().SingleOrDefaultAsync(ct);
+            if (link == null) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ không khả dụng tại khu vực đã chọn." } });
+        }
+    }
+    public async Task CancelAsync(Guid id, Actor actor, string reason, CancellationToken ct)
+    {
+        var row = await db.Contracts.SingleAsync(c => c.ContractId == id, ct);
+        await db.Entry(row).ReloadAsync(ct);
+        row.Status = ContractStatus.Cancelled; row.CancelledBy = actor.Id; row.CancelledAt = DateTime.UtcNow; row.CancellationReason = reason.Trim(); row.Version++;
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<JsonObject> OptionsAsync(CancellationToken ct)
+    {
+        var services = await db.Set<Service>().AsNoTracking().OrderBy(s => s.ServiceCode).Select(s => new { s.ServiceCode, s.ServiceName, s.RequiresArea, s.Unit }).ToListAsync(ct);
+        var areas = await db.Set<Area>().AsNoTracking().ToListAsync(ct);
+        var byId = areas.ToDictionary(a => a.AreaId);
+        bool Active(Area a)
+        {
+            var seen = new HashSet<Guid>();
+            while (seen.Add(a.AreaId) && a.Status == AreaStatus.Active)
+            {
+                if (a.ParentAreaId == null) return true;
+                if (!byId.TryGetValue(a.ParentAreaId.Value, out a!)) return false;
+            }
+            return false;
+        }
+        var activeIds = areas.Where(Active).Select(a => a.AreaId).ToArray();
+        var links = await (from link in db.Set<AreaService>().AsNoTracking()
+                           join area in db.Set<Area>().AsNoTracking() on link.AreaId equals area.AreaId
+                           join service in db.Set<Service>().AsNoTracking() on link.ServiceId equals service.ServiceId
+                           where activeIds.Contains(area.AreaId)
+                           select new { service.ServiceCode, area.AreaCode, area.AreaName }).ToListAsync(ct);
+        return JsonSerializer.SerializeToNode(new { adjustmentTypes = AppendixValidator.Types.Select(t => new { code = t.Key, name = t.Value }), services, serviceAreas = links }, Web)!.AsObject();
+    }
+}

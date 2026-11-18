@@ -1,0 +1,18 @@
+using System.Text.Json.Nodes;
+using QTKD.Application.Features.Contracts;
+using QTKD.Domain.Contracts;
+
+namespace QTKD.Application.Common.Interfaces;
+
+public interface IAppendixRepository
+{
+    Task<AppendixDocument?> GetAsync(Actor actor, string code, bool forUpdate, CancellationToken ct);
+    Task<ContractRecord?> ParentAsync(Actor actor, string code, bool forUpdate, CancellationToken ct);
+    Task<IReadOnlyList<AppendixDocument>> ListAsync(Actor actor, AppendixQuery query, CancellationToken ct);
+    Task<int> CountAsync(Actor actor, AppendixQuery query, CancellationToken ct);
+    Task<string> SaveAsync(Actor actor, ContractRecord parent, AppendixDocument? current, AppendixDraft draft, DateOnly originalEnd, CancellationToken ct);
+    Task CancelAsync(Guid id, Actor actor, string reason, CancellationToken ct);
+    Task<JsonObject> OptionsAsync(CancellationToken ct);
+}
+public sealed record AppendixDocument(ContractRecord Document, AppendixDetails Details, AppendixParent Parent, string CreatorName);
+public sealed record AppendixParent(Guid Id, string Code, string Title, string CustomerName, string ContractType, string Status, DateOnly EffectiveFrom, DateOnly EffectiveTo, int Version);
