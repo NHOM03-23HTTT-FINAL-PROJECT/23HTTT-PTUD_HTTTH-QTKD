@@ -17,7 +17,7 @@ public sealed class ContractItemConfiguration : IEntityTypeConfiguration<Contrac
     {
         b.ToTable("contract_item");
         b.HasKey(x => x.ItemId).HasName("contract_item_pkey");
-        b.Property(x => x.ItemId).HasColumnName("item_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.ItemId).HasColumnName("contract_item_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
         b.Property(x => x.ServiceId).HasColumnName("service_id").HasColumnType("uuid");
         b.Property(x => x.AreaId).HasColumnName("area_id").HasColumnType("uuid");

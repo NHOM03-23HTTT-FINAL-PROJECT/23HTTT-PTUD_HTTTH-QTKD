@@ -55,4 +55,4 @@ Theo yêu cầu người dùng, EF Core sở hữu migration của toàn bộ sc
 - Bảng `_prisma_migrations` đã xóa (migration `20261118000100_DropPrismaHistory`); 9 migration đầu đổi tên `*_Baseline*`, lịch sử EF trên Supabase đã đổi tên tương ứng. Lệnh `adopt` bị gỡ.
 - Entity và enum của schema nằm ở `QTKD.Domain/Entities`, `QTKD.Domain/Enums`; một enum `ActiveStatus` cho cả khu vực và khách hàng.
 - Repository không còn SQL thô. Khóa dòng giữ nguyên ngữ nghĩa qua `RowLocks.ForUpdate/ForShare`; chuỗi khu vực cha (trước là CTE đệ quy) được đọc rồi khóa bằng một câu theo thứ tự `area_id` và đọc lại để bảo đảm không đổi.
-
+- Đổi tên khóa/cột/constraint theo quy ước `<bảng>_id` (migration `20261118063942_RenameKeysToConvention`, xem DB/README.md). `source-columns.json` dùng tên mới; bảng lịch sử EF là `ef_migrations_history`.

@@ -17,13 +17,30 @@ Từ ngày này, **EF Core quản lý migration của toàn bộ schema `qtkd`**
 | DbContext sở hữu migration | `backend/src/QTKD.Infrastructure/Persistence/QtkdDbContext.cs` (`IdentityDbContext` chỉ map một phần cho Identity, không sinh migration) |
 | Model bảng | Entity/enum ở `backend/src/QTKD.Domain/Entities` và `QTKD.Domain/Enums`; mapping ở `Persistence/Configurations/<Module>/` |
 | Migration | `Persistence/Migrations/`; SQL viết tay ở `Persistence/Migrations/Sql/` |
-| Bảng lịch sử | `qtkd."__EFMigrationsHistory"` |
+| Bảng lịch sử | `qtkd.ef_migrations_history` |
 | Công cụ DB | `backend/src/QTKD.DbTool` (connection-check, status, check, migrate, seed) |
 | Fixture demo | `Persistence/Seed/demo-seed.json` (chuyển nguyên từ `seed-data.ts`) |
 
 **9 migration đầu** (`2026110x000x00_Baseline*`) dựng schema gốc. Mỗi migration chạy đúng một file SQL trong `Migrations/Sql`, chỉ bỏ dòng `BEGIN;`/`COMMIT;` vì EF tự bọc transaction. `BaselineManagerRoles` chạy ngoài transaction vì giá trị enum mới phải commit trước khi dùng. Migration `*_EfHistoryRls` là migration EF đầu tiên: bật RLS cho bảng lịch sử EF, và snapshot của nó chứa model đầy đủ, nên các migration sau sinh tự động bằng `dotnet ef migrations add`.
 
 Model EF mô tả bảng, cột, kiểu, default, PK/FK, index thường, sequence và enum. **CHECK, trigger, function, RLS, index biểu thức/partial** chỉ có trong SQL. Muốn đổi những phần này thì thêm `migrationBuilder.Sql(...)`, hoặc thêm file vào `Migrations/Sql` rồi gọi `MigrationSql.Run`. EF không biểu diễn được `ON UPDATE` của FK. FK cũ giữ nguyên `ON UPDATE RESTRICT/CASCADE` trong DB; FK mới sẽ là `NO ACTION`.
+
+## Quy ước đặt tên (18/11/2026)
+
+Migration `20261118063942_RenameKeysToConvention` đổi tên cho đồng bộ, không đổi dữ liệu:
+
+- Khóa chính đại diện là `<bảng>_id` (ví dụ `approval_round_id`, `audit_log_id`, `user_account_id`, `signing_mail_id`); khóa ngoại trỏ tới nó dùng cùng tên (`approval_step.approval_round_id`, `*.payment_statement_id`, `login_session.user_account_id`...). Khóa ngoại mang vai trò giữ tên vai trò (`owner_id`, `created_by`, `original_statement_id`...).
+- Khóa tự nhiên: `permission.permission_code`, `role_definition.role` (cùng tên với `user_account.role`, `role_permission.role`).
+- `customer.customer_updated_at` → `customer.updated_at`, như `contract.updated_at`.
+- Constraint/index: `<bảng>_pkey`, `<bảng>_<cột>_fkey`, `<bảng>_<cột>_key` (unique), `<bảng>_<cột>_idx`; bỏ các tên kiểu EF `PK_`/`FK_`/`IX_` và hậu tố `_fk`.
+- Bảng lịch sử EF: `qtkd.ef_migrations_history`. DB đã có `__EFMigrationsHistory` phải đổi tên bảng này **trước** khi chạy `migrate` (Supabase dùng chung đã đổi ngày 18/11/2026):
+
+```sql
+ALTER TABLE qtkd."__EFMigrationsHistory" RENAME TO ef_migrations_history;
+ALTER TABLE qtkd.ef_migrations_history RENAME CONSTRAINT "PK___EFMigrationsHistory" TO "PK_ef_migrations_history";
+```
+
+Tên thuộc tính C# của entity không đổi (ví dụ `ApprovalRound.RoundId` map sang `approval_round_id`); JSON của API giữ nguyên.
 
 ## Kiểm tra offline
 

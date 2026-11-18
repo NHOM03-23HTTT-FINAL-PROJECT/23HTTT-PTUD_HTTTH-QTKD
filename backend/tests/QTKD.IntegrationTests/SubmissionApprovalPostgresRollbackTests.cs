@@ -48,7 +48,7 @@ public sealed class SubmissionApprovalPostgresRollbackTests
             var ids = people.Select(_ => Guid.NewGuid()).ToArray();
             for (var i = 0; i < people.Length; i++)
                 await Exec("""
-                    INSERT INTO qtkd.user_account(user_id,username,company_email,password_hash,full_name,department_id,role,status,failed_login_count,must_change_password,can_sign)
+                    INSERT INTO qtkd.user_account(user_account_id,username,company_email,password_hash,full_name,department_id,role,status,failed_login_count,must_change_password,can_sign)
                     SELECT @id,@name,@email,'unused-test-hash',@name,department_id,@role::qtkd.user_role,'Active',0,false,false FROM qtkd.department WHERE code=@dept
                     """, ("id", ids[i]), ("name", prefix + "." + i), ("email", prefix + "." + i + "@example.invalid"), ("role", people[i].Role), ("dept", people[i].Dept));
             var (owner, salesHead, legalStaff, legalHead, boardMember, boardHead) = (ids[0], ids[1], ids[2], ids[3], ids[4], ids[5]);

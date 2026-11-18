@@ -17,7 +17,7 @@ public sealed class PriceListLineConfiguration : IEntityTypeConfiguration<PriceL
     {
         b.ToTable("price_list_line");
         b.HasKey(x => x.LineId).HasName("price_list_line_pkey");
-        b.Property(x => x.LineId).HasColumnName("line_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.LineId).HasColumnName("price_list_line_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.PriceListId).HasColumnName("price_list_id").HasColumnType("uuid");
         b.Property(x => x.ServiceId).HasColumnName("service_id").HasColumnType("uuid");
         b.Property(x => x.AreaId).HasColumnName("area_id").HasColumnType("uuid");

@@ -73,7 +73,7 @@ try {
       if (delegate === 'approvalRound' && raw.recordType !== 'Contract') continue;
       if (
         delegate === 'approvalStep' &&
-        !data.approvalRound.some((r) => r.recordType === 'Contract' && r.roundId === raw.roundId)
+        !data.approvalRound.some((r) => r.recordType === 'Contract' && r.approvalRoundId === raw.approvalRoundId)
       )
         continue;
       const row = { ...tables[table][index] };
@@ -93,7 +93,7 @@ try {
       row.managerId,
     ]);
   await db.query(
-    "INSERT INTO qtkd.user_account(user_id,username,company_email,password_hash,full_name,department_id,role,must_change_password) SELECT $1,'demo.legal.unassigned','unassigned@example.invalid',password_hash,'Legal Unassigned',department_id,role,false FROM qtkd.user_account WHERE user_id=$2",
+    "INSERT INTO qtkd.user_account(user_account_id,username,company_email,password_hash,full_name,department_id,role,must_change_password) SELECT $1,'demo.legal.unassigned','unassigned@example.invalid',password_hash,'Legal Unassigned',department_id,role,false FROM qtkd.user_account WHERE user_account_id=$2",
     [unassignedLegalId, ids.legalStaff],
   );
   const dbPort = await freePort(),
@@ -175,10 +175,10 @@ try {
     const userId =
       username === 'demo.legal.unassigned'
         ? unassignedLegalId
-        : data.userAccount.find((u) => u.username === username).userId;
+        : data.userAccount.find((u) => u.username === username).userAccountId;
     const sid = randomUUID();
     await db.query(
-      `INSERT INTO qtkd.login_session(session_id,user_id,refresh_token_hash,logout_token_hash,last_activity_at,expires_at)
+      `INSERT INTO qtkd.login_session(login_session_id,user_account_id,refresh_token_hash,logout_token_hash,last_activity_at,expires_at)
       VALUES($1,$2,$3,$4,now(),now()+interval '1 hour')`,
       [sid, userId, randomBytes(32).toString('hex'), randomBytes(32).toString('hex')],
     );
@@ -209,7 +209,7 @@ try {
   assert.equal(legalManagerList.body.total, 0);
   const unassignedStep = data.approvalStep.find((step) => step.assigneeId == null);
   assert(unassignedStep, 'main seed must include an unassigned approval step');
-  const unassignedRound = data.approvalRound.find((round) => round.roundId === unassignedStep.roundId);
+  const unassignedRound = data.approvalRound.find((round) => round.approvalRoundId === unassignedStep.approvalRoundId);
   const unassignedCode = (
     await db.query('SELECT contract_code FROM qtkd.contract WHERE contract_id=$1', [
       unassignedRound.contractId,
@@ -220,7 +220,7 @@ try {
   const shownRound = unassignedContract.body.rounds.find((round) => round.no === unassignedRound.roundNo);
   assert.equal(
     shownRound.steps.length,
-    data.approvalStep.filter((step) => step.roundId === unassignedRound.roundId).length,
+    data.approvalStep.filter((step) => step.approvalRoundId === unassignedRound.approvalRoundId).length,
   );
   assert(
     shownRound.steps.some(
@@ -457,7 +457,7 @@ try {
   assert.equal(final.body.contract.status, 'cancelled');
   assert.equal((await db.query('SELECT count(*)::int n FROM qtkd.contract_delivery')).rows[0].n, 2);
   assert.equal(
-    (await db.query('SELECT result FROM qtkd.approval_round WHERE round_id=$1', [ids.currentRound])).rows[0]
+    (await db.query('SELECT result FROM qtkd.approval_round WHERE approval_round_id=$1', [ids.currentRound])).rows[0]
       .result,
     'Withdrawn',
   );
@@ -561,11 +561,11 @@ try {
       8,
   );
   pass('business changes and before/after snapshots are audited');
-  const originalName = data.userAccount.find((u) => u.userId === ids.salesStaff).fullName;
-  await db.query("UPDATE qtkd.user_account SET full_name='Renamed Actor' WHERE user_id=$1", [ids.salesStaff]);
+  const originalName = data.userAccount.find((u) => u.userAccountId === ids.salesStaff).fullName;
+  await db.query("UPDATE qtkd.user_account SET full_name='Renamed Actor' WHERE user_account_id=$1", [ids.salesStaff]);
   const historical = (await call(`/contracts/${contract.code}`, sales)).body;
   assert.equal(historical.history.find((entry) => entry.action === 'CONTRACT_CREATED').byName, originalName);
-  await db.query('UPDATE qtkd.user_account SET full_name=$2 WHERE user_id=$1', [
+  await db.query('UPDATE qtkd.user_account SET full_name=$2 WHERE user_account_id=$1', [
     ids.salesStaff,
     originalName,
   ]);
@@ -584,18 +584,18 @@ try {
   assert(!queue.body.some(row => row.document.id === future.id));
   const tooEarly = await call(`/approvals/contracts/${future.id}/assignment`, legalHead, 'POST', assignmentRequest(future, 'legal', ids.legalStaff));
   assert.equal(tooEarly.status, 409);
-  await assert.rejects(db.query("UPDATE qtkd.approval_step SET assignee_id=$1,step_status='Pending' WHERE step_id=$2", [ids.legalStaff, future.steps[1].id]), e => e.code === '23514');
+  await assert.rejects(db.query("UPDATE qtkd.approval_step SET assignee_id=$1,step_status='Pending' WHERE approval_step_id=$2", [ids.legalStaff, future.steps[1].id]), e => e.code === '23514');
   pass('future assignment is hidden and rejected by both API and database');
 
-  const legalDepartment = data.userAccount.find(u => u.userId === ids.legalStaff).departmentId;
-  await db.query('UPDATE qtkd.user_account SET department_id=$1 WHERE user_id=$2', [ids.accounting, ids.legalStaff]);
+  const legalDepartment = data.userAccount.find(u => u.userAccountId === ids.legalStaff).departmentId;
+  await db.query('UPDATE qtkd.user_account SET department_id=$1 WHERE user_account_id=$2', [ids.accounting, ids.legalStaff]);
   const candidates = await call(`/approvals/contracts/${ready.id}/candidates?step=legal`, legalHead);
   assert.equal(candidates.status, 200);
   assert(!candidates.body.some(person => person.id === ids.legalStaff));
   const wrongDept = await call(`/approvals/contracts/${ready.id}/assignment`, legalHead, 'POST', assignmentRequest(ready, 'legal', ids.legalStaff));
   assert.equal(wrongDept.status, 400);
   assert.equal(wrongDept.body.code, 'INVALID_ASSIGNEE');
-  await db.query('UPDATE qtkd.user_account SET department_id=$1 WHERE user_id=$2', [legalDepartment, ids.legalStaff]);
+  await db.query('UPDATE qtkd.user_account SET department_id=$1 WHERE user_account_id=$2', [legalDepartment, ids.legalStaff]);
   pass('candidate validation checks actual department as well as role and permissions');
 
   const assigned = await call(`/approvals/contracts/${ready.id}/assignment`, legalHead, 'POST', assignmentRequest(ready, 'legal', ids.legalStaff));
@@ -605,7 +605,7 @@ try {
     const duplicate = await call(`/approvals/contracts/${ready.id}/assignment`, legalHead, 'POST', assignmentRequest(ready, 'legal', person));
     assert.equal(duplicate.status, 409); assert.equal(duplicate.body.code, 'ASSIGNMENT_IMMUTABLE');
   }
-  await assert.rejects(db.query('UPDATE qtkd.approval_step SET assignee_id=$1 WHERE step_id=$2', [ids.legalManager, ready.steps[1].id]), e => e.code === '23514');
+  await assert.rejects(db.query('UPDATE qtkd.approval_step SET assignee_id=$1 WHERE approval_step_id=$2', [ids.legalManager, ready.steps[1].id]), e => e.code === '23514');
   const decisionRequest = { roundId: ready.roundId, stepId: ready.steps[1].id, viewedVersion: ready.version, step: 'legal', decision: 'approve', comment: 'Verified legal terms' };
   assert.equal((await call(`/approvals/contracts/${ready.id}/decisions`, legalStaff, 'POST', decisionRequest, randomUUID())).status, 409);
   assert.equal((await call(`/approvals/contracts/${ready.id}/accept`, legalStaff, 'POST', decisionRequest, randomUUID())).status, 200);
@@ -642,7 +642,7 @@ try {
 
   let legacy = (await call(`/approvals/contracts/${ids.assignBoardContract}?step=sales`, manager)).body;
   // Emulate an old round whose legal conclusion was saved before the former handoff button was pressed.
-  await db.query("UPDATE qtkd.approval_step SET step_status='Completed',decision='Approve',comment='Legacy legal conclusion',decided_by=assignee_id,decided_at=now() WHERE step_id=$1 AND decision IS NULL", [legacy.steps[1].id]);
+  await db.query("UPDATE qtkd.approval_step SET step_status='Completed',decision='Approve',comment='Legacy legal conclusion',decided_by=assignee_id,decided_at=now() WHERE approval_step_id=$1 AND decision IS NULL", [legacy.steps[1].id]);
   legacy = (await call(`/approvals/contracts/${legacy.id}?step=sales`, manager)).body;
   assert.equal(legacy.steps[2].state, 'unassigned');
   const continued = await call(`/approvals/contracts/${legacy.id}/assignment`, board, 'POST', assignmentRequest(legacy, 'board', ids.boardChair));
@@ -664,11 +664,11 @@ try {
       return submitted.body.contract;
     };
     const actors = {
-      sales: { user: data.userAccount.find(u => u.userId === ids.salesStaff), role: 'NV_KD', token: sales, department: 'KD', permissions: ['contracts.view', 'contracts.create', 'approvals.track'] },
-      manager: { user: data.userAccount.find(u => u.userId === ids.salesManager), role: 'TP_KD', token: manager, department: 'KD', permissions: ['contracts.view', 'approvals.approve', 'approvals.track', 'approvals.assign'] },
-      legal: { user: data.userAccount.find(u => u.userId === ids.legalManager), role: 'TP_PC', token: tokenFor('demo.legal.manager'), department: 'PC', permissions: ['contracts.view', 'approvals.review-legal', 'approvals.assign'] },
-      legalReviewer: { user: data.userAccount.find(u => u.userId === ids.legalStaff), role: 'NV_PC', token: tokenFor('demo.legal'), department: 'PC', permissions: ['contracts.view', 'approvals.review-legal', 'approvals.track'] },
-      board: { user: data.userAccount.find(u => u.userId === ids.boardChair), role: 'TGD', token: board, department: 'BGD', permissions: ['contracts.view', 'approvals.approve', 'approvals.assign'] },
+      sales: { user: data.userAccount.find(u => u.userAccountId === ids.salesStaff), role: 'NV_KD', token: sales, department: 'KD', permissions: ['contracts.view', 'contracts.create', 'approvals.track'] },
+      manager: { user: data.userAccount.find(u => u.userAccountId === ids.salesManager), role: 'TP_KD', token: manager, department: 'KD', permissions: ['contracts.view', 'approvals.approve', 'approvals.track', 'approvals.assign'] },
+      legal: { user: data.userAccount.find(u => u.userAccountId === ids.legalManager), role: 'TP_PC', token: tokenFor('demo.legal.manager'), department: 'PC', permissions: ['contracts.view', 'approvals.review-legal', 'approvals.assign'] },
+      legalReviewer: { user: data.userAccount.find(u => u.userAccountId === ids.legalStaff), role: 'NV_PC', token: tokenFor('demo.legal'), department: 'PC', permissions: ['contracts.view', 'approvals.review-legal', 'approvals.track'] },
+      board: { user: data.userAccount.find(u => u.userAccountId === ids.boardChair), role: 'TGD', token: board, department: 'BGD', permissions: ['contracts.view', 'approvals.approve', 'approvals.assign'] },
     };
     await approvalDetailBrowserCheck({ repo, apiPort, browserPort: approvalUiPort, actors, createSubmitted, call, serialHttp,
       screenshotRoot: process.env.QTKD_APPROVAL_SCREENSHOTS ?? tempRoot });
@@ -689,8 +689,8 @@ try {
       repo,
       salesToken: sales,
       managerToken: manager,
-      salesUser: data.userAccount.find((u) => u.userId === ids.salesStaff),
-      managerUser: data.userAccount.find((u) => u.userId === ids.salesManager),
+      salesUser: data.userAccount.find((u) => u.userAccountId === ids.salesStaff),
+      managerUser: data.userAccount.find((u) => u.userAccountId === ids.salesManager),
       apiPort,
       freePort,
       cancellationCode,

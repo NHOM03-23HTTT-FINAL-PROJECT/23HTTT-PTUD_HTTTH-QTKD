@@ -94,7 +94,7 @@ npm run migrate:status
 Pop-Location
 ```
 
-Chỉ chạy phần ghi sau khi người phụ trách đã chọn đúng DB mới/dev/test hoặc lên lịch cập nhật DB chung. Project mới chạy mọi migration EF; project hiện có chỉ apply migration còn pending. Không chạy `dotnet ef database update` hay xóa `__EFMigrationsHistory`. Nếu báo migration cũ bị sửa/checksum khác hoặc natural-key collision khi seed, dừng và đối chiếu, không xóa dữ liệu để ép chạy.
+Chỉ chạy phần ghi sau khi người phụ trách đã chọn đúng DB mới/dev/test hoặc lên lịch cập nhật DB chung. Project mới chạy mọi migration EF; project hiện có chỉ apply migration còn pending. Không chạy `dotnet ef database update` hay xóa `ef_migrations_history`. Nếu báo migration cũ bị sửa/checksum khác hoặc natural-key collision khi seed, dừng và đối chiếu, không xóa dữ liệu để ép chạy.
 
 Trên project dev/test riêng, chạy seed thêm một lần để kiểm tra tính chạy lại. Seed giữ nguyên tài khoản/mật khẩu đã có, không cập nhật mật khẩu chỉ vì thay SEED_PASSWORD.
 
@@ -104,12 +104,12 @@ Mở SQL Editor và chạy các truy vấn đọc:
 
 ```sql
 select "MigrationId", "ProductVersion"
-from qtkd."__EFMigrationsHistory" order by "MigrationId";
+from qtkd.ef_migrations_history order by "MigrationId";
 
 select count(*) as app_tables
 from information_schema.tables
 where table_schema = 'qtkd' and table_type = 'BASE TABLE'
-  and table_name <> '__EFMigrationsHistory';
+  and table_name <> 'ef_migrations_history';
 
 select count(*) as departments from qtkd.department;
 select count(*) as roles from qtkd.role_definition;

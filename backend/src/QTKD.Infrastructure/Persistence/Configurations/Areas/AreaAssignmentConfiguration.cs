@@ -20,16 +20,16 @@ public sealed class AreaAssignmentConfiguration : IEntityTypeConfiguration<AreaA
     {
         b.ToTable("area_assignment");
         b.HasKey(x => x.AssignmentId).HasName("area_assignment_pkey");
-        b.Property(x => x.AssignmentId).HasColumnName("assignment_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.AssignmentId).HasColumnName("area_assignment_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.AreaId).HasColumnName("area_id").HasColumnType("uuid");
-        b.Property(x => x.UserId).HasColumnName("user_id").HasColumnType("uuid");
+        b.Property(x => x.UserId).HasColumnName("user_account_id").HasColumnType("uuid");
         b.Property(x => x.FromDate).HasColumnName("from_date").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.ToDate).HasColumnName("to_date").HasColumnType("timestamp(6) with time zone");
         b.HasIndex(x => x.AreaId).HasDatabaseName("area_assignment_area_id_idx");
-        b.HasIndex(x => x.UserId).HasDatabaseName("area_assignment_user_id_idx");
+        b.HasIndex(x => x.UserId).HasDatabaseName("area_assignment_user_account_id_idx");
         b.HasOne(x => x.Area).WithMany(a => a.AreaAssignments).HasForeignKey(x => x.AreaId)
             .HasConstraintName("area_assignment_area_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.UserId)
-            .HasConstraintName("area_assignment_user_id_fkey").OnDelete(DeleteBehavior.Restrict);
+            .HasConstraintName("area_assignment_user_account_id_fkey").OnDelete(DeleteBehavior.Restrict);
     }
 }

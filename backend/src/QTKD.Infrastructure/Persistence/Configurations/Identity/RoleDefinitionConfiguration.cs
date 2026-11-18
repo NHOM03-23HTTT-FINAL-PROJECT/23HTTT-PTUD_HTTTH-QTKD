@@ -11,7 +11,7 @@ public sealed class RoleDefinitionConfiguration : IEntityTypeConfiguration<RoleD
     {
         b.ToTable("role_definition");
         b.HasKey(x => x.Code).HasName("role_definition_pkey");
-        b.Property(x => x.Code).HasColumnName("code").ValueGeneratedNever();
+        b.Property(x => x.Code).HasColumnName("role").ValueGeneratedNever();
         b.Property(x => x.Name).HasColumnName("name").HasColumnType("character varying(100)");
         b.Property(x => x.DepartmentCode).HasColumnName("department_code").HasColumnType("character varying(16)");
     }

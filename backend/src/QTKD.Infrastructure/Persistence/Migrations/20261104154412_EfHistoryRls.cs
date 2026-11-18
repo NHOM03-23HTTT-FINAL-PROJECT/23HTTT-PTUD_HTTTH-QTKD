@@ -15,6 +15,6 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder) =>
-            migrationBuilder.Sql("""ALTER TABLE qtkd."__EFMigrationsHistory" DISABLE ROW LEVEL SECURITY;""");
+            migrationBuilder.Sql("""ALTER TABLE qtkd.ef_migrations_history DISABLE ROW LEVEL SECURITY;""");
     }
 }

@@ -18,10 +18,10 @@ public sealed class ApprovalRoundConfiguration : IEntityTypeConfiguration<Approv
     {
         b.ToTable("approval_round");
         b.HasKey(x => x.RoundId).HasName("approval_round_pkey");
-        b.Property(x => x.RoundId).HasColumnName("round_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.RoundId).HasColumnName("approval_round_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.RecordType).HasColumnName("record_type");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
-        b.Property(x => x.StatementId).HasColumnName("statement_id").HasColumnType("uuid");
+        b.Property(x => x.StatementId).HasColumnName("payment_statement_id").HasColumnType("uuid");
         b.Property(x => x.RecordVersion).HasColumnName("record_version");
         b.Property(x => x.RoundNo).HasColumnName("round_no");
         b.Property(x => x.SubmittedBy).HasColumnName("submitted_by").HasColumnType("uuid");
@@ -30,14 +30,14 @@ public sealed class ApprovalRoundConfiguration : IEntityTypeConfiguration<Approv
         b.Property(x => x.EndedAt).HasColumnName("ended_at").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.RecordSnapshot).HasColumnName("record_snapshot").HasColumnType("jsonb");
         b.HasIndex(x => new { x.ContractId, x.RoundNo }).IsUnique().HasDatabaseName("approval_round_contract_id_round_no_key");
-        b.HasIndex(x => new { x.StatementId, x.RoundNo }).IsUnique().HasDatabaseName("approval_round_statement_id_round_no_key");
+        b.HasIndex(x => new { x.StatementId, x.RoundNo }).IsUnique().HasDatabaseName("approval_round_payment_statement_id_round_no_key");
         b.HasIndex(x => x.ContractId).HasDatabaseName("approval_round_contract_id_idx");
-        b.HasIndex(x => x.StatementId).HasDatabaseName("approval_round_statement_id_idx");
+        b.HasIndex(x => x.StatementId).HasDatabaseName("approval_round_payment_statement_id_idx");
         b.HasIndex(x => x.SubmittedBy).HasDatabaseName("approval_round_submitted_by_idx");
         b.HasOne<Contract>().WithMany().HasForeignKey(x => x.ContractId)
             .HasConstraintName("approval_round_contract_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PaymentStatement>().WithMany().HasForeignKey(x => x.StatementId)
-            .HasConstraintName("approval_round_statement_id_fkey").OnDelete(DeleteBehavior.Restrict);
+            .HasConstraintName("approval_round_payment_statement_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.SubmittedBy)
             .HasConstraintName("approval_round_submitted_by_fkey").OnDelete(DeleteBehavior.Restrict);
     }

@@ -18,7 +18,7 @@ public sealed class CustomerStatusDecisionConfiguration : IEntityTypeConfigurati
     {
         b.ToTable("customer_status_decision");
         b.HasKey(x => x.DecisionId).HasName("customer_status_decision_pkey");
-        b.Property(x => x.DecisionId).HasColumnName("decision_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.DecisionId).HasColumnName("customer_status_decision_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.CustomerId).HasColumnName("customer_id").HasColumnType("uuid");
         b.Property(x => x.DecisionType).HasColumnName("decision_type");
         b.Property(x => x.Reason).HasColumnName("reason").HasColumnType("text");

@@ -7,7 +7,7 @@
       "manager_id"
     ],
     "user_account": [
-      "user_id",
+      "user_account_id",
       "username",
       "company_email",
       "password_hash",
@@ -21,8 +21,8 @@
       "can_sign"
     ],
     "login_session": [
-      "session_id",
-      "user_id",
+      "login_session_id",
+      "user_account_id",
       "refresh_token_hash",
       "created_at",
       "expires_at",
@@ -32,8 +32,8 @@
       "device"
     ],
     "password_otp": [
-      "otp_id",
-      "user_id",
+      "password_otp_id",
+      "user_account_id",
       "otp_hash",
       "expires_at",
       "failed_count",
@@ -51,7 +51,7 @@
       "created_at"
     ],
     "audit_log": [
-      "log_id",
+      "audit_log_id",
       "entity_type",
       "entity_id",
       "action",
@@ -68,7 +68,7 @@
       "attachment_id",
       "record_type",
       "contract_id",
-      "statement_id",
+      "payment_statement_id",
       "file_name",
       "file_path",
       "uploaded_by",
@@ -91,7 +91,7 @@
       "version"
     ],
     "customer_status_decision": [
-      "decision_id",
+      "customer_status_decision_id",
       "customer_id",
       "decision_type",
       "reason",
@@ -126,9 +126,9 @@
       "service_id"
     ],
     "area_assignment": [
-      "assignment_id",
+      "area_assignment_id",
       "area_id",
-      "user_id",
+      "user_account_id",
       "from_date",
       "to_date"
     ],
@@ -150,7 +150,7 @@
       "created_at"
     ],
     "contract_item": [
-      "item_id",
+      "contract_item_id",
       "contract_id",
       "service_id",
       "area_id",
@@ -166,7 +166,7 @@
       "created_by"
     ],
     "price_list_line": [
-      "line_id",
+      "price_list_line_id",
       "price_list_id",
       "service_id",
       "area_id",
@@ -189,7 +189,7 @@
       "quantity"
     ],
     "payment_statement": [
-      "statement_id",
+      "payment_statement_id",
       "contract_id",
       "billing_period",
       "price_list_id",
@@ -209,8 +209,8 @@
       "is_locked"
     ],
     "payment_statement_line": [
-      "line_id",
-      "statement_id",
+      "payment_statement_line_id",
+      "payment_statement_id",
       "price_list_line_id",
       "volume_line_id",
       "quantity",
@@ -220,7 +220,7 @@
     ],
     "reconciliation": [
       "reconciliation_id",
-      "statement_id",
+      "payment_statement_id",
       "volume_confirmed_by",
       "volume_confirmed_at",
       "discrepancy_note",
@@ -233,11 +233,11 @@
       "price_mismatch_note"
     ],
     "change_request": [
-      "request_id",
+      "change_request_id",
       "request_type",
       "record_type",
       "contract_id",
-      "statement_id",
+      "payment_statement_id",
       "reason",
       "status",
       "requested_by",
@@ -247,10 +247,10 @@
       "decided_at"
     ],
     "approval_round": [
-      "round_id",
+      "approval_round_id",
       "record_type",
       "contract_id",
-      "statement_id",
+      "payment_statement_id",
       "record_version",
       "round_no",
       "submitted_by",
@@ -260,8 +260,8 @@
       "record_snapshot"
     ],
     "approval_step": [
-      "step_id",
-      "round_id",
+      "approval_step_id",
+      "approval_round_id",
       "step_name",
       "step_order",
       "assignee_id",
@@ -278,7 +278,7 @@
       "signing_session_id",
       "record_type",
       "contract_id",
-      "statement_id",
+      "payment_statement_id",
       "provider_session_id",
       "status",
       "reason",
@@ -306,12 +306,12 @@
     },
     {
       "table": "login_session",
-      "column": "user_id",
+      "column": "user_account_id",
       "target": "user_account"
     },
     {
       "table": "password_otp",
-      "column": "user_id",
+      "column": "user_account_id",
       "target": "user_account"
     },
     {
@@ -331,7 +331,7 @@
     },
     {
       "table": "attachment",
-      "column": "statement_id",
+      "column": "payment_statement_id",
       "target": "payment_statement"
     },
     {
@@ -376,7 +376,7 @@
     },
     {
       "table": "area_assignment",
-      "column": "user_id",
+      "column": "user_account_id",
       "target": "user_account"
     },
     {
@@ -486,7 +486,7 @@
     },
     {
       "table": "payment_statement_line",
-      "column": "statement_id",
+      "column": "payment_statement_id",
       "target": "payment_statement"
     },
     {
@@ -501,7 +501,7 @@
     },
     {
       "table": "reconciliation",
-      "column": "statement_id",
+      "column": "payment_statement_id",
       "target": "payment_statement"
     },
     {
@@ -521,7 +521,7 @@
     },
     {
       "table": "change_request",
-      "column": "statement_id",
+      "column": "payment_statement_id",
       "target": "payment_statement"
     },
     {
@@ -541,7 +541,7 @@
     },
     {
       "table": "approval_round",
-      "column": "statement_id",
+      "column": "payment_statement_id",
       "target": "payment_statement"
     },
     {
@@ -551,7 +551,7 @@
     },
     {
       "table": "approval_step",
-      "column": "round_id",
+      "column": "approval_round_id",
       "target": "approval_round"
     },
     {
@@ -571,7 +571,7 @@
     },
     {
       "table": "signing_session",
-      "column": "statement_id",
+      "column": "payment_statement_id",
       "target": "payment_statement"
     },
     {

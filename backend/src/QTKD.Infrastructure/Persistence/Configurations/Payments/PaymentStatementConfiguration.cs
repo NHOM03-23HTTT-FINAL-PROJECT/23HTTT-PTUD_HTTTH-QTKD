@@ -18,7 +18,7 @@ public sealed class PaymentStatementConfiguration : IEntityTypeConfiguration<Pay
     {
         b.ToTable("payment_statement");
         b.HasKey(x => x.StatementId).HasName("payment_statement_pkey");
-        b.Property(x => x.StatementId).HasColumnName("statement_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.StatementId).HasColumnName("payment_statement_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
         b.Property(x => x.BillingPeriod).HasColumnName("billing_period").HasColumnType("character varying(7)");
         b.Property(x => x.PriceListId).HasColumnName("price_list_id").HasColumnType("uuid");

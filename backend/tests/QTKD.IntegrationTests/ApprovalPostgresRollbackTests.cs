@@ -45,7 +45,7 @@ public sealed class ApprovalPostgresRollbackTests
             var users = roles.Select(_ => Guid.NewGuid()).ToArray();
             for (var i = 0; i < roles.Length; i++)
                 await Exec("""
-                    INSERT INTO qtkd.user_account(user_id,username,company_email,password_hash,full_name,department_id,role,status,failed_login_count,must_change_password,can_sign)
+                    INSERT INTO qtkd.user_account(user_account_id,username,company_email,password_hash,full_name,department_id,role,status,failed_login_count,must_change_password,can_sign)
                     SELECT @id,@name,@email,'unused-test-hash',@name,department_id,@role::qtkd.user_role,'Active',0,false,false
                     FROM qtkd.department WHERE code=@dept
                     """, ("id", users[i]), ("name", prefix + "." + i), ("email", prefix + "." + i + "@example.invalid"), ("role", roles[i]), ("dept", departments[i]));
@@ -59,7 +59,7 @@ public sealed class ApprovalPostgresRollbackTests
                 FROM qtkd.customer ORDER BY customer_id LIMIT 1
                 """, ("id", id), ("title", prefix), ("owner", users[0]));
             await Exec("""
-                INSERT INTO qtkd.approval_round(round_id,record_type,contract_id,record_version,round_no,submitted_by,submitted_at,result,record_snapshot)
+                INSERT INTO qtkd.approval_round(approval_round_id,record_type,contract_id,record_version,round_no,submitted_by,submitted_at,result,record_snapshot)
                 VALUES(@round,'Contract',@id,3,1,@owner,now(),'Running',@snapshot::jsonb)
                 """, ("round", round), ("id", id), ("owner", users[0]),
                 ("snapshot", JsonSerializer.Serialize(new { workflow = new { version = 1, stages = new[] { "SalesManager", "LegalStaff", "BoardMember" } } })));
@@ -69,7 +69,7 @@ public sealed class ApprovalPostgresRollbackTests
             var coordination = new ContractCoordinationService(new ContractCoordinationRepository(db), store, identities, TimeProvider.System);
             for (var i = 0; i < 3; i++)
                 await Exec("""
-                    INSERT INTO qtkd.approval_step(step_id,round_id,step_name,step_order,assignee_id,assigned_at,step_status)
+                    INSERT INTO qtkd.approval_step(approval_step_id,approval_round_id,step_name,step_order,assignee_id,assigned_at,step_status)
                     VALUES(@step,@round,@name,@order,@actor,CASE WHEN @order=1 THEN now() ELSE NULL END,@state::qtkd.approval_step_status)
                     """, ("step", Guid.NewGuid()), ("round", round), ("name", roles[i + 1]), ("order", i + 1), ("actor", users[i + 1]), ("state", i == 0 ? "Pending" : "NotStarted"));
             var engine = new ContractApprovalEngine(store, new WorkflowEngine(), TimeProvider.System);
@@ -123,12 +123,12 @@ public sealed class ApprovalPostgresRollbackTests
                     FROM qtkd.contract WHERE contract_id=@source
                     """, ("branch", branch), ("source", id));
                 await Exec("""
-                    INSERT INTO qtkd.approval_round(round_id,record_type,contract_id,record_version,round_no,submitted_by,submitted_at,result,record_snapshot)
-                    SELECT @round,'Contract',@branch,3,1,submitted_by,now(),'Running',record_snapshot FROM qtkd.approval_round WHERE round_id=@source
+                    INSERT INTO qtkd.approval_round(approval_round_id,record_type,contract_id,record_version,round_no,submitted_by,submitted_at,result,record_snapshot)
+                    SELECT @round,'Contract',@branch,3,1,submitted_by,now(),'Running',record_snapshot FROM qtkd.approval_round WHERE approval_round_id=@source
                     """, ("round", branchRound), ("branch", branch), ("source", round));
                 for (var i = 0; i < 3; i++)
                     await Exec("""
-                        INSERT INTO qtkd.approval_step(step_id,round_id,step_name,step_order,assignee_id,assigned_at,step_status)
+                        INSERT INTO qtkd.approval_step(approval_step_id,approval_round_id,step_name,step_order,assignee_id,assigned_at,step_status)
                         VALUES(gen_random_uuid(),@round,@name,@order,@actor,CASE WHEN @order=1 THEN now() ELSE NULL END,@state::qtkd.approval_step_status)
                         """, ("round", branchRound), ("name", roles[i + 1]), ("order", i + 1), ("actor", users[i + 1]), ("state", i == 0 ? "Pending" : "NotStarted"));
                 async Task Act(string step, string decision)
@@ -150,7 +150,7 @@ public sealed class ApprovalPostgresRollbackTests
             var frozen = await Assert.ThrowsAsync<PostgresException>(() => Exec("UPDATE qtkd.contract SET content='changed' WHERE contract_id=@id", ("id", id)));
             Assert.Equal("23514", frozen.SqlState); await transaction.RollbackAsync("freeze_check");
             await transaction.SaveAsync("snapshot_check");
-            var immutable = await Assert.ThrowsAsync<PostgresException>(() => Exec("UPDATE qtkd.approval_round SET record_snapshot='{}'::jsonb WHERE round_id=@round", ("round", round)));
+            var immutable = await Assert.ThrowsAsync<PostgresException>(() => Exec("UPDATE qtkd.approval_round SET record_snapshot='{}'::jsonb WHERE approval_round_id=@round", ("round", round)));
             Assert.Equal("23514", immutable.SqlState); await transaction.RollbackAsync("snapshot_check");
             // Replay the exact additive migration against session-private table copies.
             // qtkd schema, live triggers and migration history are never altered by this test.
@@ -162,28 +162,28 @@ public sealed class ApprovalPostgresRollbackTests
             migration = migration.Replace("\"qtkd\".", "\"pg_temp\".").Replace("qtkd.", "pg_temp.").Replace("pg_catalog, qtkd", "pg_catalog, pg_temp");
             await Exec(migration);
             await Exec("""
-                INSERT INTO pg_temp.approval_round(round_id,record_type,contract_id,statement_id,record_version,round_no,submitted_by,submitted_at,result,ended_at,record_snapshot)
-                SELECT round_id,record_type,contract_id,statement_id,record_version,round_no,submitted_by,submitted_at,'Running',NULL,record_snapshot
-                FROM qtkd.approval_round WHERE round_id=@round
+                INSERT INTO pg_temp.approval_round(approval_round_id,record_type,contract_id,payment_statement_id,record_version,round_no,submitted_by,submitted_at,result,ended_at,record_snapshot)
+                SELECT approval_round_id,record_type,contract_id,payment_statement_id,record_version,round_no,submitted_by,submitted_at,'Running',NULL,record_snapshot
+                FROM qtkd.approval_round WHERE approval_round_id=@round
                 """, ("round", round));
             // Enumerate columns explicitly: physical column order is not a storage contract.
             await Exec("""
-                INSERT INTO pg_temp.approval_step(step_id,round_id,step_name,step_order,assignee_id,assigned_at,accepted_at,step_status,decision,comment,legal_conclusion,decided_by,decided_at)
-                SELECT step_id,round_id,step_name,step_order,CASE WHEN step_order=3 THEN NULL ELSE assignee_id END,
+                INSERT INTO pg_temp.approval_step(approval_step_id,approval_round_id,step_name,step_order,assignee_id,assigned_at,accepted_at,step_status,decision,comment,legal_conclusion,decided_by,decided_at)
+                SELECT approval_step_id,approval_round_id,step_name,step_order,CASE WHEN step_order=3 THEN NULL ELSE assignee_id END,
                 CASE WHEN step_order=3 THEN NULL ELSE assigned_at END,CASE WHEN step_order=3 THEN NULL ELSE accepted_at END,
                 CASE WHEN step_order=3 THEN 'NotStarted'::qtkd.approval_step_status ELSE step_status END,
                 CASE WHEN step_order=3 THEN NULL ELSE decision END,CASE WHEN step_order=3 THEN NULL ELSE comment END,
                 CASE WHEN step_order=3 THEN NULL ELSE legal_conclusion END,CASE WHEN step_order=3 THEN NULL ELSE decided_by END,
                 CASE WHEN step_order=3 THEN NULL ELSE decided_at END
-                FROM qtkd.approval_step WHERE round_id=@round
+                FROM qtkd.approval_step WHERE approval_round_id=@round
                 """, ("round", round));
             await Exec("CREATE TRIGGER temp_step_history BEFORE UPDATE OR DELETE ON pg_temp.approval_step FOR EACH ROW EXECUTE FUNCTION pg_temp.guard_approval_history()");
             await transaction.SaveAsync("missing_assignee");
-            var missing = await Assert.ThrowsAsync<PostgresException>(() => Exec("UPDATE pg_temp.approval_step SET step_status='Reviewing',assigned_at=now() WHERE round_id=@round AND step_order=3", ("round", round)));
+            var missing = await Assert.ThrowsAsync<PostgresException>(() => Exec("UPDATE pg_temp.approval_step SET step_status='Reviewing',assigned_at=now() WHERE approval_round_id=@round AND step_order=3", ("round", round)));
             Assert.Equal("23514", missing.SqlState); await transaction.RollbackAsync("missing_assignee");
-            await Exec("UPDATE pg_temp.approval_step SET assignee_id=@assignee WHERE round_id=@round AND step_order=3", ("assignee", users[3]), ("round", round));
+            await Exec("UPDATE pg_temp.approval_step SET assignee_id=@assignee WHERE approval_round_id=@round AND step_order=3", ("assignee", users[3]), ("round", round));
             await transaction.SaveAsync("pinned_assignee");
-            var pinned = await Assert.ThrowsAsync<PostgresException>(() => Exec("UPDATE pg_temp.approval_step SET assignee_id=@assignee WHERE round_id=@round AND step_order=3", ("assignee", users[1]), ("round", round)));
+            var pinned = await Assert.ThrowsAsync<PostgresException>(() => Exec("UPDATE pg_temp.approval_step SET assignee_id=@assignee WHERE approval_round_id=@round AND step_order=3", ("assignee", users[1]), ("round", round)));
             Assert.Equal("23514", pinned.SqlState); await transaction.RollbackAsync("pinned_assignee");
         }
         finally { await transaction.RollbackAsync(); }

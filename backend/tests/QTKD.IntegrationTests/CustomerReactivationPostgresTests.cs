@@ -128,7 +128,7 @@ public sealed partial class CustomerReactivationPostgresTests
                 await using var cmd = new NpgsqlCommand("""
                     INSERT INTO qtkd.user_account(username,company_email,password_hash,full_name,department_id,role,status,must_change_password)
                     SELECT @name,@email,@hash,@name,department_id,@role::qtkd.user_role,'Active',false
-                    FROM qtkd.department WHERE code=@department RETURNING user_id
+                    FROM qtkd.department WHERE code=@department RETURNING user_account_id
                     """, db);
                 cmd.Parameters.AddWithValue("name", names[name]); cmd.Parameters.AddWithValue("email", names[name] + "@example.invalid");
                 cmd.Parameters.AddWithValue("hash", BCrypt.Net.BCrypt.HashPassword("Customer.Test@2026", 10));
@@ -343,14 +343,14 @@ public sealed partial class CustomerReactivationPostgresTests
         Assert.Equal("IDEMPOTENCY_KEY_REUSED", await Error(await Post(manager, path + "/suspend", request with { Reason = "Other" }, keys[winner])));
         Assert.Equal("ALREADY_IN_STATUS", await Error(await Post(manager, path + "/suspend", request, Guid.NewGuid().ToString())));
         Assert.Single(result.GetProperty("customer").GetProperty("statusDecisions").EnumerateArray());
-        Assert.Equal(1, await f.Count("SELECT count(DISTINCT n.source_event_key) FROM qtkd.notification n JOIN qtkd.customer_status_decision d ON n.source_event_key='customer:decision:'||d.decision_id::text WHERE d.confirmed_by=@id", f.Users["manager"]));
+        Assert.Equal(1, await f.Count("SELECT count(DISTINCT n.source_event_key) FROM qtkd.notification n JOIN qtkd.customer_status_decision d ON n.source_event_key='customer:decision:'||d.customer_status_decision_id::text WHERE d.confirmed_by=@id", f.Users["manager"]));
         Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE actor_id=@id AND action='CUSTOMER_SUSPENDED'", f.Users["manager"]));
         Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.idempotency_request WHERE actor_id=@id AND operation='customer:suspend'", f.Users["manager"]));
         // No extra routing still records the decision for the active Sales audience.
         f.Source.Notifications = [];
         var noNoticePath = "/api/v1/customers/" + await f.Customer(suspended: false);
         Assert.Equal(HttpStatusCode.OK, (await Post(manager, noNoticePath + "/suspend", Suspend(await ReviewToken(manager, noNoticePath)), Guid.NewGuid().ToString())).StatusCode);
-        Assert.Equal(2, await f.Count("SELECT count(DISTINCT n.source_event_key) FROM qtkd.notification n JOIN qtkd.customer_status_decision d ON n.source_event_key='customer:decision:'||d.decision_id::text WHERE d.confirmed_by=@id", f.Users["manager"]));
+        Assert.Equal(2, await f.Count("SELECT count(DISTINCT n.source_event_key) FROM qtkd.notification n JOIN qtkd.customer_status_decision d ON n.source_event_key='customer:decision:'||d.customer_status_decision_id::text WHERE d.confirmed_by=@id", f.Users["manager"]));
     }
 
     [LocalCustomerPostgresFact]
@@ -410,13 +410,13 @@ public sealed partial class CustomerReactivationPostgresTests
         var code = await f.Customer(suspended: false); var path = "/api/v1/customers/" + code;
         await f.Execute("""
             INSERT INTO qtkd.contract(customer_id,title,contract_type,start_date,end_date,contract_value,payment_terms,content,status,owner_id,owning_department_id)
-            SELECT c.customer_id,'Visible review fixture','Logistics','2026-01-01','2027-01-01',1000,'30 ngày','Review','Approved',u.user_id,u.department_id
-            FROM qtkd.customer c JOIN qtkd.user_account u ON u.user_id=@owner WHERE c.customer_code=@code
+            SELECT c.customer_id,'Visible review fixture','Logistics','2026-01-01','2027-01-01',1000,'30 ngày','Review','Approved',u.user_account_id,u.department_id
+            FROM qtkd.customer c JOIN qtkd.user_account u ON u.user_account_id=@owner WHERE c.customer_code=@code
             """, ("code", code), ("owner", f.Users["staff"]));
         await f.Execute("""
             INSERT INTO qtkd.contract(customer_id,title,contract_type,start_date,end_date,contract_value,payment_terms,content,status,owner_id,owning_department_id)
-            SELECT c.customer_id,'Hidden peer contract','Logistics','2026-01-01','2027-01-01',1000,'30 ngày','Review','Approved',u.user_id,u.department_id
-            FROM qtkd.customer c JOIN qtkd.user_account u ON u.user_id=@owner WHERE c.customer_code=@code
+            SELECT c.customer_id,'Hidden peer contract','Logistics','2026-01-01','2027-01-01',1000,'30 ngày','Review','Approved',u.user_account_id,u.department_id
+            FROM qtkd.customer c JOIN qtkd.user_account u ON u.user_account_id=@owner WHERE c.customer_code=@code
             """, ("code", code), ("owner", f.Users["other"]));
         await f.Execute("""
             INSERT INTO qtkd.approval_round(record_type,contract_id,record_version,round_no,submitted_by,result,record_snapshot)
@@ -561,7 +561,7 @@ public sealed partial class CustomerReactivationPostgresTests
         var path = "/api/v1/customers/" + await f.Customer();
         Assert.Equal("NOTIFICATION_CONFIGURATION_INVALID", await Error(await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())));
         Assert.Equal("suspended", (await manager.GetFromJsonAsync<JsonElement>(path)).GetProperty("status").GetString());
-        await f.Execute("UPDATE qtkd.user_account SET status='Disabled' WHERE user_id=@id", ("id", f.Users["other"]));
+        await f.Execute("UPDATE qtkd.user_account SET status='Disabled' WHERE user_account_id=@id", ("id", f.Users["other"]));
         f.Source.Notifications = ["KD", "Kinh doanh", "KD"];
         Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())).StatusCode);
         await f.PublishNotifications();
@@ -576,7 +576,7 @@ public sealed partial class CustomerReactivationPostgresTests
         f.Source.Complete = f.Source.Allowed = true; f.Source.Notifications = ["PC"];
         var path = "/api/v1/customers/" + await f.Customer(); var key = Guid.NewGuid().ToString();
         var recipients = new List<Guid>();
-        await using (var command = new NpgsqlCommand("UPDATE qtkd.user_account SET status='Disabled' WHERE status='Active' AND department_id IN (SELECT department_id FROM qtkd.department WHERE code='PC') RETURNING user_id", f.Db))
+        await using (var command = new NpgsqlCommand("UPDATE qtkd.user_account SET status='Disabled' WHERE status='Active' AND department_id IN (SELECT department_id FROM qtkd.department WHERE code='PC') RETURNING user_account_id", f.Db))
         await using (var reader = await command.ExecuteReaderAsync())
             while (await reader.ReadAsync()) recipients.Add(reader.GetGuid(0));
         try
@@ -588,7 +588,7 @@ public sealed partial class CustomerReactivationPostgresTests
             Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.idempotency_request WHERE actor_id=@id AND operation='customer:reactivate'", f.Users["manager"]));
             Assert.Equal(0, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE actor_id=@id AND action='CUSTOMER_REACTIVATED'", f.Users["manager"]));
         }
-        finally { await f.Execute("UPDATE qtkd.user_account SET status='Active' WHERE user_id=ANY(@users)", ("users", recipients.ToArray())); }
+        finally { await f.Execute("UPDATE qtkd.user_account SET status='Active' WHERE user_account_id=ANY(@users)", ("users", recipients.ToArray())); }
         Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/reactivate", Reactivate(), key)).StatusCode);
     }
 

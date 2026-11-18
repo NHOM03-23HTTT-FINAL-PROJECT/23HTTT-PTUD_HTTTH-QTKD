@@ -18,11 +18,11 @@ public sealed class ChangeRequestConfiguration : IEntityTypeConfiguration<Change
     {
         b.ToTable("change_request");
         b.HasKey(x => x.RequestId).HasName("change_request_pkey");
-        b.Property(x => x.RequestId).HasColumnName("request_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.RequestId).HasColumnName("change_request_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.RequestType).HasColumnName("request_type");
         b.Property(x => x.RecordType).HasColumnName("record_type");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
-        b.Property(x => x.StatementId).HasColumnName("statement_id").HasColumnType("uuid");
+        b.Property(x => x.StatementId).HasColumnName("payment_statement_id").HasColumnType("uuid");
         b.Property(x => x.Reason).HasColumnName("reason").HasColumnType("text");
         b.Property(x => x.Status).HasColumnName("status").HasDefaultValue(ChangeRequestStatus.Pending);
         b.Property(x => x.RequestedBy).HasColumnName("requested_by").HasColumnType("uuid");
@@ -31,13 +31,13 @@ public sealed class ChangeRequestConfiguration : IEntityTypeConfiguration<Change
         b.Property(x => x.ApproverComment).HasColumnName("approver_comment").HasColumnType("text");
         b.Property(x => x.DecidedAt).HasColumnName("decided_at").HasColumnType("timestamp(6) with time zone");
         b.HasIndex(x => x.ContractId).HasDatabaseName("change_request_contract_id_idx");
-        b.HasIndex(x => x.StatementId).HasDatabaseName("change_request_statement_id_idx");
+        b.HasIndex(x => x.StatementId).HasDatabaseName("change_request_payment_statement_id_idx");
         b.HasIndex(x => x.RequestedBy).HasDatabaseName("change_request_requested_by_idx");
         b.HasIndex(x => x.ApprovedBy).HasDatabaseName("change_request_approved_by_idx");
         b.HasOne<Contract>().WithMany().HasForeignKey(x => x.ContractId)
             .HasConstraintName("change_request_contract_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PaymentStatement>().WithMany().HasForeignKey(x => x.StatementId)
-            .HasConstraintName("change_request_statement_id_fkey").OnDelete(DeleteBehavior.Restrict);
+            .HasConstraintName("change_request_payment_statement_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.RequestedBy)
             .HasConstraintName("change_request_requested_by_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.ApprovedBy)

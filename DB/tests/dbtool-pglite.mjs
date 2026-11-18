@@ -48,9 +48,40 @@ async function withServer(prepare, body) {
   try { await body(port, db); } finally { await server.stop(); await db.close(); }
 }
 
+const sqlFiles = (await readdir(sqlDir)).filter(n => n.endsWith('.sql'));
 const efMigrations = (await readdir(join(sqlDir, '..'))).filter(n => /^\d{14}_.+\.cs$/.test(n) && !n.endsWith('.Designer.cs')).sort().map(n => n.slice(0,-3));
 const migrationCount = efMigrations.length;
 const count = async (db, sql) => Number((await db.query(sql)).rows[0].n);
+
+// The upgrade scenarios start from schemas older than RenameKeysToConvention. The demo fixture uses current column
+// names, so legacy rows are inserted here with the names that migration renamed (read from its SQL), in the
+// DbTool seed order, the same way the seeder does (jsonb_populate_record, ON CONFLICT DO NOTHING).
+const renameSql = await readFile(join(sqlDir, sqlFiles.find(n => n.endsWith('_RenameKeysToConvention.sql'))), 'utf8');
+const renamed = {};
+for (const [, table, from, to] of renameSql.matchAll(/ALTER TABLE qtkd\.(\w+) RENAME COLUMN (\w+) TO (\w+);/g))
+  (renamed[table] ??= {})[to] = from;
+const current = (table, row) => Object.fromEntries(Object.entries(row).map(([k, v]) =>
+  [Object.entries(renamed[table] ?? {}).find(([, from]) => from === k)?.[0] ?? k, v]));
+const seedOrder = ['role_definition', 'permission', 'department', 'user_account', 'service', 'area', 'customer',
+  'customer_status_decision', 'contract', 'area_service', 'area_assignment', 'contract_item', 'price_list',
+  'price_list_line', 'volume_period', 'volume_line', 'payment_statement', 'payment_statement_line', 'reconciliation',
+  'change_request', 'approval_round', 'approval_step', 'attachment', 'signing_session', 'notification',
+  'login_session', 'password_otp', 'audit_log'];
+async function seedLegacy(db) {
+  const fixture = JSON.parse((await readFile(join(repo, 'backend/src/QTKD.Infrastructure/Persistence/Seed/demo-seed.json'), 'utf8')).replace(/^\uFEFF/, ''));
+  const legacy = (table, row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [renamed[table]?.[k] ?? k,
+    v === fixture.passwordHashPlaceholder ? '$2b$12$' + 'a'.repeat(53) : v]));
+  for (const table of seedOrder)
+    for (const source of fixture.tables[table] ?? []) {
+      const row = legacy(table, source);
+      if (table === 'department') delete row.manager_id;
+      const columns = Object.keys(row).map(c => `"${c}"`).join(', ');
+      await db.query(`INSERT INTO qtkd."${table}" (${columns}) SELECT ${columns} FROM jsonb_populate_record(NULL::qtkd."${table}", $1::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(row)]);
+      if (table === 'user_account' && source === fixture.tables.user_account.at(-1))
+        for (const d of fixture.tables.department)
+          await db.query('UPDATE qtkd.department SET manager_id=$1 WHERE department_id=$2 AND manager_id IS NULL', [d.manager_id ?? null, d.department_id]);
+    }
+}
 
 // PGlite exits the process with code 100 on an unhandled rejection, hiding the assertion; print it first.
 process.on("unhandledRejection", (error) => { console.error(error); process.exit(1); });
@@ -78,7 +109,7 @@ try {
         assert.equal(result.rows[0].allowed, false, role + ' must not have direct access to ' + table);
       }
     assert.equal(await count(db, "SELECT count(*) n FROM qtkd.role_permission"), 42, 'grants bootstrapped by migration');
-    assert.equal(await count(db, `SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename='__EFMigrationsHistory' AND rowsecurity`), 1);
+    assert.equal(await count(db, `SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename='ef_migrations_history' AND rowsecurity`), 1);
     r = await run(port, 'seed');
     assert.equal(r.code, 0, r.out);
     const users = await count(db, 'SELECT count(*) n FROM qtkd.user_account');
@@ -91,7 +122,7 @@ try {
     assert.equal(await count(db, 'SELECT count(*) n FROM qtkd.approval_step'), steps);
     assert.equal((await db.query("SELECT password_hash h FROM qtkd.user_account WHERE username='demo.admin'")).rows[0].h, hash,
       'a second seed must not reset passwords');
-    const legal = (await db.query("SELECT u.username FROM qtkd.department d JOIN qtkd.user_account u ON u.user_id=d.manager_id WHERE d.code='PC'")).rows[0];
+    const legal = (await db.query("SELECT u.username FROM qtkd.department d JOIN qtkd.user_account u ON u.user_account_id=d.manager_id WHERE d.code='PC'")).rows[0];
     assert.equal(legal.username, 'demo.legal.manager');
     console.log(`PASS empty DB: migrate ${migrationCount} migrations, seed twice (${users} users, ${steps} steps), status clean`);
   });
@@ -112,19 +143,19 @@ try {
     for (const part of script.split(/(^START TRANSACTION;[ \t]*\r?$|^COMMIT;[ \t]*\r?$)/m))
       if (part.trim()) await db.exec(part);
   }, async (port, db) => {
-    let r = await run(port, 'seed');
-    assert.equal(r.code, 0, r.out);
-    const customers = (await db.query('SELECT to_jsonb(c) data FROM qtkd.customer c ORDER BY customer_id')).rows;
-    const decisions = (await db.query('SELECT to_jsonb(d) data FROM qtkd.customer_status_decision d ORDER BY decision_id')).rows;
-    const audits = (await db.query('SELECT to_jsonb(a) data FROM qtkd.audit_log a ORDER BY log_id')).rows;
-    r = await run(port, 'migrate');
+    await seedLegacy(db);
+    const rows = async (table, sql) => (await db.query(sql)).rows.map(r => ({ data: current(table, r.data) }));
+    const customers = await rows('customer', 'SELECT to_jsonb(c) data FROM qtkd.customer c ORDER BY customer_id');
+    const decisions = await rows('customer_status_decision', 'SELECT to_jsonb(d) data FROM qtkd.customer_status_decision d ORDER BY decision_id');
+    const audits = await rows('audit_log', 'SELECT to_jsonb(a) data FROM qtkd.audit_log a ORDER BY log_id');
+    let r = await run(port, 'migrate');
     assert.equal(r.code, 0, r.out);
     assert(r.out.includes('Applied: ' + efMigrations.filter(n => n > '20261104154412_EfHistoryRls').join(', ')), r.out);
-    assert.deepEqual((await db.query("SELECT to_jsonb(c)-'customer_updated_at'-'flow_revision'-'created_at'-'created_by'-'profile_updated_at'-'service_groups' data FROM qtkd.customer c ORDER BY customer_id")).rows, customers);
-    assert.deepEqual((await db.query("SELECT to_jsonb(d)-'review_metadata' data FROM qtkd.customer_status_decision d ORDER BY decision_id")).rows, decisions);
-    assert.deepEqual((await db.query('SELECT to_jsonb(a) data FROM qtkd.audit_log a ORDER BY log_id')).rows, audits);
+    assert.deepEqual((await db.query("SELECT to_jsonb(c)-'updated_at'-'flow_revision'-'created_at'-'created_by'-'profile_updated_at'-'service_groups' data FROM qtkd.customer c ORDER BY customer_id")).rows, customers);
+    assert.deepEqual((await db.query("SELECT to_jsonb(d)-'review_metadata' data FROM qtkd.customer_status_decision d ORDER BY customer_status_decision_id")).rows, decisions);
+    assert.deepEqual((await db.query('SELECT to_jsonb(a) data FROM qtkd.audit_log a ORDER BY audit_log_id')).rows, audits);
     assert.equal(await count(db, "SELECT count(*) n FROM qtkd.customer WHERE created_at IS NOT NULL OR created_by IS NOT NULL OR cardinality(service_groups)>0"), 0, 'Legacy creation metadata must stay unknown');
-    assert.equal(await count(db, 'SELECT count(*) n FROM qtkd.customer WHERE flow_revision<>0 OR customer_updated_at IS NOT NULL'), 0);
+    assert.equal(await count(db, 'SELECT count(*) n FROM qtkd.customer WHERE flow_revision<>0 OR updated_at IS NOT NULL'), 0);
     r = await run(port, 'migrate');
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /Không có migration chờ/);
@@ -145,11 +176,11 @@ try {
     for (const part of script.split(/(^START TRANSACTION;[ \t]*\r?$|^COMMIT;[ \t]*\r?$)/m))
       if (part.trim()) await db.exec(part);
   }, async (port, db) => {
-    let r = await run(port, 'seed'); assert.equal(r.code, 0, r.out);
+    await seedLegacy(db); let r;
     const user = (await db.query("SELECT user_id,department_id FROM qtkd.user_account WHERE role='SalesStaff' AND status='Active' ORDER BY user_id LIMIT 1")).rows[0];
     const manager = (await db.query("SELECT user_id FROM qtkd.user_account WHERE role='SalesManager' AND department_id=$1 LIMIT 1", [user.department_id])).rows[0];
     const customer = (await db.query('SELECT customer_id,customer_code FROM qtkd.customer ORDER BY customer_id LIMIT 1')).rows[0];
-    const oldCustomer = (await db.query('SELECT to_jsonb(c) data FROM qtkd.customer c WHERE customer_id=$1', [customer.customer_id])).rows[0].data;
+    const oldCustomer = current('customer', (await db.query('SELECT to_jsonb(c) data FROM qtkd.customer c WHERE customer_id=$1', [customer.customer_id])).rows[0].data);
     const originalResult = { customer: { code: customer.customer_code, version: oldCustomer.version }, replayed: false };
     await db.query(`INSERT INTO qtkd.customer_profile_data(customer_id,service_groups,created_at,created_by,updated_at)
       VALUES($1,ARRAY['LUU_KHO','BOC_XEP'],'2026-01-02T03:04:05Z',$2,'2026-02-03T04:05:06Z')`, [customer.customer_id,user.user_id]);

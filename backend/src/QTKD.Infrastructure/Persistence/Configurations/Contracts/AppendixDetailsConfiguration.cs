@@ -12,7 +12,7 @@ public sealed class AppendixDetailsConfiguration : IEntityTypeConfiguration<Appe
     public void Configure(EntityTypeBuilder<AppendixDetails> b)
     {
         b.ToTable("contract_appendix_detail");
-        b.HasKey(x => x.ContractId);
+        b.HasKey(x => x.ContractId).HasName("contract_appendix_detail_pkey");
         b.Property(x => x.ContractId).HasColumnName("contract_id");
         b.Property(x => x.CreatedBy).HasColumnName("created_by");
         b.Property(x => x.AdjustmentTypes).HasColumnName("adjustment_types").HasColumnType("jsonb");
@@ -27,7 +27,9 @@ public sealed class AppendixDetailsConfiguration : IEntityTypeConfiguration<Appe
         b.Property(x => x.OtherBefore).HasColumnName("other_before");
         b.Property(x => x.OtherAfter).HasColumnName("other_after");
         b.Property(x => x.Reason).HasColumnName("reason");
-        b.HasOne<Contract>().WithOne().HasForeignKey<AppendixDetails>(x => x.ContractId).OnDelete(DeleteBehavior.Restrict);
-        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.CreatedBy).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Contract>().WithOne().HasForeignKey<AppendixDetails>(x => x.ContractId)
+            .HasConstraintName("contract_appendix_detail_contract_id_fkey").OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.CreatedBy)
+            .HasConstraintName("contract_appendix_detail_created_by_fkey").OnDelete(DeleteBehavior.Restrict);
     }
 }

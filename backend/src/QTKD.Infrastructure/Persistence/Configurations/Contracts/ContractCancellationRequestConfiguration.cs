@@ -18,7 +18,7 @@ public sealed class ContractCancellationRequestConfiguration : IEntityTypeConfig
     {
         b.ToTable("contract_cancellation_request");
         b.HasKey(x => x.RequestId).HasName("contract_cancellation_request_pkey");
-        b.Property(x => x.RequestId).HasColumnName("request_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.RequestId).HasColumnName("contract_cancellation_request_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
         b.Property(x => x.RequestedBy).HasColumnName("requested_by").HasColumnType("uuid");
         b.Property(x => x.RequestedAt).HasColumnName("requested_at").HasColumnType("timestamp(6) with time zone").HasDefaultValueSql("CURRENT_TIMESTAMP");

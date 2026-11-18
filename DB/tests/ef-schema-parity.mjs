@@ -24,7 +24,7 @@ const sqlOnlyIndexes = new Set([
 async function catalog(db) {
   await db.exec('SET search_path = qtkd, pg_catalog');
   const rows = async (sql) => (await db.query(sql)).rows.map((r) => Object.values(r).join(' | ')).sort();
-  const skip = `('__EFMigrationsHistory')`;
+  const skip = `('ef_migrations_history')`;
   return {
     tables: await rows(`SELECT tablename FROM pg_tables WHERE schemaname='qtkd' AND tablename NOT IN ${skip}`),
     columns: await rows(`SELECT table_name, column_name, udt_schema||'.'||udt_name, coalesce(character_maximum_length,-1),

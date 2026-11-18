@@ -11,7 +11,7 @@ public sealed class PermissionConfiguration : IEntityTypeConfiguration<Permissio
     {
         b.ToTable("permission");
         b.HasKey(x => x.Code).HasName("permission_pkey");
-        b.Property(x => x.Code).HasColumnName("code").HasColumnType("character varying(100)");
+        b.Property(x => x.Code).HasColumnName("permission_code").HasColumnType("character varying(100)");
         b.Property(x => x.Name).HasColumnName("name").HasColumnType("character varying(200)");
     }
 }

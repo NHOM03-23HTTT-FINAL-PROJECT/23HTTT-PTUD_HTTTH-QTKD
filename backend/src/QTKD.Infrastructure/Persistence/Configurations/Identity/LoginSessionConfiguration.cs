@@ -11,8 +11,8 @@ public sealed class LoginSessionConfiguration : IEntityTypeConfiguration<LoginSe
     {
         b.ToTable("login_session");
         b.HasKey(x => x.SessionId).HasName("login_session_pkey");
-        b.Property(x => x.SessionId).HasColumnName("session_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
-        b.Property(x => x.UserId).HasColumnName("user_id").HasColumnType("uuid");
+        b.Property(x => x.SessionId).HasColumnName("login_session_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.UserId).HasColumnName("user_account_id").HasColumnType("uuid");
         b.Property(x => x.RefreshTokenHash).HasColumnName("refresh_token_hash").HasColumnType("character varying(256)");
         b.Property(x => x.LogoutTokenHash).HasColumnName("logout_token_hash").HasColumnType("character varying(256)");
         b.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp(6) with time zone").HasDefaultValueSql("CURRENT_TIMESTAMP");
@@ -26,9 +26,9 @@ public sealed class LoginSessionConfiguration : IEntityTypeConfiguration<LoginSe
         b.Property(x => x.Device).HasColumnName("device").HasColumnType("character varying(500)");
         b.HasIndex(x => x.RefreshTokenHash).IsUnique().HasDatabaseName("login_session_refresh_token_hash_key");
         b.HasIndex(x => x.LogoutTokenHash).IsUnique().HasDatabaseName("login_session_logout_token_hash_key");
-        b.HasIndex(x => x.UserId).HasDatabaseName("login_session_user_id_idx");
-        b.HasIndex(x => new { x.UserId, x.IsRevoked, x.ExpiresAt }).HasDatabaseName("login_session_user_id_is_revoked_expires_at_idx");
+        b.HasIndex(x => x.UserId).HasDatabaseName("login_session_user_account_id_idx");
+        b.HasIndex(x => new { x.UserId, x.IsRevoked, x.ExpiresAt }).HasDatabaseName("login_session_user_account_id_is_revoked_expires_at_idx");
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.UserId)
-            .HasConstraintName("login_session_user_id_fkey").OnDelete(DeleteBehavior.Restrict);
+            .HasConstraintName("login_session_user_account_id_fkey").OnDelete(DeleteBehavior.Restrict);
     }
 }

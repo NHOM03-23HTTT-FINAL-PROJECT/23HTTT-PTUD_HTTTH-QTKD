@@ -11,7 +11,7 @@ public sealed class SigningEvidenceConfiguration : IEntityTypeConfiguration<Sign
     public void Configure(EntityTypeBuilder<SigningEvidence> b)
     {
         b.ToTable("signing_evidence");
-        b.HasKey(e => e.SigningSessionId);
+        b.HasKey(e => e.SigningSessionId).HasName("signing_evidence_pkey");
         b.Property(e => e.SigningSessionId).HasColumnName("signing_session_id");
         b.Property(e => e.DocumentVersion).HasColumnName("document_version");
         b.Property(e => e.RequestFingerprint).HasColumnName("request_fingerprint").HasMaxLength(64);
@@ -24,9 +24,10 @@ public sealed class SigningEvidenceConfiguration : IEntityTypeConfiguration<Sign
         b.Property(e => e.CompanyCanvas).HasColumnName("company_canvas");
         b.Property(e => e.ExpiresAt).HasColumnName("expires_at");
         b.Property(e => e.CreatedAt).HasColumnName("created_at");
-        b.HasIndex(e => e.CustomerTokenHash).IsUnique();
-        b.HasIndex(e => e.CompanyTokenHash).IsUnique();
-        b.HasOne<SigningSession>().WithOne().HasForeignKey<SigningEvidence>(e => e.SigningSessionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.CustomerTokenHash).IsUnique().HasDatabaseName("signing_evidence_customer_token_hash_key");
+        b.HasIndex(e => e.CompanyTokenHash).IsUnique().HasDatabaseName("signing_evidence_company_token_hash_key");
+        b.HasOne<SigningSession>().WithOne().HasForeignKey<SigningEvidence>(e => e.SigningSessionId)
+            .HasConstraintName("signing_evidence_signing_session_id_fkey").OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -35,8 +36,8 @@ public sealed class SigningMailConfiguration : IEntityTypeConfiguration<SigningM
     public void Configure(EntityTypeBuilder<SigningMail> b)
     {
         b.ToTable("signing_mail");
-        b.HasKey(m => m.Id);
-        b.Property(m => m.Id).HasColumnName("id");
+        b.HasKey(m => m.Id).HasName("signing_mail_pkey");
+        b.Property(m => m.Id).HasColumnName("signing_mail_id");
         b.Property(m => m.SigningSessionId).HasColumnName("signing_session_id");
         b.Property(m => m.Party).HasColumnName("party").HasMaxLength(20);
         b.Property(m => m.Recipient).HasColumnName("recipient").HasMaxLength(254);
@@ -45,8 +46,9 @@ public sealed class SigningMailConfiguration : IEntityTypeConfiguration<SigningM
         b.Property(m => m.Attempts).HasColumnName("attempts");
         b.Property(m => m.NextAttemptAt).HasColumnName("next_attempt_at");
         b.Property(m => m.SentAt).HasColumnName("sent_at");
-        b.HasIndex(m => new { m.SigningSessionId, m.Party }).IsUnique();
-        b.HasIndex(m => new { m.State, m.NextAttemptAt });
-        b.HasOne<SigningSession>().WithMany().HasForeignKey(m => m.SigningSessionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(m => new { m.SigningSessionId, m.Party }).IsUnique().HasDatabaseName("signing_mail_signing_session_id_party_key");
+        b.HasIndex(m => new { m.State, m.NextAttemptAt }).HasDatabaseName("signing_mail_state_next_attempt_at_idx");
+        b.HasOne<SigningSession>().WithMany().HasForeignKey(m => m.SigningSessionId)
+            .HasConstraintName("signing_mail_signing_session_id_fkey").OnDelete(DeleteBehavior.Restrict);
     }
 }

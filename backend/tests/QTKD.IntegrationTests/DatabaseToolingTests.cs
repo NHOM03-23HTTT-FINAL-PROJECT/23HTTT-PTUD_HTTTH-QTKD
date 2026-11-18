@@ -115,13 +115,13 @@ public sealed class DatabaseToolingTests
         var data = Fixture();
         var current = data.Rows("approval_round").First(r => (r["result"]?.GetValue<string>() ?? "Running") == "Running");
         var round = current.DeepClone().AsObject();
-        round["round_id"] = "00000000-0000-4000-8000-000000009999";
+        round["approval_round_id"] = "00000000-0000-4000-8000-000000009999";
         round["round_no"] = 2;
         data.Rows("approval_round").Add(round);
-        var step = data.Rows("approval_step").First(s => s["round_id"]!.GetValue<string>() == current["round_id"]!.GetValue<string>())
+        var step = data.Rows("approval_step").First(s => s["approval_round_id"]!.GetValue<string>() == current["approval_round_id"]!.GetValue<string>())
             .DeepClone().AsObject();
-        step["round_id"] = "00000000-0000-4000-8000-000000009999";
-        step["step_id"] = "00000000-0000-4000-8000-000000009998";
+        step["approval_round_id"] = "00000000-0000-4000-8000-000000009999";
+        step["approval_step_id"] = "00000000-0000-4000-8000-000000009998";
         data.Rows("approval_step").Add(step);
         Rejects(data, "Duplicate running");
         var actor = Fixture();
@@ -139,7 +139,7 @@ public sealed class DatabaseToolingTests
         otp.Rows("password_otp")[0]["is_used"] = false;
         Rejects(otp, "usable OTP");
         var signer = Fixture();
-        signer.Rows("user_account").Single(u => u["user_id"]!.GetValue<string>() == Id(signer, "boardMember"))["can_sign"] = false;
+        signer.Rows("user_account").Single(u => u["user_account_id"]!.GetValue<string>() == Id(signer, "boardMember"))["can_sign"] = false;
         Rejects(signer, "signing authority");
         var department = Fixture();
         department.Rows("user_account")[0]["department_id"] = Id(department, "accounting");
@@ -160,7 +160,7 @@ public sealed class DatabaseToolingTests
         var data = Fixture();
         Assert.Equal(10, data.Rows("role_definition").Count);
         var grants = data.Rows("role_permission");
-        var permissions = data.Rows("permission").Select(p => p["code"]!.GetValue<string>()).ToHashSet();
+        var permissions = data.Rows("permission").Select(p => p["permission_code"]!.GetValue<string>()).ToHashSet();
         Assert.All(grants, g => Assert.Contains(g["permission_code"]!.GetValue<string>(), permissions));
         Assert.DoesNotContain(grants, g => g["role"]!.GetValue<string>() == "Accountant");
         foreach (var code in new[] { "users.manage", "roles.manage", "departments.manage" })
@@ -173,7 +173,7 @@ public sealed class DatabaseToolingTests
         // Grants bootstrapped by 0003 plus grants added later in the same `SELECT 'Role', unnest(ARRAY[...])` form.
         var sql = MigrationSql.Read("202611020003_identity") + "\n" + MigrationSql.Read("202611030004_approval_assignment");
         var data = Fixture();
-        foreach (var role in data.Rows("role_definition").Select(r => r["code"]!.GetValue<string>()))
+        foreach (var role in data.Rows("role_definition").Select(r => r["role"]!.GetValue<string>()))
         {
             var fromSql = Regex.Matches(sql, $@"SELECT '{role}', unnest\(ARRAY\[([^\]]*)\]")
                 .SelectMany(m => Regex.Matches(m.Groups[1].Value, "'([^']+)'").Select(v => v.Groups[1].Value)).Order().ToList();
@@ -198,7 +198,7 @@ public sealed class DatabaseToolingTests
             ["user_account"] = ["password_changed_at"],
             ["login_session"] = ["last_activity_at", "logout_token_hash", "remember", "revocation_reason"],
             ["attachment"] = ["content_type", "file_size"],
-            ["customer"] = ["created_at", "created_by", "customer_code", "customer_updated_at", "flow_revision", "profile_updated_at", "service_groups"],
+            ["customer"] = ["created_at", "created_by", "customer_code", "flow_revision", "profile_updated_at", "service_groups", "updated_at"],
             ["customer_status_decision"] = ["review_metadata"],
             ["notification"] = ["source_event_key"],
             ["service"] = ["requires_area", "service_code"],

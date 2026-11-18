@@ -16,7 +16,7 @@ namespace QTKD.Infrastructure.Persistence;
 public sealed class QtkdDbContext : DbContext
 {
     public const string Schema = "qtkd";
-    public const string HistoryTable = "__EFMigrationsHistory";
+    public const string HistoryTable = "ef_migrations_history";
 
     public QtkdDbContext(DbContextOptions<QtkdDbContext> options) : base(options)
     {

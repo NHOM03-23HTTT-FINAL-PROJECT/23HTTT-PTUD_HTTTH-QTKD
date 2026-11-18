@@ -11,7 +11,7 @@ public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAcco
     {
         b.ToTable("user_account");
         b.HasKey(x => x.UserId).HasName("user_account_pkey");
-        b.Property(x => x.UserId).HasColumnName("user_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.UserId).HasColumnName("user_account_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.Username).HasColumnName("username").HasColumnType("character varying(100)");
         b.Property(x => x.CompanyEmail).HasColumnName("company_email").HasColumnType("character varying(254)");
         b.Property(x => x.PasswordHash).HasColumnName("password_hash").HasColumnType("text");
