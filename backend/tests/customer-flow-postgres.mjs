@@ -145,9 +145,9 @@ try {
   expect(activeDefault, 200); assert.equal(activeDefault.data.total, 0);
   const allStatuses = await call('/customers?keyword=' + suspendedTax + '&status=all', { token: tokens.staff });
   expect(allStatuses, 200); assert.equal(allStatuses.data.total, 1);
-  await db.query(`INSERT INTO qtkd.customer_status_decision(customer_id,decision_type,reason,basis,follow_up_plan,confirmed_by)
-    SELECT c.customer_id, 'Suspend', 'Lý do thử nghiệm', 'Căn cứ thử nghiệm', 'Phương án thử nghiệm', u.user_account_id
-    FROM qtkd.customer c JOIN qtkd.user_account u ON u.username=$1 WHERE c.customer_code=$2`, [names.manager, legacyCode]);
+  await db.query(`UPDATE qtkd.customer c SET status_decision_id=gen_random_uuid(), status_decision_type='Suspend', status_reason='Lý do thử nghiệm',
+    status_basis='Căn cứ thử nghiệm', status_follow_up_plan='Phương án thử nghiệm', status_confirmed_by=u.user_account_id, status_decided_at=now()
+    FROM qtkd.user_account u WHERE u.username=$1 AND c.customer_code=$2`, [names.manager, legacyCode]);
   expect(await call('/customers', { ...request, key: randomUUID(), body: { draft: { ...draft, taxCode: suspendedTax } } }), 409, 'DUPLICATE_TAX_CODE');
   const legacyView = await call(`/customers/${legacyCode}`, { token: tokens.staff });
   expect(legacyView, 200); assert.equal(legacyView.data.legacyInterestedServices, 'Dịch vụ cũ');

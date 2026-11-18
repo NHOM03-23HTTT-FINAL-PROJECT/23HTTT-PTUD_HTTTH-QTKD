@@ -151,17 +151,18 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
          select new CustomerAuditRecord(a.Action, u == null ? null : u.FullName, a.ActedAt,
              a.ValueBefore, a.ValueAfter, a.Note)).ToArrayAsync(ct);
     public Task<CustomerDecision[]> Decisions(Guid customer, CancellationToken ct) =>
-        (from d in db.Set<CustomerStatusDecision>().AsNoTracking() join u in Users on d.ConfirmedBy equals u.UserId
-         where d.CustomerId == customer orderby d.DecidedAt, d.DecisionId
-         select new CustomerDecision(d.DecisionType == CustomerDecisionType.Suspend ? "Suspend" : "Reactivate",
-             d.Reason, d.Basis, d.FollowUpPlan, u.FullName, d.DecidedAt, d.ReviewMetadata)).ToArrayAsync(ct);
+        // Only the latest decision is kept on the customer; earlier ones are in audit_log.
+        (from c in db.Set<Customer>().AsNoTracking() join u in Users on c.StatusConfirmedBy equals u.UserId
+         where c.CustomerId == customer && c.StatusDecisionType != null
+         select new CustomerDecision(c.StatusDecisionType == CustomerDecisionType.Suspend ? "Suspend" : "Reactivate",
+             c.StatusReason!, c.StatusBasis, c.StatusFollowUpPlan, u.FullName, c.StatusDecidedAt!.Value, c.StatusReviewMetadata)).ToArrayAsync(ct);
     public Task<CustomerRecentDecision[]> RecentDecisions(Guid department, int size, CancellationToken ct) =>
-        (from d in db.Set<CustomerStatusDecision>().AsNoTracking()
-         join c in Scoped(department) on d.CustomerId equals c.CustomerId
-         join u in Users on d.ConfirmedBy equals u.UserId
-         orderby d.DecidedAt descending, d.DecisionId
+        (from c in Scoped(department).AsNoTracking()
+         join u in Users on c.StatusConfirmedBy equals u.UserId
+         where c.StatusDecisionType != null
+         orderby c.StatusDecidedAt descending, c.CustomerId
          select new CustomerRecentDecision(c.CustomerCode, c.CustomerName,
-             d.DecisionType == CustomerDecisionType.Suspend ? "Suspend" : "Reactivate", d.Reason, u.FullName, d.DecidedAt))
+             c.StatusDecisionType == CustomerDecisionType.Suspend ? "Suspend" : "Reactivate", c.StatusReason!, u.FullName, c.StatusDecidedAt!.Value))
         .Take(size).ToArrayAsync(ct);
     private static void Assign(Customer entity, CustomerValues v)
     {
@@ -207,9 +208,11 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
     { "suspend" => CustomerDecisionType.Suspend, "reactivate" => CustomerDecisionType.Reactivate, _ => throw new ArgumentOutOfRangeException(nameof(action)) };
     public async Task<Guid> AddDecision(Guid customer, Guid actor, string action, string reason, string? basis, string? plan, string metadata, CancellationToken ct)
     {
-        var entity = new CustomerStatusDecision { CustomerId = customer, DecisionType = DecisionType(action),
-            Reason = reason, Basis = basis, FollowUpPlan = plan, ConfirmedBy = actor, DecidedAt = await Now(ct), ReviewMetadata = metadata };
-        db.Add(entity); await db.SaveChangesAsync(ct); return entity.DecisionId;
+        var entity = await db.Set<Customer>().SingleAsync(c => c.CustomerId == customer, ct);
+        entity.StatusDecisionId = Guid.NewGuid(); entity.StatusDecisionType = DecisionType(action);
+        entity.StatusReason = reason; entity.StatusBasis = basis; entity.StatusFollowUpPlan = plan;
+        entity.StatusConfirmedBy = actor; entity.StatusDecidedAt = await Now(ct); entity.StatusReviewMetadata = metadata;
+        await db.SaveChangesAsync(ct); return entity.StatusDecisionId.Value;
     }
     public async Task Audit(CustomerAuditEntry entry, CancellationToken ct)
     {

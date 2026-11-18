@@ -51,7 +51,7 @@ public sealed class DatabaseToolingTests
     public void Valid_complete_fixture_passes_without_any_connection()
     {
         var counts = DemoSeedValidator.Validate(Fixture(), Model);
-        Assert.Equal(29, counts.Count);
+        Assert.Equal(28, counts.Count);
         Assert.Equal(11, counts["user_account"]);
         Assert.Equal(6, counts["department"]);
     }
@@ -184,13 +184,13 @@ public sealed class DatabaseToolingTests
     }
 
     [Fact]
-    public void Dictionary_tables_and_239_columns_are_mapped_with_documented_additions()
+    public void Dictionary_tables_and_231_columns_are_mapped_with_documented_additions()
     {
         var source = JsonNode.Parse(File.ReadAllText(Path.Combine(Repo, "DB", "data-dictionary", "source-columns.json")))!;
         var tables = source["tables"]!.AsObject().ToDictionary(t => t.Key, t => t.Value!.AsArray().Select(c => c!.GetValue<string>()).ToList());
         var entities = Model.GetEntityTypes().ToDictionary(e => e.GetTableName()!);
-        Assert.Equal(239, tables.Values.Sum(c => c.Count));
-        Assert.Equal(["contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "idempotency_request", "permission", "role_definition", "role_permission", "signing_evidence", "signing_mail"],
+        Assert.Equal(231, tables.Values.Sum(c => c.Count));
+        Assert.Equal(["contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "idempotency_request", "mail_outbox", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence"],
             entities.Keys.Where(t => !tables.ContainsKey(t)).Order().ToArray());
         var additions = new Dictionary<string, string[]>
         {
@@ -198,12 +198,19 @@ public sealed class DatabaseToolingTests
             ["user_account"] = ["password_changed_at"],
             ["login_session"] = ["last_activity_at", "logout_token_hash", "remember", "revocation_reason"],
             ["attachment"] = ["content_type", "file_size"],
-            ["customer"] = ["created_at", "created_by", "customer_code", "flow_revision", "profile_updated_at", "service_groups", "updated_at"],
-            ["customer_status_decision"] = ["review_metadata"],
+            ["customer"] = ["created_at", "created_by", "customer_code", "flow_revision", "profile_updated_at", "service_groups", "status_basis",
+                "status_confirmed_by", "status_decided_at", "status_decision_id", "status_decision_type", "status_follow_up_plan",
+                "status_reason", "status_review_metadata", "updated_at"],
             ["notification"] = ["source_event_key"],
             ["service"] = ["requires_area", "service_code"],
             ["contract"] = ["cancellation_reason", "cancelled_at", "cancelled_by", "contract_code", "customer_snapshot",
                 "owning_department_id", "source_mode", "template_code", "updated_at"],
+            ["price_list"] = ["adjustment_reason", "appendix_contract_id", "applied_at", "applied_from", "applied_to", "approved_at",
+                "cancellation_reason", "cancelled_at", "cancelled_by", "created_at", "owner_id", "parent_price_list_id", "price_list_code",
+                "updated_at", "version_no"],
+            ["price_list_line"] = ["applied_from", "applied_to", "contract_id", "contract_item_id", "is_open", "tax_rate"],
+            ["approval_round"] = ["end_reason", "price_list_id"],
+            ["approval_step"] = ["assigned_by"],
         };
         foreach (var (table, columns) in tables)
         {
@@ -212,7 +219,9 @@ public sealed class DatabaseToolingTests
             Assert.Equal(additions.GetValueOrDefault(table, []), actual.Except(columns).Order().ToArray());
         }
         // Dictionary FKs; user_account.role → role_definition and the two raw-SQL contract FKs came later.
-        var later = new HashSet<string> { "user_account.role", "contract.owning_department_id", "contract.cancelled_by", "customer.created_by" };
+        var later = new HashSet<string> { "user_account.role", "contract.owning_department_id", "contract.cancelled_by", "customer.created_by", "customer.status_confirmed_by",
+            "price_list.owner_id", "price_list.parent_price_list_id", "price_list.appendix_contract_id", "price_list.cancelled_by",
+            "price_list_line.contract_item_id", "price_list_line.contract_id", "approval_round.price_list_id", "approval_step.assigned_by" };
         var fks = source["foreignKeys"]!.AsArray().Select(f => $"{f!["table"]}.{f["column"]}->{f["target"]}").Order().ToArray();
         var actualFks = entities.Where(e => tables.ContainsKey(e.Key)).SelectMany(e => e.Value.GetForeignKeys()
                 .Select(fk => (Column: $"{e.Key}.{fk.Properties[0].GetColumnName()}", Target: fk.PrincipalEntityType.GetTableName())))

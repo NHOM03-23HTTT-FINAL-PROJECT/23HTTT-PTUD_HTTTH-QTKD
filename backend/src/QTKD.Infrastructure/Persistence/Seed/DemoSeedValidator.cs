@@ -18,7 +18,7 @@ public static partial class DemoSeedValidator
         new HashSet<string>
         {
             "contract_cancellation_request", "contract_delivery", "idempotency_request",
-            "contract_appendix_detail", "signing_evidence", "signing_mail"
+            "contract_appendix_detail", "signing_evidence", "mail_outbox", "price_list_customer_response"
         };
 
     /// <summary>Throws InvalidOperationException on the first problem; returns row counts per table.</summary>

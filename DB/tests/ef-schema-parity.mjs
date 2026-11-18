@@ -19,6 +19,8 @@ const sqlOnlyIndexes = new Set([
   'user_username_ci', 'user_email_ci', 'area_code_ci', 'area_sibling_name_ci', 'payment_one_processing',
   'round_one_running_contract', 'round_one_running_payment', 'step_one_current', 'signing_one_contract',
   'signing_one_payment', 'contract_file_name_unique', 'cancellation_one_pending',
+  'price_list_parent_price_list_id_key', 'price_list_line_open_key', 'round_one_running_price_list',
+  'mail_outbox_signing_session_id_party_key', 'mail_outbox_price_list_official_key',
 ]);
 
 async function catalog(db) {

@@ -29,7 +29,7 @@ Model EF mô tả bảng, cột, kiểu, default, PK/FK, index thường, sequen
 
 Migration `20261118063942_RenameKeysToConvention` đổi tên cho đồng bộ, không đổi dữ liệu:
 
-- Khóa chính đại diện là `<bảng>_id` (ví dụ `approval_round_id`, `audit_log_id`, `user_account_id`, `signing_mail_id`); khóa ngoại trỏ tới nó dùng cùng tên (`approval_step.approval_round_id`, `*.payment_statement_id`, `login_session.user_account_id`...). Khóa ngoại mang vai trò giữ tên vai trò (`owner_id`, `created_by`, `original_statement_id`...).
+- Khóa chính đại diện là `<bảng>_id` (ví dụ `approval_round_id`, `audit_log_id`, `user_account_id`, `mail_outbox_id`); khóa ngoại trỏ tới nó dùng cùng tên (`approval_step.approval_round_id`, `*.payment_statement_id`, `login_session.user_account_id`...). Khóa ngoại mang vai trò giữ tên vai trò (`owner_id`, `created_by`, `original_statement_id`...).
 - Khóa tự nhiên: `permission.permission_code`, `role_definition.role` (cùng tên với `user_account.role`, `role_permission.role`).
 - `customer.customer_updated_at` → `customer.updated_at`, như `contract.updated_at`.
 - Constraint/index: `<bảng>_pkey`, `<bảng>_<cột>_fkey`, `<bảng>_<cột>_key` (unique), `<bảng>_<cột>_idx`; bỏ các tên kiểu EF `PK_`/`FK_`/`IX_` và hậu tố `_fk`.

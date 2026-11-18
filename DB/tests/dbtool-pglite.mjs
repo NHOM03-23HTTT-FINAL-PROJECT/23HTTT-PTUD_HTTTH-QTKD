@@ -75,6 +75,9 @@ async function seedLegacy(db) {
     for (const source of fixture.tables[table] ?? []) {
       const row = legacy(table, source);
       if (table === 'department') delete row.manager_id;
+      // Columns added after the legacy baseline (for example price list owner/applied period) do not exist there yet.
+      const known = new Set((await db.query("SELECT column_name FROM information_schema.columns WHERE table_schema='qtkd' AND table_name=$1", [table])).rows.map(c => c.column_name));
+      for (const column of Object.keys(row)) if (!known.has(column)) delete row[column];
       const columns = Object.keys(row).map(c => `"${c}"`).join(', ');
       await db.query(`INSERT INTO qtkd."${table}" (${columns}) SELECT ${columns} FROM jsonb_populate_record(NULL::qtkd."${table}", $1::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(row)]);
       if (table === 'user_account' && source === fixture.tables.user_account.at(-1))
@@ -100,15 +103,15 @@ try {
     assert.match(r.out, new RegExp(`${migrationCount} applied, 0 pending`));
     r = await run(port, 'check');
     assert.equal(r.code, 0, r.out);
-    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 36); // 32 consolidated application tables + 3 appendix/signing tables + EF history
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 36); // 31 consolidated application tables (customer_status_decision merged into customer) + 3 appendix/signing tables + price_list_customer_response + EF history
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('customer_profile_data','customer_operation','customer_status_outbox','customer_status_delegation')"), 0);
-    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('contract_appendix_detail','signing_evidence','signing_mail') AND rowsecurity"), 3, 'appendix and signing tables exist with RLS enabled');
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('contract_appendix_detail','signing_evidence','mail_outbox') AND rowsecurity"), 3, 'appendix and signing tables exist with RLS enabled');
     for (const role of ['anon', 'authenticated'])
-      for (const table of ['customer', 'notification', 'idempotency_request', 'contract_appendix_detail', 'signing_evidence', 'signing_mail']) {
+      for (const table of ['customer', 'notification', 'idempotency_request', 'contract_appendix_detail', 'signing_evidence', 'mail_outbox']) {
         const result = await db.query('SELECT has_table_privilege($1, $2, $3) AS allowed', [role, 'qtkd.' + table, 'SELECT,INSERT,UPDATE,DELETE']);
         assert.equal(result.rows[0].allowed, false, role + ' must not have direct access to ' + table);
       }
-    assert.equal(await count(db, "SELECT count(*) n FROM qtkd.role_permission"), 42, 'grants bootstrapped by migration');
+    assert.equal(await count(db, "SELECT count(*) n FROM qtkd.role_permission"), 48, 'grants bootstrapped by migration');
     assert.equal(await count(db, `SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename='ef_migrations_history' AND rowsecurity`), 1);
     r = await run(port, 'seed');
     assert.equal(r.code, 0, r.out);
@@ -146,13 +149,20 @@ try {
     await seedLegacy(db);
     const rows = async (table, sql) => (await db.query(sql)).rows.map(r => ({ data: current(table, r.data) }));
     const customers = await rows('customer', 'SELECT to_jsonb(c) data FROM qtkd.customer c ORDER BY customer_id');
-    const decisions = await rows('customer_status_decision', 'SELECT to_jsonb(d) data FROM qtkd.customer_status_decision d ORDER BY decision_id');
+    // The latest decision per customer moves onto customer (customer_status_decision is merged into customer).
+    const latestDecisions = (await db.query(`SELECT DISTINCT ON (customer_id) customer_id, decision_id, decision_type::text t, reason, basis,
+      follow_up_plan, confirmed_by, decided_at::text decided_at FROM qtkd.customer_status_decision ORDER BY customer_id, decided_at DESC, decision_id DESC`)).rows;
     const audits = await rows('audit_log', 'SELECT to_jsonb(a) data FROM qtkd.audit_log a ORDER BY log_id');
     let r = await run(port, 'migrate');
     assert.equal(r.code, 0, r.out);
     assert(r.out.includes('Applied: ' + efMigrations.filter(n => n > '20261104154412_EfHistoryRls').join(', ')), r.out);
-    assert.deepEqual((await db.query("SELECT to_jsonb(c)-'updated_at'-'flow_revision'-'created_at'-'created_by'-'profile_updated_at'-'service_groups' data FROM qtkd.customer c ORDER BY customer_id")).rows, customers);
-    assert.deepEqual((await db.query("SELECT to_jsonb(d)-'review_metadata' data FROM qtkd.customer_status_decision d ORDER BY customer_status_decision_id")).rows, decisions);
+    assert.deepEqual((await db.query(`SELECT to_jsonb(c)-'updated_at'-'flow_revision'-'created_at'-'created_by'-'profile_updated_at'-'service_groups'
+      -'status_decision_id'-'status_decision_type'-'status_reason'-'status_basis'-'status_follow_up_plan'-'status_confirmed_by'-'status_decided_at'-'status_review_metadata' data
+      FROM qtkd.customer c ORDER BY customer_id`)).rows, customers, 'Moving the latest decision must not change customer version or profile');
+    assert.deepEqual((await db.query(`SELECT customer_id, status_decision_id decision_id, status_decision_type::text t, status_reason reason, status_basis basis,
+      status_follow_up_plan follow_up_plan, status_confirmed_by confirmed_by, status_decided_at::text decided_at FROM qtkd.customer
+      WHERE status_decision_id IS NOT NULL ORDER BY customer_id`)).rows, latestDecisions, 'Latest decision moved onto customer');
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename='customer_status_decision'"), 0);
     assert.deepEqual((await db.query('SELECT to_jsonb(a) data FROM qtkd.audit_log a ORDER BY audit_log_id')).rows, audits);
     assert.equal(await count(db, "SELECT count(*) n FROM qtkd.customer WHERE created_at IS NOT NULL OR created_by IS NOT NULL OR cardinality(service_groups)>0"), 0, 'Legacy creation metadata must stay unknown');
     assert.equal(await count(db, 'SELECT count(*) n FROM qtkd.customer WHERE flow_revision<>0 OR updated_at IS NOT NULL'), 0);
@@ -219,7 +229,8 @@ try {
     assert.deepEqual(upgraded.service_groups,['LUU_KHO','BOC_XEP']); assert.equal(upgraded.created_by,user.user_id);
     assert.equal(Date.parse(upgraded.created_at),Date.parse('2026-01-02T03:04:05Z'));
     assert.equal(Date.parse(upgraded.profile_updated_at),Date.parse('2026-02-03T04:05:06Z'));
-    for (const key of ['service_groups','created_at','created_by','profile_updated_at']) delete upgraded[key];
+    for (const key of ['service_groups','created_at','created_by','profile_updated_at','status_decision_id','status_decision_type','status_reason',
+      'status_basis','status_follow_up_plan','status_confirmed_by','status_decided_at','status_review_metadata']) delete upgraded[key];
     assert.deepEqual(upgraded,oldCustomer,'Storage migration must not change customer version, status or original fields');
     const receipt=(await db.query("SELECT * FROM qtkd.idempotency_request WHERE actor_id=$1 AND operation='customer:create'",[user.user_id])).rows[0];
     assert.equal(receipt.fingerprint,'a'.repeat(64)); assert.equal(receipt.response.customerId,customer.customer_id);

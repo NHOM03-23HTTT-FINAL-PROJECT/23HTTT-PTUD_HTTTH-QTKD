@@ -2,6 +2,7 @@ using QTKD.Application.Features.Contracts;
 using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Signatures;
+using QTKD.Domain.Entities;
 
 namespace QTKD.Application.Common.Interfaces;
 
@@ -14,7 +15,7 @@ public interface ISigningRepository
     Task<SigningSessionRecord?> SessionAsync(Guid documentId, Guid sessionId, CancellationToken ct);
     Task<(string Code, Guid SessionId)?> ResolveTokenAsync(string hash, CancellationToken ct);
     Task CreateAsync(SigningDocument document, Actor actor, Guid sessionId, StartSigningRequest request,
-        SigningCandidate company, SigningEvidence evidence, SigningMail customerMail, SigningMail companyMail, CancellationToken ct);
+        SigningCandidate company, SigningEvidence evidence, MailOutbox customerMail, MailOutbox companyMail, CancellationToken ct);
     Task SignAsync(SigningDocument document, SigningSessionRecord session, string party, string canvas,
         StagedContractFile? artifact, DateTime now, CancellationToken ct);
     Task CancelAsync(SigningDocument document, SigningSessionRecord session, Actor actor, string reason, DateTime now, CancellationToken ct);

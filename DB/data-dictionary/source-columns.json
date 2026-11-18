@@ -90,16 +90,6 @@
       "account_manager_id",
       "version"
     ],
-    "customer_status_decision": [
-      "customer_status_decision_id",
-      "customer_id",
-      "decision_type",
-      "reason",
-      "basis",
-      "follow_up_plan",
-      "confirmed_by",
-      "decided_at"
-    ],
     "area": [
       "area_id",
       "area_code",
@@ -342,16 +332,6 @@
     {
       "table": "customer",
       "column": "account_manager_id",
-      "target": "user_account"
-    },
-    {
-      "table": "customer_status_decision",
-      "column": "customer_id",
-      "target": "customer"
-    },
-    {
-      "table": "customer_status_decision",
-      "column": "confirmed_by",
       "target": "user_account"
     },
     {

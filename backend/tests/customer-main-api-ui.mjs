@@ -59,8 +59,8 @@ async function seedCustomer(owner, status = 'Active') {
   const r = (await db.query(`INSERT INTO qtkd.customer(customer_name,tax_code,address,legal_representative,phone,account_manager_id,status)
     VALUES ($1,$2,'Local fixture','Người thử','0900000000',$3,$4::qtkd.active_status) RETURNING customer_code,customer_id`,
     ['Hồ sơ local ' + prefix, tax(), owner, status])).rows[0];
-  if (status === 'Suspended') await db.query(`INSERT INTO qtkd.customer_status_decision(customer_id,decision_type,reason,confirmed_by,review_metadata)
-    VALUES ($1,'Suspend','Lịch sử fixture local',$2,'{"reasonGroup":"CONG_NO","plan":[]}'::jsonb)`, [r.customer_id, actors.manager.id]);
+  if (status === 'Suspended') await db.query(`UPDATE qtkd.customer SET status_decision_id=gen_random_uuid(), status_decision_type='Suspend', status_reason='Lịch sử fixture local',
+    status_confirmed_by=$2, status_decided_at=now(), status_review_metadata='{"reasonGroup":"CONG_NO","plan":[]}'::jsonb WHERE customer_id=$1`, [r.customer_id, actors.manager.id]);
   return r.customer_code;
 }
 async function mutation(actor, path, data) {
@@ -383,11 +383,11 @@ try {
     await db.query('BEGIN');
     try {
       await db.query("UPDATE qtkd.customer SET status='Active',updated_at=clock_timestamp() WHERE customer_id=$1", [current.customer_id]);
-      const decision = (await db.query(`INSERT INTO qtkd.customer_status_decision(customer_id,decision_type,reason,basis,confirmed_by)
-        VALUES($1,'Reactivate','Fixture kiểm tra gửi thông báo','Nguồn fixture, không phải xác nhận Supabase',$2) RETURNING customer_status_decision_id`, [current.customer_id, actors.manager.id])).rows[0];
+      const decision = (await db.query(`UPDATE qtkd.customer SET status_decision_id=gen_random_uuid(), status_decision_type='Reactivate', status_reason='Fixture kiểm tra gửi thông báo',
+        status_basis='Nguồn fixture, không phải xác nhận Supabase', status_confirmed_by=$2, status_decided_at=now() WHERE customer_id=$1 RETURNING status_decision_id`, [current.customer_id, actors.manager.id])).rows[0];
       await db.query(`INSERT INTO qtkd.notification(recipient_id,record_type,record_id,content,send_status,source_event_key)
         VALUES($1,'Customer',$2,$3,'Pending',$4)`,
-        [staff.id,current.customer_id,'Khách hàng '+notificationCustomer+' đã được kích hoạt lại.','customer:decision:'+decision.customer_status_decision_id]);
+        [staff.id,current.customer_id,'Khách hàng '+notificationCustomer+' đã được kích hoạt lại.','customer:decision:'+decision.status_decision_id]);
       await db.query('COMMIT');
     } catch (error) { await db.query('ROLLBACK'); throw error; }
     for (let attempt = 0; attempt < 40; attempt++) {

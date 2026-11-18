@@ -70,6 +70,7 @@ public sealed class QtkdDbContext : DbContext
         b.HasSequence<long>("customer_code_seq");
         b.HasSequence<long>("service_code_seq");
         b.HasSequence<long>("contract_code_seq");
+        b.HasSequence<long>("price_list_code_seq");
         b.HasSequence<long>("appendix_code_seq").HasMin(1).HasMax(999999);
     }
 

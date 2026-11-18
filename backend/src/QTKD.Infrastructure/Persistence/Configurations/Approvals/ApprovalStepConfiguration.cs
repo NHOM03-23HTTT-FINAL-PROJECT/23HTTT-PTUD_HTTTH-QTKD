@@ -23,6 +23,7 @@ public sealed class ApprovalStepConfiguration : IEntityTypeConfiguration<Approva
         b.Property(x => x.StepName).HasColumnName("step_name").HasColumnType("character varying(200)");
         b.Property(x => x.StepOrder).HasColumnName("step_order");
         b.Property(x => x.AssigneeId).HasColumnName("assignee_id").HasColumnType("uuid");
+        b.Property(x => x.AssignedBy).HasColumnName("assigned_by").HasColumnType("uuid");
         b.Property(x => x.AssignedAt).HasColumnName("assigned_at").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.AcceptedAt).HasColumnName("accepted_at").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.StepStatus).HasColumnName("step_status").HasDefaultValue(ApprovalStepStatus.NotStarted);
@@ -35,10 +36,13 @@ public sealed class ApprovalStepConfiguration : IEntityTypeConfiguration<Approva
         b.HasIndex(x => x.RoundId).HasDatabaseName("approval_step_approval_round_id_idx");
         b.HasIndex(x => x.AssigneeId).HasDatabaseName("approval_step_assignee_id_idx");
         b.HasIndex(x => x.DecidedBy).HasDatabaseName("approval_step_decided_by_idx");
+        b.HasIndex(x => x.AssignedBy).HasDatabaseName("approval_step_assigned_by_idx");
         b.HasOne<ApprovalRound>().WithMany().HasForeignKey(x => x.RoundId)
             .HasConstraintName("approval_step_approval_round_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.AssigneeId)
             .HasConstraintName("approval_step_assignee_id_fkey").OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.AssignedBy)
+            .HasConstraintName("approval_step_assigned_by_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.DecidedBy)
             .HasConstraintName("approval_step_decided_by_fkey").OnDelete(DeleteBehavior.Restrict);
     }

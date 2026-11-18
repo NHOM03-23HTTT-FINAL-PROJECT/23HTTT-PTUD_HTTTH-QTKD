@@ -25,4 +25,13 @@ public sealed class Customer
     public int Version { get; set; }
     public DateTime? CustomerUpdatedAt { get; set; }
     public int FlowRevision { get; set; }
+    // Most recent suspend/reactivate decision (customer_status_decision was folded in). Older ones live in audit_log.
+    public Guid? StatusDecisionId { get; set; }
+    public CustomerDecisionType? StatusDecisionType { get; set; }
+    public string? StatusReason { get; set; }
+    public string? StatusBasis { get; set; }
+    public string? StatusFollowUpPlan { get; set; }
+    public Guid? StatusConfirmedBy { get; set; }
+    public DateTime? StatusDecidedAt { get; set; }
+    public string? StatusReviewMetadata { get; set; }
 }

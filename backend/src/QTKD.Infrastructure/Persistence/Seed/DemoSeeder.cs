@@ -18,7 +18,7 @@ public static partial class DemoSeeder
     public static readonly IReadOnlyList<string> Order =
     [
         "role_definition", "permission", "department", "user_account", "service", "area", "customer",
-        "customer_status_decision", "contract", "area_service", "area_assignment", "contract_item", "price_list",
+        "contract", "area_service", "area_assignment", "contract_item", "price_list",
         "price_list_line", "volume_period", "volume_line", "payment_statement", "payment_statement_line", "reconciliation",
         "change_request", "approval_round", "approval_step", "attachment", "signing_session", "notification",
         "login_session", "password_otp", "audit_log",
@@ -31,6 +31,8 @@ public static partial class DemoSeeder
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Serialize concurrent seed invocations.
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('qtkd-demo-seed-v1', 0))", ct);
+        // Historical price lists are inserted already decided (Effective); their lines may then be added.
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL qtkd.history_import = 'on'", ct);
 
         foreach (var table in Order)
         {

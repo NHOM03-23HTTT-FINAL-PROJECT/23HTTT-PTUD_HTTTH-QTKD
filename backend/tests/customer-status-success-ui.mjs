@@ -59,7 +59,7 @@ try {
       await manager.getByText('Tạm ngưng theo kiểm thử nguồn có kiểm soát', { exact: true }).first().waitFor();
       const saved=(await db.query('SELECT status,version FROM qtkd.customer WHERE customer_id=$1',[current.customer_id])).rows[0];
       assert.equal(saved.status,'Active'); assert.equal(saved.version,current.version);
-      assert.equal(Number((await db.query('SELECT count(*) n FROM qtkd.customer_status_decision WHERE customer_id=$1',[current.customer_id])).rows[0].n),0);
+      assert.equal(Number((await db.query('SELECT count(*) n FROM qtkd.customer WHERE customer_id=$1 AND status_decision_id IS NOT NULL',[current.customer_id])).rows[0].n),0);
       await manager.screenshot({path:join(output,'notification-error-preserves-review.png'),fullPage:true});
     } finally { await db.query("UPDATE qtkd.user_account SET status='Active' WHERE user_account_id=ANY($1::uuid[])",[recipients]); }
   });
@@ -89,9 +89,9 @@ try {
     await manager.getByText('Hoạt động', { exact: true }).first().waitFor();
     await manager.screenshot({ path: join(output, 'reactivated-success.png'), fullPage: true });
   });
-  await check('database stores two decisions and replay receipts with shared audit and no duplicate notifications', async () => {
-    const decisions = (await db.query('SELECT * FROM qtkd.customer_status_decision WHERE customer_id=$1', [current.customer_id])).rows;
-    assert.equal(decisions.length, 2);
+  await check('database keeps the latest decision on customer, both in audit, and replay receipts with no duplicate notifications', async () => {
+    const latest = (await db.query('SELECT status_decision_type FROM qtkd.customer WHERE customer_id=$1', [current.customer_id])).rows[0];
+    assert.equal(latest.status_decision_type, 'Reactivate');
     const receipts = (await db.query("SELECT * FROM qtkd.idempotency_request WHERE response->>'customerId'=$1", [current.customer_id])).rows;
     assert.equal(receipts.length, 2); assert.deepEqual(receipts.map(r => r.operation).sort(), ['customer:reactivate', 'customer:suspend']);
     const audit = (await db.query("SELECT * FROM qtkd.audit_log WHERE entity_id=$1 AND action IN ('CUSTOMER_SUSPENDED','CUSTOMER_REACTIVATED')", [current.customer_id])).rows;
@@ -107,11 +107,11 @@ try {
     await manager.screenshot({ path: join(output, 'status-history-no-fabricated-profile.png'), fullPage: true });
   });
   await check('shared worker publishes the reactivation notice and staff can open it with current access', async () => {
-    const decision = (await db.query("SELECT customer_status_decision_id FROM qtkd.customer_status_decision WHERE customer_id=$1 AND decision_type='Reactivate'", [current.customer_id])).rows[0];
+    const decision = (await db.query("SELECT status_decision_id FROM qtkd.customer WHERE customer_id=$1 AND status_decision_type='Reactivate'", [current.customer_id])).rows[0];
     let notification;
     for (let i = 0; i < 40; i++) {
       notification = (await db.query(`SELECT n.notification_id FROM qtkd.notification n JOIN qtkd.user_account u ON u.user_account_id=n.recipient_id
-        WHERE u.username=$1 AND n.source_event_key=$2 AND n.send_status='Sent'`, [env.QTKD_UI_STAFF, 'customer:decision:' + decision.customer_status_decision_id])).rows[0];
+        WHERE u.username=$1 AND n.source_event_key=$2 AND n.send_status='Sent'`, [env.QTKD_UI_STAFF, 'customer:decision:' + decision.status_decision_id])).rows[0];
       if (notification) break; await new Promise(resolve => setTimeout(resolve, 250));
     }
     assert(notification); active = staff;

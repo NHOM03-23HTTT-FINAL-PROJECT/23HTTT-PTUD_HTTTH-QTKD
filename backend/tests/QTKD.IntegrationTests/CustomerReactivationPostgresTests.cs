@@ -167,9 +167,9 @@ public sealed partial class CustomerReactivationPostgresTests
             var code = (string)(await cmd.ExecuteScalarAsync())!;
             if (suspended && decision)
                 await Execute("""
-                    INSERT INTO qtkd.customer_status_decision(customer_id,decision_type,reason,confirmed_by,review_metadata)
-                    SELECT customer_id,'Suspend','Công nợ cũ',@actor,'{"reasonGroup":"CONG_NO","plan":[]}'::jsonb
-                    FROM qtkd.customer WHERE customer_code=@code
+                    UPDATE qtkd.customer SET status_decision_id=gen_random_uuid(), status_decision_type='Suspend', status_reason='Công nợ cũ',
+                      status_confirmed_by=@actor, status_decided_at=now(), status_review_metadata='{"reasonGroup":"CONG_NO","plan":[]}'::jsonb
+                    WHERE customer_code=@code
                     """, ("actor", users["manager"]), ("code", code));
             return code;
         }
@@ -343,14 +343,14 @@ public sealed partial class CustomerReactivationPostgresTests
         Assert.Equal("IDEMPOTENCY_KEY_REUSED", await Error(await Post(manager, path + "/suspend", request with { Reason = "Other" }, keys[winner])));
         Assert.Equal("ALREADY_IN_STATUS", await Error(await Post(manager, path + "/suspend", request, Guid.NewGuid().ToString())));
         Assert.Single(result.GetProperty("customer").GetProperty("statusDecisions").EnumerateArray());
-        Assert.Equal(1, await f.Count("SELECT count(DISTINCT n.source_event_key) FROM qtkd.notification n JOIN qtkd.customer_status_decision d ON n.source_event_key='customer:decision:'||d.customer_status_decision_id::text WHERE d.confirmed_by=@id", f.Users["manager"]));
+        Assert.Equal(1, await f.Count("SELECT count(DISTINCT n.source_event_key) FROM qtkd.notification n JOIN qtkd.customer d ON n.source_event_key='customer:decision:'||d.status_decision_id::text WHERE d.status_confirmed_by=@id", f.Users["manager"]));
         Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE actor_id=@id AND action='CUSTOMER_SUSPENDED'", f.Users["manager"]));
         Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.idempotency_request WHERE actor_id=@id AND operation='customer:suspend'", f.Users["manager"]));
         // No extra routing still records the decision for the active Sales audience.
         f.Source.Notifications = [];
         var noNoticePath = "/api/v1/customers/" + await f.Customer(suspended: false);
         Assert.Equal(HttpStatusCode.OK, (await Post(manager, noNoticePath + "/suspend", Suspend(await ReviewToken(manager, noNoticePath)), Guid.NewGuid().ToString())).StatusCode);
-        Assert.Equal(2, await f.Count("SELECT count(DISTINCT n.source_event_key) FROM qtkd.notification n JOIN qtkd.customer_status_decision d ON n.source_event_key='customer:decision:'||d.customer_status_decision_id::text WHERE d.confirmed_by=@id", f.Users["manager"]));
+        Assert.Equal(2, await f.Count("SELECT count(DISTINCT n.source_event_key) FROM qtkd.notification n JOIN qtkd.customer d ON n.source_event_key='customer:decision:'||d.status_decision_id::text WHERE d.status_confirmed_by=@id", f.Users["manager"]));
     }
 
     [LocalCustomerPostgresFact]
@@ -494,7 +494,7 @@ public sealed partial class CustomerReactivationPostgresTests
         Assert.Equal("ALREADY_IN_STATUS", await Error(await Post(manager, path + "/reactivate", Reactivate(2), Guid.NewGuid().ToString())));
         await using var find = new NpgsqlCommand("SELECT customer_id FROM qtkd.customer WHERE customer_code=@code", f.Db);
         find.Parameters.AddWithValue("code", code); var id = (Guid)(await find.ExecuteScalarAsync())!;
-        Assert.Equal(2, await f.Count("SELECT count(*) FROM qtkd.customer_status_decision WHERE customer_id=@id", id)); // legacy + new
+        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.customer WHERE customer_id=@id AND status_decision_type='Reactivate'", id)); // only the latest decision is kept on the customer
         Assert.True(await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id AND source_event_key IS NOT NULL", id) > 0);
         Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.audit_log WHERE entity_id=@id AND action='CUSTOMER_REACTIVATED'", id));
         Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.idempotency_request WHERE response->>'customerId'=@id::text AND operation='customer:reactivate'", id));

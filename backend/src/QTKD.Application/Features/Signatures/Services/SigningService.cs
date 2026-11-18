@@ -6,6 +6,8 @@ using System.Text.Json.Nodes;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Signatures;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Application.Features.Signatures;
 
@@ -77,9 +79,10 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
                 CompanySignerName = company.Name, CompanySignerEmail = company.Email,
                 CreatedAt = now, ExpiresAt = now.AddHours(options.LinkLifetimeHours)
             };
-            SigningMail Mail(string party, string email, string token, string state) => new()
+            MailOutbox Mail(string party, string email, string token, string state) => new()
             {
-                Id = Guid.NewGuid(), SigningSessionId = sessionId, Party = party, Recipient = email,
+                Id = Guid.NewGuid(), RecordType = DocumentRecordType.Contract, ContractId = document.Id, SigningSessionId = sessionId,
+                Purpose = "SigningInvitation", SourceId = sessionId, CreatedBy = actor.Id, CreatedAt = now, Party = party, Recipient = email,
                 Body = $"QTKD – Mời ký mô phỏng {document.Code}: {document.Title}\n" +
                     $"Mở liên kết riêng để xem hồ sơ và ký trên bảng trắng:\n{options.PublicBaseUrl.TrimEnd('/')}/api/v1/signing/public/{token}\n" +
                     $"Liên kết hết hạn lúc {evidence.ExpiresAt:O}. Không chia sẻ liên kết này.",

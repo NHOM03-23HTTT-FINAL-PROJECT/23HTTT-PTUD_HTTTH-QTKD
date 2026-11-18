@@ -647,19 +647,14 @@
         "phone": "0900000002",
         "status": "Suspended",
         "account_manager_id": "00000000-0000-4000-8000-0000000007d1",
-        "version": 2
-      }
-    ],
-    "customer_status_decision": [
-      {
-        "customer_status_decision_id": "00000000-0000-4000-8000-000000002329",
-        "customer_id": "00000000-0000-4000-8000-000000001f42",
-        "decision_type": "Suspend",
-        "reason": "Tạm ngưng để kiểm tra kịch bản demo.",
-        "basis": "Dữ liệu giả lập",
-        "follow_up_plan": "Tiếp tục đối soát nghĩa vụ cũ nếu có.",
-        "confirmed_by": "00000000-0000-4000-8000-0000000007d2",
-        "decided_at": "2026-11-01T02:00:00.000Z"
+        "version": 2,
+        "status_decision_id": "00000000-0000-4000-8000-000000002329",
+        "status_decision_type": "Suspend",
+        "status_reason": "Tạm ngưng để kiểm tra kịch bản demo.",
+        "status_basis": "Dữ liệu giả lập",
+        "status_follow_up_plan": "Tiếp tục đối soát nghĩa vụ cũ nếu có.",
+        "status_confirmed_by": "00000000-0000-4000-8000-0000000007d2",
+        "status_decided_at": "2026-11-01T02:00:00.000Z"
       }
     ],
     "area": [
@@ -982,13 +977,19 @@
         "effective_from": "2026-10-01",
         "effective_to": "2027-09-30",
         "status": "Effective",
-        "created_by": "00000000-0000-4000-8000-0000000007d1"
+        "created_by": "00000000-0000-4000-8000-0000000007d1",
+        "owner_id": "00000000-0000-4000-8000-0000000007d1",
+        "approved_at": "2026-09-25T09:00:00.000Z",
+        "applied_at": "2026-10-01T00:00:00.000Z",
+        "applied_from": "2026-10-01",
+        "applied_to": "2027-09-30"
       }
     ],
     "price_list_line": [
       {
         "price_list_line_id": "00000000-0000-4000-8000-000000004269",
         "price_list_id": "00000000-0000-4000-8000-000000003e81",
+        "contract_item_id": "00000000-0000-4000-8000-000000003a99",
         "service_id": "00000000-0000-4000-8000-000000002af9",
         "area_id": "00000000-0000-4000-8000-000000002713",
         "unit_price": "100000.00",
@@ -997,6 +998,7 @@
       {
         "price_list_line_id": "00000000-0000-4000-8000-00000000426a",
         "price_list_id": "00000000-0000-4000-8000-000000003e81",
+        "contract_item_id": "00000000-0000-4000-8000-000000003a9a",
         "service_id": "00000000-0000-4000-8000-000000002afa",
         "area_id": "00000000-0000-4000-8000-000000002713",
         "unit_price": "20000.00",

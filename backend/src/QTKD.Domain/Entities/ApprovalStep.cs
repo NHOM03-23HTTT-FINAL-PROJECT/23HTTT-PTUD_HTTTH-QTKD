@@ -9,6 +9,7 @@ public sealed class ApprovalStep
     public string StepName { get; set; } = "";
     public int StepOrder { get; set; }
     public Guid? AssigneeId { get; set; }
+    public Guid? AssignedBy { get; set; }
     public DateTime? AssignedAt { get; set; }
     public DateTime? AcceptedAt { get; set; }
     public ApprovalStepStatus StepStatus { get; set; }

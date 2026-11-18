@@ -39,11 +39,24 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         b.Property(x => x.Version).HasColumnName("version").HasDefaultValue(1);
         b.Property(x => x.CustomerUpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.FlowRevision).HasColumnName("flow_revision").HasDefaultValue(0);
+        b.Property(x => x.StatusDecisionId).HasColumnName("status_decision_id").HasColumnType("uuid");
+        b.Property(x => x.StatusDecisionType).HasColumnName("status_decision_type");
+        b.Property(x => x.StatusReason).HasColumnName("status_reason").HasColumnType("text");
+        b.Property(x => x.StatusBasis).HasColumnName("status_basis").HasColumnType("text");
+        b.Property(x => x.StatusFollowUpPlan).HasColumnName("status_follow_up_plan").HasColumnType("text");
+        b.Property(x => x.StatusConfirmedBy).HasColumnName("status_confirmed_by").HasColumnType("uuid");
+        b.Property(x => x.StatusDecidedAt).HasColumnName("status_decided_at").HasColumnType("timestamp(6) with time zone");
+        b.Property(x => x.StatusReviewMetadata).HasColumnName("status_review_metadata").HasColumnType("jsonb");
         b.HasIndex(x => x.CustomerCode).IsUnique().HasDatabaseName("customer_customer_code_key");
+        b.HasIndex(x => x.StatusDecisionId).IsUnique().HasDatabaseName("customer_status_decision_id_key");
+        b.HasIndex(x => x.StatusConfirmedBy).HasDatabaseName("customer_status_confirmed_by_idx");
+        b.HasIndex(x => x.StatusDecidedAt).HasDatabaseName("customer_status_decided_at_idx");
         b.HasIndex(x => x.TaxCode).IsUnique().HasDatabaseName("customer_tax_code_key");
         b.HasIndex(x => x.AccountManagerId).HasDatabaseName("customer_account_manager_id_idx");
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.AccountManagerId)
             .HasConstraintName("customer_account_manager_id_fkey").OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.StatusConfirmedBy)
+            .HasConstraintName("customer_status_confirmed_by_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.CreatedBy)
             .HasConstraintName("customer_created_by_fkey").OnDelete(DeleteBehavior.Restrict);
     }

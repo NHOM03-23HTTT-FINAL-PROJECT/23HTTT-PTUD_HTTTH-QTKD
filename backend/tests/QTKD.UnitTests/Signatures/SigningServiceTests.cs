@@ -4,6 +4,7 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
 using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
+using QTKD.Domain.Entities;
 using QTKD.Domain.Signatures;
 using Xunit;
 
@@ -155,7 +156,7 @@ public sealed class SigningServiceTests
         public SigningDocument Document = new(Guid.NewGuid(), "HD-1", "Hợp đồng", "Approved", 1, Guid.NewGuid(), null, "{\"approved\":true}");
         public SigningCandidate Company = new(Guid.NewGuid(), "Giám đốc", "director@example.test");
         public SigningSessionRecord? Session;
-        public SigningMail? CustomerMail, CompanyMail;
+        public MailOutbox? CustomerMail, CompanyMail;
         public bool RequireLive, ParentEnded;
         public int Signs, Creates;
         public FakeRepository()
@@ -179,7 +180,7 @@ public sealed class SigningServiceTests
         public Task<SigningCandidate?> SignerAsync(Guid id, CancellationToken ct) => Task.FromResult<SigningCandidate?>(Company);
         public Task<SigningSessionRecord?> SessionAsync(Guid d, Guid id, CancellationToken ct) => Task.FromResult(Session?.Summary.Id == id ? Session : null);
         public Task<(string Code, Guid SessionId)?> ResolveTokenAsync(string hash, CancellationToken ct) => Task.FromResult<(string, Guid)?>((Document.Code, Session!.Summary.Id));
-        public Task CreateAsync(SigningDocument d, Actor a, Guid id, StartSigningRequest r, SigningCandidate c, SigningEvidence e, SigningMail cm, SigningMail bm, CancellationToken ct)
+        public Task CreateAsync(SigningDocument d, Actor a, Guid id, StartSigningRequest r, SigningCandidate c, SigningEvidence e, MailOutbox cm, MailOutbox bm, CancellationToken ct)
         {
             Creates++; CustomerMail = cm; CompanyMail = bm;
             Session = new(new(id, "PendingSend", c.Id, c.Name, r.CustomerSignerName, r.CustomerSignerEmail, DateTime.UtcNow,
