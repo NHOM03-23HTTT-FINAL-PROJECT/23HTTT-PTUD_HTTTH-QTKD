@@ -45,7 +45,6 @@ function approvalStep(user: CurrentUser): ApprovalStepKey | null {
 export function notificationTarget(
   item: NotificationItem,
   user: CurrentUser,
-  mock: boolean,
 ): { path: string; verify?: () => Promise<unknown> } | null {
   if (item.recordType === 'Customer') {
     const code = item.recordTitle;
@@ -58,7 +57,6 @@ export function notificationTarget(
   }
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
   if (item.kind === 'ReviewAssignmentRequired') return user.permissions.has('approvals.assign') ? { path: ROUTES.approvalAssignments } : null;
-  if (mock) return user.permissions.has('contracts.view') ? { path: ROUTES.contractDetail(item.recordId) } : null;
   const step = approvalStep(user);
   if (!step) return null;
   return { path: approvalReviewPath(item.recordId, step), verify: () => approvalApi.read(item.recordId, step) };

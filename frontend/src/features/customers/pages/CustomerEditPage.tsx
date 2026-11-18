@@ -2,7 +2,6 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useSession, useUnsavedChanges } from '@/app/providers/SessionProvider';
 import { useAuth } from '@/app/providers/AuthProvider';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
@@ -77,7 +76,7 @@ export function CustomerEditPage() {
       </>
     );
   }
-  if (!IS_MOCK_AUTH && !user?.roles.includes('TP_KD') && customer.ownerId !== user?.id)
+  if (!user?.roles.includes('TP_KD') && customer.ownerId !== user?.id)
     return <Alert tone="warning" title="Không có quyền cập nhật">Bạn chỉ được sửa khách hàng mình phụ trách.</Alert>;
   // Mỗi hồ sơ một trạng thái biểu mẫu riêng.
   return <CustomerEditForm key={customer.code} customer={customer} />;

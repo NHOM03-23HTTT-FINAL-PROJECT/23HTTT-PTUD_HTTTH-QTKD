@@ -1,13 +1,5 @@
-import { mockResetPassword, mockSendOtp, mockVerifyOtp } from '@/mocks/passwordRecoveryServer';
 import { ApiError, postAnonymous } from '@/lib/http/client';
 import { RecoveryError, type OtpDispatch, type ResetPasswordRequest, type ResetResult, type VerifyResult } from '../types/passwordRecovery';
-import { IS_MOCK_AUTH } from './authApi';
-
-const MOCK_LATENCY_MS = 700;
-
-function delay(ms: number) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
 
 async function recoveryRequest<T>(action: 'send' | 'verify' | 'reset', body: unknown): Promise<T> {
   try {
@@ -30,20 +22,14 @@ async function recoveryRequest<T>(action: 'send' | 'verify' | 'reset', body: unk
 
 export const passwordRecoveryApi = {
   async sendOtp(identifier: string): Promise<OtpDispatch> {
-    if (!IS_MOCK_AUTH) return recoveryRequest('send', { identifier });
-    await delay(MOCK_LATENCY_MS);
-    return mockSendOtp(identifier);
+    return recoveryRequest('send', { identifier });
   },
 
   async verifyOtp(identifier: string, code: string): Promise<VerifyResult> {
-    if (!IS_MOCK_AUTH) return recoveryRequest('verify', { identifier, code });
-    await delay(MOCK_LATENCY_MS);
-    return mockVerifyOtp(identifier, code);
+    return recoveryRequest('verify', { identifier, code });
   },
 
   async resetPassword(request: ResetPasswordRequest): Promise<ResetResult> {
-    if (!IS_MOCK_AUTH) return recoveryRequest('reset', request);
-    await delay(MOCK_LATENCY_MS);
-    return mockResetPassword(request);
+    return recoveryRequest('reset', request);
   },
 };

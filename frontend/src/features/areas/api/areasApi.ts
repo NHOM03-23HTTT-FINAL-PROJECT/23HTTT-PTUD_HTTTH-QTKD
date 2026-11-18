@@ -1,23 +1,4 @@
 import { apiRequest, ApiError } from '@/lib/http/client';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
-import {
-  mockAssignAreaStaff,
-  mockAreaHasStaff,
-  mockChangeAreaParent,
-  mockChangeAreaStatus,
-  mockCreateArea,
-  mockEndAreaStaff,
-  mockGetAreaOperationCatalogs,
-  mockSetAreaServices,
-  mockGetArea,
-  mockGetAreaRecords,
-  mockGetAreaReferences,
-  mockGetAreaTree,
-  mockRecordAreaExport,
-  mockSearchAreas,
-  mockUpdateArea,
-} from '@/mocks/areasServer';
-import { mockStore } from '@/mocks/mockStore';
 import { parseAreaNumber } from '../utils/areaValidation';
 import {
   AreaSearchError,
@@ -25,6 +6,7 @@ import {
   UpdateAreaError,
   ChangeAreaParentError,
   AreaOperationError,
+  AreaRecordsError,
   type Area,
   type AreaHistoryEntry,
   type AreaHistoryKind,
@@ -148,6 +130,16 @@ function mapDtoToListItem(dto: any): AreaListItem {
   };
 }
 
+/** Khu vực đã tải từ BE trong phiên; các màn hình đọc đồng bộ từ đây, mọi dữ liệu đều đến từ API. */
+const areaCache = new Map<string, Area>();
+const referencesCache = new Map<string, AreaReferences>();
+function saveAreas(areas: Area[]) {
+  for (const area of areas) areaCache.set(area.id, area);
+}
+function storedAreas(): Area[] {
+  return [...areaCache.values()];
+}
+
 let _cachedCatalogs: { staff: StaffOption[]; services: ServiceOption[] } | null = null;
 
 /*
@@ -176,7 +168,7 @@ export const areasApi = {
       });
 
       const area = mapDtoToArea(res);
-      mockStore.saveAreas([area], { idempotencyKey: request.idempotencyKey, code: area.code });
+      saveAreas([area]);
       return { area, replayed: false };
     } catch (error) {
       console.error('areasApi.search error:', error);
@@ -192,10 +184,7 @@ export const areasApi = {
         if (error.code === 'DUPLICATE_NAME') throw new CreateAreaError('DUPLICATE_NAME', { existing: detail.existing, parent: detail.parent ?? undefined });
         if (error.code === 'INVALID_PARENT') throw new CreateAreaError('INVALID_PARENT', { parentRejection: detail.reason });
       }
-      if (!IS_MOCK_AUTH) {
-        throw new CreateAreaError('VALIDATION');
-      }
-      return mockCreateArea(request);
+      throw new CreateAreaError('VALIDATION');
     }
   },
 
@@ -221,7 +210,7 @@ export const areasApi = {
       });
 
       const updated = mapDtoToArea(res);
-      mockStore.saveAreas([updated]);
+      saveAreas([updated]);
       return { area: updated, changes: [], pathChanges: [], previousParent: null, replayed: false };
     } catch (error) {
       console.error('areasApi.search error:', error);
@@ -242,10 +231,7 @@ export const areasApi = {
             : {});
         }
       }
-      if (!IS_MOCK_AUTH) {
-        throw new UpdateAreaError('VALIDATION');
-      }
-      return mockUpdateArea(request);
+      throw new UpdateAreaError('VALIDATION');
     }
   },
 
@@ -263,7 +249,7 @@ export const areasApi = {
       });
 
       const updated = mapDtoToArea(res);
-      mockStore.saveAreas([updated], { idempotencyKey: request.idempotencyKey, code: updated.code });
+      saveAreas([updated]);
       return {
         area: updated,
         changes: [
@@ -296,10 +282,7 @@ export const areasApi = {
         if (error.code === 'DUPLICATE_NAME') throw new ChangeAreaParentError('DUPLICATE_NAME', { existing: detail.existing });
         if (error.status === 404) throw new ChangeAreaParentError('NOT_FOUND');
       }
-      if (!IS_MOCK_AUTH) {
-        throw new ChangeAreaParentError('INVALID_PARENT');
-      }
-      return mockChangeAreaParent(request);
+      throw new ChangeAreaParentError('INVALID_PARENT');
     }
   },
 
@@ -325,12 +308,12 @@ export const areasApi = {
       }>(`/areas?${params.toString()}`);
 
       const mappedAreas = paged.items.map(mapDtoToArea);
-      mockStore.saveAreas(mappedAreas);
+      saveAreas(mappedAreas);
 
       let context: AreaListItem[] = [];
       if (request.all) {
         const itemCodes = new Set(paged.items.map((i: any) => i.areaCode || i.code));
-        const stored = mockStore.getStoredAreas();
+        const stored = storedAreas();
         const storedByCode = new Map(stored.map(a => [a.code, a]));
         const contextMap = new Map<string, AreaListItem>();
 
@@ -381,53 +364,19 @@ export const areasApi = {
         throw new AreaSearchError('FORBIDDEN');
       }
 
-      // If we have stored areas from DB or seed tree, return them gracefully so UI does not break
-      const stored = mockStore.getStoredAreas();
-      const fallbackList = stored.length > 0 ? stored : mockGetAreaTree();
-      if (fallbackList.length > 0) {
-        const kw = (request.keyword || '').trim().toLowerCase();
-        const matches = fallbackList
-          .filter((a) => request.status === 'all' || a.status === request.status)
-          .filter((a) => !request.type || a.type === request.type)
-          .filter((a) => !request.parentCode || a.parentCode === request.parentCode)
-          .filter((a) => !request.incomplete || !a.areaSize || !a.capacity)
-          .filter((a) => !kw|| a.name.toLowerCase().includes(kw) || a.code.toLowerCase().includes(kw));
-
-        const page = request.page || 1;
-        const size = request.all ? 1000 : 10;
-        const pageItems = matches.slice((page - 1) * size, page * size);
-        return {
-          items: pageItems.map(a => ({
-            code: a.code,
-            name: a.name,
-            type: a.type,
-            parentCode: a.parentCode,
-            level: a.level,
-            areaSize: a.areaSize,
-            capacity: a.capacity,
-            capacityUnit: a.capacityUnit,
-            status: a.status,
-            childCount: 0,
-          })),
-          context: [],
-          total: matches.length,
-          page,
-          size,
-        };
-      }
-      return mockSearchAreas(request);
+      throw new AreaSearchError('LOAD_FAILED');
     }
   },
 
   /** UC-ARE-13: Nhóm thông tin liên kết (Bảng giá, Hợp đồng, Sản lượng). */
   async getRecords<G extends AreaRecordGroup>(
-    userId: string,
-    signedInAt: string,
+    _userId: string,
+    _signedInAt: string,
     areaId: string,
     group: G,
-    retry = false,
+    _retry = false,
   ): Promise<AreaRecordData[G]> {
-    if (!IS_MOCK_AUTH) {
+    {
       if (group === 'services') {
         try {
           const areaDto = await apiRequest<any>(`/areas/${encodeURIComponent(areaId)}`);
@@ -514,12 +463,7 @@ export const areasApi = {
       }
     }
 
-    return mockGetAreaRecords(userId, signedInAt, areaId, group, retry);
-  },
-
-  /** 13.11: Ghi nhật ký xuất file lý lịch. */
-  recordExport(userId: string, signedInAt: string, code: string, sections: string[]): string {
-    return mockRecordAreaExport(userId, signedInAt, code, sections);
+    throw new AreaRecordsError(group);
   },
 
   /** Phân công nhân sự phụ trách khu vực. */
@@ -545,8 +489,7 @@ export const areasApi = {
 
       return person;
     } catch (error) {
-      if (!IS_MOCK_AUTH) throw toOperationError(error);
-      return mockAssignAreaStaff(request);
+      throw toOperationError(error);
     }
   },
 
@@ -558,8 +501,7 @@ export const areasApi = {
         body: JSON.stringify({ reason: request.reason }),
       });
     } catch (error) {
-      if (!IS_MOCK_AUTH) throw toOperationError(error);
-      mockEndAreaStaff(request);
+      throw toOperationError(error);
     }
   },
 
@@ -575,8 +517,7 @@ export const areasApi = {
         body: JSON.stringify(payload),
       });
     } catch (error) {
-      if (!IS_MOCK_AUTH) throw toOperationError(error);
-      mockSetAreaServices(request);
+      throw toOperationError(error);
     }
   },
 
@@ -596,8 +537,7 @@ export const areasApi = {
 
       const updated = mapDtoToArea(res);
       if (!updated.history || updated.history.length === 0) {
-        const prev = mockGetArea(request.code);
-        const prevHistory = prev?.history || [];
+        const prevHistory = [...areaCache.values()].find((a) => a.code === request.code)?.history || [];
         updated.history = [
           ...prevHistory,
           {
@@ -612,19 +552,16 @@ export const areasApi = {
           },
         ];
       }
-      mockStore.saveAreas([updated]);
+      saveAreas([updated]);
       return updated;
     } catch (error) {
-      if (!IS_MOCK_AUTH) throw toOperationError(error);
-      return mockChangeAreaStatus(request);
+      throw toOperationError(error);
     }
   },
 
   /** Danh mục nhân viên Khai thác và dịch vụ cảng cho các hộp thoại thao tác. */
   getOperationCatalogs(): { staff: StaffOption[]; services: ServiceOption[] } {
-    if (_cachedCatalogs) return _cachedCatalogs;
-    if (IS_MOCK_AUTH) return mockGetAreaOperationCatalogs();
-    return { staff: [], services: [] };
+    return _cachedCatalogs ?? { staff: [], services: [] };
   },
 
   /** Tải danh mục dịch vụ và nhân sự động từ Backend API (GET /api/v1/areas/operation-catalogs). */
@@ -639,14 +576,14 @@ export const areasApi = {
         return res;
       }
     } catch {
-      // Fallback về mock catalog nếu chưa kết nối hoặc phiên chưa sẵn sàng
+      // Chưa tải được: giữ danh mục đã có (nếu có)
     }
-    return IS_MOCK_AUTH ? mockGetAreaOperationCatalogs() : (_cachedCatalogs || { staff: [], services: [] });
+    return _cachedCatalogs || { staff: [], services: [] };
   },
 
   /** Lấy chi tiết thông tin khu vực theo mã (đồng bộ từ bộ nhớ). */
   getArea(code: string): Area | undefined {
-    return mockGetArea(code);
+    return storedAreas().find((a) => a.code === code);
   },
 
   /** Tải thông tin chi tiết khu vực từ Backend API. */
@@ -654,22 +591,25 @@ export const areasApi = {
     try {
       const res = await apiRequest<any>(`/areas/${encodeURIComponent(code)}`);
       const area = mapDtoToArea(res);
-      mockStore.saveAreas([area]);
+      saveAreas([area]);
       return area;
     } catch {
-      return mockGetArea(code) || null;
+      return storedAreas().find((a) => a.code === code) || null;
     }
   },
 
   /** Tham chiếu trong bảng giá, hợp đồng, sản lượng – quyết định khóa mã. */
   getReferences(areaId: string): AreaReferences {
-    return mockGetAreaReferences(areaId);
+    const code = areaCache.get(areaId)?.code;
+    return (code && referencesCache.get(code)) || { priceLists: 0, contracts: 0, outputPeriods: 0 };
   },
 
   /** Tham chiếu thật từ API (GET /areas/{code}/references); null khi không tải được để giữ giá trị hiện có. */
   async fetchReferencesAsync(code: string): Promise<AreaReferences | null> {
     try {
-      return await apiRequest<AreaReferences>(`/areas/${encodeURIComponent(code)}/references`);
+      const references = await apiRequest<AreaReferences>(`/areas/${encodeURIComponent(code)}/references`);
+      referencesCache.set(code, references);
+      return references;
     } catch {
       return null;
     }
@@ -677,9 +617,7 @@ export const areasApi = {
 
   /** Sơ đồ phân cấp mặt bằng cảng hiện hành. */
   getTree(): Area[] {
-    const stored = mockStore.getStoredAreas();
-    if (stored.length > 0) return stored;
-    return mockGetAreaTree();
+    return storedAreas();
   },
 
   /** Tải cây phân cấp động từ Backend API. */
@@ -688,23 +626,17 @@ export const areasApi = {
       const paged = await apiRequest<{ items: any[] }>('/areas?pageSize=1000');
       if (paged && paged.items) {
         const mapped = paged.items.map(mapDtoToArea);
-        mockStore.saveAreas(mapped);
+        saveAreas(mapped);
         return mapped;
       }
     } catch {
       // Giữ cây hiện tại
     }
-    const stored = mockStore.getStoredAreas();
-    if (stored.length > 0) return stored;
-    return mockGetAreaTree();
+    return storedAreas();
   },
 
   /** Tải số liệu tổng hợp khu vực cho Bảng điều khiển từ Backend API (GET /api/v1/areas/dashboard). */
   async fetchDashboardAsync(): Promise<AreaDashboardDto | null> {
-    if (IS_MOCK_AUTH) {
-      _lastDashboard = buildMockAreaDashboard(mockGetAreaTree());
-      return _lastDashboard;
-    }
     try {
       const res = await apiRequest<AreaDashboardDto>('/areas/dashboard');
       if (res && typeof res.totalAreas === 'number') {
@@ -713,7 +645,7 @@ export const areasApi = {
       }
     } catch (err) {
       console.error('[areasApi] fetchDashboardAsync error:', err);
-      // Giữ fallback về dữ liệu cached gần nhất khi API chưa sẵn sàng hoặc gián đoạn
+      // Giữ số liệu tải lần gần nhất khi API gián đoạn
     }
     return _lastDashboard;
   },
@@ -763,65 +695,4 @@ export interface AreaDashboardArea {
 
 export interface AreaDashboardNode extends AreaDashboardArea {
   children: AreaDashboardNode[];
-}
-
-function mockDashboardArea(area: Area, byCode: Map<string, Area>): AreaDashboardArea {
-  return {
-    areaCode: area.code,
-    areaName: area.name,
-    areaType: area.type,
-    parentAreaCode: area.parentCode,
-    parentAreaName: area.parentCode ? byCode.get(area.parentCode)?.name ?? null : null,
-    level: area.level,
-    hierarchyPath: area.path,
-    areaM2: area.areaSize ?? 0,
-    capacity: area.capacity ?? 0,
-    technicalDescription: area.standards,
-    status: area.status,
-  };
-}
-
-function buildMockAreaDashboard(areas: Area[]): AreaDashboardDto {
-  const byCode = new Map(areas.map((area) => [area.code, area]));
-  const children = new Map<string | null, Area[]>();
-  for (const area of areas) {
-    const siblings = children.get(area.parentCode) ?? [];
-    siblings.push(area);
-    children.set(area.parentCode, siblings);
-  }
-  const nodes = (parentCode: string | null): AreaDashboardNode[] =>
-    (children.get(parentCode) ?? [])
-      .sort((a, b) => a.code.localeCompare(b.code))
-      .map((area) => ({ ...mockDashboardArea(area, byCode), children: nodes(area.code) }));
-  const incomplete = areas.filter((area) => !area.areaSize || !area.capacity);
-  const unassigned = areas.filter((area) => area.status === 'active' && !mockAreaHasStaff(area.id));
-  const suspended = areas.filter((area) => area.status === 'suspended').map((area) => {
-    const statusChange = [...area.history].reverse().find((entry) => entry.kind === 'status' && entry.action === 'Tạm ngưng khu vực');
-    return {
-      area: mockDashboardArea(area, byCode),
-      reason: statusChange?.reason ?? null,
-      changedBy: statusChange?.by ?? null,
-      changedAt: statusChange?.at ?? null,
-    };
-  });
-  const changedAt = (area: Area) => area.history.at(-1)?.at ?? area.createdAt;
-  const recent = [...areas]
-    .sort((a, b) => Date.parse(changedAt(b)) - Date.parse(changedAt(a)) || b.code.localeCompare(a.code))
-    .slice(0, 5);
-
-  return {
-    totalAreas: areas.length,
-    activeCount: areas.filter((area) => area.status === 'active').length,
-    suspendedCount: areas.filter((area) => area.status === 'suspended').length,
-    level1Count: areas.filter((area) => area.level === 1).length,
-    level1Names: areas.filter((area) => area.level === 1).slice(0, 3).map((area) => area.name),
-    level2Count: areas.filter((area) => area.level === 2).length,
-    level3Count: areas.filter((area) => area.level === 3).length,
-    incompleteCount: incomplete.length,
-    incompleteAreas: incomplete.slice(0, 5).map((area) => mockDashboardArea(area, byCode)),
-    unassignedAreas: unassigned.slice(0, 5).map((area) => mockDashboardArea(area, byCode)),
-    suspendedAreas: suspended.sort((a, b) => Date.parse(b.changedAt ?? '') - Date.parse(a.changedAt ?? '')),
-    recentAreas: recent.map((area) => mockDashboardArea(area, byCode)),
-    areaTree: nodes(null),
-  };
 }

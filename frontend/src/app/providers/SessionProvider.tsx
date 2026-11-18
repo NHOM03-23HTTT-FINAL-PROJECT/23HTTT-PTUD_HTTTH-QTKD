@@ -15,7 +15,7 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { Icon } from '@/components/icon/Icon';
 import { SESSION_IDLE_MS, SESSION_WARNING_MS } from '@/config/session';
 import { REDIRECT_PARAM, ROUTES } from '@/constants/routes';
-import { authApi, IS_MOCK_AUTH } from '@/features/auth/api/authApi';
+import { authApi } from '@/features/auth/api/authApi';
 import { Alert } from '@/components/feedback/Alert';
 import { sessionStore } from '@/lib/auth/session';
 import { signOutNotice, type SignOutReason } from '@/lib/auth/signOutNotice';
@@ -119,7 +119,7 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
     ACTIVITY_EVENTS.forEach((name) => window.addEventListener(name, onActivity, { passive: true }));
 
     const timer = window.setInterval(() => {
-      const deadlines = IS_MOCK_AUTH ? null : authApi.getDeadlines();
+      const deadlines = authApi.getDeadlines();
       const remaining = (deadlines ? Math.min(deadlines.idle, deadlines.absolute) : lastActivity.current + SESSION_IDLE_MS) - Date.now();
       if (remaining <= 0) {
         endSession('expired');

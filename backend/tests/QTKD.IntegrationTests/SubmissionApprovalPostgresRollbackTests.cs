@@ -154,6 +154,7 @@ public sealed class SubmissionApprovalPostgresRollbackTests
     {
         public Task<JsonObject> IdempotentAsync(Actor actor, string operation, string key, object payload, Func<Task<JsonObject>> action, CancellationToken ct) => action();
         public Task<ContractRecord?> FindAsync(Actor actor, string code, CancellationToken ct) => inner.FindAsync(actor, code, ct);
+        public Task<IReadOnlyList<CustomerContractRecord>> CustomerContractsAsync(Actor actor, string customerCode, CancellationToken ct) => inner.CustomerContractsAsync(actor, customerCode, ct);
         public Task<bool> HasPendingCancellationAsync(Guid contractId, CancellationToken ct) => inner.HasPendingCancellationAsync(contractId, ct);
         public Task<IReadOnlyList<string>> InactiveAreaItemsAsync(Guid contractId, CancellationToken ct) => inner.InactiveAreaItemsAsync(contractId, ct);
         public Task<SalesReviewer?> FindSalesReviewerAsync(Guid contractId, CancellationToken ct) => inner.FindSalesReviewerAsync(contractId, ct);

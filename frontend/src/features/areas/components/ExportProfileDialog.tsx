@@ -5,7 +5,6 @@ import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Icon } from '@/components/icon/Icon';
 import { formatDate, formatDateTime } from '@/utils/format';
-import { areasApi } from '../api/areasApi';
 import type { AreaRecordsState } from '../hooks/useAreaRecords';
 import type { Area } from '../types/area';
 import { AREA_FIELD_LABELS } from '../utils/areaChanges';
@@ -156,7 +155,7 @@ export function ExportProfileDialog({ area, chain, items, records, onClose, onEx
 
   function exportPdf() {
     if (!user || selected.size === 0) return;
-    const exporter = areasApi.recordExport(user.id, user.signedInAt, area.code, SECTIONS.filter((s) => selected.has(s.key)).map((s) => s.label));
+    const exporter = user.fullName;
     const html = buildProfileHtml(area, chain, items, records, selected, exporter);
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     const opened = window.open(url, '_blank');

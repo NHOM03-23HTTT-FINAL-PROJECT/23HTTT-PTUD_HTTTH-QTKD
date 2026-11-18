@@ -18,6 +18,9 @@ public interface IContractRepository
     /// <summary>The contract with everything the detail screen shows; null when it is outside the actor's scope.</summary>
     Task<ContractRecord?> FindAsync(Actor actor, string code, CancellationToken ct);
 
+    /// <summary>UC-CUS-06 tab Hợp đồng: the customer's contracts that are inside the actor's contract scope.</summary>
+    Task<IReadOnlyList<CustomerContractRecord>> CustomerContractsAsync(Actor actor, string customerCode, CancellationToken ct);
+
     Task<bool> HasPendingCancellationAsync(Guid contractId, CancellationToken ct);
 
     /// <summary>"Service · area" labels of items whose area, or any ancestor area, is no longer Active.</summary>
@@ -42,6 +45,14 @@ public interface IContractRepository
 }
 
 public sealed record SalesReviewer(Guid Id, string Name);
+
+/// <summary>
+/// One row of the customer's contract tab. State: signed (Signed/Active/Expired), pending (Submitted/UnderReview, or
+/// Approved and waiting for signing), draft (Draft/RevisionRequested/Rejected), cancelled. PriceList stays empty until
+/// the pricing module exists.
+/// </summary>
+public sealed record CustomerContractRecord(string Code, string Service, string Note, DateOnly Start, DateOnly End,
+    string State, string? PendingStep, DateOnly? SignedAt, string? Appendix, string? PriceList);
 
 /// <summary>qtkd.contract with the names and child rows of the contract detail. Status uses the database labels.</summary>
 public sealed record ContractRecord(

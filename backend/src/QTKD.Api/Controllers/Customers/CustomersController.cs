@@ -84,13 +84,15 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
             ["baseVersion", "reasonGroup", "reason", "evidence", "plan", "coordinationNote", "reviewToken"], []), ct);
 
     [HttpGet("{code}/records/{group}")]
-    public async Task<object> Records(string code, string group, CancellationToken ct)
+    public async Task<object> Records(string code, string group, [FromServices] IContractRepository contracts, CancellationToken ct)
     {
         var actor = await Actor(ct);
         await service.Get(actor, code, ct);
+        // Price lists and payment statements have no module yet: report them as unavailable rather than empty.
         if (group == "priceLists") throw new BusinessException("SOURCE_UNAVAILABLE", 503);
         var permission = group switch { "contracts" => "contracts.view", "payments" => "payments.view", _ => throw new BusinessException("NOT_FOUND", 404) };
         if (!await identity.HasPermission(actor, permission, ct)) throw new BusinessException("FORBIDDEN", 403);
+        if (group == "contracts") return await contracts.CustomerContractsAsync(await currentActor.Get(ct), code, ct);
         throw new BusinessException("SOURCE_UNAVAILABLE", 503);
     }
 }

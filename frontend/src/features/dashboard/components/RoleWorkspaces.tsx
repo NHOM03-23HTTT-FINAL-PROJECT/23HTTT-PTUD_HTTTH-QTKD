@@ -12,7 +12,6 @@ import { DEPARTMENTS, ROLES, type DepartmentCode, type RoleCode } from '@/consta
 import { ROUTES } from '@/constants/routes';
 import { actionLabel, entityTypeLabel } from '@/features/audit-logs/utils/auditLabels';
 import type { AuditLogItem } from '@/features/audit-logs/types/auditLog';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import {
   approvalApi,
   approvalReviewPath,
@@ -22,7 +21,6 @@ import {
 import { contractsApi } from '@/features/contracts/api/contractsApi';
 import { ContractActionError } from '@/features/contracts/types/contract';
 import type {
-  ApprovalInboxItem,
   ApprovalDecision,
   ApprovalStep,
   ApprovalStepKey,
@@ -37,7 +35,6 @@ import { CONTRACT_STATUS_BADGE, DECISION_LABELS } from '@/features/contracts/uti
 import { customersApi } from '@/features/customers/api/customersApi';
 import { CustomerSearchError, type CustomerStatusDecisionItem } from '@/features/customers/types/customerList';
 import { ApiError } from '@/lib/http/client';
-import { OPERATIONS_DASHBOARD } from '@/mocks/seed/dashboards';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
 import type {
   ActivityItem,
@@ -223,11 +220,8 @@ export function SalesStaffWorkspace({
 
     const load = (status: ContractStatus | '', size: number) =>
       contractsApi.list({
-        userId: user.id,
-        signedInAt: user.signedInAt,
         query: contractQuery(status, size),
         variant: 'all',
-        retry: retry > 0,
       });
 
     const latestRequest = load('', 5);
@@ -256,10 +250,7 @@ export function SalesStaffWorkspace({
           .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
         if (!candidate) return null;
         const detail = await contractsApi.getDetail({
-          userId: user.id,
-          signedInAt: user.signedInAt,
           code: candidate.code,
-          retry: retry > 0,
         });
         return contractProgress(detail);
       })
@@ -478,20 +469,6 @@ const CONTRACT_STATUS_COLUMNS: Column<ContractStatusCount>[] = [
   },
 ];
 
-function managerInboxRows(items: ApprovalInboxItem[]): SalesManagerReviewRow[] {
-  return items.map((item) => ({
-    code: item.code,
-    title: item.title,
-    customerName: item.customerName,
-    ownerName: item.ownerName,
-    value: item.value,
-    submittedAt: item.submittedAt,
-    assignedAt: item.assignedAt ?? item.submittedAt,
-    state: item.status === 'submitted' ? 'pending-accept' : 'reviewing',
-    to: ROUTES.contractDetail(item.code),
-  }));
-}
-
 function customerDecisionItem(item: CustomerStatusDecisionItem): ActivityItem {
   const suspended = item.type === 'Suspend';
   return {
@@ -536,11 +513,7 @@ export function SalesManagerWorkspace({
   useEffect(() => {
     let active = true;
     setInbox(LOADING);
-    const request: Promise<SalesManagerReviewRow[]> = IS_MOCK_AUTH
-      ? contractsApi
-          .inbox({ userId: user.id, signedInAt: user.signedInAt, step: 'sales', done: false })
-          .then(managerInboxRows)
-      : approvalApi.inbox('sales', false).then((documents) =>
+    const request: Promise<SalesManagerReviewRow[]> = approvalApi.inbox('sales', false).then((documents) =>
           documents.map((document) => {
             const step = document.steps.find((item) => item.key === 'sales' && item.assigneeId === user.id);
             const code = document.code ?? document.id;
@@ -584,11 +557,8 @@ export function SalesManagerWorkspace({
       CONTRACT_STATUSES.map((status) =>
         contractsApi
           .list({
-            userId: user.id,
-            signedInAt: user.signedInAt,
             query: contractQuery(status, 1),
             variant: 'all',
-            retry: retry > 0,
           })
           .then((result) => ({ status, count: result.total })),
       ),
@@ -607,11 +577,8 @@ export function SalesManagerWorkspace({
     // Cùng bộ lọc `later-step` với danh sách hợp đồng mà thẻ mở tới, nên số đếm luôn khớp số dòng.
     contractsApi
       .list({
-        userId: user.id,
-        signedInAt: user.signedInAt,
         query: contractQuery('later-step', 1),
         variant: 'all',
-        retry: retry > 0,
       })
       .then((result) => active && setLaterStepCount({ kind: 'ready', data: result.total }))
       .catch((error) => active && !sessionEnded(error) && setLaterStepCount({ kind: 'error' }));
@@ -1039,9 +1006,8 @@ export function OperationsWorkspace({
   areas?: AreaRow[];
   areaTree?: AreaTreeNode[];
 } = {}) {
-  const data = OPERATIONS_DASHBOARD;
-  const currentAreas = areas ?? data.areas;
-  const currentTree = areaTree ?? data.areaTree;
+  const currentAreas = areas ?? [];
+  const currentTree = areaTree ?? [];
 
   return (
     <div className="dash-main">
@@ -1299,27 +1265,6 @@ export function ReviewWorkspace({
     }
 
     const load = async (completed: boolean): Promise<LegalDashboardRow[]> => {
-      if (IS_MOCK_AUTH) {
-        const items = await contractsApi.inbox({
-          userId: user.id,
-          signedInAt: user.signedInAt,
-          step: stepKey,
-          done: completed,
-        });
-        return items.map((item: ApprovalInboxItem) => ({
-          code: item.code,
-          title: item.title,
-          customerName: item.customerName,
-          value: item.value,
-          assignedAt: item.assignedAt ?? item.submittedAt,
-          state: item.reviewState === 'pending-accept' ? 'pending-accept' : 'reviewing',
-          verb: cfg.verb,
-          to: ROUTES.contractDetail(item.code),
-          decision: item.decision,
-          decidedAt: item.decidedAt,
-        }));
-      }
-
       const documents = await approvalApi.inbox(stepKey, completed);
       return documents.map((document) => {
         const step = document.steps.find((item) => item.key === stepKey && item.assigneeId === user.id);
@@ -1347,13 +1292,8 @@ export function ReviewWorkspace({
     load(false).then((data) => active && setCurrent({ kind: 'ready', data })).catch((error) => active && !sessionEnded(error) && setCurrent({ kind: 'error' }));
     load(true).then((data) => active && setDone({ kind: 'ready', data })).catch((error) => active && !sessionEnded(error) && setDone({ kind: 'error' }));
     if (manager) {
-      if (IS_MOCK_AUTH) {
-        setAssignments({ kind: 'ready', data: [] });
-        setWorkload({ kind: 'ready', data: [] });
-      } else {
-        approvalApi.assignments().then((data) => active && setAssignments({ kind: 'ready', data })).catch(() => active && setAssignments({ kind: 'error' }));
-        approvalApi.assignmentWorkload(stepKey).then((data) => active && setWorkload({ kind: 'ready', data })).catch(() => active && setWorkload({ kind: 'error' }));
-      }
+      approvalApi.assignments().then((data) => active && setAssignments({ kind: 'ready', data })).catch(() => active && setAssignments({ kind: 'error' }));
+      approvalApi.assignmentWorkload(stepKey).then((data) => active && setWorkload({ kind: 'ready', data })).catch(() => active && setWorkload({ kind: 'error' }));
     }
     return () => { active = false; };
   }, [endSession, manager, retry, stepKey, user.id, user.signedInAt]);

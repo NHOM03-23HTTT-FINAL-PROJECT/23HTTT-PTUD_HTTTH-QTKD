@@ -204,6 +204,27 @@ try {
     legal = tokenFor('demo.legal.unassigned');
   assert.equal((await call('/contracts', legal)).body.total, 0);
   pass('legal role without assignment sees no contracts');
+  {
+    // UC-CUS-06 tab Hợp đồng: the customer's contracts inside the viewer's contract scope, from the database.
+    const owned = data.contract.filter((c) => c.documentType === 'Contract' && c.ownerId === ids.salesStaff);
+    const customerId = owned[0].customerId;
+    const customerCode = (await db.query('SELECT customer_code FROM qtkd.customer WHERE customer_id=$1', [customerId])).rows[0].customer_code;
+    const records = await call(`/customers/${customerCode}/records/contracts`, sales);
+    assert.equal(records.status, 200, JSON.stringify(records.body));
+    const expected = owned.filter((c) => c.customerId === customerId);
+    assert.equal(records.body.length, expected.length);
+    const state = { Active: 'signed', Signed: 'signed', Expired: 'signed', Submitted: 'pending', UnderReview: 'pending', Approved: 'pending', Cancelled: 'cancelled' };
+    for (const row of records.body) {
+      const source = expected.find((c) => c.title === row.note && c.startDate === row.start);
+      assert(source, 'every row comes from the customer fixture: ' + JSON.stringify(row));
+      assert.equal(row.state, state[source.status] ?? 'draft');
+      const running = data.approvalRound.some((r) => r.contractId === source.contractId && r.result === 'Running');
+      assert.equal(typeof row.pendingStep, running ? 'string' : 'object', 'pending step only for a running round: ' + JSON.stringify(row));
+      assert.equal(row.priceList, null);
+    }
+    assert.equal((await call(`/customers/${customerCode}/records/priceLists`, sales)).body.code, 'SOURCE_UNAVAILABLE');
+    pass('customer contract records come from the database within the viewer scope');
+  }
   const legalManagerList = await call('/contracts', tokenFor('demo.legal.manager'));
   assert.equal(legalManagerList.status, 200, JSON.stringify(legalManagerList.body));
   assert.equal(legalManagerList.body.total, 0);

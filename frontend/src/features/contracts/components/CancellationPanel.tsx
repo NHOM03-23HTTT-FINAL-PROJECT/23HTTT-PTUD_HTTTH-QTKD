@@ -6,7 +6,7 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { Button } from '@/components/button/Button';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { formatDateTime } from '@/utils/format';
-import { serverContractsApi } from '../api/serverContractsApi';
+import { contractsApi } from '../api/contractsApi';
 import { ContractActionError, type Contract, type ContractCancellationRequest } from '../types/contract';
 
 const LABELS = {
@@ -190,12 +190,12 @@ function CancellationDialog({
     try {
       const next =
         request === 'new'
-          ? await serverContractsApi.requestCancellation(
+          ? await contractsApi.requestCancellation(
               contract.code,
               { baseVersion: contract.version, party, reason },
               requestKey.current,
             )
-          : await serverContractsApi.decideCancellation(
+          : await contractsApi.decideCancellation(
               contract.code,
               request.id,
               { baseVersion: request.version, approve, reason },

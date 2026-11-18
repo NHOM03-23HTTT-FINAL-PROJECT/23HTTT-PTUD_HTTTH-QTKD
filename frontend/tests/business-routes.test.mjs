@@ -15,7 +15,7 @@ globalThis.window = Object.assign(new EventTarget(), { localStorage: storage(), 
 after(() => { globalThis.window = originalWindow; });
 
 // Load the actual routes/adapters; replace only the React login context with a signed-in user.
-// SSR checks that blocked screens never mount (including their synchronous mock reads).
+// SSR checks that blocked screens never mount.
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     // Route/adapter SSR tests do not mount the browser-only map; real browser tests use Leaflet itself.
@@ -45,7 +45,7 @@ const hooks = registerHooks({
       export function useAuth() { return { user, loading: false, syncUser() {}, logout() {},
         can: permission => Boolean(user?.permissions.has(permission)) }; }
     ` : readFileSync(parsed, 'utf8')
-      .replaceAll('import.meta.env', `(${JSON.stringify({ VITE_AUTH_MODE: parsed.searchParams.get('authMode') })})`)
+      .replaceAll('import.meta.env', '({})')
       .replaceAll('import.meta.glob', '(() => ({}))'); // SVG URLs do not affect route behavior.
     return { format: 'module', shortCircuit: true, source: ts.transpileModule(source, {
       fileName: parsed.pathname, compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
@@ -68,7 +68,6 @@ async function harness(mode) {
     ...await load('features/areas/api/areasApi.ts'),
     ...await load('features/dashboard/components/RoleWorkspaces.tsx'),
     ...await load('features/notifications/utils/notificationTarget.ts'),
-    ...await load('mocks/contractsServer.ts'), ...await load('mocks/seed/users.ts'),
     renderRoute(path, user) {
       setUser(user);
       return renderToString(React.createElement(StaticRouter, { location: path }, React.createElement(AppRoutes)));
@@ -83,8 +82,6 @@ async function harness(mode) {
 }
 
 const api = await harness('api');
-
-const mock = await harness('mock');
 hooks.deregister();
 const user = {
   id: 'd14a4fc3-7a75-47a1-8093-dca852923864', username: 'synthetic-manager', fullName: 'Test Manager',
@@ -123,12 +120,12 @@ test('customer notifications resolve the customer code and verify current access
   globalThis.fetch = async path => { requested = path;
     return new Response(JSON.stringify(path.endsWith('/auth/login') ? authResult : { code: item.recordTitle }), { status: 200 }); };
   await api.loginHttp({ identifier: 'synthetic', password: 'synthetic' });
-  const target = api.notificationTarget(item, viewer, false);
+  const target = api.notificationTarget(item, viewer);
   assert.equal(target.path, '/khach-hang/KH-000123');
   await target.verify();
   assert.equal(requested, '/api/v1/customers/KH-000123');
-  assert.equal(api.notificationTarget(item, { permissions: new Set() }, false), null);
-  assert.equal(api.notificationTarget({ ...item, recordTitle: '../hop-dong' }, viewer, false), null);
+  assert.equal(api.notificationTarget(item, { permissions: new Set() }), null);
+  assert.equal(api.notificationTarget({ ...item, recordTitle: '../hop-dong' }, viewer), null);
   globalThis.fetch = async () => new Response(JSON.stringify({ code: 'NOT_FOUND' }), { status: 404 });
   await assert.rejects(target.verify, { code: 'NOT_FOUND' });
 });
@@ -201,7 +198,7 @@ function ignoreStaticRedirectWarning(t) {
   });
 }
 
-test('API identity opens customer and approval routes while other mock business routes remain isolated', () => {
+test('API identity opens customer and approval routes while business routes without an API stay blocked', () => {
   api.acceptAuth(authResult);
   for (const [path, permission] of routes) {
     const html = api.renderRoute(path, { ...user, permissions: new Set([permission]) });
@@ -216,8 +213,8 @@ test('API identity opens customer and approval routes while other mock business 
       // SYS-CTR-10 đã nối BE: render màn thật, không phải placeholder.
       assert.ok(!html.includes('Chức năng chưa sẵn sàng'), path);
       assert.ok(html.includes('Phân công người duyệt'), path);
-    } else if (path.startsWith('/khu-vuc')) {
-      // Phân hệ Khu vực (ARE) đã nối BE: render màn thật.
+    } else if (path.startsWith('/khu-vuc') || path.startsWith('/hop-dong') || path === '/phe-duyet/tien-do') {
+      // Phân hệ Khu vực (ARE), Hợp đồng (CTR) và theo dõi tiến độ đã nối BE: render màn thật.
       assert.ok(!html.includes('Chức năng chưa sẵn sàng'), path);
     } else {
       assert.ok(html.includes('Chức năng chưa sẵn sàng'), path);
@@ -238,139 +235,17 @@ test('permission rejection takes precedence over unavailable content and preserv
   assert.ok(!api.renderProbe(user).includes('business-screen-mounted'));
 });
 
-test('mock mode still mounts the permitted screen; permission denial still blocks it', t => {
-  ignoreStaticRedirectWarning(t);
-  assert.ok(mock.renderProbe({ ...user, permissions: new Set(['contracts.view']) }).includes('business-screen-mounted'));
-  assert.ok(!mock.renderProbe(user).includes('business-screen-mounted'));
-});
-
-test('mock contract authorization still accepts a prototype account and rejects a real UUID', t => {
-  const originalWindow = globalThis.window;
-  globalThis.window = { localStorage: { getItem: () => null, setItem() {} } };
-  t.after(() => { globalThis.window = originalWindow; });
-  const account = mock.SEED_ACCOUNTS.find(account => account.status === 'active' && account.roles.includes('TP_KD'));
-  const request = { userId: account.id, signedInAt: user.signedInAt,
-    query: { page: 1, size: 10, keyword: '', status: '', areaCode: '', contractType: '' }, variant: 'all' };
-  assert.doesNotThrow(() => mock.mockListContracts(request));
-  assert.throws(() => mock.mockListContracts({ ...request, userId: user.id }), error => error.code === 'SESSION_ENDED');
-});
-
-test('sales staff dashboard source stays in owner scope and exposes newest contract values', t => {
-  const originalWindow = globalThis.window;
-  globalThis.window = { localStorage: { getItem: () => null, setItem() {} } };
-  t.after(() => { globalThis.window = originalWindow; });
-  const account = mock.SEED_ACCOUNTS.find(account => account.status === 'active' && account.roles.includes('NV_KD'));
-  const result = mock.mockListContracts({
-    userId: account.id,
-    signedInAt: user.signedInAt,
-    query: { page: 1, size: 5, keyword: '', status: '', areaCode: '', contractType: '' },
-    variant: 'all',
-  });
-  assert.equal(result.scope, 'own');
-  assert.ok(result.items.length > 0);
-  assert.ok(result.items.every(item => item.ownerName === account.fullName && Number.isFinite(item.value)));
+test('sales manager dashboard exposes only A2 quick links', () => {
   assert.deepEqual(
-    result.items.map(item => item.updatedAt),
-    [...result.items].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).map(item => item.updatedAt),
-  );
-  const statusResult = status => mock.mockListContracts({
-    userId: account.id,
-    signedInAt: user.signedInAt,
-    query: { page: 1, size: 100, keyword: '', status, areaCode: '', contractType: '' },
-    variant: 'all',
-  });
-  assert.equal(
-    statusResult('in-progress').total,
-    statusResult('submitted').total + statusResult('under-review').total,
-  );
-  assert.equal(
-    statusResult('needs-action').total,
-    statusResult('draft').total + statusResult('revision-requested').total,
-  );
-});
-
-test('sales manager dashboard uses department scope and exposes only A2 quick links', t => {
-  const originalWindow = globalThis.window;
-  globalThis.window = { localStorage: { getItem: () => null, setItem() {} } };
-  t.after(() => { globalThis.window = originalWindow; });
-  const account = mock.SEED_ACCOUNTS.find(account => account.status === 'active' && account.roles.includes('TP_KD'));
-  const result = mock.mockListContracts({
-    userId: account.id,
-    signedInAt: user.signedInAt,
-    query: { page: 1, size: 100, keyword: '', status: '', areaCode: '', contractType: '' },
-    variant: 'all',
-  });
-  const inbox = mock.mockListApprovalInbox({
-    userId: account.id,
-    signedInAt: user.signedInAt,
-    step: 'sales',
-    done: false,
-  });
-
-  assert.equal(result.scope, 'department');
-  assert.ok(inbox.every(item => item.status === 'submitted' || item.status === 'under-review'));
-  assert.deepEqual(
-    mock.SALES_MANAGER_QUICK_LINKS.map(link => link.label),
+    api.SALES_MANAGER_QUICK_LINKS.map(link => link.label),
     ['Danh sách khách hàng', 'Danh sách hợp đồng', 'Theo dõi tiến độ', 'Tra cứu khu vực'],
   );
-  assert.ok(!mock.SALES_MANAGER_QUICK_LINKS.some(link =>
+  assert.ok(!api.SALES_MANAGER_QUICK_LINKS.some(link =>
     ['Tạo hợp đồng', 'Tạo khách hàng', 'Phân công người duyệt'].includes(link.label)));
 });
 
-test('sales manager dashboard counts match their lists and decisions come from one lightweight source', async t => {
-  const originalWindow = globalThis.window;
-  globalThis.window = { localStorage: { getItem: () => null, setItem() {} } };
-  t.after(() => { globalThis.window = originalWindow; });
-  const manager = mock.SEED_ACCOUNTS.find(account => account.status === 'active' && account.roles.includes('TP_KD'));
-  const request = { userId: manager.id, signedInAt: user.signedInAt };
-  const list = status => mock.mockListContracts({
-    ...request, variant: 'all',
-    query: { page: 1, size: 100, keyword: '', status, areaCode: '', contractType: '' },
-  });
-  // The "đang ở bước sau" card opens ?status=later-step, so its count is that list's total.
-  const later = list('later-step');
-  assert.ok(later.items.length > 0);
-  assert.equal(later.total, later.items.length);
-  assert.ok(later.items.every(item => ['Pháp chế', 'Ban Giám đốc'].includes(item.stepLabel)));
-  // Inbox rows split exactly into the two cards (Chờ tiếp nhận / Đang rà soát).
-  const inbox = mock.mockListApprovalInbox({ ...request, step: 'sales', done: false });
-  const pending = inbox.filter(item => item.status === 'submitted').length;
-  const reviewing = inbox.filter(item => item.status !== 'submitted').length;
-  assert.equal(pending + reviewing, inbox.length);
-  // Customer decisions: at most 5, newest first, one call.
-  const decisions = await mock.customersApi.recentStatusDecisions({ ...request, size: 5 });
-  assert.ok(decisions.length > 0 && decisions.length <= 5);
-  assert.deepEqual(decisions.map(item => item.at), [...decisions].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map(item => item.at));
-});
-
-test('operations staff dashboard follows A3 counts and quick links', async () => {
-  const dashboard = await mock.areasApi.fetchDashboardAsync();
-
-  assert.ok(dashboard);
-  assert.equal(dashboard.totalAreas, dashboard.activeCount + dashboard.suspendedCount);
-  assert.ok(dashboard.recentAreas.length <= 5);
-  assert.equal(dashboard.incompleteAreas.length, Math.min(5, dashboard.incompleteCount));
-  assert.deepEqual(
-    mock.OPERATIONS_STAFF_QUICK_LINKS.map(link => link.label),
-    ['Tra cứu khu vực', 'Sơ đồ phân cấp', 'Tạo khu vực'],
-  );
-});
-
-test('operations manager dashboard adds the A4 management queues and quick links', async () => {
-  const dashboard = await mock.areasApi.fetchDashboardAsync();
-
-  assert.ok(dashboard);
-  assert.equal(dashboard.suspendedAreas.length, dashboard.suspendedCount);
-  assert.ok(dashboard.unassignedAreas.every(area => String(area.status).toLowerCase() === 'active'));
-  assert.ok(dashboard.suspendedAreas.every(item => String(item.area.status).toLowerCase() === 'suspended'));
-  assert.deepEqual(
-    mock.OPERATIONS_MANAGER_QUICK_LINKS.map(link => link.label),
-    ['Tra cứu khu vực', 'Sơ đồ phân cấp', 'Tạo khu vực', 'Đổi khu vực cha', 'Phân công nhân sự khu vực'],
-  );
-});
-
 test('operations sidebar shows A4 actions only to an area manager', () => {
-  const groups = mock.WORKSPACE_NAV['khai-thac'];
+  const groups = api.WORKSPACE_NAV['khai-thac'];
   const visibleTo = permissions => groups
     .map(group => ({ ...group, items: group.items.filter(item => !item.permission || permissions.has(item.permission)) }))
     .filter(group => group.items.length > 0);
@@ -387,43 +262,22 @@ test('operations sidebar shows A4 actions only to an area manager', () => {
   assert.deepEqual(managerGroups.map(group => group.title), ['KHU VỰC', 'QUẢN LÝ KHU VỰC']);
 });
 
-test('legal staff dashboard follows the assigned legal-review scope and A6 quick links', () => {
-  const legal = mock.SEED_ACCOUNTS.find(account => account.status === 'active' && account.roles.includes('NV_PC'));
-  const request = { userId: legal.id, signedInAt: user.signedInAt, step: 'legal' };
-  const current = mock.mockListApprovalInbox({ ...request, done: false });
-  const done = mock.mockListApprovalInbox({ ...request, done: true });
-
-  assert.ok(current.length > 0);
-  assert.ok(current.every(item => item.reviewState === 'pending-accept' || item.reviewState === 'reviewing'));
-  assert.ok(done.every(item => item.decision && item.decidedAt));
+test('legal staff dashboard exposes the A6 quick links', () => {
   assert.deepEqual(
-    mock.LEGAL_STAFF_QUICK_LINKS.map(link => link.label),
+    api.LEGAL_STAFF_QUICK_LINKS.map(link => link.label),
     ['Chờ rà soát pháp lý', 'Đã rà soát', 'Danh sách hợp đồng', 'Theo dõi tiến độ'],
   );
 });
 
 test('legal manager dashboard adds the A7 assignment workspace and manager quick link', () => {
   assert.deepEqual(
-    mock.LEGAL_MANAGER_QUICK_LINKS.map(link => link.label),
+    api.LEGAL_MANAGER_QUICK_LINKS.map(link => link.label),
     ['Phân công người duyệt', 'Chờ rà soát pháp lý', 'Đã rà soát', 'Danh sách hợp đồng', 'Theo dõi tiến độ'],
   );
 
-  const legalItems = mock.WORKSPACE_NAV['phap-che'].flatMap(group => group.items);
+  const legalItems = api.WORKSPACE_NAV['phap-che'].flatMap(group => group.items);
   const assignment = legalItems.find(item => item.label === 'Phân công người duyệt');
   assert.equal(assignment.permission, 'approvals.assign');
-});
-
-test('operations staff dashboard cards open lists with the same totals', async t => {
-  const originalFetch = globalThis.fetch;
-  t.after(() => { globalThis.fetch = originalFetch; });
-  globalThis.fetch = async () => { throw new TypeError('offline'); };
-  const dashboard = await mock.areasApi.fetchDashboardAsync();
-  const search = filter => mock.areasApi.search({
-    keyword: '', status: 'all', type: '', parentCode: '', page: 1, all: true, userId: user.id, signedInAt: user.signedInAt, ...filter,
-  });
-  assert.equal((await search({})).total, dashboard.totalAreas);
-  assert.equal((await search({ incomplete: true })).total, dashboard.incompleteCount);
-  assert.equal((await search({ status: 'suspended' })).total, dashboard.suspendedCount);
 });
 
 test('API session verification uses BE for a real UUID and still ends expired or disabled sessions', async t => {

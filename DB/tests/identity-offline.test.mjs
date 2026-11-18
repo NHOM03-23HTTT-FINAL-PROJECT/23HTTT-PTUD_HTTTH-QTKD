@@ -35,7 +35,7 @@ test('migration bootstraps the same grants as seed; backend catalog contains tho
   assert.deepEqual(codes.toSorted(), fixture.tables.permission.map(permission => permission.code).toSorted());
 });
 // Dictionary column coverage moved to backend DatabaseToolingTests (EF model ↔ data-dictionary/source-columns.json).
-test('FE auth source contains no normal missing-role branch or unassigned mock accounts', () => {
+test('FE auth source contains no normal missing-role branch', () => {
   const root = new URL('../../frontend/src/', import.meta.url);
   function inspect(dir) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -45,5 +45,4 @@ test('FE auth source contains no normal missing-role branch or unassigned mock a
     }
   }
   inspect(root);
-  assert.doesNotMatch(text('../../frontend/src/mocks/seed/users.ts'), /u-thao-nt|u-khoa-pv/);
 });

@@ -42,7 +42,7 @@ export function ContractProgressPage() {
     let active = true;
     setLoad({ kind: 'loading' });
     contractsApi
-      .getDetail({ userId: user.id, signedInAt: user.signedInAt, code, retry: retry > 0 })
+      .getDetail({ code })
       .then((contract) => {
         if (!active) return;
         setLoad({ kind: 'ok', contract, loadedAt: Date.now() });

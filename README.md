@@ -28,7 +28,7 @@ Nhận các file cấu hình từ thành viên phụ trách qua nền tảng b�
 | `DB/.env` | `DIRECT_URL`, `SEED_PASSWORD` | Đường dẫn CA trong `sslrootcert`; kiểm tra đúng project DB |
 | `DB/.env.supabase-ca.crt` | CA PostgreSQL tương ứng project, nếu driver cần CA riêng | Đặt file đúng tên; có thể tải từ SSL Configuration của project |
 | `backend/.env` | `Jwt__SigningKey`; `ConnectionStrings__Identity` tùy chọn | Thường để connection override trống để dùng `DB/.env` |
-| `frontend/.env.local` | `VITE_AUTH_MODE=api`, `VITE_SESSION_IDLE_MINUTES=30` | Chọn `api` hoặc `mock`, khởi động lại Vite sau khi đổi |
+| `frontend/.env.local` | `VITE_SESSION_IDLE_MINUTES=30` | Khởi động lại Vite sau khi đổi |
 
 Git chỉ chứa các file `.env.example`. Không cần gửi giá trị `.env` qua issue, README hoặc commit. `SEED_PASSWORD` là mật khẩu tài khoản ứng dụng demo khi tạo mới; khác database password nằm trong `DIRECT_URL`. Không đưa DB URI/JWT key vào biến `VITE_*` vì các biến này được đưa vào FE.
 
@@ -120,8 +120,7 @@ API mode dùng mật khẩu demo được nhóm chia sẻ riêng, không dùng m
 
 Role Accountant hiện có grants rỗng nhưng vẫn đăng nhập được. Tên `.reviewer` không tạo role/quyền riêng. Trên QTKD_DATH, chín tài khoản hiện có đã được reset và bỏ bắt đổi mật khẩu theo phê duyệt riêng ngày 02/11/2026; tài khoản seed trên DB mới vẫn có `mustChangePassword=true`. Đổi `SEED_PASSWORD` trong file không tự đổi mật khẩu đã lưu trong DB.
 
-- `api`: auth/phiên/đổi mật khẩu gọi BE. Các màn Khách hàng/Khu vực/Hợp đồng/Phê duyệt/Workflow chưa có API hiển thị **Chức năng chưa sẵn sàng** và giữ phiên. UI quản trị users/roles chưa hoàn chỉnh dù đã có endpoint BE. Dashboard vẫn có dữ liệu minh họa, không phải số liệu DB thật.
-- `mock`: chạy FE prototype bằng tài khoản trong [hướng dẫn FE](frontend/README.md), không cần BE/DB. Đặt `VITE_AUTH_MODE=mock` rồi khởi động lại Vite. UUID/tài khoản thật không dùng được với auth mock.
+- Frontend chỉ gọi BE thật (không còn dữ liệu mẫu hay chế độ mock): auth/phiên/đổi mật khẩu, Khách hàng, Khu vực, Hợp đồng và Phê duyệt đều đọc/ghi Supabase. Các màn chưa có API (ví dụ Workflow, Bảng giá, Bảng thanh toán) hiển thị **Chức năng chưa sẵn sàng** hoặc trạng thái trống và giữ phiên. UI quản trị users/roles chưa hoàn chỉnh dù đã có endpoint BE.
 - Trong API mode, BE quyết định thời hạn phiên; đổi `VITE_SESSION_IDLE_MINUTES` không đổi timeout server. Thiếu permission trả 403 và giữ phiên.
 
 ## Kiểm tra và xử lý lỗi

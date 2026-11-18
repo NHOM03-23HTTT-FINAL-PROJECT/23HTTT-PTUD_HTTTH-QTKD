@@ -22,7 +22,7 @@ dotnet --list-sdks
 | DB/.env | DIRECT_URL lấy từ Supabase; SEED_PASSWORD là mật khẩu tài khoản app demo | QTKD.DbTool migrate/seed (qua npm trong DB/) |
 | DB/.env.supabase-ca.crt | CA PostgreSQL đúng project nếu cần file CA riêng | Driver pg; BE qua PGSSLROOTCERT |
 | backend/.env | Jwt__SigningKey riêng; ConnectionStrings__Identity tùy chọn | Start-Api.ps1 nạp vào tiến trình .NET |
-| frontend/.env.local | VITE_AUTH_MODE=api, VITE_SESSION_IDLE_MINUTES=30 | Vite |
+| frontend/.env.local | VITE_SESSION_IDLE_MINUTES=30 | Vite |
 
 Nhóm tự chia sẻ các file .env qua nền tảng bảo mật. Sau khi nhận, đặt đúng thư mục; không copy .env.example đè lên file đã nhận. File CA có thể nhận cùng cấu hình hoặc tải từ SSL Configuration của đúng project. Đường dẫn CA là cấu hình theo máy, cần sửa lại dù các giá trị khác dùng chung. Không dùng mật khẩu database Supabase thay SEED_PASSWORD; đây là hai loại tài khoản khác nhau. Không đặt JWT key, database URI hoặc service key vào biến VITE_. Các file local trong bảng được Git ignore.
 
@@ -154,9 +154,9 @@ Mở **http://localhost:5173** (không thay bằng IP LAN hoặc hostname khác)
 ## 7. Nghiệm thu và lỗi hay gặp
 
 - Login/đổi mật khẩu/logout cần hoạt động; tải lại trang khôi phục bằng refresh cookie. 403 thiếu permission giữ phiên, 401 token/phiên mất hiệu lực mới xử lý kết thúc/khôi phục phiên.
-- Không dùng tài khoản `an.nv` hoặc mật khẩu prototype cho API. Muốn xem prototype toàn bộ màn nghiệp vụ, đặt VITE_AUTH_MODE=mock rồi khởi động lại Vite.
-- Trong API mode, các màn Khách hàng/Khu vực/Hợp đồng/Phê duyệt/Workflow chưa có API hiện thông báo chưa sẵn sàng và giữ phiên. Dashboard vẫn là dữ liệu minh họa; chưa có UI quản trị Identity đầy đủ. Đây không phải lỗi vô hiệu hóa tài khoản.
-- VITE_SESSION_IDLE_MINUTES phục vụ timeout prototype/fallback hiển thị; thời hạn thật trong API mode lấy từ BE, không đổi chỉ bằng sửa FE env.
+- Chỉ dùng tài khoản trong DB (xem seed); frontend không còn tài khoản prototype.
+- Các màn chưa có API (ví dụ Workflow, Bảng giá, Bảng thanh toán) hiện thông báo chưa sẵn sàng hoặc trạng thái trống và giữ phiên; chưa có UI quản trị Identity đầy đủ. Đây không phải lỗi vô hiệu hóa tài khoản.
+- VITE_SESSION_IDLE_MINUTES chỉ là mặc định hiển thị; thời hạn thật lấy từ BE, không đổi chỉ bằng sửa FE env.
 - 500 khi login sau khi migrate chưa đủ: đối chiếu migration 0003, role_definition và department.code; không tạo nhánh tài khoản không role.
 - Liveness 200 nhưng login 500: xem log BE và DB connectivity; liveness không kiểm tra database.
 - API SESSION_ENDED/CSRF_REJECTED: xem cookie và Origin/X-QTKD-CSRF trong DevTools, dùng đúng localhost:5173 và Vite proxy; không gọi FE trực tiếp bằng IP.

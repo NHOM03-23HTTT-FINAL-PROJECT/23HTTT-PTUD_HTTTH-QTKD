@@ -6,7 +6,6 @@ import { SelectField } from '@/components/form/SelectField';
 import { Dialog } from '@/components/feedback/Dialog';
 import { approvalApi, type ReviewCoordination, type ReviewDocument } from '../api/approvalApi';
 import { ApiError } from '@/lib/http/client';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 
 export function LegalCoordinationPanel({ document, editable }: { document: ReviewDocument; editable: boolean }) {
   const [items, setItems] = useState<ReviewCoordination[]>([]);
@@ -18,7 +17,6 @@ export function LegalCoordinationPanel({ document, editable }: { document: Revie
   const [requestOpen, setRequestOpen] = useState(false);
   const inFlight = useRef(false);
   useEffect(() => {
-    if (IS_MOCK_AUTH) return;
     let active = true;
     approvalApi.coordinations(document.id).then(v => { if (active) { setItems(v); setError(''); } })
       .catch(() => { if (active) setError('Không thể tải yêu cầu phối hợp. Hãy thử tải lại.'); });
@@ -60,7 +58,6 @@ export function CoordinationInboxPage() {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   useEffect(() => {
-    if (IS_MOCK_AUTH) { setError('Danh sách phối hợp chưa được kết nối trong phiên dùng thử.'); return; }
     let active = true;
     approvalApi.coordinationInbox().then(v => { if (active) { setItems(v); setError(''); } })
       .catch(() => { if (active) setError('Không thể tải yêu cầu phối hợp của phòng ban.'); });

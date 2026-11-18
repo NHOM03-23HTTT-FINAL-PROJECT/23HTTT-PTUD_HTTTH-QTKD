@@ -1,6 +1,5 @@
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Icon, type IconName } from '@/components/icon/Icon';
@@ -117,7 +116,7 @@ function CannotOpenProfile() {
 function CustomerProfile({ customer }: { customer: Customer }) {
   const location = useLocation();
   const { can, user } = useAuth();
-  const canEdit = can('customers.update') && (IS_MOCK_AUTH || user?.roles.includes('TP_KD') || customer.ownerId === user?.id);
+  const canEdit = can('customers.update') && (user?.roles.includes('TP_KD') || customer.ownerId === user?.id);
   const statusPermissions = useCustomerStatusPermissions(customer.code);
   const [searchParams, setSearchParams] = useSearchParams();
   const state = location.state as CustomerDetailState | null;
@@ -304,7 +303,7 @@ type OverviewProps = {
 /** 06.1 · Tổng quan: nhận diện, đầu mối liên hệ, trạng thái hợp tác, hồ sơ liên quan, thông tin tạo/cập nhật. */
 function OverviewTab({ customer, catalogs, state, records, onRetry, onOpenTab }: OverviewProps) {
   const { can, user } = useAuth();
-  const canEdit = can('customers.update') && (IS_MOCK_AUTH || user?.roles.includes('TP_KD') || customer.ownerId === user?.id);
+  const canEdit = can('customers.update') && (user?.roles.includes('TP_KD') || customer.ownerId === user?.id);
   const recentlyChanged = new Set<CustomerField>(state?.updated ? state.changedFields ?? [] : []);
   const badge = CUSTOMER_STATUS_BADGE[customer.status];
   const last = customer.history[customer.history.length - 1];

@@ -34,7 +34,7 @@ Có thể đặt secret bằng environment Jwt__SigningKey và ConnectionStrings
 Các giá trị timeout/Cors:Origins ở appsettings.json là cấu hình không nhạy cảm. Cấu hình AllowedHosts và origins đúng khi đổi host.
 Liveness /health/live chỉ chứng minh tiến trình chạy, không chứng minh kết nối DB.
 
-FE dùng Vite proxy /api tới backend; bật VITE_AUTH_MODE=api. Cookie Secure đòi trình duyệt hỗ trợ ngữ cảnh localhost an toàn hoặc frontend HTTPS. Không tắt Secure để chạy production.
+FE dùng Vite proxy /api tới backend. Cookie Secure đòi trình duyệt hỗ trợ ngữ cảnh localhost an toàn hoặc frontend HTTPS. Không tắt Secure để chạy production.
 
 ## Email mời ký và whiteboard mô phỏng
 
@@ -84,7 +84,7 @@ Khi chạy API ở `Development`, mở [Swagger UI](https://localhost:7156/swagg
 }
 ```
 
-Điền `Username` và `Password` qua kênh cấu hình riêng nếu relay yêu cầu xác thực. Khởi động lại backend sau khi cập nhật cấu hình. Với `VITE_AUTH_MODE=api`, mở **Quên mật khẩu?**, nhập tài khoản có email nhận được thư và hoàn tất luồng bằng mã trong hộp thư. API trả `202` khi đã nhận yêu cầu vào hàng đợi trong bộ nhớ. Lỗi giao thư được ghi bằng mã sự kiện `PASSWORD_RECOVERY_DELIVERY_FAILED`. Có thể yêu cầu mã mới sau thời gian chờ. Bảng `qtkd.password_otp` hiện có đủ cột cho luồng này.
+Điền `Username` và `Password` qua kênh cấu hình riêng nếu relay yêu cầu xác thực. Khởi động lại backend sau khi cập nhật cấu hình. Mở **Quên mật khẩu?**, nhập tài khoản có email nhận được thư và hoàn tất luồng bằng mã trong hộp thư. API trả `202` khi đã nhận yêu cầu vào hàng đợi trong bộ nhớ. Lỗi giao thư được ghi bằng mã sự kiện `PASSWORD_RECOVERY_DELIVERY_FAILED`. Có thể yêu cầu mã mới sau thời gian chờ. Bảng `qtkd.password_otp` hiện có đủ cột cho luồng này.
 
 ## Kiểm thử
 

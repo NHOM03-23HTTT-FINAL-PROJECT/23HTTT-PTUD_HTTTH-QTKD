@@ -10,7 +10,7 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
   const origin = `http://127.0.0.1:${browserPort}`;
   const vite = spawn(process.execPath, [join(repo, 'frontend/node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(browserPort), '--strictPort'], {
     cwd: join(repo, 'frontend'), windowsHide: true, stdio: 'ignore',
-    env: { ...process.env, VITE_CONTRACTS_USE_BACKEND: 'true', VITE_AUTH_MODE: 'api', QTKD_API_PROXY: `http://127.0.0.1:${apiPort}` },
+    env: { ...process.env, QTKD_API_PROXY: `http://127.0.0.1:${apiPort}` },
   });
   let browser;
   const errors = [];

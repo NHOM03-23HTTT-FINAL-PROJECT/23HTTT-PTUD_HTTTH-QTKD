@@ -1,6 +1,7 @@
 import { api, ApiError, json } from '@/features/contracts/api/contractHttp';
 import { getContractAccessToken } from './contractHttp';
-import type { mockGetContractFormOptions, mockGetListFilterOptions } from '@/mocks/contractsServer';
+import type { Area } from '@/features/areas/types/area';
+import type { Customer } from '@/features/customers/types/customer';
 import {
   ContractActionError,
   CreateContractError,
@@ -13,10 +14,12 @@ import {
   type CancelContractRequest,
   type SubmitCheck,
   type SubmitContractRequest,
+  type ContractServiceOption,
+  type ContractTemplate,
 } from '../types/contract';
 
-type Options = ReturnType<typeof mockGetContractFormOptions>;
-type Filters = ReturnType<typeof mockGetListFilterOptions>;
+type Options = { customers: Customer[]; areas: Area[]; services: ContractServiceOption[]; templates: ContractTemplate[]; contractTypes: string[] };
+type Filters = { areas: Area[]; contractTypes: string[]; coordinationDepartments: string[] };
 
 let options: Options = {
   customers: [],
@@ -63,7 +66,8 @@ async function action<T>(path: string, init?: RequestInit): Promise<T> {
   }
 }
 
-export const serverContractsApi = {
+/** Hợp đồng qua Backend API; danh mục biểu mẫu/bộ lọc được nạp một lần rồi dùng lại. */
+export const contractsApi = {
   getFormOptions: () => options,
 
   async loadFormOptions() {

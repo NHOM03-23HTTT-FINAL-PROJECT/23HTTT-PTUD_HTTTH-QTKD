@@ -11,7 +11,6 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { formatDate } from '@/utils/format';
 import { contractsApi } from '../api/contractsApi';
-import { BACKEND_ENABLED } from '../config/backend';
 import {
   ContractActionError,
   type ContractListItem,
@@ -220,11 +219,8 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
     setState({ kind: 'loading' });
     contractsApi
       .list({
-        userId: user.id,
-        signedInAt: user.signedInAt,
         query,
         variant: variant === 'tracking' ? 'tracking' : 'all',
-        retry: retryCount > 0,
       })
       .then((result) => {
         if (id !== requestId.current) return;
@@ -267,7 +263,7 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
       ? 'Hợp đồng cần chỉnh sửa'
       : variant === 'tracking'
         ? 'Theo dõi tiến độ'
-        : BACKEND_ENABLED ? 'Danh sách hợp đồng và phụ lục' : SCOPE_COPY[scope].title;
+        : 'Danh sách hợp đồng và phụ lục';
   const subtitle =
     variant === 'revision'
       ? 'Hồ sơ đang ở trạng thái Yêu cầu chỉnh sửa – sửa theo yêu cầu rồi trình lại.'
@@ -347,7 +343,7 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
         </Alert>
       )}
       <form className="contract-filters" role="search" onSubmit={handleSearch}>
-        {BACKEND_ENABLED && variant !== 'tracking' && (
+        {variant !== 'tracking' && (
           <label className="contract-filters__select">
             <span className="visually-hidden">Loại hồ sơ</span>
             <select value={query.documentType ?? 'all'} onChange={(event) => update({ documentType: event.target.value as 'all' | 'contract' | 'appendix' })}>

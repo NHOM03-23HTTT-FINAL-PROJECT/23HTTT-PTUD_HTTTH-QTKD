@@ -33,8 +33,6 @@ export async function browserCheck({
       stdio: 'ignore',
       env: {
         ...process.env,
-        VITE_CONTRACTS_USE_BACKEND: 'true',
-        VITE_AUTH_MODE: 'api',
         QTKD_API_PROXY: `http://127.0.0.1:${apiPort}`,
       },
     },

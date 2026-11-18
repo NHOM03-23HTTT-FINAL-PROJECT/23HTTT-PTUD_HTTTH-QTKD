@@ -265,6 +265,9 @@ public sealed class ContractSubmissionServiceTests
             return action();
         }
 
+        public Task<IReadOnlyList<CustomerContractRecord>> CustomerContractsAsync(Actor actor, string customerCode, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<CustomerContractRecord>>([]);
+
         public Task<ContractRecord?> FindAsync(Actor actor, string code, CancellationToken ct)
         {
             Calls.Add("find");

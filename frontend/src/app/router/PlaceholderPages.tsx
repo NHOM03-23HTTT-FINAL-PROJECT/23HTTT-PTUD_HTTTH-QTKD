@@ -8,7 +8,6 @@ import { InputField } from '@/components/form/InputField';
 import { findNavItem } from '@/constants/navigation';
 import type { Permission } from '@/constants/roles';
 import { ROUTES } from '@/constants/routes';
-import { findSeedContract } from '@/mocks/seed/dashboards';
 import { RequirePermission } from './guards';
 import './PlaceholderPages.css';
 
@@ -85,17 +84,15 @@ const RECORD_KINDS: Record<'contract' | 'payment', { name: string; permission: P
 export function RecordPlaceholderPage({ kind }: { kind: keyof typeof RECORD_KINDS }) {
   const { code = '' } = useParams();
   const config = RECORD_KINDS[kind];
-  const contract = kind === 'contract' ? findSeedContract(code) : undefined;
 
   return (
     <RequirePermission permission={config.permission} label={`${config.name} ${code}`}>
       <PlaceholderLayout
         eyebrow={config.module}
         title={`${config.name} ${code}`}
-        subtitle={contract ? `${contract.customer} · ${contract.service}` : undefined}
       >
         <Alert tone="info" title="Đã mở đúng hồ sơ được yêu cầu">
-          Màn hình chi tiết thuộc {config.module} và chưa có trong bản prototype UC-CHUNG-01.
+          Màn hình chi tiết thuộc {config.module} chưa được xây dựng.
         </Alert>
       </PlaceholderLayout>
     </RequirePermission>
