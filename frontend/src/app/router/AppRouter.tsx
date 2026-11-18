@@ -34,6 +34,8 @@ import { AuditLogPage } from '@/features/audit-logs/pages/AuditLogPage';
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
 import { NotificationOpenPage } from '@/features/notifications/pages/NotificationOpenPage';
 import { NotificationsPage } from '@/features/notifications/pages/NotificationsPage';
+import { PriceListCreatePage } from '@/features/pricing/pages/PriceListCreatePage';
+import { PriceListDetailPage } from '@/features/pricing/pages/PriceListDetailPage';
 import { MainLayout } from '@/layouts/MainLayout';
 import { PublicOnly, RequireAuth } from './guards';
 import { BusinessRoute } from './BusinessRoute';
@@ -52,6 +54,7 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.areaHierarchy,
   ROUTES.areaChangeParent,
   ROUTES.areaAssignStaff,
+  ROUTES.priceListCreate,
   ROUTES.contractCreate,
   ROUTES.contracts,
   ROUTES.contractRevision,
@@ -98,6 +101,8 @@ export function AppRoutes() {
             <Route path="/hop-dong/:code/gui-ky" element={<BusinessRoute permission="contracts.create" apiReady label="Gửi ký hợp đồng"><SigningCreatePage /></BusinessRoute>} />
             <Route path="/phu-luc/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady label="Theo dõi ký phụ lục"><SigningProgressPage kind="appendix" /></BusinessRoute>} />
             <Route path="/hop-dong/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady label="Theo dõi ký hợp đồng"><SigningProgressPage /></BusinessRoute>} />
+            <Route path={ROUTES.priceListCreate} element={<BusinessRoute permission="contracts.create" apiReady label="Lập bảng giá"><PriceListCreatePage /></BusinessRoute>} />
+            <Route path="/bang-gia/:code" element={<BusinessRoute permission="contracts.view" apiReady label="Chi tiết bảng giá"><PriceListDetailPage /></BusinessRoute>} />
             <Route path={ROUTES.dashboard} element={<DashboardPage />} />
             <Route path={ROUTES.changePassword} element={<ChangePasswordPage />} />
             {/* UC-CHUNG-05: mọi người dùng nội bộ đã đăng nhập; BE chỉ trả thông báo của chính họ. */}

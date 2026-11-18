@@ -78,6 +78,10 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         { label: 'Hồ sơ chờ tôi duyệt', path: '/phe-duyet/cho-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'sales', module: 'Phê duyệt (APR)' },
       ],
     },
+    {
+      title: 'BẢNG GIÁ',
+      items: [{ label: 'Lập bảng giá', path: '/bang-gia/lap-moi', icon: 'file-plus', permission: 'contracts.create', module: 'Bảng giá (PRC)' }],
+    },
     { title: 'PHÊ DUYỆT', items: [APPROVAL_ASSIGNMENTS, TRACK_PROGRESS, APPROVAL_HISTORY] },
     { title: 'KHU VỰC', items: [AREA_LOOKUP] },
   ],

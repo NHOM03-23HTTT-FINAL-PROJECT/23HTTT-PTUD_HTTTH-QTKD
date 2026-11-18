@@ -139,6 +139,7 @@ builder.Services.AddScoped<IContractFileStorage>(_ => new ContractFileStorage(
     Path.GetFullPath(builder.Configuration["Storage:Root"] ?? Path.Combine(builder.Environment.ContentRootPath, ".data", "uploads"))));
 builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<AppendixService>();
+builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceListService>();
 builder.Services.AddScoped<EffectiveContractService>();
 builder.Services.AddScoped<SigningService>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Signing").Get<SigningOptions>() ?? new SigningOptions());

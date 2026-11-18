@@ -35,6 +35,8 @@ export const ROUTES = {
   approvalBoard: '/phe-duyet/cho-phe-duyet',
   approvalTracking: '/phe-duyet/tien-do',
   approvalAssignments: '/phe-duyet/phan-cong',
+  priceListCreate: '/bang-gia/lap-moi',
+  priceListDetail: (code: string) => `/bang-gia/${encodeURIComponent(code)}`,
   paymentDetail: (code: string) => `/bang-thanh-toan/${code}`,
   notifications: '/thong-bao',
   notificationOpen: (id: string) => `/thong-bao/${encodeURIComponent(id)}`,
