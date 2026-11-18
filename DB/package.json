@@ -9,7 +9,6 @@
   "scripts": {
     "connection:check": "dotnet run --project ../backend/src/QTKD.DbTool -- connection-check",
     "migrate:status": "dotnet run --project ../backend/src/QTKD.DbTool -- status",
-    "migrate:adopt": "dotnet run --project ../backend/src/QTKD.DbTool -- adopt",
     "migrate:deploy": "dotnet run --project ../backend/src/QTKD.DbTool -- migrate",
     "seed:check": "dotnet run --project ../backend/src/QTKD.DbTool -- seed --dry-run",
     "seed": "dotnet run --project ../backend/src/QTKD.DbTool -- seed",

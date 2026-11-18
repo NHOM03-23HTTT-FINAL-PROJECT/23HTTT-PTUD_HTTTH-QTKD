@@ -14,8 +14,8 @@ using QTKD.Application.Features.Customers;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Infrastructure.Customers;
 using QTKD.Infrastructure.Persistence;
-using Customer = QTKD.Infrastructure.Persistence.Schema.Customer;
-using CustomerStatus = QTKD.Infrastructure.Persistence.Schema.ActiveStatus;
+using Customer = QTKD.Domain.Entities.Customer;
+using CustomerStatus = QTKD.Domain.Enums.ActiveStatus;
 using AreaStatus = QTKD.Domain.Enums.ActiveStatus;
 using Xunit;
 

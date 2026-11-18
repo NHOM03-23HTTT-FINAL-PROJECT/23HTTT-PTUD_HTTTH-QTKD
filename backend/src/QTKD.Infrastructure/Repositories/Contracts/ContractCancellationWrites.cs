@@ -2,7 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Identity;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using UserRole = QTKD.Domain.Identity.UserRole;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
 

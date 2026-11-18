@@ -1,7 +1,7 @@
 -- Read-only. Run in Supabase SQL Editor AFTER migrate:deploy and seed.
 -- Not yet executed against a Supabase project.
 SELECT tablename, rowsecurity
-FROM pg_tables WHERE schemaname = 'qtkd' AND tablename <> '_prisma_migrations'
+FROM pg_tables WHERE schemaname = 'qtkd' AND tablename <> '__EFMigrationsHistory'
 ORDER BY tablename;
 
 SELECT conrelid::regclass AS source_table, conname, contype, pg_get_constraintdef(oid) AS definition

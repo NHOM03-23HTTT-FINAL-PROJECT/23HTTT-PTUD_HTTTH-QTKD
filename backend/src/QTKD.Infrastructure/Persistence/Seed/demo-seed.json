@@ -1,5 +1,5 @@
 {
-  "comment": "Synthetic demo fixture (port of DB/prisma/seed-data.ts, 2026-11-04). Column names are database names. password_hash is replaced at seed time.",
+  "comment": "Synthetic demo fixture. Column names are database names. password_hash is replaced at seed time.",
   "passwordHashPlaceholder": "__SEED_PASSWORD_HASH__",
   "ids": {
     "sales": "00000000-0000-4000-8000-0000000003e9",

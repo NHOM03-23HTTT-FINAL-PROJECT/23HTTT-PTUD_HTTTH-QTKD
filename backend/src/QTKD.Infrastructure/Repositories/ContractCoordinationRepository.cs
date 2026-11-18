@@ -5,7 +5,8 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.ContractApprovals;
 using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Repositories;
 

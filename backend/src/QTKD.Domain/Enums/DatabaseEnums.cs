@@ -1,13 +1,10 @@
-namespace QTKD.Infrastructure.Persistence.Schema;
+namespace QTKD.Domain.Enums;
 
 // PostgreSQL enums of schema qtkd. Value names must equal the database labels.
-// user_role, user_status, session_end_reason, record_type and send_status reuse the Domain enums.
+// ActiveStatus lives in ActiveStatus.cs; user/session/notification enums live in Identity and Notifications.
 
 /// <summary>qtkd.document_record_type</summary>
 public enum DocumentRecordType { Contract, PaymentStatement }
-
-/// <summary>qtkd.active_status</summary>
-public enum ActiveStatus { Active, Suspended }
 
 /// <summary>qtkd.customer_decision_type</summary>
 public enum CustomerDecisionType { Suspend, Reactivate }

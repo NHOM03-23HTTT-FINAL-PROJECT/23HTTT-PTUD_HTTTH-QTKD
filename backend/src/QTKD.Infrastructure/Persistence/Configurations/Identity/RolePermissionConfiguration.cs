@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Identity;
 
-/// <summary>qtkd.role_permission. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.role_permission. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class RolePermissionConfiguration : IEntityTypeConfiguration<RolePermission>
 {
     public void Configure(EntityTypeBuilder<RolePermission> b)

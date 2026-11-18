@@ -3,14 +3,14 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
-using AuditLog = QTKD.Infrastructure.Persistence.Schema.AuditLog;
-using Contract = QTKD.Infrastructure.Persistence.Schema.Contract;
-using ContractItem = QTKD.Infrastructure.Persistence.Schema.ContractItem;
-using Customer = QTKD.Infrastructure.Persistence.Schema.Customer;
-using PriceList = QTKD.Infrastructure.Persistence.Schema.PriceList;
-using PriceListLine = QTKD.Infrastructure.Persistence.Schema.PriceListLine;
-using PriceListStatus = QTKD.Infrastructure.Persistence.Schema.PriceListStatus;
-using VolumeLine = QTKD.Infrastructure.Persistence.Schema.VolumeLine;
+using AuditLog = QTKD.Domain.Entities.AuditLog;
+using Contract = QTKD.Domain.Entities.Contract;
+using ContractItem = QTKD.Domain.Entities.ContractItem;
+using Customer = QTKD.Domain.Entities.Customer;
+using PriceList = QTKD.Domain.Entities.PriceList;
+using PriceListLine = QTKD.Domain.Entities.PriceListLine;
+using PriceListStatus = QTKD.Domain.Enums.PriceListStatus;
+using VolumeLine = QTKD.Domain.Entities.VolumeLine;
 
 namespace QTKD.Infrastructure.Repositories;
 

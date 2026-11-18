@@ -5,13 +5,14 @@ using UserStatus = QTKD.Domain.Identity.UserStatus;
 using SessionEndReason = QTKD.Domain.Identity.SessionEndReason;
 using RecordType = QTKD.Domain.Notifications.RecordType;
 using SendStatus = QTKD.Domain.Notifications.SendStatus;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using Area = QTKD.Domain.Entities.Area;
 using ActiveStatus = QTKD.Domain.Enums.ActiveStatus;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Areas;
 
-/// <summary>qtkd.area. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.area. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class AreaConfiguration : IEntityTypeConfiguration<Area>
 {
     public void Configure(EntityTypeBuilder<Area> b)
@@ -29,11 +30,7 @@ public sealed class AreaConfiguration : IEntityTypeConfiguration<Area>
         b.Property(x => x.AreaM2).HasColumnName("area_m2").HasColumnType("numeric(19,4)");
         b.Property(x => x.Capacity).HasColumnName("capacity").HasColumnType("numeric(19,4)");
         b.Property(x => x.TechnicalDescription).HasColumnName("technical_description").HasColumnType("text");
-        // Use the single EF provider enum for qtkd.active_status. Mapping two CLR enums to that
-        // PostgreSQL name makes Npgsql fail while comparing migration snapshots.
         b.Property(x => x.Status).HasColumnName("status").HasColumnType("qtkd.active_status")
-            .HasConversion(value => (QTKD.Infrastructure.Persistence.Schema.ActiveStatus)(int)value,
-                value => (ActiveStatus)(int)value)
             .HasDefaultValue(ActiveStatus.Active);
         b.Property(x => x.RowVersion).HasColumnName("row_version").HasDefaultValue(1);
         b.HasIndex(x => x.AreaCode).IsUnique().HasDatabaseName("area_area_code_key");

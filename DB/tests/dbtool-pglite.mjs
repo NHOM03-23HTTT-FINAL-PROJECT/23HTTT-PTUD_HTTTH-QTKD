@@ -1,7 +1,5 @@
 // QTKD.DbTool against disposable PostgreSQL (PGlite over a local socket). Never reads DB/.env or a real DIRECT_URL.
 //  1. Empty DB: migrate applies every EF migration; seed twice changes nothing the second time; status is clean.
-//  2. DB built the Prisma way (SQL files + _prisma_migrations): migrate refuses, adopt records the baseline
-//     without DDL, then migrate applies only the EF-native migrations.
 // Build first: dotnet build backend/src/QTKD.DbTool
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -50,10 +48,8 @@ async function withServer(prepare, body) {
   try { await body(port, db); } finally { await server.stop(); await db.close(); }
 }
 
-const sqlFiles = (await readdir(sqlDir)).filter((n) => n.endsWith('.sql')).sort();
 const efMigrations = (await readdir(join(sqlDir, '..'))).filter(n => /^\d{14}_.+\.cs$/.test(n) && !n.endsWith('.Designer.cs')).sort().map(n => n.slice(0,-3));
 const migrationCount = efMigrations.length;
-const prismaFiles = sqlFiles.filter(n => efMigrations.some(m => m.includes('_Prisma') && n.startsWith(m.slice(0,12) + '_')));
 const count = async (db, sql) => Number((await db.query(sql)).rows[0].n);
 
 // PGlite exits the process with code 100 on an unhandled rejection, hiding the assertion; print it first.
@@ -220,35 +216,6 @@ try {
     console.log('PASS customer consolidation: collision/routing rollback, profile/versions/replay/history preserved, Pending/Failed moved once, Sent not replayed, old grants retired');
   });
 
-  await withServer(async (db) => {
-    for (const name of prismaFiles) await db.exec(await readFile(join(sqlDir, name), 'utf8'));
-    await db.exec(`CREATE TABLE qtkd._prisma_migrations (id varchar(36) PRIMARY KEY, checksum varchar(64) NOT NULL,
-      finished_at timestamptz, migration_name varchar(255) NOT NULL, logs text, rolled_back_at timestamptz,
-      started_at timestamptz NOT NULL DEFAULT now(), applied_steps_count int NOT NULL DEFAULT 0)`);
-    for (const [i, name] of prismaFiles.entries())
-      await db.query("INSERT INTO qtkd._prisma_migrations(id, checksum, finished_at, migration_name) VALUES ($1, 'x', now(), $2)",
-        [String(i), name.replace(/\.sql$/, '')]);
-  }, async (port, db) => {
-    let r = await run(port, 'check');
-    assert.equal(r.code, 2, r.out);
-    assert.match(r.out, /adopt/);
-    r = await run(port, 'migrate');
-    assert.equal(r.code, 1, 'migrate must refuse a Prisma DB that was not adopted');
-    assert.match(r.out, /adopt/);
-    r = await run(port, 'adopt');
-    assert.equal(r.code, 0, r.out);
-    assert.match(r.out, new RegExp(`Adopted: ${prismaFiles.length} baseline`));
-    r = await run(port, 'adopt');
-    assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /adopt từ trước/);
-    r = await run(port, 'migrate');
-    assert.equal(r.code, 0, r.out);
-    assert(r.out.includes('Applied: ' + efMigrations.filter(n => !n.includes('_Prisma')).join(', ')), r.out);
-    r = await run(port, 'status');
-    assert.match(r.out, new RegExp(`${migrationCount} applied, 0 pending`));
-    assert.equal(await count(db, 'SELECT count(*) n FROM qtkd._prisma_migrations'), prismaFiles.length, 'Prisma history is kept');
-    console.log('PASS Prisma DB: migrate refused before adopt, adopt idempotent, then only EF-native migrations ran');
-  });
 } catch (error) {
   console.error(error);
   process.exitCode = 1;

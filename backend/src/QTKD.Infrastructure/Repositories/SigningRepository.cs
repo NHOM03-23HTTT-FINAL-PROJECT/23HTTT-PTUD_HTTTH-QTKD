@@ -6,7 +6,8 @@ using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Signatures;
 using QTKD.Infrastructure.Persistence;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
 using UserAccount = QTKD.Domain.Identity.UserAccount;
 

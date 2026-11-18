@@ -9,7 +9,7 @@ using NpgsqlTypes;
 namespace QTKD.Infrastructure.Persistence.Seed;
 
 /// <summary>
-/// Idempotent demo seed in one transaction (port of DB/prisma/seed.ts). Existing rows are kept: no cleanup, password
+/// Idempotent demo seed in one transaction. Existing rows are kept: no cleanup, password
 /// reset or destructive reset. Initial role grants come from migration 202611020003; removed grants are never restored.
 /// </summary>
 public static partial class DemoSeeder

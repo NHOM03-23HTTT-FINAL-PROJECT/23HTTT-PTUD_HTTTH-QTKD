@@ -6,10 +6,10 @@ using QTKD.Domain.Enums;
 using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Repositories;
-using AuditLog = QTKD.Infrastructure.Persistence.Schema.AuditLog;
-using ContractItem = QTKD.Infrastructure.Persistence.Schema.ContractItem;
-using PriceListLine = QTKD.Infrastructure.Persistence.Schema.PriceListLine;
-using VolumeLine = QTKD.Infrastructure.Persistence.Schema.VolumeLine;
+using AuditLog = QTKD.Domain.Entities.AuditLog;
+using ContractItem = QTKD.Domain.Entities.ContractItem;
+using PriceListLine = QTKD.Domain.Entities.PriceListLine;
+using VolumeLine = QTKD.Domain.Entities.VolumeLine;
 using UserAccount = QTKD.Domain.Identity.UserAccount;
 using Xunit;
 

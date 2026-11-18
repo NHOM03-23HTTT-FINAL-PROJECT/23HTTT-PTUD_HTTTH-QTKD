@@ -88,14 +88,13 @@ Các lệnh sau ghi vào Supabase được DIRECT_URL trỏ tới:
 ```powershell
 Push-Location DB
 npm run migrate:status
-npm run migrate:adopt   # chỉ một lần cho DB do Prisma dựng trước 04/11/2026
 npm run migrate:deploy
 npm run seed
 npm run migrate:status
 Pop-Location
 ```
 
-Chỉ chạy phần ghi sau khi người phụ trách đã chọn đúng DB mới/dev/test hoặc lên lịch cập nhật DB chung. Project mới chạy mọi migration EF; project hiện có chỉ apply migration còn pending. DB do Prisma dựng phải `migrate:adopt` trước (xem DB/README.md). Không chạy `dotnet ef database update`, xóa `_prisma_migrations` hay `__EFMigrationsHistory`. Nếu báo migration cũ bị sửa/checksum khác hoặc natural-key collision khi seed, dừng và đối chiếu, không xóa dữ liệu để ép chạy.
+Chỉ chạy phần ghi sau khi người phụ trách đã chọn đúng DB mới/dev/test hoặc lên lịch cập nhật DB chung. Project mới chạy mọi migration EF; project hiện có chỉ apply migration còn pending. Không chạy `dotnet ef database update` hay xóa `__EFMigrationsHistory`. Nếu báo migration cũ bị sửa/checksum khác hoặc natural-key collision khi seed, dừng và đối chiếu, không xóa dữ liệu để ép chạy.
 
 Trên project dev/test riêng, chạy seed thêm một lần để kiểm tra tính chạy lại. Seed giữ nguyên tài khoản/mật khẩu đã có, không cập nhật mật khẩu chỉ vì thay SEED_PASSWORD.
 
@@ -110,7 +109,7 @@ from qtkd."__EFMigrationsHistory" order by "MigrationId";
 select count(*) as app_tables
 from information_schema.tables
 where table_schema = 'qtkd' and table_type = 'BASE TABLE'
-  and table_name not in ('_prisma_migrations', '__EFMigrationsHistory');
+  and table_name <> '__EFMigrationsHistory';
 
 select count(*) as departments from qtkd.department;
 select count(*) as roles from qtkd.role_definition;
@@ -162,7 +161,6 @@ Mở **http://localhost:5173** (không thay bằng IP LAN hoặc hostname khác)
 - Liveness 200 nhưng login 500: xem log BE và DB connectivity; liveness không kiểm tra database.
 - API SESSION_ENDED/CSRF_REJECTED: xem cookie và Origin/X-QTKD-CSRF trong DevTools, dùng đúng localhost:5173 và Vite proxy; không gọi FE trực tiếp bằng IP.
 - Script bị Execution Policy chặn: xem chính sách của máy và dùng terminal PowerShell được cho phép. Không đổi policy toàn máy chỉ để chạy project.
-- `migrate` báo "DB do Prisma dựng nhưng chưa adopt": chạy `npm run migrate:adopt` một lần (chỉ người phụ trách DB), rồi `npm run migrate:deploy`.
 
 Sau full build và PostgreSQL replay/seed đạt, cập nhật kết quả thực tế vào docs/testing/test-cases/identity.md rồi mới nghiệm thu các phase. Các hướng dẫn này không chứng minh các bước đã chạy thành công.
 

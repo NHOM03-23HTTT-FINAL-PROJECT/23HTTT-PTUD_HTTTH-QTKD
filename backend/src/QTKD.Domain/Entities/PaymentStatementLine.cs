@@ -1,10 +1,5 @@
-using UserRole = QTKD.Domain.Identity.UserRole;
-using UserStatus = QTKD.Domain.Identity.UserStatus;
-using SessionEndReason = QTKD.Domain.Identity.SessionEndReason;
-using RecordType = QTKD.Domain.Notifications.RecordType;
-using SendStatus = QTKD.Domain.Notifications.SendStatus;
-
-namespace QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Enums;
+namespace QTKD.Domain.Entities;
 
 /// <summary>qtkd.payment_statement_line</summary>
 public sealed class PaymentStatementLine

@@ -5,7 +5,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using QTKD.Infrastructure.Persistence;
-using AuditLog = QTKD.Infrastructure.Persistence.Schema.AuditLog;
+using AuditLog = QTKD.Domain.Entities.AuditLog;
 using Xunit;
 
 namespace QTKD.IntegrationTests;

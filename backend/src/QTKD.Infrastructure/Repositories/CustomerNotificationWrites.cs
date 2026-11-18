@@ -2,7 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Notifications;
 using QTKD.Domain.Identity;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
 
 namespace QTKD.Infrastructure.Repositories;

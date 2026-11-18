@@ -2,7 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using QTKD.Domain.Customers;
 using UserRole = QTKD.Domain.Identity.UserRole;
 using QTKD.Domain.Identity;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Repositories;
 

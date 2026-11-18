@@ -9,7 +9,8 @@ using QTKD.Domain.Notifications;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.ContractApprovals;
 using QTKD.Infrastructure.Repositories;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Persistence;
 
@@ -61,7 +62,7 @@ public static class QtkdPersistence
         pg.MapEnum<RecordType>("record_type", s, enumNames);
         pg.MapEnum<DocumentRecordType>("document_record_type", s, enumNames);
         pg.MapEnum<SendStatus>("send_status", s, enumNames);
-        pg.MapEnum<QTKD.Infrastructure.Persistence.Schema.ActiveStatus>("active_status", s, enumNames);
+        pg.MapEnum<ActiveStatus>("active_status", s, enumNames);
         pg.MapEnum<CustomerDecisionType>("customer_decision_type", s, enumNames);
         pg.MapEnum<ContractDocumentType>("contract_document_type", s, enumNames);
         pg.MapEnum<ContractStatus>("contract_status", s, enumNames);

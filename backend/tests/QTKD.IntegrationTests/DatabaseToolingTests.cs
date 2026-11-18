@@ -231,13 +231,12 @@ public sealed class DatabaseToolingTests
     public void Migration_sql_resources_are_complete_ordered_and_without_their_own_transactions()
     {
         var names = MigrationSql.Names();
-        Assert.Equal(MigrationSql.PrismaBaseline.Select(m => m.PrismaName), names.Take(MigrationSql.PrismaBaseline.Count));
-        Assert.Equal(MigrationSql.PrismaBaseline.Select(m => m.EfId), MigrationSql.PrismaBaseline.Select(m => m.EfId).Order(StringComparer.Ordinal));
         foreach (var name in names)
             Assert.DoesNotMatch(@"(?m)^\s*(BEGIN|COMMIT);\s*$", MigrationSql.Read(name));
         using var db = new QtkdDbContext(QtkdPersistence.Options("Host=offline.invalid"));
         var ids = db.Database.GetMigrations().ToList();
-        Assert.Equal(MigrationSql.PrismaBaseline.Select(m => m.EfId), ids.Take(MigrationSql.PrismaBaseline.Count));
+        Assert.Equal(ids.Order(StringComparer.Ordinal), ids);
+        Assert.All(ids.Take(9), id => Assert.Contains("_Baseline", id));
         var assembly = db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsAssembly>();
         var metadataNames = new[] { "_CustomerEfRepositoryAlignment", "_CustomerAreaEnumAlignment" };
         foreach (var name in metadataNames)

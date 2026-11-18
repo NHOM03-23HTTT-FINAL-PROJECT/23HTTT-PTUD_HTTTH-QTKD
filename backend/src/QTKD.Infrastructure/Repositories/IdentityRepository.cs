@@ -5,7 +5,7 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Identity;
 using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
-using AuditLog = QTKD.Infrastructure.Persistence.Schema.AuditLog;
+using AuditLog = QTKD.Domain.Entities.AuditLog;
 
 namespace QTKD.Infrastructure.Repositories;
 
