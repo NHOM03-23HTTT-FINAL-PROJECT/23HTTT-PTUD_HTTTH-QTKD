@@ -20,10 +20,11 @@ type BaseProps = {
 type SelectFieldProps = BaseProps & {
   value: string;
   onChange: (value: string) => void;
+  nativeRequired?: boolean;
 };
 
 /** Select theo frame 01.1 "Select/Nhóm khách hàng": dùng `<select>` gốc, cùng khung với Field 9:1003. */
-export function SelectField({ label, required, options, placeholder, error, disabled, changed, value, onChange }: SelectFieldProps) {
+export function SelectField({ label, required, options, placeholder, error, disabled, changed, value, onChange, nativeRequired }: SelectFieldProps) {
   const id = useId();
   const errorId = `${id}-error`;
   const boxClass = ['field__box', 'select-box', changed && 'field__box--changed', error && 'field__box--error', disabled && 'field__box--disabled']
@@ -42,6 +43,7 @@ export function SelectField({ label, required, options, placeholder, error, disa
           id={id}
           className={value ? 'select-box__control' : 'select-box__control select-box__control--empty'}
           value={value}
+          required={nativeRequired}
           disabled={disabled}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}

@@ -1,0 +1,61 @@
+.out-page, .out-stack { display: grid; gap: 12px; min-width: 0; }
+.out-page { width: 100%; max-width: 1550px; margin-inline: auto; font-size: 14px; }
+.out-header nav { color: #475569; margin-bottom: 8px; font-size: 13px; }
+.out-header nav a { color: inherit; }
+.out-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.out-heading h1 { margin: 0; color: #0f172a; font-size: 28px; line-height: 1.2; }
+.out-heading p { margin: 5px 0 0; color: #475569; }
+.out-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.out-actions--right { justify-content: flex-end; margin-top: 14px; }
+.out-panel { border: 1px solid #dce5ee; border-radius: 12px; background: #fff; padding: 16px; min-width: 0; }
+.out-panel h2 { margin: 0 0 14px; color: #0f172a; font-size: 16px; }
+.out-panel p { margin: 8px 0; }
+.out-grid { display: grid; gap: 12px; }
+.out-grid--two, .out-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.out-grid--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.out-split { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(250px, 1fr); gap: 16px; align-items: start; }
+.out-line-fields { display: grid; grid-template-columns: minmax(140px, 1.4fr) minmax(72px, .65fr) minmax(70px, .8fr) minmax(158px, 1.15fr) minmax(125px, 1fr); gap: 12px; }
+.out-evidence-fields { align-items: end; margin-top: 10px; }
+.out-page fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 12px; }
+.out-page fieldset > .btn { justify-self: start; }
+.out-page label:not(.field__label, .btn), .out-dialog-field { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(--text-primary); }
+.out-page input:not([type='file']), .out-page textarea, .out-dialog-field textarea {
+  min-width: 0; width: 100%; border: 1px solid #dce5ee; border-radius: 8px; min-height: 38px;
+  background: #fff; color: #0f172a; padding: 7px 10px; font: inherit;
+}
+.out-page label + label { margin-top: 0; }
+.out-panel textarea { margin-bottom: 10px; }
+.out-page input:focus, .out-page textarea:focus, .out-dialog-field textarea:focus {
+  outline: 2px solid var(--accent-strong); outline-offset: 1px;
+}
+.out-notice { border: 1px solid #84bce8; background: #e1f2ff; color: #075985; border-radius: 9px; padding: 12px 16px; }
+.out-notice--warning { border-color: #f3bd65; color: #854d0e; background: #fff4ce; }
+.out-notice--danger { border-color: #fca5a5; color: #991b1b; background: #fff2f2; }
+.out-notice--success { border-color: #86efac; color: #166534; background: #ecfdf3; }
+.out-notice p, .out-notice ul { margin-bottom: 0; }
+.out-table-wrap { overflow: auto; }
+.out-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.out-table th { background: #f4f7fa; font-weight: 600; color: #475569; white-space: nowrap; }
+.out-table td, .out-table th { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+.out-table tr:last-child td { border-bottom: 0; }
+.out-table small, .out-evidence small { display: block; color: #52627b; margin-top: 3px; }
+.out-table a, .out-notice a { color: var(--accent-strong); font-weight: 600; }
+.out-facts { display: grid; gap: 12px; margin: 0; }
+.out-facts dt, .out-muted { font-size: 13px; color: #52627b; }
+.out-facts dd { margin: 3px 0 0; color: #0f172a; overflow-wrap: anywhere; }
+.out-evidence { display: flex; gap: 9px; align-items: center; padding: 8px 10px; background: #f5f8fb; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 8px; }
+.out-evidence > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.out-evidence > svg { flex: 0 0 16px; }
+.out-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.out-upload .out-evidence { margin: 0; min-width: 125px; flex: 1; }
+.out-file-control { position: relative; }
+.out-file-control:focus-within > label { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.out-checklist { display: grid; gap: 8px; padding-left: 22px; }
+@media (max-width: 1050px) {
+  .out-line-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .out-heading { align-items: flex-start; flex-wrap: wrap; }
+}
+@media (max-width: 730px) {
+  .out-split, .out-grid--three, .out-line-fields { grid-template-columns: 1fr; }
+  .out-heading h1 { font-size: 24px; }
+}

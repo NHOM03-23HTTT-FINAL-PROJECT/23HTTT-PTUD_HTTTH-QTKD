@@ -1,6 +1,6 @@
 import type { IconName } from '@/components/icon/Icon';
 import type { Permission, WorkspaceKey } from './roles';
-import { describeRecord } from './routes';
+import { describeRecord, ROUTES } from './routes';
 
 export type NavItem = {
   label: string;
@@ -59,6 +59,11 @@ const AREA_LOOKUP: NavItem = {
   module: 'Khu vực (ARE)',
 };
 
+const OUTPUT_LIST: NavItem = {
+  label: 'Danh sách sản lượng', path: ROUTES.outputs, icon: 'list',
+  permission: 'outputs.view', module: 'Sản lượng (OUT)',
+};
+
 /** Sidebar theo vai trò, lấy theo các màn 05.x trên page Dùng chung (CHUNG). */
 export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
   'kinh-doanh': [
@@ -104,8 +109,18 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         { label: 'Phân công nhân sự', path: '/khu-vuc/phan-cong-nhan-su', icon: 'users', permission: 'areas.manage', module: 'Khu vực (ARE)' },
       ],
     },
+    {
+      title: 'SẢN LƯỢNG',
+      items: [
+        OUTPUT_LIST,
+        { ...OUTPUT_LIST, label: 'Ghi nhận sản lượng', path: ROUTES.outputCreate, icon: 'file-plus', permission: 'outputs.create' },
+        { ...OUTPUT_LIST, label: 'Tiếp nhận dữ liệu khu vực', path: ROUTES.outputSources, icon: 'inbox', permission: 'outputs.create' },
+        { ...OUTPUT_LIST, label: 'Chuẩn bị khóa kỳ', path: ROUTES.outputPeriods, icon: 'lock', permission: 'outputs.submit' },
+        { ...OUTPUT_LIST, label: 'Kỳ chờ xem xét', path: ROUTES.outputReviewQueue, icon: 'inbox', permission: 'outputs.lock' },
+      ],
+    },
   ],
-  'ke-toan': [],
+  'ke-toan': [{ title: 'SẢN LƯỢNG', items: [OUTPUT_LIST] }],
   'phap-che': [
     {
       title: 'RÀ SOÁT PHÁP LÝ',
