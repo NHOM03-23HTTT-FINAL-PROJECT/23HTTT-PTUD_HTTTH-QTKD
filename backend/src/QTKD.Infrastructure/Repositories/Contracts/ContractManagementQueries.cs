@@ -53,7 +53,7 @@ public partial class ContractRepository
 
     public async Task<ContractFilters> FiltersAsync(Actor actor, CancellationToken ct)
     {
-        var visible = Scoped(actor);
+        var visible = Scoped(actor).Concat(Scoped(actor, ContractDocumentType.Appendix));
         return new ContractFilters
         {
             Areas = await Areas.Where(a => Items.Any(i => i.AreaId == a.AreaId && visible.Any(c => c.ContractId == i.ContractId)))
@@ -64,7 +64,11 @@ public partial class ContractRepository
 
     public async Task<ContractPage> ListAsync(Actor actor, ContractQuery query, CancellationToken ct)
     {
-        var source = Scoped(actor);
+        var source = query.DocumentType == "all" ? Scoped(actor).Concat(Scoped(actor, ContractDocumentType.Appendix)) :
+            Scoped(actor, query.DocumentType == "appendix" ? ContractDocumentType.Appendix : ContractDocumentType.Contract);
+        if (!string.IsNullOrEmpty(query.CustomerCode))
+            source = source.Where(c => db.Set<Customer>().Any(u => u.CustomerId == c.CustomerId && u.CustomerCode == query.CustomerCode));
+        if (query.OwnerId is Guid ownerId) source = source.Where(c => c.OwnerId == ownerId);
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             var pattern = "%" + query.Keyword.Trim() + "%";
@@ -81,21 +85,41 @@ public partial class ContractRepository
         if (!string.IsNullOrEmpty(query.AreaCode))
             source = source.Where(c => Items.Any(i => i.ContractId == c.ContractId && Areas.Any(a => a.AreaId == i.AreaId && a.AreaCode == query.AreaCode)));
 
-        var total = await source.CountAsync(ct);
-        var page = await (from c in source
+        var today = ContractCalendar.Today(clock ?? TimeProvider.System);
+        var timed = from c in source
+                    let originalEnd = c.ParentContractId == null ? c.EndDate : db.Contracts.Where(p => p.ContractId == c.ParentContractId).Select(p => p.EndDate).Single()
+                    let extendedEnd = (from d in db.Set<AppendixDetails>()
+                                       join a in db.Contracts on d.ContractId equals a.ContractId
+                                       where a.ParentContractId == (c.ParentContractId ?? c.ContractId) && a.StartDate <= today &&
+                                           (a.Status == ContractStatus.Signed || a.Status == ContractStatus.Active ||
+                                            a.Status == ContractStatus.Expired && (db.Set<SigningSession>().Any(s => s.ContractId == a.ContractId && s.Status == SigningStatus.Succeeded) ||
+                                                db.Set<AuditLog>().Any(l => l.EntityId == a.ContractId && l.Action == "CONTRACT_EXPIRED" && (l.StatusBefore == "Signed" || l.StatusBefore == "Active"))))
+                                       select d.NewContractEndDate).Max() ?? originalEnd
+                    let plannedEnd = db.Set<AppendixDetails>().Where(d => d.ContractId == c.ContractId).Select(d => d.NewContractEndDate).SingleOrDefault()
+                    select new { Contract = c, End = c.DocumentType == ContractDocumentType.Appendix ?
+                        db.Set<AppendixDetails>().Where(d => d.ContractId == c.ContractId).Select(d => d.ApplicableUntil).SingleOrDefault() ??
+                            (plannedEnd != null && plannedEnd > extendedEnd ? plannedEnd.Value : extendedEnd) : extendedEnd };
+        if (query.EffectiveFrom is DateOnly from) timed = timed.Where(c => c.End >= from);
+        if (query.EffectiveTo is DateOnly to) timed = timed.Where(c => c.Contract.StartDate <= to);
+        var total = await timed.CountAsync(ct);
+        var page = await (from t in timed
+                          let c = t.Contract
                           join customer in db.Set<Customer>() on c.CustomerId equals customer.CustomerId
                           join owner in Users on c.OwnerId equals owner.UserId
                           orderby c.UpdatedAt descending, c.ContractId
                           select new ContractListItem
                           {
                               Id = c.ContractId,
+                              DocumentType = c.DocumentType == ContractDocumentType.Appendix ? "appendix" : "contract",
+                              ParentCode = db.Contracts.Where(p => p.ContractId == c.ParentContractId).Select(p => p.ContractCode).FirstOrDefault(),
+                              OwnerId = c.OwnerId,
                               Code = c.ContractCode,
                               Title = c.Title,
                               ContractType = c.ContractType,
                               CustomerCode = customer.CustomerCode,
                               CustomerName = customer.CustomerName,
                               EffectiveFrom = c.StartDate,
-                              EffectiveTo = c.EndDate,
+                              EffectiveTo = t.End,
                               Status = c.Status.ToString(),
                               OwnerName = owner.FullName,
                               UpdatedAt = c.UpdatedAt

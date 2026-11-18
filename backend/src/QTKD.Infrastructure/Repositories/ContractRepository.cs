@@ -21,7 +21,7 @@ namespace QTKD.Infrastructure.Repositories;
 /// SYS-CTR-04 through EF Core LINQ on QtkdDbContext. Every read is filtered by the contract or by the actor's scope.
 /// Writes join the transaction opened by IdempotentAsync.
 /// </summary>
-public partial class ContractRepository(QtkdDbContext db) : IContractRepository, IContractManagementRepository
+public partial class ContractRepository(QtkdDbContext db, TimeProvider? clock = null) : IContractRepository, IContractManagementRepository
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -77,10 +77,13 @@ public partial class ContractRepository(QtkdDbContext db) : IContractRepository,
         }
     }
 
-    public async Task<ContractRecord?> FindAsync(Actor actor, string code, CancellationToken ct)
+    public Task<ContractRecord?> FindAsync(Actor actor, string code, CancellationToken ct) =>
+        FindDocumentAsync(actor, code, ContractDocumentType.Contract, ct);
+
+    private async Task<ContractRecord?> FindDocumentAsync(Actor actor, string code, ContractDocumentType type, CancellationToken ct)
     {
         var row = await (
-            from k in Scoped(actor).Where(k => k.ContractCode == code)
+            from k in Scoped(actor, type).Where(k => k.ContractCode == code)
             from cu in db.Set<Customer>().AsNoTracking().Where(cu => cu.CustomerId == k.CustomerId)
             from o in Users.Where(o => o.UserId == k.OwnerId)
             select new { Contract = k, cu.CustomerCode, cu.CustomerName, OwnerName = o.FullName })
@@ -283,9 +286,9 @@ public partial class ContractRepository(QtkdDbContext db) : IContractRepository,
     }
 
     // All scope checks happen before any other filter. A role alone never grants board/legal access.
-    private IQueryable<Contract> Scoped(Actor actor)
+    private IQueryable<Contract> Scoped(Actor actor, ContractDocumentType type = ContractDocumentType.Contract)
     {
-        var contracts = db.Contracts.AsNoTracking().Where(c => c.DocumentType == ContractDocumentType.Contract);
+        var contracts = db.Contracts.AsNoTracking().Where(c => c.DocumentType == type);
         var me = actor.Id;
         return actor.Role switch
         {

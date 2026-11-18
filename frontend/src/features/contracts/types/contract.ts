@@ -41,7 +41,9 @@ export type ContractStatus =
   | 'revision-requested'
   | 'rejected'
   | 'approved'
+  | 'signed'
   | 'active'
+  | 'expired'
   | 'cancelled';
 
 /** Tuyến duyệt hợp đồng: Trưởng phòng Kinh doanh → Pháp chế → Ban Giám đốc. */
@@ -195,11 +197,12 @@ export type ContractListItem = Pick<
   | 'status'
   | 'ownerName'
   | 'updatedAt'
-> & { stepLabel?: string; areaCodes: string[] };
+  > & { stepLabel?: string; areaCodes: string[]; documentType?: 'contract' | 'appendix'; parentCode?: string | null };
 
 export type ContractScope = 'own' | 'department' | 'granted' | 'assigned';
 
 export type ContractListQuery = {
+  documentType?: 'all' | 'contract' | 'appendix';
   keyword: string;
   status: ContractStatus | '';
   areaCode: string;

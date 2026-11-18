@@ -14,7 +14,7 @@ public partial class ContractRepository
             (s.Status == SigningStatus.Succeeded || s.CompanySignedAt != null || s.CustomerSignedAt != null), ct);
 
     public async Task<bool> HasRunningSigningAsync(Guid id, CancellationToken ct) =>
-        (await db.Set<SigningSession>().FromSqlInterpolated($"SELECT * FROM qtkd.signing_session WHERE contract_id = {id} AND status = 'Signing' FOR UPDATE")
+        (await db.Set<SigningSession>().FromSqlInterpolated($"SELECT * FROM qtkd.signing_session WHERE contract_id = {id} AND status IN ('Signing','PendingSend') FOR UPDATE")
             .AsNoTracking().ToListAsync(ct)).Count > 0;
 
     public async Task<CancellationApprovers> ApproversAsync(Guid departmentId, CancellationToken ct) => new()

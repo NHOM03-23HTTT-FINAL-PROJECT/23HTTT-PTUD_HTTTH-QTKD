@@ -74,8 +74,9 @@ public partial class ContractService
         query.Status ??= string.Empty;
         query.AreaCode ??= string.Empty;
         query.ContractType ??= string.Empty;
-        string[] statuses = ["", "draft", "submitted", "under-review", "revision-requested", "rejected", "approved", "active", "cancelled"];
-        if (query.Page < 1 || query.Page > 100000 || query.Size is < 1 or > 100 || query.Keyword.Length > 200 || !statuses.Contains(query.Status))
+        string[] statuses = ["", "draft", "submitted", "under-review", "revision-requested", "rejected", "approved", "signed", "active", "expired", "cancelled"];
+        if (query.Page < 1 || query.Page > 100000 || query.Size is < 1 or > 100 || query.Keyword.Length > 200 || !statuses.Contains(query.Status) ||
+            query.DocumentType is not ("contract" or "appendix" or "all") || query.EffectiveFrom > query.EffectiveTo)
             throw new BusinessException("VALIDATION", 422);
         var page = await _management.ListAsync(actor, query, ct);
         return Object(new
@@ -87,6 +88,10 @@ public partial class ContractService
             items = page.Items.Select(c => new
             {
                 c.Code,
+                c.Id,
+                c.DocumentType,
+                c.ParentCode,
+                c.OwnerId,
                 c.Title,
                 c.ContractType,
                 c.CustomerCode,

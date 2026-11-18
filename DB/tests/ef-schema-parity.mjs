@@ -50,7 +50,11 @@ const script = spawnSync('dotnet', ['ef', 'dbcontext', 'script', '-p', 'src/QTKD
   '-c', 'QtkdDbContext'], { cwd: backend, encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32' });
 assert.equal(script.status, 0, script.stderr || script.stdout);
 const fromModel = await PGlite.create();
-await fromModel.exec(script.stdout.replace(/^Build (started|succeeded)\.\.?.*$/gm, ''));
+// Tool-version/build diagnostics can be written to stdout before the SQL (EF CLI 10).
+const ddlStart = script.stdout.search(/^(?:DO \$EF\$|CREATE |ALTER |--)/m);
+assert.notEqual(ddlStart, -1, 'EF did not emit a DDL script');
+try { await fromModel.exec(script.stdout.slice(ddlStart)); }
+catch (error) { throw new Error(`EF model DDL failed: ${error.message}`); }
 
 const a = await catalog(fromSql);
 const b = await catalog(fromModel);

@@ -58,12 +58,18 @@ const count = async (db, sql) => Number((await db.query(sql)).rows[0].n);
 process.on("unhandledRejection", (error) => { console.error(error); process.exit(1); });
 try {
   await withServer(async () => {}, async (port, db) => {
-    let r = await run(port, 'migrate');
+    let r = await run(port, 'check');
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /pending/);
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 0, 'check must not create schema or migration history');
+    r = await run(port, 'migrate');
     assert.equal(r.code, 0, r.out);
     r = await run(port, 'status');
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, new RegExp(`${sqlFiles.length} applied, 0 pending`));
-    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 33); // 32 + EF history
+    r = await run(port, 'check');
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 36); // 35 + EF history
     assert.equal(await count(db, "SELECT count(*) n FROM qtkd.role_permission"), 42, 'grants bootstrapped by migration');
     assert.equal(await count(db, `SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename='__EFMigrationsHistory' AND rowsecurity`), 1);
     r = await run(port, 'seed');
@@ -92,7 +98,10 @@ try {
       await db.query("INSERT INTO qtkd._prisma_migrations(id, checksum, finished_at, migration_name) VALUES ($1, 'x', now(), $2)",
         [String(i), name.replace(/\.sql$/, '')]);
   }, async (port, db) => {
-    let r = await run(port, 'migrate');
+    let r = await run(port, 'check');
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /adopt/);
+    r = await run(port, 'migrate');
     assert.equal(r.code, 1, 'migrate must refuse a Prisma DB that was not adopted');
     assert.match(r.out, /adopt/);
     r = await run(port, 'adopt');
@@ -103,7 +112,7 @@ try {
     assert.match(r.out, /adopt từ trước/);
     r = await run(port, 'migrate');
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /Applied: \d+_EfHistoryRls$/m);
+    assert.equal(r.out.trim(), 'Applied: ' + sqlFiles.filter(name => !prismaFiles.includes(name)).map(name => name.replace(/\.sql$/, '')).join(', '));
     r = await run(port, 'status');
     assert.match(r.out, new RegExp(`${sqlFiles.length} applied, 0 pending`));
     assert.equal(await count(db, 'SELECT count(*) n FROM qtkd._prisma_migrations'), prismaFiles.length, 'Prisma history is kept');

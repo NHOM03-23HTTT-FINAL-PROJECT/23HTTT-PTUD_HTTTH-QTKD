@@ -27,6 +27,8 @@ using QTKD.Infrastructure;
 using QTKD.Infrastructure.Identity;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Repositories;
+using QTKD.Application.Features.Signatures;
+using QTKD.Infrastructure.Signatures;
 using TokenOptions = QTKD.Infrastructure.Identity.TokenOptions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -155,6 +157,26 @@ builder.Services.AddScoped<ICurrentActor, CurrentActor>();
 builder.Services.AddScoped<IContractFileStorage>(_ => new ContractFileStorage(
     Path.GetFullPath(builder.Configuration["Storage:Root"] ?? Path.Combine(builder.Environment.ContentRootPath, ".data", "uploads"))));
 builder.Services.AddScoped<ContractService>();
+builder.Services.AddScoped<AppendixService>();
+builder.Services.AddScoped<EffectiveContractService>();
+builder.Services.AddScoped<SigningService>();
+builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Signing").Get<SigningOptions>() ?? new SigningOptions());
+// The existing OTP relay can also deliver signing mail. An explicit SigningMail section owns
+// all signing-mail settings when present, so credentials are never mixed across two relays.
+builder.Services.AddOptions<SigningMailOptions>().Configure<IConfiguration, IHostEnvironment>((options, configuration, environment) =>
+{
+    configuration.GetSection(configuration.GetSection("SigningMail").Exists() ? "SigningMail" : "PasswordRecovery:Smtp").Bind(options);
+    options.PrintLinksToConsole = environment.IsDevelopment() && configuration.GetValue<bool>("Signing:DevelopmentPrintLinks");
+    if (options.PrintLinksToConsole) options.Enabled = true;
+});
+builder.Services.AddSingleton<ISigningMailSender>(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SigningMailOptions>>().Value.PrintLinksToConsole
+    ? new DevelopmentSigningMailSender(sp.GetRequiredService<ILogger<DevelopmentSigningMailSender>>())
+    : new SmtpSigningMailSender(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SigningMailOptions>>()));
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHostedService<SigningMailWorker>();
+    builder.Services.AddHostedService<ContractLifecycleWorker>();
+}
 builder.Services.AddQtkdPersistence(
     sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Identity") ?? throw new InvalidOperationException("ConnectionStrings:Identity is required."),
     enumNames);
