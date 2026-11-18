@@ -80,7 +80,10 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
     },
     {
       title: 'BẢNG GIÁ',
-      items: [{ label: 'Lập bảng giá', path: '/bang-gia/lap-moi', icon: 'file-plus', permission: 'contracts.create', module: 'Bảng giá (PRC)' }],
+      items: [
+        { label: 'Danh sách bảng giá', path: '/bang-gia', icon: 'file', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
+        { label: 'Lập bảng giá', path: '/bang-gia/lap-moi', icon: 'file-plus', permission: 'contracts.create', module: 'Bảng giá (PRC)' },
+      ],
     },
     { title: 'PHÊ DUYỆT', items: [APPROVAL_ASSIGNMENTS, TRACK_PROGRESS, APPROVAL_HISTORY] },
     { title: 'KHU VỰC', items: [AREA_LOOKUP] },

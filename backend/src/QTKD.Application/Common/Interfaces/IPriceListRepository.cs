@@ -1,9 +1,17 @@
 using QTKD.Application.Features.Pricing;
 using QTKD.Domain.Contracts;
+using QTKD.Domain.Entities;
 
 namespace QTKD.Application.Common.Interfaces;
 
-/// <summary>Data access for SYS-PRC-01 (lập bảng giá dự thảo).</summary>
+/// <summary>Delivers a price list email with its file attached. Throws <see cref="BusinessException"/> MAIL_NOT_CONFIGURED when SMTP is off.</summary>
+public interface IPriceMailSender
+{
+    /// <param name="htmlBody">May contain the <c>{{REPLY_TO}}</c> placeholder; the sender replaces it with the mailbox customers reply to.</param>
+    Task Send(string recipient, string subject, string body, string htmlBody, string attachmentName, byte[] attachment, CancellationToken ct);
+}
+
+/// <summary>Data access for SYS-PRC-01 (lập bảng giá dự thảo) and SYS-PRC-02.</summary>
 public interface IPriceListRepository
 {
     /// <summary>The contract with its customer state; null when it is outside the actor's scope.</summary>
@@ -15,4 +23,15 @@ public interface IPriceListRepository
     /// <summary>Runs <paramref name="validate"/> under a per-contract lock, then saves the Draft in the same transaction.</summary>
     Task<string> CreateDraftAsync(Actor actor, Guid contractId, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines,
         Func<Task> validate, CancellationToken ct);
+
+    // SYS-PRC-02 – gửi bảng giá dự thảo và ghi nhận xác nhận của khách hàng.
+    /// <summary>Every price list in the actor's contract scope, with lines.</summary>
+    Task<IReadOnlyList<PriceListView>> ListAsync(Actor actor, CancellationToken ct);
+    Task<CustomerContact> CustomerContactAsync(string customerCode, CancellationToken ct);
+    Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> priceListIds, CancellationToken ct);
+    /// <summary>Under a per-list lock: checks the list is still open and at <paramref name="version"/>, then logs the send.</summary>
+    Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, CancellationToken ct);
+    /// <summary>Same lock and checks; links the response to the latest send of that version (NOT_SENT when none).</summary>
+    Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct);
+    Task<PriceListResponse?> ResponseAsync(Guid priceListId, Guid responseId, CancellationToken ct);
 }

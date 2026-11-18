@@ -1,7 +1,7 @@
 import type { BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ApiError } from '@/features/contracts/api/contractHttp';
 import { documentErrorMessage } from '@/features/contracts/utils/documentPresentation';
-import type { PriceListDraft } from '../types/priceList';
+import type { ConfirmationState, PriceListDraft } from '../types/priceList';
 
 export const PRICE_LIST_STATUS_BADGE: Record<string, { label: string; tone: BadgeTone }> = {
   Draft: { label: 'Dự thảo', tone: 'neutral' },
@@ -21,6 +21,12 @@ export const EMPTY_PRICE_LIST_DRAFT: PriceListDraft = { effectiveFrom: '', effec
 const ERRORS: Record<string, string> = {
   CUSTOMER_SUSPENDED: 'Khách hàng đang bị tạm ngưng nên chưa lập được bảng giá.',
   CONTRACT_STATUS: 'Hợp đồng phải ở trạng thái Đã ký mới lập được bảng giá.',
+  PRICE_LIST_STATUS: 'Bảng giá không còn ở trạng thái cho phép gửi hoặc ghi nhận phản hồi. Tải lại trang để xem trạng thái hiện tại.',
+  PRICE_LIST_CHANGED: 'Nội dung bảng giá vừa được thay đổi. Tải lại trang rồi thực hiện lại.',
+  MAIL_FAILED: 'Máy chủ email không gửi được thư. Kiểm tra địa chỉ người nhận và cấu hình SMTP rồi thử lại; lần gửi chưa được ghi nhận.',
+  MAIL_NOT_CONFIGURED: 'Chưa cấu hình gửi email (SMTP) trên máy chủ nên chưa gửi được.',
+  NOT_SENT: 'Chưa gửi nội dung bảng giá hiện tại cho khách hàng nên chưa ghi nhận được phản hồi.',
+  DOCUMENT_REQUIRED: 'Cần đính kèm tài liệu xác nhận trước khi lưu phản hồi.',
 };
 
 export function priceListErrorMessage(error: unknown): string {
@@ -49,3 +55,13 @@ export function overlapRange(conflict: PriceConflict, from: string, to: string):
 }
 
 export const statusLabel = (status: string): string => PRICE_LIST_STATUS_BADGE[status]?.label ?? status;
+
+export const CONFIRMATION_BADGE: Record<ConfirmationState, { label: string; tone: BadgeTone }> = {
+  NotSent: { label: 'Chưa gửi', tone: 'neutral' },
+  Pending: { label: 'Chờ khách hàng phản hồi', tone: 'warning' },
+  Agreed: { label: 'Khách hàng đã đồng ý', tone: 'success' },
+  Disagreed: { label: 'Không đồng ý', tone: 'danger' },
+  NeedsResend: { label: 'Cần gửi lại', tone: 'warning' },
+};
+
+export const CHANNEL_LABEL: Record<string, string> = { Email: 'Email', ExportFile: 'Export file' };

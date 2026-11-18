@@ -51,3 +51,57 @@ export type PriceListDetail = {
   createdAt: string;
   lines: { serviceId: string; serviceName: string; areaId: string | null; areaName: string | null; unit: string; unitPrice: number; taxRate: number }[];
 };
+
+/** SYS-PRC-02 · gửi bảng giá dự thảo và xác nhận của khách hàng (khớp PriceConfirmationService). */
+export type ConfirmationState = 'NotSent' | 'Pending' | 'Agreed' | 'Disagreed' | 'NeedsResend';
+
+export type PriceHistoryRow = {
+  id: string;
+  round: number;
+  kind: 'Send' | 'Agreed' | 'Disagreed';
+  channel: 'Email' | 'ExportFile' | null;
+  version: number;
+  at: string;
+  by: string;
+  recipient: string | null;
+  subject: string | null;
+  detail: string;
+  /** Nội dung gửi/phản hồi thuộc phiên bản cũ của bảng giá (đã bị sửa sau đó). */
+  outdated: boolean;
+  documentName?: string;
+};
+
+export type PriceListFull = {
+  priceList: PriceListDetail & { version: number; updatedAt: string };
+  customerContact: { name: string | null; email: string | null };
+  confirmation: {
+    state: ConfirmationState;
+    latestSendAt: string | null;
+    latestSendChannel: 'Email' | 'ExportFile' | null;
+    canSend: boolean;
+    canRecord: boolean;
+    canSubmit: boolean;
+  };
+  history: PriceHistoryRow[];
+};
+
+export type SendPriceListInput =
+  | { channel: 'Email'; recipient: string; subject: string; body: string }
+  | { channel: 'ExportFile'; recipientName: string; format: string; handoverDate: string };
+
+export type RecordResponseInput = { result: 'Agreed' | 'Disagreed'; responseDate: string; note: string; file: File | null };
+
+export type PriceListSummary = {
+  code: string;
+  contractCode: string;
+  customerCode: string;
+  customerName: string;
+  versionNo: number;
+  status: string;
+  effectiveFrom: string;
+  effectiveTo: string;
+  lineCount: number;
+  createdBy: string;
+  createdAt: string;
+  confirmation: ConfirmationState;
+};

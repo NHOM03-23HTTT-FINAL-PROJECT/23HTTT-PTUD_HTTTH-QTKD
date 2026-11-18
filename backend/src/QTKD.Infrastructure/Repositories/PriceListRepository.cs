@@ -66,7 +66,7 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
                            join u in db.Set<UserAccount>().AsNoTracking() on p.CreatedBy equals u.UserId
                            orderby p.CreatedAt
                            select new { p.PriceListId, p.PriceListCode, c.ContractCode, ContractTitle = c.Title, ContractStart = c.StartDate, ContractEnd = c.EndDate, cu.CustomerCode, cu.CustomerName, p.VersionNo, p.Status,
-                               p.EffectiveFrom, p.EffectiveTo, u.FullName, p.CreatedAt }).ToListAsync(ct);
+                               p.EffectiveFrom, p.EffectiveTo, u.FullName, p.CreatedAt, p.Version, p.UpdatedAt }).ToListAsync(ct);
         var ids = heads.Select(h => h.PriceListId).ToList();
         var lines = await (from l in db.Set<PriceListLine>().AsNoTracking().Where(l => ids.Contains(l.PriceListId))
                            join s in db.Set<Service>().AsNoTracking() on l.ServiceId equals s.ServiceId
@@ -76,7 +76,76 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
                            select new { l.PriceListId, View = new PriceListLineView(l.ServiceId, s.ServiceName, l.AreaId, a.AreaName, l.Unit, l.UnitPrice, l.TaxRate) })
             .ToListAsync(ct);
         return heads.Select(h => new PriceListView(h.PriceListId, h.PriceListCode, h.ContractCode, h.ContractTitle, h.ContractStart, h.ContractEnd, h.CustomerCode, h.CustomerName, h.VersionNo, h.Status,
-            h.EffectiveFrom, h.EffectiveTo, h.FullName, h.CreatedAt, lines.Where(l => l.PriceListId == h.PriceListId).Select(l => l.View).ToList())).ToList();
+            h.EffectiveFrom, h.EffectiveTo, h.FullName, h.CreatedAt, lines.Where(l => l.PriceListId == h.PriceListId).Select(l => l.View).ToList(), h.Version, h.UpdatedAt)).ToList();
+    }
+
+    public async Task<IReadOnlyList<PriceListView>> ListAsync(Actor actor, CancellationToken ct)
+    {
+        var contracts = Scoped(actor);
+        return await Load(db.Set<PriceList>().AsNoTracking().Where(p => contracts.Any(c => c.ContractId == p.ContractId)), ct);
+    }
+
+    public async Task<CustomerContact> CustomerContactAsync(string customerCode, CancellationToken ct)
+    {
+        var c = await db.Set<Customer>().AsNoTracking().Where(x => x.CustomerCode == customerCode)
+            .Select(x => new { x.ContactName, x.LegalRepresentative, x.Email }).SingleOrDefaultAsync(ct);
+        return c == null ? new CustomerContact(null, null) : new CustomerContact(string.IsNullOrWhiteSpace(c.ContactName) ? c.LegalRepresentative : c.ContactName, c.Email);
+    }
+
+    public async Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> priceListIds, CancellationToken ct)
+    {
+        var ids = priceListIds.ToList();
+        var sends = await (from m in db.Set<MailOutbox>().AsNoTracking().Where(m => m.Purpose == SendPurpose && m.PriceListId != null && ids.Contains(m.PriceListId.Value))
+                           join u in db.Set<UserAccount>().AsNoTracking() on m.CreatedBy equals (Guid?)u.UserId
+                           orderby m.CreatedAt
+                           select new PriceListSend(m.Id, m.PriceListId!.Value, m.Channel, m.Recipient, m.Subject, m.Body, m.ContentVersion ?? 1, m.Payload, m.CreatedAt, u.FullName))
+            .ToListAsync(ct);
+        var responses = await (from r in db.Set<PriceListCustomerResponse>().AsNoTracking().Where(r => ids.Contains(r.PriceListId))
+                               join u in db.Set<UserAccount>().AsNoTracking() on r.RecordedBy equals u.UserId
+                               orderby r.RecordedAt
+                               select new PriceListResponse(r.PriceListCustomerResponseId, r.PriceListId, r.MailOutboxId, r.Version, r.Result, r.DocumentName, r.DocumentPath,
+                                   r.DocumentContentType, r.DocumentSize, r.Snapshot, r.RecordedAt, u.FullName))
+            .ToListAsync(ct);
+        return new PriceActivity(sends, responses);
+    }
+
+    public async Task<PriceListResponse?> ResponseAsync(Guid priceListId, Guid responseId, CancellationToken ct) =>
+        (await ActivityAsync([priceListId], ct)).Responses.SingleOrDefault(r => r.Id == responseId);
+
+    private static readonly PriceListStatus[] Open = [PriceListStatus.Draft, PriceListStatus.RevisionRequested, PriceListStatus.Rejected];
+    private const string SendPurpose = "PriceListDraft";
+
+    /// <summary>Locks the list for the transaction and re-checks what the service saw (status and content version).</summary>
+    private async Task LockAndCheckAsync(Guid priceListId, int version, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"price-list:" + priceListId}, 0))", ct);
+        var p = await db.Set<PriceList>().AsNoTracking().Where(x => x.PriceListId == priceListId).Select(x => new { x.Status, x.Version }).SingleOrDefaultAsync(ct)
+            ?? throw new BusinessException("NOT_FOUND", 404);
+        if (!Open.Contains(p.Status)) throw new BusinessException("PRICE_LIST_STATUS", 409, new { status = p.Status.ToString() });
+        if (p.Version != version) throw new BusinessException("PRICE_LIST_CHANGED", 409);
+    }
+
+    public async Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockAndCheckAsync(priceListId, version, ct);
+        db.Add(send);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockAndCheckAsync(priceListId, version, ct);
+        var sendId = await db.Set<MailOutbox>().AsNoTracking()
+            .Where(m => m.Purpose == SendPurpose && m.PriceListId == priceListId && m.ContentVersion == version)
+            .OrderByDescending(m => m.CreatedAt).Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct)
+            ?? throw new BusinessException("NOT_SENT", 409, new { message = "Chưa gửi bảng giá này cho khách hàng." });
+        response.MailOutboxId = sendId;
+        db.Add(response);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     public async Task<string> CreateDraftAsync(Actor actor, Guid contractId, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines,

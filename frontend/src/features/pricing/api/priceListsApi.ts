@@ -1,6 +1,20 @@
 import { documentRequest } from '@/features/contracts/api/documentApi';
-import { json } from '@/features/contracts/api/contractHttp';
-import type { PriceListDetail, PriceListDraft, PriceListOptions } from '../types/priceList';
+import { ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
+import type { PriceListDetail, PriceListDraft, PriceListFull, PriceListOptions, PriceListSummary, RecordResponseInput, SendPriceListInput } from '../types/priceList';
+
+async function download(path: string, name: string): Promise<void> {
+  const response = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${(await getContractAccessToken()) ?? ''}` } });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    throw new ApiError(String(body.code ?? 'FILE_UNAVAILABLE'), response.status, body);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export const priceListsApi = {
   options: (contractCode: string, signal?: AbortSignal) =>
@@ -21,7 +35,27 @@ export const priceListsApi = {
     return result.priceList;
   },
 
-  async get(code: string, signal?: AbortSignal): Promise<PriceListDetail> {
-    return (await documentRequest<{ priceList: PriceListDetail }>(`/price-lists/${encodeURIComponent(code)}`, { signal })).priceList;
+  get: (code: string, signal?: AbortSignal) => documentRequest<PriceListFull>(`/price-lists/${encodeURIComponent(code)}`, { signal }),
+
+  async list(signal?: AbortSignal): Promise<PriceListSummary[]> {
+    return (await documentRequest<{ items: PriceListSummary[] }>('/price-lists', { signal })).items;
   },
+
+  send: (code: string, input: SendPriceListInput) =>
+    documentRequest<PriceListFull>(`/price-lists/${encodeURIComponent(code)}/sends`, { method: 'POST', body: json(input) }),
+
+  respond(code: string, input: RecordResponseInput) {
+    const form = new FormData();
+    form.set('result', input.result);
+    form.set('responseDate', input.responseDate);
+    form.set('note', input.note);
+    if (input.file) form.set('file', input.file);
+    return documentRequest<PriceListFull>(`/price-lists/${encodeURIComponent(code)}/responses`, { method: 'POST', body: form });
+  },
+
+  exportFile: (code: string, version: number, format: string) =>
+    download(`/price-lists/${encodeURIComponent(code)}/export?format=${encodeURIComponent(format)}`, `${code}_v${version}.${format}`),
+
+  downloadResponseDocument: (code: string, responseId: string, name: string) =>
+    download(`/price-lists/${encodeURIComponent(code)}/responses/${encodeURIComponent(responseId)}/document`, name),
 };
