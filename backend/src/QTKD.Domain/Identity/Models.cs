@@ -59,3 +59,14 @@ public sealed class LoginSession
     public string? IpAddress { get; set; }
     public string? Device { get; set; }
 }
+
+public sealed class PasswordOtp
+{
+    public Guid OtpId { get; set; }
+    public Guid UserId { get; set; }
+    public string OtpHash { get; set; } = "";
+    public DateTime ExpiresAt { get; set; }
+    public int FailedCount { get; set; }
+    public bool IsUsed { get; set; }
+    public DateTime SentAt { get; set; }
+}

@@ -124,7 +124,13 @@ function SidebarLink({
   activeForTrackedProgress?: boolean;
 }) {
   const { pathname, state } = useLocation();
-  const reservedAreaPaths = new Set<string>([ROUTES.areaCreate, ROUTES.areaHierarchy, ROUTES.areaLookup]);
+  const reservedAreaPaths = new Set<string>([
+    ROUTES.areaCreate,
+    ROUTES.areaHierarchy,
+    ROUTES.areaLookup,
+    ROUTES.areaChangeParent,
+    ROUTES.areaAssignStaff,
+  ]);
   const isAreaRecord =
     activeForAreaRecord &&
     !reservedAreaPaths.has(pathname) &&

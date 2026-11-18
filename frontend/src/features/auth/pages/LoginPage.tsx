@@ -11,8 +11,8 @@ import { describeRecord, REDIRECT_PARAM, ROUTES, safeRedirect } from '@/constant
 import { useNow } from '@/hooks/useNow';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { signOutNotice, type SignOutNotice } from '@/lib/auth/signOutNotice';
-import { formatCountdown, formatDateTime } from '@/utils/format';
-import { LoginError, type LoginErrorCode, type LoginSuccess } from '../types/auth';
+import { formatDate, formatTime } from '@/utils/format';
+import { LoginError, type LoginErrorCode } from '../types/auth';
 import { RememberCheckbox } from '../components/RememberCheckbox';
 import type { PasswordResetState } from './ForgotPasswordPage';
 import './LoginPage.css';
@@ -24,11 +24,6 @@ type Failure = {
   remainingAttempts?: number;
   lockedUntil?: number;
 };
-
-function successDescription({ previousLogin }: LoginSuccess) {
-  if (!previousLogin) return 'Đây là lần đăng nhập đầu tiên của bạn.';
-  return `Lần đăng nhập trước: ${formatDateTime(previousLogin.at)} · ${previousLogin.client}`;
-}
 
 /** UC-CHUNG-01 · Đăng nhập – các trạng thái 01.0 → 01.8 trên Figma. */
 export function LoginPage() {
@@ -96,8 +91,8 @@ export function LoginPage() {
     setSubmitting(true);
     setFailure(null);
     try {
-      const result = await login({ identifier, password, remember });
-      showToast({ title: 'Đăng nhập thành công', description: successDescription(result) });
+      await login({ identifier, password, remember });
+      showToast({ title: 'Đăng nhập thành công' });
       navigate(redirect ?? ROUTES.dashboard, { replace: true });
     } catch (error) {
       const failureState: Failure =
@@ -185,15 +180,6 @@ export function LoginPage() {
           </Link>
         </div>
 
-        {isLocked && lockedUntil && (
-          <div className="login-countdown" role="timer" aria-live="off">
-            <Icon name="clock" />
-            <p>
-              Có thể đăng nhập lại sau {formatCountdown(lockedUntil - now)} · hoặc dùng "Quên mật khẩu?" để mở khóa
-            </p>
-          </div>
-        )}
-
         <Button
           type="submit"
           block
@@ -223,8 +209,16 @@ function FailureAlert({ failure }: { failure: Failure }) {
     case 'LOCKED':
       return (
         <Alert tone="warning" title="Tài khoản đã bị tạm khóa">
-          Tài khoản đã bị tạm khóa do đăng nhập sai quá số lần cho phép. Vui lòng thử lại sau 15 phút hoặc liên hệ
-          Quản trị hệ thống.
+          {failure.lockedUntil ? (
+            <>
+              Bạn có thể đăng nhập lại từ{' '}
+              <strong>{formatTime(failure.lockedUntil)}, ngày {formatDate(failure.lockedUntil)}</strong>.
+            </>
+          ) : (
+            'Vui lòng thử lại sau 15 phút.'
+          )}
+          <br />
+          Bạn cũng có thể dùng <strong>Quên mật khẩu?</strong> để mở khóa.
         </Alert>
       );
     case 'DISABLED':

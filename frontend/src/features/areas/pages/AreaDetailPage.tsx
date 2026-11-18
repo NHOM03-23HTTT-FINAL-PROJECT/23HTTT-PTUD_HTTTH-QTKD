@@ -102,16 +102,12 @@ export function AreaDetailPage() {
 
 /** 13.10 · Không hiển thị tên hay chi tiết hồ sơ khi AreaId không hợp lệ hoặc đã bị gỡ. */
 export function AreaNotFound() {
-  const { can } = useAuth();
-  // Phòng Khai thác (có quyền tạo/cập nhật) dùng Danh sách khu vực; các phòng khác dùng Tra cứu khu vực.
-  const operations = can('areas.update');
-  const listPath = operations ? ROUTES.areas : ROUTES.areaLookup;
   return (
     <>
       <nav className="breadcrumb" aria-label="Đường dẫn">
         <span>Khu vực khai thác</span>
         <span className="breadcrumb__separator">/</span>
-        <Link to={listPath}>{operations ? 'Danh sách khu vực' : 'Tra cứu khu vực'}</Link>
+        <Link to={ROUTES.areaLookup}>Tra cứu khu vực</Link>
         <span className="breadcrumb__separator">/</span>
         <span className="breadcrumb__current" aria-current="page">
           Không tìm thấy hồ sơ
@@ -123,7 +119,7 @@ export function AreaNotFound() {
         </span>
         <h3>Hồ sơ khu vực không tồn tại hoặc đã bị gỡ bỏ khỏi hệ thống</h3>
         <p>Đường dẫn có thể đã cũ hoặc khu vực đã bị xóa mềm. Vui lòng quay lại danh sách để tìm khu vực khác.</p>
-        <ButtonLink to={listPath}>Quay lại danh sách khu vực</ButtonLink>
+        <ButtonLink to={ROUTES.areaLookup}>Quay lại tra cứu khu vực</ButtonLink>
       </section>
     </>
   );
@@ -146,17 +142,36 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
   // Phân công nhân sự, gán dịch vụ, tạm ngưng: chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4).
   const canManage = can('areas.manage');
 
+  // Các lối tắt quản lý mở đúng hộp thoại sau khi Trưởng phòng chọn khu vực từ sidebar.
+  const requestedAction = searchParams.get('action');
+  useEffect(() => {
+    if (!requestedAction) return;
+    if (requestedAction === 'parent' && canUpdate) setChangingParent(true);
+    if (requestedAction === 'staff' && canManage) setOperation({ kind: 'staff' });
+    const next = new URLSearchParams(searchParams);
+    next.delete('action');
+    setSearchParams(next, { replace: true, state: location.state });
+    // Chỉ xử lý một lần khi URL yêu cầu mở thao tác.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [area.code, requestedAction]);
+
   // Vùng làm việc giữ vị trí cuộn giữa các trang: đưa về đầu để thấy banner kết quả (01.6 / 02.7 / 04.7).
   useEffect(() => {
     document.querySelector('.app-shell__workspace')?.scrollTo(0, 0);
   }, []);
 
-  const tree = areasApi.getTree();
+  // Cây từ API như các trang khu vực khác; bản lưu cục bộ chỉ để hiển thị ngay trong lúc chờ.
+  const [tree, setTree] = useState<Area[]>(() => areasApi.getTree());
+  useEffect(() => {
+    areasApi.fetchTreeAsync().then((t) => {
+      if (t?.length) setTree(t);
+    });
+  }, [area.code, area.version]);
   const chain = ancestryOf(tree, area.code);
   const parent = chain.length > 1 ? chain[chain.length - 2] : null;
   const children = childrenOf(tree, area.code);
   const neighbor = parent ? childrenOf(tree, parent.code).find((a) => a.code !== area.code) : undefined;
-  const listPath = canUpdate ? ROUTES.areas : ROUTES.areaLookup;
+  const listPath = ROUTES.areaLookup;
   const changedFields = new Set<AreaField>(state?.updated?.changes.map((c) => c.field) ?? []);
   if (state?.hierarchy) changedFields.add('parentCode');
 
@@ -208,7 +223,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       <nav className="breadcrumb" aria-label="Đường dẫn">
         <span>Khu vực khai thác</span>
         <span className="breadcrumb__separator">/</span>
-        <Link to={listPath}>{canUpdate ? 'Danh sách khu vực' : 'Tra cứu khu vực'}</Link>
+        <Link to={listPath}>Tra cứu khu vực</Link>
         <span className="breadcrumb__separator">/</span>
         <span className="breadcrumb__current" aria-current="page">
           {area.code}
@@ -232,7 +247,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
             Xuất file lý lịch
           </Button>
           <ButtonLink to={listPath} variant="secondary">
-            Về danh sách
+            Về tra cứu
           </ButtonLink>
           {canUpdate && (
             <AreaActionsMenu
@@ -374,13 +389,14 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
                 <div className="side-card__item">
                   <span className="side-card__label">Phiên bản</span>
                   <span className="side-card__value">
-                    Phiên bản {area.version} · {formatDateTime(versionEntry.at)} · {versionEntry.by}
+                    Phiên bản {area.version}
+                    {versionEntry.at ? ` · ${formatDateTime(versionEntry.at)} · ${versionEntry.by}` : ''}
                   </span>
                 </div>
                 <div className="side-card__item">
                   <span className="side-card__label">Người tạo</span>
                   <span className="side-card__value">
-                    {area.createdBy} · {formatDateTime(area.createdAt)}
+                    {area.createdAt ? `${area.createdBy} · ${formatDateTime(area.createdAt)}` : 'Chưa có nhật ký tạo (dữ liệu nạp sẵn)'}
                   </span>
                 </div>
                 <div className="side-card__item">
@@ -390,8 +406,10 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
                       lastEntry.changes?.length
                         ? `${lastEntry.action}: ${lastEntry.changes.map((c) => (AREA_FIELD_LABELS[c.field] || c.field).toLowerCase()).join(', ')}`
                         : `${lastEntry.action}${lastEntry.detail ? ` – ${lastEntry.detail}` : ''}`
-                    ) : (
+                    ) : area.createdAt ? (
                       `Tạo mới khu vực lúc ${formatDateTime(area.createdAt)}`
+                    ) : (
+                      'Chưa có nhật ký'
                     )}
                   </span>
                 </div>

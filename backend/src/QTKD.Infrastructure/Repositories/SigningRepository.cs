@@ -8,6 +8,7 @@ using QTKD.Domain.Signatures;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Persistence.Schema;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
+using UserAccount = QTKD.Domain.Identity.UserAccount;
 
 namespace QTKD.Infrastructure.Repositories;
 

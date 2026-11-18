@@ -1,5 +1,13 @@
 # Database QTKD trên Supabase
 
+## Customer consolidation — 08/11/2026
+
+Migration EF mới `20261108152946_CustomerStorageConsolidation` chuyển 4 bảng phụ customer về storage dùng chung: profile vào `customer`, receipt vào `idempotency_request`, yêu cầu thông báo vào `notification`, lịch sử quyền cá nhân/queue vào `audit_log`. Sau nâng cấp còn 32 bảng ứng dụng; riêng nghiệp vụ customer còn `customer` và `customer_status_decision`. Các mô tả CustomerFlow bên dưới là lịch sử trước lần gộp này.
+
+Migration sao chép trước khi drop, giữ metadata tạo không rõ, trạng thái và version; chặn toàn bộ nâng cấp nếu receipt xung đột hoặc queue Pending/Failed cũ có định tuyến không chuyển được. Queue đã chuyển/Sent không gửi lại; trạng thái đã đọc của notification cũ không đổi. Khóa chống trùng `notification.source_event_key` nullable không ảnh hưởng thông báo cũ.
+
+Phải dừng API cũ trong lúc áp migration, triển khai API mới sau khi schema sẵn sàng. Không tự chạy migration khi pull code hoặc khởi động API. **Theo yêu cầu ngày 09/11/2026, Supabase đã áp cả CustomerAreaEnumAlignment và CustomerStorageConsolidation: 16 applied, 0 pending, 32 bảng ứng dụng.** Đối chiếu hash trước/sau xác nhận dữ liệu khách, phiên bản, quyết định, profile, receipt, hợp đồng, thông báo và audit cũ được giữ nguyên. API mới đã khởi động lại bằng env Supabase có sẵn; không seed/reset DB chung. Xem [báo cáo customer](../docs/testing/test-cases/customer-storage-consolidation.md).
+
 ## Cập nhật 04/11/2026: EF Core sở hữu schema
 
 Từ ngày này, **EF Core quản lý migration của toàn bộ schema `qtkd`** và Prisma đã bị gỡ khỏi repo. Schema giữ nguyên: 32 bảng, gồm 26 bảng dictionary, 3 bảng Identity và 3 bảng vận hành hợp đồng (`contract_cancellation_request`, `contract_delivery`, `idempotency_request`), cùng 20 enum, CHECK, trigger, RLS và dữ liệu quyền ban đầu. Code hợp đồng/phê duyệt vẫn dùng SQL thô. Notifications dùng EF Core LINQ.
@@ -66,6 +74,25 @@ Các lệnh trên **kết nối và ghi lên Supabase thật**. Công cụ từ 
 Sau khi migrate/seed, dùng [scripts/verify-supabase.sql](scripts/verify-supabase.sql) để kiểm tra đọc.
 
 ## Thêm migration mới
+
+### Customer flow trên cus-flow (05/11/2026)
+
+Sau baseline của main, migration EF `20261105104547_CustomerFlow` bổ sung bốn bảng
+`customer_profile_data`, `customer_operation`, `customer_status_outbox`, `customer_status_delegation`
+và ba cột `customer_updated_at`, `flow_revision`, `review_metadata` vào hai bảng customer/decision.
+Model/configuration, Designer và snapshot đã được cập nhật; CHECK/trigger/RLS nằm trong SQL của migration EF.
+Không dùng ba migration Prisma khách hàng cũ. Số bảng ứng dụng là 36; sau migrate đầy đủ là 11 applied, 0 pending.
+
+Migration không gán metadata tạo giả cho khách cũ; bảng vận hành mới không cần fixture giả.
+Lịch sử Suspend được giữ để đọc/kích hoạt lại. SYS-CUS-03 được bổ sung lại ngày 06/11/2026,
+dùng các bảng/cột/enum hiện có; lần bổ sung này không tạo migration hoặc sửa schema Supabase.
+Down của migration mới từ chối xóa lịch sử; thay đổi tiếp bằng migration tiến.
+Kết quả DB trống, nâng cấp từ main có dữ liệu, adopt, RLS và test nghiệp vụ ở
+[báo cáo khách hàng](../docs/testing/test-cases/customers-main-ef.md).
+Chỉ đã áp trên DB thử nghiệm riêng, chưa áp lên Supabase dùng chung.
+
+Nếu một DB từng chạy các migration Prisma customer ngoài chín migration baseline, guard adopt vẫn từ chối;
+cần đối chiếu riêng, không tự thêm lịch sử EF hoặc chạy DDL lần nữa.
 
 Chạy trong `backend/`:
 

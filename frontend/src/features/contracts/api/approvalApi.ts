@@ -5,7 +5,7 @@ import type { ApprovalDecision, ApprovalStepKey, ContractStatus } from '../types
 export type ReviewStep = {
   id: string; key: ApprovalStepKey; order: number; assigneeId: string | null; assigneeName: string | null;
   state: string; decision: ApprovalDecision | null; reviewedVersion: number | null;
-  comment: string | null; decidedAt: string | null;
+  comment: string | null; decidedAt: string | null; assignedAt: string | null;
   requiresHandoff: boolean;
 };
 export type ReviewDocument = {
@@ -25,6 +25,7 @@ export type ReviewOutcome = { document: ReviewDocument; pendingTask?: string | n
 /** SYS-CTR-10 · Hồ sơ trong tab phân công, kèm các bước người gọi (trưởng bộ phận) được phân công. */
 export type AssignmentItem = { document: ReviewDocument; managedSteps: ApprovalStepKey[] };
 export type AssignmentCandidate = { id: string; name: string; title: string; department: string };
+export type AssignmentWorkload = { id: string; name: string; title: string; pendingAccept: number; reviewing: number };
 export type AssignRequest = { roundId: string; stepId: string; viewedVersion: number; assigneeId: string };
 
 const path = (id: string) => `/approvals/contracts/${encodeURIComponent(id)}`;
@@ -51,6 +52,7 @@ export const approvalApi = {
     write<ReviewCoordination>(`${path(id)}/coordination/${encodeURIComponent(coordination)}/reply`, { reply }, key),
   // SYS-CTR-10 · Phân công người duyệt (quyền approvals.assign; BE kiểm tra trưởng bộ phận của bước).
   assignments: () => apiRequest<AssignmentItem[]>('/approvals/assignments'),
+  assignmentWorkload: (step: ApprovalStepKey) => apiRequest<AssignmentWorkload[]>(`/approvals/assignments/workload?step=${step}`),
   candidates: (id: string, step: ApprovalStepKey) => apiRequest<AssignmentCandidate[]>(`${path(id)}/candidates?step=${step}`),
   assign: (id: string, request: AssignRequest) =>
     apiRequest<ReviewDocument>(`${path(id)}/assignment`, { method: 'POST', body: JSON.stringify(request) }).then(changed),

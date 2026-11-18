@@ -1,3 +1,4 @@
+using QTKD.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using UserRole = QTKD.Domain.Identity.UserRole;
@@ -24,6 +25,9 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<QTKD.Do
         b.Property(x => x.IsRead).HasColumnName("is_read").HasDefaultValue(false);
         b.Property(x => x.SendStatus).HasColumnName("send_status").HasDefaultValue(SendStatus.Pending);
         b.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp(6) with time zone").HasDefaultValueSql("CURRENT_TIMESTAMP");
+        b.Property(x => x.SourceEventKey).HasColumnName("source_event_key").HasColumnType("character varying(180)");
+        b.HasIndex(x => new { x.SourceEventKey, x.RecipientId }).IsUnique()
+            .HasFilter("source_event_key IS NOT NULL").HasDatabaseName("notification_source_event_recipient_key");
         b.HasIndex(x => x.RecipientId).HasDatabaseName("notification_recipient_id_idx");
         b.HasIndex(x => new { x.RecipientId, x.IsRead, x.CreatedAt }).HasDatabaseName("notification_recipient_id_is_read_created_at_idx");
         b.HasIndex(x => new { x.SendStatus, x.CreatedAt }).HasDatabaseName("notification_send_status_created_at_idx");

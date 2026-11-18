@@ -8,6 +8,8 @@ public class CreateAreaDto
     public string AreaName { get; set; } = string.Empty;
     public string AreaType { get; set; } = string.Empty;
     public Guid? ParentAreaId { get; set; }
+    /// <summary>Used when ParentAreaId is not sent.</summary>
+    public string? ParentCode { get; set; }
     public string? Coordinates { get; set; }
     public decimal AreaM2 { get; set; }
     public decimal Capacity { get; set; }
@@ -16,6 +18,8 @@ public class CreateAreaDto
 
 public class UpdateAreaDto
 {
+    /// <summary>New code; blank or unchanged keeps the current one (ARE-07).</summary>
+    public string? AreaCode { get; set; }
     public string AreaName { get; set; } = string.Empty;
     public string AreaType { get; set; } = string.Empty;
     public string? Coordinates { get; set; }
@@ -23,6 +27,7 @@ public class UpdateAreaDto
     public decimal Capacity { get; set; }
     public string? TechnicalDescription { get; set; }
     public int RowVersion { get; set; }
+    public string? Reason { get; set; }
 }
 
 public class ChangeAreaParentDto
@@ -47,6 +52,8 @@ public class AreaFilterQuery
     public int? Level { get; set; }
     public Guid? ParentAreaId { get; set; }
     public string? ParentCode { get; set; }
+    /// <summary>True keeps only areas missing area (m²) or capacity, the "Thiếu thông tin" dashboard card.</summary>
+    public bool Incomplete { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 20;
 }
@@ -59,6 +66,11 @@ public class AssignStaffDto
     public string? Shift { get; set; }
     public DateTime FromDate { get; set; } = DateTime.UtcNow;
     public DateTime? ToDate { get; set; }
+}
+
+public class EndStaffDto
+{
+    public string? Reason { get; set; }
 }
 
 public class SetServicesDto
@@ -84,6 +96,10 @@ public class AreaDto
     public string? TechnicalDescription { get; set; }
     public ActiveStatus Status { get; set; }
     public int RowVersion { get; set; }
+    /// <summary>From the AREA_CREATED audit row; null for areas loaded without one (seed, import).</summary>
+    public string? CreatedAt { get; set; }
+    public string? CreatedBy { get; set; }
+    public string? CreatedByTitle { get; set; }
     public List<AreaServiceSummaryDto> Services { get; set; } = new();
     public List<AreaAssignmentSummaryDto> Assignments { get; set; } = new();
     public List<AreaHistoryEntryDto> History { get; set; } = new();
@@ -185,8 +201,19 @@ public class AreaDashboardDto
     public int Level2Count { get; set; }
     public int Level3Count { get; set; }
     public int IncompleteCount { get; set; }
+    public List<AreaDto> IncompleteAreas { get; set; } = new();
+    public List<AreaDto> UnassignedAreas { get; set; } = new();
+    public List<SuspendedAreaDashboardDto> SuspendedAreas { get; set; } = new();
     public List<AreaDto> RecentAreas { get; set; } = new();
     public List<AreaNodeDto> AreaTree { get; set; } = new();
+}
+
+public class SuspendedAreaDashboardDto
+{
+    public AreaDto Area { get; set; } = new();
+    public string? Reason { get; set; }
+    public string? ChangedBy { get; set; }
+    public string? ChangedAt { get; set; }
 }
 
 public class AreaPriceListDto
@@ -215,6 +242,13 @@ public class AreaOutputSummaryDto
     public string Period { get; set; } = string.Empty;
     public int Lifts { get; set; }
     public int StorageTeuDays { get; set; }
+}
+
+public class AreaReferencesDto
+{
+    public int PriceLists { get; set; }
+    public int Contracts { get; set; }
+    public int OutputPeriods { get; set; }
 }
 
 public class AreaContractsDto

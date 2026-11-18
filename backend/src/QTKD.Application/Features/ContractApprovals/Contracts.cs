@@ -3,7 +3,7 @@ namespace QTKD.Application.Features.ContractApprovals;
 public sealed record ReviewActor(Guid Id, string Role, string Department, string Permission);
 public sealed record ReviewStep(Guid Id, string Key, int Order, Guid? AssigneeId, string? AssigneeName,
     string State, string? Decision, int? ReviewedVersion, string? Comment, DateTime? DecidedAt,
-    bool RequiresHandoff = false);
+    bool RequiresHandoff = false, DateTime? AssignedAt = null);
 public sealed record ReviewDocument(Guid Id, string Title, string CustomerName, string OwnerName,
     string Department, decimal Value, string Status, int Version, Guid RoundId, int RoundNo,
     int SubmittedVersion, string RoundResult, DateTime SubmittedAt, IReadOnlyList<ReviewStep> Steps,
@@ -14,6 +14,7 @@ public sealed record ReviewService(string Name, string Area, string Unit);
 public sealed record ReviewCoordination(Guid Id, Guid DocumentId, Guid RoundId, string Department, string Content,
     string RequestedBy, DateTime RequestedAt, string? Reply = null, string? RepliedBy = null, DateTime? RepliedAt = null);
 public sealed record CoordinationRequest(ReviewRequest Expected, string Department, string Content);
+public sealed record CoordinationReply(string Reply);
 public sealed record ReviewAttachment(string Name, string Url);
 public sealed record ReviewRequest(Guid RoundId, Guid StepId, int ViewedVersion, string Step);
 public sealed record DecisionRequest(Guid RoundId, Guid StepId, int ViewedVersion, string Step,
@@ -52,6 +53,7 @@ public interface IApprovalTransaction
     ReviewDocument Document { get; }
     Guid OwnerId { get; }
     Task AssertActor(ReviewActor actor, CancellationToken ct);
+    Task<IReadOnlyList<Guid>> AssignmentManagers(string step, CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>([]);
     Task<ApprovalReceipt?> Receipt(Guid actorId, string key, CancellationToken ct);
     Task Save(ReviewCommand command, ReviewDocument next, string fingerprint, IReadOnlyList<ApprovalMessage> messages, CancellationToken ct);
 }

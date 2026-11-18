@@ -9,7 +9,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
-using Npgsql.NameTranslation;
 using QTKD.Api.Authorization;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.ContractApprovals;
@@ -27,6 +26,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public IContractApprovalEngine? ApprovalEngine { get; init; }
     public IApprovalStore? ApprovalStore { get; init; }
     public INotificationRepository? NotificationRepository { get; init; }
+    public IAuditLogRepository? AuditLogRepository { get; init; }
     public IPasswordRecoveryMailSender? RecoveryMail { get; init; }
     public TimeProvider? Clock { get; init; }
     public string EnvironmentName { get; init; } = "Testing";
@@ -46,7 +46,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment(EnvironmentName);
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
-        { ["Jwt:SigningKey"] = Key, ["Jwt:Issuer"] = "qtkd-api", ["Jwt:Audience"] = "qtkd-web", ["ConnectionStrings:Identity"] = "test-context-replaced-by-factory" }));
+        { ["Jwt:SigningKey"] = Key, ["Jwt:Issuer"] = "qtkd-api", ["Jwt:Audience"] = "qtkd-web", ["ConnectionStrings:Identity"] = "Host=127.0.0.1;Port=1;Database=fixture;Username=fixture;Timeout=1" }));
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+        { ["Notifications:Delivery:Enabled"] = "false" }));
         builder.ConfigureTestServices(services =>
         {
             if (Clock is not null)
@@ -75,30 +77,35 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 services.RemoveAll<INotificationRepository>();
                 services.AddSingleton(NotificationRepository);
             }
+            if (AuditLogRepository is not null)
+            {
+                services.RemoveAll<IAuditLogRepository>();
+                services.AddSingleton(AuditLogRepository);
+            }
             if (ApprovalEngine is not null)
             {
                 services.RemoveAll<IContractApprovalEngine>();
                 services.AddSingleton(ApprovalEngine);
             }
-            services.RemoveAll<IdentityDbContext>();
-            services.RemoveAll<DbContextOptions<IdentityDbContext>>();
-            services.RemoveAll<IDbContextOptionsConfiguration<IdentityDbContext>>();
+            services.RemoveAll<QtkdDbContext>();
+            services.RemoveAll<DbContextOptions<QtkdDbContext>>();
+            services.RemoveAll<IDbContextOptionsConfiguration<QtkdDbContext>>();
             var connection = Environment.GetEnvironmentVariable("QTKD_TEST_DATABASE_CONNECTION");
             if (!string.IsNullOrWhiteSpace(connection))
             {
                 // No shared/production DB, automatic migration, schema deletion or fallback to app configuration.
                 if (Environment.GetEnvironmentVariable("QTKD_TEST_DATABASE_IS_DISPOSABLE") != "true") throw new InvalidOperationException("Explicit disposable test database acknowledgement is required.");
                 var parsed = new NpgsqlConnectionStringBuilder(connection);
-                if (!(parsed.Host.EndsWith("supabase.co") || parsed.Host.EndsWith("supabase.com")) || parsed.Port != 5432 || parsed.SslMode < SslMode.Require)
+                if (parsed.Host is not { } host || !(host.EndsWith(".supabase.co", StringComparison.OrdinalIgnoreCase)
+                    || host.EndsWith(".supabase.com", StringComparison.OrdinalIgnoreCase)) || parsed.Port != 5432 || parsed.SslMode < SslMode.Require)
                     throw new InvalidOperationException("A dedicated Supabase direct/session test connection with TLS is required.");
                 PostgreSql = true;
-                var names = new NpgsqlNullNameTranslator(); // shared: see Program.cs
-                services.AddDbContext<IdentityDbContext>(options => options.UseNpgsql(connection, pg =>
-                { pg.MapEnum<UserRole>("user_role", "qtkd", names); pg.MapEnum<UserStatus>("user_status", "qtkd", names); pg.MapEnum<SessionEndReason>("session_end_reason", "qtkd", names); }));
+                services.AddDbContext<QtkdDbContext>(options =>
+                    options.UseNpgsql(connection, pg => QtkdPersistence.Configure(pg, QtkdPersistence.EnumNames)));
             }
             else
             {
-                sqlite.Open(); services.AddDbContext<IdentityDbContext>(options => options.UseSqlite(sqlite));
+                sqlite.Open(); services.AddDbContext<QtkdDbContext>(options => options.UseSqlite(sqlite));
                 // CurrentActor reads PostgreSQL via PgDatabase; on SQLite the same rule reads the test DbContext.
                 services.RemoveAll<ICurrentActor>();
                 services.AddScoped<ICurrentActor, SqliteCurrentActor>();
@@ -112,7 +119,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         client.DefaultRequestHeaders.Add("X-QTKD-CSRF", "1");
         if (!seeded)
         {
-            await using var scope = Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            await using var scope = Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
             if (!PostgreSql)
             {
                 await db.Database.EnsureCreatedAsync();
@@ -121,7 +128,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 db.Roles.AddRange(Enum.GetValues<UserRole>().Select(role => new RoleDefinition { Code = role, Name = role.ToString(), DepartmentCode = role switch
                 { UserRole.SalesStaff or UserRole.SalesManager => "KD", UserRole.OperationsStaff or UserRole.OperationsManager => "KT", UserRole.Accountant => "KTOAN", UserRole.LegalStaff or UserRole.LegalManager => "PC", UserRole.BoardMember or UserRole.BoardChair => "BGD", _ => "QTHT" } }));
                 db.Permissions.AddRange(PermissionCatalog.Codes.Select(code => new Permission { Code = code, Name = code }));
-                db.Grants.AddRange(new[] { "users.manage", "roles.manage", "departments.manage" }.Select(code => new RolePermission { Role = UserRole.SystemAdmin, PermissionCode = code }));
+                db.Grants.AddRange(new[] { "users.manage", "roles.manage", "departments.manage", "audit.view" }.Select(code => new RolePermission { Role = UserRole.SystemAdmin, PermissionCode = code }));
                 db.Grants.Add(new RolePermission { Role = UserRole.SalesStaff, PermissionCode = "contracts.create" });
                 await db.SaveChangesAsync();
             }
@@ -129,7 +136,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             var departments = await db.Departments.ToDictionaryAsync(x => x.Code, x => x.DepartmentId);
             SalesDepartment = departments["KD"];
             string hash = BCrypt.Net.BCrypt.HashPassword(Password, 12);
-            db.Users.AddRange(
+            db.UserAccounts.AddRange(
                 new UserAccount { UserId = AdminId, Username = Prefix + ".admin", CompanyEmail = Prefix + ".admin@example.invalid", FullName = "Admin Test", DepartmentId = departments["QTHT"], Role = UserRole.SystemAdmin, PasswordHash = hash, MustChangePassword = false },
                 new UserAccount { UserId = AccountantId, Username = Prefix + ".accountant", CompanyEmail = Prefix + ".accountant@example.invalid", FullName = "Accountant Test", DepartmentId = departments["KTOAN"], Role = UserRole.Accountant, PasswordHash = hash, MustChangePassword = false },
                 new UserAccount { UserId = StaffId, Username = Prefix + ".staff", CompanyEmail = Prefix + ".staff@example.invalid", FullName = "Staff Test", DepartmentId = departments["KD"], Role = UserRole.SalesStaff, PasswordHash = hash, MustChangePassword = false },
@@ -142,12 +149,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         if (disposing && seeded && PostgreSql)
         {
-            using var scope = Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            using var scope = Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
             // Only this factory's synthetic rows, after explicit test-project acknowledgement.
-            var ids = db.Users.Where(x => x.Username.StartsWith(Prefix + ".")).Select(x => x.UserId).ToArray();
+            var ids = db.UserAccounts.Where(x => x.Username.StartsWith(Prefix + ".")).Select(x => x.UserId).ToArray();
             db.Sessions.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
             db.PasswordOtps.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
-            db.Users.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
+            db.UserAccounts.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
         }
         base.Dispose(disposing); if (disposing) sqlite.Dispose();
     }

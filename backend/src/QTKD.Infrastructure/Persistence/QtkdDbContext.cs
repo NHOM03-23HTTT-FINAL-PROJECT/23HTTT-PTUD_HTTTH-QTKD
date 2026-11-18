@@ -28,7 +28,14 @@ public sealed class QtkdDbContext : DbContext
     public DbSet<QTKD.Domain.Entities.Service> Services => Set<QTKD.Domain.Entities.Service>();
     public DbSet<QTKD.Domain.Entities.AreaService> AreaServices => Set<QTKD.Domain.Entities.AreaService>();
     public DbSet<QTKD.Domain.Entities.AreaAssignment> AreaAssignments => Set<QTKD.Domain.Entities.AreaAssignment>();
-    public DbSet<QTKD.Infrastructure.Persistence.Schema.UserAccount> UserAccounts => Set<QTKD.Infrastructure.Persistence.Schema.UserAccount>();
+    public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<LoginSession> Sessions => Set<LoginSession>();
+    public DbSet<PasswordOtp> PasswordOtps => Set<PasswordOtp>();
+    public DbSet<RoleDefinition> Roles => Set<RoleDefinition>();
+    public DbSet<Permission> Permissions => Set<Permission>();
+    public DbSet<RolePermission> Grants => Set<RolePermission>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

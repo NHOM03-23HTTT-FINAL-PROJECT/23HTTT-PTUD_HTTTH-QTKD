@@ -16,6 +16,16 @@ namespace QTKD.IntegrationTests;
 // No connection is opened. PostgreSQL execution is covered by DB/tests/dbtool-pglite.mjs and ef-schema-parity.mjs.
 public sealed class DatabaseToolingTests
 {
+    [Fact]
+    public void Migration_snapshot_and_area_enum_query_share_one_postgres_enum_mapping()
+    {
+        using var db = new QtkdDbContext(QtkdPersistence.Options("Host=offline.invalid"));
+        Assert.False(db.Database.HasPendingModelChanges());
+        var query = db.Areas.Where(area => area.Status == QTKD.Domain.Enums.ActiveStatus.Active).ToQueryString();
+        Assert.Contains("'Active'", query);
+        Assert.Contains("active_status", query);
+    }
+
     private static readonly IModel Model = DesignModel();
     private static readonly string Repo = FindRepo();
 
@@ -188,7 +198,9 @@ public sealed class DatabaseToolingTests
             ["user_account"] = ["password_changed_at"],
             ["login_session"] = ["last_activity_at", "logout_token_hash", "remember", "revocation_reason"],
             ["attachment"] = ["content_type", "file_size"],
-            ["customer"] = ["customer_code"],
+            ["customer"] = ["created_at", "created_by", "customer_code", "customer_updated_at", "flow_revision", "profile_updated_at", "service_groups"],
+            ["customer_status_decision"] = ["review_metadata"],
+            ["notification"] = ["source_event_key"],
             ["service"] = ["requires_area", "service_code"],
             ["contract"] = ["cancellation_reason", "cancelled_at", "cancelled_by", "contract_code", "customer_snapshot",
                 "owning_department_id", "source_mode", "template_code", "updated_at"],
@@ -200,7 +212,7 @@ public sealed class DatabaseToolingTests
             Assert.Equal(additions.GetValueOrDefault(table, []), actual.Except(columns).Order().ToArray());
         }
         // Dictionary FKs; user_account.role → role_definition and the two raw-SQL contract FKs came later.
-        var later = new HashSet<string> { "user_account.role", "contract.owning_department_id", "contract.cancelled_by" };
+        var later = new HashSet<string> { "user_account.role", "contract.owning_department_id", "contract.cancelled_by", "customer.created_by" };
         var fks = source["foreignKeys"]!.AsArray().Select(f => $"{f!["table"]}.{f["column"]}->{f["target"]}").Order().ToArray();
         var actualFks = entities.Where(e => tables.ContainsKey(e.Key)).SelectMany(e => e.Value.GetForeignKeys()
                 .Select(fk => (Column: $"{e.Key}.{fk.Properties[0].GetColumnName()}", Target: fk.PrincipalEntityType.GetTableName())))
@@ -226,7 +238,15 @@ public sealed class DatabaseToolingTests
         using var db = new QtkdDbContext(QtkdPersistence.Options("Host=offline.invalid"));
         var ids = db.Database.GetMigrations().ToList();
         Assert.Equal(MigrationSql.PrismaBaseline.Select(m => m.EfId), ids.Take(MigrationSql.PrismaBaseline.Count));
-        Assert.Equal(names.Count, ids.Count);
+        var assembly = db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsAssembly>();
+        var metadataNames = new[] { "_CustomerEfRepositoryAlignment", "_CustomerAreaEnumAlignment" };
+        foreach (var name in metadataNames)
+        {
+            var metadataId = Assert.Single(ids, id => id.EndsWith(name, StringComparison.Ordinal));
+            var metadata = assembly.CreateMigration(assembly.Migrations[metadataId], db.Database.ProviderName!);
+            Assert.Empty(metadata.UpOperations); Assert.Empty(metadata.DownOperations);
+        }
+        Assert.Equal(names.Count + metadataNames.Length, ids.Count);
     }
 
     [Fact]

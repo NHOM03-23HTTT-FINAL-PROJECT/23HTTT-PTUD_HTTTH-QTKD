@@ -22,8 +22,8 @@ public class ContractCsrfApiTests
         using var seedClient = await factory.Client();
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-            foreach (var permission in new[] { "contracts.view", "approvals.approve" })
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
+            foreach (var permission in new[] { "contracts.view", "approvals.approve", "customers.view" })
             {
                 if (!await db.Grants.AnyAsync(g => g.Role == UserRole.SalesStaff && g.PermissionCode == permission))
                     db.Grants.Add(new RolePermission { Role = UserRole.SalesStaff, PermissionCode = permission });

@@ -25,7 +25,11 @@ export const authApi = {
     catch (error) {
       if (error instanceof ApiError) {
         const code = ['INVALID_CREDENTIALS', 'LOCKED', 'DISABLED'].includes(error.code) ? error.code as 'INVALID_CREDENTIALS' | 'LOCKED' | 'DISABLED' : 'SYSTEM_ERROR';
-        throw new LoginError(code, { remainingAttempts: error.detail.remainingAttempts, lockedUntil: error.detail.lockedUntil ? Date.parse(error.detail.lockedUntil) : undefined });
+        const { remainingAttempts, lockedUntil } = error.detail;
+        throw new LoginError(code, {
+          remainingAttempts: remainingAttempts ?? undefined,
+          lockedUntil: lockedUntil ? Date.parse(lockedUntil) : undefined,
+        });
       }
       throw error;
     }

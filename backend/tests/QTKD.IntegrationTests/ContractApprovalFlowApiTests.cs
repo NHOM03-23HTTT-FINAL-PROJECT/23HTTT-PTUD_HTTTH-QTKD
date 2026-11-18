@@ -23,12 +23,12 @@ public sealed class ContractApprovalFlowApiTests
         store.Document = store.Document with { Steps = store.Document.Steps.Select((s, i) => s with { AssigneeId = ids[i] }).ToArray() };
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
             var roles = new[] { UserRole.SalesManager, UserRole.LegalStaff, UserRole.BoardMember };
             var departments = new[] { "KD", "PC", "BGD" };
             for (var i = 0; i < 3; i++)
             {
-                var user = await db.Users.SingleAsync(u => u.UserId == ids[i]); user.Role = roles[i];
+                var user = await db.UserAccounts.SingleAsync(u => u.UserId == ids[i]); user.Role = roles[i];
                 user.DepartmentId = (await db.Departments.SingleAsync(d => d.Code == departments[i])).DepartmentId;
                 db.Grants.Add(new() { Role = roles[i], PermissionCode = i == 1 ? "approvals.review-legal" : "approvals.approve" });
             }
@@ -52,13 +52,14 @@ public sealed class ContractApprovalFlowApiTests
         Assert.Equal(HttpStatusCode.OK, (await Act(sales, "sales", "accept")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Act(sales, "sales", "approve")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Act(sales, "legal", "approve")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Act(legal, "legal", "accept")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Act(legal, "legal", "approve")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Act(board, "board", "approve")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Act(legal, "legal", "handoff")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Act(board, "board", "accept")).StatusCode);
         var final = await Act(board, "board", "approve"); final.EnsureSuccessStatusCode();
         var result = await final.Content.ReadFromJsonAsync<ReviewOutcome>();
         Assert.Equal("approved", result!.Document.Status); Assert.Equal("completed", result.Document.RoundResult);
-        Assert.Equal(5, store.Audit.Count);
+        Assert.Equal(6, store.Audit.Count);
         Assert.Equal(HttpStatusCode.Conflict, (await Act(board, "board", "approve")).StatusCode);
     }
 }

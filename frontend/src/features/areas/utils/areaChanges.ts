@@ -73,9 +73,10 @@ export function currentVersionEntry(area: Area): AreaHistoryEntry {
     versioned[versioned.length - 1] ??
     history[history.length - 1] ?? {
       version: area.version || 1,
-      at: area.createdAt || new Date().toISOString(),
-      by: area.createdBy || 'Hệ thống',
-      byTitle: area.createdByTitle || 'Quản trị viên',
+      // Rỗng khi khu vực không có nhật ký (dữ liệu nạp sẵn): nơi hiển thị bỏ phần thời điểm/người thao tác.
+      at: area.createdAt,
+      by: area.createdBy,
+      byTitle: area.createdByTitle,
       action: 'Tạo mới khu vực',
       kind: 'create',
     }

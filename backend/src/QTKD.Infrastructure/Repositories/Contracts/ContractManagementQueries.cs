@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
 using QTKD.Domain.Contracts;
+using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence.Schema;
 using Area = QTKD.Domain.Entities.Area;
 using Service = QTKD.Domain.Entities.Service;
@@ -44,9 +45,19 @@ public partial class ContractRepository
         RequiresArea = s.RequiresArea
     };
 
-    public async Task<ContractCatalog> CatalogAsync(CancellationToken ct) => new()
+    // Preserve the customer boundary when integrating main's EF contract repository.
+    private IQueryable<Customer> AvailableCustomers(Actor actor) =>
+        from c in db.Set<Customer>().AsNoTracking()
+        join owner in Users on c.AccountManagerId equals owner.UserId
+        from viewer in Users.Where(u => u.UserId == actor.Id && u.Status == QTKD.Domain.Identity.UserStatus.Active)
+        join department in db.Set<Department>() on viewer.DepartmentId equals department.DepartmentId
+        where department.Code == "KD" && owner.DepartmentId == viewer.DepartmentId && c.Status == ActiveStatus.Active
+            && db.Set<RolePermission>().Any(p => p.Role == viewer.Role && p.PermissionCode == "customers.view")
+        select c;
+
+    public async Task<ContractCatalog> CatalogAsync(Actor actor, CancellationToken ct) => new()
     {
-        Customers = await db.Set<Customer>().AsNoTracking().Where(c => c.Status == ActiveStatus.Active).Select(CustomerData).ToListAsync(ct),
+        Customers = await AvailableCustomers(actor).OrderBy(c => c.CustomerName).ThenBy(c => c.CustomerCode).Select(CustomerData).ToListAsync(ct),
         Areas = await Areas.OrderBy(a => a.HierarchyPath).Select(AreaData).ToListAsync(ct),
         Services = await Services.OrderBy(s => s.ServiceCode).Select(ServiceData).ToListAsync(ct)
     };
@@ -77,13 +88,28 @@ public partial class ContractRepository
         }
         if (!string.IsNullOrEmpty(query.Status))
         {
-            var status = Enum.Parse<ContractStatus>(query.Status.Replace("-", ""), true);
-            source = source.Where(c => c.Status == status);
+            if (query.Status == "in-progress")
+                source = source.Where(c => c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview);
+            else if (query.Status == "later-step")
+                // Sales review (step 1) is finished and the running round is waiting at Legal or Board.
+                source = source.Where(c => (c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview) &&
+                    Rounds.Any(r => r.ContractId == c.ContractId && r.Result == ApprovalResult.Running &&
+                        Steps.Any(s => s.RoundId == r.RoundId && s.StepOrder == 1 && s.StepStatus == ApprovalStepStatus.Completed)));
+            else if (query.Status == "needs-action")
+                source = source.Where(c => c.Status == ContractStatus.Draft || c.Status == ContractStatus.RevisionRequested);
+            else
+            {
+                var status = Enum.Parse<ContractStatus>(query.Status.Replace("-", ""), true);
+                source = source.Where(c => c.Status == status);
+            }
         }
         if (!string.IsNullOrEmpty(query.ContractType))
             source = source.Where(c => c.ContractType == query.ContractType);
         if (!string.IsNullOrEmpty(query.AreaCode))
             source = source.Where(c => Items.Any(i => i.ContractId == c.ContractId && Areas.Any(a => a.AreaId == i.AreaId && a.AreaCode == query.AreaCode)));
+        // "Theo dõi tiến độ" (SYS-CTR-11 A10): only records submitted at least once.
+        if (query.View == "tracking")
+            source = source.Where(c => Rounds.Any(r => r.ContractId == c.ContractId));
 
         var today = ContractCalendar.Today(clock ?? TimeProvider.System);
         var timed = from c in source
@@ -120,9 +146,16 @@ public partial class ContractRepository
                               CustomerName = customer.CustomerName,
                               EffectiveFrom = c.StartDate,
                               EffectiveTo = t.End,
+                              Value = c.ContractValue,
                               Status = c.Status.ToString(),
                               OwnerName = owner.FullName,
-                              UpdatedAt = c.UpdatedAt
+                              UpdatedAt = c.UpdatedAt,
+                              StepLabel = (from r in Rounds
+                                           where r.ContractId == c.ContractId && r.Result == ApprovalResult.Running
+                                           from s in Steps
+                                           where s.RoundId == r.RoundId && s.StepStatus != ApprovalStepStatus.Completed
+                                           orderby s.StepOrder
+                                           select s.StepName).FirstOrDefault()
                           }).Skip((query.Page - 1) * query.Size).Take(query.Size).ToListAsync(ct);
         var ids = page.Select(c => c.Id).ToArray();
         var areas = await (from i in Items
@@ -144,10 +177,13 @@ public partial class ContractRepository
         return await FindAsync(actor, code, ct);
     }
 
-    public async Task<ContractReferences> LockReferencesAsync(ContractDraft draft, CancellationToken ct)
+    public async Task<ContractReferences> LockReferencesAsync(Actor actor, ContractDraft draft, CancellationToken ct)
     {
-        var customers = await db.Set<Customer>().FromSqlInterpolated($"SELECT * FROM qtkd.customer WHERE customer_code = {draft.CustomerCode} FOR SHARE")
-            .AsNoTracking().Select(CustomerData).ToListAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(22023)", ct);
+        var customerId = await AvailableCustomers(actor).Where(c => c.CustomerCode == draft.CustomerCode).Select(c => (Guid?)c.CustomerId).SingleOrDefaultAsync(ct);
+        var customers = customerId is { } id
+            ? await db.Set<Customer>().FromSqlInterpolated($"SELECT * FROM qtkd.customer WHERE customer_id = {id} FOR SHARE").AsNoTracking().Select(CustomerData).ToListAsync(ct)
+            : new List<ContractCustomer>();
         var result = new ContractReferences { Customer = customers.SingleOrDefault() };
         var services = new List<ContractCatalogService>();
         foreach (var item in draft.Services.OrderBy(s => s.ServiceCode, StringComparer.Ordinal))

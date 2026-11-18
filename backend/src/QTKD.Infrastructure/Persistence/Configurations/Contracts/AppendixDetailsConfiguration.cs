@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using QTKD.Domain.Contracts;
+using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence.Schema;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Contracts;

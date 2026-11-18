@@ -32,8 +32,8 @@ Password mới tối thiểu 12 ký tự, tối đa 72 byte UTF-8, có hoa/thư�
 Password tạm chỉ vào session/activity/refresh/logout/change-password; endpoint khác trả 403 PASSWORD_CHANGE_REQUIRED.
 JWT 10 phút, clock skew 60 giây; idle 30 phút, tuyệt đối 8 giờ. Ghi nhớ chỉ thay đổi persistence cookie.
 
-Sai credential trả 401 INVALID_CREDENTIALS chung, không hiển thị số lần còn lại cho login HTTP.
-Đang khóa và đã xác minh đúng mật khẩu: 423 LOCKED kèm lockedUntil; disabled: 403 DISABLED.
+Tên đăng nhập không tồn tại hoặc sai mật khẩu dưới ngưỡng khóa trả 401 INVALID_CREDENTIALS chung, không hiển thị số lần còn lại.
+Lần sai thứ 5 và mọi lần đăng nhập trong thời gian tạm khóa trả 423 LOCKED kèm lockedUntil. Khi mật khẩu đúng nhưng tài khoản đã bị vô hiệu hóa, trả 403 DISABLED.
 Đổi mật khẩu sai hiện tại: 400 WRONG_CURRENT, tới lần 5: 400 LOCKED và thu hồi phiên.
 Phiên kết thúc có code expired/password-changed/locked/disabled/permissions-changed. Token hỏng trả SESSION_ENDED.
 
@@ -65,6 +65,8 @@ Các request gửi JSON và cần `X-QTKD-CSRF: 1` cùng Origin trong danh sách
 | GET | /roles | code, name, department, permissions | roles.manage |
 | PUT | /roles/{code}/permissions | permissions: string[]; thay toàn bộ grants của role | roles.manage |
 | GET | /permissions | Mã permission catalog | roles.manage |
+
+Các route POST và PUT quản trị yêu cầu thêm `X-QTKD-CSRF: 1` và `Origin` thuộc `Cors:Origins`. Thiếu hoặc sai điều kiện CSRF trả `403 CSRF_REJECTED`.
 
 Cấp user thiếu role/role không hợp lệ hoặc role không thuộc phòng ban: 400.
 Username dùng chữ thường a-z, số, dấu ._-; email chuẩn hóa lowercase và unique.

@@ -10,6 +10,7 @@ using Area = QTKD.Domain.Entities.Area;
 using Service = QTKD.Domain.Entities.Service;
 using UserRole = QTKD.Domain.Identity.UserRole;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
+using UserAccount = QTKD.Domain.Identity.UserAccount;
 using Xunit;
 
 namespace QTKD.IntegrationTests;

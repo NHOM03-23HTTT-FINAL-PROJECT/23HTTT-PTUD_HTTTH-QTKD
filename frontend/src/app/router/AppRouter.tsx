@@ -1,5 +1,6 @@
 import { BACKEND_ENABLED as CONTRACTS_API_ENABLED } from '@/features/contracts/config/backend';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { useState } from 'react';
+import { createBrowserRouter, RouterProvider, Route, Routes, Navigate } from 'react-router-dom';
 import { ACCOUNT_NAV, WORKSPACE_NAV } from '@/constants/navigation';
 import { ROUTES } from '@/constants/routes';
 import { ChangePasswordPage } from '@/features/auth/pages/ChangePasswordPage';
@@ -30,6 +31,7 @@ import { SigningCreatePage } from '@/features/contracts/pages/SigningCreatePage'
 import { SigningProgressPage } from '@/features/contracts/pages/SigningProgressPage';
 import { ContractProgressPage } from '@/features/contracts/pages/ContractProgressPage';
 import { ApprovalAssignmentPage } from '@/features/contracts/pages/ApprovalAssignmentPage';
+import { AuditLogPage } from '@/features/audit-logs/pages/AuditLogPage';
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
 import { NotificationOpenPage } from '@/features/notifications/pages/NotificationOpenPage';
 import { NotificationsPage } from '@/features/notifications/pages/NotificationsPage';
@@ -41,6 +43,7 @@ import { NavPlaceholderPage, NotFoundPage, RecordPlaceholderPage } from './Place
 /** Đường dẫn trong menu đã có màn hình thật, không dùng trang giữ chỗ. */
 const IMPLEMENTED_PATHS = new Set<string>([
   '/phe-duyet/phoi-hop',
+  ROUTES.auditLogs,
   ROUTES.changePassword,
   ROUTES.customers,
   ROUTES.customerCreate,
@@ -48,6 +51,8 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.areaCreate,
   ROUTES.areaLookup,
   ROUTES.areaHierarchy,
+  ROUTES.areaChangeParent,
+  ROUTES.areaAssignStaff,
   ROUTES.contractCreate,
   ROUTES.contracts,
   ROUTES.contractRevision,
@@ -70,11 +75,10 @@ const NAV_PATHS = [
 ].filter((path) => !IMPLEMENTED_PATHS.has(path));
 
 export function AppRouter() {
-  return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
-  );
+  // A data router lets customer forms block PUSH, REPLACE and browser back/forward
+  // through the supported useBlocker API; the existing route tree is unchanged.
+  const [router] = useState(() => createBrowserRouter([{ path: '*', element: <AppRoutes /> }]));
+  return <RouterProvider router={router} />;
 }
 
 export function AppRoutes() {
@@ -104,7 +108,7 @@ export function AppRoutes() {
             <Route
               path={ROUTES.customers}
               element={
-                <BusinessRoute permission="customers.view" label="Danh sách khách hàng">
+                <BusinessRoute permission="customers.view" label="Danh sách khách hàng" apiReady>
                   <CustomerListPage />
                 </BusinessRoute>
               }
@@ -112,7 +116,7 @@ export function AppRoutes() {
             <Route
               path={ROUTES.customerCreate}
               element={
-                <BusinessRoute permission="customers.create" label="Tạo khách hàng">
+                <BusinessRoute permission="customers.create" label="Tạo khách hàng" apiReady>
                   <CustomerCreatePage />
                 </BusinessRoute>
               }
@@ -120,7 +124,7 @@ export function AppRoutes() {
             <Route
               path="/khach-hang/:code"
               element={
-                <BusinessRoute permission="customers.view" label="Hồ sơ khách hàng">
+                <BusinessRoute permission="customers.view" label="Hồ sơ khách hàng" apiReady>
                   <CustomerDetailPage />
                 </BusinessRoute>
               }
@@ -128,7 +132,7 @@ export function AppRoutes() {
             <Route
               path="/khach-hang/:code/chinh-sua"
               element={
-                <BusinessRoute permission="customers.update" label="Chỉnh sửa khách hàng">
+                <BusinessRoute permission="customers.update" label="Chỉnh sửa khách hàng" apiReady>
                   <CustomerEditPage />
                 </BusinessRoute>
               }
@@ -136,7 +140,7 @@ export function AppRoutes() {
             <Route
               path="/khach-hang/:code/tam-ngung"
               element={
-                <BusinessRoute permission="customers.change-status" label="Tạm ngưng khách hàng">
+                <BusinessRoute permission="customers.view" label="Tạm ngưng khách hàng" apiReady>
                   <CustomerSuspendPage />
                 </BusinessRoute>
               }
@@ -144,18 +148,14 @@ export function AppRoutes() {
             <Route
               path="/khach-hang/:code/kich-hoat-lai"
               element={
-                <BusinessRoute permission="customers.change-status" label="Kích hoạt lại khách hàng">
+                <BusinessRoute permission="customers.view" label="Kích hoạt lại khách hàng" apiReady>
                   <CustomerReactivatePage />
                 </BusinessRoute>
               }
             />
             <Route
               path={ROUTES.areas}
-              element={
-                <BusinessRoute permission="areas.view" label="Danh sách khu vực">
-                  <AreaLookupPage key="list" variant="list" />
-                </BusinessRoute>
-              }
+              element={<Navigate to={ROUTES.areaLookup} replace />}
             />
             <Route
               path={ROUTES.areaLookup}
@@ -170,6 +170,22 @@ export function AppRoutes() {
               element={
                 <BusinessRoute permission="areas.view" label="Sơ đồ phân cấp">
                   <AreaLookupPage key="hierarchy" variant="hierarchy" />
+                </BusinessRoute>
+              }
+            />
+            <Route
+              path={ROUTES.areaChangeParent}
+              element={
+                <BusinessRoute permission="areas.manage" label="Đổi khu vực cha">
+                  <AreaLookupPage key="change-parent" variant="change-parent" />
+                </BusinessRoute>
+              }
+            />
+            <Route
+              path={ROUTES.areaAssignStaff}
+              element={
+                <BusinessRoute permission="areas.manage" label="Phân công nhân sự khu vực">
+                  <AreaLookupPage key="assign-staff" variant="assign-staff" />
                 </BusinessRoute>
               }
             />
@@ -240,7 +256,7 @@ export function AppRoutes() {
             <Route
               path="/hop-dong/:code/tien-do"
               element={
-                <BusinessRoute permission="contracts.view" label="Tiến độ và lịch sử phê duyệt">
+                <BusinessRoute permission="contracts.view" label="Tiến độ và lịch sử phê duyệt" apiReady={CONTRACTS_API_ENABLED}>
                   <ContractProgressPage />
                 </BusinessRoute>
               }
@@ -280,7 +296,7 @@ export function AppRoutes() {
             <Route
               path={ROUTES.approvalTracking}
               element={
-                <BusinessRoute permission="approvals.track" label="Theo dõi tiến độ">
+                <BusinessRoute permission="approvals.track" label="Theo dõi tiến độ" apiReady={CONTRACTS_API_ENABLED}>
                   <ContractListPage key="tracking" variant="tracking" />
                 </BusinessRoute>
               }
@@ -295,6 +311,14 @@ export function AppRoutes() {
             />
             <Route path="/phe-duyet/ho-so/:id" element={<ContractReviewPage />} />
             <Route path="/phe-duyet/phoi-hop" element={<BusinessRoute apiReady label="Phối hợp phòng ban"><CoordinationInboxPage /></BusinessRoute>} />
+            <Route
+              path={ROUTES.auditLogs}
+              element={
+                <BusinessRoute apiReady permission="audit.view" label="Nhật ký hệ thống">
+                  <AuditLogPage />
+                </BusinessRoute>
+              }
+            />
             <Route path="/bang-thanh-toan/:code" element={<RecordPlaceholderPage kind="payment" />} />
             {NAV_PATHS.map((path) => (
               <Route key={path} path={path} element={<NavPlaceholderPage />} />

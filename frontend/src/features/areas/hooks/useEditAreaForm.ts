@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/app/providers/AuthProvider';
 import type { SignOutReason } from '@/lib/auth/signOutNotice';
 import { areasApi } from '../api/areasApi';
@@ -52,6 +52,15 @@ export function useEditAreaForm({ area, onUpdated, onSessionEnded }: Options) {
   const [reason, setReason] = useState('');
   // Bước 2: kiểm tra tham chiếu trong Bảng giá, Hợp đồng, Phiếu sản lượng để khóa mã (ARE-07).
   const [references, setReferences] = useState<AreaReferences>(() => areasApi.getReferences(area.id));
+  useEffect(() => {
+    let active = true;
+    areasApi.fetchReferencesAsync(original.code).then((fetched) => {
+      if (active && fetched) setReferences(fetched);
+    });
+    return () => {
+      active = false;
+    };
+  }, [original.code]);
   const [attempted, setAttempted] = useState(false);
   const [serverAlert, setServerAlert] = useState<ServerAlert | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -137,7 +146,8 @@ export function useEditAreaForm({ area, onUpdated, onSessionEnded }: Options) {
         draft: values,
         reason,
       });
-      onUpdated(result);
+      // API không trả danh sách trường đã đổi: dùng thay đổi đã đối chiếu trên biểu mẫu cho banner kết quả.
+      onUpdated(result.changes.length > 0 ? result : { ...result, changes });
       return 'saved';
     } catch (error) {
       if (!(error instanceof UpdateAreaError)) {

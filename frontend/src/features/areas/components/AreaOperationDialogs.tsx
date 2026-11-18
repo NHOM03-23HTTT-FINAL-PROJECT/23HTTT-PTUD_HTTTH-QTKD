@@ -20,6 +20,7 @@ const ERROR_TEXT: Record<AreaOperationError['code'], string> = {
   ALREADY_ASSIGNED: 'Nhân viên này đang phụ trách khu vực. Chọn nhân viên khác hoặc kết thúc phân công hiện tại trước.',
   NO_CHANGES: 'Danh mục dịch vụ không thay đổi so với hiện tại.',
   SAME_STATUS: 'Khu vực đã ở trạng thái này. Tải lại trang để xem thông tin mới nhất.',
+  PARENT_SUSPENDED: 'Khu vực cấp trên đang tạm ngưng. Mở lại khu vực cấp trên trước khi mở lại khu vực này.',
   CONFLICT: 'Hồ sơ khu vực vừa được người khác cập nhật. Tải lại trang trước khi đổi trạng thái.',
   NOT_FOUND: 'Khu vực hoặc phân công không còn tồn tại.',
   FORBIDDEN: 'Tài khoản không còn quyền thực hiện thao tác này (chỉ Trưởng phòng Khai thác).',

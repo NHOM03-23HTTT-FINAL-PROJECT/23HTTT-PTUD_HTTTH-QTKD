@@ -2,12 +2,15 @@ import type { CurrentUser } from '@/app/providers/AuthProvider';
 import { BOARD_ROLES, LEGAL_ROLES } from '@/constants/roles';
 import { ROUTES } from '@/constants/routes';
 import { approvalApi, approvalReviewPath } from '@/features/contracts/api/approvalApi';
+import { customersApi } from '@/features/customers/api/customersApi';
+import { ApiError } from '@/lib/http/client';
 import type { ApprovalStepKey } from '@/features/contracts/types/contract';
 import type { NotificationItem, NotificationKind, NotificationRecordType } from '../types/notification';
 
 export const KIND_LABELS: Record<NotificationKind, string> = {
   General: 'Thông báo chung',
   ReviewAssigned: 'Được phân công',
+  ReviewAssignmentRequired: 'Hồ sơ chờ phân công',
   AssignmentRevoked: 'Thay đổi phân công',
   ReviewRequired: 'Hồ sơ cần xử lý',
   ApprovalResult: 'Kết quả duyệt',
@@ -44,7 +47,17 @@ export function notificationTarget(
   user: CurrentUser,
   mock: boolean,
 ): { path: string; verify?: () => Promise<unknown> } | null {
+  if (item.recordType === 'Customer') {
+    const code = item.recordTitle;
+    if (!user.permissions.has('customers.view') || !code || !/^KH-[0-9]{6,19}$/.test(code)) return null;
+    return { path: ROUTES.customerDetail(code), verify: async () => {
+      const customer = await customersApi.getCustomer(code);
+      if (!customer) throw new ApiError(404, 'NOT_FOUND');
+      return customer;
+    } };
+  }
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
+  if (item.kind === 'ReviewAssignmentRequired') return user.permissions.has('approvals.assign') ? { path: ROUTES.approvalAssignments } : null;
   if (mock) return user.permissions.has('contracts.view') ? { path: ROUTES.contractDetail(item.recordId) } : null;
   const step = approvalStep(user);
   if (!step) return null;

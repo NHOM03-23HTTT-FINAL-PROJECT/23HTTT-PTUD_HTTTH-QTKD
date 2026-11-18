@@ -46,6 +46,9 @@ export type ContractStatus =
   | 'expired'
   | 'cancelled';
 
+/** Bộ lọc tổng hợp chỉ dùng khi tra danh sách; không phải trạng thái lưu của hợp đồng. */
+export type ContractStatusFilter = ContractStatus | 'in-progress' | 'needs-action' | 'later-step';
+
 /** Tuyến duyệt hợp đồng: Trưởng phòng Kinh doanh → Pháp chế → Ban Giám đốc. */
 export type ApprovalStepKey = 'sales' | 'legal' | 'board';
 
@@ -194,6 +197,7 @@ export type ContractListItem = Pick<
   | 'customerName'
   | 'effectiveFrom'
   | 'effectiveTo'
+  | 'value'
   | 'status'
   | 'ownerName'
   | 'updatedAt'
@@ -204,7 +208,7 @@ export type ContractScope = 'own' | 'department' | 'granted' | 'assigned';
 export type ContractListQuery = {
   documentType?: 'all' | 'contract' | 'appendix';
   keyword: string;
-  status: ContractStatus | '';
+  status: ContractStatusFilter | '';
   areaCode: string;
   contractType: string;
   page: number;
@@ -226,6 +230,7 @@ export type ApprovalInboxItem = ContractListItem & {
   assignedAt?: string;
   decidedAt?: string;
   decision?: ApprovalDecision;
+  reviewState?: ApprovalStepState;
 };
 
 export type ContractActionErrorCode =

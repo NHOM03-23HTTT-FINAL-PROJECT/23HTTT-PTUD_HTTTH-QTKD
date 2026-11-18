@@ -26,9 +26,9 @@ public sealed class IdentityApiTests : IDisposable
         response.EnsureSuccessStatusCode(); var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.GetProperty("accessToken").GetString()); return body;
     }
-    private async Task Mutate(Func<IdentityDbContext, Task> change)
+    private async Task Mutate(Func<QtkdDbContext, Task> change)
     {
-        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        await using var scope = factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
         await change(db); await db.SaveChangesAsync();
     }
     private string Jwt(Guid userId, Guid sessionId, DateTime expires, string? issuer = null, string? audience = null, string? key = null, string algorithm = SecurityAlgorithms.HmacSha256)
@@ -67,9 +67,9 @@ public sealed class IdentityApiTests : IDisposable
     {
         using var client = await factory.Client();
         await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        await db.Users.SingleAsync(x => x.UserId == factory.StaffId);
-        await Mutate(async other => (await other.Users.SingleAsync(x => x.UserId == factory.StaffId)).PasswordHash = BCrypt.Net.BCrypt.HashPassword(factory.Password + "Changed", 12));
+        var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
+        await db.UserAccounts.SingleAsync(x => x.UserId == factory.StaffId);
+        await Mutate(async other => (await other.UserAccounts.SingleAsync(x => x.UserId == factory.StaffId)).PasswordHash = BCrypt.Net.BCrypt.HashPassword(factory.Password + "Changed", 12));
         var identity = scope.ServiceProvider.GetRequiredService<IIdentityService>();
         var failure = await Assert.ThrowsAsync<IdentityFailure>(() => identity.Login(new LoginRequest(factory.Prefix + ".staff", factory.Password), null, null, default));
         Assert.Equal(401, failure.Status);
@@ -90,6 +90,85 @@ public sealed class IdentityApiTests : IDisposable
         using var client = await factory.Client(); await Login(client);
         var response = await client.GetAsync("/api/v1/users"); Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.DoesNotContain("passwordHash", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Administration_writes_require_csrf_and_a_trusted_origin()
+    {
+        using var client = await factory.Client();
+        await Login(client);
+
+        async Task<JsonElement> Check(HttpMethod method, string path, object body, HttpStatusCode success)
+        {
+            const string trusted = "https://localhost:7156";
+            async Task<HttpResponseMessage> Send(string? header, string? origin)
+            {
+                using var request = new HttpRequestMessage(method, "/api/v1" + path) { Content = JsonContent.Create(body) };
+                if (header is not null) request.Headers.Add("X-QTKD-CSRF", header);
+                if (origin is not null) request.Headers.Add("Origin", origin);
+                return await client.SendAsync(request);
+            }
+
+            foreach (var (header, origin) in new[] { (null, trusted), ("0", trusted), ("1", null), ("1", "https://untrusted.invalid") })
+            {
+                using var rejected = await Send(header, origin);
+                Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
+                Assert.Equal("CSRF_REJECTED", (await rejected.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+            }
+
+            using var accepted = await Send("1", trusted);
+            Assert.Equal(success, accepted.StatusCode);
+            return success == HttpStatusCode.NoContent ? default : await accepted.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        client.DefaultRequestHeaders.Remove("Origin");
+        client.DefaultRequestHeaders.Remove("X-QTKD-CSRF");
+        var account = await Check(HttpMethod.Post, "/users", new
+        {
+            username = factory.Prefix + ".csrf",
+            email = factory.Prefix + ".csrf@example.invalid",
+            fullName = "CSRF Test",
+            departmentId = factory.SalesDepartment,
+            role = "NV_KD",
+            password = factory.Password
+        }, HttpStatusCode.Created);
+        await Check(HttpMethod.Put, $"/users/{account.GetProperty("id").GetGuid()}", new
+        {
+            fullName = "CSRF Test Updated",
+            departmentId = factory.SalesDepartment,
+            role = "NV_KD",
+            status = "Active"
+        }, HttpStatusCode.OK);
+        var code = "CSRF_" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var department = await Check(HttpMethod.Post, "/departments", new { code, name = "CSRF Test" }, HttpStatusCode.OK);
+        await Check(HttpMethod.Put, $"/departments/{department.GetProperty("departmentId").GetGuid()}",
+            new { code, name = "CSRF Test Updated" }, HttpStatusCode.OK);
+        var roles = await client.GetFromJsonAsync<JsonElement>("/api/v1/roles");
+        var permissions = roles.EnumerateArray().Single(role => role.GetProperty("code").GetString() == "QTHT").GetProperty("permissions");
+        await Check(HttpMethod.Put, "/roles/QTHT/permissions", new { permissions }, HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Auth_policy_returns_429_when_the_request_limit_is_reached()
+    {
+        using var client = await factory.Client();
+        for (int i = 0; i < 30; i++)
+        {
+            using var response = await client.PostAsync("/api/v1/auth/logout", null);
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+        using var limited = await client.PostAsync("/api/v1/auth/logout", null);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.Equal("RATE_LIMITED", (await limited.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Invalid_controller_payload_uses_the_identity_error_envelope()
+    {
+        using var client = await factory.Client();
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("VALIDATION", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
     }
     [Fact]
     public async Task Missing_token_is_401_without_redirect()
@@ -206,8 +285,45 @@ public sealed class IdentityApiTests : IDisposable
     public async Task Five_failures_share_username_email_lockout_and_do_not_issue_token()
     {
         using var client = await factory.Client();
-        for (int i = 0; i < 5; i++) await client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = factory.Prefix + ".staff" + (i % 2 == 0 ? "" : "@example.invalid"), password = "Wrong.Password@2026" });
-        Assert.Equal((HttpStatusCode)423, (await client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = factory.Prefix + ".staff", password = factory.Password })).StatusCode);
+        var identifier = factory.Prefix + ".staff";
+        var beforeLock = DateTimeOffset.UtcNow;
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            var loginIdentifier = attempt % 2 == 0 ? identifier + "@example.invalid" : identifier;
+            using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { identifier = loginIdentifier, password = "Wrong.Password@2026" });
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.False(response.Headers.Contains("Set-Cookie"));
+            Assert.False(body.TryGetProperty("accessToken", out _));
+
+            if (attempt < 5)
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+                Assert.Equal("INVALID_CREDENTIALS", body.GetProperty("code").GetString());
+                continue;
+            }
+
+            Assert.Equal(HttpStatusCode.Locked, response.StatusCode);
+            Assert.Equal("LOCKED", body.GetProperty("code").GetString());
+            Assert.InRange(body.GetProperty("lockedUntil").GetDateTimeOffset(),
+                beforeLock.AddMinutes(15), DateTimeOffset.UtcNow.AddMinutes(15));
+        }
+
+        foreach (var password in new[] { "Wrong.Password@2026", factory.Password })
+        {
+            using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { identifier, password });
+            Assert.Equal(HttpStatusCode.Locked, response.StatusCode);
+            Assert.False(response.Headers.Contains("Set-Cookie"));
+        }
+
+        await Mutate(async db => (await db.UserAccounts.SingleAsync(x => x.UserId == factory.StaffId)).LockedUntil = DateTime.UtcNow.AddSeconds(-1));
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            using var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { identifier, password = "Wrong.Password@2026" });
+            Assert.Equal(attempt < 5 ? HttpStatusCode.Unauthorized : HttpStatusCode.Locked, response.StatusCode);
+        }
+
+        await Mutate(async db => (await db.UserAccounts.SingleAsync(x => x.UserId == factory.StaffId)).LockedUntil = DateTime.UtcNow.AddSeconds(-1));
+        await Login(client, "staff");
     }
     [Fact]
     public async Task Missing_role_input_is_400_and_broken_role_configuration_is_500_without_session()

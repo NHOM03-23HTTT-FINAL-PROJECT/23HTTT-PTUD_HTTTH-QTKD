@@ -11,6 +11,7 @@ using Area = QTKD.Domain.Entities.Area;
 using Service = QTKD.Domain.Entities.Service;
 using AreaService = QTKD.Domain.Entities.AreaService;
 using AreaStatus = QTKD.Domain.Enums.ActiveStatus;
+using UserAccount = QTKD.Domain.Identity.UserAccount;
 
 namespace QTKD.Infrastructure.Repositories;
 
@@ -70,7 +71,8 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
                                orderby s.StepOrder
                                select new ApprovalStepRecord(s.StepId, s.StepOrder, s.StepName, s.AssigneeId, a == null ? null : a.FullName,
                                    a == null ? null : a.Role.ToString(), s.AssignedAt, s.AcceptedAt, s.StepStatus.ToString(), s.Decision == null ? null : s.Decision.ToString(), d == null ? null : d.FullName, s.DecidedAt, s.Comment)).ToListAsync(ct);
-            approval.Add(new(r.RoundId, r.RoundNo, r.SubmittedBy, submittedBy, r.SubmittedAt, r.RecordVersion, r.RecordSnapshot, r.EndedAt, r.Result.ToString(), steps));
+            var log = await ApprovalLogOf(row.ContractId, r.RoundId, steps.Select(s => s.Id).ToHashSet(), ct);
+            approval.Add(new(r.RoundId, r.RoundNo, r.SubmittedBy, submittedBy, r.SubmittedAt, r.RecordVersion, r.RecordSnapshot, r.EndedAt, r.Result.ToString(), steps, log));
         }
         var history = await (from a in db.Set<AuditLog>().AsNoTracking().Where(a => a.EntityType == "Contract" && a.EntityId == row.ContractId)
                              from u in db.Set<UserAccount>().Where(u => u.UserId == a.ActorId).DefaultIfEmpty()
@@ -84,6 +86,35 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
             [], attachments, approval, [], cancellation, last == null ? null : new ApprovalDecisionRecord(last.Label, last.DecidedByName ?? "", last.DecidedAt, last.Comment), history);
         return new(record, detail, new(parent.ContractId, parent.ContractCode, parent.Title, customer.CustomerName, parent.ContractType, parent.Status.ToString(), parent.StartDate, parent.EndDate, parent.Version), creator);
     }
+
+    // Match main's contract mapper: approval/assignment events belong to the round of their step;
+    // assignments show the resolved assignee name and do not masquerade as status transitions.
+    private async Task<IReadOnlyList<ApprovalLogRecord>> ApprovalLogOf(Guid contractId, Guid roundId, HashSet<Guid> stepIds, CancellationToken ct)
+    {
+        var users = db.Set<UserAccount>().AsNoTracking();
+        var rows = await (from a in db.Set<AuditLog>().AsNoTracking()
+                          where a.EntityId == contractId && (a.EntityType == "ContractApproval" || a.EntityType == "ContractApprovalAssignment")
+                          from u in users.Where(u => u.UserId == a.ActorId).DefaultIfEmpty()
+                          orderby a.ActedAt
+                          select new { a.ActedAt, a.EntityType, a.Action, ActorName = u == null ? null : u.FullName, a.StatusBefore, a.StatusAfter, a.ValueAfter, a.Note }).ToListAsync(ct);
+        var parsed = rows.Select(r =>
+        {
+            var value = r.ValueAfter is null ? null : JsonNode.Parse(r.ValueAfter);
+            return (Row: r, StepId: Id(value?["stepId"]), RoundId: Id(value?["roundId"]), AssigneeId: Id(value?["assigneeId"]));
+        }).Where(r => r.StepId is Guid step && stepIds.Contains(step) && (r.RoundId is null || r.RoundId == roundId)).ToList();
+        var assigneeIds = parsed.Where(p => p.AssigneeId is not null).Select(p => p.AssigneeId!.Value).Distinct().ToList();
+        var names = await users.Where(u => assigneeIds.Contains(u.UserId)).ToDictionaryAsync(u => u.UserId, u => u.FullName, ct);
+        return parsed.Select(p =>
+        {
+            var r = p.Row;
+            var assignment = r.EntityType == "ContractApprovalAssignment";
+            var note = assignment ? p.AssigneeId is Guid id && names.TryGetValue(id, out var name) ? $"Giao cho {name}" : null : r.Note;
+            return new ApprovalLogRecord(r.ActedAt, p.StepId, r.Action, r.ActorName,
+                assignment ? null : r.StatusBefore, assignment ? null : r.StatusAfter, note);
+        }).ToList();
+    }
+    private static Guid? Id(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var id) ? id : null;
 
     private IQueryable<Contract> Filter(Actor actor, AppendixQuery q)
     {

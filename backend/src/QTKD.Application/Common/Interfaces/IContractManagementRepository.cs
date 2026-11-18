@@ -7,12 +7,12 @@ namespace QTKD.Application.Common.Interfaces;
 // Data access for CRUD, attachments and cancellation. Submission remains in IContractRepository.
 public interface IContractManagementRepository
 {
-    Task<ContractCatalog> CatalogAsync(CancellationToken ct);
+    Task<ContractCatalog> CatalogAsync(Actor actor, CancellationToken ct);
     Task<ContractFilters> FiltersAsync(Actor actor, CancellationToken ct);
     Task<ContractPage> ListAsync(Actor actor, ContractQuery query, CancellationToken ct);
     Task<ContractRecord?> LockAsync(Actor actor, string code, CancellationToken ct);
     Task<JsonObject> TransactionAsync(Func<Task<JsonObject>> action, CancellationToken ct);
-    Task<ContractReferences> LockReferencesAsync(ContractDraft draft, CancellationToken ct);
+    Task<ContractReferences> LockReferencesAsync(Actor actor, ContractDraft draft, CancellationToken ct);
     Task<string> SaveDraftAsync(Guid? id, Actor actor, ContractDraft draft, decimal value, string customerSnapshot, CancellationToken ct);
     Task CancelAsync(Guid id, Guid actorId, string reason, CancellationToken ct);
     Task<bool> HasSignedAsync(Guid id, CancellationToken ct);
@@ -107,10 +107,13 @@ public class ContractListItem
     public string CustomerName { get; set; } = string.Empty;
     public DateOnly EffectiveFrom { get; set; }
     public DateOnly EffectiveTo { get; set; }
+    public decimal Value { get; set; }
     public string Status { get; set; } = string.Empty;
     public string OwnerName { get; set; } = string.Empty;
     public DateTime UpdatedAt { get; set; }
     public IReadOnlyList<string> AreaCodes { get; set; } = [];
+    /// <summary>Current step of the running approval round, if any (SYS-CTR-11 A10).</summary>
+    public string? StepLabel { get; set; }
 }
 
 public class ContractReferences

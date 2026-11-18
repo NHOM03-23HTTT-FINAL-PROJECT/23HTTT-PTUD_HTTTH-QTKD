@@ -139,6 +139,7 @@ function toListItem(contract: Contract): ContractListItem {
     customerName: contract.customerName,
     effectiveFrom: contract.effectiveFrom,
     effectiveTo: contract.effectiveTo,
+    value: contract.value,
     status: contract.status,
     ownerName: contract.ownerName,
     updatedAt: contract.updatedAt,
@@ -266,11 +267,21 @@ export function mockListContracts({ userId, signedInAt, query, variant, retry }:
   const matched = allContracts()
     .filter((contract) => canView(contract, user))
     .filter((contract) => variant !== 'tracking' || contract.rounds.length > 0)
-    .filter((contract) => !query.status || contract.status === query.status)
+    .filter((contract) =>
+      !query.status ||
+      (query.status === 'in-progress'
+        ? contract.status === 'submitted' || contract.status === 'under-review'
+        : query.status === 'later-step'
+          ? (contract.status === 'submitted' || contract.status === 'under-review') &&
+            ['legal', 'board'].includes(activeStep(latestRound(contract))?.key ?? '')
+        : query.status === 'needs-action'
+          ? contract.status === 'draft' || contract.status === 'revision-requested'
+          : contract.status === query.status),
+    )
     .filter((contract) => !query.contractType || contract.contractType === query.contractType)
     .filter((contract) => !query.areaCode || contract.services.some((item) => item.areaCode === query.areaCode || item.areaCode.startsWith(`${query.areaCode}-`)))
     .filter((contract) => !keyword || fold(`${contract.code} ${contract.title} ${contract.customerName} ${contract.customerCode}`).includes(keyword))
-    .sort((a, b) => b.code.localeCompare(a.code));
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.code.localeCompare(a.code));
   const start = (query.page - 1) * query.size;
   return { items: matched.slice(start, start + query.size).map(toListItem), total: matched.length, page: query.page, size: query.size, scope: scopeOf(user) };
 }
@@ -623,6 +634,7 @@ export function mockListApprovalInbox({ userId, signedInAt, step, done }: InboxR
             assignedAt: item.assignedAt,
             decidedAt: item.decidedAt,
             decision: item.decision,
+            reviewState: item.state,
           };
         });
     })
