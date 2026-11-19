@@ -23,7 +23,7 @@ import { newId } from '../hooks/useContractDraftForm';
 import { ContractActionError, CreateContractError, type Contract, type SubmitCheck } from '../types/contract';
 import { CONTRACT_STATUS_BADGE, EDITABLE_STATUSES, STEP_LABELS } from '../utils/contractStatus';
 import './Contracts.css';
-import { CancellationPanel } from '../components/CancellationPanel';
+import { DocumentLifecyclePanel } from '../components/DocumentLifecyclePanel';
 import { formatDateTime } from '@/utils/format';
 import { RelatedAppendices } from '../components/RelatedAppendices';
 
@@ -315,16 +315,7 @@ export function ContractDetailPage() {
 
       <RecordNotice contract={contract} />
       {<ContractApprovalPanel key={contract.id ?? contract.code} user={user} contract={contract} onRefresh={refreshApprovalDetail} />}
-      <CancellationPanel
-        contract={contract}
-        onChange={(next) =>
-          apply(next, {
-            tone: 'success',
-            title: 'Đã ghi nhận thao tác',
-            body: 'Kết quả và lịch sử xử lý đã được lưu.',
-          })
-        }
-      />
+      <DocumentLifecyclePanel code={contract.code} onChanged={() => setRetry(n => n + 1)} />
 
       <div className="contract-layout contract-detail-layout">
         <ContractInfoSections contract={contract} />

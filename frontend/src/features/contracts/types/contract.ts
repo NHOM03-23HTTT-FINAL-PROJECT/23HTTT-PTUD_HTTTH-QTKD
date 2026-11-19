@@ -133,6 +133,7 @@ export type ApprovalRound = {
   submittedAt: string;
   contractVersion: number;
   result: ApprovalRoundResult;
+  endReason?: string | null;
   endedAt?: string;
   steps: ApprovalStep[];
   log: ApprovalLogEntry[];

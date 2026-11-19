@@ -144,6 +144,7 @@ public partial class ContractService
             ["configCode"] = Text(snapshot?["configCode"]) ?? "",
             ["configVersion"] = 1,
             ["endedAt"] = Time(r.EndedAt),
+            ["endReason"] = r.EndReason,
             ["result"] = r.Result switch
             {
                 "Running" => "in-progress",

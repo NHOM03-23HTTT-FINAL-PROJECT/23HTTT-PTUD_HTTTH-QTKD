@@ -19,6 +19,7 @@
     "test:outputs": "node tests/outputs-api.mjs",
     "test:appendix-signing": "node tests/appendix-signing-schema.mjs",
     "test:price-list": "node tests/price-list-lifecycle.mjs",
+    "test:sprint2-approvals": "dotnet build ../backend/src/QTKD.Api && node tests/sprint2-approvals-api.mjs",
     "test:appendix-code": "node tests/appendix-code-sequence.mjs",
     "check": "npm test && npm run test:ef-parity && npm run test:dbtool"
   },

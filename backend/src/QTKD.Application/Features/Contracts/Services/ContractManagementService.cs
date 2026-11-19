@@ -114,6 +114,12 @@ public partial class ContractService
         return Detail(await Find(actor, code, ct), actor);
     }
 
+    public async Task<JsonObject> Lifecycle(Actor actor, string code, CancellationToken ct)
+    {
+        ViewRole(actor);
+        return Detail(await _contracts.FindLifecycleAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404), actor);
+    }
+
     private async Task<ContractRecord> Locked(Actor actor, string code, CancellationToken ct)
     {
         ViewRole(actor);
@@ -133,13 +139,13 @@ public partial class ContractService
         ViewRole(actor);
         var result = await _contracts.IdempotentAsync(actor, operation, Key(key), payload, action, ct);
         if (result["replayed"]?.GetValue<bool>() == true && result["contract"]?["code"] is JsonValue replayCode)
-            await Find(actor, replayCode.GetValue<string>(), ct);
+            _ = await _contracts.FindLifecycleAsync(actor, replayCode.GetValue<string>(), ct) ?? throw new BusinessException("NOT_FOUND", 404);
         return result;
     }
 
     private async Task<JsonObject> Changed(Actor actor, string code, string action, ContractRecord? before, string? note, CancellationToken ct)
     {
-        var next = await Find(actor, code, ct);
+        var next = await _contracts.FindLifecycleAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var data = Detail(next, actor);
         var snapshot = data.DeepClone().AsObject();
         snapshot["auditActor"] = Object(new { actor.Id, actor.Name, actor.Role, actor.DepartmentId });

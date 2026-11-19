@@ -551,32 +551,17 @@ try {
       randomUUID(),
     )
   ).body.contract.cancellationRequests[0];
-  const blocked = await call(
+  const stopped = await call(
     `/contracts/${signingCode}/cancellation-requests/${signingRequest.id}/decision`,
     board,
     'POST',
     { baseVersion: signingRequest.version, approve: true, reason: '' },
     randomUUID(),
   );
-  assert.equal(blocked.body.code, 'SIGNING_CANCELLATION_REQUIRED');
-  assert.equal((await call(`/contracts/${signingCode}`, sales)).body.status, 'approved');
-  await db.query(
-    "UPDATE qtkd.signing_session SET status='Cancelled',reason='Isolated provider cancellation acknowledgement' WHERE signing_session_id=$1",
-    [signingId],
-  );
-  assert.equal(
-    (
-      await call(
-        `/contracts/${signingCode}/cancellation-requests/${signingRequest.id}/decision`,
-        board,
-        'POST',
-        { baseVersion: signingRequest.version, approve: true, reason: '' },
-        randomUUID(),
-      )
-    ).body.contract.status,
-    'cancelled',
-  );
-  pass('a running signing session blocks final cancellation until a provider acknowledgement exists');
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+  assert.equal(stopped.body.contract.status, 'cancelled');
+  assert.equal((await db.query('SELECT status FROM qtkd.signing_session WHERE signing_session_id=$1', [signingId])).rows[0].status, 'Cancelled');
+  pass('final cancellation atomically stops an unsigned simulated signing session');
   assert(
     (await db.query("SELECT count(*)::int n FROM qtkd.audit_log WHERE entity_type='Contract'")).rows[0].n >=
       8,

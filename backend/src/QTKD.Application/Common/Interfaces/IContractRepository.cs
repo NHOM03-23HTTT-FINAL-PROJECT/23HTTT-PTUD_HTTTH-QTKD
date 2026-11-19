@@ -17,6 +17,7 @@ public interface IContractRepository
 
     /// <summary>The contract with everything the detail screen shows; null when it is outside the actor's scope.</summary>
     Task<ContractRecord?> FindAsync(Actor actor, string code, CancellationToken ct);
+    Task<ContractRecord?> FindLifecycleAsync(Actor actor, string code, CancellationToken ct) => FindAsync(actor, code, ct);
 
     /// <summary>UC-CUS-06 tab Hợp đồng: the customer's contracts that are inside the actor's contract scope.</summary>
     Task<IReadOnlyList<CustomerContractRecord>> CustomerContractsAsync(Actor actor, string customerCode, CancellationToken ct);
@@ -75,7 +76,7 @@ public sealed record ContractAttachmentRecord(Guid Id, string Name, long Size);
 /// <summary>Snapshot is the JSON stored in approval_round.record_snapshot.</summary>
 public sealed record ApprovalRoundRecord(
     Guid Id, int No, Guid SubmittedById, string SubmittedByName, DateTime SubmittedAt, int RecordVersion,
-    string Snapshot, DateTime? EndedAt, string Result, IReadOnlyList<ApprovalStepRecord> Steps, IReadOnlyList<ApprovalLogRecord> Log);
+    string Snapshot, DateTime? EndedAt, string Result, IReadOnlyList<ApprovalStepRecord> Steps, IReadOnlyList<ApprovalLogRecord> Log, string? EndReason = null);
 
 /// <summary>One approval or assignment audit row of a round (SYS-CTR-11 bước 9). From/To are client statuses when recorded.</summary>
 public sealed record ApprovalLogRecord(DateTime At, Guid? StepId, string Action, string? ActorName, string? From, string? To, string? Note);
