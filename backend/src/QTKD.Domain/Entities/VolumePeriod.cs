@@ -10,4 +10,9 @@ public sealed class VolumePeriod
     public VolumeStatus Status { get; set; }
     public Guid? LockedBy { get; set; }
     public DateTime? LockedAt { get; set; }
+    public int Revision { get; set; }
+    public int? SubmittedRevision { get; set; }
+    public Guid? SubmittedBy { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public string? ReturnReason { get; set; }
 }

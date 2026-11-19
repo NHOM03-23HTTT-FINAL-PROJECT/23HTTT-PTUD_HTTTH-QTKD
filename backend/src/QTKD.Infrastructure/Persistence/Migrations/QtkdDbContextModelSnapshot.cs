@@ -34,7 +34,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "contract_status", new[] { "Active", "Approved", "Cancelled", "Draft", "Expired", "Rejected", "RevisionRequested", "Signed", "Submitted", "UnderReview" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "customer_decision_type", new[] { "Reactivate", "Suspend" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "customer_result", new[] { "Agreed", "Disagreed" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "document_record_type", new[] { "Contract", "PaymentStatement", "PriceList" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "document_record_type", new[] { "Contract", "PaymentStatement", "PriceList", "VolumeLine" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "payment_status", new[] { "Approved", "Calculated", "Cancelled", "Draft", "Issued", "Reconciled", "Rejected", "Revision", "Signed", "Signing", "Submitted" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "price_list_status", new[] { "Approved", "Cancelled", "Draft", "Effective", "Expired", "Rejected", "RevisionRequested", "Submitted", "Superseded", "UnderReview" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "record_type", new[] { "Area", "Contract", "Customer", "PaymentStatement", "PriceList", "UserAccount", "VolumePeriod" });
@@ -491,6 +491,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("uploaded_by");
 
+                    b.Property<Guid?>("VolumeLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("volume_line_id");
+
                     b.HasKey("AttachmentId")
                         .HasName("attachment_pkey");
 
@@ -502,6 +506,9 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UploadedBy")
                         .HasDatabaseName("attachment_uploaded_by_idx");
+
+                    b.HasIndex("VolumeLineId")
+                        .HasDatabaseName("attachment_volume_line_id_idx");
 
                     b.ToTable("attachment", "qtkd");
                 });
@@ -1993,17 +2000,80 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnName("volume_line_id")
                         .HasDefaultValueSql("gen_random_uuid()");
 
-                    b.Property<Guid>("AreaId")
+                    b.Property<string>("AreaCodeSnapshot")
+                        .HasColumnType("text")
+                        .HasColumnName("area_code_snapshot");
+
+                    b.Property<Guid?>("AreaId")
                         .HasColumnType("uuid")
                         .HasColumnName("area_id");
+
+                    b.Property<string>("AreaNameSnapshot")
+                        .HasColumnType("text")
+                        .HasColumnName("area_name_snapshot");
+
+                    b.Property<string>("ConfirmationStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("confirmation_status");
+
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid?>("ConfirmedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by");
+
+                    b.Property<string>("ExceptionCode")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("exception_code");
+
+                    b.Property<DateTime?>("PerformedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("performed_at");
 
                     b.Property<decimal>("Quantity")
                         .HasColumnType("numeric(19,4)")
                         .HasColumnName("quantity");
 
+                    b.Property<string>("RecordCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("record_code");
+
+                    b.Property<DateTime?>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid?>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
                     b.Property<Guid>("ServiceId")
                         .HasColumnType("uuid")
                         .HasColumnName("service_id");
+
+                    b.Property<string>("SourceKey")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("source_key");
+
+                    b.Property<string>("SourceKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("source_kind");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("unit");
+
+                    b.Property<int?>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
 
                     b.Property<Guid>("VolumePeriodId")
                         .HasColumnType("uuid")
@@ -2015,13 +2085,78 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.HasIndex("AreaId")
                         .HasDatabaseName("volume_line_area_id_idx");
 
+                    b.HasIndex("ConfirmedBy")
+                        .HasDatabaseName("volume_line_confirmed_by_idx");
+
+                    b.HasIndex("PerformedAt")
+                        .HasDatabaseName("volume_line_performed_at_idx");
+
+                    b.HasIndex("RecordCode")
+                        .IsUnique()
+                        .HasDatabaseName("volume_line_record_code_key");
+
+                    b.HasIndex("RecordedBy")
+                        .HasDatabaseName("volume_line_recorded_by_idx");
+
                     b.HasIndex("ServiceId")
                         .HasDatabaseName("volume_line_service_id_idx");
 
                     b.HasIndex("VolumePeriodId")
                         .HasDatabaseName("volume_line_volume_period_id_idx");
 
+                    b.HasIndex("SourceKind", "SourceKey")
+                        .IsUnique()
+                        .HasDatabaseName("volume_line_source_key");
+
                     b.ToTable("volume_line", "qtkd");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.VolumeLineVersion", b =>
+                {
+                    b.Property<Guid>("VolumeLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("volume_line_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("AfterData")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after_data");
+
+                    b.Property<Guid>("AttachmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attachment_id");
+
+                    b.Property<string>("BeforeData")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before_data");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("VolumeLineId", "Version")
+                        .HasName("volume_line_version_pkey");
+
+                    b.HasIndex("AttachmentId")
+                        .HasDatabaseName("volume_line_version_attachment_id_idx");
+
+                    b.HasIndex("ChangedBy")
+                        .HasDatabaseName("volume_line_version_changed_by_idx");
+
+                    b.ToTable("volume_line_version", "qtkd");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.VolumePeriod", b =>
@@ -2049,11 +2184,35 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("locked_by");
 
+                    b.Property<string>("ReturnReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("return_reason");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("revision");
+
                     b.Property<VolumeStatus>("Status")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("qtkd.volume_status")
                         .HasDefaultValue(VolumeStatus.Draft)
                         .HasColumnName("status");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<Guid?>("SubmittedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("submitted_by");
+
+                    b.Property<int?>("SubmittedRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("submitted_revision");
 
                     b.HasKey("VolumePeriodId")
                         .HasName("volume_period_pkey");
@@ -2064,11 +2223,55 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.HasIndex("LockedBy")
                         .HasDatabaseName("volume_period_locked_by_idx");
 
+                    b.HasIndex("SubmittedBy")
+                        .HasDatabaseName("volume_period_submitted_by_idx");
+
                     b.HasIndex("ContractId", "BillingPeriod")
                         .IsUnique()
                         .HasDatabaseName("volume_period_contract_id_billing_period_key");
 
                     b.ToTable("volume_period", "qtkd");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.VolumePeriodVersion", b =>
+                {
+                    b.Property<Guid>("VolumePeriodVersionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("volume_period_version_id");
+
+                    b.Property<DateTime>("LockedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_at");
+
+                    b.Property<Guid>("LockedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("locked_by");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("snapshot");
+
+                    b.Property<Guid>("VolumePeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("volume_period_id");
+
+                    b.HasKey("VolumePeriodVersionId")
+                        .HasName("volume_period_version_pkey");
+
+                    b.HasIndex("LockedBy")
+                        .HasDatabaseName("volume_period_version_locked_by_idx");
+
+                    b.HasIndex("VolumePeriodId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("volume_period_version_revision_key");
+
+                    b.ToTable("volume_period_version", "qtkd");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Identity.Department", b =>
@@ -2669,6 +2872,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("attachment_uploaded_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.VolumeLine", null)
+                        .WithMany()
+                        .HasForeignKey("VolumeLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("attachment_volume_line_id_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.AuditLog", b =>
@@ -3094,8 +3303,19 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("AreaId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("volume_line_area_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("volume_line_confirmed_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("volume_line_recorded_by_fkey");
 
                     b.HasOne("QTKD.Domain.Entities.Service", null)
                         .WithMany()
@@ -3112,6 +3332,30 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("volume_line_volume_period_id_fkey");
                 });
 
+            modelBuilder.Entity("QTKD.Domain.Entities.VolumeLineVersion", b =>
+                {
+                    b.HasOne("QTKD.Domain.Entities.Attachment", null)
+                        .WithMany()
+                        .HasForeignKey("AttachmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("volume_line_version_attachment_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("volume_line_version_changed_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.VolumeLine", null)
+                        .WithMany()
+                        .HasForeignKey("VolumeLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("volume_line_version_volume_line_id_fkey");
+                });
+
             modelBuilder.Entity("QTKD.Domain.Entities.VolumePeriod", b =>
                 {
                     b.HasOne("QTKD.Domain.Entities.Contract", null)
@@ -3126,6 +3370,29 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasForeignKey("LockedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("volume_period_locked_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("SubmittedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("volume_period_submitted_by_fkey");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.VolumePeriodVersion", b =>
+                {
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("LockedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("volume_period_version_locked_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.VolumePeriod", null)
+                        .WithMany()
+                        .HasForeignKey("VolumePeriodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("volume_period_version_volume_period_id_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Identity.Department", b =>

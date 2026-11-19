@@ -24,6 +24,7 @@ public sealed class AttachmentConfiguration : IEntityTypeConfiguration<Attachmen
         b.Property(x => x.RecordType).HasColumnName("record_type");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
         b.Property(x => x.StatementId).HasColumnName("payment_statement_id").HasColumnType("uuid");
+        b.Property(x => x.VolumeLineId).HasColumnName("volume_line_id");
         b.Property(x => x.FileName).HasColumnName("file_name").HasColumnType("character varying(255)");
         b.Property(x => x.FilePath).HasColumnName("file_path").HasColumnType("text");
         b.Property(x => x.UploadedBy).HasColumnName("uploaded_by").HasColumnType("uuid");
@@ -31,6 +32,9 @@ public sealed class AttachmentConfiguration : IEntityTypeConfiguration<Attachmen
         b.HasIndex(x => x.ContractId).HasDatabaseName("attachment_contract_id_idx");
         b.HasIndex(x => x.StatementId).HasDatabaseName("attachment_payment_statement_id_idx");
         b.HasIndex(x => x.UploadedBy).HasDatabaseName("attachment_uploaded_by_idx");
+        b.HasIndex(x => x.VolumeLineId).HasDatabaseName("attachment_volume_line_id_idx");
+        b.HasOne<VolumeLine>().WithMany().HasForeignKey(x => x.VolumeLineId)
+            .HasConstraintName("attachment_volume_line_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Contract>().WithMany().HasForeignKey(x => x.ContractId)
             .HasConstraintName("attachment_contract_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PaymentStatement>().WithMany().HasForeignKey(x => x.StatementId)

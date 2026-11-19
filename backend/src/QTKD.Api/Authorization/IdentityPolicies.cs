@@ -38,5 +38,6 @@ public static class PermissionCatalog
     public static readonly string[] Codes = ["customers.view", "customers.create", "customers.update", "customers.change-status",
         "contracts.view", "contracts.create", "approvals.track", "approvals.review-legal", "approvals.approve", "approvals.assign",
         "areas.view", "areas.create", "areas.update", "areas.manage", "payments.view", "users.manage", "departments.manage",
-        "roles.manage", "workflows.manage", "audit.view", "catalogs.manage"];
+        "roles.manage", "workflows.manage", "audit.view", "catalogs.manage",
+        "outputs.view", "outputs.create", "outputs.adjust", "outputs.submit", "outputs.lock"];
 }

@@ -7,6 +7,7 @@ using RecordType = QTKD.Domain.Notifications.RecordType;
 using SendStatus = QTKD.Domain.Notifications.SendStatus;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Pricing;
 
@@ -22,6 +23,29 @@ public sealed class VolumeLineConfiguration : IEntityTypeConfiguration<VolumeLin
         b.Property(x => x.ServiceId).HasColumnName("service_id").HasColumnType("uuid");
         b.Property(x => x.AreaId).HasColumnName("area_id").HasColumnType("uuid");
         b.Property(x => x.Quantity).HasColumnName("quantity").HasColumnType("numeric(19,4)");
+        b.Property(x => x.RecordCode).HasColumnName("record_code").HasMaxLength(40);
+        b.Property(x => x.Unit).HasColumnName("unit").HasMaxLength(50);
+        b.Property(x => x.PerformedAt).HasColumnName("performed_at");
+        b.Property(x => x.SourceKind).HasColumnName("source_kind").HasMaxLength(20);
+        b.Property(x => x.SourceKey).HasColumnName("source_key").HasMaxLength(120);
+        b.Property(x => x.RecordedBy).HasColumnName("recorded_by");
+        b.Property(x => x.RecordedAt).HasColumnName("recorded_at");
+        b.Property(x => x.ConfirmationStatus).HasColumnName("confirmation_status").HasMaxLength(20);
+        b.Property(x => x.ConfirmedBy).HasColumnName("confirmed_by");
+        b.Property(x => x.ConfirmedAt).HasColumnName("confirmed_at");
+        b.Property(x => x.ExceptionCode).HasColumnName("exception_code").HasMaxLength(80);
+        b.Property(x => x.Version).HasColumnName("version").IsConcurrencyToken();
+        b.Property(x => x.AreaCodeSnapshot).HasColumnName("area_code_snapshot");
+        b.Property(x => x.AreaNameSnapshot).HasColumnName("area_name_snapshot");
+        b.HasIndex(x => x.RecordCode).IsUnique().HasDatabaseName("volume_line_record_code_key");
+        b.HasIndex(x => new { x.SourceKind, x.SourceKey }).IsUnique().HasDatabaseName("volume_line_source_key");
+        b.HasIndex(x => x.RecordedBy).HasDatabaseName("volume_line_recorded_by_idx");
+        b.HasIndex(x => x.ConfirmedBy).HasDatabaseName("volume_line_confirmed_by_idx");
+        b.HasIndex(x => x.PerformedAt).HasDatabaseName("volume_line_performed_at_idx");
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.RecordedBy)
+            .HasConstraintName("volume_line_recorded_by_fkey").OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.ConfirmedBy)
+            .HasConstraintName("volume_line_confirmed_by_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => x.VolumePeriodId).HasDatabaseName("volume_line_volume_period_id_idx");
         b.HasIndex(x => x.ServiceId).HasDatabaseName("volume_line_service_id_idx");
         b.HasIndex(x => x.AreaId).HasDatabaseName("volume_line_area_id_idx");

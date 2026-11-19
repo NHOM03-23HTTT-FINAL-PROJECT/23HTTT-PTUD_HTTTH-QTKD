@@ -155,14 +155,14 @@ public sealed class DatabaseToolingTests
     }
 
     [Fact]
-    public void Identity_catalog_ten_roles_zero_accountant_grants_and_admin_capabilities()
+    public void Identity_catalog_ten_roles_read_only_accountant_and_admin_capabilities()
     {
         var data = Fixture();
         Assert.Equal(10, data.Rows("role_definition").Count);
         var grants = data.Rows("role_permission");
         var permissions = data.Rows("permission").Select(p => p["permission_code"]!.GetValue<string>()).ToHashSet();
         Assert.All(grants, g => Assert.Contains(g["permission_code"]!.GetValue<string>(), permissions));
-        Assert.DoesNotContain(grants, g => g["role"]!.GetValue<string>() == "Accountant");
+        Assert.Equal("outputs.view", Assert.Single(grants, g => g["role"]!.GetValue<string>() == "Accountant")["permission_code"]!.GetValue<string>());
         foreach (var code in new[] { "users.manage", "roles.manage", "departments.manage" })
             Assert.Contains(grants, g => g["role"]!.GetValue<string>() == "SystemAdmin" && g["permission_code"]!.GetValue<string>() == code);
     }
@@ -171,7 +171,8 @@ public sealed class DatabaseToolingTests
     public void Migration_sql_bootstraps_the_same_grants_as_the_fixture()
     {
         // Grants bootstrapped by 0003 plus grants added later in the same `SELECT 'Role', unnest(ARRAY[...])` form.
-        var sql = MigrationSql.Read("202611020003_identity") + "\n" + MigrationSql.Read("202611030004_approval_assignment");
+        var sql = MigrationSql.Read("202611020003_identity") + "\n" + MigrationSql.Read("202611030004_approval_assignment")
+            + "\n" + MigrationSql.Read("20261119000500_OutputWorkflow");
         var data = Fixture();
         foreach (var role in data.Rows("role_definition").Select(r => r["role"]!.GetValue<string>()))
         {
@@ -190,14 +191,18 @@ public sealed class DatabaseToolingTests
         var tables = source["tables"]!.AsObject().ToDictionary(t => t.Key, t => t.Value!.AsArray().Select(c => c!.GetValue<string>()).ToList());
         var entities = Model.GetEntityTypes().ToDictionary(e => e.GetTableName()!);
         Assert.Equal(231, tables.Values.Sum(c => c.Count));
-        Assert.Equal(["contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "idempotency_request", "mail_outbox", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence"],
+        Assert.Equal(["contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "idempotency_request", "mail_outbox", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence",
+            "volume_line_version", "volume_period_version"],
             entities.Keys.Where(t => !tables.ContainsKey(t)).Order().ToArray());
         var additions = new Dictionary<string, string[]>
         {
             ["department"] = ["code"],
             ["user_account"] = ["password_changed_at"],
             ["login_session"] = ["last_activity_at", "logout_token_hash", "remember", "revocation_reason"],
-            ["attachment"] = ["content_type", "file_size"],
+            ["attachment"] = ["content_type", "file_size", "volume_line_id"],
+            ["volume_line"] = ["area_code_snapshot", "area_name_snapshot", "confirmation_status", "confirmed_at", "confirmed_by",
+                "exception_code", "performed_at", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
+            ["volume_period"] = ["return_reason", "revision", "submitted_at", "submitted_by", "submitted_revision"],
             ["customer"] = ["created_at", "created_by", "customer_code", "flow_revision", "profile_updated_at", "service_groups", "status_basis",
                 "status_confirmed_by", "status_decided_at", "status_decision_id", "status_decision_type", "status_follow_up_plan",
                 "status_reason", "status_review_metadata", "updated_at"],
@@ -221,7 +226,8 @@ public sealed class DatabaseToolingTests
         // Dictionary FKs; user_account.role → role_definition and the two raw-SQL contract FKs came later.
         var later = new HashSet<string> { "user_account.role", "contract.owning_department_id", "contract.cancelled_by", "customer.created_by", "customer.status_confirmed_by",
             "price_list.owner_id", "price_list.parent_price_list_id", "price_list.appendix_contract_id", "price_list.cancelled_by",
-            "price_list_line.contract_item_id", "price_list_line.contract_id", "approval_round.price_list_id", "approval_step.assigned_by" };
+            "price_list_line.contract_item_id", "price_list_line.contract_id", "approval_round.price_list_id", "approval_step.assigned_by",
+            "attachment.volume_line_id", "volume_line.confirmed_by", "volume_line.recorded_by", "volume_period.submitted_by" };
         var fks = source["foreignKeys"]!.AsArray().Select(f => $"{f!["table"]}.{f["column"]}->{f["target"]}").Order().ToArray();
         var actualFks = entities.Where(e => tables.ContainsKey(e.Key)).SelectMany(e => e.Value.GetForeignKeys()
                 .Select(fk => (Column: $"{e.Key}.{fk.Properties[0].GetColumnName()}", Target: fk.PrincipalEntityType.GetTableName())))

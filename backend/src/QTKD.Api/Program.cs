@@ -140,6 +140,8 @@ builder.Services.AddScoped<IContractFileStorage>(_ => new ContractFileStorage(
 builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<AppendixService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceListService>();
+builder.Services.AddScoped<IOutputRepository, OutputRepository>();
+builder.Services.AddScoped<QTKD.Application.Features.Outputs.OutputService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceConfirmationService>();
 builder.Services.AddSingleton<QTKD.Application.Common.Interfaces.IPriceMailSender, QTKD.Infrastructure.Signatures.PriceMailSender>();
 builder.Services.AddScoped<EffectiveContractService>();
