@@ -201,7 +201,7 @@ export const contractsApi = {
     key: string,
   ) {
     const result = await action<CreateContractResult>(
-      `/contracts/${encodeURIComponent(code)}/cancellation-requests`,
+      `/documents/${encodeURIComponent(code)}/cancellation-requests`,
       {
         method: 'POST',
         headers: { 'Idempotency-Key': key },
@@ -218,7 +218,7 @@ export const contractsApi = {
     key: string,
   ) {
     const result = await action<CreateContractResult>(
-      `/contracts/${encodeURIComponent(code)}/cancellation-requests/${id}/decision`,
+      `/documents/${encodeURIComponent(code)}/cancellation-requests/${id}/decision`,
       {
         method: 'POST',
         headers: { 'Idempotency-Key': key },

@@ -122,6 +122,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       title: 'PHÊ DUYỆT',
       items: [
         { label: 'Hồ sơ chờ phê duyệt', path: '/phe-duyet/cho-phe-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'board', module: 'Phê duyệt (APR)' },
+        { label: 'Bảng giá cần xử lý', path: '/bang-gia', icon: 'file', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
         APPROVAL_ASSIGNMENTS,
         APPROVAL_HISTORY,
       ],

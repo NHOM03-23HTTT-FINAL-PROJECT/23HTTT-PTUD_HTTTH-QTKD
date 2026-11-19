@@ -21,7 +21,7 @@ export type AppendixDetail = Omit<AppendixListItem, 'endDate' | 'parentCode'> & 
   approvalProgress: { no: number; result: string; submittedAt: string; endedAt: string | null; currentStep: { label: string; assigneeName: string | null; assignedAt: string | null } | null }[] | null;
   revisionRequest: { stepLabel: string; byName: string; at: string | null; reason: string | null } | null;
   cancellation: { byName: string | null; at: string; reason: string | null } | null;
-  availableActions: { edit: boolean; cancel: boolean; sendSigning: boolean };
+  availableActions: { edit: boolean; cancel: boolean; sendSigning: boolean; resubmitWithdrawn?: boolean };
 };
 export type AppendixFormOptions = {
   parent: AppendixParent; currentEffectiveEndDate: string; adjustmentTypes: { code: AdjustmentType; name: string }[];

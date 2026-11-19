@@ -1,0 +1,284 @@
+// Isolated PostgreSQL/WASM + the real .NET API. Never reads .env or connects to a shared database.
+import assert from 'node:assert/strict';
+import { readFile, readdir, mkdtemp, rm } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { PGlite } from '@electric-sql/pglite';
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+
+const repo = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const db = await PGlite.create();
+const root = await mkdtemp(join(tmpdir(), 'qtkd-sprint2-'));
+let socket, api, logs = '', checks = 0;
+const key = randomBytes(48).toString('hex');
+const freePort = () => new Promise((res, rej) => { const s = createServer(); s.on('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+const pass = name => { checks++; console.log('PASS ' + name); };
+const sql = (q, p = []) => db.query(q, p);
+const fixture = JSON.parse(await readFile(join(repo, 'backend/src/QTKD.Infrastructure/Persistence/Seed/demo-seed.json'), 'utf8'));
+async function insert(table, row) {
+  const cols = Object.keys(row).map(c => `"${c}"`).join(',');
+  await sql(`INSERT INTO qtkd."${table}" (${cols}) SELECT ${cols} FROM jsonb_populate_record(NULL::qtkd."${table}",$1::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(row)]);
+}
+try {
+  const dir = join(repo, 'backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql');
+  for (const name of (await readdir(dir)).filter(n => n.endsWith('.sql') && !n.includes('_EfHistoryRls')).sort()) await db.exec(await readFile(join(dir, name), 'utf8'));
+  for (const table of ['role_definition', 'permission', 'role_permission', 'department', 'user_account', 'service', 'area', 'customer'])
+    for (const source of fixture.tables[table]) await insert(table, table === 'department' ? { ...source, manager_id: null } : table === 'user_account' ? { ...source, must_change_password: false } : source);
+  for (const d of fixture.tables.department) await sql('UPDATE qtkd.department SET manager_id=$2 WHERE department_id=$1', [d.department_id, d.manager_id]);
+  const users = fixture.tables.user_account;
+  const staff = users.find(u => u.username === 'demo.sales'), manager = users.find(u => u.username === 'demo.sales.manager'), board = users.find(u => u.username === 'demo.board.chair');
+  const other = { ...staff, user_account_id: randomUUID(), username: 'isolated.other', company_email: 'other@example.invalid', must_change_password: false }; await insert('user_account', other);
+  const wrongBoard = { ...other, user_account_id: randomUUID(), username: 'isolated.wrong-department', company_email: 'wrong-department@example.invalid', role: 'BoardMember' };
+  await insert('user_account', wrongBoard);
+  const source = fixture.tables.contract.find(c => c.document_type === 'Contract' && c.owner_id === staff.user_account_id && fixture.tables.contract_item.some(i => i.contract_id === c.contract_id));
+  let number = 0;
+  async function contract(status = 'Signed', appendix = false) {
+    const id = randomUUID(), code = `ISO-${++number}`;
+    await insert('contract', { ...source, contract_id: id, contract_code: code, status, version: 1, start_date: '2026-01-01', end_date: '2035-12-31',
+      document_type: appendix ? 'Appendix' : 'Contract', parent_contract_id: appendix ? main.id : null, owning_department_id: staff.department_id });
+    for (const i of fixture.tables.contract_item.filter(i => i.contract_id === source.contract_id))
+      await insert('contract_item', { ...i, contract_item_id: randomUUID(), contract_id: id });
+    return { id, code };
+  }
+  const main = await contract();
+  const sessions = new Map();
+  for (const u of [staff, manager, board, other]) {
+    const sid = randomUUID(); sessions.set(u.user_account_id, sid);
+    await sql("INSERT INTO qtkd.login_session(login_session_id,user_account_id,refresh_token_hash,logout_token_hash,expires_at,last_activity_at) VALUES($1,$2,$3,$4,now()+interval '1 hour',now())", [sid, u.user_account_id, randomBytes(32).toString('hex'), randomBytes(32).toString('hex')]);
+  }
+  function token(user) {
+    const b64 = v => Buffer.from(JSON.stringify(v)).toString('base64url');
+    const value = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.user_account_id, sid: sessions.get(user.user_account_id), iss: 'sprint2-test', aud: 'sprint2-api', exp: Math.floor(Date.now() / 1000) + 3600 })}`;
+    return `${value}.${createHmac('sha256', key).update(value).digest('base64url')}`;
+  }
+  const port = await freePort(), apiPort = await freePort(), uiPort = await freePort(), origin = 'http://localhost:5173';
+  socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port }); await socket.start();
+  api = spawn('dotnet', [join(repo, 'backend/src/QTKD.Api/bin/Debug/net10.0/QTKD.Api.dll'), '--urls', `http://127.0.0.1:${apiPort}`], {
+    cwd: join(repo, 'backend/src/QTKD.Api'), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: {
+      ...process.env, ASPNETCORE_ENVIRONMENT: 'Testing', Notifications__Delivery__Enabled: 'false', Storage__Root: root,
+      ConnectionStrings__Identity: `Host=127.0.0.1;Port=${port};Database=postgres;Username=postgres;SSL Mode=Disable;Pooling=false;Timeout=5;Command Timeout=10`,
+      Jwt__SigningKey: key, Jwt__Issuer: 'sprint2-test', Jwt__Audience: 'sprint2-api', Cors__Origins__0: origin, Cors__Origins__1: `http://127.0.0.1:${uiPort}`,
+    },
+  });
+  api.stdout.on('data', c => { logs += c; }); api.stderr.on('data', c => { logs += c; });
+  for (let n = 0; n < 100; n++) {
+    try { if ((await fetch(`http://127.0.0.1:${apiPort}/api/health`)).ok) break; } catch {}
+    if (api.exitCode !== null) throw new Error('API exited');
+    await new Promise(r => setTimeout(r, 100));
+  }
+  async function call(path, user = staff, method = 'GET', body, requestKey, csrf = true) {
+    const headers = { ...(user ? { Authorization: `Bearer ${token(user)}` } : {}), ...(csrf ? { Origin: origin, 'X-QTKD-CSRF': '1' } : {}),
+      ...(requestKey ? { 'Idempotency-Key': requestKey } : {}), ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) };
+    const r = await fetch(`http://127.0.0.1:${apiPort}/api/v1${path}`, { method, headers, body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  }
+  async function success(path, user, method, body, requestKey = randomUUID()) {
+    const r = await call(path, user, method, body, requestKey); assert.equal(r.status, 200, `${path}: ${JSON.stringify(r.body)}`); return r.body;
+  }
+  const item = (await sql('SELECT * FROM qtkd.contract_item WHERE contract_id=$1 LIMIT 1', [main.id])).rows[0];
+  const created = await success(`/contracts/${main.code}/price-lists`, staff, 'POST', { effectiveFrom: '2027-01-01', effectiveTo: '2027-12-31', lines: [{ serviceId: item.service_id, areaId: item.area_id, unit: 'container', unitPrice: 1200, taxRate: 8 }] });
+  const code = created.priceList.code, path = `/price-lists/${code}/approval`;
+  assert.equal((await call(path, null)).status, 401);
+  assert.equal((await call(path, other)).status, 404);
+  assert.equal((await call(path, board)).status, 404);
+  assert.equal((await call(path + '/submit', staff, 'POST', { baseVersion: 1 }, randomUUID(), false)).status, 403);
+  assert.equal((await call(path + '/submit', staff, 'POST', { baseVersion: 1 }, randomUUID())).body.code, 'CUSTOMER_CONFIRMATION_REQUIRED');
+  pass('price scope, authentication, CSRF and mandatory customer confirmation');
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+  await success(`/price-lists/${code}/sends`, staff, 'POST', { channel: 'ExportFile', recipientName: 'Isolated recipient', format: 'docx', handoverDate: today });
+  const form = new FormData(); form.set('result', 'Agreed'); form.set('responseDate', today); form.set('note', 'Test only'); form.set('file', new Blob(['%PDF-1.4\nfixture'], { type: 'application/pdf' }), 'confirmation.pdf');
+  await success(`/price-lists/${code}/responses`, staff, 'POST', form);
+  let submitted = await success(path + '/submit', staff, 'POST', { baseVersion: 1 }, 'submit-once');
+  assert.equal(submitted.progress.status, 'Submitted'); assert.equal(submitted.progress.rounds.length, 1);
+  assert.equal(submitted.progress.rounds[0].steps.length, 2);
+  assert(!JSON.stringify(submitted).includes('documentPath'));
+  assert.equal((await success(path + '/submit', staff, 'POST', { baseVersion: 1 }, 'submit-once')).replayed, true);
+  assert.equal((await call(path + '/submit', staff, 'POST', { baseVersion: 1 }, 'another-submit')).status, 409);
+  pass('price submission creates exactly one immutable two-step round and replays safely');
+  const firstRound = submitted.progress.rounds[0];
+  const wrong = await call(path + '/decisions', board, 'POST', { roundId: firstRound.id, stepId: firstRound.steps[1].id, baseVersion: 1, action: 'approve', comment: 'Skip' }, randomUUID());
+  assert(wrong.status === 403 || wrong.status === 404);
+  const withdrawn = await success(path + '/withdraw', staff, 'POST', { roundId: firstRound.id, baseVersion: 1, reason: 'Need correction' });
+  assert.equal(withdrawn.progress.status, 'Draft'); assert.equal(withdrawn.progress.rounds[0].result, 'Withdrawn');
+  assert(withdrawn.progress.rounds[0].steps.every(s => s.status === 'Skipped'));
+  assert.equal((await success(`/price-lists/${code}`, staff)).confirmation.state, 'Agreed');
+  pass('withdrawal closes tasks, preserves confirmation, and rejects a skipped board step');
+  submitted = await success(path + '/submit', staff, 'POST', { baseVersion: 1 });
+  let round = submitted.progress.rounds[0];
+  assert.equal(round.no, 2);
+  const decision = { roundId: round.id, stepId: round.steps[0].id, baseVersion: 1, action: 'approve', comment: 'Sales approves' };
+  assert.equal((await call(path + '/decisions', manager, 'POST', { ...decision, comment: '' }, randomUUID())).status, 422);
+  let next = await success(path + '/decisions', manager, 'POST', decision, 'sales-decision');
+  assert.equal(next.progress.status, 'UnderReview'); assert.equal(next.progress.rounds[0].steps[1].assigneeId, null);
+  assert.equal((await success(path + '/decisions', manager, 'POST', decision, 'sales-decision')).replayed, true);
+  assert.equal((await call(path + '/withdraw', staff, 'POST', { roundId: round.id, baseVersion: 1, reason: 'Too late' }, randomUUID())).status, 409);
+  assert.equal((await call(path + '/decisions', manager, 'POST', decision, randomUUID())).status, 409);
+  pass('sales decision requires comment, cannot repeat, and makes withdrawal unavailable');
+  const boardView = await success(path, board);
+  assert.equal(boardView.canAssign, true);
+  assert(!boardView.candidates.some(c => c.id === wrongBoard.user_account_id));
+  assert.equal((await call(path + '/assign', board, 'POST', { roundId: round.id, stepId: round.steps[1].id, baseVersion: 1, assigneeId: wrongBoard.user_account_id }, randomUUID())).body.code, 'INVALID_ASSIGNEE');
+  await success(path + '/assign', board, 'POST', { roundId: round.id, stepId: round.steps[1].id, baseVersion: 1, assigneeId: board.user_account_id });
+  next = await success(path + '/decisions', board, 'POST', { roundId: round.id, stepId: round.steps[1].id, baseVersion: 1, action: 'revision', comment: 'Please revise' });
+  assert.equal(next.progress.status, 'RevisionRequested'); assert.equal(next.progress.rounds[0].result, 'RevisionRequested');
+  submitted = await success(path + '/submit', staff, 'POST', { baseVersion: 1 }); round = submitted.progress.rounds[0];
+  await success(path + '/decisions', manager, 'POST', { ...decision, roundId: round.id, stepId: round.steps[0].id });
+  await success(path + '/assign', board, 'POST', { roundId: round.id, stepId: round.steps[1].id, baseVersion: 1, assigneeId: board.user_account_id });
+  next = await success(path + '/decisions', board, 'POST', { roundId: round.id, stepId: round.steps[1].id, baseVersion: 1, action: 'approve', comment: 'Approved internally' });
+  assert.equal(next.progress.status, 'Approved'); assert.equal(next.progress.rounds[0].result, 'Completed');
+  assert.equal(next.progress.rounds.length, 3); assert.equal(next.progress.rounds[2].result, 'Withdrawn');
+  assert.equal((await sql('SELECT applied_at FROM qtkd.price_list WHERE price_list_code=$1', [code])).rows[0].applied_at, null);
+  pass('board assignment, revision/resubmission, history preservation and Approved without automatic application');
+  // A competing approved price is imported only into this isolated fixture to emulate a conflict arriving while waiting.
+  const conflictDoc = await contract();
+  const conflictItem = (await sql('SELECT * FROM qtkd.contract_item WHERE contract_id=$1 LIMIT 1', [conflictDoc.id])).rows[0];
+  const conflictPrice = (await success(`/contracts/${conflictDoc.code}/price-lists`, staff, 'POST', { effectiveFrom: '2027-01-01', effectiveTo: '2027-12-31',
+    lines: [{ serviceId: conflictItem.service_id, areaId: conflictItem.area_id, unit: 'container', unitPrice: 1000, taxRate: 8 }] })).priceList;
+  const conflictPath = `/price-lists/${conflictPrice.code}/approval`;
+  async function confirmPrice(priceCode) {
+    await success(`/price-lists/${priceCode}/sends`, staff, 'POST', { channel: 'ExportFile', recipientName: 'Isolated recipient', format: 'docx', handoverDate: today });
+    const f = new FormData(); f.set('result', 'Agreed'); f.set('responseDate', today); f.set('note', 'Test only'); f.set('file', new Blob(['%PDF-1.4\ntest'], { type: 'application/pdf' }), 'confirmation.pdf');
+    await success(`/price-lists/${priceCode}/responses`, staff, 'POST', f);
+  }
+  await confirmPrice(conflictPrice.code);
+  let conflictProgress = (await success(conflictPath + '/submit', staff, 'POST', { baseVersion: 1 })).progress;
+  const collisionId = randomUUID();
+  await insert('price_list', { price_list_id: collisionId, contract_id: conflictDoc.id, created_by: staff.user_account_id, owner_id: staff.user_account_id,
+    status: 'Approved', approved_at: new Date().toISOString(), effective_from: '2027-06-01', effective_to: '2027-06-30' });
+  await sql("SELECT set_config('qtkd.history_import','on',false)");
+  await insert('price_list_line', { price_list_line_id: randomUUID(), price_list_id: collisionId, contract_item_id: conflictItem.contract_item_id,
+    contract_id: conflictDoc.id, service_id: conflictItem.service_id, area_id: conflictItem.area_id, unit: 'container', unit_price: 2000, tax_rate: 8 });
+  await sql("SELECT set_config('qtkd.history_import','off',false)");
+  const conflictRound = conflictProgress.rounds[0];
+  const conflictDecision = { roundId: conflictRound.id, stepId: conflictRound.steps[0].id, baseVersion: 1, action: 'approve', comment: 'Check overlap' };
+  const overlap = await call(conflictPath + '/decisions', manager, 'POST', conflictDecision, randomUUID());
+  assert.equal(overlap.body.code, 'PRICE_OVERLAP'); assert(overlap.body.conflicts[0].service);
+  assert.equal(overlap.body.conflicts[0].from, '2027-06-01');
+  conflictProgress = (await success(conflictPath + '/decisions', manager, 'POST', { ...conflictDecision, action: 'reject', comment: 'Conflicting approved price' })).progress;
+  assert.equal(conflictProgress.status, 'Rejected');
+  await sql("UPDATE qtkd.price_list SET status='Expired' WHERE price_list_id=$1", [collisionId]);
+  await sql('UPDATE qtkd.price_list SET version=version+1 WHERE price_list_id=$1', [conflictPrice.id]);
+  assert.equal((await call(conflictPath + '/submit', staff, 'POST', { baseVersion: 1 }, randomUUID())).body.code, 'CONFLICT');
+  assert.equal((await call(conflictPath + '/submit', staff, 'POST', { baseVersion: 2 }, randomUUID())).body.code, 'CUSTOMER_CONFIRMATION_REQUIRED');
+  await confirmPrice(conflictPrice.code);
+  conflictProgress = (await success(conflictPath + '/submit', staff, 'POST', { baseVersion: 2 })).progress;
+  assert.equal(conflictProgress.status, 'Submitted'); assert.equal(conflictProgress.rounds.length, 2);
+  assert.equal(conflictProgress.rounds[1].result, 'Rejected');
+  pass('late price overlap blocks approval, rejection is retained, and changed content needs a fresh customer confirmation');
+  await sql("DELETE FROM qtkd.role_permission WHERE role='SalesManager' AND permission_code='approvals.approve'");
+  assert.equal((await call(conflictPath + '/decisions', manager, 'POST', { ...conflictDecision, roundId: conflictProgress.rounds[0].id, stepId: conflictProgress.rounds[0].steps[0].id, baseVersion: 2 }, randomUUID())).status, 403);
+  await sql("INSERT INTO qtkd.role_permission(role,permission_code) VALUES('SalesManager','approvals.approve')");
+  pass('revoked reviewer permissions cannot execute a decision');
+  // Version dates must be rechecked at the final decision; rejected/cancelled statements do not reserve a period.
+  const versionId = randomUUID();
+  await insert('price_list', { price_list_id: versionId, contract_id: main.id, parent_price_list_id: created.priceList.id, version_no: 2,
+    created_by: staff.user_account_id, owner_id: staff.user_account_id, status: 'Draft', effective_from: '2027-02-01', effective_to: '2027-12-31', adjustment_reason: 'Isolated price revision' });
+  await insert('price_list_line', { price_list_line_id: randomUUID(), price_list_id: versionId, contract_item_id: item.contract_item_id,
+    contract_id: main.id, service_id: item.service_id, area_id: item.area_id, unit: 'container', unit_price: 1500, tax_rate: 8 });
+  const versionCode = (await sql('SELECT price_list_code FROM qtkd.price_list WHERE price_list_id=$1', [versionId])).rows[0].price_list_code;
+  const volumeId = randomUUID(), paymentId = randomUUID();
+  await insert('volume_period', { ...fixture.tables.volume_period[0], volume_period_id: volumeId, contract_id: main.id, billing_period: '2027-02' });
+  await insert('payment_statement', { ...fixture.tables.payment_statement[0], payment_statement_id: paymentId, contract_id: main.id, price_list_id: created.priceList.id,
+    volume_period_id: volumeId, billing_period: '2027-02', status: 'Rejected', issued_at: null, is_locked: false });
+  await confirmPrice(versionCode);
+  const versionPath = `/price-lists/${versionCode}/approval`;
+  const versionProgress = (await success(versionPath + '/submit', staff, 'POST', { baseVersion: 1 })).progress;
+  const versionRound = versionProgress.rounds[0];
+  await success(versionPath + '/decisions', manager, 'POST', { roundId: versionRound.id, stepId: versionRound.steps[0].id, baseVersion: 1, action: 'approve', comment: 'Version checked' });
+  await success(versionPath + '/assign', board, 'POST', { roundId: versionRound.id, stepId: versionRound.steps[1].id, baseVersion: 1, assigneeId: board.user_account_id });
+  await sql("UPDATE qtkd.payment_statement SET status='Draft' WHERE payment_statement_id=$1", [paymentId]);
+  assert.equal((await call(versionPath + '/decisions', board, 'POST', { roundId: versionRound.id, stepId: versionRound.steps[1].id, baseVersion: 1, action: 'approve', comment: 'Recheck billed period' }, randomUUID())).body.code, 'PRICE_VERSION_DATE_INVALID');
+  assert.equal((await success(versionPath, board)).status, 'UnderReview');
+  pass('new versions retain their original scope and final approval rechecks newly billed periods');
+  async function submittedDocument(appendix = false) {
+    const doc = await contract('Submitted', appendix), roundId = randomUUID();
+    await insert('approval_round', { approval_round_id: roundId, record_type: 'Contract', contract_id: doc.id, record_version: 1, round_no: 1,
+      submitted_by: staff.user_account_id, result: 'Running', record_snapshot: { workflow: { version: 1, stages: ['SalesManager'] } } });
+    await insert('approval_step', { approval_step_id: randomUUID(), approval_round_id: roundId, step_name: 'Sales', step_order: 1, assignee_id: manager.user_account_id, assigned_at: new Date().toISOString(), step_status: 'Pending' });
+    return { ...doc, roundId };
+  }
+  for (const appendix of [false, true]) {
+    const doc = await submittedDocument(appendix), p = `/documents/${doc.code}`;
+    assert.equal((await success(p + '/withdrawals')).canRequest, true);
+    const request = await success(p + '/withdrawals', staff, 'POST', { baseVersion: 1, reason: '' }, 'request-withdraw');
+    assert.equal((await sql('SELECT status FROM qtkd.contract WHERE contract_id=$1', [doc.id])).rows[0].status, 'Submitted');
+    await success(p + `/withdrawals/${request.requestId}/decision`, manager, 'POST', { roundId: doc.roundId, baseVersion: 1, approve: true, comment: 'Returned' });
+    assert.equal((await sql('SELECT status FROM qtkd.contract WHERE contract_id=$1', [doc.id])).rows[0].status, 'Draft');
+    assert.equal((await sql('SELECT result FROM qtkd.approval_round WHERE approval_round_id=$1', [doc.roundId])).rows[0].result, 'Withdrawn');
+    pass(`contract withdrawal requires manager return (${appendix ? 'appendix' : 'contract'})`);
+  }
+  const late = await submittedDocument();
+  await sql("UPDATE qtkd.approval_step SET step_status='Reviewing',accepted_at=now() WHERE approval_round_id=$1", [late.roundId]);
+  assert.equal((await call(`/documents/${late.code}/withdrawals`, staff, 'POST', { baseVersion: 1 }, randomUUID())).body.code, 'WITHDRAWAL_TOO_LATE');
+  pass('contract cannot be withdrawn after review starts');
+  for (const appendix of [false, true]) {
+    const doc = await submittedDocument(appendix), p = `/documents/${doc.code}`;
+    const cancel = await success(p + '/cancellation-requests', staff, 'POST', { baseVersion: 1, party: 'customer', reason: 'Stop processing' });
+    const request = cancel.contract.cancellationRequests[0];
+    assert([403, 404].includes((await call(p + `/cancellation-requests/${request.id}/decision`, board, 'POST', { baseVersion: 1, approve: true }, randomUUID())).status));
+    const done = await success(p + `/cancellation-requests/${request.id}/decision`, manager, 'POST', { baseVersion: 1, approve: true, reason: 'Confirmed' });
+    assert.equal(done.contract.status, 'cancelled');
+    assert.equal((await sql('SELECT end_reason FROM qtkd.approval_round WHERE approval_round_id=$1', [doc.roundId])).rows[0].end_reason, 'DocumentCancelled');
+    assert.equal(Number((await sql('SELECT count(*) FROM qtkd.contract_delivery WHERE contract_id=$1', [doc.id])).rows[0].count), 1);
+    pass(`unsigned cancellation closes approval and queues customer notice (${appendix ? 'appendix' : 'contract'})`);
+  }
+  const approved = await contract('Approved');
+  const signingId = randomUUID();
+  await insert('signing_session', { signing_session_id: signingId, record_type: 'Contract', contract_id: approved.id, status: 'Signing', sent_at: new Date().toISOString(),
+    provider_session_id: randomUUID(), company_signer_id: board.user_account_id, customer_signer_name: 'Isolated recipient', customer_signer_email: 'recipient@example.invalid', sent_by: staff.user_account_id });
+  let cancellation = await success(`/documents/${approved.code}/cancellation-requests`, staff, 'POST', { baseVersion: 1, party: 'company', reason: 'Cancel before signing' });
+  let req = cancellation.contract.cancellationRequests[0];
+  cancellation = await success(`/documents/${approved.code}/cancellation-requests/${req.id}/decision`, manager, 'POST', { baseVersion: req.version, approve: true });
+  req = cancellation.contract.cancellationRequests[0]; assert.equal(req.status, 'pending-board');
+  cancellation = await success(`/documents/${approved.code}/cancellation-requests/${req.id}/decision`, board, 'POST', { baseVersion: req.version, approve: true });
+  assert.equal(cancellation.contract.status, 'cancelled');
+  assert.equal((await sql('SELECT status FROM qtkd.signing_session WHERE signing_session_id=$1', [signingId])).rows[0].status, 'Cancelled');
+  pass('Approved cancellation requires both decisions and atomically stops unsigned signing');
+  const appendixParent = await contract();
+  let actualAppendix = (await success(`/contracts/${appendixParent.code}/appendices`, staff, 'POST', { baseVersion: 1,
+    draft: { title: 'Isolated terms appendix', reason: 'Terms update', effectiveFrom: '2027-01-01', applicableUntil: null,
+      adjustmentTypes: ['terms'], serviceChanges: [], termsBefore: '', termsAfter: 'Updated terms for isolated test' } })).appendix;
+  const attachment = new FormData(); attachment.set('baseVersion', String(actualAppendix.version));
+  attachment.set('file', new Blob(['%PDF-1.4\nappendix fixture'], { type: 'application/pdf' }), 'appendix.pdf');
+  actualAppendix = (await success(`/appendices/${actualAppendix.code}/attachments`, staff, 'POST', attachment)).appendix;
+  const previousRound = randomUUID();
+  await sql("UPDATE qtkd.contract SET status='Submitted' WHERE contract_id=$1", [actualAppendix.id]);
+  await insert('approval_round', { approval_round_id: previousRound, record_type: 'Contract', contract_id: actualAppendix.id, record_version: actualAppendix.version,
+    round_no: 1, submitted_by: staff.user_account_id, result: 'Running', record_snapshot: { content: 'Previously submitted terms', workflow: { version: 1, stages: ['SalesManager', 'LegalStaff', 'BoardMember'] } } });
+  await insert('approval_step', { approval_step_id: randomUUID(), approval_round_id: previousRound, step_name: 'Sales', step_order: 1,
+    assignee_id: manager.user_account_id, assigned_at: new Date().toISOString(), step_status: 'Pending' });
+  const actualWithdrawal = await success(`/documents/${actualAppendix.code}/withdrawals`, staff, 'POST', { baseVersion: actualAppendix.version, reason: 'Correct the appendix' });
+  await success(`/documents/${actualAppendix.code}/withdrawals/${actualWithdrawal.requestId}/decision`, manager, 'POST', { roundId: previousRound, baseVersion: actualAppendix.version, approve: true });
+  assert.equal((await success(`/appendices/${actualAppendix.code}`)).availableActions.resubmitWithdrawn, true);
+  actualAppendix = (await success(`/appendices/${actualAppendix.code}`, staff, 'PUT', { version: actualAppendix.version,
+    draft: { title: 'Isolated terms appendix', reason: 'Corrected after withdrawal', effectiveFrom: '2027-01-01', applicableUntil: null,
+      adjustmentTypes: ['terms'], serviceChanges: [], termsBefore: '', termsAfter: 'Updated terms for isolated test after withdrawal' } })).appendix;
+  const resubmitPath = `/appendices/${actualAppendix.code}/resubmit-withdrawn`;
+  assert.equal((await call(resubmitPath, staff, 'POST', { baseVersion: 1 }, randomUUID())).body.code, 'CONFLICT');
+  const resubmitted = await success(resubmitPath, staff, 'POST', { baseVersion: actualAppendix.version }, 'resubmit-appendix');
+  assert.equal(resubmitted.appendix.status, 'submitted'); assert.equal(resubmitted.appendix.approvalProgress.length, 2);
+  assert.equal((await success(resubmitPath, staff, 'POST', { baseVersion: actualAppendix.version }, 'resubmit-appendix')).replayed, true);
+  const snapshots = (await sql('SELECT record_snapshot FROM qtkd.approval_round WHERE contract_id=$1 ORDER BY round_no', [actualAppendix.id])).rows;
+  assert.equal(snapshots[0].record_snapshot.content, 'Previously submitted terms');
+  assert(snapshots[1].record_snapshot.content.includes('Updated terms for isolated test'));
+  pass('a real appendix can be withdrawn, edited and resubmitted through the existing approval workflow without overwriting its old snapshot');
+  if (process.env.QTKD_PLAYWRIGHT_MODULE) {
+    const doc = await submittedDocument();
+    const { browserCheck } = await import('./sprint2-approvals-browser.mjs');
+    await browserCheck({ repo, apiPort, uiPort, priceCode: conflictPrice.code, documentCode: doc.code, appendixCode: actualAppendix.code, users: [staff, manager, board],
+      tokens: [token(staff), token(manager), token(board)], screenshot: process.env.QTKD_SPRINT2_SCREENSHOT ?? join(root, 'sprint2.png') });
+  }
+  assert((await sql("SELECT count(*) FROM qtkd.audit_log WHERE entity_type='PriceListApproval'")).rows[0].count >= 10);
+  console.log(`PASS ${checks} Sprint 2 API/PostgreSQL scenarios. Shared DB unchanged.`);
+} catch (error) {
+  console.error(logs.slice(-16000));
+  if (error.code && /^\d{5}$/.test(error.code)) throw new Error(`${error.code}: ${error.message} (${error.constraint ?? ''})`);
+  throw error;
+} finally {
+  if (api && api.exitCode === null) { api.kill(); await new Promise(r => { api.once('exit', r); setTimeout(r, 3000); }); }
+  if (socket) await socket.stop(); await db.close(); await rm(root, { recursive: true, force: true });
+}

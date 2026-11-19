@@ -110,6 +110,30 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
         await NoCancellation(current.Parent.Id, ct);
         return current;
     }
+    public Task<JsonObject> ResubmitWithdrawn(Actor actor, string code, int baseVersion, string key, CancellationToken ct) =>
+        Write(actor, $"appendices:{code}:resubmit-withdrawn", key, new { baseVersion }, async () =>
+        {
+            _ = await management.LockLifecycleAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+            if (!await management.CanCancelAsync(actor, false, ct)) throw new BusinessException("FORBIDDEN", 403);
+            var current = await Editable(actor, code, baseVersion, ct);
+            await NoCancellation(current.Document.Id, ct);
+            var last = current.Document.Rounds.LastOrDefault();
+            if (current.Document.Status != "Draft" || last?.Result != "Withdrawn" || last.EndReason != "RequesterWithdrawal")
+                throw new BusinessException("RESUBMISSION_NOT_AVAILABLE");
+            AppendixDraft draft;
+            try { draft = JsonSerializer.Deserialize<AppendixDraft>(current.Document.Content, Web) ?? throw new JsonException(); }
+            catch (JsonException) { throw new BusinessException("APPENDIX_DETAILS_UNAVAILABLE"); }
+            AppendixValidator.Validate(draft);
+            await repository.CheckResubmissionAsync(current.Document.Id, draft, ct);
+            await effectivity.ValidateDraftAsync(current.Parent.Id, current.Document.Id, draft, ct);
+            if (current.Document.Attachments.Count == 0) throw new BusinessException("MISSING", 409, new { items = new[] { "Tệp phụ lục hoặc tài liệu căn cứ (ít nhất 1 tệp)" } });
+            var reviewer = await contracts.FindSalesReviewerAsync(current.Document.Id, ct) ?? throw new BusinessException("NO_APPROVER");
+            if (!await contracts.TryMarkSubmittedAsync(current.Document.Id, "Draft", baseVersion, ct)) throw new BusinessException("CONFLICT");
+            var no = await contracts.StartRoundAsync(current.Document.Id, actor.Id, reviewer.Id, ct);
+            await contracts.NotifyAsync(reviewer.Id, current.Document.Id, $"Phụ lục {code} được trình lại, lượt {no}.", ct);
+            return await Changed(actor, code, current, "APPENDIX_RESUBMITTED", $"Trình lại sau khi rút, lượt {no}", ct);
+        }, ct);
+
     private async Task NoCancellation(Guid id, CancellationToken ct)
     {
         if (await contracts.HasPendingCancellationAsync(id, ct)) throw new BusinessException("CANCELLATION_PENDING");
@@ -158,7 +182,8 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
         revisionRequest = a.Document.Status == "RevisionRequested" && a.Document.LastDecision is { } decision ?
             new { decision.StepLabel, decision.ByName, decision.At, reason = decision.Comment } : null,
         cancellation = a.Document.Cancellation,
-        availableActions = new { edit = parentLive && actor.IsSalesStaff && actor.Id == a.Document.OwnerId && a.Document.Status is "Draft" or "RevisionRequested", cancel = parentLive && actor.IsSalesStaff && actor.Id == a.Document.OwnerId && a.Document.Status == "Draft", sendSigning = parentLive && actor.IsSalesStaff && actor.Id == a.Document.OwnerId && a.Document.Status == "Approved" }
+        availableActions = new { edit = parentLive && actor.IsSalesStaff && actor.Id == a.Document.OwnerId && a.Document.Status is "Draft" or "RevisionRequested", cancel = parentLive && actor.IsSalesStaff && actor.Id == a.Document.OwnerId && a.Document.Status == "Draft", sendSigning = parentLive && actor.IsSalesStaff && actor.Id == a.Document.OwnerId && a.Document.Status == "Approved",
+            resubmitWithdrawn = parentLive && actor.IsSalesStaff && actor.Id == a.Document.OwnerId && a.Document.Status == "Draft" && a.Document.Rounds.LastOrDefault() is { Result: "Withdrawn", EndReason: "RequesterWithdrawal" } }
     });
 
     public async Task<JsonObject> Upload(Actor actor, string code, int version, string key, Stream content, string filename, long length, CancellationToken ct)

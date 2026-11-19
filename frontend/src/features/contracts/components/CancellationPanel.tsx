@@ -121,7 +121,7 @@ export function CancellationPanel({
             {(r.status === 'approved' || r.status === 'rejected') && (
               <p>
                 {r.notificationStatus === 'Sent'
-                  ? 'Thông báo kết quả đã được tiếp nhận để gửi.'
+                  ? 'Đã gửi thông báo kết quả cho khách hàng.'
                   : r.notificationStatus === 'Failed'
                     ? 'Chưa gửi được thông báo kết quả cho khách hàng. Liên hệ bộ phận phụ trách.'
                     : 'Thông báo kết quả cho khách hàng đang chờ gửi.'}
