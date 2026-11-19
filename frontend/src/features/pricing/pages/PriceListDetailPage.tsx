@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import { PriceHistoryTable } from '../components/PriceHistoryTable';
+import { PriceApprovalPanel } from '../components/PriceApprovalPanel';
 import { RecordResponseDialog } from '../components/RecordResponseDialog';
 import { SendPriceListDialog } from '../components/SendPriceListDialog';
 import type { ConfirmationState, PriceListFull } from '../types/priceList';
@@ -76,7 +77,8 @@ export function PriceListDetailPage() {
   function submit() {
     if (!c.canSubmit) { setBlocked(true); setPending(''); return; }
     setBlocked(false);
-    setPending('Trình duyệt bảng giá (SYS-PRC-05)');
+    setPending('');
+    document.getElementById('price-approval')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function exportAgain(format: string) {
@@ -109,6 +111,7 @@ export function PriceListDetailPage() {
           )}
         </div>
       </div>
+      <PriceApprovalPanel key={code} code={code} onChanged={async () => { const next = await priceListsApi.get(code); setState({ kind: 'ok', data: next }); }} />
       {pending && <Alert tone="info" title="Chức năng chưa được triển khai">{pending} thuộc use case tiếp theo và chưa có trong phiên bản này.</Alert>}
       {blocked && (
         <Alert tone="danger" title="Chưa thể trình duyệt bảng giá"

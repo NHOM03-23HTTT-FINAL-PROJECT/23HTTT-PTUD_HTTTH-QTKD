@@ -104,6 +104,12 @@ public partial class ContractRepository
             ["customer"] = JsonNode.Parse(contract.CustomerSnapshot),
             ["contractValue"] = contract.ContractValue,
             ["version"] = contract.Version,
+            ["documentType"] = contract.DocumentType.ToString(),
+            ["parentContractId"] = contract.ParentContractId?.ToString(),
+            ["content"] = contract.Content,
+            ["paymentTerms"] = contract.PaymentTerms,
+            ["startDate"] = contract.StartDate.ToString("yyyy-MM-dd"),
+            ["endDate"] = contract.EndDate.ToString("yyyy-MM-dd"),
             ["items"] = new JsonArray(items.Select(i => (JsonNode)new JsonObject
             {
                 ["item_id"] = i.ItemId.ToString(),

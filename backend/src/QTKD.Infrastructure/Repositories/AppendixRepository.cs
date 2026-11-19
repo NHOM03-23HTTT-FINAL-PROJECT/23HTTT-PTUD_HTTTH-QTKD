@@ -73,7 +73,7 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
                                select new ApprovalStepRecord(s.StepId, s.StepOrder, s.StepName, s.AssigneeId, a == null ? null : a.FullName,
                                    a == null ? null : a.Role.ToString(), s.AssignedAt, s.AcceptedAt, s.StepStatus.ToString(), s.Decision == null ? null : s.Decision.ToString(), d == null ? null : d.FullName, s.DecidedAt, s.Comment)).ToListAsync(ct);
             var log = await ApprovalLogOf(row.ContractId, r.RoundId, steps.Select(s => s.Id).ToHashSet(), ct);
-            approval.Add(new(r.RoundId, r.RoundNo, r.SubmittedBy, submittedBy, r.SubmittedAt, r.RecordVersion, r.RecordSnapshot, r.EndedAt, r.Result.ToString(), steps, log));
+            approval.Add(new(r.RoundId, r.RoundNo, r.SubmittedBy, submittedBy, r.SubmittedAt, r.RecordVersion, r.RecordSnapshot, r.EndedAt, r.Result.ToString(), steps, log, r.EndReason));
         }
         var history = await (from a in db.Set<AuditLog>().AsNoTracking().Where(a => a.EntityType == "Contract" && a.EntityId == row.ContractId)
                              from u in db.Set<UserAccount>().Where(u => u.UserId == a.ActorId).DefaultIfEmpty()
@@ -214,6 +214,16 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
             throw new BusinessException("APPENDIX_CODE_EXHAUSTED", 409);
         }
     }
+    public async Task CheckResubmissionAsync(Guid appendixId, AppendixDraft draft, CancellationToken ct)
+    {
+        var current = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == appendixId, ct);
+        if (await db.Contracts.AnyAsync(c => c.ParentContractId == current.ParentContractId && c.ContractId != appendixId &&
+            (c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview), ct)) throw new BusinessException("APPENDIX_REVIEW_RUNNING");
+        if (!await db.Set<Customer>().AnyAsync(c => c.CustomerId == current.CustomerId && c.Status == ActiveStatus.Active, ct))
+            throw new BusinessException("CUSTOMER_SUSPENDED");
+        await ValidateCatalog(draft, ct);
+    }
+
     private async Task ValidateCatalog(AppendixDraft draft, CancellationToken ct)
     {
         foreach (var change in draft.ServiceChanges.OrderBy(c => c.ServiceCode, StringComparer.Ordinal).ThenBy(c => c.AreaCode, StringComparer.Ordinal))

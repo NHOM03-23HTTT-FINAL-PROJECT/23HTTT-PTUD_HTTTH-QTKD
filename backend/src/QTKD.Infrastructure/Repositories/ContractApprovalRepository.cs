@@ -224,6 +224,16 @@ public sealed class ContractApprovalRepository(
 
         public async Task Save(ReviewCommand command, ReviewDocument next, string fingerprint, IReadOnlyList<ApprovalMessage> messages, CancellationToken ct)
         {
+            if (command.Action == "accept" && command.Expected.Step == "sales")
+            {
+                var withdrawalOwners = await db.Set<ChangeRequest>().Where(r => r.ContractId == next.Id && r.RequestType == ChangeRequestType.Withdrawal && r.Status == ChangeRequestStatus.Pending)
+                    .Select(r => r.RequestedBy).Distinct().ToListAsync(ct);
+                await db.Set<ChangeRequest>().Where(r => r.ContractId == next.Id && r.RequestType == ChangeRequestType.Withdrawal && r.Status == ChangeRequestStatus.Pending)
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, ChangeRequestStatus.Rejected).SetProperty(r => r.ApprovedBy, command.Actor.Id)
+                        .SetProperty(r => r.DecidedAt, DateTime.UtcNow).SetProperty(r => r.ApproverComment, "Không thể rút vì quá trình rà soát đã bắt đầu."), ct);
+                foreach (var owner in withdrawalOwners) db.Notifications.Add(new Notification { RecipientId = owner, RecordType = RecordType.Contract, RecordId = next.Id,
+                    Content = $"Yêu cầu rút {next.Code} không còn hợp lệ vì Trưởng phòng đã bắt đầu rà soát." });
+            }
             // Apply steps in workflow order so PostgreSQL's history guard sees the completed predecessor.
             foreach (var step in next.Steps.OrderBy(s => s.Order))
             {

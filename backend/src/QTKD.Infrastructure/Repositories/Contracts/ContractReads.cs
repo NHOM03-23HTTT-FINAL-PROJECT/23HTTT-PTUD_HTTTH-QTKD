@@ -26,6 +26,23 @@ public partial class ContractRepository
     public Task<ContractRecord?> FindAsync(Actor actor, string code, CancellationToken ct) =>
         FindDocumentAsync(actor, code, ContractDocumentType.Contract, ct);
 
+    public async Task<ContractRecord?> FindLifecycleAsync(Actor actor, string code, CancellationToken ct)
+    {
+        var type = await db.Contracts.Where(c => c.ContractCode == code).Select(c => (ContractDocumentType?)c.DocumentType).SingleOrDefaultAsync(ct);
+        return type == null ? null : await FindDocumentAsync(actor, code, type.Value, ct);
+    }
+
+    public async Task<ContractRecord?> LockLifecycleAsync(Actor actor, string code, CancellationToken ct)
+    {
+        await db.Database.AdvisoryLockAsync(RowLocks.AdministrationKey, true, ct);
+        var current = await FindLifecycleAsync(actor, code, ct);
+        if (current == null) return null;
+        var parent = await db.Contracts.Where(c => c.ContractId == current.Id).Select(c => c.ParentContractId).SingleAsync(ct);
+        if (parent != null) await db.Contracts.Where(c => c.ContractId == parent).Select(c => c.ContractId).ForUpdate().ToListAsync(ct);
+        await db.Contracts.Where(c => c.ContractId == current.Id).Select(c => c.ContractId).ForUpdate().ToListAsync(ct);
+        return await FindLifecycleAsync(actor, code, ct);
+    }
+
     private async Task<ContractRecord?> FindDocumentAsync(Actor actor, string code, ContractDocumentType type, CancellationToken ct)
     {
         var row = await (
@@ -140,7 +157,7 @@ public partial class ContractRepository
                 s.Step.StepId, s.Step.StepOrder, s.Step.StepName, s.Step.AssigneeId, s.AssigneeName, s.AssigneeRole?.ToString(),
                 s.Step.AssignedAt, s.Step.AcceptedAt, s.Step.StepStatus.ToString(), s.Step.Decision?.ToString(),
                 s.DecidedByName, s.Step.DecidedAt, s.Step.Comment)).ToList(),
-            log.Where(l => l.RoundId == x.Round.RoundId).Select(l => l.Entry).ToList())).ToList();
+            log.Where(l => l.RoundId == x.Round.RoundId).Select(l => l.Entry).ToList(), x.Round.EndReason)).ToList();
     }
 
     /// <summary>Approval decisions and assignments of the contract, each matched to its round through the step it acted on.</summary>

@@ -58,4 +58,6 @@ export const priceListsApi = {
 
   downloadResponseDocument: (code: string, responseId: string, name: string) =>
     download(`/price-lists/${encodeURIComponent(code)}/responses/${encodeURIComponent(responseId)}/document`, name),
+  downloadBasis: (code: string, roundId: string, attachmentId: string, name: string) =>
+    download(`/price-lists/${encodeURIComponent(code)}/approval/rounds/${encodeURIComponent(roundId)}/attachments/${encodeURIComponent(attachmentId)}`, name),
 };
