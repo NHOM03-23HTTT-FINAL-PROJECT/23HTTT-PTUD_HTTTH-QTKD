@@ -3,6 +3,8 @@ import { BOARD_ROLES, LEGAL_ROLES } from '@/constants/roles';
 import { ROUTES } from '@/constants/routes';
 import { approvalApi, approvalReviewPath } from '@/features/contracts/api/approvalApi';
 import { customersApi } from '@/features/customers/api/customersApi';
+import { outputsApi } from '@/features/outputs/api/outputsApi';
+import { ApiError as ContractApiError } from '@/features/contracts/api/contractHttp';
 import { ApiError } from '@/lib/http/client';
 import type { ApprovalStepKey } from '@/features/contracts/types/contract';
 import type { NotificationItem, NotificationKind, NotificationRecordType } from '../types/notification';
@@ -53,6 +55,15 @@ export function notificationTarget(
       const customer = await customersApi.getCustomer(code);
       if (!customer) throw new ApiError(404, 'NOT_FOUND');
       return customer;
+    } };
+  }
+  if (item.recordType === 'VolumePeriod' && user.permissions.has('outputs.view')) {
+    return { path: ROUTES.outputPeriod(item.recordId), verify: async () => {
+      try { return await outputsApi.period(item.recordId); }
+      catch (error) {
+        if (error instanceof ContractApiError) throw new ApiError(error.status, error.code);
+        throw error;
+      }
     } };
   }
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;

@@ -147,6 +147,26 @@
         "name": "catalogs.manage"
       },
       {
+        "permission_code": "outputs.adjust",
+        "name": "outputs.adjust"
+      },
+      {
+        "permission_code": "outputs.create",
+        "name": "outputs.create"
+      },
+      {
+        "permission_code": "outputs.lock",
+        "name": "outputs.lock"
+      },
+      {
+        "permission_code": "outputs.submit",
+        "name": "outputs.submit"
+      },
+      {
+        "permission_code": "outputs.view",
+        "name": "outputs.view"
+      },
+      {
         "permission_code": "contracts.create",
         "name": "contracts.create"
       },
@@ -265,6 +285,22 @@
         "permission_code": "areas.update"
       },
       {
+        "role": "OperationsStaff",
+        "permission_code": "outputs.view"
+      },
+      {
+        "role": "OperationsStaff",
+        "permission_code": "outputs.create"
+      },
+      {
+        "role": "OperationsStaff",
+        "permission_code": "outputs.adjust"
+      },
+      {
+        "role": "OperationsStaff",
+        "permission_code": "outputs.submit"
+      },
+      {
         "role": "OperationsManager",
         "permission_code": "areas.view"
       },
@@ -279,6 +315,18 @@
       {
         "role": "OperationsManager",
         "permission_code": "areas.manage"
+      },
+      {
+        "role": "OperationsManager",
+        "permission_code": "outputs.view"
+      },
+      {
+        "role": "OperationsManager",
+        "permission_code": "outputs.lock"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "outputs.view"
       },
       {
         "role": "LegalStaff",

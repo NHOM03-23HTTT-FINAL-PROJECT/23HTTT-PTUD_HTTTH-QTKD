@@ -24,6 +24,14 @@ public sealed class VolumePeriodConfiguration : IEntityTypeConfiguration<VolumeP
         b.Property(x => x.Status).HasColumnName("status").HasDefaultValue(VolumeStatus.Draft);
         b.Property(x => x.LockedBy).HasColumnName("locked_by").HasColumnType("uuid");
         b.Property(x => x.LockedAt).HasColumnName("locked_at").HasColumnType("timestamp(6) with time zone");
+        b.Property(x => x.Revision).HasColumnName("revision").HasDefaultValue(0).IsConcurrencyToken();
+        b.Property(x => x.SubmittedRevision).HasColumnName("submitted_revision");
+        b.Property(x => x.SubmittedBy).HasColumnName("submitted_by");
+        b.Property(x => x.SubmittedAt).HasColumnName("submitted_at");
+        b.Property(x => x.ReturnReason).HasColumnName("return_reason").HasMaxLength(1000);
+        b.HasIndex(x => x.SubmittedBy).HasDatabaseName("volume_period_submitted_by_idx");
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.SubmittedBy)
+            .HasConstraintName("volume_period_submitted_by_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.ContractId, x.BillingPeriod }).IsUnique().HasDatabaseName("volume_period_contract_id_billing_period_key");
         b.HasIndex(x => x.ContractId).HasDatabaseName("volume_period_contract_id_idx");
         b.HasIndex(x => x.LockedBy).HasDatabaseName("volume_period_locked_by_idx");

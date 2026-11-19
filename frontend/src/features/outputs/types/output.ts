@@ -1,0 +1,68 @@
+export type Choice = { id: string; label: string; unit?: string };
+export type OutputOptions = {
+  contracts: { id: string; code: string; customerId: string; customer: string }[];
+  services: Choice[];
+  areas: Choice[];
+};
+
+export type OutputDraft = {
+  serviceId: string;
+  areaId: string | null;
+  quantity: number;
+  unit: string;
+  performedAt: string;
+};
+
+export type Evidence = { id: string; name: string; size: number; uploadedAt: string };
+export type OutputAdjustment = {
+  version: number; reason: string; changedBy: string; changedAt: string; attachmentId: string;
+  previousQuantity: number; previousUnit: string; quantity: number; unit: string;
+};
+
+export type OutputLine = Omit<OutputDraft, 'unit' | 'performedAt'> & {
+  id: string;
+  code: string | null;
+  periodId: string;
+  contractCode: string;
+  customer: string;
+  billingPeriod: string;
+  periodStatus: string;
+  service: string;
+  unit: string | null;
+  performedAt: string | null;
+  areaCode: string | null;
+  areaName: string | null;
+  sourceKind: string | null;
+  sourceKey: string | null;
+  status: string | null;
+  exceptionCode: string | null;
+  recordedBy: string | null;
+  recordedAt: string | null;
+  version: number | null;
+  files: Evidence[];
+  adjustments: OutputAdjustment[];
+};
+
+export type OutputPeriod = {
+  id: string;
+  contractCode: string;
+  customer: string;
+  billingPeriod: string;
+  revision: number;
+  submittedRevision: number | null;
+  submittedBy: string | null;
+  submittedAt: string | null;
+  status: string;
+  returnReason: string | null;
+  lockedAt: string | null;
+  lockedBy: string | null;
+  lockedRevision: number | null;
+};
+
+export type PeriodDetail = {
+  period: OutputPeriod;
+  lines: OutputLine[];
+  warnings: string[];
+  blockers: string[];
+  groups: { serviceId: string; areaId: string | null; service: string; areaName: string | null; unit: string; quantity: number; count: number }[];
+};

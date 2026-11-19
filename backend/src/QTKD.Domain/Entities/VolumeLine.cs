@@ -7,6 +7,20 @@ public sealed class VolumeLine
     public Guid VolumeLineId { get; set; }
     public Guid VolumePeriodId { get; set; }
     public Guid ServiceId { get; set; }
-    public Guid AreaId { get; set; }
+    public Guid? AreaId { get; set; }
     public decimal Quantity { get; set; }
+    public string? RecordCode { get; set; }
+    public string? Unit { get; set; }
+    public DateTime? PerformedAt { get; set; }
+    public string? SourceKind { get; set; }
+    public string? SourceKey { get; set; }
+    public Guid? RecordedBy { get; set; }
+    public DateTime? RecordedAt { get; set; }
+    public string? ConfirmationStatus { get; set; }
+    public Guid? ConfirmedBy { get; set; }
+    public DateTime? ConfirmedAt { get; set; }
+    public string? ExceptionCode { get; set; }
+    public int? Version { get; set; }
+    public string? AreaCodeSnapshot { get; set; }
+    public string? AreaNameSnapshot { get; set; }
 }

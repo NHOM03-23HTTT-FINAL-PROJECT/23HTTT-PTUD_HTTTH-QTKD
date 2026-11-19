@@ -16,6 +16,7 @@
     "test:ef-parity": "node tests/ef-schema-parity.mjs",
     "test:dbtool": "dotnet build ../backend/src/QTKD.DbTool && node tests/dbtool-pglite.mjs",
     "test:contracts": "node tests/contracts-api.mjs",
+    "test:outputs": "node tests/outputs-api.mjs",
     "test:appendix-signing": "node tests/appendix-signing-schema.mjs",
     "test:price-list": "node tests/price-list-lifecycle.mjs",
     "test:sprint2-approvals": "dotnet build ../backend/src/QTKD.Api && node tests/sprint2-approvals-api.mjs",
