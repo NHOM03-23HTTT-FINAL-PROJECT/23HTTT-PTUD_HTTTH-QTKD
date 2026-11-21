@@ -9,6 +9,7 @@ import type {
   ApprovalStepState,
   Contract,
   ContractStatus,
+  ContractStatusFilter,
 } from '../types/contract';
 
 export const CONTRACT_STATUS_BADGE: Record<ContractStatus, { label: string; tone: BadgeTone }> = {
@@ -18,16 +19,27 @@ export const CONTRACT_STATUS_BADGE: Record<ContractStatus, { label: string; tone
   'revision-requested': { label: 'Yêu cầu chỉnh sửa', tone: 'warning' },
   rejected: { label: 'Bị từ chối', tone: 'danger' },
   approved: { label: 'Đã duyệt', tone: 'success' },
+  signed: { label: 'Đã ký', tone: 'info' },
   active: { label: 'Có hiệu lực', tone: 'success' },
+  expired: { label: 'Hết hiệu lực', tone: 'neutral' },
   cancelled: { label: 'Đã hủy', tone: 'neutral' },
 };
 
-export const CONTRACT_STATUS_OPTIONS = (Object.keys(CONTRACT_STATUS_BADGE) as ContractStatus[]).map(
-  (value) => ({
+export const CONTRACT_STATUS_OPTIONS: { value: ContractStatusFilter; label: string }[] = [
+  { value: 'needs-action', label: 'Cần tôi xử lý' },
+  { value: 'in-progress', label: 'Đang duyệt' },
+  { value: 'later-step', label: 'Đang ở Pháp chế / Ban Giám đốc' },
+  ...(Object.keys(CONTRACT_STATUS_BADGE) as ContractStatus[]).map((value) => ({
     value,
     label: CONTRACT_STATUS_BADGE[value].label,
-  }),
-);
+  })),
+];
+
+export function contractStatusFilterLabel(value: ContractStatusFilter): string {
+  if (value === 'needs-action') return 'Cần tôi xử lý';
+  if (value === 'later-step') return 'Đang ở Pháp chế / Ban Giám đốc';
+  return value === 'in-progress' ? 'Đang duyệt' : CONTRACT_STATUS_BADGE[value].label;
+}
 
 export const STEP_LABELS: Record<ApprovalStepKey, string> = {
   sales: 'Trưởng phòng Kinh doanh',

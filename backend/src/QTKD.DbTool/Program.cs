@@ -10,7 +10,7 @@ using QTKD.Infrastructure.Persistence.Tooling;
 // QTKD.DbTool <command> [--disposable-local] [--env <file>]
 //   connection-check  SELECT 1 only
 //   status            applied / pending EF migrations
-//   adopt             DB built by Prisma: record the baseline in EF history, no DDL
+//   check             fail if schema has pending migrations (read only)
 //   migrate           apply pending EF migrations
 //   seed [--dry-run]  idempotent demo seed (--dry-run: offline fixture check, no connection)
 // DIRECT_URL and SEED_PASSWORD come from the environment or DB/.env. Never commit or paste them.
@@ -42,30 +42,24 @@ try
             return 0;
         }
         case "status":
+        case "check":
         {
             await using var db = Context();
-            if (await PrismaAdoption.NeedsAdoption(db, ct))
-                Console.WriteLine("DB do Prisma dựng, chưa adopt sang EF Core. Chạy lệnh adopt trước migrate.");
             var applied = (await db.Database.GetAppliedMigrationsAsync(ct)).ToList();
             var pending = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();
             foreach (var id in applied) Console.WriteLine($"applied  {id}");
             foreach (var id in pending) Console.WriteLine($"pending  {id}");
             Console.WriteLine($"{applied.Count} applied, {pending.Count} pending.");
-            return 0;
-        }
-        case "adopt":
-        {
-            await using var db = Context();
-            var recorded = await PrismaAdoption.Adopt(db, ct);
-            foreach (var id in recorded) Console.WriteLine($"recorded {id}");
-            Console.WriteLine(recorded.Count == 0 ? "Đã adopt từ trước; không ghi gì." : $"Adopted: {recorded.Count} baseline migration(s) recorded, no DDL executed.");
+            if (command == "check" && pending.Count > 0)
+            {
+                Console.Error.WriteLine("Schema chưa sẵn sàng. Người phụ trách DB chạy backend/Start-Api.ps1 -Migrate rồi khởi động lại API.");
+                return 2;
+            }
             return 0;
         }
         case "migrate":
         {
             await using var db = Context();
-            if (await PrismaAdoption.NeedsAdoption(db, ct))
-                throw new InvalidOperationException("DB do Prisma dựng nhưng chưa adopt. Chạy adopt trước; migrate sẽ không chạy lại DDL baseline.");
             var pending = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();
             await db.Database.MigrateAsync(ct);
             Console.WriteLine(pending.Count == 0 ? "Không có migration chờ." : "Applied: " + string.Join(", ", pending));
@@ -84,7 +78,7 @@ try
             return 0;
         }
         default:
-            Console.Error.WriteLine("Lệnh: connection-check | status | adopt | migrate | seed [--dry-run]. Tùy chọn: --env <file>, --disposable-local.");
+            Console.Error.WriteLine("Lệnh: connection-check | status | check | migrate | seed [--dry-run]. Tùy chọn: --env <file>, --api-connection, --disposable-local.");
             return 1;
     }
 }
@@ -101,8 +95,10 @@ catch (Exception error)
     return 1;
 }
 
-NpgsqlConnectionStringBuilder Connection() => DatabaseUrl.Require(Environment.GetEnvironmentVariable("DIRECT_URL"),
-    args.Contains("--disposable-local"), envFile is null ? null : Path.GetDirectoryName(Path.GetFullPath(envFile)));
+NpgsqlConnectionStringBuilder Connection() => args.Contains("--api-connection")
+    ? DatabaseUrl.RequireApiConnection(Environment.GetEnvironmentVariable("ConnectionStrings__Identity"))
+    : DatabaseUrl.Require(Environment.GetEnvironmentVariable("DIRECT_URL"),
+        args.Contains("--disposable-local"), envFile is null ? null : Path.GetDirectoryName(Path.GetFullPath(envFile)));
 
 QtkdDbContext Context() => new(QtkdPersistence.Options(Connection().ConnectionString));
 

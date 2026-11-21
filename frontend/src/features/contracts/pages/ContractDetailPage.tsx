@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
-import { Alert } from '@/components/feedback/Alert';
+import { Alert, type AlertTone } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { FileUploadField, type UploadedFile } from '@/features/contracts/components/ContractFileUpload';
 import { TextAreaField } from '@/components/form/TextAreaField';
@@ -18,16 +18,14 @@ import {
   ProgressSummaryCard,
   RecordNotice,
 } from '../components/ContractDetailParts';
-import { ReviewPanel, type PageNotice } from '../components/ReviewPanel';
 import { ContractApprovalPanel } from '../components/ContractApprovalPanel';
 import { newId } from '../hooks/useContractDraftForm';
 import { ContractActionError, CreateContractError, type Contract, type SubmitCheck } from '../types/contract';
 import { CONTRACT_STATUS_BADGE, EDITABLE_STATUSES, STEP_LABELS } from '../utils/contractStatus';
 import './Contracts.css';
-import { BACKEND_ENABLED } from '@/features/contracts/config/backend';
-import { CancellationPanel } from '../components/CancellationPanel';
-import { serverContractsApi } from '../api/serverContractsApi';
+import { DocumentLifecyclePanel } from '../components/DocumentLifecyclePanel';
 import { formatDateTime } from '@/utils/format';
+import { RelatedAppendices } from '../components/RelatedAppendices';
 
 export type ContractDetailState = { created?: boolean; replayed?: boolean; updated?: boolean };
 export type ContractListState = { cancelled?: string };
@@ -47,6 +45,8 @@ const HISTORY_LABELS: Record<string, string> = {
 };
 
 /** SYS-CTR-06 · Xem chi tiết hợp đồng – kèm thao tác theo quyền và trạng thái (03, 04, 05, 07, 08, 09). */
+export type PageNotice = { tone: AlertTone; title: string; body: string };
+
 export function ContractDetailPage() {
   const { code = '' } = useParams();
   const { user } = useAuth();
@@ -61,7 +61,6 @@ export function ContractDetailPage() {
   const [checking, setChecking] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [retryingTask, setRetryingTask] = useState(false);
   const detailTarget = useRef(''); detailTarget.current = `${code}|${user?.id}`;
 
   useEffect(() => {
@@ -69,7 +68,7 @@ export function ContractDetailPage() {
     let active = true;
     setLoad({ kind: 'loading' });
     contractsApi
-      .getDetail({ userId: user.id, signedInAt: user.signedInAt, code, retry: retry > 0 })
+      .getDetail({ code })
       .then((contract) => active && setLoad({ kind: 'ok', contract }))
       .catch((error) => {
         if (!active) return;
@@ -137,7 +136,7 @@ export function ContractDetailPage() {
 
   async function refreshApprovalDetail() {
     const requestedTarget = `${code}|${user!.id}`;
-    const next = await contractsApi.getDetail({ userId: user!.id, signedInAt: user!.signedInAt, code, retry: true });
+    const next = await contractsApi.getDetail({ code });
     if (detailTarget.current !== requestedTarget) return;
     setLoad({ kind: 'ok', contract: next });
     setNotice(null);
@@ -231,21 +230,6 @@ export function ContractDetailPage() {
     }
   }
 
-  async function retryPendingTask() {
-    setRetryingTask(true);
-    try {
-      apply(await contractsApi.retryPendingTask({ ...actor, code }), {
-        tone: 'success',
-        title: 'Đã xử lý lại phần việc còn chờ',
-        body: 'Kết quả phê duyệt giữ nguyên; không tạo trùng lượt duyệt.',
-      });
-    } catch {
-      setNotice({ tone: 'danger', title: 'Chưa xử lý lại được', body: 'Hãy thử lại sau.' });
-    } finally {
-      setRetryingTask(false);
-    }
-  }
-
   return (
     <>
       {breadcrumb}
@@ -260,12 +244,19 @@ export function ContractDetailPage() {
           </p>
         </div>
         <div className="page-header__actions">
+          {isOwner && user.permissions.has('contracts.create') && ['approved', 'signed', 'active'].includes(contract.status) && (
+            <ButtonLink to={ROUTES.appendixCreate(code)} variant="secondary">+ Tạo phụ lục</ButtonLink>
+          )}
+          {isOwner && user.permissions.has('contracts.create') && contract.status === 'approved' && (
+            <ButtonLink to={ROUTES.signing(code)}>Gửi ký</ButtonLink>
+          )}
+          <ButtonLink to={ROUTES.signingProgress(code)} variant="secondary">Theo dõi ký kết</ButtonLink>
           {editable && (
             <ButtonLink to={ROUTES.contractEdit(code)} variant="secondary">
               Chỉnh sửa
             </ButtonLink>
           )}
-          {BACKEND_ENABLED && contract.id && user?.permissions.has('audit.view') && (
+          {contract.id && user?.permissions.has('audit.view') && (
             // A1: mở nhật ký đã lọc theo hồ sơ này; không giới hạn thời gian mặc định.
             <ButtonLink to={`${ROUTES.auditLogs}?entityId=${encodeURIComponent(contract.id)}`} variant="secondary">
               Xem nhật ký
@@ -316,24 +307,6 @@ export function ContractDetailPage() {
           {notice.body}
         </Alert>
       )}
-      {!BACKEND_ENABLED && contract.pendingTask && (
-        <Alert
-          tone="warning"
-          title="Có phần việc chờ xử lý lại"
-          action={
-            <button
-              type="button"
-              className="alert__link"
-              disabled={retryingTask}
-              onClick={() => void retryPendingTask()}
-            >
-              {retryingTask ? 'Đang xử lý…' : 'Xử lý lại'}
-            </button>
-          }
-        >
-          {contract.pendingTask} Kết quả đã lưu được giữ nguyên.
-        </Alert>
-      )}
       {!editable && isOwner && contract.status === 'submitted' && (
         <Alert tone="info" title="Hồ sơ đã trình – không chỉnh sửa trực tiếp">
           Hồ sơ đang chờ Trưởng phòng Kinh doanh tiếp nhận. Nội dung bị khóa trong suốt quy trình phê duyệt.
@@ -341,20 +314,8 @@ export function ContractDetailPage() {
       )}
 
       <RecordNotice contract={contract} />
-      {!BACKEND_ENABLED && <ReviewPanel user={user} contract={contract} onChange={apply} />}
-      {BACKEND_ENABLED && <ContractApprovalPanel key={contract.id ?? contract.code} user={user} contract={contract} onRefresh={refreshApprovalDetail} />}
-      {BACKEND_ENABLED && (
-        <CancellationPanel
-          contract={contract}
-          onChange={(next) =>
-            apply(next, {
-              tone: 'success',
-              title: 'Đã ghi nhận thao tác',
-              body: 'Kết quả và lịch sử xử lý đã được lưu.',
-            })
-          }
-        />
-      )}
+      {<ContractApprovalPanel key={contract.id ?? contract.code} user={user} contract={contract} onRefresh={refreshApprovalDetail} />}
+      <DocumentLifecyclePanel code={contract.code} onChanged={() => setRetry(n => n + 1)} />
 
       <div className="contract-layout contract-detail-layout">
         <ContractInfoSections contract={contract} />
@@ -367,12 +328,8 @@ export function ContractDetailPage() {
                 Tệp được gắn với {contract.code}; trạng thái hồ sơ không đổi khi đính kèm.
               </p>
               <FileUploadField
-                multiple={!BACKEND_ENABLED}
-                onDownload={
-                  BACKEND_ENABLED
-                    ? (file) => serverContractsApi.download(contract.code, file.id!, file.name)
-                    : undefined
-                }
+                multiple={false}
+                onDownload={(file) => contractsApi.download(contract.code, file.id!, file.name)}
                 label="Tệp hợp đồng"
                 files={contract.attachments}
                 disabled={uploading}
@@ -387,7 +344,8 @@ export function ContractDetailPage() {
         </aside>
       </div>
 
-      {BACKEND_ENABLED && !!contract.history?.length && (
+      {<RelatedAppendices key={code} code={code} />}
+      {!!contract.history?.length && (
         <section className="contract-card contract-section">
           <h2>Lịch sử thay đổi</h2>
           {contract.history.map((entry, index) => (

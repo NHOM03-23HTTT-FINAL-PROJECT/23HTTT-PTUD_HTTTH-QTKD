@@ -11,6 +11,9 @@ public interface IContractManagementRepository
     Task<ContractFilters> FiltersAsync(Actor actor, CancellationToken ct);
     Task<ContractPage> ListAsync(Actor actor, ContractQuery query, CancellationToken ct);
     Task<ContractRecord?> LockAsync(Actor actor, string code, CancellationToken ct);
+    Task<ContractRecord?> LockLifecycleAsync(Actor actor, string code, CancellationToken ct) => LockAsync(actor, code, ct);
+    Task CancelRunningSigningAsync(Guid id, Guid actorId, string reason, CancellationToken ct) => throw new NotSupportedException();
+    Task<bool> CanCancelAsync(Actor actor, bool decision, CancellationToken ct) => Task.FromResult(false);
     Task<JsonObject> TransactionAsync(Func<Task<JsonObject>> action, CancellationToken ct);
     Task<ContractReferences> LockReferencesAsync(Actor actor, ContractDraft draft, CancellationToken ct);
     Task<string> SaveDraftAsync(Guid? id, Actor actor, ContractDraft draft, decimal value, string customerSnapshot, CancellationToken ct);
@@ -96,6 +99,9 @@ public class ContractPage
 
 public class ContractListItem
 {
+    public string DocumentType { get; set; } = "contract";
+    public string? ParentCode { get; set; }
+    public Guid OwnerId { get; set; }
     public Guid Id { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
@@ -104,6 +110,7 @@ public class ContractListItem
     public string CustomerName { get; set; } = string.Empty;
     public DateOnly EffectiveFrom { get; set; }
     public DateOnly EffectiveTo { get; set; }
+    public decimal Value { get; set; }
     public string Status { get; set; } = string.Empty;
     public string OwnerName { get; set; } = string.Empty;
     public DateTime UpdatedAt { get; set; }

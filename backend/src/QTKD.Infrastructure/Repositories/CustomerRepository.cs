@@ -8,10 +8,12 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Customers;
-using QTKD.Infrastructure.Identity;
+using QTKD.Application.Features.Identity;
+using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
-using QTKD.Infrastructure.Persistence.Schema;
-using DbUser = QTKD.Infrastructure.Persistence.Schema.UserAccount;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
+using DbUser = QTKD.Domain.Identity.UserAccount;
 using UserRole = QTKD.Domain.Identity.UserRole;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
 
@@ -38,9 +40,7 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
     }
     public async Task<ICustomerTransaction> Begin(CancellationToken ct, bool repeatableRead = false) =>
         new Transaction(db, await db.Database.BeginTransactionAsync(repeatableRead ? IsolationLevel.RepeatableRead : IsolationLevel.ReadCommitted, ct));
-    public Task<DateTime> Now(CancellationToken ct) => db.Database.IsNpgsql()
-        ? db.Database.SqlQuery<DateTime>($"SELECT clock_timestamp() AS \"Value\"").SingleAsync(ct)
-        : Task.FromResult(DateTime.UtcNow);
+    public Task<DateTime> Now(CancellationToken ct) => db.ClockTimestampAsync(ct);
     public Task<CustomerActor?> Actor(Guid id, CancellationToken ct) =>
         (from u in Users join d in db.Set<Department>() on u.DepartmentId equals d.DepartmentId
          where u.UserId == id && u.Status == UserStatus.Active && d.Code == "KD"
@@ -50,13 +50,8 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
     public async Task<CustomerActor?> AuthorizeMutation(Guid id, Guid session, string permission, bool exclusive, CancellationToken ct)
     {
         // Same lock and user-lock order as Identity administration/logout.
-        if (db.Database.IsNpgsql())
-        {
-            if (exclusive) await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(22023)", ct);
-            else await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock_shared(22023)", ct);
-            await db.Set<DbUser>().FromSqlInterpolated($"SELECT * FROM qtkd.user_account WHERE user_id={id} FOR UPDATE")
-                .AsNoTracking().ToListAsync(ct);
-        }
+        await db.Database.AdvisoryLockAsync(RowLocks.AdministrationKey, shared: !exclusive, ct);
+        await Users.Where(u => u.UserId == id).Select(u => u.UserId).ForUpdate().ToListAsync(ct);
         var now = await Now(ct);
         return await (from u in Users join d in db.Set<Department>() on u.DepartmentId equals d.DepartmentId
                       where u.UserId == id && u.Status == UserStatus.Active && !u.MustChangePassword && d.Code == "KD"
@@ -71,9 +66,8 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
         return await db.Set<LoginSession>().AnyAsync(s => s.SessionId == session && s.UserId == id && !s.IsRevoked
             && s.ExpiresAt > now && s.LastActivityAt.AddMinutes(idle) > now, ct);
     }
-    public Task LockRequest(Guid actor, string operation, string key, CancellationToken ct) => db.Database.IsNpgsql()
-        ? db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({$"customer:{actor}:{operation}:{key}"}, 0))", ct)
-        : Task.CompletedTask;
+    public Task LockRequest(Guid actor, string operation, string key, CancellationToken ct) =>
+        db.Database.AdvisoryLockAsync($"customer:{actor}:{operation}:{key}", ct);
     private static string ReceiptOperation(string operation) => "customer:" + operation;
     public async Task<CustomerReceipt?> Receipt(Guid actor, string operation, string key, CancellationToken ct)
     {
@@ -103,11 +97,10 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
             creator == null ? null : creator.FullName, c.CustomerUpdatedAt, c.CustomerCode, c.InterestedServices);
     public async Task<CustomerRecord?> Find(Guid department, string code, bool forUpdate, CancellationToken ct)
     {
-        if (forUpdate && db.Database.IsNpgsql())
-            await db.Set<Customer>().FromSqlInterpolated($"""
-                SELECT c.* FROM qtkd.customer c JOIN qtkd.user_account owner ON owner.user_id=c.account_manager_id
-                WHERE c.customer_code={code} AND owner.department_id={department} FOR UPDATE OF c
-                """).AsNoTracking().ToListAsync(ct);
+        if (forUpdate)
+            await db.Set<Customer>().Where(c => c.CustomerCode == code
+                    && Users.Any(owner => owner.UserId == c.AccountManagerId && owner.DepartmentId == department))
+                .Select(c => c.CustomerId).ForUpdate().ToListAsync(ct);
         return await Records(Scoped(department).Where(c => c.CustomerCode == code)).SingleOrDefaultAsync(ct);
     }
     public Task<CustomerRecord?> Find(Guid department, Guid id, CancellationToken ct) =>
@@ -153,15 +146,51 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
         (from a in db.Set<AuditLog>().AsNoTracking()
          from u in Users.Where(u => u.UserId == a.ActorId).DefaultIfEmpty()
          where a.EntityType == "Customer" && a.EntityId == customer
-            && (a.Action == "CUSTOMER_CREATED" || a.Action == "CUSTOMER_UPDATED") && a.ValueAfter != null
+            && (a.Action == "CUSTOMER_CREATED" || a.Action == "CUSTOMER_UPDATED" || a.Action == "CUSTOMER_TAX_CHANGED"
+                || a.Action.StartsWith("CONTACT_")) && a.ValueAfter != null
          orderby a.ActedAt, a.LogId
          select new CustomerAuditRecord(a.Action, u == null ? null : u.FullName, a.ActedAt,
              a.ValueBefore, a.ValueAfter, a.Note)).ToArrayAsync(ct);
-    public Task<CustomerDecision[]> Decisions(Guid customer, CancellationToken ct) =>
-        (from d in db.Set<CustomerStatusDecision>().AsNoTracking() join u in Users on d.ConfirmedBy equals u.UserId
-         where d.CustomerId == customer orderby d.DecidedAt, d.DecisionId
-         select new CustomerDecision(d.DecisionType == CustomerDecisionType.Suspend ? "Suspend" : "Reactivate",
-             d.Reason, d.Basis, d.FollowUpPlan, u.FullName, d.DecidedAt, d.ReviewMetadata)).ToArrayAsync(ct);
+    public async Task<CustomerDecision[]> Decisions(Guid customer, CancellationToken ct)
+    {
+        var current = await (from c in db.Set<Customer>().AsNoTracking() join u in Users on c.StatusConfirmedBy equals u.UserId
+            where c.CustomerId == customer && c.StatusDecisionType != null
+            select new { c.StatusDecisionId, Decision = new CustomerDecision(c.StatusDecisionType == CustomerDecisionType.Suspend ? "Suspend" : "Reactivate",
+                c.StatusReason!, c.StatusBasis, c.StatusFollowUpPlan, u.FullName, c.StatusDecidedAt!.Value, c.StatusReviewMetadata) }).SingleOrDefaultAsync(ct);
+        var audits = await (from a in db.Set<AuditLog>().AsNoTracking()
+            from u in Users.Where(u => u.UserId == a.ActorId).DefaultIfEmpty()
+            where a.EntityType == "Customer" && a.EntityId == customer && (a.Action == "CUSTOMER_SUSPENDED" || a.Action == "CUSTOMER_REACTIVATED")
+            orderby a.ActedAt, a.LogId
+            select new { a.Action, a.Note, a.ValueAfter, a.ActedAt, By = u == null ? "" : u.FullName }).ToListAsync(ct);
+        var history = new List<CustomerDecision>();
+        foreach (var audit in audits)
+        {
+            using var payload = JsonDocument.Parse(audit.ValueAfter ?? "{}");
+            var root = payload.RootElement;
+            var detail = root.TryGetProperty("decision", out var nested) && nested.ValueKind == JsonValueKind.Object ? nested : root;
+            var id = Field(detail, "id") ?? Field(root, "decisionId");
+            var type = audit.Action == "CUSTOMER_SUSPENDED" ? "Suspend" : "Reactivate";
+            if (current != null && (Guid.TryParse(id, out var savedId) && savedId == current.StatusDecisionId ||
+                id == null && current.Decision.Type == type && current.Decision.At == audit.ActedAt)) continue;
+            var plan = Field(detail, "followUpPlan");
+            if (plan == null && detail.TryGetProperty("plan", out var items) && items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0)
+                plan = string.Join("\n", items.EnumerateArray().Select(item => $"{Field(item, "code")}: {Field(item, "option")}"));
+            history.Add(new(type, audit.Note ?? "", Field(detail, "basis") ?? Field(detail, "coordinationNote"), plan, audit.By, audit.ActedAt, null));
+        }
+        if (current != null) history.Add(current.Decision);
+        return history.OrderBy(d => d.At).ToArray();
+
+        static string? Field(JsonElement value, string key) => value.ValueKind == JsonValueKind.Object &&
+            value.TryGetProperty(key, out var property) && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
+    }
+    public Task<CustomerRecentDecision[]> RecentDecisions(Guid department, int size, CancellationToken ct) =>
+        (from c in Scoped(department).AsNoTracking()
+         join u in Users on c.StatusConfirmedBy equals u.UserId
+         where c.StatusDecisionType != null
+         orderby c.StatusDecidedAt descending, c.CustomerId
+         select new CustomerRecentDecision(c.CustomerCode, c.CustomerName,
+             c.StatusDecisionType == CustomerDecisionType.Suspend ? "Suspend" : "Reactivate", c.StatusReason!, u.FullName, c.StatusDecidedAt!.Value))
+        .Take(size).ToArrayAsync(ct);
     private static void Assign(Customer entity, CustomerValues v)
     {
         entity.CustomerName = v.Name; entity.Address = v.Address; entity.LegalRepresentative = v.Representative;
@@ -206,12 +235,26 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
     { "suspend" => CustomerDecisionType.Suspend, "reactivate" => CustomerDecisionType.Reactivate, _ => throw new ArgumentOutOfRangeException(nameof(action)) };
     public async Task<Guid> AddDecision(Guid customer, Guid actor, string action, string reason, string? basis, string? plan, string metadata, CancellationToken ct)
     {
-        var entity = new CustomerStatusDecision { CustomerId = customer, DecisionType = DecisionType(action),
-            Reason = reason, Basis = basis, FollowUpPlan = plan, ConfirmedBy = actor, DecidedAt = await Now(ct), ReviewMetadata = metadata };
-        db.Add(entity); await db.SaveChangesAsync(ct); return entity.DecisionId;
+        var entity = await db.Set<Customer>().SingleAsync(c => c.CustomerId == customer, ct);
+        entity.StatusDecisionId = Guid.NewGuid(); entity.StatusDecisionType = DecisionType(action);
+        entity.StatusReason = reason; entity.StatusBasis = basis; entity.StatusFollowUpPlan = plan;
+        entity.StatusConfirmedBy = actor; entity.StatusDecidedAt = await Now(ct); entity.StatusReviewMetadata = metadata;
+        await db.SaveChangesAsync(ct); return entity.StatusDecisionId.Value;
     }
     public async Task Audit(CustomerAuditEntry entry, CancellationToken ct)
     {
+        if (entry.Action == "CUSTOMER_TAX_CHANGED" && db.Database.IsNpgsql())
+        {
+            // The guard compares the audit row's xmin to the top-level transaction ID.
+            // SaveChanges creates an internal savepoint with its own transaction ID.
+            var ip = http?.HttpContext?.Connection.RemoteIpAddress?.ToString();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO qtkd.audit_log(entity_type,entity_id,action,actor_id,acted_at,status_before,status_after,value_before,value_after,note,ip_address)
+                VALUES ({entry.EntityType},{entry.EntityId},{entry.Action},{entry.ActorId},clock_timestamp(),{entry.StatusBefore},
+                    {entry.StatusAfter},{entry.ValueBefore}::jsonb,{entry.ValueAfter}::jsonb,{entry.Note},{ip})
+                """, ct);
+            return;
+        }
         db.Add(new AuditLog { EntityType = entry.EntityType, EntityId = entry.EntityId, Action = entry.Action, ActorId = entry.ActorId,
             ActedAt = await Now(ct), StatusBefore = entry.StatusBefore, StatusAfter = entry.StatusAfter,
             ValueBefore = entry.ValueBefore, ValueAfter = entry.ValueAfter, Note = entry.Note,

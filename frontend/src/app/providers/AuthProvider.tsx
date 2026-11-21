@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { authApi, IS_MOCK_AUTH } from '@/features/auth/api/authApi';
+import { authApi } from '@/features/auth/api/authApi';
 import type { AuthUser, LoginRequest, LoginSuccess } from '@/features/auth/types/auth';
-import { DEPARTMENTS, mergePermissions, ROLES, type Department, type Permission, type Role } from '@/constants/roles';
+import { DEPARTMENTS, ROLES, type Department, type Permission, type Role } from '@/constants/roles';
 import { clearApiAuth } from '@/lib/http/client';
 import { sessionStore } from '@/lib/auth/session';
 import { signOutNotice, type SignOutReason } from '@/lib/auth/signOutNotice';
@@ -25,9 +25,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 function buildCurrentUser(user: AuthUser, signedInAt: string): CurrentUser {
   const primaryRole = ROLES[user.roles[0]];
   if (user.roles.length !== 1 || !primaryRole || !DEPARTMENTS[user.department] || primaryRole.department !== user.department
-    || (!IS_MOCK_AUTH && !Array.isArray(user.permissions))) throw new Error('Invalid Identity configuration');
+    || !Array.isArray(user.permissions)) throw new Error('Invalid Identity configuration');
   return { ...user, primaryRole, departmentInfo: DEPARTMENTS[user.department],
-    permissions: IS_MOCK_AUTH ? mergePermissions(user.roles) : new Set(user.permissions), signedInAt };
+    permissions: new Set(user.permissions), signedInAt };
 }
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
@@ -68,7 +68,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }), []);
   const refreshSession = useCallback((signedInAt: string) => {
     sessionStore.update({ signedInAt, lastActiveAt: Date.now() });
-    if (IS_MOCK_AUTH) { setUser(current => current ? { ...current, signedInAt, mustChangePassword: false } : null); return; }
     void authApi.checkSession('', signedInAt).then(check => { if (check.status === 'active') setUser(buildCurrentUser(check.user, signedInAt)); }).catch(() => undefined);
   }, []);
   const value = useMemo<AuthContextValue>(() => ({ user, loading, login, logout, refreshSession, syncUser, can: permission => Boolean(user?.permissions.has(permission)) }),

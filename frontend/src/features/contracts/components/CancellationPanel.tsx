@@ -6,7 +6,7 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { Button } from '@/components/button/Button';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { formatDateTime } from '@/utils/format';
-import { serverContractsApi } from '../api/serverContractsApi';
+import { contractsApi } from '../api/contractsApi';
 import { ContractActionError, type Contract, type ContractCancellationRequest } from '../types/contract';
 
 const LABELS = {
@@ -121,7 +121,7 @@ export function CancellationPanel({
             {(r.status === 'approved' || r.status === 'rejected') && (
               <p>
                 {r.notificationStatus === 'Sent'
-                  ? 'Thông báo kết quả đã được tiếp nhận để gửi.'
+                  ? 'Đã gửi thông báo kết quả cho khách hàng.'
                   : r.notificationStatus === 'Failed'
                     ? 'Chưa gửi được thông báo kết quả cho khách hàng. Liên hệ bộ phận phụ trách.'
                     : 'Thông báo kết quả cho khách hàng đang chờ gửi.'}
@@ -190,12 +190,12 @@ function CancellationDialog({
     try {
       const next =
         request === 'new'
-          ? await serverContractsApi.requestCancellation(
+          ? await contractsApi.requestCancellation(
               contract.code,
               { baseVersion: contract.version, party, reason },
               requestKey.current,
             )
-          : await serverContractsApi.decideCancellation(
+          : await contractsApi.decideCancellation(
               contract.code,
               request.id,
               { baseVersion: request.version, approve, reason },

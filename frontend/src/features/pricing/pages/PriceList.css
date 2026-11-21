@@ -1,0 +1,130 @@
+/* SYS-PRC-01 · token lấy từ tokens.css; kích thước theo Figma page 06 Bảng giá. */
+
+.price-layout { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 16px; align-items: start; margin-top: 16px; }
+.price-main, .price-side { display: flex; flex-direction: column; gap: 16px; }
+
+.price-card { background: var(--bg-surface, #fff); border: 1px solid var(--border-default, #e2e8f0); border-radius: 12px; padding: 24px; }
+.price-card.price-section { padding: 24px; }
+.price-card h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; color: var(--text-primary, #0f172a); }
+.price-card__hint, .price-section__hint { margin: 0 0 12px; font-size: 13px; color: var(--text-secondary, #475569); }
+.price-sections { padding: 0; }
+.price-section { display: flex; flex-direction: column; gap: 12px; padding: 24px; }
+.price-section + .price-section { border-top: 1px solid var(--border-default, #e2e8f0); }
+.price-section > h2, .price-section > .price-section__hint { margin-bottom: 0; }
+
+.price-meta { margin: 0; display: grid; gap: 4px; font-size: 13px; }
+.price-meta dt { color: var(--text-secondary, #475569); margin-top: 8px; }
+.price-meta dd { margin: 0; font-weight: 600; color: var(--text-primary, #0f172a); }
+
+.price-rules { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 10px; font-size: 13px; color: var(--text-secondary, #475569); }
+
+.price-contract-info { margin: 0; padding: 12px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: var(--bg-subtle, #f8fafc); border-radius: 8px; font-size: 13px; }
+.price-contract-info dt { color: var(--text-secondary, #475569); }
+.price-contract-info dd { margin: 2px 0 0; font-weight: 600; }
+
+.price-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+.price-table { width: 100%; border-collapse: collapse; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; font-size: 13px; }
+.price-table th { padding: 10px 12px; text-align: left; font-size: 11px; font-weight: 600; background: var(--bg-subtle, #f8fafc); color: var(--text-secondary, #475569); }
+.price-table td { padding: 12px; border-top: 1px solid var(--border-default, #e2e8f0); vertical-align: top; }
+.price-table__sub { font-size: 12px; color: var(--text-muted, #94a3b8); }
+.price-table__row--danger td { background: #fef2f2; }
+.price-table__row--warning td { background: #fef3c7; }
+.price-table__sub--error { color: #dc2626; }
+.price-empty { color: var(--text-muted, #94a3b8); font-size: 13px; }
+
+.price-input { height: 36px; width: 100%; min-width: 0; padding: 0 10px; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; font: inherit; font-size: 13px; background: #fff; }
+.price-input--short { text-align: right; }
+.price-input:focus { outline: 2px solid #3b82f6; outline-offset: 0; }
+.price-input--error { border: 1.5px solid #dc2626; color: var(--text-muted, #94a3b8); }
+.price-remove { border: 0; background: none; cursor: pointer; color: var(--text-secondary, #475569); }
+.price-add { margin-top: 12px; height: 36px; border: 0; background: none; font: inherit; font-weight: 600; color: var(--accent-strong, #1d4ed8); cursor: pointer; }
+
+.price-existing h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.price-conflicts { margin: 0; padding-left: 18px; }
+
+@media (max-width: 1100px) {
+  .price-layout { grid-template-columns: 1fr; }
+}
+
+/* Bảng dòng giá: cột cố định, không xuống dòng ở khu vực/đơn vị, cuộn ngang khi hẹp. */
+.price-table-wrap { overflow-x: auto; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; }
+.price-table-wrap .price-table { border: 0; min-width: 760px; }
+.price-table--lines { table-layout: fixed; }
+.price-table--lines td { vertical-align: top; }
+.price-table--lines .c-stt { width: 44px; }
+.price-table--lines .c-area { width: 150px; }
+.price-table--lines .c-unit { width: 130px; }
+.price-table--lines .c-price { width: 190px; }
+.price-table--lines .c-tax { width: 72px; }
+.price-table--lines .c-x { width: 40px; }
+.price-table--lines td:nth-child(3) { overflow-wrap: anywhere; }
+
+/* Ô nhập tiền: số có dấu chấm + dòng đọc số bên dưới */
+.money-input__box input { height: 36px; width: 100%; padding: 0 10px; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; font: inherit; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.money-input__box--error input { border: 1.5px solid #dc2626; }
+.money-input__box input:focus { outline: 2px solid #3b82f6; }
+.money-input__words { display: block; margin-top: 4px; font-size: 12px; text-align: right; color: var(--accent-strong, #1d4ed8); font-weight: 500; }
+.tax-input { position: relative; }
+.tax-input .price-input { padding-right: 22px; text-align: right; }
+.tax-input span { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--text-muted, #94a3b8); }
+
+/* Hộp chọn có tìm kiếm (frame 01.1) */
+.picker { position: relative; }
+.picker__trigger { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; background: #fff; font: inherit; font-size: 14px; cursor: pointer; text-align: left; }
+.picker__trigger:disabled { background: var(--bg-subtle, #f8fafc); cursor: not-allowed; }
+.picker__trigger--error { border: 1.5px solid #dc2626; background: #fff; }
+.picker__value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker__value--empty { color: var(--text-muted, #94a3b8); }
+.picker__popover { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); background: #fff; border-radius: 12px; box-shadow: 0 8px 24px rgba(15, 23, 41, .12); padding: 8px; }
+.picker__search { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 40px; border-radius: 8px; background: var(--bg-subtle, #f8fafc); }
+.picker__search input { flex: 1; border: 0; background: none; font: inherit; outline: none; }
+.picker__popover ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 280px; overflow-y: auto; }
+.picker__popover li button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.picker__popover li button:hover, .picker__popover li button.is-selected { background: var(--accent-soft, #eff6ff); }
+.picker__popover strong { display: block; font-size: 14px; font-weight: 600; color: var(--accent-strong, #1d4ed8); }
+.picker__popover small { font-size: 12px; color: var(--text-secondary, #475569); }
+.picker__none { padding: 12px; }
+.picker__footer { margin: 8px 0 0; padding: 8px 12px 0; border-top: 1px solid var(--border-default, #e2e8f0); font-size: 12px; color: var(--text-muted, #94a3b8); }
+
+/* Khung thông tin hợp đồng chỉ đọc */
+.contract-info { padding: 12px 16px; background: var(--bg-subtle, #f8fafc); border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; }
+.contract-info__title { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--text-secondary, #475569); }
+.contract-info dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; font-size: 13px; }
+.contract-info dt { color: var(--text-secondary, #475569); }
+.contract-info dd { margin: 2px 0 0; font-weight: 600; color: var(--text-primary, #0f172a); }
+.contract-info__wide { grid-column: 1 / -1; }
+
+/* Hai thẻ chọn cách xác định phạm vi */
+.scope-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.scope-card { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; cursor: pointer; background: #fff; }
+.scope-card--on { border: 2px solid var(--accent-strong, #1d4ed8); background: var(--accent-soft, #eff6ff); padding: 13px 15px; }
+.scope-card input { margin-top: 3px; accent-color: var(--accent-strong, #1d4ed8); }
+.scope-card strong { display: block; font-size: 14px; }
+.scope-card--on strong { color: var(--accent-strong, #1d4ed8); }
+.scope-card small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-secondary, #475569); }
+
+.price-notice__line { display: block; }
+.price-title { display: flex; align-items: center; gap: 10px; }
+
+/* Trang chi tiết chỉ đọc */
+.price-read { margin: 0; display: grid; gap: 12px; font-size: 13px; }
+.price-read--two { grid-template-columns: 1fr 1fr; }
+.price-read dt { color: var(--text-secondary, #475569); }
+.price-read dd { margin: 2px 0 0; font-weight: 600; font-size: 14px; }
+
+.btn--danger-outline { color: #dc2626; border-color: #dc2626; }
+
+/* SYS-PRC-02 */
+.price-dialog { display: flex; flex-direction: column; gap: 14px; max-height: 70vh; overflow-y: auto; }
+.price-attach { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; font-size: 13px; }
+.price-field-error { display: block; margin-top: 4px; font-size: 12px; color: #dc2626; }
+.price-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent-strong, #1d4ed8); cursor: pointer; text-decoration: underline; }
+.price-filter { display: flex; gap: 12px; margin-top: 16px; }
+.price-filter .price-input { max-width: 340px; }
+.price-group { margin-top: 16px; }
+.price-group h2 small { font-size: 13px; font-weight: 500; color: var(--text-secondary, #475569); margin-left: 8px; }
+.price-group__contract { margin-top: 16px; }
+.price-group__contract h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.price-table--clickable tbody tr { cursor: pointer; }
+.price-table--clickable tbody tr:hover td { background: var(--accent-soft, #eff6ff); }

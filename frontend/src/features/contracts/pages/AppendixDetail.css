@@ -1,0 +1,14 @@
+.appendix-detail__tags{display:flex;flex-wrap:wrap;gap:8px}
+.appendix-detail__text{white-space:pre-wrap;overflow-wrap:anywhere}
+.appendix-detail__adjustment{display:flex;flex-direction:column;gap:16px;padding:16px;border:1px solid var(--border-default);border-radius:10px;background:var(--bg-subtle)}
+.appendix-detail__adjustment h3{margin:0;font-size:13px;font-weight:600}
+.appendix-detail__comparison{display:flex;flex-direction:column;gap:24px;margin:0}
+.appendix-detail__comparison>div{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,1fr);gap:16px}
+.appendix-detail__comparison dt,.appendix-detail__comparison dd{margin:0;font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.appendix-cancel{display:flex;flex-direction:column;gap:16px}
+.appendix-detail__service{padding:12px;border-radius:8px;border-left:3px solid currentColor}
+.appendix-detail__service--add{color:var(--status-success);background:var(--status-success-soft)}
+.appendix-detail__service--remove{color:var(--status-danger);background:var(--status-danger-soft)}
+.appendix-detail__service dd{color:inherit}
+.appendix-cancel__identity{grid-template-columns:1fr}
+@media(max-width:760px){.appendix-detail__comparison>div{grid-template-columns:1fr;gap:8px}}

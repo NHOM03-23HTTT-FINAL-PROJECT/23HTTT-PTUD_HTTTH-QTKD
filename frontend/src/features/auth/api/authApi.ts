@@ -1,14 +1,10 @@
-import { mockChangePassword, mockCheckSession, mockGetPasswordChangedAt, mockLogin, mockLogout } from '@/mocks/authServer';
 import { ApiError, acceptAuth, apiAuthState, apiRequest, loginHttp, logoutHttp, updateApiSession, type ApiAuthResult } from '@/lib/http/client';
 import { sessionStore } from '@/lib/auth/session';
-import { SESSION_IDLE_MS } from '@/config/session';
 import { signOutNotice } from '@/lib/auth/signOutNotice';
 import { ChangePasswordError, LoginError, type ChangePasswordRequest, type ChangePasswordResult, type LoginRequest, type LoginSuccess, type SessionCheck } from '../types/auth';
 
-export const IS_MOCK_AUTH = import.meta.env.VITE_AUTH_MODE === 'mock';
 type RemoteSession = { status: 'active'; user: ApiAuthResult['user']; signedInAt: string; idleExpiresAt: string; expiresAt: string };
 const reasons = ['expired', 'password-changed', 'locked', 'disabled', 'permissions-changed'] as const;
-const mockDelay = () => new Promise<void>(resolve => window.setTimeout(resolve, 900));
 function parseUtc(iso: string): number {
   if (!iso) return 0;
   const s = iso.trim();
@@ -20,7 +16,6 @@ function ended(code: string): Exclude<SessionCheck, { status: 'active' }> {
 }
 export const authApi = {
   async login(request: LoginRequest & { remember?: boolean }): Promise<LoginSuccess> {
-    if (IS_MOCK_AUTH) { await mockDelay(); return mockLogin(request); }
     try { return await loginHttp(request); }
     catch (error) {
       if (error instanceof ApiError) {
@@ -35,17 +30,7 @@ export const authApi = {
     }
   },
   async restore(): Promise<LoginSuccess | null> {
-    if (!IS_MOCK_AUTH && sessionStore.isSignedOut()) return null;
-    if (IS_MOCK_AUTH) {
-      const stored = sessionStore.load();
-      if (!stored) return null;
-      if (Date.now() - stored.lastActiveAt >= SESSION_IDLE_MS) {
-        sessionStore.clear(); signOutNotice.save({ reason: 'expired', identifier: '' }); return null;
-      }
-      const check = mockCheckSession(stored.userId, stored.signedInAt);
-      if (check.status !== 'active') { sessionStore.clear(); signOutNotice.save({ reason: check.status, identifier: '' }); return null; }
-      return { user: check.user, signedInAt: stored.signedInAt, previousLogin: null };
-    }
+    if (sessionStore.isSignedOut()) return null;
     try {
       const view = await apiRequest<RemoteSession>('/auth/session', {}, false); updateApiSession(view);
       return { user: view.user, signedInAt: view.signedInAt, previousLogin: null };
@@ -58,13 +43,11 @@ export const authApi = {
       return null;
     }
   },
-  async checkSession(userId: string, signedInAt: string): Promise<SessionCheck> {
-    if (IS_MOCK_AUTH) return mockCheckSession(userId, signedInAt);
+  async checkSession(_userId: string, _signedInAt: string): Promise<SessionCheck> {
     try { const view = await apiRequest<RemoteSession>('/auth/session'); updateApiSession(view); return { status: 'active', user: view.user }; }
     catch (error) { if (error instanceof ApiError && error.status === 401) return ended(error.code); throw error; }
   },
   async activity(): Promise<void> {
-    if (IS_MOCK_AUTH) return;
     const view = await apiRequest<RemoteSession>('/auth/activity', { method: 'POST', body: '{}' }); updateApiSession(view);
   },
   getDeadlines() {
@@ -72,7 +55,6 @@ export const authApi = {
     return state ? { idle: parseUtc(state.idleExpiresAt), absolute: parseUtc(state.expiresAt) } : null;
   },
   async changePassword(request: ChangePasswordRequest): Promise<ChangePasswordResult> {
-    if (IS_MOCK_AUTH) { await mockDelay(); return mockChangePassword(request); }
     try {
       const result = acceptAuth(await apiRequest<ApiAuthResult>('/auth/password/change', { method: 'POST', body: JSON.stringify({ currentPassword: request.currentPassword, newPassword: request.newPassword }) }));
       return { signedInAt: result.signedInAt, passwordChangedAt: result.user.passwordChangedAt! };
@@ -84,12 +66,11 @@ export const authApi = {
       throw error;
     }
   },
-  getPasswordChangedAt(userId: string): string | null {
-    return IS_MOCK_AUTH ? mockGetPasswordChangedAt(userId) : apiAuthState()?.user.passwordChangedAt ?? null;
+  getPasswordChangedAt(_userId: string): string | null {
+    return apiAuthState()?.user.passwordChangedAt ?? null;
   },
-  async logout(userId: string, reason: 'logout' | 'expired'): Promise<void> {
+  async logout(_userId: string, _reason: 'logout' | 'expired'): Promise<void> {
     sessionStore.markSignedOut();
-    if (IS_MOCK_AUTH) { mockLogout(userId, reason); return; }
     await logoutHttp();
   },
 };

@@ -1,3 +1,4 @@
+using QTKD.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using UserRole = QTKD.Domain.Identity.UserRole;
@@ -5,11 +6,12 @@ using UserStatus = QTKD.Domain.Identity.UserStatus;
 using SessionEndReason = QTKD.Domain.Identity.SessionEndReason;
 using RecordType = QTKD.Domain.Notifications.RecordType;
 using SendStatus = QTKD.Domain.Notifications.SendStatus;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Contracts;
 
-/// <summary>qtkd.contract. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.contract. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class ContractConfiguration : IEntityTypeConfiguration<Contract>
 {
     public void Configure(EntityTypeBuilder<Contract> b)
@@ -51,10 +53,10 @@ public sealed class ContractConfiguration : IEntityTypeConfiguration<Contract>
             .HasConstraintName("contract_customer_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.OwnerId)
             .HasConstraintName("contract_owner_id_fkey").OnDelete(DeleteBehavior.Restrict);
-        // Added by raw SQL in 202611020004_contracts (not in the Prisma schema), hence the "_fk" names.
+        // Added by raw SQL in 202611020004_contracts, hence the "_fk" names.
         b.HasOne<Department>().WithMany().HasForeignKey(x => x.OwningDepartmentId)
-            .HasConstraintName("contract_department_fk").OnDelete(DeleteBehavior.Restrict);
+            .HasConstraintName("contract_owning_department_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.CancelledBy)
-            .HasConstraintName("contract_cancelled_by_fk").OnDelete(DeleteBehavior.Restrict);
+            .HasConstraintName("contract_cancelled_by_fkey").OnDelete(DeleteBehavior.Restrict);
     }
 }

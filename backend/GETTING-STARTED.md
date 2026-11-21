@@ -37,14 +37,7 @@ dotnet restore backend/QTKD.slnx
 
 API chạy tại `https://localhost:7156`. `GET /health/live` và `/api/health` chỉ kiểm tra tiến trình. Cơ chế `--check-db` cũ đã được thay bằng công cụ DB của main; dùng `npm run connection:check` trong `DB/` để kiểm tra kết nối.
 
-Bật riêng API hợp đồng trong cấu hình FE:
-
-```dotenv
-VITE_CONTRACTS_USE_BACKEND=true
-VITE_AUTH_MODE=api
-```
-
-Chạy `npm run dev` trong `frontend/`. Vite proxy `/api` sang HTTPS cổng 7156; `QTKD_API_PROXY` cho phép đổi đích khi kiểm thử. Các file `.env` riêng trên máy được giữ nguyên; tự bổ sung hai biến FE trên nếu chưa có.
+Chạy `npm run dev` trong `frontend/`. Frontend luôn gọi API thật: Vite proxy `/api` sang HTTPS cổng 7156; `QTKD_API_PROXY` cho phép đổi đích khi kiểm thử. Biến `VITE_AUTH_MODE` và `VITE_CONTRACTS_USE_BACKEND` đã bỏ; xóa khỏi `.env` riêng nếu còn.
 
 Đăng nhập bằng `demo.sales`, `demo.sales.manager`, `demo.board.chair` hoặc tài khoản tương ứng có sẵn trong seed. Với seed mới từ main, `demo.board.chair` là trưởng Ban Giám đốc nhận cấp quyết định cuối cho đề nghị hủy hợp đồng Approved; `demo.board` vẫn là thành viên BGĐ cho các hồ sơ được phân công. Mật khẩu là `SEED_PASSWORD` đã dùng khi chạy seed, không phải mật khẩu Supabase. Đổi giá trị trong `.env` không tự đổi mật khẩu các tài khoản đã seed. Seed mặc định yêu cầu đổi mật khẩu ở lần đăng nhập đầu; hoàn tất màn đổi mật khẩu rồi vào hợp đồng. Không cần tạo endpoint giả hoặc bỏ `[Authorize]`.
 

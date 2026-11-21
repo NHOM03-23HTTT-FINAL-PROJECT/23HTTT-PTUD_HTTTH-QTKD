@@ -6,7 +6,6 @@ import { WORKSPACE_NAV, WORKSPACE_SEARCH_PLACEHOLDER, type NavItem } from '@/con
 import { ROUTES } from '@/constants/routes';
 import { NotificationBell } from '@/features/notifications/components/NotificationBell';
 import { NotificationsProvider } from '@/features/notifications/hooks/useNotifications';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { useApprovalInboxCount } from '@/features/contracts/hooks/useApprovalInboxCount';
 import { AccountMenu } from './AccountMenu';
 import './MainLayout.css';
@@ -95,7 +94,7 @@ function Sidebar({ user }: { user: CurrentUser }) {
               key={item.path}
               item={{ ...item, badge: item.approvalStep
                 ? item.approvalStep === inbox.step ? inbox.count : undefined
-                : IS_MOCK_AUTH ? item.badge : undefined }}
+                : undefined }}
               activeForAreaRecord={item.path === areaRecordNavPath}
               activeForContractRecord={item.path === ROUTES.contracts}
               activeForTrackedProgress={item.path === ROUTES.approvalTracking}
@@ -124,7 +123,13 @@ function SidebarLink({
   activeForTrackedProgress?: boolean;
 }) {
   const { pathname, state } = useLocation();
-  const reservedAreaPaths = new Set<string>([ROUTES.areaCreate, ROUTES.areaHierarchy, ROUTES.areaLookup]);
+  const reservedAreaPaths = new Set<string>([
+    ROUTES.areaCreate,
+    ROUTES.areaHierarchy,
+    ROUTES.areaLookup,
+    ROUTES.areaChangeParent,
+    ROUTES.areaAssignStaff,
+  ]);
   const isAreaRecord =
     activeForAreaRecord &&
     !reservedAreaPaths.has(pathname) &&

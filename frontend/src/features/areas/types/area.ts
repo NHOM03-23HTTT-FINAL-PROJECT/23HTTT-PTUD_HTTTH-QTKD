@@ -389,6 +389,8 @@ export type AreaSearchQuery = {
   type: AreaTypeCode | '';
   parentCode: string;
   page: number;
+  /** Chỉ khu vực thiếu diện tích hoặc sức chứa (thẻ "Thiếu thông tin" ở trang làm việc). */
+  incomplete?: boolean;
 };
 
 export type AreaSearchRequest = AreaSearchQuery & {

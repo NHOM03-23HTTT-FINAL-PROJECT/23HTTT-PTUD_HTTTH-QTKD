@@ -1,0 +1,110 @@
+/* ---------- Biểu mẫu chỉnh sửa (04.1 → 04.8) ---------- */
+
+.unsaved-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unsaved-changes li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.unsaved-changes__diff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.unsaved-changes__diff del {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--text-muted);
+}
+
+.unsaved-changes__diff strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+.unsaved-changes__diff .icon {
+  color: var(--text-muted);
+}
+
+.conflict-compare__mine {
+  background: var(--accent-soft);
+}
+
+.conflict-compare__theirs {
+  background: var(--status-warning-soft);
+}
+
+.export-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+}
+
+.export-sections__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.export-sections__item:hover {
+  background: var(--bg-subtle);
+}
+
+.export-sections__item input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.export-sections__box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--border-default);
+  border-radius: 50%;
+  color: var(--text-on-color);
+}
+
+.export-sections__box--on {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+}
+
+.export-sections__item input:focus-visible + .export-sections__box {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.area-preview--plain {
+  padding: 0;
+  background: transparent;
+}
+

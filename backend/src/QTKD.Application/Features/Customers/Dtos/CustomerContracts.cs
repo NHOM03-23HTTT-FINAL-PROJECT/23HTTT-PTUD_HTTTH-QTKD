@@ -17,6 +17,8 @@ public sealed record CustomerView(
     string[] ServiceGroups, string Status, Guid OwnerId, string OwnerName, int Version,
     DateTime? CreatedAt, string? CreatedBy, CustomerHistory[] History, string? LegacyInterestedServices, CustomerDecisionView[] StatusDecisions);
 public sealed record CustomerListItem(string Code, string Name, string Address, string TaxCode, string Status, DateTime? UpdatedAt);
+public sealed record CustomerRecentDecisionView(string CustomerCode, string CustomerName, string Type, string Reason, string By, DateTime At);
+public sealed record CustomerRecentDecisionResult(CustomerRecentDecisionView[] Items);
 public sealed record CustomerSearchResult(CustomerListItem[] Items, int Total, int Page, int Size);
 public sealed record CreateCustomerResult(CustomerView Customer, bool Replayed);
 public sealed record DuplicateCustomerReference(string Code, string Name, string TaxCode, string Status);

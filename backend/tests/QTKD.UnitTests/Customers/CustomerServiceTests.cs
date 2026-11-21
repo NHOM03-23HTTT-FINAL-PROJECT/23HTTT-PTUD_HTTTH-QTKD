@@ -129,4 +129,24 @@ public sealed class CustomerServiceTests
         Assert.Equal("Tên mới", Assert.IsType<JsonElement>(change.After).GetString());
         Assert.Equal((3, 4, "Đổi tên"), (history.FromVersion, history.Version, history.Reason));
     }
+
+    [Theory]
+    [InlineData("CONTACT_ADDED", "{}", """{"person":{"name":"Hà"}}""", "personName", "", "Hà")]
+    [InlineData("CONTACT_EDITED", """{"person":{"name":"Hà"}}""", """{"person":{"name":"Thu Hà"}}""", "personName", "Hà", "Thu Hà")]
+    [InlineData("CONTACT_REMOVED", """{"person":{"name":"Thu Hà"}}""", "{}", "personName", "Thu Hà", "")]
+    [InlineData("CONTACT_PRIMARY", """{"primary":"Lan"}""", """{"primary":"Thu Hà"}""", "contactName", "Lan", "Thu Hà")]
+    public async Task History_distinguishes_a_persons_name_from_assignment_of_the_primary_contact(
+        string action, string before, string after, string field, string oldName, string newName)
+    {
+        var (service, repo) = Fixture();
+        var previous = System.Text.Json.Nodes.JsonNode.Parse(before)!.AsObject();
+        var next = System.Text.Json.Nodes.JsonNode.Parse(after)!.AsObject();
+        previous["version"] = 3;
+        next["version"] = 4;
+        repo.HistoryRows = [new(action, "Nhân viên", DateTime.UtcNow, previous.ToJsonString(), next.ToJsonString(), null)];
+
+        var history = Assert.Single((await service.Get(repo.Actor.Id, repo.Row.Code, default)).History);
+        var change = Assert.Single(history.Changes!);
+        Assert.Equal((field, oldName, newName), (change.Field, Assert.IsType<string>(change.Before), Assert.IsType<string>(change.After)));
+    }
 }

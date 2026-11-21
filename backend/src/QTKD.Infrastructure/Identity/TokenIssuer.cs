@@ -1,14 +1,14 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using QTKD.Application.Features.Identity;
 using QTKD.Domain.Identity;
 
 namespace QTKD.Infrastructure.Identity;
 
-public sealed class TokenIssuer(IOptionsMonitor<TokenOptions> options, TimeProvider clock)
+public sealed class TokenIssuer(IOptionsMonitor<TokenOptions> options, TimeProvider clock) : IAccessTokenIssuer
 {
     public (string Token, DateTime ExpiresAt) Issue(UserAccount user, LoginSession session)
     {
@@ -21,9 +21,4 @@ public sealed class TokenIssuer(IOptionsMonitor<TokenOptions> options, TimeProvi
             now, expires, new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config.SigningKey)), SecurityAlgorithms.HmacSha256));
         return (new JwtSecurityTokenHandler().WriteToken(token), expires);
     }
-    public static string NewRefresh() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-    public static string NewSessionToken() => NewRefresh() + "." + NewRefresh();
-    public static bool IsSessionToken(string? token) => token is { Length: 129 } && token[64] == '.'
-        && token[..64].All(Uri.IsHexDigit) && token[65..].All(Uri.IsHexDigit);
-    public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }

@@ -83,7 +83,18 @@ function Get-QtkdLocalSettings {
         if ([string]::IsNullOrWhiteSpace($url)) { throw 'Paste the Supabase connection URI into DIRECT_URL in DB/.env first.' }
         $connection = ConvertFrom-QtkdDatabaseUrl -DatabaseUrl $url -CertificateBaseDirectory ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($DatabaseEnvFile)))
     }
-    return @{ Jwt = $jwt; Connection = $connection; Source = $source }
+    # Export only supported application settings. Dotenv contents remain data, never commands.
+    $runtime = @{}
+    $supported = @('Signing__PublicBaseUrl', 'Signing__LinkLifetimeHours', 'Signing__DevelopmentPrintLinks',
+        'Signing__CompanyIdentity__Name', 'Signing__CompanyIdentity__TaxCode', 'Signing__CompanyIdentity__Address', 'Signing__CompanyIdentity__Email',
+        'SigningMail__Enabled', 'SigningMail__Host', 'SigningMail__Port', 'SigningMail__EnableSsl', 'SigningMail__From', 'SigningMail__Username', 'SigningMail__Password',
+        'PasswordRecovery__Smtp__Enabled', 'PasswordRecovery__Smtp__Host', 'PasswordRecovery__Smtp__Port', 'PasswordRecovery__Smtp__From', 'PasswordRecovery__Smtp__Username', 'PasswordRecovery__Smtp__Password')
+    foreach ($name in $supported) {
+        $existing = [Environment]::GetEnvironmentVariable($name, 'Process')
+        if (-not [string]::IsNullOrWhiteSpace($existing)) { $runtime[$name] = $existing }
+        elseif ($api.ContainsKey($name) -and -not [string]::IsNullOrWhiteSpace($api[$name])) { $runtime[$name] = $api[$name] }
+    }
+    return @{ Jwt = $jwt; Connection = $connection; Source = $source; RuntimeEnvironment = $runtime }
 }
 
 Export-ModuleMember -Function Read-QtkdEnvFile, ConvertFrom-QtkdDatabaseUrl, Get-QtkdLocalSettings

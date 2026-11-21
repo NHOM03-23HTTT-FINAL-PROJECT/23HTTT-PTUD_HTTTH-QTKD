@@ -15,7 +15,7 @@ globalThis.window = Object.assign(new EventTarget(), { localStorage: storage(), 
 after(() => { globalThis.window = originalWindow; });
 
 // Load the actual routes/adapters; replace only the React login context with a signed-in user.
-// SSR checks that blocked screens never mount (including their synchronous mock reads).
+// SSR checks that blocked screens never mount.
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     // Route/adapter SSR tests do not mount the browser-only map; real browser tests use Leaflet itself.
@@ -45,7 +45,7 @@ const hooks = registerHooks({
       export function useAuth() { return { user, loading: false, syncUser() {}, logout() {},
         can: permission => Boolean(user?.permissions.has(permission)) }; }
     ` : readFileSync(parsed, 'utf8')
-      .replaceAll('import.meta.env', `(${JSON.stringify({ VITE_AUTH_MODE: parsed.searchParams.get('authMode') })})`)
+      .replaceAll('import.meta.env', '({})')
       .replaceAll('import.meta.glob', '(() => ({}))'); // SVG URLs do not affect route behavior.
     return { format: 'module', shortCircuit: true, source: ts.transpileModule(source, {
       fileName: parsed.pathname, compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
@@ -62,11 +62,12 @@ async function harness(mode) {
     ...await load('features/contracts/utils/approvalReview.ts'),
     ...await load('features/contracts/api/approvalApi.ts'),
     ...await load('features/auth/api/authApi.ts'), ...await load('features/auth/api/passwordRecoveryApi.ts'),
-    ...await load('lib/http/client.ts'), ...await load('constants/routes.ts'),
+    ...await load('lib/http/client.ts'), ...await load('constants/routes.ts'), ...await load('constants/navigation.ts'),
     ...await load('features/customers/api/customersApi.ts'),
     ...await load('features/customers/api/customerStatusApi.ts'),
+    ...await load('features/areas/api/areasApi.ts'),
+    ...await load('features/dashboard/components/RoleWorkspaces.tsx'),
     ...await load('features/notifications/utils/notificationTarget.ts'),
-    ...await load('mocks/contractsServer.ts'), ...await load('mocks/seed/users.ts'),
     renderRoute(path, user) {
       setUser(user);
       return renderToString(React.createElement(StaticRouter, { location: path }, React.createElement(AppRoutes)));
@@ -81,8 +82,6 @@ async function harness(mode) {
 }
 
 const api = await harness('api');
-
-const mock = await harness('mock');
 hooks.deregister();
 const user = {
   id: 'd14a4fc3-7a75-47a1-8093-dca852923864', username: 'synthetic-manager', fullName: 'Test Manager',
@@ -121,12 +120,12 @@ test('customer notifications resolve the customer code and verify current access
   globalThis.fetch = async path => { requested = path;
     return new Response(JSON.stringify(path.endsWith('/auth/login') ? authResult : { code: item.recordTitle }), { status: 200 }); };
   await api.loginHttp({ identifier: 'synthetic', password: 'synthetic' });
-  const target = api.notificationTarget(item, viewer, false);
+  const target = api.notificationTarget(item, viewer);
   assert.equal(target.path, '/khach-hang/KH-000123');
   await target.verify();
   assert.equal(requested, '/api/v1/customers/KH-000123');
-  assert.equal(api.notificationTarget(item, { permissions: new Set() }, false), null);
-  assert.equal(api.notificationTarget({ ...item, recordTitle: '../hop-dong' }, viewer, false), null);
+  assert.equal(api.notificationTarget(item, { permissions: new Set() }), null);
+  assert.equal(api.notificationTarget({ ...item, recordTitle: '../hop-dong' }, viewer), null);
   globalThis.fetch = async () => new Response(JSON.stringify({ code: 'NOT_FOUND' }), { status: 404 });
   await assert.rejects(target.verify, { code: 'NOT_FOUND' });
 });
@@ -199,7 +198,7 @@ function ignoreStaticRedirectWarning(t) {
   });
 }
 
-test('API identity opens customer and approval routes while other mock business routes remain isolated', () => {
+test('API identity opens customer and approval routes while business routes without an API stay blocked', () => {
   api.acceptAuth(authResult);
   for (const [path, permission] of routes) {
     const html = api.renderRoute(path, { ...user, permissions: new Set([permission]) });
@@ -214,8 +213,8 @@ test('API identity opens customer and approval routes while other mock business 
       // SYS-CTR-10 đã nối BE: render màn thật, không phải placeholder.
       assert.ok(!html.includes('Chức năng chưa sẵn sàng'), path);
       assert.ok(html.includes('Phân công người duyệt'), path);
-    } else if (path.startsWith('/khu-vuc')) {
-      // Phân hệ Khu vực (ARE) đã nối BE: render màn thật.
+    } else if (path.startsWith('/khu-vuc') || path.startsWith('/hop-dong') || path === '/phe-duyet/tien-do') {
+      // Phân hệ Khu vực (ARE), Hợp đồng (CTR) và theo dõi tiến độ đã nối BE: render màn thật.
       assert.ok(!html.includes('Chức năng chưa sẵn sàng'), path);
     } else {
       assert.ok(html.includes('Chức năng chưa sẵn sàng'), path);
@@ -236,21 +235,49 @@ test('permission rejection takes precedence over unavailable content and preserv
   assert.ok(!api.renderProbe(user).includes('business-screen-mounted'));
 });
 
-test('mock mode still mounts the permitted screen; permission denial still blocks it', t => {
-  ignoreStaticRedirectWarning(t);
-  assert.ok(mock.renderProbe({ ...user, permissions: new Set(['contracts.view']) }).includes('business-screen-mounted'));
-  assert.ok(!mock.renderProbe(user).includes('business-screen-mounted'));
+test('sales manager dashboard exposes only A2 quick links', () => {
+  assert.deepEqual(
+    api.SALES_MANAGER_QUICK_LINKS.map(link => link.label),
+    ['Danh sách khách hàng', 'Danh sách hợp đồng', 'Theo dõi tiến độ', 'Tra cứu khu vực'],
+  );
+  assert.ok(!api.SALES_MANAGER_QUICK_LINKS.some(link =>
+    ['Tạo hợp đồng', 'Tạo khách hàng', 'Phân công người duyệt'].includes(link.label)));
 });
 
-test('mock contract authorization still accepts a prototype account and rejects a real UUID', t => {
-  const originalWindow = globalThis.window;
-  globalThis.window = { localStorage: { getItem: () => null, setItem() {} } };
-  t.after(() => { globalThis.window = originalWindow; });
-  const account = mock.SEED_ACCOUNTS.find(account => account.status === 'active' && account.roles.includes('TP_KD'));
-  const request = { userId: account.id, signedInAt: user.signedInAt,
-    query: { page: 1, size: 10, keyword: '', status: '', areaCode: '', contractType: '' }, variant: 'all' };
-  assert.doesNotThrow(() => mock.mockListContracts(request));
-  assert.throws(() => mock.mockListContracts({ ...request, userId: user.id }), error => error.code === 'SESSION_ENDED');
+test('operations sidebar shows A4 actions only to an area manager', () => {
+  const groups = api.WORKSPACE_NAV['khai-thac'];
+  const visibleTo = permissions => groups
+    .map(group => ({ ...group, items: group.items.filter(item => !item.permission || permissions.has(item.permission)) }))
+    .filter(group => group.items.length > 0);
+  const staffGroups = visibleTo(new Set(['areas.view', 'areas.create', 'areas.update']));
+  const managerGroups = visibleTo(new Set(['areas.view', 'areas.create', 'areas.update', 'areas.manage']));
+  const staff = staffGroups.flatMap(group => group.items.map(item => item.label));
+  const manager = managerGroups.flatMap(group => group.items.map(item => item.label));
+
+  assert.ok(!staff.includes('Đổi khu vực cha'));
+  assert.ok(!staff.includes('Phân công nhân sự'));
+  assert.ok(manager.includes('Đổi khu vực cha'));
+  assert.ok(manager.includes('Phân công nhân sự'));
+  assert.deepEqual(staffGroups.map(group => group.title), ['KHU VỰC']);
+  assert.deepEqual(managerGroups.map(group => group.title), ['KHU VỰC', 'QUẢN LÝ KHU VỰC']);
+});
+
+test('legal staff dashboard exposes the A6 quick links', () => {
+  assert.deepEqual(
+    api.LEGAL_STAFF_QUICK_LINKS.map(link => link.label),
+    ['Chờ rà soát pháp lý', 'Đã rà soát', 'Danh sách hợp đồng', 'Theo dõi tiến độ'],
+  );
+});
+
+test('legal manager dashboard adds the A7 assignment workspace and manager quick link', () => {
+  assert.deepEqual(
+    api.LEGAL_MANAGER_QUICK_LINKS.map(link => link.label),
+    ['Phân công người duyệt', 'Chờ rà soát pháp lý', 'Đã rà soát', 'Danh sách hợp đồng', 'Theo dõi tiến độ'],
+  );
+
+  const legalItems = api.WORKSPACE_NAV['phap-che'].flatMap(group => group.items);
+  const assignment = legalItems.find(item => item.label === 'Phân công người duyệt');
+  assert.equal(assignment.permission, 'approvals.assign');
 });
 
 test('API session verification uses BE for a real UUID and still ends expired or disabled sessions', async t => {

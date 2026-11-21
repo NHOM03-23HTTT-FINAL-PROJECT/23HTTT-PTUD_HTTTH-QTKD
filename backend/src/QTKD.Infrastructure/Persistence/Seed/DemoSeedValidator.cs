@@ -17,7 +17,9 @@ public static partial class DemoSeedValidator
     public static readonly IReadOnlySet<string> EmptyTables =
         new HashSet<string>
         {
-            "contract_cancellation_request", "contract_delivery", "idempotency_request"
+            "contract_cancellation_request", "contract_delivery", "idempotency_request",
+            "contract_appendix_detail", "signing_evidence", "mail_outbox", "price_list_customer_response",
+            "customer_contact", "volume_line_version", "volume_period_version"
         };
 
     /// <summary>Throws InvalidOperationException on the first problem; returns row counts per table.</summary>
@@ -75,7 +77,7 @@ public static partial class DemoSeedValidator
         }
         foreach (var user in users)
         {
-            var role = data.Rows("role_definition").FirstOrDefault(r => S(r, "code") == S(user, "role"));
+            var role = data.Rows("role_definition").FirstOrDefault(r => S(r, "role") == S(user, "role"));
             var department = data.Rows("department").FirstOrDefault(d => S(d, "department_id") == S(user, "department_id"));
             Check(role is not null && department is not null && S(role, "department_code") == S(department, "code"),
                 "Invalid identity role/department assignment");
@@ -101,11 +103,11 @@ public static partial class DemoSeedValidator
 
         foreach (var session in data.Rows("signing_session"))
         {
-            var signer = users.FirstOrDefault(u => S(u, "user_id") == S(session, "company_signer_id"));
+            var signer = users.FirstOrDefault(u => S(u, "user_account_id") == S(session, "company_signer_id"));
             Check(signer is not null && signer["can_sign"]?.GetValue<bool>() == true, "Company signer lacks signing authority");
             var file = data.Rows("attachment").First(a => S(a, "attachment_id") == S(session, "signed_file_id"));
             Check(S(file, "record_type") == S(session, "record_type"), "Signed file belongs to another document type");
-            Check((S(file, "contract_id") ?? S(file, "statement_id")) == (S(session, "contract_id") ?? S(session, "statement_id")),
+            Check((S(file, "contract_id") ?? S(file, "payment_statement_id")) == (S(session, "contract_id") ?? S(session, "payment_statement_id")),
                 "Signed file belongs to another document");
         }
         Check(data.Rows("login_session").All(r => r["is_revoked"]?.GetValue<bool>() == true), "Demo must not create live sessions");
@@ -142,7 +144,7 @@ public static partial class DemoSeedValidator
         foreach (var line in data.Rows("payment_statement_line"))
         {
             Check(D(line, "amount") == D(line, "quantity") * D(line, "unit_price"), "Incorrect payment line amount");
-            var price = data.Rows("price_list_line").First(r => S(r, "line_id") == S(line, "price_list_line_id"));
+            var price = data.Rows("price_list_line").First(r => S(r, "price_list_line_id") == S(line, "price_list_line_id"));
             var volume = data.Rows("volume_line").First(r => S(r, "volume_line_id") == S(line, "volume_line_id"));
             Check(S(price, "service_id") == S(volume, "service_id"), "Payment service mismatch");
             Check(S(price, "area_id") == S(volume, "area_id"), "Payment area mismatch");
@@ -151,7 +153,7 @@ public static partial class DemoSeedValidator
         foreach (var statement in data.Rows("payment_statement"))
         {
             var subtotal = data.Rows("payment_statement_line")
-                .Where(r => S(r, "statement_id") == S(statement, "statement_id")).Sum(r => D(r, "amount"));
+                .Where(r => S(r, "payment_statement_id") == S(statement, "payment_statement_id")).Sum(r => D(r, "amount"));
             Check(subtotal == D(statement, "subtotal"), "Incorrect payment subtotal");
             Check(subtotal + D(statement, "tax_amount") == D(statement, "total_amount"), "Incorrect payment total");
             var period = data.Rows("volume_period").First(r => S(r, "volume_period_id") == S(statement, "volume_period_id"));
@@ -167,8 +169,8 @@ public static partial class DemoSeedValidator
         var running = new HashSet<string>();
         foreach (var round in data.Rows("approval_round"))
         {
-            var source = S(round, S(round, "record_type") == "Contract" ? "contract_id" : "statement_id")!;
-            var steps = data.Rows("approval_step").Where(s => S(s, "round_id") == S(round, "round_id"))
+            var source = S(round, S(round, "record_type") == "Contract" ? "contract_id" : "payment_statement_id")!;
+            var steps = data.Rows("approval_step").Where(s => S(s, "approval_round_id") == S(round, "approval_round_id"))
                 .OrderBy(s => s["step_order"]!.GetValue<int>()).ToList();
             Check(steps.Count > 0, "Approval round has no steps");
             var result = S(round, "result") ?? "Running";

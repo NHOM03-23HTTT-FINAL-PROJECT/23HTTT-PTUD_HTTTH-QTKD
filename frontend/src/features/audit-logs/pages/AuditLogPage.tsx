@@ -10,7 +10,6 @@ import { InputField } from '@/components/form/InputField';
 import { SelectField } from '@/components/form/SelectField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { ApiError } from '@/lib/http/client';
 import { formatDateTime } from '@/utils/format';
 import { auditLogApi } from '../api/auditLogApi';
@@ -49,14 +48,12 @@ export function AuditLogPage() {
   const [detail, setDetail] = useState<AuditLogItem | null>(null);
 
   useEffect(() => {
-    if (IS_MOCK_AUTH) return;
     const controller = new AbortController();
     auditLogApi.options(controller.signal).then(setOptions).catch(() => setOptions(null));
     return () => controller.abort();
   }, []);
 
   useEffect(() => {
-    if (IS_MOCK_AUTH) return;
     const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
@@ -123,56 +120,52 @@ export function AuditLogPage() {
         </div>
       </div>
 
-      {IS_MOCK_AUTH && <Alert tone="info" title="Chỉ hoạt động khi kết nối hệ thống">Nhật ký truy vết đọc dữ liệu thật. Chạy với VITE_AUTH_MODE=api để sử dụng.</Alert>}
+      <>
+        <form className="audit-filters" onSubmit={search} aria-label="Điều kiện tìm nhật ký">
+          <InputField label="Từ ngày" type="date" value={draft.fromDate} error={error('fromDate')}
+             onChange={(event) => setDraft((d) => ({ ...d, fromDate: event.target.value }))} />
+          <InputField label="Đến ngày" type="date" value={draft.toDate} error={error('toDate')}
+            onChange={(event) => setDraft((d) => ({ ...d, toDate: event.target.value }))} />
+          <SelectField label="Người thực hiện" placeholder="Tất cả" options={actorOptions} value={draft.actorId}
+            onChange={(value) => setDraft((d) => ({ ...d, actorId: value }))} />
+          <SelectField label="Loại đối tượng" placeholder="Tất cả" options={entityOptions} value={draft.entityType}
+            onChange={(value) => setDraft((d) => ({ ...d, entityType: value }))} />
+          <InputField label="Mã đối tượng (UUID)" value={draft.entityId} error={error('entityId')}
+            onChange={(event) => setDraft((d) => ({ ...d, entityId: event.target.value }))} />
+          <SelectField label="Hành động" placeholder="Tất cả" options={actionOptions} value={draft.action}
+            onChange={(value) => setDraft((d) => ({ ...d, action: value }))} />
+          <div className="audit-filters__actions">
+            <Button type="submit">Tìm</Button>
+            <Button variant="secondary" onClick={reset}>Đặt lại</Button>
+          </div>
+        </form>
 
-      {!IS_MOCK_AUTH && (
-        <>
-          <form className="audit-filters" onSubmit={search} aria-label="Điều kiện tìm nhật ký">
-            <InputField label="Từ ngày" type="date" value={draft.fromDate} error={error('fromDate')}
-               onChange={(event) => setDraft((d) => ({ ...d, fromDate: event.target.value }))} />
-            <InputField label="Đến ngày" type="date" value={draft.toDate} error={error('toDate')}
-              onChange={(event) => setDraft((d) => ({ ...d, toDate: event.target.value }))} />
-            <SelectField label="Người thực hiện" placeholder="Tất cả" options={actorOptions} value={draft.actorId}
-              onChange={(value) => setDraft((d) => ({ ...d, actorId: value }))} />
-            <SelectField label="Loại đối tượng" placeholder="Tất cả" options={entityOptions} value={draft.entityType}
-              onChange={(value) => setDraft((d) => ({ ...d, entityType: value }))} />
-            <InputField label="Mã đối tượng (UUID)" value={draft.entityId} error={error('entityId')}
-              onChange={(event) => setDraft((d) => ({ ...d, entityId: event.target.value }))} />
-            <SelectField label="Hành động" placeholder="Tất cả" options={actionOptions} value={draft.action}
-              onChange={(value) => setDraft((d) => ({ ...d, action: value }))} />
-            <div className="audit-filters__actions">
-              <Button type="submit">Tìm</Button>
-              <Button variant="secondary" onClick={reset}>Đặt lại</Button>
+        {loadError && (
+          <div className="contract-results__message">
+            <Alert tone="danger" title={loadError} action={<button type="button" className="alert__link" onClick={() => setRetry((n) => n + 1)}>Tải lại</button>}>
+              {loadError.startsWith('Bạn không có') ? 'Chỉ người có quyền nhật ký mới xem được.' : 'Kết quả hiện tại có thể chưa đầy đủ.'}
+            </Alert>
+          </div>
+        )}
+
+        {!loadError && data && data.items.length === 0 && (
+          <div className="contract-results__message">
+            <Alert tone="info" title="Không có nhật ký phù hợp với điều kiện tìm kiếm">Thử đổi khoảng thời gian hoặc bỏ bớt điều kiện lọc.</Alert>
+          </div>
+        )}
+
+        {!loadError && data && data.items.length > 0 && (
+          <section className="contract-results">
+            <div className="contract-results__header">
+              <h2>{loading ? 'Đang tải…' : `${data.total} bản ghi`}</h2>
             </div>
-          </form>
-
-          {loadError && (
-            <div className="contract-results__message">
-              <Alert tone="danger" title={loadError} action={<button type="button" className="alert__link" onClick={() => setRetry((n) => n + 1)}>Tải lại</button>}>
-                {loadError.startsWith('Bạn không có') ? 'Chỉ người có quyền nhật ký mới xem được.' : 'Kết quả hiện tại có thể chưa đầy đủ.'}
-              </Alert>
-            </div>
-          )}
-
-          {!loadError && data && data.items.length === 0 && (
-            <div className="contract-results__message">
-              <Alert tone="info" title="Không có nhật ký phù hợp với điều kiện tìm kiếm">Thử đổi khoảng thời gian hoặc bỏ bớt điều kiện lọc.</Alert>
-            </div>
-          )}
-
-          {!loadError && data && data.items.length > 0 && (
-            <section className="contract-results">
-              <div className="contract-results__header">
-                <h2>{loading ? 'Đang tải…' : `${data.total} bản ghi`}</h2>
-              </div>
-              <DataTable columns={columns} rows={data.items} rowKey={(row) => row.id} />
-              <Pagination page={applied.page} total={data.total} size={applied.pageSize} sizes={PAGE_SIZES} unit="bản ghi" disabled={loading}
-                onPageChange={(page) => setApplied((a) => ({ ...a, page }))}
-                onSizeChange={(pageSize) => setApplied((a) => ({ ...a, pageSize, page: 1 }))} />
-            </section>
-          )}
-        </>
-      )}
+            <DataTable columns={columns} rows={data.items} rowKey={(row) => row.id} />
+            <Pagination page={applied.page} total={data.total} size={applied.pageSize} sizes={PAGE_SIZES} unit="bản ghi" disabled={loading}
+              onPageChange={(page) => setApplied((a) => ({ ...a, page }))}
+              onSizeChange={(pageSize) => setApplied((a) => ({ ...a, pageSize, page: 1 }))} />
+          </section>
+        )}
+      </>
 
       {detail && <AuditDetailDialog item={detail} onClose={() => setDetail(null)} />}
     </>

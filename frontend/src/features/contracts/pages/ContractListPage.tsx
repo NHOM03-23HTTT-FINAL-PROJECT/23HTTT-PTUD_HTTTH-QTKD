@@ -17,9 +17,9 @@ import {
   type ContractListQuery,
   type ContractListResult,
   type ContractScope,
-  type ContractStatus,
+  type ContractStatusFilter,
 } from '../types/contract';
-import { CONTRACT_STATUS_BADGE, CONTRACT_STATUS_OPTIONS } from '../utils/contractStatus';
+import { CONTRACT_STATUS_BADGE, CONTRACT_STATUS_OPTIONS, contractStatusFilterLabel } from '../utils/contractStatus';
 import type { ContractListState } from './ContractDetailPage';
 import type { ContractProgressState } from './ContractProgressPage';
 import './Contracts.css';
@@ -44,9 +44,10 @@ export type ContractListVariant = 'all' | 'revision' | 'tracking';
 function readQuery(params: URLSearchParams, variant: ContractListVariant): ContractListQuery {
   const size = Number(params.get('size'));
   return {
+    documentType: variant === 'tracking' ? 'contract' : (['contract', 'appendix'].includes(params.get('document') ?? '') ? params.get('document') as 'contract' | 'appendix' : 'all'),
     keyword: params.get('q') ?? '',
     status:
-      variant === 'revision' ? 'revision-requested' : ((params.get('status') ?? '') as ContractStatus | ''),
+      variant === 'revision' ? 'revision-requested' : ((params.get('status') ?? '') as ContractStatusFilter | ''),
     areaCode: params.get('area') ?? '',
     contractType: params.get('type') ?? '',
     page: Math.max(1, Number(params.get('page')) || 1),
@@ -56,6 +57,7 @@ function readQuery(params: URLSearchParams, variant: ContractListVariant): Contr
 
 function toParams(query: ContractListQuery, variant: ContractListVariant): URLSearchParams {
   const params = new URLSearchParams();
+  if (query.documentType && query.documentType !== 'all') params.set('document', query.documentType);
   if (query.keyword) params.set('q', query.keyword);
   if (query.status && variant !== 'revision') params.set('status', query.status);
   if (query.areaCode) params.set('area', query.areaCode);
@@ -66,7 +68,8 @@ function toParams(query: ContractListQuery, variant: ContractListVariant): URLSe
 }
 
 /** Danh sách "Theo dõi tiến độ" mở thẳng SYS-CTR-11 (A10); "Đóng" ở đó quay về đúng danh sách đang lọc. */
-function rowLink(code: string, trackingFrom?: string): { to: string; state?: ContractProgressState } {
+function rowLink(code: string, trackingFrom?: string, documentType?: string): { to: string; state?: ContractProgressState } {
+  if (documentType === 'appendix') return { to: ROUTES.appendixDetail(code) };
   return trackingFrom
     ? { to: ROUTES.contractProgress(code), state: { backTo: trackingFrom } }
     : { to: ROUTES.contractDetail(code) };
@@ -76,11 +79,11 @@ function columns(highlight?: string, trackingFrom?: string): Column<ContractList
   return [
     {
       key: 'code',
-      header: 'Mã hợp đồng',
+      header: 'Mã hồ sơ',
       width: 130,
       render: (row) => (
         <Link
-          {...rowLink(row.code, trackingFrom)}
+          {...rowLink(row.code, trackingFrom, row.documentType)}
           className={
             row.code === highlight
               ? 'contract-list__code contract-list__code--highlight'
@@ -97,9 +100,15 @@ function columns(highlight?: string, trackingFrom?: string): Column<ContractList
       render: (row) => (
         <span className="contract-list__stack">
           <span>{row.title}</span>
-          <small>{row.contractType}</small>
+          <small>{row.documentType === 'appendix' ? 'Phụ lục hợp đồng' : row.contractType}</small>
         </span>
       ),
+    },
+    {
+      key: 'documentType',
+      header: 'Loại hồ sơ',
+      width: 130,
+      render: (row) => row.documentType === 'appendix' ? 'Phụ lục hợp đồng' : 'Hợp đồng',
     },
     {
       key: 'customer',
@@ -111,6 +120,12 @@ function columns(highlight?: string, trackingFrom?: string): Column<ContractList
           <small>{row.customerCode}</small>
         </span>
       ),
+    },
+    {
+      key: 'parent',
+      header: 'Hợp đồng gốc',
+      width: 135,
+      render: (row) => row.parentCode ? <Link to={ROUTES.contractDetail(row.parentCode)}>{row.parentCode}</Link> : '—',
     },
     {
       key: 'period',
@@ -145,7 +160,7 @@ function columns(highlight?: string, trackingFrom?: string): Column<ContractList
       align: 'end',
       render: (row) => (
         <Link
-          {...rowLink(row.code, trackingFrom)}
+          {...rowLink(row.code, trackingFrom, row.documentType)}
           className="btn btn--ghost"
           aria-label={trackingFrom ? `Xem tiến độ ${row.code}` : `Xem ${row.code}`}
         >
@@ -204,11 +219,8 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
     setState({ kind: 'loading' });
     contractsApi
       .list({
-        userId: user.id,
-        signedInAt: user.signedInAt,
         query,
         variant: variant === 'tracking' ? 'tracking' : 'all',
-        retry: retryCount > 0,
       })
       .then((result) => {
         if (id !== requestId.current) return;
@@ -251,7 +263,7 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
       ? 'Hợp đồng cần chỉnh sửa'
       : variant === 'tracking'
         ? 'Theo dõi tiến độ'
-        : SCOPE_COPY[scope].title;
+        : 'Danh sách hợp đồng và phụ lục';
   const subtitle =
     variant === 'revision'
       ? 'Hồ sơ đang ở trạng thái Yêu cầu chỉnh sửa – sửa theo yêu cầu rồi trình lại.'
@@ -259,6 +271,10 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
         ? 'Hồ sơ đã gửi trình duyệt trong phạm vi của bạn; chọn hồ sơ để xem tiến độ và lịch sử phê duyệt.'
         : SCOPE_COPY[scope].subtitle;
   const activeFilters = [
+    query.documentType && query.documentType !== 'all' && variant !== 'tracking' && {
+      key: 'document', label: query.documentType === 'appendix' ? 'Phụ lục hợp đồng' : 'Hợp đồng',
+      clear: () => update({ documentType: 'all' }),
+    },
     query.keyword && {
       key: 'keyword',
       label: `Từ khóa "${query.keyword}"`,
@@ -270,7 +286,7 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
     variant !== 'revision' &&
       query.status && {
         key: 'status',
-        label: `Trạng thái: ${CONTRACT_STATUS_BADGE[query.status].label}`,
+        label: `Trạng thái: ${contractStatusFilterLabel(query.status)}`,
         clear: () => update({ status: '' }),
       },
     query.areaCode && {
@@ -327,6 +343,17 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
         </Alert>
       )}
       <form className="contract-filters" role="search" onSubmit={handleSearch}>
+        {variant !== 'tracking' && (
+          <label className="contract-filters__select">
+            <span className="visually-hidden">Loại hồ sơ</span>
+            <select value={query.documentType ?? 'all'} onChange={(event) => update({ documentType: event.target.value as 'all' | 'contract' | 'appendix' })}>
+              <option value="all">Hợp đồng và phụ lục</option>
+              <option value="contract">Hợp đồng</option>
+              <option value="appendix">Phụ lục hợp đồng</option>
+            </select>
+            <Icon name="chevron" />
+          </label>
+        )}
         <label className="contract-filters__search">
           <Icon name="search" />
           <span className="visually-hidden">Từ khóa</span>
@@ -343,7 +370,7 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
             <span className="visually-hidden">Trạng thái</span>
             <select
               value={query.status}
-              onChange={(event) => update({ status: event.target.value as ContractStatus | '' })}
+              onChange={(event) => update({ status: event.target.value as ContractStatusFilter | '' })}
             >
               <option value="">Tất cả trạng thái</option>
               {CONTRACT_STATUS_OPTIONS.map((option) => (
@@ -408,7 +435,7 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
               ? 'Danh sách hợp đồng'
               : !shown
                 ? 'Đang tải danh sách…'
-                : `${shown.total} hợp đồng`}
+                : `${shown.total} hồ sơ`}
           </h2>
           <p>
             {activeFilters.length

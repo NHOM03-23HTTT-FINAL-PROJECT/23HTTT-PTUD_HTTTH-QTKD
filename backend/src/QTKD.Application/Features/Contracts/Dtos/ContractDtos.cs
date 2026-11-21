@@ -58,6 +58,11 @@ public class CancellationDecision
 
 public class ContractQuery
 {
+    public string? DocumentType { get; set; } = "contract";
+    public string? CustomerCode { get; set; }
+    public Guid? OwnerId { get; set; }
+    public DateOnly? EffectiveFrom { get; set; }
+    public DateOnly? EffectiveTo { get; set; }
     public string? Keyword { get; set; } = string.Empty;
     public string? Status { get; set; } = string.Empty;
     public string? AreaCode { get; set; } = string.Empty;

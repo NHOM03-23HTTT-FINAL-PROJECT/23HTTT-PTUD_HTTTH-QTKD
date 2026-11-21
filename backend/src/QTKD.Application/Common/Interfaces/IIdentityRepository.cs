@@ -1,0 +1,53 @@
+using QTKD.Application.Features.Identity;
+using QTKD.Domain.Identity;
+
+namespace QTKD.Application.Common.Interfaces;
+
+public interface IIdentityRepository
+{
+    Task<IIdentityTransaction> BeginTransaction(CancellationToken ct);
+    Task SaveChanges(CancellationToken ct);
+    Task LockUser(Guid id, CancellationToken ct);
+    Task LockAdministration(CancellationToken ct);
+
+    Task<Guid?> FindUserId(string identifier, CancellationToken ct);
+    Task<UserAccount?> FindUser(Guid id, CancellationToken ct, bool tracked = false);
+    Task<List<UserAccount>> ListUsers(CancellationToken ct);
+    Task<bool> UserExists(string username, string email, CancellationToken ct);
+    Task<bool> HasOtherActiveAdministrator(Guid id, CancellationToken ct);
+
+    Task<LoginTrace?> FindPreviousLogin(Guid userId, CancellationToken ct);
+    Task<LoginSession?> FindSession(Guid id, CancellationToken ct, bool tracked = false);
+    Task<LoginSession?> FindSessionByRefreshHash(string hash, CancellationToken ct, bool tracked);
+    Task<LoginSession?> FindSessionByLogoutHash(string hash, CancellationToken ct, bool tracked);
+    Task<List<LoginSession>> ListRevocableSessions(Guid userId, Guid? except, CancellationToken ct);
+    void AddSession(LoginSession session);
+
+    Task<List<PasswordOtp>> FindRecentOtps(Guid userId, DateTime sentAfter, int maxAttempts, DateTime now, int limit, CancellationToken ct);
+    Task<PasswordOtp?> FindPendingOtp(Guid userId, CancellationToken ct);
+    Task<PasswordOtp?> FindOtp(Guid id, CancellationToken ct);
+    Task<Guid?> FindOtpUserId(Guid id, CancellationToken ct);
+    Task InvalidatePasswordRecovery(Guid userId, CancellationToken ct);
+    void AddOtp(PasswordOtp otp);
+
+    Task<List<Department>> ListDepartments(CancellationToken ct);
+    Task<Department?> FindDepartment(Guid id, CancellationToken ct, bool tracked = false);
+    Task<bool> DepartmentCodeExists(string code, Guid except, CancellationToken ct);
+    void AddDepartment(Department department);
+
+    Task<List<RoleDefinition>> ListRoles(CancellationToken ct);
+    Task<RoleDefinition?> FindRole(UserRole role, CancellationToken ct);
+    Task<List<RolePermission>> ListGrants(CancellationToken ct);
+    Task<bool> HasGrant(UserRole role, string permission, CancellationToken ct);
+    Task<string[]> ListRolePermissions(UserRole role, CancellationToken ct);
+    Task<string[]> ListPermissions(CancellationToken ct);
+    Task<int> CountKnownPermissions(string[] permissions, CancellationToken ct);
+    Task ReplaceGrants(UserRole role, string[] permissions, CancellationToken ct);
+
+    void AddUserAudit(string action, Guid userId, string? ip, DateTime at, object? valueAfter = null);
+}
+
+public interface IIdentityTransaction : IAsyncDisposable
+{
+    Task CommitAsync(CancellationToken ct);
+}

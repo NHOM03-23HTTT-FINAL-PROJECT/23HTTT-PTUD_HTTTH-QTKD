@@ -9,8 +9,9 @@ import { createServer } from 'node:net';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { hash } from 'bcryptjs';
+import pg from 'pg';
 
-// Disposable PostgreSQL in WASM only. DIRECT_URL and DB/.env are never read by this test.
+// Use PGlite by default, or a new database in the explicitly disposable loopback cluster.
 const dbRoot = fileURLToPath(new URL('..', import.meta.url));
 const repo = resolve(dbRoot, '..');
 // Same SQL files and fixture the EF Core migrations and QTKD.DbTool seed use.
@@ -18,7 +19,15 @@ const sqlDir = join(repo, 'backend/src/QTKD.Infrastructure/Persistence/Migration
 const fixture = JSON.parse(await readFile(join(repo, 'backend/src/QTKD.Infrastructure/Persistence/Seed/demo-seed.json'), 'utf8'));
 const ids = fixture.ids;
 const camel = (name) => name.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
-const db = await PGlite.create();
+const nativePort = Number(process.env.QTKD_CONTRACTS_POSTGRES_PORT ?? 0);
+if (nativePort && (process.env.QTKD_CUSTOMER_TEST_DISPOSABLE !== 'true' || !Number.isInteger(nativePort) || nativePort <= 1023 || nativePort > 65535))
+  throw new Error('The contracts fixture requires a disposable loopback database.');
+const database = nativePort ? 'qtkd_contract_' + randomBytes(10).toString('hex') : 'postgres';
+const config = {host:'127.0.0.1',port:nativePort,user:'postgres',password:'qtkd-test-only'};
+const admin = nativePort ? new pg.Client({...config,database:'postgres'}) : null;
+const native = nativePort ? new pg.Client({...config,database}) : null;
+if (admin) { await admin.connect(); await admin.query('CREATE DATABASE ' + database); await native.connect(); }
+const db = native ? {query:(query,args)=>native.query(query,args),exec:query=>native.query(query),close:()=>native.end()} : await PGlite.create();
 let server,
   child,
   logs = '';
@@ -73,7 +82,7 @@ try {
       if (delegate === 'approvalRound' && raw.recordType !== 'Contract') continue;
       if (
         delegate === 'approvalStep' &&
-        !data.approvalRound.some((r) => r.recordType === 'Contract' && r.roundId === raw.roundId)
+        !data.approvalRound.some((r) => r.recordType === 'Contract' && r.approvalRoundId === raw.approvalRoundId)
       )
         continue;
       const row = { ...tables[table][index] };
@@ -93,14 +102,16 @@ try {
       row.managerId,
     ]);
   await db.query(
-    "INSERT INTO qtkd.user_account(user_id,username,company_email,password_hash,full_name,department_id,role,must_change_password) SELECT $1,'demo.legal.unassigned','unassigned@example.invalid',password_hash,'Legal Unassigned',department_id,role,false FROM qtkd.user_account WHERE user_id=$2",
+    "INSERT INTO qtkd.user_account(user_account_id,username,company_email,password_hash,full_name,department_id,role,must_change_password) SELECT $1,'demo.legal.unassigned','unassigned@example.invalid',password_hash,'Legal Unassigned',department_id,role,false FROM qtkd.user_account WHERE user_account_id=$2",
     [unassignedLegalId, ids.legalStaff],
   );
-  const dbPort = await freePort(),
+  const dbPort = nativePort || await freePort(),
     apiPort = await freePort();
   const approvalUiPort = await freePort();
-  server = new PGLiteSocketServer({ db, port: dbPort, host: '127.0.0.1' });
-  await server.start();
+  if (!native) {
+    server = new PGLiteSocketServer({ db, port: dbPort, host: '127.0.0.1' });
+    await server.start();
+  }
   child = spawn(
     'dotnet',
     [
@@ -116,7 +127,7 @@ try {
         ASPNETCORE_ENVIRONMENT: 'Testing',
         // Keep queued states deterministic on PGlite's single backend. Worker recovery is tested separately.
         Notifications__Delivery__Enabled: 'false',
-        ConnectionStrings__Identity: `Host=127.0.0.1;Port=${dbPort};Database=postgres;Username=postgres;SSL Mode=Disable;Pooling=false;Timeout=5;Command Timeout=10`,
+        ConnectionStrings__Identity: `Host=127.0.0.1;Port=${dbPort};Database=${database};Username=postgres;${native ? 'Password=qtkd-test-only;' : ''}SSL Mode=Disable;Pooling=false;Timeout=5;Command Timeout=10`,
         Storage__Root: tempRoot,
         Jwt__SigningKey: signingKey,
         Jwt__Issuer: 'contract-test-identity',
@@ -175,10 +186,10 @@ try {
     const userId =
       username === 'demo.legal.unassigned'
         ? unassignedLegalId
-        : data.userAccount.find((u) => u.username === username).userId;
+        : data.userAccount.find((u) => u.username === username).userAccountId;
     const sid = randomUUID();
     await db.query(
-      `INSERT INTO qtkd.login_session(session_id,user_id,refresh_token_hash,logout_token_hash,last_activity_at,expires_at)
+      `INSERT INTO qtkd.login_session(login_session_id,user_account_id,refresh_token_hash,logout_token_hash,last_activity_at,expires_at)
       VALUES($1,$2,$3,$4,now(),now()+interval '1 hour')`,
       [sid, userId, randomBytes(32).toString('hex'), randomBytes(32).toString('hex')],
     );
@@ -204,12 +215,37 @@ try {
     legal = tokenFor('demo.legal.unassigned');
   assert.equal((await call('/contracts', legal)).body.total, 0);
   pass('legal role without assignment sees no contracts');
+  {
+    // UC-CUS-06 tab Hợp đồng: the customer's contracts inside the viewer's contract scope, from the database.
+    const owned = data.contract.filter((c) => c.documentType === 'Contract' && c.ownerId === ids.salesStaff);
+    const customerId = owned[0].customerId;
+    const customerCode = (await db.query('SELECT customer_code FROM qtkd.customer WHERE customer_id=$1', [customerId])).rows[0].customer_code;
+    const records = await call(`/customers/${customerCode}/records/contracts`, sales);
+    assert.equal(records.status, 200, JSON.stringify(records.body));
+    const expected = owned.filter((c) => c.customerId === customerId);
+    assert.equal(records.body.length, expected.length);
+    const state = { Active: 'signed', Signed: 'signed', Expired: 'signed', Submitted: 'pending', UnderReview: 'pending', Approved: 'pending', Cancelled: 'cancelled' };
+    for (const row of records.body) {
+      const source = expected.find((c) => c.title === row.note && c.startDate === row.start);
+      assert(source, 'every row comes from the customer fixture: ' + JSON.stringify(row));
+      assert.equal(row.state, state[source.status] ?? 'draft');
+      const running = data.approvalRound.some((r) => r.contractId === source.contractId && r.result === 'Running');
+      assert.equal(typeof row.pendingStep, running ? 'string' : 'object', 'pending step only for a running round: ' + JSON.stringify(row));
+      assert.equal(row.priceList, null);
+    }
+    const prices = await call(`/customers/${customerCode}/records/priceLists`, sales);
+    assert.equal(prices.status, 200, JSON.stringify(prices.body));
+    assert(Array.isArray(prices.body));
+    const customerPrices = await db.query('SELECT p.price_list_id FROM qtkd.price_list p JOIN qtkd.contract c USING(contract_id) WHERE c.customer_id=$1',[customerId]);
+    assert.deepEqual(prices.body.map(p => p.id).sort(), customerPrices.rows.map(p => p.price_list_id).sort());
+    pass('customer contract records come from the database within the viewer scope');
+  }
   const legalManagerList = await call('/contracts', tokenFor('demo.legal.manager'));
   assert.equal(legalManagerList.status, 200, JSON.stringify(legalManagerList.body));
   assert.equal(legalManagerList.body.total, 0);
   const unassignedStep = data.approvalStep.find((step) => step.assigneeId == null);
   assert(unassignedStep, 'main seed must include an unassigned approval step');
-  const unassignedRound = data.approvalRound.find((round) => round.roundId === unassignedStep.roundId);
+  const unassignedRound = data.approvalRound.find((round) => round.approvalRoundId === unassignedStep.approvalRoundId);
   const unassignedCode = (
     await db.query('SELECT contract_code FROM qtkd.contract WHERE contract_id=$1', [
       unassignedRound.contractId,
@@ -220,7 +256,7 @@ try {
   const shownRound = unassignedContract.body.rounds.find((round) => round.no === unassignedRound.roundNo);
   assert.equal(
     shownRound.steps.length,
-    data.approvalStep.filter((step) => step.roundId === unassignedRound.roundId).length,
+    data.approvalStep.filter((step) => step.approvalRoundId === unassignedRound.approvalRoundId).length,
   );
   assert(
     shownRound.steps.some(
@@ -457,7 +493,7 @@ try {
   assert.equal(final.body.contract.status, 'cancelled');
   assert.equal((await db.query('SELECT count(*)::int n FROM qtkd.contract_delivery')).rows[0].n, 2);
   assert.equal(
-    (await db.query('SELECT result FROM qtkd.approval_round WHERE round_id=$1', [ids.currentRound])).rows[0]
+    (await db.query('SELECT result FROM qtkd.approval_round WHERE approval_round_id=$1', [ids.currentRound])).rows[0]
       .result,
     'Withdrawn',
   );
@@ -530,42 +566,27 @@ try {
       randomUUID(),
     )
   ).body.contract.cancellationRequests[0];
-  const blocked = await call(
+  const stopped = await call(
     `/contracts/${signingCode}/cancellation-requests/${signingRequest.id}/decision`,
     board,
     'POST',
     { baseVersion: signingRequest.version, approve: true, reason: '' },
     randomUUID(),
   );
-  assert.equal(blocked.body.code, 'SIGNING_CANCELLATION_REQUIRED');
-  assert.equal((await call(`/contracts/${signingCode}`, sales)).body.status, 'approved');
-  await db.query(
-    "UPDATE qtkd.signing_session SET status='Cancelled',reason='Isolated provider cancellation acknowledgement' WHERE signing_session_id=$1",
-    [signingId],
-  );
-  assert.equal(
-    (
-      await call(
-        `/contracts/${signingCode}/cancellation-requests/${signingRequest.id}/decision`,
-        board,
-        'POST',
-        { baseVersion: signingRequest.version, approve: true, reason: '' },
-        randomUUID(),
-      )
-    ).body.contract.status,
-    'cancelled',
-  );
-  pass('a running signing session blocks final cancellation until a provider acknowledgement exists');
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+  assert.equal(stopped.body.contract.status, 'cancelled');
+  assert.equal((await db.query('SELECT status FROM qtkd.signing_session WHERE signing_session_id=$1', [signingId])).rows[0].status, 'Cancelled');
+  pass('final cancellation atomically stops an unsigned simulated signing session');
   assert(
     (await db.query("SELECT count(*)::int n FROM qtkd.audit_log WHERE entity_type='Contract'")).rows[0].n >=
       8,
   );
   pass('business changes and before/after snapshots are audited');
-  const originalName = data.userAccount.find((u) => u.userId === ids.salesStaff).fullName;
-  await db.query("UPDATE qtkd.user_account SET full_name='Renamed Actor' WHERE user_id=$1", [ids.salesStaff]);
+  const originalName = data.userAccount.find((u) => u.userAccountId === ids.salesStaff).fullName;
+  await db.query("UPDATE qtkd.user_account SET full_name='Renamed Actor' WHERE user_account_id=$1", [ids.salesStaff]);
   const historical = (await call(`/contracts/${contract.code}`, sales)).body;
   assert.equal(historical.history.find((entry) => entry.action === 'CONTRACT_CREATED').byName, originalName);
-  await db.query('UPDATE qtkd.user_account SET full_name=$2 WHERE user_id=$1', [
+  await db.query('UPDATE qtkd.user_account SET full_name=$2 WHERE user_account_id=$1', [
     ids.salesStaff,
     originalName,
   ]);
@@ -584,18 +605,18 @@ try {
   assert(!queue.body.some(row => row.document.id === future.id));
   const tooEarly = await call(`/approvals/contracts/${future.id}/assignment`, legalHead, 'POST', assignmentRequest(future, 'legal', ids.legalStaff));
   assert.equal(tooEarly.status, 409);
-  await assert.rejects(db.query("UPDATE qtkd.approval_step SET assignee_id=$1,step_status='Pending' WHERE step_id=$2", [ids.legalStaff, future.steps[1].id]), e => e.code === '23514');
+  await assert.rejects(db.query("UPDATE qtkd.approval_step SET assignee_id=$1,step_status='Pending' WHERE approval_step_id=$2", [ids.legalStaff, future.steps[1].id]), e => e.code === '23514');
   pass('future assignment is hidden and rejected by both API and database');
 
-  const legalDepartment = data.userAccount.find(u => u.userId === ids.legalStaff).departmentId;
-  await db.query('UPDATE qtkd.user_account SET department_id=$1 WHERE user_id=$2', [ids.accounting, ids.legalStaff]);
+  const legalDepartment = data.userAccount.find(u => u.userAccountId === ids.legalStaff).departmentId;
+  await db.query('UPDATE qtkd.user_account SET department_id=$1 WHERE user_account_id=$2', [ids.accounting, ids.legalStaff]);
   const candidates = await call(`/approvals/contracts/${ready.id}/candidates?step=legal`, legalHead);
   assert.equal(candidates.status, 200);
   assert(!candidates.body.some(person => person.id === ids.legalStaff));
   const wrongDept = await call(`/approvals/contracts/${ready.id}/assignment`, legalHead, 'POST', assignmentRequest(ready, 'legal', ids.legalStaff));
   assert.equal(wrongDept.status, 400);
   assert.equal(wrongDept.body.code, 'INVALID_ASSIGNEE');
-  await db.query('UPDATE qtkd.user_account SET department_id=$1 WHERE user_id=$2', [legalDepartment, ids.legalStaff]);
+  await db.query('UPDATE qtkd.user_account SET department_id=$1 WHERE user_account_id=$2', [legalDepartment, ids.legalStaff]);
   pass('candidate validation checks actual department as well as role and permissions');
 
   const assigned = await call(`/approvals/contracts/${ready.id}/assignment`, legalHead, 'POST', assignmentRequest(ready, 'legal', ids.legalStaff));
@@ -605,7 +626,7 @@ try {
     const duplicate = await call(`/approvals/contracts/${ready.id}/assignment`, legalHead, 'POST', assignmentRequest(ready, 'legal', person));
     assert.equal(duplicate.status, 409); assert.equal(duplicate.body.code, 'ASSIGNMENT_IMMUTABLE');
   }
-  await assert.rejects(db.query('UPDATE qtkd.approval_step SET assignee_id=$1 WHERE step_id=$2', [ids.legalManager, ready.steps[1].id]), e => e.code === '23514');
+  await assert.rejects(db.query('UPDATE qtkd.approval_step SET assignee_id=$1 WHERE approval_step_id=$2', [ids.legalManager, ready.steps[1].id]), e => e.code === '23514');
   const decisionRequest = { roundId: ready.roundId, stepId: ready.steps[1].id, viewedVersion: ready.version, step: 'legal', decision: 'approve', comment: 'Verified legal terms' };
   assert.equal((await call(`/approvals/contracts/${ready.id}/decisions`, legalStaff, 'POST', decisionRequest, randomUUID())).status, 409);
   assert.equal((await call(`/approvals/contracts/${ready.id}/accept`, legalStaff, 'POST', decisionRequest, randomUUID())).status, 200);
@@ -642,7 +663,7 @@ try {
 
   let legacy = (await call(`/approvals/contracts/${ids.assignBoardContract}?step=sales`, manager)).body;
   // Emulate an old round whose legal conclusion was saved before the former handoff button was pressed.
-  await db.query("UPDATE qtkd.approval_step SET step_status='Completed',decision='Approve',comment='Legacy legal conclusion',decided_by=assignee_id,decided_at=now() WHERE step_id=$1 AND decision IS NULL", [legacy.steps[1].id]);
+  await db.query("UPDATE qtkd.approval_step SET step_status='Completed',decision='Approve',comment='Legacy legal conclusion',decided_by=assignee_id,decided_at=now() WHERE approval_step_id=$1 AND decision IS NULL", [legacy.steps[1].id]);
   legacy = (await call(`/approvals/contracts/${legacy.id}?step=sales`, manager)).body;
   assert.equal(legacy.steps[2].state, 'unassigned');
   const continued = await call(`/approvals/contracts/${legacy.id}/assignment`, board, 'POST', assignmentRequest(legacy, 'board', ids.boardChair));
@@ -664,11 +685,11 @@ try {
       return submitted.body.contract;
     };
     const actors = {
-      sales: { user: data.userAccount.find(u => u.userId === ids.salesStaff), role: 'NV_KD', token: sales, department: 'KD', permissions: ['contracts.view', 'contracts.create', 'approvals.track'] },
-      manager: { user: data.userAccount.find(u => u.userId === ids.salesManager), role: 'TP_KD', token: manager, department: 'KD', permissions: ['contracts.view', 'approvals.approve', 'approvals.track', 'approvals.assign'] },
-      legal: { user: data.userAccount.find(u => u.userId === ids.legalManager), role: 'TP_PC', token: tokenFor('demo.legal.manager'), department: 'PC', permissions: ['contracts.view', 'approvals.review-legal', 'approvals.assign'] },
-      legalReviewer: { user: data.userAccount.find(u => u.userId === ids.legalStaff), role: 'NV_PC', token: tokenFor('demo.legal'), department: 'PC', permissions: ['contracts.view', 'approvals.review-legal', 'approvals.track'] },
-      board: { user: data.userAccount.find(u => u.userId === ids.boardChair), role: 'TGD', token: board, department: 'BGD', permissions: ['contracts.view', 'approvals.approve', 'approvals.assign'] },
+      sales: { user: data.userAccount.find(u => u.userAccountId === ids.salesStaff), role: 'NV_KD', token: sales, department: 'KD', permissions: ['contracts.view', 'contracts.create', 'approvals.track'] },
+      manager: { user: data.userAccount.find(u => u.userAccountId === ids.salesManager), role: 'TP_KD', token: manager, department: 'KD', permissions: ['contracts.view', 'approvals.approve', 'approvals.track', 'approvals.assign'] },
+      legal: { user: data.userAccount.find(u => u.userAccountId === ids.legalManager), role: 'TP_PC', token: tokenFor('demo.legal.manager'), department: 'PC', permissions: ['contracts.view', 'approvals.review-legal', 'approvals.assign'] },
+      legalReviewer: { user: data.userAccount.find(u => u.userAccountId === ids.legalStaff), role: 'NV_PC', token: tokenFor('demo.legal'), department: 'PC', permissions: ['contracts.view', 'approvals.review-legal', 'approvals.track'] },
+      board: { user: data.userAccount.find(u => u.userAccountId === ids.boardChair), role: 'TGD', token: board, department: 'BGD', permissions: ['contracts.view', 'approvals.approve', 'approvals.assign'] },
     };
     await approvalDetailBrowserCheck({ repo, apiPort, browserPort: approvalUiPort, actors, createSubmitted, call, serialHttp,
       screenshotRoot: process.env.QTKD_APPROVAL_SCREENSHOTS ?? tempRoot });
@@ -689,10 +710,10 @@ try {
       repo,
       salesToken: sales,
       managerToken: manager,
-      salesUser: data.userAccount.find((u) => u.userId === ids.salesStaff),
-      managerUser: data.userAccount.find((u) => u.userId === ids.salesManager),
+      salesUser: data.userAccount.find((u) => u.userAccountId === ids.salesStaff),
+      managerUser: data.userAccount.find((u) => u.userAccountId === ids.salesManager),
       apiPort,
-      freePort,
+      uiPort: approvalUiPort,
       cancellationCode,
       screenshot: process.env.QTKD_SCREENSHOT ?? join(tempRoot, 'contract.png'),
     });
@@ -787,6 +808,7 @@ try {
   }
   if (server) await server.stop();
   await db.close();
+  if (admin) { await admin.query('DROP DATABASE ' + database + ' WITH (FORCE)'); await admin.end(); }
   // Only the verified, uniquely created test upload directory is recursively removed.
   if (
     resolve(tempRoot).startsWith(resolve(tmpdir()) + sep) &&

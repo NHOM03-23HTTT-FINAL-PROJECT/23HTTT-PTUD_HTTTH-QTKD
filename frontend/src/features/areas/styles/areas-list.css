@@ -1,0 +1,141 @@
+/* ---------- Danh sách khu vực (01.0) ---------- */
+
+.area-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+.area-filters__search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 180px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  color: var(--text-muted);
+}
+
+.area-filters__search:focus-within {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.area-filters__search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.area-segmented {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+}
+
+.area-segmented__option {
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.area-segmented__option--active {
+  border-color: var(--border-default);
+  background: var(--bg-surface);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.area-filters__select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 190px;
+  height: 40px;
+  color: var(--text-secondary);
+}
+
+.area-filters__select select {
+  width: 100%;
+  height: 100%;
+  padding: 0 36px 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  font-size: 13px;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+.area-filters__select .icon {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+}
+
+.area-filters__reset {
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+.area-segmented__option:focus-visible,
+.area-filters__select select:focus-visible,
+.area-filters__reset:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.area-results {
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+.area-results[aria-busy='true'] .data-table {
+  opacity: 0.6;
+}
+
+.area-results__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+.area-results__header h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.area-results__header p {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+

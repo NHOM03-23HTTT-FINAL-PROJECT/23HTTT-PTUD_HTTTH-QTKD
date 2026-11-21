@@ -123,6 +123,45 @@ public sealed class AreasServiceTests
     }
 
     [Fact]
+    public async Task Dashboard_counts_status_levels_and_returns_the_incomplete_areas_for_A3()
+    {
+        cang.AreaM2 = 0;
+        block.Capacity = 0;
+        bai.Status = ActiveStatus.Suspended;
+        block.RowVersion = 4;
+
+        var dashboard = await Service().GetDashboardAsync(default);
+
+        Assert.Equal((4, 3, 1), (dashboard.TotalAreas, dashboard.ActiveCount, dashboard.SuspendedCount));
+        Assert.Equal((2, 2, 1, 1), (dashboard.IncompleteCount, dashboard.Level1Count, dashboard.Level2Count, dashboard.Level3Count));
+        Assert.Equal(new[] { "KV-BLOCK", "KV-CANG" }, dashboard.IncompleteAreas.Select(a => a.AreaCode).ToArray());
+        Assert.Equal("KV-BLOCK", dashboard.RecentAreas[0].AreaCode);
+    }
+
+    [Fact]
+    public async Task Dashboard_returns_unassigned_active_and_suspended_details_for_A4()
+    {
+        cang.AreaAssignments.Add(new AreaAssignment
+        {
+            AssignmentId = Guid.NewGuid(), AreaId = cang.AreaId, UserId = repository.User.UserId,
+            FromDate = DateTime.UtcNow.AddDays(-1),
+        });
+        bai.Status = ActiveStatus.Suspended;
+        repository.History =
+        [
+            new("AREA_STATUS_CHANGED", new DateTime(2026, 11, 16, 2, 30, 0, DateTimeKind.Utc), "Active", "Suspended",
+                "Bảo trì cầu cảng", "Trưởng phòng KT", UserRole.OperationsManager),
+        ];
+
+        var dashboard = await Service().GetDashboardAsync(default);
+
+        Assert.Equal(new[] { "KV-BLOCK", "KV-KHO" }, dashboard.UnassignedAreas.Select(a => a.AreaCode).ToArray());
+        var suspended = Assert.Single(dashboard.SuspendedAreas);
+        Assert.Equal(("KV-BAI", "Bảo trì cầu cảng", "Trưởng phòng KT", "2026-11-16T02:30:00Z"),
+            (suspended.Area.AreaCode, suspended.Reason, suspended.ChangedBy, suspended.ChangedAt));
+    }
+
+    [Fact]
     public async Task Assigning_someone_already_assigned_is_rejected()
     {
         repository.OpenAssignment = new AreaAssignment { AssignmentId = Guid.NewGuid(), AreaId = kho.AreaId, UserId = repository.User.UserId };

@@ -5,14 +5,15 @@ using UserStatus = QTKD.Domain.Identity.UserStatus;
 using SessionEndReason = QTKD.Domain.Identity.SessionEndReason;
 using RecordType = QTKD.Domain.Notifications.RecordType;
 using SendStatus = QTKD.Domain.Notifications.SendStatus;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using AreaService = QTKD.Domain.Entities.AreaService;
 using Area = QTKD.Domain.Entities.Area;
 using Service = QTKD.Domain.Entities.Service;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Areas;
 
-/// <summary>qtkd.area_service. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.area_service. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class AreaServiceConfiguration : IEntityTypeConfiguration<AreaService>
 {
     public void Configure(EntityTypeBuilder<AreaService> b)

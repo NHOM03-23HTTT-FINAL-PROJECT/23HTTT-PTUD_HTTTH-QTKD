@@ -3,6 +3,8 @@ import { BOARD_ROLES, LEGAL_ROLES } from '@/constants/roles';
 import { ROUTES } from '@/constants/routes';
 import { approvalApi, approvalReviewPath } from '@/features/contracts/api/approvalApi';
 import { customersApi } from '@/features/customers/api/customersApi';
+import { outputsApi } from '@/features/outputs/api/outputsApi';
+import { ApiError as ContractApiError } from '@/features/contracts/api/contractHttp';
 import { ApiError } from '@/lib/http/client';
 import type { ApprovalStepKey } from '@/features/contracts/types/contract';
 import type { NotificationItem, NotificationKind, NotificationRecordType } from '../types/notification';
@@ -45,8 +47,9 @@ function approvalStep(user: CurrentUser): ApprovalStepKey | null {
 export function notificationTarget(
   item: NotificationItem,
   user: CurrentUser,
-  mock: boolean,
 ): { path: string; verify?: () => Promise<unknown> } | null {
+  if (item.recordType === 'PriceList' && user.permissions.has('prices.manage') && user.permissions.has('contracts.view') && item.recordTitle)
+    return { path: ROUTES.priceListDetail(item.recordTitle) };
   if (item.recordType === 'Customer') {
     const code = item.recordTitle;
     if (!user.permissions.has('customers.view') || !code || !/^KH-[0-9]{6,19}$/.test(code)) return null;
@@ -56,9 +59,17 @@ export function notificationTarget(
       return customer;
     } };
   }
+  if (item.recordType === 'VolumePeriod' && user.permissions.has('outputs.view')) {
+    return { path: ROUTES.outputPeriod(item.recordId), verify: async () => {
+      try { return await outputsApi.period(item.recordId); }
+      catch (error) {
+        if (error instanceof ContractApiError) throw new ApiError(error.status, error.code);
+        throw error;
+      }
+    } };
+  }
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
   if (item.kind === 'ReviewAssignmentRequired') return user.permissions.has('approvals.assign') ? { path: ROUTES.approvalAssignments } : null;
-  if (mock) return user.permissions.has('contracts.view') ? { path: ROUTES.contractDetail(item.recordId) } : null;
   const step = approvalStep(user);
   if (!step) return null;
   return { path: approvalReviewPath(item.recordId, step), verify: () => approvalApi.read(item.recordId, step) };

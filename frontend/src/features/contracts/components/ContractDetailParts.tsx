@@ -14,8 +14,6 @@ import {
   STEP_STATE_BADGE,
 } from '../utils/contractStatus';
 import { ContractSection, CustomerSnapshot, Summary } from './ContractFormParts';
-import { BACKEND_ENABLED } from '@/features/contracts/config/backend';
-import { serverContractsApi } from '../api/serverContractsApi';
 import { useState } from 'react';
 
 /** Nội dung hồ sơ chỉ xem (06.1): khách hàng, thông tin chung, hạng mục kèm khu vực, nội dung. */
@@ -23,7 +21,6 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
   const customer =
     contract.customerSnapshot ??
     contractsApi.getFormOptions().customers.find((item) => item.code === contract.customerCode);
-  const activeAreas = new Set(contractsApi.getFormOptions().areas.map((area) => area.code));
   return (
     <div className="contract-card">
       <ContractSection title="Khách hàng">
@@ -60,7 +57,7 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
                   <Icon name="map-pin" size={14} />
                   {item.areaCode || 'Chưa chọn khu vực'}
                   {item.areaCode &&
-                    (BACKEND_ENABLED ? item.areaActive === false : !activeAreas.has(item.areaCode)) && (
+                    item.areaActive === false && (
                       <StatusBadge label="Tạm ngưng" tone="warning" />
                     )}
                 </span>
@@ -123,13 +120,13 @@ export function AttachmentList({ contract }: { contract: Contract }) {
           {contract.attachments.map((file) => (
             <li key={file.name} className="file-list__item">
               <Icon name="file" className="file-list__icon" />
-              {BACKEND_ENABLED && file.id ? (
+              {file.id ? (
                 <button
                   type="button"
                   className="contract-link"
                   onClick={() => {
                     setFailed(false);
-                    void serverContractsApi
+                    void contractsApi
                       .download(contract.code, file.id!, file.name)
                       .catch(() => setFailed(true));
                   }}

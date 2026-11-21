@@ -39,7 +39,7 @@ export function normalizeCustomerDraft(draft: CustomerDraft): CustomerDraft {
  * Quy tắc nhập liệu của UC-CUS-01 (frame 01.2 / 01.3). Dùng chung cho FE và server giả lập;
  * BE thật vẫn phải tự kiểm tra lại.
  */
-export function validateCustomerDraft(input: CustomerDraft): CustomerFieldErrors {
+export function validateCustomerDraft(input: CustomerDraft, hasPersonChannel = false): CustomerFieldErrors {
   const draft = normalizeCustomerDraft(input);
   const errors: CustomerFieldErrors = {};
 
@@ -52,7 +52,7 @@ export function validateCustomerDraft(input: CustomerDraft): CustomerFieldErrors
   if (!draft.representative) errors.representative = 'Vui lòng nhập người đại diện.';
 
   // A5.5: cần ít nhất một phương thức liên hệ.
-  if (!draft.phone && !draft.email) {
+  if (!draft.phone && !draft.email && !hasPersonChannel) {
     errors.phone = MISSING_CONTACT_MESSAGE;
     errors.email = MISSING_CONTACT_MESSAGE;
   }

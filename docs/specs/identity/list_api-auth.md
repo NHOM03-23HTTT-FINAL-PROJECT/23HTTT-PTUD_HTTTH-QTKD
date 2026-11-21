@@ -66,6 +66,8 @@ Các request gửi JSON và cần `X-QTKD-CSRF: 1` cùng Origin trong danh sách
 | PUT | /roles/{code}/permissions | permissions: string[]; thay toàn bộ grants của role | roles.manage |
 | GET | /permissions | Mã permission catalog | roles.manage |
 
+Các route POST và PUT quản trị yêu cầu thêm `X-QTKD-CSRF: 1` và `Origin` thuộc `Cors:Origins`. Thiếu hoặc sai điều kiện CSRF trả `403 CSRF_REJECTED`.
+
 Cấp user thiếu role/role không hợp lệ hoặc role không thuộc phòng ban: 400.
 Username dùng chữ thường a-z, số, dấu ._-; email chuẩn hóa lowercase và unique.
 Không xóa user/department/role qua API để giữ tham chiếu lịch sử.

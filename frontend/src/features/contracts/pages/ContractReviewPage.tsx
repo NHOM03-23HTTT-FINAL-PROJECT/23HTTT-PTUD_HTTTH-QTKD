@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { Alert } from '@/components/feedback/Alert';
 import { Button } from '@/components/button/Button';
 import { ROUTES } from '@/constants/routes';
@@ -16,7 +15,7 @@ export function ContractReviewPage() {
   const { user, can } = useAuth();
   const raw = query.get('step');
   const step = raw === 'sales' || raw === 'legal' || raw === 'board' ? raw : null;
-  const allowed = Boolean(!IS_MOCK_AUTH && step && can(approvalPermission(step)));
+  const allowed = Boolean(step && can(approvalPermission(step)));
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);

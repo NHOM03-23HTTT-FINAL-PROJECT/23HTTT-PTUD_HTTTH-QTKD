@@ -1,3 +1,4 @@
+using QTKD.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using UserRole = QTKD.Domain.Identity.UserRole;
@@ -5,18 +6,19 @@ using UserStatus = QTKD.Domain.Identity.UserStatus;
 using SessionEndReason = QTKD.Domain.Identity.SessionEndReason;
 using RecordType = QTKD.Domain.Notifications.RecordType;
 using SendStatus = QTKD.Domain.Notifications.SendStatus;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Payments;
 
-/// <summary>qtkd.payment_statement. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.payment_statement. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class PaymentStatementConfiguration : IEntityTypeConfiguration<PaymentStatement>
 {
     public void Configure(EntityTypeBuilder<PaymentStatement> b)
     {
         b.ToTable("payment_statement");
         b.HasKey(x => x.StatementId).HasName("payment_statement_pkey");
-        b.Property(x => x.StatementId).HasColumnName("statement_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.StatementId).HasColumnName("payment_statement_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
         b.Property(x => x.BillingPeriod).HasColumnName("billing_period").HasColumnType("character varying(7)");
         b.Property(x => x.PriceListId).HasColumnName("price_list_id").HasColumnType("uuid");

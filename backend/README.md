@@ -19,6 +19,8 @@ Tài liệu API: ../docs/specs/identity/list_api-auth.md. Bằng chứng kiểm 
 
 Để dùng file .env local đã chuẩn bị, xem [hướng dẫn fullstack](../docs/setup/LOCAL-FULLSTACK.md). Chạy từ gốc repo `./backend/Start-Api.ps1 -ValidateOnly`, rồi `./backend/Start-Api.ps1`. Launcher đọc backend/.env, giữ ConnectionStrings__Identity trống để tự chuyển URI từ DB/.env; không in secret. Plain dotnet run ở bước 5 chỉ phù hợp khi đã export biến môi trường hoặc dùng user secrets, không tự đọc backend/.env.
 
+Launcher kiểm tra migration EF Core trước khi chạy API; nếu còn pending hoặc DB lỗi thì dừng, không chạy API với schema thiếu. `-ValidateOnly` vẫn chỉ kiểm tra cấu hình offline. Người phụ trách DB có thể chạy `./backend/Start-Api.ps1 -Migrate` để áp dụng các migration còn thiếu, kiểm tra lại rồi chạy API. Cả hai bước dùng đúng connection đã nạp cho API (`ConnectionStrings__Identity`, gồm override/TLS/CA), không chuyển sang một DIRECT_URL khác. Không tự adopt, seed hay reset dữ liệu. Migration dùng `QTKD.DbTool`, không đưa `Database.Migrate()` vào tiến trình API. `-NoBuild` chỉ bỏ build API; DbTool vẫn được build để kiểm tra đúng danh sách migration hiện tại.
+
 Launcher hiện chuyển sslmode nhưng chưa chuyển sslrootcert. Khi dùng CA tại DB/.env.supabase-ca.crt, chạy trong terminal BE từ gốc repo:
 
 ```powershell
@@ -32,7 +34,34 @@ Có thể đặt secret bằng environment Jwt__SigningKey và ConnectionStrings
 Các giá trị timeout/Cors:Origins ở appsettings.json là cấu hình không nhạy cảm. Cấu hình AllowedHosts và origins đúng khi đổi host.
 Liveness /health/live chỉ chứng minh tiến trình chạy, không chứng minh kết nối DB.
 
-FE dùng Vite proxy /api tới backend; bật VITE_AUTH_MODE=api. Cookie Secure đòi trình duyệt hỗ trợ ngữ cảnh localhost an toàn hoặc frontend HTTPS. Không tắt Secure để chạy production.
+FE dùng Vite proxy /api tới backend. Cookie Secure đòi trình duyệt hỗ trợ ngữ cảnh localhost an toàn hoặc frontend HTTPS. Không tắt Secure để chạy production.
+
+## Email mời ký và whiteboard mô phỏng
+
+**Kiểm thử local không cần SMTP:** `Development` mặc định bật `Signing:DevelopmentPrintLinks`. Bấm gửi ký như bình thường; worker in `DEV WHITEBOARD URL (no email sent): https://...` trong terminal BE. Mở URL để tạo nét và xác nhận ký khách hàng. Sau đó worker in URL của doanh nghiệp, vẫn giữ thứ tự ký. Với phiên đã gửi thất bại, bấm **Gửi lại email ký** để xử lý ngay. Trong chế độ này, trạng thái gửi là giao nhận mô phỏng qua terminal, không có email thật. Đặt `Signing__DevelopmentPrintLinks=false` trong `backend/.env` để thử Gmail thật. Cờ này luôn bị bỏ qua ngoài Development, kể cả khi đặt true. Các URL là liên kết riêng có quyền ký; chỉ dùng terminal local để kiểm thử.
+
+Trong Development, URL whiteboard mặc định là `https://localhost:7156/api/v1/signing/public/{token}`. Mỗi bên có token riêng; email doanh nghiệp chỉ được gửi sau khi khách hàng ký. Người nhận mở URL không cần đăng nhập, tạo bất kỳ nét nào bằng chuột/chạm/phím cách/phím mũi tên rồi bấm **Xác nhận ký**. Tương tác với bảng chưa gửi chữ ký; lỗi lưu cho phép thử lại với nét đã vẽ. Phiên đóng, hết hạn hoặc chưa tới lượt sẽ bị BE chặn.
+
+`Start-Api.ps1` nạp các khóa `Signing__*`, `SigningMail__*` và `PasswordRecovery__Smtp__*` được hỗ trợ từ `backend/.env`; biến môi trường có sẵn được ưu tiên và được khôi phục sau khi API dừng. Nếu không có section `SigningMail`, thư ký dùng chung SMTP OTP tại `PasswordRecovery:Smtp`. Nếu có section `SigningMail`, toàn bộ cấu hình của section đó được dùng, không trộn tài khoản/mật khẩu của hai relay. Cấu hình SMTP thiếu sẽ trả `SIGNING_MAIL_NOT_CONFIGURED`, không tạo phiên ký chờ email vô thời hạn.
+
+Nếu cần relay riêng, điền trong `backend/.env` đã được Git ignore:
+
+```dotenv
+Signing__PublicBaseUrl=https://localhost:7156
+SigningMail__Enabled=true
+SigningMail__Host=smtp.example.com
+SigningMail__Port=587
+SigningMail__EnableSsl=true
+SigningMail__From=sender@example.com
+SigningMail__Username=
+SigningMail__Password=
+```
+
+Điền username/password riêng nếu relay yêu cầu, không gửi secret qua chat hoặc commit. Khởi động lại BE sau khi đổi cấu hình. `localhost` chỉ mở được trên chính máy chạy API; để người nhận ở máy khác ký, đặt `Signing__PublicBaseUrl` thành địa chỉ API HTTPS họ truy cập được và cấu hình `AllowedHosts` tương ứng. Production không có URL mặc định. Whiteboard và POST xác nhận chạy cùng origin của API, không dùng URL frontend.
+
+Với Gmail, dùng `SigningMail__Host=smtp.gmail.com`, cổng `587`, `EnableSsl=true`, `From` và `Username` là địa chỉ Gmail gửi thư. Bật 2-Step Verification và tạo [App Password](https://support.google.com/accounts/answer/185833), điền mật khẩu ứng dụng vào `SigningMail__Password` tại `.env` (không dùng mật khẩu đăng nhập Gmail). Đây là xác thực máy chủ gửi mail; người nhận ký không nhập OTP. Nếu tài khoản Workspace không cho tạo App Password, cần quản trị viên cho phép hoặc dùng relay được cấp.
+
+Mã phụ lục mới dùng sequence DB riêng, dạng `PL-000001` tới `PL-999999`; không quay vòng khi hết dải. Migration `20261117151031_AppendixCodeSequence` giữ nguyên mã hồ sơ cũ và bắt đầu sau mã PL 6 chữ số lớn nhất hiện có. Cấp số theo sequence có thể có khoảng trống khi transaction rollback; mã đã cấp không được tái sử dụng.
 
 ## Swagger và email OTP
 
@@ -55,7 +84,7 @@ Khi chạy API ở `Development`, mở [Swagger UI](https://localhost:7156/swagg
 }
 ```
 
-Điền `Username` và `Password` qua kênh cấu hình riêng nếu relay yêu cầu xác thực. Khởi động lại backend sau khi cập nhật cấu hình. Với `VITE_AUTH_MODE=api`, mở **Quên mật khẩu?**, nhập tài khoản có email nhận được thư và hoàn tất luồng bằng mã trong hộp thư. API trả `202` khi đã nhận yêu cầu vào hàng đợi trong bộ nhớ. Lỗi giao thư được ghi bằng mã sự kiện `PASSWORD_RECOVERY_DELIVERY_FAILED`. Có thể yêu cầu mã mới sau thời gian chờ. Bảng `qtkd.password_otp` hiện có đủ cột cho luồng này.
+Điền `Username` và `Password` qua kênh cấu hình riêng nếu relay yêu cầu xác thực. Khởi động lại backend sau khi cập nhật cấu hình. Mở **Quên mật khẩu?**, nhập tài khoản có email nhận được thư và hoàn tất luồng bằng mã trong hộp thư. API trả `202` khi đã nhận yêu cầu vào hàng đợi trong bộ nhớ. Lỗi giao thư được ghi bằng mã sự kiện `PASSWORD_RECOVERY_DELIVERY_FAILED`. Có thể yêu cầu mã mới sau thời gian chờ. Bảng `qtkd.password_otp` hiện có đủ cột cho luồng này.
 
 ## Kiểm thử
 

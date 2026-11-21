@@ -349,3 +349,14 @@
     flex-wrap: wrap;
   }
 }
+
+.directory-person, .directory-actions { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.directory-person { justify-content: space-between; border-bottom: 1px solid var(--border, #dde2e6); padding: .65rem 0; }
+.directory-person p { margin: .25rem 0; overflow-wrap: anywhere; }
+.directory-tag { margin-left: .6rem; color: var(--accent-strong); font-size: .85em; }
+.directory-dialog { display: grid; gap: .7rem; padding: .25rem 1.5rem 1rem; max-height: 60vh; overflow-y: auto; }
+.directory-dialog p { margin: 0; }
+.directory-tax-field { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.directory-tax-field > :first-child { flex: 1 1 10rem; }
+.directory-tax-field > [role="alert"], .directory-tax-field > [role="status"] { flex-basis: 100%; }
+.directory-dialog label select { display: block; width: 100%; margin-top: .3rem; padding: .55rem; }

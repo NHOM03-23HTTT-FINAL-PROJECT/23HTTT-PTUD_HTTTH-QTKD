@@ -42,7 +42,7 @@ export function ContractProgressPage() {
     let active = true;
     setLoad({ kind: 'loading' });
     contractsApi
-      .getDetail({ userId: user.id, signedInAt: user.signedInAt, code, retry: retry > 0 })
+      .getDetail({ code })
       .then((contract) => {
         if (!active) return;
         setLoad({ kind: 'ok', contract, loadedAt: Date.now() });
@@ -138,7 +138,7 @@ function RoundView({ contract, round, isLatest, canSeeInternal, filter, onFilter
   return (
     <>
       {!isLatest && <Alert tone="info" title={`Đang xem lượt ${round.no} ở chế độ chỉ xem`}>Kết quả của lượt cũ không được áp dụng cho lượt mới; lượt trình lại bắt đầu từ bước Trưởng phòng Kinh doanh.</Alert>}
-      {round.result === 'withdrawn' && <Alert tone="info" title="Lượt đã rút trước khi rà soát">{round.submittedByName} đã rút hồ sơ lúc {round.endedAt ? formatDateTime(round.endedAt) : ''}; hồ sơ trở về Nháp và lượt này không còn bước đang xử lý.</Alert>}
+      {round.result === 'withdrawn' && <Alert tone="info" title={round.endReason === 'DocumentCancelled' ? 'Lượt dừng do hồ sơ bị hủy' : 'Lượt đã kết thúc'}>{round.endedAt ? formatDateTime(round.endedAt) : ''} · {round.endReason === 'DocumentCancelled' ? 'Hồ sơ đã hủy; các bước chờ được đóng.' : round.endReason === 'RequesterWithdrawal' ? 'Trưởng phòng đã ghi nhận yêu cầu rút và hoàn trả về Nháp; lượt này không còn bước đang xử lý.' : 'Xem lịch sử hồ sơ để biết nguyên nhân kết thúc lượt.'}</Alert>}
       {stopped && <Alert tone={round.result === 'rejected' ? 'danger' : 'warning'} title={`Lượt dừng tại bước ${stopped.label}`}>{stopped.decidedByName} · {stopped.decidedAt ? formatDateTime(stopped.decidedAt) : ''}: {stopped.comment ?? 'Nội dung ngoài phạm vi được xem.'} Các bước sau ghi "Không thực hiện".{isLatest && contract.status === 'revision-requested' ? ' Hồ sơ đang chờ chỉnh sửa và trình lại.' : ''}</Alert>}
       {round.result === 'completed' && <Alert tone="success" title="Hồ sơ đã được phê duyệt">Hoàn tất lượt lúc {round.endedAt ? formatDateTime(round.endedAt) : ''}; phiên bản hợp đồng được duyệt: {round.contractVersion}. Tiến độ ký kết theo dõi ở nghiệp vụ ký kết (UC-CTR-03).</Alert>}
 

@@ -15,10 +15,8 @@ public sealed class ApprovalAssignmentService(IApprovalAssignmentRepository repo
         var roleDepartments = await repository.RoleDepartmentsAsync(ct);
 
         var items = new List<AssignmentItem>();
-        foreach (var id in await repository.RunningContractIdsAsync(ct))
+        foreach (var loaded in await repository.LoadManyAsync(await repository.RunningContractIdsAsync(ct), ct))
         {
-            var loaded = await repository.LoadAsync(id, ct);
-            if (loaded is null) continue;
             var steps = AssignmentRules.ManagedSteps(loaded.Document, managed, roleDepartments);
             var ready = steps.Where(key => AssignmentRules.CanAssign(loaded.Document, loaded.Document.Steps.Single(s => s.Key == key))).ToArray();
             if (ready.Length > 0) items.Add(new(loaded.Document, ready));
@@ -35,6 +33,16 @@ public sealed class ApprovalAssignmentService(IApprovalAssignmentRepository repo
         if (!AssignmentRules.CanAssign(loaded.Document, loaded.Document.Steps.Single(s => s.Key == step)))
             throw new BusinessException("ASSIGNMENT_IMMUTABLE", 409);
         return await repository.FindCandidatesAsync(await Query(loaded, step, null, ct), ct);
+    }
+
+    public async Task<IReadOnlyList<AssignmentWorkload>> Workload(Actor actor, string step, CancellationToken ct)
+    {
+        ApprovalAssignmentValidator.Step(step);
+        await RequireAssigner(actor, ct);
+        await RequireManages(actor, step, ct);
+        var roleDepartments = await repository.RoleDepartmentsAsync(ct);
+        return await repository.FindWorkloadAsync(
+            new WorkloadQuery(AssignmentRules.StepRoles(step), AssignmentRules.StepDepartment(step, roleDepartments)), ct);
     }
 
     public Task<ReviewDocument> Assign(Actor actor, Guid id, AssignReviewRequest request, CancellationToken ct)

@@ -18,7 +18,7 @@ Xem [test case và giới hạn đã kiểm chứng](../testing/test-cases/custo
 
 - **Chia theo module nghiệp vụ.** Cùng một tên module xuất hiện ở FE, BE (4 tầng), test và docs. Thêm module mới bằng cách nhân bản cấu trúc của module mẫu, không sửa module khác.
 - **BE theo 4 tầng** Api / Application / Domain / Infrastructure (TASK-049). Phụ thuộc một chiều: Api → Application → Domain. Application khai báo interface trong `Common/Interfaces/`, Infrastructure cài đặt, `Program.cs` đăng ký DI.
-- **Mẫu cho module mới: Controller → Service → Repository (EF Core)**, module mẫu là **Notifications** (xem [Mẫu module](#mẫu-module-controller--service--repository)). Module mới làm đúng mẫu này. Kiểu cũ không nhân bản: Contracts (`I<Module>Store` + Npgsql), Identity (endpoint trong `Program.cs`), ContractApprovals (`Endpoints/ContractApprovalEndpoints.cs`, service đặt trong Infrastructure; riêng phân công SYS-CTR-10 đã chuyển sang mẫu mới). Người chủ trì các module đó tự chuyển khi sẵn sàng; không trộn hai kiểu trong cùng một module.
+- **Mẫu cho module mới: Controller → Service → Repository (EF Core)**, module mẫu là **Notifications** (xem [Mẫu module](#mẫu-module-controller--service--repository)). Module mới làm đúng mẫu này. Kiểu cũ không nhân bản: Contracts (`I<Module>Store` + Npgsql), ContractApprovals (`Endpoints/ContractApprovalEndpoints.cs`, service đặt trong Infrastructure; riêng phân công SYS-CTR-10 đã chuyển sang mẫu mới). Người chủ trì các module đó tự chuyển khi sẵn sàng; không trộn hai kiểu trong cùng một module.
 - **Phân quyền ở BE.** Mỗi permission code trong `PermissionCatalog` là một policy cùng tên; controller dùng `[Authorize(Policy = "<code>")]`. Người thao tác lấy qua `ICurrentActor` (tài khoản phải Active); kiểm tra phạm vi hồ sơ, assignee nằm trong service/repository của module.
 - **CSRF cho thao tác ghi.** Action ghi dùng `[RequireCsrf]` (`Api/Filters/`): yêu cầu `X-QTKD-CSRF: 1` và `Origin` thuộc `Cors:Origins`, sai trả 403 `CSRF_REJECTED`.
 - **Lỗi nghiệp vụ** dùng `BusinessException(code, status, details)` (đang đặt ở `Domain/Contracts`, dùng chung). Middleware trong `Program.cs` trả JSON `{ ...details, code }`. Module cũ còn `ReviewFailure`, `IdentityFailure`. Lỗi không xác định trả 500 `SYSTEM_ERROR`, không ghi chi tiết exception của provider.
@@ -30,7 +30,7 @@ Xem [test case và giới hạn đã kiểm chứng](../testing/test-cases/custo
 
 | Module (BE) | FE feature | Sprint | US / PB | Chủ trì theo kế hoạch | Hiện trạng BE |
 | --- | --- | --- | --- | --- | --- |
-| `Identity` (Auth, Users, Departments, Roles, Permissions) | `auth`, `users` | 1 | PB-02 | Minh | Có code; Minimal API trong `Program.cs`, EF Core |
+| `Identity` (Auth, Users, Departments, Roles, Permissions) | `auth`, `users`, `departments`, `roles`, `permissions` | 1 | PB-02 | Minh | Controller → service Application → `IdentityRepository` EF Core trên `QtkdDbContext`. Action ghi quản trị dùng `[RequireCsrf]`. |
 | `Audit` | `audit-logs` | 1 | PB-03 | Minh | Có code: API tra cứu UC-CHUNG-06 theo mẫu Controller → Service → Repository (EF Core); xem [list_api-audit.md](../specs/common/list_api-audit.md) |
 | `Catalogs` (dịch vụ, nhóm dịch vụ, đơn vị tính, thuế suất) | `catalogs` | 1 | PB-04 | Đan Anh | Giữ chỗ |
 | `Customers` | `customers` | 1 (mở rộng S2, S3) | CUS-01, 02, 04, 05, 06, 07 | Hiếu | cus-flow: Controller → service Application → Repository EF Core; DTO/validator Application, records Domain, migration EF. SYS-CUS-03 đã bổ sung lại cùng ủy quyền cá nhân; công việc/dịch vụ chưa tính phí và xác nhận kích hoạt lại còn phụ thuộc nguồn thật. |
@@ -95,8 +95,7 @@ Khi cần khóa dòng (`SELECT … FOR UPDATE`) hoặc SQL đặc thù, reposito
 
 | Cách | Dùng ở | Ghi chú |
 | --- | --- | --- |
-| EF Core (`IdentityDbContext`) | Identity | Map một phần bảng Identity; không sinh migration |
-| EF Core (`QtkdDbContext`) | Toàn schema; Notifications | Sở hữu migration; LINQ cho notifications |
+| EF Core (`QtkdDbContext`) | Toàn schema, gồm Identity và Notifications | Context runtime và nguồn migration |
 | EF Core LINQ trong `Infrastructure/Repositories/<Module>Repository.cs` | Notifications; Contracts – trình duyệt (SYS-CTR-04); ContractApprovals – phân công (SYS-CTR-10) | **Mặc định cho module mới** |
 | Npgsql qua `PgDatabase` (tham số `$1, $2…`) | Contracts | Kiểu cũ; module mới chỉ dùng bên trong repository khi LINQ không đủ |
 | Npgsql trực tiếp (`PostgresApprovalStore.Command`, tham số có tên) | ContractApprovals | Có khóa dòng `SELECT … FOR UPDATE`, idempotency |
@@ -120,7 +119,7 @@ Khi đổi bảng phải sửa entity/configuration trong `Infrastructure/Persis
 | backend/src/QTKD.Api/ | Composition root, JWT, policy, middleware lỗi; `Controllers/`, `Endpoints/` (Minimal API cũ), `Filters/`, `Authentication/` |
 | backend/src/QTKD.Application/ | `Common/Interfaces/` (interface repository) và `Features/<Module>/` (Dtos, Validators, Services) |
 | backend/src/QTKD.Domain/ | Entity, enum, quy tắc theo module |
-| backend/src/QTKD.Infrastructure/ | `Repositories/` (repository EF Core theo module), `Persistence/` (`QtkdDbContext`, `Configurations/`, `Schema/`, `Migrations/`, `Seed/`, PgDatabase và store Postgres cũ, IdentityDbContext), `Identity/`, `ContractApprovals/` |
+| backend/src/QTKD.Infrastructure/ | `Repositories/` (repository EF Core theo module), `Persistence/` (`QtkdDbContext`, `Configurations/`, `Schema/`, `Migrations/`, `Seed/`, PgDatabase và store Postgres cũ), `Identity/`, `ContractApprovals/` |
 | backend/tests/QTKD.IntegrationTests/ | WebApplicationFactory; SQLite mặc định, PostgreSQL khi cấu hình rõ |
 | backend/tests/QTKD.UnitTests/ | Unit test cho logic thuần; không HTTP, DB hay mạng |
 | backend/scripts/ và Start-Api.ps1 | Launcher local và chuyển đổi cấu hình .env/URI |

@@ -8,7 +8,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using QTKD.Domain.Identity;
 using QTKD.Domain.Notifications;
 using QTKD.Infrastructure.Persistence;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 #nullable disable
 
@@ -306,7 +307,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("notification", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ApprovalRound", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ApprovalRound", b =>
                 {
                     b.Property<Guid>("RoundId")
                         .ValueGeneratedOnAdd()
@@ -382,7 +383,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("approval_round", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ApprovalStep", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ApprovalStep", b =>
                 {
                     b.Property<Guid>("StepId")
                         .ValueGeneratedOnAdd()
@@ -460,7 +461,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("approval_step", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Attachment", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.Attachment", b =>
                 {
                     b.Property<Guid>("AttachmentId")
                         .ValueGeneratedOnAdd()
@@ -528,7 +529,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("attachment", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.AuditLog", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.AuditLog", b =>
                 {
                     b.Property<Guid>("LogId")
                         .ValueGeneratedOnAdd()
@@ -596,7 +597,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_log", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ChangeRequest", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ChangeRequest", b =>
                 {
                     b.Property<Guid>("RequestId")
                         .ValueGeneratedOnAdd()
@@ -671,7 +672,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("change_request", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Contract", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.Contract", b =>
                 {
                     b.Property<Guid>("ContractId")
                         .ValueGeneratedOnAdd()
@@ -816,7 +817,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("contract", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ContractCancellationRequest", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ContractCancellationRequest", b =>
                 {
                     b.Property<Guid>("RequestId")
                         .ValueGeneratedOnAdd()
@@ -910,7 +911,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("contract_cancellation_request", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ContractDelivery", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ContractDelivery", b =>
                 {
                     b.Property<Guid>("DeliveryId")
                         .ValueGeneratedOnAdd()
@@ -969,7 +970,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("contract_delivery", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ContractItem", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ContractItem", b =>
                 {
                     b.Property<Guid>("ItemId")
                         .ValueGeneratedOnAdd()
@@ -1015,7 +1016,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("contract_item", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Customer", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.Customer", b =>
                 {
                     b.Property<Guid>("CustomerId")
                         .ValueGeneratedOnAdd()
@@ -1136,7 +1137,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("customer", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerStatusDecision", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.CustomerStatusDecision", b =>
                 {
                     b.Property<Guid>("DecisionId")
                         .ValueGeneratedOnAdd()
@@ -1191,7 +1192,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("customer_status_decision", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Department", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.Department", b =>
                 {
                     b.Property<Guid>("DepartmentId")
                         .ValueGeneratedOnAdd()
@@ -1226,7 +1227,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("department", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.IdempotencyRequest", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.IdempotencyRequest", b =>
                 {
                     b.Property<Guid>("ActorId")
                         .HasColumnType("uuid")
@@ -1262,7 +1263,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("idempotency_request", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.LoginSession", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.LoginSession", b =>
                 {
                     b.Property<Guid>("SessionId")
                         .ValueGeneratedOnAdd()
@@ -1348,7 +1349,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("login_session", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.PasswordOtp", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.PasswordOtp", b =>
                 {
                     b.Property<Guid>("OtpId")
                         .ValueGeneratedOnAdd()
@@ -1399,7 +1400,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("password_otp", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.PaymentStatement", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.PaymentStatement", b =>
                 {
                     b.Property<Guid>("StatementId")
                         .ValueGeneratedOnAdd()
@@ -1507,7 +1508,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("payment_statement", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.PaymentStatementLine", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.PaymentStatementLine", b =>
                 {
                     b.Property<Guid>("LineId")
                         .ValueGeneratedOnAdd()
@@ -1560,7 +1561,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("payment_statement_line", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Permission", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.Permission", b =>
                 {
                     b.Property<string>("Code")
                         .HasColumnType("character varying(100)")
@@ -1577,7 +1578,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("permission", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.PriceList", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.PriceList", b =>
                 {
                     b.Property<Guid>("PriceListId")
                         .ValueGeneratedOnAdd()
@@ -1629,7 +1630,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("price_list", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.PriceListLine", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.PriceListLine", b =>
                 {
                     b.Property<Guid>("LineId")
                         .ValueGeneratedOnAdd()
@@ -1677,7 +1678,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("price_list_line", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Reconciliation", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.Reconciliation", b =>
                 {
                     b.Property<Guid>("ReconciliationId")
                         .ValueGeneratedOnAdd()
@@ -1745,7 +1746,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("reconciliation", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.RoleDefinition", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.RoleDefinition", b =>
                 {
                     b.Property<UserRole>("Code")
                         .HasColumnType("qtkd.user_role")
@@ -1767,7 +1768,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("role_definition", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.RolePermission", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.RolePermission", b =>
                 {
                     b.Property<UserRole>("Role")
                         .HasColumnType("qtkd.user_role")
@@ -1783,7 +1784,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("role_permission", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.SigningSession", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.SigningSession", b =>
                 {
                     b.Property<Guid>("SigningSessionId")
                         .ValueGeneratedOnAdd()
@@ -1883,7 +1884,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("signing_session", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.UserAccount", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.UserAccount", b =>
                 {
                     b.Property<Guid>("UserId")
                         .ValueGeneratedOnAdd()
@@ -1968,7 +1969,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("user_account", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.VolumeLine", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.VolumeLine", b =>
                 {
                     b.Property<Guid>("VolumeLineId")
                         .ValueGeneratedOnAdd()
@@ -2007,7 +2008,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("volume_line", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.VolumePeriod", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.VolumePeriod", b =>
                 {
                     b.Property<Guid>("VolumePeriodId")
                         .ValueGeneratedOnAdd()
@@ -2074,7 +2075,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("area_assignment_area_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2107,7 +2108,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("QTKD.Domain.Notifications.Notification", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("RecipientId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2115,21 +2116,21 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("notification_recipient_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ApprovalRound", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ApprovalRound", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null)
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("approval_round_contract_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.PaymentStatement", null)
+                    b.HasOne("QTKD.Domain.Entities.PaymentStatement", null)
                         .WithMany()
                         .HasForeignKey("StatementId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("approval_round_statement_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("SubmittedBy")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2137,21 +2138,21 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("approval_round_submitted_by_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ApprovalStep", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ApprovalStep", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("AssigneeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("approval_step_assignee_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("DecidedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("approval_step_decided_by_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.ApprovalRound", null)
+                    b.HasOne("QTKD.Domain.Entities.ApprovalRound", null)
                         .WithMany()
                         .HasForeignKey("RoundId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2159,21 +2160,21 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("approval_step_round_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Attachment", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.Attachment", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null)
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("attachment_contract_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.PaymentStatement", null)
+                    b.HasOne("QTKD.Domain.Entities.PaymentStatement", null)
                         .WithMany()
                         .HasForeignKey("StatementId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("attachment_statement_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("UploadedBy")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2181,101 +2182,101 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("attachment_uploaded_by_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.AuditLog", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.AuditLog", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("ActorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("audit_log_actor_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ChangeRequest", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ChangeRequest", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("ApprovedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("change_request_approved_by_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null)
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("change_request_contract_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("RequestedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("change_request_requested_by_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.PaymentStatement", null)
+                    b.HasOne("QTKD.Domain.Entities.PaymentStatement", null)
                         .WithMany()
                         .HasForeignKey("StatementId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("change_request_statement_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Contract", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.Contract", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("CancelledBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("contract_cancelled_by_fk");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Customer", null)
+                    b.HasOne("QTKD.Domain.Entities.Customer", null)
                         .WithMany()
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("contract_customer_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("contract_owner_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Department", null)
+                    b.HasOne("QTKD.Domain.Entities.Department", null)
                         .WithMany()
                         .HasForeignKey("OwningDepartmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("contract_department_fk");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null)
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ParentContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("contract_parent_contract_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ContractCancellationRequest", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ContractCancellationRequest", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("BoardAssigneeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("contract_cancellation_request_board_assignee_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null)
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("contract_cancellation_request_contract_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("RequestedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("contract_cancellation_request_requested_by_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("SalesAssigneeId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2283,16 +2284,16 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("contract_cancellation_request_sales_assignee_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ContractDelivery", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ContractDelivery", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null)
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("contract_delivery_contract_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.ContractCancellationRequest", null)
+                    b.HasOne("QTKD.Domain.Entities.ContractCancellationRequest", null)
                         .WithMany()
                         .HasForeignKey("RequestId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2300,7 +2301,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("contract_delivery_request_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.ContractItem", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.ContractItem", b =>
                 {
                     b.HasOne("QTKD.Domain.Entities.Area", null)
                         .WithMany()
@@ -2308,7 +2309,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("contract_item_area_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null)
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2323,32 +2324,32 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("contract_item_service_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Customer", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.Customer", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("AccountManagerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("customer_account_manager_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("customer_created_by_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.CustomerStatusDecision", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.CustomerStatusDecision", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("ConfirmedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("customer_status_decision_confirmed_by_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Customer", null)
+                    b.HasOne("QTKD.Domain.Entities.Customer", null)
                         .WithMany()
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2356,18 +2357,18 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("customer_status_decision_customer_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Department", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.Department", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("ManagerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("department_manager_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.LoginSession", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.LoginSession", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2375,9 +2376,9 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("login_session_user_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.PasswordOtp", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.PasswordOtp", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2385,36 +2386,36 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("password_otp_user_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.PaymentStatement", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.PaymentStatement", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null)
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("payment_statement_contract_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("payment_statement_created_by_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.PaymentStatement", null)
+                    b.HasOne("QTKD.Domain.Entities.PaymentStatement", null)
                         .WithMany()
                         .HasForeignKey("OriginalStatementId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("payment_statement_original_statement_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.PriceList", null)
+                    b.HasOne("QTKD.Domain.Entities.PriceList", null)
                         .WithMany()
                         .HasForeignKey("PriceListId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("payment_statement_price_list_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.VolumePeriod", null)
+                    b.HasOne("QTKD.Domain.Entities.VolumePeriod", null)
                         .WithMany()
                         .HasForeignKey("VolumePeriodId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2422,23 +2423,23 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("payment_statement_volume_period_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.PaymentStatementLine", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.PaymentStatementLine", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.PriceListLine", null)
+                    b.HasOne("QTKD.Domain.Entities.PriceListLine", null)
                         .WithMany()
                         .HasForeignKey("PriceListLineId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("payment_statement_line_price_list_line_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.PaymentStatement", null)
+                    b.HasOne("QTKD.Domain.Entities.PaymentStatement", null)
                         .WithMany()
                         .HasForeignKey("StatementId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("payment_statement_line_statement_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.VolumeLine", null)
+                    b.HasOne("QTKD.Domain.Entities.VolumeLine", null)
                         .WithMany()
                         .HasForeignKey("VolumeLineId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2446,16 +2447,16 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("payment_statement_line_volume_line_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.PriceList", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.PriceList", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null)
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("price_list_contract_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2463,7 +2464,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("price_list_created_by_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.PriceListLine", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.PriceListLine", b =>
                 {
                     b.HasOne("QTKD.Domain.Entities.Area", null)
                         .WithMany()
@@ -2472,7 +2473,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("price_list_line_area_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.PriceList", null)
+                    b.HasOne("QTKD.Domain.Entities.PriceList", null)
                         .WithMany()
                         .HasForeignKey("PriceListId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2487,38 +2488,38 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("price_list_line_service_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.Reconciliation", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.Reconciliation", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("ReconciledBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("reconciliation_reconciled_by_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.PaymentStatement", null)
+                    b.HasOne("QTKD.Domain.Entities.PaymentStatement", null)
                         .WithMany()
                         .HasForeignKey("StatementId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("reconciliation_statement_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("VolumeConfirmedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("reconciliation_volume_confirmed_by_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.RolePermission", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.RolePermission", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Permission", null)
+                    b.HasOne("QTKD.Domain.Entities.Permission", null)
                         .WithMany()
                         .HasForeignKey("PermissionCode")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("role_permission_permission_code_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.RoleDefinition", null)
+                    b.HasOne("QTKD.Domain.Entities.RoleDefinition", null)
                         .WithMany()
                         .HasForeignKey("Role")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2526,51 +2527,51 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("role_permission_role_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.SigningSession", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.SigningSession", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("CompanySignerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("signing_session_company_signer_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null)
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("signing_session_contract_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("SentBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("signing_session_sent_by_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Attachment", null)
+                    b.HasOne("QTKD.Domain.Entities.Attachment", null)
                         .WithMany()
                         .HasForeignKey("SignedFileId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("signing_session_signed_file_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.PaymentStatement", null)
+                    b.HasOne("QTKD.Domain.Entities.PaymentStatement", null)
                         .WithMany()
                         .HasForeignKey("StatementId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("signing_session_statement_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.UserAccount", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.UserAccount", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Department", null)
+                    b.HasOne("QTKD.Domain.Entities.Department", null)
                         .WithMany()
                         .HasForeignKey("DepartmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("user_account_department_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.RoleDefinition", null)
+                    b.HasOne("QTKD.Domain.Entities.RoleDefinition", null)
                         .WithMany()
                         .HasForeignKey("Role")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2578,7 +2579,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("user_account_role_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.VolumeLine", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.VolumeLine", b =>
                 {
                     b.HasOne("QTKD.Domain.Entities.Area", null)
                         .WithMany()
@@ -2594,7 +2595,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("volume_line_service_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.VolumePeriod", null)
+                    b.HasOne("QTKD.Domain.Entities.VolumePeriod", null)
                         .WithMany()
                         .HasForeignKey("VolumePeriodId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2602,16 +2603,16 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("volume_line_volume_period_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Infrastructure.Persistence.Schema.VolumePeriod", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.VolumePeriod", b =>
                 {
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null)
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("volume_period_contract_id_fkey");
 
-                    b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null)
+                    b.HasOne("QTKD.Domain.Entities.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("LockedBy")
                         .OnDelete(DeleteBehavior.Restrict)

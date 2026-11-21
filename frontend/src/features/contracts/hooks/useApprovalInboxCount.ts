@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { CurrentUser } from '@/app/providers/AuthProvider';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { approvalApi } from '../api/approvalApi';
 import { APPROVALS_CHANGED } from '../api/approvalEvents';
-import { contractsApi } from '../api/contractsApi';
 import { approvalPermission, approvalStepFor } from '../utils/approvalReview';
 
 /** Count exactly the inbox visible to this actor, including BE assignment and stage checks. */
@@ -26,9 +24,7 @@ export function useApprovalInboxCount(user: CurrentUser) {
       controller?.abort();
       controller = new AbortController();
       try {
-        const items = IS_MOCK_AUTH
-          ? await contractsApi.inbox({ userId: user.id, signedInAt: user.signedInAt, step: step!, done: false })
-          : await approvalApi.inbox(step!, false, controller.signal);
+        const items = await approvalApi.inbox(step!, false, controller.signal);
         if (active && request === sequence) setResult({ scope, count: items.length });
       } catch {
         // A failed/forbidden request is not evidence of a zero count or the last known count.

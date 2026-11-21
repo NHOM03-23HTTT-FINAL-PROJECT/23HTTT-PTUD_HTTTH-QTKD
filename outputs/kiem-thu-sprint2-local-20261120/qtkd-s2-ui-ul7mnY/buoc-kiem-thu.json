@@ -1,0 +1,436 @@
+[
+  {
+    "uc": "SYS-CUS-02",
+    "n": 1,
+    "label": "Mở trang sửa hồ sơ",
+    "file": "001.png",
+    "time": "2026-11-20T14:45:10.709Z"
+  },
+  {
+    "uc": "SYS-CUS-02",
+    "n": 2,
+    "label": "Nhập tên khách hàng và giữ bản nháp",
+    "file": "002.png",
+    "time": "2026-11-20T14:45:12.853Z"
+  },
+  {
+    "uc": "SYS-CUS-08",
+    "n": 1,
+    "label": "Mở biểu mẫu thêm người liên hệ",
+    "file": "001.png",
+    "time": "2026-11-20T14:45:13.178Z"
+  },
+  {
+    "uc": "SYS-CUS-08",
+    "n": 2,
+    "label": "Nhập họ tên Bình",
+    "file": "002.png",
+    "time": "2026-11-20T14:45:13.490Z"
+  },
+  {
+    "uc": "SYS-CUS-08",
+    "n": 3,
+    "label": "Nhập vai trò công việc",
+    "file": "003.png",
+    "time": "2026-11-20T14:45:13.593Z"
+  },
+  {
+    "uc": "SYS-CUS-08",
+    "n": 4,
+    "label": "Nhập email người mới",
+    "file": "004.png",
+    "time": "2026-11-20T14:45:13.684Z"
+  },
+  {
+    "uc": "SYS-CUS-08",
+    "n": 5,
+    "label": "Lưu người liên hệ mới",
+    "file": "005.png",
+    "time": "2026-11-20T14:45:13.857Z"
+  },
+  {
+    "uc": "SYS-CUS-10",
+    "n": 1,
+    "label": "Chọn loại người đang là liên hệ chính",
+    "file": "001.png",
+    "time": "2026-11-20T14:45:15.115Z"
+  },
+  {
+    "uc": "SYS-CUS-10",
+    "n": 2,
+    "label": "Nhập lý do loại",
+    "file": "002.png",
+    "time": "2026-11-20T14:45:15.425Z"
+  },
+  {
+    "uc": "SYS-CUS-10",
+    "n": 3,
+    "label": "Xác nhận loại liên hệ chính",
+    "file": "003.png",
+    "time": "2026-11-20T14:45:15.550Z"
+  },
+  {
+    "uc": "SYS-CUS-11",
+    "n": 1,
+    "label": "Mở danh sách chọn liên hệ chính",
+    "file": "001.png",
+    "time": "2026-11-20T14:45:15.965Z"
+  },
+  {
+    "uc": "SYS-CUS-11",
+    "n": 2,
+    "label": "Chọn Bình làm người chính",
+    "file": "002.png",
+    "time": "2026-11-20T14:45:16.170Z"
+  },
+  {
+    "uc": "SYS-CUS-11",
+    "n": 3,
+    "label": "Xác nhận thay người liên hệ chính",
+    "file": "003.png",
+    "time": "2026-11-20T14:45:16.340Z"
+  },
+  {
+    "uc": "SYS-CUS-02",
+    "n": 3,
+    "label": "Mở biểu mẫu sửa đúng người liên hệ",
+    "file": "003.png",
+    "time": "2026-11-20T14:45:17.411Z"
+  },
+  {
+    "uc": "SYS-CUS-02",
+    "n": 4,
+    "label": "Nhập tên người liên hệ mới",
+    "file": "004.png",
+    "time": "2026-11-20T14:45:17.565Z"
+  },
+  {
+    "uc": "SYS-CUS-02",
+    "n": 5,
+    "label": "Lưu sau khi người khác đã sửa",
+    "file": "005.png",
+    "time": "2026-11-20T14:45:17.919Z"
+  },
+  {
+    "uc": "SYS-CUS-02",
+    "n": 6,
+    "label": "Hủy và quay lại hồ sơ",
+    "file": "006.png",
+    "time": "2026-11-20T14:45:18.168Z"
+  },
+  {
+    "uc": "SYS-CUS-11",
+    "n": 4,
+    "label": "Mở hồ sơ đã hết người liên hệ",
+    "file": "004.png",
+    "time": "2026-11-20T14:45:19.558Z"
+  },
+  {
+    "uc": "SYS-CUS-11",
+    "n": 5,
+    "label": "Mở lựa chọn liên hệ chính",
+    "file": "005.png",
+    "time": "2026-11-20T14:45:19.977Z"
+  },
+  {
+    "uc": "SYS-CUS-08",
+    "n": 6,
+    "label": "Mở biểu mẫu thêm người từ danh sách rỗng",
+    "file": "006.png",
+    "time": "2026-11-20T14:45:20.245Z"
+  },
+  {
+    "uc": "SYS-CUS-08",
+    "n": 7,
+    "label": "Nhập tên người mới",
+    "file": "007.png",
+    "time": "2026-11-20T14:45:20.334Z"
+  },
+  {
+    "uc": "SYS-CUS-08",
+    "n": 8,
+    "label": "Nhập số điện thoại",
+    "file": "008.png",
+    "time": "2026-11-20T14:45:20.425Z"
+  },
+  {
+    "uc": "SYS-CUS-11",
+    "n": 6,
+    "label": "Đặt người mới làm người chính",
+    "file": "006.png",
+    "time": "2026-11-20T14:45:20.524Z"
+  },
+  {
+    "uc": "SYS-CUS-11",
+    "n": 7,
+    "label": "Xác nhận lựa chọn",
+    "file": "007.png",
+    "time": "2026-11-20T14:45:20.631Z"
+  },
+  {
+    "uc": "SYS-CUS-11",
+    "n": 8,
+    "label": "Lưu liên hệ mới và lựa chọn chính",
+    "file": "008.png",
+    "time": "2026-11-20T14:45:20.791Z"
+  },
+  {
+    "uc": "SYS-CUS-07",
+    "n": 1,
+    "label": "Mở hồ sơ với quyền sửa mã số thuế",
+    "file": "001.png",
+    "time": "2026-11-20T14:45:21.941Z"
+  },
+  {
+    "uc": "SYS-CUS-07",
+    "n": 2,
+    "label": "Mở biểu mẫu thay đổi mã số thuế",
+    "file": "002.png",
+    "time": "2026-11-20T14:45:22.260Z"
+  },
+  {
+    "uc": "SYS-CUS-07",
+    "n": 3,
+    "label": "Nhập mã số thuế mới",
+    "file": "003.png",
+    "time": "2026-11-20T14:45:22.827Z"
+  },
+  {
+    "uc": "SYS-CUS-07",
+    "n": 4,
+    "label": "Nhập lý do thay đổi",
+    "file": "004.png",
+    "time": "2026-11-20T14:45:22.917Z"
+  },
+  {
+    "uc": "SYS-CUS-07",
+    "n": 5,
+    "label": "Nhập căn cứ đối chiếu",
+    "file": "005.png",
+    "time": "2026-11-20T14:45:23.009Z"
+  },
+  {
+    "uc": "SYS-CUS-07",
+    "n": 6,
+    "label": "Xác nhận bên đứng tên",
+    "file": "006.png",
+    "time": "2026-11-20T14:45:23.095Z"
+  },
+  {
+    "uc": "SYS-CUS-07",
+    "n": 7,
+    "label": "Lưu thay đổi khi phản hồi mạng bị ngắt",
+    "file": "007.png",
+    "time": "2026-11-20T14:45:23.308Z"
+  },
+  {
+    "uc": "SYS-CUS-07",
+    "n": 8,
+    "label": "Kiểm tra kết quả lưu và thử lại",
+    "file": "008.png",
+    "time": "2026-11-20T14:45:23.444Z"
+  },
+  {
+    "uc": "SYS-PRC-05",
+    "n": 1,
+    "label": "Mở danh sách bảng giá của khách hàng",
+    "file": "001.png",
+    "time": "2026-11-20T14:45:24.780Z"
+  },
+  {
+    "uc": "SYS-PRC-05",
+    "n": 2,
+    "label": "Chọn tạo phiên bản mới",
+    "file": "002.png",
+    "time": "2026-11-20T14:45:25.909Z"
+  },
+  {
+    "uc": "SYS-PRC-05",
+    "n": 3,
+    "label": "Nhập lý do điều chỉnh",
+    "file": "003.png",
+    "time": "2026-11-20T14:45:26.900Z"
+  },
+  {
+    "uc": "SYS-PRC-05",
+    "n": 4,
+    "label": "Sửa đơn giá dịch vụ",
+    "file": "004.png",
+    "time": "2026-11-20T14:45:26.987Z"
+  },
+  {
+    "uc": "SYS-PRC-05",
+    "n": 5,
+    "label": "Lưu dự thảo",
+    "file": "005.png",
+    "time": "2026-11-20T14:45:27.083Z"
+  },
+  {
+    "uc": "SYS-PRC-05",
+    "n": 6,
+    "label": "Mở lại phiên bản đang xử lý",
+    "file": "006.png",
+    "time": "2026-11-20T14:45:28.283Z"
+  },
+  {
+    "uc": "SYS-PRC-05",
+    "n": 7,
+    "label": "Đóng dự thảo",
+    "file": "007.png",
+    "time": "2026-11-20T14:45:29.746Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 1,
+    "label": "Mở phiên bản để đối chiếu căn cứ ngày",
+    "file": "001.png",
+    "time": "2026-11-20T14:45:30.135Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 2,
+    "label": "Mở đề nghị Kế toán xử lý kỳ đã tính",
+    "file": "002.png",
+    "time": "2026-11-20T14:45:30.383Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 3,
+    "label": "Nhập kỳ chưa phát sinh dòng phí",
+    "file": "003.png",
+    "time": "2026-11-20T14:45:30.500Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 4,
+    "label": "Chọn dịch vụ cần rà soát",
+    "file": "004.png",
+    "time": "2026-11-20T14:45:30.577Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 5,
+    "label": "Nhập lý do đề nghị",
+    "file": "005.png",
+    "time": "2026-11-20T14:45:30.670Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 6,
+    "label": "Nhập căn cứ đề nghị",
+    "file": "006.png",
+    "time": "2026-11-20T14:45:30.760Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 7,
+    "label": "Gửi đề nghị và xem lỗi kỳ chưa tính",
+    "file": "007.png",
+    "time": "2026-11-20T14:45:30.871Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 8,
+    "label": "Sửa thành kỳ đã có dòng tính phí",
+    "file": "008.png",
+    "time": "2026-11-20T14:45:31.024Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 9,
+    "label": "Chuyển đề nghị hợp lệ đến Kế toán",
+    "file": "009.png",
+    "time": "2026-11-20T14:45:31.113Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 10,
+    "label": "Đóng biểu mẫu đề nghị",
+    "file": "010.png",
+    "time": "2026-11-20T14:45:31.699Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 11,
+    "label": "Mở phiên bản khi nguồn dữ liệu kỳ tính phí tạm mất",
+    "file": "011.png",
+    "time": "2026-11-20T14:45:32.037Z"
+  },
+  {
+    "uc": "SYS-PRC-05",
+    "n": 8,
+    "label": "Đối chiếu phản hồi và chứng từ của phiên bản đã gửi",
+    "file": "008.png",
+    "time": "2026-11-20T14:45:38.224Z"
+  },
+  {
+    "uc": "SYS-PRC-05",
+    "n": 9,
+    "label": "Xem kết quả trả sửa ở vòng duyệt đầu",
+    "file": "009.png",
+    "time": "2026-11-20T14:45:39.725Z"
+  },
+  {
+    "uc": "SYS-PRC-05",
+    "n": 10,
+    "label": "Xem kết quả duyệt sau khi xác nhận lại",
+    "file": "010.png",
+    "time": "2026-11-20T14:45:41.516Z"
+  },
+  {
+    "uc": "SYS-PRC-04",
+    "n": 1,
+    "label": "Xem lượt SMTP thất bại trước khi gửi lại",
+    "file": "001.png",
+    "time": "2026-11-20T14:45:42.271Z"
+  },
+  {
+    "uc": "SYS-PRC-04",
+    "n": 2,
+    "label": "Gửi chính thức cho khách và đọc nhật ký",
+    "file": "002.png",
+    "time": "2026-11-20T14:45:42.588Z"
+  },
+  {
+    "uc": "SYS-PRC-04",
+    "n": 3,
+    "label": "Gửi bảng giá vào hộp thư Kế toán",
+    "file": "003.png",
+    "time": "2026-11-20T14:45:42.803Z"
+  },
+  {
+    "uc": "SYS-PRC-04",
+    "n": 4,
+    "label": "Kế toán mở danh sách thông báo nhận bảng giá",
+    "file": "004.png",
+    "time": "2026-11-20T14:45:44.949Z"
+  },
+  {
+    "uc": "SYS-PRC-04",
+    "n": 5,
+    "label": "Kế toán đọc đơn giá và thuế trong thông báo",
+    "file": "005.png",
+    "time": "2026-11-20T14:45:45.259Z"
+  },
+  {
+    "uc": "SYS-PRC-04",
+    "n": 6,
+    "label": "Đọc hai nhật ký gửi và thông báo hiệu lực",
+    "file": "006.png",
+    "time": "2026-11-20T14:45:46.025Z"
+  },
+  {
+    "uc": "SYS-PRC-05",
+    "n": 11,
+    "label": "Mở thông báo phụ lục của Phòng Kinh doanh",
+    "file": "011.png",
+    "time": "2026-11-20T14:45:47.950Z"
+  },
+  {
+    "uc": "SYS-PRC-06",
+    "n": 12,
+    "label": "Xem kết quả chờ xử lý khi hai bản cùng ngày",
+    "file": "012.png",
+    "time": "2026-11-20T14:45:49.005Z"
+  }
+]

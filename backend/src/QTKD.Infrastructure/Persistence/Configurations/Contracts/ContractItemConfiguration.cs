@@ -5,18 +5,19 @@ using UserStatus = QTKD.Domain.Identity.UserStatus;
 using SessionEndReason = QTKD.Domain.Identity.SessionEndReason;
 using RecordType = QTKD.Domain.Notifications.RecordType;
 using SendStatus = QTKD.Domain.Notifications.SendStatus;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Contracts;
 
-/// <summary>qtkd.contract_item. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.contract_item. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class ContractItemConfiguration : IEntityTypeConfiguration<ContractItem>
 {
     public void Configure(EntityTypeBuilder<ContractItem> b)
     {
         b.ToTable("contract_item");
         b.HasKey(x => x.ItemId).HasName("contract_item_pkey");
-        b.Property(x => x.ItemId).HasColumnName("item_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.ItemId).HasColumnName("contract_item_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
         b.Property(x => x.ServiceId).HasColumnName("service_id").HasColumnType("uuid");
         b.Property(x => x.AreaId).HasColumnName("area_id").HasColumnType("uuid");

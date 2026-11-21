@@ -34,6 +34,8 @@ export type PriceListVersion = {
   /** Hợp đồng gắn bảng giá; không có là bảng giá riêng của khách hàng. */
   contractCode?: string;
   state: 'approved' | 'pending';
+  status?: string;
+  chainId?: string;
   approvedBy?: string;
   approvedAt?: IsoDate;
   items: PriceItem[];

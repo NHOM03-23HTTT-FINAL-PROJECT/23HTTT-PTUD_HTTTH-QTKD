@@ -45,7 +45,7 @@ try {
   }
   const tokens = {};
   previousSalesManager = (await db.query("SELECT manager_id FROM qtkd.department WHERE code='KD'")).rows[0].manager_id;
-  await db.query("UPDATE qtkd.department SET manager_id=(SELECT user_id FROM qtkd.user_account WHERE username=$1) WHERE code='KD'", [names.manager]);
+  await db.query("UPDATE qtkd.department SET manager_id=(SELECT user_account_id FROM qtkd.user_account WHERE username=$1) WHERE code='KD'", [names.manager]);
   for (const name of ['staff', 'other', 'manager', 'accountant']) {
     const login = await call('/auth/login', { method: 'POST', body: { identifier: names[name], password } });
     expect(login, 200); tokens[name] = login.data.accessToken;
@@ -54,7 +54,7 @@ try {
   // before issuing any customer mutations through HTTP.
   const markerTax = '8' + String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, '0');
   const marker = await db.query(`INSERT INTO qtkd.customer(customer_name,tax_code,address,legal_representative,phone,account_manager_id)
-    SELECT $1,$2,'Địa chỉ thử','Người thử','0900000000',user_id FROM qtkd.user_account WHERE username=$3 RETURNING customer_code`,
+    SELECT $1,$2,'Địa chỉ thử','Người thử','0900000000',user_account_id FROM qtkd.user_account WHERE username=$3 RETURNING customer_code`,
     [`Marker ${unique}`, markerTax, names.staff]);
   const markerResponse = await call(`/customers?keyword=${markerTax}&status=all&sort=code-asc&page=1&size=8`, { token: tokens.staff });
   expect(markerResponse, 200);
@@ -118,7 +118,7 @@ try {
   assert.deepEqual(Object.fromEntries(audit.rows.map(r => [r.action, r.count])), { CUSTOMER_CREATED: 1, CUSTOMER_UPDATED: 3 });
   const snapshots = (await db.query(`SELECT action,status_before,status_after,value_before,value_after,ip_address
     FROM qtkd.audit_log WHERE entity_type='Customer' AND entity_id=(SELECT customer_id FROM qtkd.customer WHERE customer_code=$1)
-    ORDER BY acted_at,log_id`, [created.code])).rows;
+    ORDER BY acted_at,audit_log_id`, [created.code])).rows;
   assert.equal(snapshots[0].value_before, null);
   assert.equal(snapshots[0].status_after, 'Active');
   assert.equal(snapshots[0].value_after.code, created.code);
@@ -130,7 +130,7 @@ try {
 
   const outsideTax = '1' + String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, '0');
   const outside = await db.query(`INSERT INTO qtkd.customer(customer_name,tax_code,address,legal_representative,phone,account_manager_id)
-    SELECT 'Ngoài phạm vi', $1, 'Địa chỉ thử', 'Người thử', '0900000000', user_id FROM qtkd.user_account WHERE username=$2 RETURNING customer_code`, [outsideTax, names.outside]);
+    SELECT 'Ngoài phạm vi', $1, 'Địa chỉ thử', 'Người thử', '0900000000', user_account_id FROM qtkd.user_account WHERE username=$2 RETURNING customer_code`, [outsideTax, names.outside]);
   const hidden = await call(`/customers?keyword=${outsideTax}&status=all&sort=code-asc&page=1&size=8`, { token: tokens.staff });
   expect(hidden, 200); assert.equal(hidden.data.total, 0);
   expect(await call(`/customers/${outside.rows[0].customer_code}`, { token: tokens.staff }), 404, 'NOT_FOUND');
@@ -139,15 +139,15 @@ try {
 
   const suspendedTax = '2' + String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, '0');
   const legacy = await db.query(`INSERT INTO qtkd.customer(customer_name,tax_code,address,legal_representative,phone,account_manager_id,status,customer_group,interested_services)
-    SELECT 'Khách tạm ngưng', $1, 'Địa chỉ thử', 'Người thử', '0900000000', user_id, 'Suspended', 'Nhóm cũ', 'Dịch vụ cũ' FROM qtkd.user_account WHERE username=$2 RETURNING customer_code`, [suspendedTax, names.staff]);
+    SELECT 'Khách tạm ngưng', $1, 'Địa chỉ thử', 'Người thử', '0900000000', user_account_id, 'Suspended', 'Nhóm cũ', 'Dịch vụ cũ' FROM qtkd.user_account WHERE username=$2 RETURNING customer_code`, [suspendedTax, names.staff]);
   const legacyCode = legacy.rows[0].customer_code;
   const activeDefault = await call('/customers?keyword=' + suspendedTax, { token: tokens.staff });
   expect(activeDefault, 200); assert.equal(activeDefault.data.total, 0);
   const allStatuses = await call('/customers?keyword=' + suspendedTax + '&status=all', { token: tokens.staff });
   expect(allStatuses, 200); assert.equal(allStatuses.data.total, 1);
-  await db.query(`INSERT INTO qtkd.customer_status_decision(customer_id,decision_type,reason,basis,follow_up_plan,confirmed_by)
-    SELECT c.customer_id, 'Suspend', 'Lý do thử nghiệm', 'Căn cứ thử nghiệm', 'Phương án thử nghiệm', u.user_id
-    FROM qtkd.customer c JOIN qtkd.user_account u ON u.username=$1 WHERE c.customer_code=$2`, [names.manager, legacyCode]);
+  await db.query(`UPDATE qtkd.customer c SET status_decision_id=gen_random_uuid(), status_decision_type='Suspend', status_reason='Lý do thử nghiệm',
+    status_basis='Căn cứ thử nghiệm', status_follow_up_plan='Phương án thử nghiệm', status_confirmed_by=u.user_account_id, status_decided_at=now()
+    FROM qtkd.user_account u WHERE u.username=$1 AND c.customer_code=$2`, [names.manager, legacyCode]);
   expect(await call('/customers', { ...request, key: randomUUID(), body: { draft: { ...draft, taxCode: suspendedTax } } }), 409, 'DUPLICATE_TAX_CODE');
   const legacyView = await call(`/customers/${legacyCode}`, { token: tokens.staff });
   expect(legacyView, 200); assert.equal(legacyView.data.legacyInterestedServices, 'Dịch vụ cũ');
@@ -166,7 +166,7 @@ try {
   const contractCodes = [];
   for (const [owner, title] of [[names.staff, 'Hợp đồng của người phụ trách'], [names.other, 'Hợp đồng ngoài quyền nhân viên']]) {
     const contract = await db.query(`INSERT INTO qtkd.contract(customer_id,title,contract_type,start_date,end_date,contract_value,payment_terms,content,status,owner_id,owning_department_id)
-      SELECT c.customer_id,$1,'Logistics','2026-01-01','2027-01-01',1000,'30 ngày','Nội dung thử','Approved',u.user_id,u.department_id
+      SELECT c.customer_id,$1,'Logistics','2026-01-01','2027-01-01',1000,'30 ngày','Nội dung thử','Approved',u.user_account_id,u.department_id
       FROM qtkd.customer c JOIN qtkd.user_account u ON u.username=$2 WHERE c.customer_code=$3 RETURNING contract_code`, [title, owner, created.code]);
     contractCodes.push(contract.rows[0].contract_code);
   }
@@ -195,7 +195,7 @@ try {
   for (let index = 0; index < 10; index++) {
     const pagingTax = '5' + String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, '0');
     await db.query(`INSERT INTO qtkd.customer(customer_name,tax_code,address,legal_representative,phone,account_manager_id)
-      SELECT $1,$2,'Địa chỉ thử','Người thử','0900000000',user_id FROM qtkd.user_account WHERE username=$3`,
+      SELECT $1,$2,'Địa chỉ thử','Người thử','0900000000',user_account_id FROM qtkd.user_account WHERE username=$3`,
       [`Paging ${unique} ${index}`, pagingTax, names.staff]);
   }
   const query = `keyword=${encodeURIComponent(`paging ${unique}`)}&status=active&sort=code-asc&size=8`;

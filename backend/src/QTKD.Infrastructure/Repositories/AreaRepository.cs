@@ -3,14 +3,14 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
-using AuditLog = QTKD.Infrastructure.Persistence.Schema.AuditLog;
-using Contract = QTKD.Infrastructure.Persistence.Schema.Contract;
-using ContractItem = QTKD.Infrastructure.Persistence.Schema.ContractItem;
-using Customer = QTKD.Infrastructure.Persistence.Schema.Customer;
-using PriceList = QTKD.Infrastructure.Persistence.Schema.PriceList;
-using PriceListLine = QTKD.Infrastructure.Persistence.Schema.PriceListLine;
-using PriceListStatus = QTKD.Infrastructure.Persistence.Schema.PriceListStatus;
-using VolumeLine = QTKD.Infrastructure.Persistence.Schema.VolumeLine;
+using AuditLog = QTKD.Domain.Entities.AuditLog;
+using Contract = QTKD.Domain.Entities.Contract;
+using ContractItem = QTKD.Domain.Entities.ContractItem;
+using Customer = QTKD.Domain.Entities.Customer;
+using PriceList = QTKD.Domain.Entities.PriceList;
+using PriceListLine = QTKD.Domain.Entities.PriceListLine;
+using PriceListStatus = QTKD.Domain.Enums.PriceListStatus;
+using VolumeLine = QTKD.Domain.Entities.VolumeLine;
 
 namespace QTKD.Infrastructure.Repositories;
 
@@ -26,6 +26,7 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
             areas = areas.Where(a => a.AreaCode.ToLower().Contains(keyword) || a.AreaName.ToLower().Contains(keyword));
         if (query.Status is { } status) areas = areas.Where(a => a.Status == status);
         if (query.Types is { } types) areas = areas.Where(a => types.Contains(a.AreaType));
+        if (query.Incomplete) areas = areas.Where(a => a.AreaM2 <= 0 || a.Capacity <= 0);
         if (query.Level is { } level) areas = areas.Where(a => a.Level == level);
         if (query.ParentAreaId is { } parentId) areas = areas.Where(a => a.ParentAreaId == parentId);
         if (query.ParentCode is { } parentCode)
@@ -40,7 +41,11 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
     }
 
     public Task<List<Area>> ListAllAsync(CancellationToken ct) =>
-        db.Areas.OrderBy(a => a.Level).ThenBy(a => a.AreaCode).ToListAsync(ct);
+        db.Areas
+            .Include(a => a.ParentArea)
+            .Include(a => a.AreaAssignments)
+            .OrderBy(a => a.Level).ThenBy(a => a.AreaCode)
+            .ToListAsync(ct);
 
     public Task<Area?> FindAsync(string idOrCode, CancellationToken ct)
     {

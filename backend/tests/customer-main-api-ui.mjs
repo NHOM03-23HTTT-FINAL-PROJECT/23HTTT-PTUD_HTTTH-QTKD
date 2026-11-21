@@ -59,8 +59,8 @@ async function seedCustomer(owner, status = 'Active') {
   const r = (await db.query(`INSERT INTO qtkd.customer(customer_name,tax_code,address,legal_representative,phone,account_manager_id,status)
     VALUES ($1,$2,'Local fixture','Người thử','0900000000',$3,$4::qtkd.active_status) RETURNING customer_code,customer_id`,
     ['Hồ sơ local ' + prefix, tax(), owner, status])).rows[0];
-  if (status === 'Suspended') await db.query(`INSERT INTO qtkd.customer_status_decision(customer_id,decision_type,reason,confirmed_by,review_metadata)
-    VALUES ($1,'Suspend','Lịch sử fixture local',$2,'{"reasonGroup":"CONG_NO","plan":[]}'::jsonb)`, [r.customer_id, actors.manager.id]);
+  if (status === 'Suspended') await db.query(`UPDATE qtkd.customer SET status_decision_id=gen_random_uuid(), status_decision_type='Suspend', status_reason='Lịch sử fixture local',
+    status_confirmed_by=$2, status_decided_at=now(), status_review_metadata='{"reasonGroup":"CONG_NO","plan":[]}'::jsonb WHERE customer_id=$1`, [r.customer_id, actors.manager.id]);
   return r.customer_code;
 }
 async function mutation(actor, path, data) {
@@ -74,9 +74,9 @@ try {
   for (const [name,role,department] of [['staff','SalesStaff','KD'],['manager','SalesManager','KD'],['other','SalesStaff','KD'],['outside','OperationsStaff','KT'],['admin','SystemAdmin','QTHT']]) {
     const username = prefix + '.' + name;
     const r = await db.query(`INSERT INTO qtkd.user_account(username,company_email,password_hash,full_name,department_id,role,status,must_change_password)
-      SELECT $1,$2,$3,$1,department_id,$4::qtkd.user_role,'Active',false FROM qtkd.department WHERE code=$5 RETURNING user_id`,
+      SELECT $1,$2,$3,$1,department_id,$4::qtkd.user_role,'Active',false FROM qtkd.department WHERE code=$5 RETURNING user_account_id`,
       [username,username+'@example.invalid',hash,role,department]);
-    actors[name] = { id: r.rows[0].user_id };
+    actors[name] = { id: r.rows[0].user_account_id };
   }
   previousSalesManager = (await db.query("SELECT manager_id FROM qtkd.department WHERE code='KD'")).rows[0].manager_id;
   await db.query("UPDATE qtkd.department SET manager_id=$1 WHERE code='KD'", [actors.manager.id]);
@@ -311,8 +311,8 @@ try {
   });
   await check('suspension opens its real review, displays known contracts and blocks missing dependencies without writing', manager, async () => {
     await db.query(`INSERT INTO qtkd.contract(customer_id,title,contract_type,start_date,end_date,contract_value,payment_terms,content,status,owner_id,owning_department_id)
-      SELECT c.customer_id,'Hợp đồng rà soát UI','Logistics','2026-01-01','2027-01-01',1000,'30 ngày','UI review','Approved',u.user_id,u.department_id
-      FROM qtkd.customer c JOIN qtkd.user_account u ON u.user_id=$2 WHERE c.customer_code=$1`, [code, staff.id]);
+      SELECT c.customer_id,'Hợp đồng rà soát UI','Logistics','2026-01-01','2027-01-01',1000,'30 ngày','UI review','Approved',u.user_account_id,u.department_id
+      FROM qtkd.customer c JOIN qtkd.user_account u ON u.user_account_id=$2 WHERE c.customer_code=$1`, [code, staff.id]);
     let calls = 0;
     manager.on('request', r => { if (new URL(r.url()).pathname.endsWith('/suspend')) calls++; });
     await manager.goto(base + '/khach-hang/' + code + '/tam-ngung');
@@ -361,7 +361,7 @@ try {
   await check('customer audit is readable in the shared log with real before-after values and request IP', actors.admin.page, async () => {
     const auditPage = actors.admin.page;
     const current = await row(code);
-    const audit = (await db.query("SELECT value_before,value_after,ip_address FROM qtkd.audit_log WHERE entity_id=$1 AND action='CUSTOMER_UPDATED' ORDER BY acted_at DESC,log_id DESC LIMIT 1", [current.customer_id])).rows[0];
+    const audit = (await db.query("SELECT value_before,value_after,ip_address FROM qtkd.audit_log WHERE entity_id=$1 AND action='CUSTOMER_UPDATED' ORDER BY acted_at DESC,audit_log_id DESC LIMIT 1", [current.customer_id])).rows[0];
     assert(audit.ip_address);
     await auditPage.goto(base + '/quan-tri/nhat-ky');
     await auditPage.getByLabel('Mã đối tượng (UUID)', { exact: true }).fill(current.customer_id);
@@ -382,12 +382,12 @@ try {
     const current = await row(notificationCustomer);
     await db.query('BEGIN');
     try {
-      await db.query("UPDATE qtkd.customer SET status='Active',customer_updated_at=clock_timestamp() WHERE customer_id=$1", [current.customer_id]);
-      const decision = (await db.query(`INSERT INTO qtkd.customer_status_decision(customer_id,decision_type,reason,basis,confirmed_by)
-        VALUES($1,'Reactivate','Fixture kiểm tra gửi thông báo','Nguồn fixture, không phải xác nhận Supabase',$2) RETURNING decision_id`, [current.customer_id, actors.manager.id])).rows[0];
+      await db.query("UPDATE qtkd.customer SET status='Active',updated_at=clock_timestamp() WHERE customer_id=$1", [current.customer_id]);
+      const decision = (await db.query(`UPDATE qtkd.customer SET status_decision_id=gen_random_uuid(), status_decision_type='Reactivate', status_reason='Fixture kiểm tra gửi thông báo',
+        status_basis='Nguồn fixture, không phải xác nhận Supabase', status_confirmed_by=$2, status_decided_at=now() WHERE customer_id=$1 RETURNING status_decision_id`, [current.customer_id, actors.manager.id])).rows[0];
       await db.query(`INSERT INTO qtkd.notification(recipient_id,record_type,record_id,content,send_status,source_event_key)
         VALUES($1,'Customer',$2,$3,'Pending',$4)`,
-        [staff.id,current.customer_id,'Khách hàng '+notificationCustomer+' đã được kích hoạt lại.','customer:decision:'+decision.decision_id]);
+        [staff.id,current.customer_id,'Khách hàng '+notificationCustomer+' đã được kích hoạt lại.','customer:decision:'+decision.status_decision_id]);
       await db.query('COMMIT');
     } catch (error) { await db.query('ROLLBACK'); throw error; }
     for (let attempt = 0; attempt < 40; attempt++) {

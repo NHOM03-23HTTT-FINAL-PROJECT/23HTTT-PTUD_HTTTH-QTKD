@@ -9,7 +9,8 @@ using QTKD.Domain.Notifications;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.ContractApprovals;
 using QTKD.Infrastructure.Repositories;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Persistence;
 
@@ -35,10 +36,20 @@ public static class QtkdPersistence
         services.AddScoped<ContractRepository>();
         services.AddScoped<IContractRepository>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IContractManagementRepository>(sp => sp.GetRequiredService<ContractRepository>());
+        services.AddScoped<IAppendixRepository, AppendixRepository>();
+        services.AddScoped<AppendixEffectivity>();
+        services.AddScoped<IAppendixEffectivity>(sp => sp.GetRequiredService<AppendixEffectivity>());
+        services.AddScoped<IPriceListRepository, PriceListRepository>();
+        services.AddScoped<IPriceApprovalRepository, PriceApprovalRepository>();
+        services.AddScoped<IContractWithdrawalRepository, ContractWithdrawalRepository>();
+        services.AddScoped<IContractEffectiveRepository, EffectiveContractRepository>();
+        services.AddScoped<ContractLifecycle>();
+        services.AddScoped<ISigningRepository, SigningRepository>();
         services.AddScoped<IApprovalAssignmentRepository, ApprovalAssignmentRepository>();
         services.AddScoped<IApprovalStore, ContractApprovalRepository>();
         services.AddScoped<IContractCoordinationRepository, ContractCoordinationRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IIdentityRepository, IdentityRepository>();
         services.AddScoped<IAreaRepository, AreaRepository>();
         return services;
     }
@@ -54,7 +65,7 @@ public static class QtkdPersistence
         pg.MapEnum<RecordType>("record_type", s, enumNames);
         pg.MapEnum<DocumentRecordType>("document_record_type", s, enumNames);
         pg.MapEnum<SendStatus>("send_status", s, enumNames);
-        pg.MapEnum<QTKD.Infrastructure.Persistence.Schema.ActiveStatus>("active_status", s, enumNames);
+        pg.MapEnum<ActiveStatus>("active_status", s, enumNames);
         pg.MapEnum<CustomerDecisionType>("customer_decision_type", s, enumNames);
         pg.MapEnum<ContractDocumentType>("contract_document_type", s, enumNames);
         pg.MapEnum<ContractStatus>("contract_status", s, enumNames);

@@ -5,7 +5,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using QTKD.Infrastructure.Persistence;
-using AuditLog = QTKD.Infrastructure.Persistence.Schema.AuditLog;
+using AuditLog = QTKD.Domain.Entities.AuditLog;
 using Xunit;
 
 namespace QTKD.IntegrationTests;
@@ -33,7 +33,7 @@ public sealed class IdentityAuditTests : IDisposable
     private async Task<List<AuditLog>> Rows(string action)
     {
         using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
         return await db.AuditLogs.AsNoTracking().Where(l => l.Action == action).ToListAsync();
     }
 
@@ -44,8 +44,7 @@ public sealed class IdentityAuditTests : IDisposable
     [InlineData(nameof(AuditLog.ValueAfter))]
     public void Audit_value_columns_are_mapped_as_jsonb(string name)
     {
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        using var db = new QtkdDbContextFactory().CreateDbContext([]);
         var property = db.Model.FindEntityType(typeof(AuditLog))!.FindProperty(name)!;
         Assert.Equal("jsonb", property.GetColumnType());
     }

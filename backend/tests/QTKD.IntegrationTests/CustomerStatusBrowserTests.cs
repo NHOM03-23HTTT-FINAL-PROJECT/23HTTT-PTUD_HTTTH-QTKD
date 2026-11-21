@@ -39,8 +39,6 @@ public sealed partial class CustomerReactivationPostgresTests
         var viteInfo = new ProcessStartInfo("node") { WorkingDirectory = Path.Combine(repo.FullName, "frontend"),
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var argument in new[] { "node_modules/vite/bin/vite.js", "--host", "localhost", "--port", "5175", "--strictPort" }) viteInfo.ArgumentList.Add(argument);
-        viteInfo.Environment["VITE_AUTH_MODE"] = "api";
-        viteInfo.Environment["VITE_CONTRACTS_USE_BACKEND"] = "true";
         viteInfo.Environment["QTKD_API_PROXY"] = "http://127.0.0.1:7158";
         using var vite = Process.Start(viteInfo) ?? throw new InvalidOperationException("Cannot start test UI.");
         var viteOutput = vite.StandardOutput.ReadToEndAsync(); var viteError = vite.StandardError.ReadToEndAsync();

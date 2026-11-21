@@ -49,3 +49,22 @@ Theo yêu cầu người dùng, EF Core sở hữu migration của toàn bộ sc
 - EF không biểu diễn được `ON UPDATE` của FK. FK hiện có giữ `ON UPDATE RESTRICT/CASCADE` trong DB; FK do EF tạo về sau là `NO ACTION`.
 - Seed chuyển sang .NET (`QTKD.DbTool seed`). Fixture xuất nguyên từ `seed-data.ts` sang `demo-seed.json`, cùng ID, cùng thứ tự chèn, cùng quy tắc không ghi đè. Các kiểm tra của `validate-seed.ts` được port sang `DemoSeedValidator`.
 - Code hợp đồng/phê duyệt vẫn dùng SQL thô, không đổi trong lượt này. Chưa áp `adopt`/`migrate` lên Supabase dùng chung.
+
+## Bỏ Prisma, gộp entity, repository chỉ dùng EF Core (18/11/2026)
+
+- Bảng `_prisma_migrations` đã xóa (migration `20261118000100_DropPrismaHistory`); 9 migration đầu đổi tên `*_Baseline*`, lịch sử EF trên Supabase đã đổi tên tương ứng. Lệnh `adopt` bị gỡ.
+- Entity và enum của schema nằm ở `QTKD.Domain/Entities`, `QTKD.Domain/Enums`; một enum `ActiveStatus` cho cả khu vực và khách hàng.
+- Repository không còn SQL thô. Khóa dòng giữ nguyên ngữ nghĩa qua `RowLocks.ForUpdate/ForShare`; chuỗi khu vực cha (trước là CTE đệ quy) được đọc rồi khóa bằng một câu theo thứ tự `area_id` và đọc lại để bảo đảm không đổi.
+- Đổi tên khóa/cột/constraint theo quy ước `<bảng>_id` (migration `20261118063942_RenameKeysToConvention`, xem DB/README.md). `source-columns.json` dùng tên mới; bảng lịch sử EF là `ef_migrations_history`.
+
+## Bảng giá SYS-PRC-01…13 (19/11/2026)
+
+Migration `20261119000100_PriceListStates` (không transaction, thêm giá trị enum) và `20261119000200_PriceListLifecycle`. Bảng giá dùng đúng tên/guard của hợp đồng thay vì dựng cơ chế riêng.
+
+- `price_list` thêm `price_list_code` (`BG-######`), `owner_id`, `created_at/updated_at`, `version` (phiên bản nội dung, như `contract.version`; trigger tăng khi nội dung đổi), `version_no` (số phiên bản trong chuỗi; đổi tên từ `version` cũ), `parent_price_list_id`, `adjustment_reason`, `appendix_contract_id`, `cancelled_*`, `approved_at`, `applied_at/applied_from/applied_to`. Chỉ lưu bản cha; bản thay thế suy ra từ bản con còn sống (unique từng phần `price_list_parent_price_list_id_key`).
+- `price_list_status` thêm `Submitted, UnderReview, RevisionRequested, Rejected, Cancelled, Superseded`. Luồng: Draft → Submitted → UnderReview → Approved → Effective → Superseded|Expired; UnderReview → Rejected → Draft (bấm Chỉnh sửa) hoặc → RevisionRequested → Submitted; rút `Submitted → Draft` (không rút được khi đã UnderReview); hủy từ Draft/RevisionRequested. Trigger `guard_price_list_content` chặn chuyển trạng thái sai và sửa nội dung ngoài Draft/RevisionRequested.
+- `price_list_line`: `area_id` nullable, `contract_item_id` (dịch vụ/khu vực phải thuộc hợp đồng), `tax_rate`, và `contract_id/is_open/applied_from/applied_to` do trigger đồng bộ từ bảng giá. `price_list_line_open_key` chặn hai bảng giá chưa duyệt trên cùng (hợp đồng, dịch vụ, khu vực); trigger `guard_price_line_overlap` chặn hai khoảng áp dụng chồng nhau (khóa advisory theo hợp đồng; cập nhật bản cũ thu ngắn `applied_to` trước khi kích hoạt bản mới). Không dùng `EXCLUDE` vì cần extension `btree_gist`. Dòng của bảng giá đã quyết định bị khóa; chỉ seed/import đặt `SET LOCAL qtkd.history_import = 'on'` mới chèn được dòng vào bảng giá Effective.
+- Duyệt dùng `approval_round/step` như hợp đồng: `approval_round.price_list_id` (`document_record_type` thêm `PriceList`, `round_one_running_price_list`), `approval_round.end_reason` (`RequesterWithdrawal`, `ContractCancelled`…), `approval_step.assigned_by`. Quyền mới `prices.view`, `prices.create`.
+- `signing_mail` đổi thành `mail_outbox` dùng chung (`record_type` + `contract_id`/`payment_statement_id`/`price_list_id`, `purpose`, `channel`, `content_version`, `payload`…). Nhật ký gửi chính thức: unique `mail_outbox_price_list_official_key (price_list_id, content_version, party)` khi `state='Sent'`. `SigningRepository.DueMailAsync` chỉ lấy `purpose='SigningInvitation'`; chưa có worker gửi cho `PriceList*`. `contract_delivery` giữ nguyên, chưa gộp.
+- `price_list_customer_response` (append-only): xác nhận của khách kèm tài liệu bắt buộc; còn hiệu lực khi bản mới nhất là `Agreed` và `version` khớp `price_list.version`.
+- Khác spec cần cập nhật: PRC-01 A1/PRC-07/PRC-08 coi bản Bị từ chối "sửa tại chỗ" — DB buộc về Draft trước; PRC-10 mốc rút là "chưa tiếp nhận rà soát".

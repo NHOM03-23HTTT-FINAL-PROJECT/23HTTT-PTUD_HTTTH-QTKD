@@ -17,6 +17,10 @@ public interface IContractRepository
 
     /// <summary>The contract with everything the detail screen shows; null when it is outside the actor's scope.</summary>
     Task<ContractRecord?> FindAsync(Actor actor, string code, CancellationToken ct);
+    Task<ContractRecord?> FindLifecycleAsync(Actor actor, string code, CancellationToken ct) => FindAsync(actor, code, ct);
+
+    /// <summary>UC-CUS-06 tab Hợp đồng: the customer's contracts that are inside the actor's contract scope.</summary>
+    Task<IReadOnlyList<CustomerContractRecord>> CustomerContractsAsync(Actor actor, string customerCode, CancellationToken ct);
 
     Task<bool> HasPendingCancellationAsync(Guid contractId, CancellationToken ct);
 
@@ -43,6 +47,14 @@ public interface IContractRepository
 
 public sealed record SalesReviewer(Guid Id, string Name);
 
+/// <summary>
+/// One row of the customer's contract tab. State: signed (Signed/Active/Expired), pending (Submitted/UnderReview, or
+/// Approved and waiting for signing), draft (Draft/RevisionRequested/Rejected), cancelled. PriceList stays empty until
+/// the pricing module exists.
+/// </summary>
+public sealed record CustomerContractRecord(string Code, string Service, string Note, DateOnly Start, DateOnly End,
+    string State, string? PendingStep, DateOnly? SignedAt, string? Appendix, string? PriceList);
+
 /// <summary>qtkd.contract with the names and child rows of the contract detail. Status uses the database labels.</summary>
 public sealed record ContractRecord(
     Guid Id, string Code, string Title, string ContractType, string SourceMode, string? TemplateCode,
@@ -64,7 +76,7 @@ public sealed record ContractAttachmentRecord(Guid Id, string Name, long Size);
 /// <summary>Snapshot is the JSON stored in approval_round.record_snapshot.</summary>
 public sealed record ApprovalRoundRecord(
     Guid Id, int No, Guid SubmittedById, string SubmittedByName, DateTime SubmittedAt, int RecordVersion,
-    string Snapshot, DateTime? EndedAt, string Result, IReadOnlyList<ApprovalStepRecord> Steps, IReadOnlyList<ApprovalLogRecord> Log);
+    string Snapshot, DateTime? EndedAt, string Result, IReadOnlyList<ApprovalStepRecord> Steps, IReadOnlyList<ApprovalLogRecord> Log, string? EndReason = null);
 
 /// <summary>One approval or assignment audit row of a round (SYS-CTR-11 bước 9). From/To are client statuses when recorded.</summary>
 public sealed record ApprovalLogRecord(DateTime At, Guid? StepId, string Action, string? ActorName, string? From, string? To, string? Note);

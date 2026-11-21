@@ -9,7 +9,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
-using Npgsql.NameTranslation;
 using QTKD.Api.Authorization;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.ContractApprovals;
@@ -88,28 +87,30 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 services.RemoveAll<IContractApprovalEngine>();
                 services.AddSingleton(ApprovalEngine);
             }
-            services.RemoveAll<IdentityDbContext>();
-            services.RemoveAll<DbContextOptions<IdentityDbContext>>();
-            services.RemoveAll<IDbContextOptionsConfiguration<IdentityDbContext>>();
+            services.RemoveAll<QtkdDbContext>();
+            services.RemoveAll<DbContextOptions<QtkdDbContext>>();
+            services.RemoveAll<IDbContextOptionsConfiguration<QtkdDbContext>>();
             var connection = Environment.GetEnvironmentVariable("QTKD_TEST_DATABASE_CONNECTION");
             if (!string.IsNullOrWhiteSpace(connection))
             {
                 // No shared/production DB, automatic migration, schema deletion or fallback to app configuration.
                 if (Environment.GetEnvironmentVariable("QTKD_TEST_DATABASE_IS_DISPOSABLE") != "true") throw new InvalidOperationException("Explicit disposable test database acknowledgement is required.");
                 var parsed = new NpgsqlConnectionStringBuilder(connection);
-                if (!(parsed.Host.EndsWith("supabase.co") || parsed.Host.EndsWith("supabase.com")) || parsed.Port != 5432 || parsed.SslMode < SslMode.Require)
-                    throw new InvalidOperationException("A dedicated Supabase direct/session test connection with TLS is required.");
+                var dedicatedSupabase = parsed.Host is { } host &&
+                    (host.EndsWith(".supabase.co", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".supabase.com", StringComparison.OrdinalIgnoreCase))
+                    && parsed.Port == 5432 && parsed.SslMode >= SslMode.Require;
+                var localFixture = parsed.Host == "127.0.0.1" && parsed.Database == "qtkdtest" &&
+                    Environment.GetEnvironmentVariable("QTKD_CUSTOMER_TEST_DISPOSABLE") == "true" &&
+                    int.TryParse(Environment.GetEnvironmentVariable("QTKD_CUSTOMER_TEST_PORT"), out var port) && port > 1023 && parsed.Port == port;
+                if (!dedicatedSupabase && !localFixture)
+                    throw new InvalidOperationException("A dedicated PostgreSQL test connection is required.");
                 PostgreSql = true;
-                var names = new NpgsqlNullNameTranslator(); // shared: see Program.cs
-                services.AddDbContext<IdentityDbContext>(options => options.UseNpgsql(connection, pg =>
-                { pg.MapEnum<UserRole>("user_role", "qtkd", names); pg.MapEnum<UserStatus>("user_status", "qtkd", names); pg.MapEnum<SessionEndReason>("session_end_reason", "qtkd", names); }));
+                services.AddDbContext<QtkdDbContext>(options =>
+                    options.UseNpgsql(connection, pg => QtkdPersistence.Configure(pg, QtkdPersistence.EnumNames)));
             }
             else
             {
-                sqlite.Open(); services.AddDbContext<IdentityDbContext>(options => options.UseSqlite(sqlite));
-                // CurrentActor reads PostgreSQL via PgDatabase; on SQLite the same rule reads the test DbContext.
-                services.RemoveAll<ICurrentActor>();
-                services.AddScoped<ICurrentActor, SqliteCurrentActor>();
+                sqlite.Open(); services.AddDbContext<QtkdDbContext>(options => options.UseSqlite(sqlite));
             }
         });
     }
@@ -120,7 +121,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         client.DefaultRequestHeaders.Add("X-QTKD-CSRF", "1");
         if (!seeded)
         {
-            await using var scope = Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            await using var scope = Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
             if (!PostgreSql)
             {
                 await db.Database.EnsureCreatedAsync();
@@ -137,7 +138,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             var departments = await db.Departments.ToDictionaryAsync(x => x.Code, x => x.DepartmentId);
             SalesDepartment = departments["KD"];
             string hash = BCrypt.Net.BCrypt.HashPassword(Password, 12);
-            db.Users.AddRange(
+            db.UserAccounts.AddRange(
                 new UserAccount { UserId = AdminId, Username = Prefix + ".admin", CompanyEmail = Prefix + ".admin@example.invalid", FullName = "Admin Test", DepartmentId = departments["QTHT"], Role = UserRole.SystemAdmin, PasswordHash = hash, MustChangePassword = false },
                 new UserAccount { UserId = AccountantId, Username = Prefix + ".accountant", CompanyEmail = Prefix + ".accountant@example.invalid", FullName = "Accountant Test", DepartmentId = departments["KTOAN"], Role = UserRole.Accountant, PasswordHash = hash, MustChangePassword = false },
                 new UserAccount { UserId = StaffId, Username = Prefix + ".staff", CompanyEmail = Prefix + ".staff@example.invalid", FullName = "Staff Test", DepartmentId = departments["KD"], Role = UserRole.SalesStaff, PasswordHash = hash, MustChangePassword = false },
@@ -150,12 +151,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         if (disposing && seeded && PostgreSql)
         {
-            using var scope = Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            seeded = false;
+            using var scope = Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
             // Only this factory's synthetic rows, after explicit test-project acknowledgement.
-            var ids = db.Users.Where(x => x.Username.StartsWith(Prefix + ".")).Select(x => x.UserId).ToArray();
+            var ids = db.UserAccounts.Where(x => x.Username.StartsWith(Prefix + ".")).Select(x => x.UserId).ToArray();
             db.Sessions.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
             db.PasswordOtps.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
-            db.Users.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
+            var audited = db.Set<QTKD.Domain.Entities.AuditLog>().Where(a => a.ActorId.HasValue && ids.Contains(a.ActorId.Value))
+                .Select(a => a.ActorId!.Value).Distinct().ToArray();
+            db.UserAccounts.Where(x => ids.Contains(x.UserId) && audited.Contains(x.UserId))
+                .ExecuteUpdate(update => update.SetProperty(x => x.Status, UserStatus.Disabled));
+            db.UserAccounts.Where(x => ids.Contains(x.UserId) && !audited.Contains(x.UserId)).ExecuteDelete();
         }
         base.Dispose(disposing); if (disposing) sqlite.Dispose();
     }

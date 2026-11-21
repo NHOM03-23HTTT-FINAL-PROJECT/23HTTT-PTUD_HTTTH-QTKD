@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Notifications;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Identity;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
 
 namespace QTKD.Infrastructure.Repositories;
@@ -31,10 +33,9 @@ public sealed partial class CustomerRepository
         // This is a configuration/storage error before commit, not post-commit delivery failure (A9).
         if (codes.Any(code => !recipients.Any(r => r.Code == code)))
             throw new BusinessException("NOTIFICATION_RECIPIENTS_UNAVAILABLE", 503);
-        var item = await (from d in db.Set<CustomerStatusDecision>().AsNoTracking()
-                          join c in Customers on d.CustomerId equals c.CustomerId
-                          where d.DecisionId == decision
-                          select new { c.CustomerId, c.CustomerCode, d.DecisionType }).SingleAsync(ct);
+        var item = await (from c in Customers
+                          where c.StatusDecisionId == decision
+                          select new { c.CustomerId, c.CustomerCode, DecisionType = c.StatusDecisionType }).SingleAsync(ct);
         var action = item.DecisionType == CustomerDecisionType.Suspend ? "tạm ngưng" : "kích hoạt lại";
         var source = "customer:decision:" + decision.ToString("D");
         var existing = await db.Notifications.Where(n => n.SourceEventKey == source).Select(n => n.RecipientId).ToArrayAsync(ct);

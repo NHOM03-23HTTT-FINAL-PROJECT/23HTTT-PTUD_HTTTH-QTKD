@@ -10,7 +10,7 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
   const origin = `http://127.0.0.1:${browserPort}`;
   const vite = spawn(process.execPath, [join(repo, 'frontend/node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(browserPort), '--strictPort'], {
     cwd: join(repo, 'frontend'), windowsHide: true, stdio: 'ignore',
-    env: { ...process.env, VITE_CONTRACTS_USE_BACKEND: 'true', VITE_AUTH_MODE: 'api', QTKD_API_PROXY: `http://127.0.0.1:${apiPort}` },
+    env: { ...process.env, QTKD_API_PROXY: `http://127.0.0.1:${apiPort}` },
   });
   let browser;
   const errors = [];
@@ -35,7 +35,7 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
         await serialHttp(async () => { const response = await route.fetch(); await route.fulfill({ response }); });
       });
       const now = new Date().toISOString();
-      const user = { id: actor.user.userId, username: actor.user.username, email: actor.user.companyEmail,
+      const user = { id: actor.user.userAccountId, username: actor.user.username, email: actor.user.companyEmail,
         fullName: actor.user.fullName, department: actor.department, roles: [actor.role], permissions: actor.permissions, mustChangePassword: false };
       const session = { user, accessToken: actor.token, accessTokenExpiresAt: new Date(Date.now() + 3600000).toISOString(),
         signedInAt: now, idleExpiresAt: new Date(Date.now() + 1800000).toISOString(), expiresAt: new Date(Date.now() + 3600000).toISOString(), previousLogin: null };
@@ -106,7 +106,7 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     await legalHead.goto(`${origin}/phe-duyet/phan-cong`);
     const assignmentRow = legalHead.getByRole('row').filter({ hasText: submitted.title });
     await assignmentRow.getByRole('button', { name: 'Phân công', exact: true }).click();
-    await legalHead.getByRole('alertdialog').getByLabel('Người duyệt').selectOption(actors.legalReviewer.user.userId);
+    await legalHead.getByRole('alertdialog').getByLabel('Người duyệt').selectOption(actors.legalReviewer.user.userAccountId);
     await legalHead.getByRole('alertdialog').getByRole('button', { name: 'Phân công', exact: true }).click();
     await legalHead.getByText('Đã phân công', { exact: true }).waitFor();
     await legalHead.waitForLoadState('networkidle');
@@ -114,11 +114,11 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     assert.equal(await legalHead.getByRole('button', { name: 'Đổi người', exact: true }).count(), 0);
     const assigned = await call(`/approvals/contracts/${submitted.id}?step=sales`, actors.manager.token);
     const again = await call(`/approvals/contracts/${submitted.id}/assignment`, actors.legal.token, 'POST', {
-      roundId: assigned.body.roundId, stepId: assigned.body.steps[1].id, viewedVersion: assigned.body.version, assigneeId: actors.legal.user.userId,
+      roundId: assigned.body.roundId, stepId: assigned.body.steps[1].id, viewedVersion: assigned.body.version, assigneeId: actors.legal.user.userAccountId,
     });
     assert.equal(again.status, 409, 'Even the department head cannot reassign a pending step');
     const premature = await call(`/approvals/contracts/${submitted.id}/assignment`, actors.board.token, 'POST', {
-      roundId: assigned.body.roundId, stepId: assigned.body.steps[2].id, viewedVersion: assigned.body.version, assigneeId: actors.board.user.userId,
+      roundId: assigned.body.roundId, stepId: assigned.body.steps[2].id, viewedVersion: assigned.body.version, assigneeId: actors.board.user.userAccountId,
     });
     assert.equal(premature.status, 409, 'The director cannot assign before legal approval');
     const legal = await pageFor(actors.legalReviewer);

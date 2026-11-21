@@ -74,8 +74,9 @@ public partial class ContractService
         query.Status ??= string.Empty;
         query.AreaCode ??= string.Empty;
         query.ContractType ??= string.Empty;
-        string[] statuses = ["", "draft", "submitted", "under-review", "revision-requested", "rejected", "approved", "active", "cancelled"];
-        if (query.Page < 1 || query.Page > 100000 || query.Size is < 1 or > 100 || query.Keyword.Length > 200 || !statuses.Contains(query.Status))
+        string[] statuses = ["", "draft", "submitted", "under-review", "in-progress", "needs-action", "later-step", "revision-requested", "rejected", "approved", "signed", "active", "expired", "cancelled"];
+        if (query.Page < 1 || query.Page > 100000 || query.Size is < 1 or > 100 || query.Keyword.Length > 200 || !statuses.Contains(query.Status) ||
+            query.DocumentType is not ("contract" or "appendix" or "all") || query.EffectiveFrom > query.EffectiveTo)
             throw new BusinessException("VALIDATION", 422);
         var page = await _management.ListAsync(actor, query, ct);
         return Object(new
@@ -87,12 +88,17 @@ public partial class ContractService
             items = page.Items.Select(c => new
             {
                 c.Code,
+                c.Id,
+                c.DocumentType,
+                c.ParentCode,
+                c.OwnerId,
                 c.Title,
                 c.ContractType,
                 c.CustomerCode,
                 c.CustomerName,
                 c.EffectiveFrom,
                 c.EffectiveTo,
+                c.Value,
                 status = ContractRules.ToClientStatus(c.Status),
                 c.OwnerName,
                 updatedAt = Time(c.UpdatedAt),
@@ -106,6 +112,12 @@ public partial class ContractService
     {
         ViewRole(actor);
         return Detail(await Find(actor, code, ct), actor);
+    }
+
+    public async Task<JsonObject> Lifecycle(Actor actor, string code, CancellationToken ct)
+    {
+        ViewRole(actor);
+        return Detail(await _contracts.FindLifecycleAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404), actor);
     }
 
     private async Task<ContractRecord> Locked(Actor actor, string code, CancellationToken ct)
@@ -127,13 +139,13 @@ public partial class ContractService
         ViewRole(actor);
         var result = await _contracts.IdempotentAsync(actor, operation, Key(key), payload, action, ct);
         if (result["replayed"]?.GetValue<bool>() == true && result["contract"]?["code"] is JsonValue replayCode)
-            await Find(actor, replayCode.GetValue<string>(), ct);
+            _ = await _contracts.FindLifecycleAsync(actor, replayCode.GetValue<string>(), ct) ?? throw new BusinessException("NOT_FOUND", 404);
         return result;
     }
 
     private async Task<JsonObject> Changed(Actor actor, string code, string action, ContractRecord? before, string? note, CancellationToken ct)
     {
-        var next = await Find(actor, code, ct);
+        var next = await _contracts.FindLifecycleAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var data = Detail(next, actor);
         var snapshot = data.DeepClone().AsObject();
         snapshot["auditActor"] = Object(new { actor.Id, actor.Name, actor.Role, actor.DepartmentId });

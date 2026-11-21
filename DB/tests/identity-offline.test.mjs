@@ -15,27 +15,27 @@ test('seed grants, FE role display and BE role codes match the accepted matrix',
   const mapping = Object.fromEntries([...contracts.matchAll(/\[UserRole\.(\w+)\] = "(\w+)"/g)].map(match => [match[1], match[2]]));
   assert.equal(roles.length, 10);
   for (const role of roles) {
-    const frontend = ROLES[mapping[role.code]];
+    const frontend = ROLES[mapping[role.role]];
     assert.equal(frontend.department, role.department_code);
-    assert.deepEqual(frontend.permissions.toSorted(), permissionsOf(role.code));
+    assert.deepEqual(frontend.permissions.toSorted(), permissionsOf(role.role));
   }
-  assert.equal(permissionsOf('Accountant').length, 0);
+  assert.deepEqual(permissionsOf('Accountant'), ['outputs.view']);
 });
 test('migration bootstraps the same grants as seed; backend catalog contains those permissions', () => {
   // Grants bootstrapped by 0003 plus grants added later in the same `SELECT 'Role', unnest(ARRAY[...])` form.
-  const sql = ['202611020003_identity', '202611030004_approval_assignment']
+  const sql = ['202611020003_identity', '202611030004_approval_assignment', '20261119000500_OutputWorkflow', '20261120000100_PriceEffectivity']
     .map(name => text('../../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/' + name + '.sql')).join('\n');
   for (const role of roles) {
-    const matches = [...sql.matchAll(new RegExp("SELECT '" + role.code + "', unnest\\(ARRAY\\[([^\\]]*)\\]", 'g'))];
+    const matches = [...sql.matchAll(new RegExp("SELECT '" + role.role + "', unnest\\(ARRAY\\[([^\\]]*)\\]", 'g'))];
     const permissions = matches.flatMap(match => [...match[1].matchAll(/'([^']+)'/g)].map(value => value[1]));
-    assert.deepEqual(permissions.toSorted(), permissionsOf(role.code));
+    assert.deepEqual(permissions.toSorted(), permissionsOf(role.role));
   }
   const policies = text('../../backend/src/QTKD.Api/Authorization/IdentityPolicies.cs');
   const codes = [...policies.match(/Codes = \[([\s\S]*?)\];/)[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(codes.toSorted(), fixture.tables.permission.map(permission => permission.code).toSorted());
+  assert.deepEqual(codes.toSorted(), fixture.tables.permission.map(permission => permission.permission_code).toSorted());
 });
 // Dictionary column coverage moved to backend DatabaseToolingTests (EF model ↔ data-dictionary/source-columns.json).
-test('FE auth source contains no normal missing-role branch or unassigned mock accounts', () => {
+test('FE auth source contains no normal missing-role branch', () => {
   const root = new URL('../../frontend/src/', import.meta.url);
   function inspect(dir) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -45,5 +45,4 @@ test('FE auth source contains no normal missing-role branch or unassigned mock a
     }
   }
   inspect(root);
-  assert.doesNotMatch(text('../../frontend/src/mocks/seed/users.ts'), /u-thao-nt|u-khoa-pv/);
 });

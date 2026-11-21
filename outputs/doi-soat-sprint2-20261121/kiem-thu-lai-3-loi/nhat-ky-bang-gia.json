@@ -1,0 +1,92 @@
+[
+  {
+    "price_list_code": "BG-000003",
+    "content_version": 1,
+    "purpose": "PriceListDraft",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-21T04:59:40.619Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000003",
+    "content_version": 1,
+    "purpose": "PriceListDraft",
+    "party": "customer",
+    "channel": "ExportFile",
+    "state": "Sent",
+    "sent_at": "2026-11-21T04:59:42.934Z",
+    "attempts": 0
+  },
+  {
+    "price_list_code": "BG-000004",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "accounting",
+    "channel": "Internal",
+    "state": "Sent",
+    "sent_at": "2026-11-21T04:59:44.444Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000004",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Failed",
+    "sent_at": null,
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000004",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-21T04:59:44.986Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000004",
+    "content_version": 1,
+    "purpose": "PriceListEffective",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-21T04:59:46.813Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000005",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Blocked",
+    "sent_at": null,
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000006",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Pending",
+    "sent_at": null,
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000007",
+    "content_version": 1,
+    "purpose": "PriceListDraft",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-21T04:59:49.872Z",
+    "attempts": 1
+  }
+]

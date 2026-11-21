@@ -23,6 +23,9 @@ export type Permission =
   | 'customers.view'
   | 'customers.create'
   | 'customers.update'
+  | 'customers.change-tax'
+  | 'prices.view'
+  | 'prices.manage'
   /** Tạm ngưng / kích hoạt lại khách hàng (UC-CUS-03 / 04) – chỉ Trưởng phòng Kinh doanh. */
   | 'customers.change-status'
   | 'contracts.view'
@@ -40,6 +43,11 @@ export type Permission =
   /** Phân công nhân sự, gán dịch vụ, tạm ngưng/mở lại khu vực – chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4). */
   | 'areas.manage'
   | 'payments.view'
+  | 'outputs.view'
+  | 'outputs.create'
+  | 'outputs.adjust'
+  | 'outputs.submit'
+  | 'outputs.lock'
   | 'users.manage'
   | 'departments.manage'
   | 'roles.manage'
@@ -69,7 +77,7 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'NV_KD',
     name: 'Nhân viên Kinh doanh',
     department: 'KD',
-    permissions: ['customers.view', 'customers.create', 'customers.update', 'contracts.view', 'contracts.create', 'approvals.track', 'areas.view'],
+    permissions: ['customers.view', 'customers.create', 'customers.update', 'prices.view', 'prices.manage', 'contracts.view', 'contracts.create', 'approvals.track', 'areas.view'],
   },
   TP_KD: {
     code: 'TP_KD',
@@ -79,6 +87,8 @@ export const ROLES: Record<RoleCode, Role> = {
       'customers.view',
       'customers.update',
       'customers.change-status',
+      'prices.view',
+      'prices.manage',
       'contracts.view',
       'approvals.track',
       'approvals.approve',
@@ -90,21 +100,20 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'TP_KT',
     name: 'Trưởng phòng Khai thác',
     department: 'KT',
-    permissions: ['areas.view', 'areas.create', 'areas.update', 'areas.manage'],
+    permissions: ['areas.view', 'areas.create', 'areas.update', 'areas.manage', 'outputs.view', 'outputs.lock'],
   },
   NV_KT: {
     code: 'NV_KT',
     name: 'Nhân viên Khai thác',
     department: 'KT',
     // Tác nhân "Nhân viên Khai thác được phân quyền" của UC-ARE-01/02/04; không có thao tác chỉ dành cho Trưởng phòng.
-    permissions: ['areas.view', 'areas.create', 'areas.update'],
+    permissions: ['areas.view', 'areas.create', 'areas.update', 'outputs.view', 'outputs.create', 'outputs.adjust', 'outputs.submit'],
   },
   NV_KTOAN: {
     code: 'NV_KTOAN',
     name: 'Nhân viên Kế toán',
     department: 'KTOAN',
-    // Sprint 1 chưa cấp chức năng nghiệp vụ cho Kế toán (ghi chú màn 05.3).
-    permissions: [],
+    permissions: ['outputs.view'],
   },
   NV_PC: {
     code: 'NV_PC',

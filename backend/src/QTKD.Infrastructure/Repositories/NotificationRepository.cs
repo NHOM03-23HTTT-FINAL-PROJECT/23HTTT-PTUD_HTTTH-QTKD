@@ -50,7 +50,9 @@ public sealed class NotificationRepository(QtkdDbContext db) : INotificationRepo
         n.RecordType == RecordType.Contract
             ? db.Contracts.Where(k => k.ContractId == n.RecordId).Select(k => k.Title).FirstOrDefault()
             : n.RecordType == RecordType.Customer
-                ? db.Set<QTKD.Infrastructure.Persistence.Schema.Customer>().Where(c => c.CustomerId == n.RecordId)
+                ? db.Set<QTKD.Domain.Entities.Customer>().Where(c => c.CustomerId == n.RecordId)
                     .Select(c => c.CustomerCode).FirstOrDefault()
-                : null));
+                : n.RecordType == RecordType.PriceList
+                    ? db.Set<QTKD.Domain.Entities.PriceList>().Where(p => p.PriceListId == n.RecordId).Select(p => p.PriceListCode).FirstOrDefault()
+                    : null));
 }

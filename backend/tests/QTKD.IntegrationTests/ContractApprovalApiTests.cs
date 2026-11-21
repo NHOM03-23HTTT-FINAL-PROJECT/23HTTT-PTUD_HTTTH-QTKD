@@ -24,9 +24,9 @@ public sealed class ContractApprovalApiTests : IDisposable
     {
         var client = await factory.Client();
         await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
         var role = step switch { "legal" => UserRole.LegalStaff, "board" => UserRole.BoardMember, _ => UserRole.SalesManager };
-        var account = await db.Users.SingleAsync(u => u.UserId == factory.StaffId);
+        var account = await db.UserAccounts.SingleAsync(u => u.UserId == factory.StaffId);
         account.Role = role;
         var departmentCode = step switch { "legal" => "PC", "board" => "BGD", _ => "KD" };
         account.DepartmentId = (await db.Departments.SingleAsync(d => d.Code == departmentCode)).DepartmentId;

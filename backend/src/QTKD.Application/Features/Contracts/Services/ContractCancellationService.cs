@@ -25,7 +25,8 @@ public partial class ContractService
         var reason = ContractValidator.Reason(request.Reason);
         return Write(actor, $"contracts:{code}:request-cancellation", key, request, async () =>
         {
-            var current = await Locked(actor, code, ct);
+            var current = await _management.LockLifecycleAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+            if (!await _management.CanCancelAsync(actor, false, ct)) throw new BusinessException("FORBIDDEN", 403);
             ContractRules.RequireOwner(actor, current.OwnerId);
             ContractRules.RequireVersion(current.Version, request.BaseVersion);
             ContractRules.RequireCancellationRequest(current.Status, await _management.HasSignedAsync(current.Id, ct));
@@ -46,7 +47,8 @@ public partial class ContractService
     public Task<JsonObject> DecideCancellation(Actor actor, string code, Guid id, CancellationDecision request, string key, CancellationToken ct) =>
         Write(actor, $"contracts:{code}:cancellation:{id}:decide", key, request, async () =>
         {
-            var current = await Locked(actor, code, ct);
+            var current = await _management.LockLifecycleAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+            if (!await _management.CanCancelAsync(actor, true, ct)) throw new BusinessException("FORBIDDEN", 403);
             var pending = await _management.LockCancellationAsync(current.Id, id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
             var sales = pending.Status == "pending-sales";
             if (pending.Status is not ("pending-sales" or "pending-board"))
@@ -66,13 +68,12 @@ public partial class ContractService
             if (finished)
             {
                 ContractRules.RequireCancellationRequest(current.Status, await _management.HasSignedAsync(current.Id, ct));
-                if (await _management.HasRunningSigningAsync(current.Id, ct))
-                    throw new BusinessException("SIGNING_CANCELLATION_REQUIRED");
             }
             var status = !request.Approve ? "rejected" : needsBoard ? "pending-board" : "approved";
             await _management.DecideCancellationAsync(id, sales, request.Approve, reason, status, ct);
             if (finished)
             {
+                await _management.CancelRunningSigningAsync(current.Id, actor.Id, pending.Reason, ct);
                 await _management.CancelAsync(current.Id, actor.Id, pending.Reason, ct);
                 await _management.StopApprovalRoundsAsync(current.Id, code, ct);
             }

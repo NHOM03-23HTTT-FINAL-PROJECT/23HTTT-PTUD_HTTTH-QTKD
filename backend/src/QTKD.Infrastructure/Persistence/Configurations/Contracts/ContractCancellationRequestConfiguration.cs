@@ -1,3 +1,4 @@
+using QTKD.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using UserRole = QTKD.Domain.Identity.UserRole;
@@ -5,18 +6,19 @@ using UserStatus = QTKD.Domain.Identity.UserStatus;
 using SessionEndReason = QTKD.Domain.Identity.SessionEndReason;
 using RecordType = QTKD.Domain.Notifications.RecordType;
 using SendStatus = QTKD.Domain.Notifications.SendStatus;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Contracts;
 
-/// <summary>qtkd.contract_cancellation_request. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.contract_cancellation_request. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class ContractCancellationRequestConfiguration : IEntityTypeConfiguration<ContractCancellationRequest>
 {
     public void Configure(EntityTypeBuilder<ContractCancellationRequest> b)
     {
         b.ToTable("contract_cancellation_request");
         b.HasKey(x => x.RequestId).HasName("contract_cancellation_request_pkey");
-        b.Property(x => x.RequestId).HasColumnName("request_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.RequestId).HasColumnName("contract_cancellation_request_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
         b.Property(x => x.RequestedBy).HasColumnName("requested_by").HasColumnType("uuid");
         b.Property(x => x.RequestedAt).HasColumnName("requested_at").HasColumnType("timestamp(6) with time zone").HasDefaultValueSql("CURRENT_TIMESTAMP");

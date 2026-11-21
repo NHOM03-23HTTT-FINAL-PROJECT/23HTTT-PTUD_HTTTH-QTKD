@@ -3,7 +3,7 @@ namespace QTKD.Application.Features.ContractApprovals;
 public sealed record ReviewActor(Guid Id, string Role, string Department, string Permission);
 public sealed record ReviewStep(Guid Id, string Key, int Order, Guid? AssigneeId, string? AssigneeName,
     string State, string? Decision, int? ReviewedVersion, string? Comment, DateTime? DecidedAt,
-    bool RequiresHandoff = false);
+    bool RequiresHandoff = false, DateTime? AssignedAt = null);
 public sealed record ReviewDocument(Guid Id, string Title, string CustomerName, string OwnerName,
     string Department, decimal Value, string Status, int Version, Guid RoundId, int RoundNo,
     int SubmittedVersion, string RoundResult, DateTime SubmittedAt, IReadOnlyList<ReviewStep> Steps,

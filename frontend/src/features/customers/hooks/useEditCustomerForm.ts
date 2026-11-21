@@ -33,6 +33,7 @@ export type EditCustomerAlert =
 export type EditFieldErrors = CustomerFieldErrors & { reason?: string };
 
 type Options = {
+  hasPersonChannel?: boolean;
   onUpdated: (result: UpdateCustomerResult) => void;
   onSessionEnded: (reason: SignOutReason) => void;
 };
@@ -46,7 +47,7 @@ function normalizeEditable(values: EditableCustomerDraft): EditableCustomerDraft
 }
 
 /** Trạng thái biểu mẫu UC-CUS-02 · Cập nhật thông tin khách hàng (frame 02.1 → 02.9). */
-export function useEditCustomerForm(initial: Customer, { onUpdated, onSessionEnded }: Options) {
+export function useEditCustomerForm(initial: Customer, { onUpdated, onSessionEnded, hasPersonChannel }: Options) {
   const { user } = useAuth();
   // Phiên bản đang sửa; đổi sang bản mới nhất khi người dùng chọn tải lại sau xung đột.
   const [baseline, setBaseline] = useState<Customer>(initial);
@@ -67,7 +68,7 @@ export function useEditCustomerForm(initial: Customer, { onUpdated, onSessionEnd
   const changes = diffCustomer(saved, values);
   const changedFields = new Set(changes.map((c) => c.field));
 
-  const fieldErrors: CustomerFieldErrors = attempted ? validateCustomerDraft({ ...values, taxCode: baseline.taxCode }) : {};
+  const fieldErrors: CustomerFieldErrors = attempted ? validateCustomerDraft({ ...values, taxCode: baseline.taxCode }, hasPersonChannel) : {};
   const reasonError = attempted && !reason.trim() ? REASON_REQUIRED_MESSAGE : undefined;
   const errors: EditFieldErrors = { ...fieldErrors, reason: reasonError };
   const errorCount = Object.keys(fieldErrors).length + (reasonError ? 1 : 0);
@@ -87,7 +88,7 @@ export function useEditCustomerForm(initial: Customer, { onUpdated, onSessionEnd
     }
     setAttempted(true);
     const invalid =
-      Object.keys(validateCustomerDraft({ ...values, taxCode: baseline.taxCode })).length > 0 || !reason.trim();
+      Object.keys(validateCustomerDraft({ ...values, taxCode: baseline.taxCode }, hasPersonChannel)).length > 0 || !reason.trim();
     if (invalid) return 'invalid';
 
     inFlight.current = true;
@@ -188,6 +189,13 @@ export function useEditCustomerForm(initial: Customer, { onUpdated, onSessionEnd
     setReason,
     submit,
     reloadLatest,
+    acceptDirectory: (latest: Customer) => {
+      // If someone else changed a general field, keep the old version for normal conflict review.
+      const generalChanged = EDITABLE_FIELDS.some(f => f !== 'contactName' && f !== 'contactTitle' && !sameValue(baseline[f], latest[f]));
+      if (generalChanged || latest.version < baseline.version) return;
+      setBaseline(latest);
+      setValues(v => ({ ...v, contactName: latest.contactName, contactTitle: latest.contactTitle }));
+    },
     closeConflict: () => setConflict(null),
   };
 }
