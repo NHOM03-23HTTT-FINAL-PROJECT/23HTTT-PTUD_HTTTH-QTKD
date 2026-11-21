@@ -27,6 +27,12 @@ public interface ICustomerRepository
     Task<CustomerRecentDecision[]> RecentDecisions(Guid department, int size, CancellationToken ct);
     Task<CustomerInsert> Insert(CustomerActor actor, CustomerValues values, CancellationToken ct);
     Task Update(Guid customer, CustomerValues values, CancellationToken ct);
+    Task<ContactPerson[]> Contacts(Guid customer, CancellationToken ct);
+    Task SavePerson(Guid customer, Guid id, ContactValues values, bool insert, CancellationToken ct);
+    Task RemovePerson(Guid customer, Guid id, CancellationToken ct);
+    Task SetPrimary(Guid customer, Guid id, CancellationToken ct);
+    Task TouchDirectory(Guid customer, CancellationToken ct);
+    Task ChangeTax(Guid customer, string taxCode, CancellationToken ct);
     Task SetStatus(Guid customer, string status, CancellationToken ct);
     Task<Guid> AddDecision(Guid customer, Guid actor, string action, string reason, string? basis, string? plan, string metadata, CancellationToken ct);
     Task<CustomerSuspensionSnapshot> SuspensionSnapshot(Guid customer, Guid actor, bool forConfirmation, CancellationToken ct);

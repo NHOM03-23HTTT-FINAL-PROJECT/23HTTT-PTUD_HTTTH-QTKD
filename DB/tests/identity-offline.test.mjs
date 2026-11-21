@@ -23,7 +23,7 @@ test('seed grants, FE role display and BE role codes match the accepted matrix',
 });
 test('migration bootstraps the same grants as seed; backend catalog contains those permissions', () => {
   // Grants bootstrapped by 0003 plus grants added later in the same `SELECT 'Role', unnest(ARRAY[...])` form.
-  const sql = ['202611020003_identity', '202611030004_approval_assignment', '20261119000500_OutputWorkflow']
+  const sql = ['202611020003_identity', '202611030004_approval_assignment', '20261119000500_OutputWorkflow', '20261120000100_PriceEffectivity']
     .map(name => text('../../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/' + name + '.sql')).join('\n');
   for (const role of roles) {
     const matches = [...sql.matchAll(new RegExp("SELECT '" + role.role + "', unnest\\(ARRAY\\[([^\\]]*)\\]", 'g'))];

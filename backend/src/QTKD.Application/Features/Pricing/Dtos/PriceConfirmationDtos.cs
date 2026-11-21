@@ -11,6 +11,9 @@ public sealed class SendPriceList
     public string? Body { get; set; }
     public string? RecipientName { get; set; }
     public string? Format { get; set; }
+    public Guid? RecipientContactId { get; set; }
+    public int? ContentVersion { get; set; }
+    public string? HandoverToken { get; set; }
     public string? HandoverDate { get; set; }
 }
 
@@ -22,7 +25,7 @@ public sealed class RecordPriceResponse
     public string? Note { get; set; }
 }
 
-public sealed record CustomerContact(string? Name, string? Email);
+public sealed record CustomerContact(string? Name, string? Email, Guid? Id = null);
 
 /// <summary>A logged send (mail_outbox row with purpose PriceListDraft).</summary>
 public sealed record PriceListSend(Guid Id, Guid PriceListId, string Channel, string Recipient, string? Subject, string Body, int Version,
@@ -51,4 +54,4 @@ public static class PriceConfirmation
     }
 }
 
-public sealed record ExportedFile(byte[] Content, string ContentType, string Name);
+public sealed record ExportedFile(byte[] Content, string ContentType, string Name, int Version);

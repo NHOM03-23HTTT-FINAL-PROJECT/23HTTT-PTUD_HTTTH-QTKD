@@ -11,12 +11,12 @@ export async function browserCheck({
   salesUser,
   managerUser,
   apiPort,
-  freePort,
+  uiPort,
   cancellationCode,
   screenshot,
 }) {
   const { chromium } = await import(pathToFileURL(process.env.QTKD_PLAYWRIGHT_MODULE).href);
-  const port = await freePort();
+  const port = uiPort;
   const vite = spawn(
     process.execPath,
     [
@@ -30,20 +30,24 @@ export async function browserCheck({
     {
       cwd: join(repo, 'frontend'),
       windowsHide: true,
-      stdio: 'ignore',
+      stdio: ['ignore','pipe','pipe'],
       env: {
         ...process.env,
         QTKD_API_PROXY: `http://127.0.0.1:${apiPort}`,
       },
     },
   );
+  let uiLog = '';
+  const capture = chunk => { uiLog = (uiLog + chunk).slice(-4000); };
+  vite.stdout.on('data', capture); vite.stderr.on('data', capture);
   let browser;
   try {
     const origin = `http://127.0.0.1:${port}`;
-    for (let n = 0; n < 80; n++) {
+    for (let n = 0; ; n++) {
       try {
         if ((await fetch(origin)).ok) break;
       } catch {}
+      if (n >= 299 || vite.exitCode !== null) throw new Error('Vite did not start. ' + uiLog);
       await new Promise((r) => setTimeout(r, 100));
     }
     browser = await chromium.launch({ executablePath: process.env.QTKD_BROWSER_EXECUTABLE, headless: true });
@@ -54,7 +58,7 @@ export async function browserCheck({
     page.on('pageerror', (error) => errors.push(error.message));
     // Supply the external identity dependency only in this isolated browser fixture.
     async function attachIdentity(page, account, token, role) {
-      await page.route('**/api/v1/contracts**', async (route) => {
+      await page.route('**/api/v1/**', async (route) => {
         const previous = requestTurn;
         let release;
         requestTurn = new Promise((resolve) => {
@@ -68,6 +72,7 @@ export async function browserCheck({
           release();
         }
       });
+      assert(account.userAccountId, 'Browser fixture needs the registered user ID');
       await page.addInitScript(
         ({ userId }) => {
           sessionStorage.setItem(
@@ -79,10 +84,10 @@ export async function browserCheck({
             }),
           );
         },
-        { userId: account.userId },
+        { userId: account.userAccountId },
       );
       const user = {
-        id: account.userId,
+        id: account.userAccountId,
         username: account.username,
         email: account.companyEmail,
         fullName: account.fullName,
@@ -98,7 +103,11 @@ export async function browserCheck({
         route.fulfill({
           contentType: 'text/javascript',
           body: `import { configureContractTokenProvider } from '/src/features/contracts/api/contractHttp.ts';
+          import { acceptAuth } from '/src/lib/http/client.ts';
           configureContractTokenProvider(() => ${JSON.stringify(token)});
+          const expires = new Date(Date.now()+3600000).toISOString();
+          acceptAuth({ accessToken: ${JSON.stringify(token)}, accessTokenExpiresAt: expires, expiresAt: expires, idleExpiresAt: expires,
+            signedInAt: new Date().toISOString(), user: ${JSON.stringify(user)} });
           export const IS_MOCK_AUTH = false;
           export const authApi = {
             restore: async () => ({ user: ${JSON.stringify(user)}, signedInAt: new Date().toISOString(), previousLogin: null }),
@@ -112,7 +121,7 @@ export async function browserCheck({
     await attachIdentity(page, salesUser, salesToken, 'NV_KD');
     await page.goto(origin + '/hop-dong');
     try {
-      await page.getByRole('heading', { name: 'Hợp đồng của tôi', exact: true }).waitFor({ timeout: 15000 });
+      await page.getByRole('heading', { name: 'Danh sách hợp đồng và phụ lục', exact: true }).waitFor({ timeout: 15000 });
     } catch (error) {
       console.error(
         'Browser fixture errors:',
@@ -124,7 +133,9 @@ export async function browserCheck({
       throw error;
     }
     await page.getByRole('link', { name: '+ Tạo hợp đồng', exact: true }).click();
-    await page.getByLabel(/^Khách hàng/).fill('Logistics');
+    await page.getByLabel(/^Khách hàng/).fill('Logistics',{timeout:8000}).catch(async error=>{
+      throw new Error(error.message+' · '+new URL(page.url()).pathname+' · '+(await page.locator('body').innerText()).slice(-1800));
+    });
     await page.getByRole('button', { name: /Công ty Logistics Minh An Demo/ }).click();
     await page.getByRole('radio', { name: /Lập dự thảo mới/ }).click();
     await page.getByLabel(/^Tên hợp đồng/).fill('Hợp đồng kiểm tra qua trình duyệt');
@@ -139,7 +150,10 @@ export async function browserCheck({
       .getByLabel('Nội dung hợp đồng', { exact: true })
       .fill('Nội dung thử nghiệm qua giao diện thật.');
     await page.getByRole('button', { name: 'Lưu nháp', exact: true }).click();
-    await page.getByRole('heading', { name: 'Hợp đồng kiểm tra qua trình duyệt', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Hợp đồng kiểm tra qua trình duyệt', exact: true }).waitFor({timeout:10000}).catch(async error => {
+      const detail=await page.locator('main').innerText();
+      throw new Error(error.message + ' · ' + detail.slice(-2300));
+    });
     assert(page.url().includes('/hop-dong/HD-'));
     await page.screenshot({ path: screenshot, fullPage: true });
     await page.reload();

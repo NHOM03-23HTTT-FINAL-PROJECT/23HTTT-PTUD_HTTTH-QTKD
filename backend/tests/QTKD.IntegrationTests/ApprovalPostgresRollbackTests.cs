@@ -160,6 +160,8 @@ public sealed class ApprovalPostgresRollbackTests
             var migration = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "approval-unassigned.sql"));
             migration = Regex.Replace(migration, @"(?m)^\s*(BEGIN|COMMIT);\s*$", "");
             migration = migration.Replace("\"qtkd\".", "\"pg_temp\".").Replace("qtkd.", "pg_temp.").Replace("pg_catalog, qtkd", "pg_catalog, pg_temp");
+            // The private copies use the column names from the later dictionary alignment.
+            migration = Regex.Replace(migration, @"\bround_id\b", "approval_round_id");
             await Exec(migration);
             await Exec("""
                 INSERT INTO pg_temp.approval_round(approval_round_id,record_type,contract_id,payment_statement_id,record_version,round_no,submitted_by,submitted_at,result,ended_at,record_snapshot)

@@ -154,7 +154,7 @@ export function AppRoutes() {
             <Route
               path="/khach-hang/:code/chinh-sua"
               element={
-                <BusinessRoute permission="customers.update" label="Chỉnh sửa khách hàng" apiReady>
+                <BusinessRoute permission="customers.view" label="Chỉnh sửa khách hàng" apiReady>
                   <CustomerEditPage />
                 </BusinessRoute>
               }

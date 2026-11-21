@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Pricing;
@@ -101,8 +102,12 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
     public async Task<CustomerContact> CustomerContactAsync(string customerCode, CancellationToken ct)
     {
         var c = await db.Set<Customer>().AsNoTracking().Where(x => x.CustomerCode == customerCode)
-            .Select(x => new { x.ContactName, x.LegalRepresentative, x.Email }).SingleOrDefaultAsync(ct);
-        return c == null ? new CustomerContact(null, null) : new CustomerContact(string.IsNullOrWhiteSpace(c.ContactName) ? c.LegalRepresentative : c.ContactName, c.Email);
+            .Select(x => new { x.CustomerId, x.LegalRepresentative, x.Email }).SingleOrDefaultAsync(ct);
+        if (c == null) return new CustomerContact(null, null);
+        var primary = await db.Set<CustomerContactPerson>().AsNoTracking().SingleOrDefaultAsync(
+            x => x.CustomerId == c.CustomerId && x.RemovedAt == null && x.IsPrimary, ct);
+        return new CustomerContact(primary?.Name ?? c.LegalRepresentative,
+            string.IsNullOrWhiteSpace(primary?.Email) ? c.Email : primary.Email, string.IsNullOrWhiteSpace(primary?.Email) ? null : primary.Id);
     }
 
     public async Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> priceListIds, CancellationToken ct)
@@ -132,16 +137,59 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
     private async Task LockAndCheckAsync(Guid priceListId, int version, CancellationToken ct)
     {
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"price-list:" + priceListId}, 0))", ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM qtkd.price_list WHERE price_list_id={priceListId} FOR UPDATE", ct);
         var p = await db.Set<PriceList>().AsNoTracking().Where(x => x.PriceListId == priceListId).Select(x => new { x.Status, x.Version }).SingleOrDefaultAsync(ct)
             ?? throw new BusinessException("NOT_FOUND", 404);
         if (!Open.Contains(p.Status)) throw new BusinessException("PRICE_LIST_STATUS", 409, new { status = p.Status.ToString() });
         if (p.Version != version) throw new BusinessException("PRICE_LIST_CHANGED", 409);
     }
 
-    public async Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, CancellationToken ct)
+    public async Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, Func<Task>? deliver, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (send.Channel == "ExportFile")
+        {
+            // A lost acknowledgement can be replayed even after the price list has moved on.
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({send.Id.ToString()}, 0))", ct);
+            var prior = await db.Set<MailOutbox>().AsNoTracking().SingleOrDefaultAsync(m => m.Id == send.Id, ct);
+            if (prior != null)
+            {
+                static string? HandoverDate(string? payload)
+                {
+                    using var doc = JsonDocument.Parse(payload!);
+                    return doc.RootElement.GetProperty("handoverDate").GetString();
+                }
+                if (prior.PriceListId != priceListId || prior.ContentVersion != version || prior.CreatedBy != send.CreatedBy ||
+                    prior.Purpose != SendPurpose || prior.Channel != "ExportFile" || prior.Recipient != send.Recipient ||
+                    HandoverDate(prior.Payload) != HandoverDate(send.Payload))
+                    throw new BusinessException("IDEMPOTENCY_KEY_REUSED", 409);
+                await tx.CommitAsync(ct);
+                return;
+            }
+        }
         await LockAndCheckAsync(priceListId, version, ct);
+        if (deliver != null)
+        {
+            // Directory changes lock this same customer until commit.
+            var owner = await (from list in db.Set<PriceList>() join c in db.Contracts on list.ContractId equals c.ContractId
+                               where list.PriceListId == priceListId select c.CustomerId).SingleAsync(ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM qtkd.customer WHERE customer_id={owner} FOR SHARE", ct);
+            var contacts = db.Set<CustomerContactPerson>().AsNoTracking().Where(c => c.CustomerId == owner);
+            var normalized = send.Recipient.ToLowerInvariant();
+            var matches = contacts.Where(c => c.Email.ToLower() == normalized);
+            var active = await matches.Where(c => c.RemovedAt == null && (send.SourceId == null || c.Id == send.SourceId))
+                .OrderByDescending(c => c.IsPrimary).ThenBy(c => c.Id).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+            // A reused address cannot identify which person the operator meant.
+            var historicAddress = send.SourceId == null && await matches.AnyAsync(c => c.RemovedAt != null, ct);
+            if ((active == null && send.SourceId != null) || historicAddress)
+            {
+                var choices = await contacts.Where(c => c.RemovedAt == null && c.Email != "")
+                    .OrderByDescending(c => c.IsPrimary).ThenBy(c => c.Name).Select(c => new { c.Id, c.Name, c.Email }).ToListAsync(ct);
+                throw new BusinessException("PRICE_RESELECT_CONTACT", 409, new { contacts = choices });
+            }
+            send.SourceId = active;
+            await deliver();
+        }
         db.Add(send);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -161,6 +209,10 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
         await tx.CommitAsync(ct);
     }
 
+    internal static async Task<string> NextCode(QtkdDbContext db, CancellationToken ct) =>
+        (await db.Database.SqlQuery<string>(
+            $"SELECT 'BG-' || lpad(nextval('qtkd.price_list_code_seq')::text, 6, '0') AS \"Value\"").ToListAsync(ct)).Single();
+
     public async Task<string> CreateDraftAsync(Actor actor, Guid contractId, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines,
         Func<Task> validate, CancellationToken ct)
     {
@@ -168,8 +220,7 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
         // Same lock key family as the database overlap guard, so concurrent drafts for one contract are serialized.
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"price-draft:" + contractId}, 0))", ct);
         await validate();
-        var code = (await db.Database.SqlQuery<string>(
-            $"SELECT 'BG-' || lpad(nextval('qtkd.price_list_code_seq')::text, 6, '0') AS \"Value\"").ToListAsync(ct)).Single();
+        var code = await NextCode(db, ct);
         var now = clock.GetUtcNow().UtcDateTime;
         var list = new PriceList
         {

@@ -96,9 +96,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 // No shared/production DB, automatic migration, schema deletion or fallback to app configuration.
                 if (Environment.GetEnvironmentVariable("QTKD_TEST_DATABASE_IS_DISPOSABLE") != "true") throw new InvalidOperationException("Explicit disposable test database acknowledgement is required.");
                 var parsed = new NpgsqlConnectionStringBuilder(connection);
-                if (parsed.Host is not { } host || !(host.EndsWith(".supabase.co", StringComparison.OrdinalIgnoreCase)
-                    || host.EndsWith(".supabase.com", StringComparison.OrdinalIgnoreCase)) || parsed.Port != 5432 || parsed.SslMode < SslMode.Require)
-                    throw new InvalidOperationException("A dedicated Supabase direct/session test connection with TLS is required.");
+                var dedicatedSupabase = parsed.Host is { } host &&
+                    (host.EndsWith(".supabase.co", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".supabase.com", StringComparison.OrdinalIgnoreCase))
+                    && parsed.Port == 5432 && parsed.SslMode >= SslMode.Require;
+                var localFixture = parsed.Host == "127.0.0.1" && parsed.Database == "qtkdtest" &&
+                    Environment.GetEnvironmentVariable("QTKD_CUSTOMER_TEST_DISPOSABLE") == "true" &&
+                    int.TryParse(Environment.GetEnvironmentVariable("QTKD_CUSTOMER_TEST_PORT"), out var port) && port > 1023 && parsed.Port == port;
+                if (!dedicatedSupabase && !localFixture)
+                    throw new InvalidOperationException("A dedicated PostgreSQL test connection is required.");
                 PostgreSql = true;
                 services.AddDbContext<QtkdDbContext>(options =>
                     options.UseNpgsql(connection, pg => QtkdPersistence.Configure(pg, QtkdPersistence.EnumNames)));
@@ -146,12 +151,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         if (disposing && seeded && PostgreSql)
         {
+            seeded = false;
             using var scope = Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
             // Only this factory's synthetic rows, after explicit test-project acknowledgement.
             var ids = db.UserAccounts.Where(x => x.Username.StartsWith(Prefix + ".")).Select(x => x.UserId).ToArray();
             db.Sessions.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
             db.PasswordOtps.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
-            db.UserAccounts.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
+            var audited = db.Set<QTKD.Domain.Entities.AuditLog>().Where(a => a.ActorId.HasValue && ids.Contains(a.ActorId.Value))
+                .Select(a => a.ActorId!.Value).Distinct().ToArray();
+            db.UserAccounts.Where(x => ids.Contains(x.UserId) && audited.Contains(x.UserId))
+                .ExecuteUpdate(update => update.SetProperty(x => x.Status, UserStatus.Disabled));
+            db.UserAccounts.Where(x => ids.Contains(x.UserId) && !audited.Contains(x.UserId)).ExecuteDelete();
         }
         base.Dispose(disposing); if (disposing) sqlite.Dispose();
     }

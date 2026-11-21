@@ -20,7 +20,7 @@ const sqlOnlyIndexes = new Set([
   'round_one_running_contract', 'round_one_running_payment', 'step_one_current', 'signing_one_contract',
   'signing_one_payment', 'contract_file_name_unique', 'cancellation_one_pending',
   'price_list_parent_price_list_id_key', 'price_list_line_open_key', 'round_one_running_price_list',
-  'mail_outbox_signing_session_id_party_key', 'mail_outbox_price_list_official_key',
+  'mail_outbox_signing_session_id_party_key', 'mail_outbox_price_list_official_key', 'mail_outbox_price_notice_key',
 ]);
 
 async function catalog(db) {
@@ -31,7 +31,7 @@ async function catalog(db) {
     tables: await rows(`SELECT tablename FROM pg_tables WHERE schemaname='qtkd' AND tablename NOT IN ${skip}`),
     columns: await rows(`SELECT table_name, column_name, udt_schema||'.'||udt_name, coalesce(character_maximum_length,-1),
         coalesce(numeric_precision,-1)||','||coalesce(numeric_scale,-1), coalesce(datetime_precision,-1), is_nullable, coalesce(column_default,'')
-      FROM information_schema.columns WHERE table_schema='qtkd' AND table_name NOT IN ${skip}`),
+      FROM information_schema.columns WHERE table_schema='qtkd' AND table_name IN (SELECT tablename FROM pg_tables WHERE schemaname='qtkd') AND table_name NOT IN ${skip}`),
     constraints: await rows(`SELECT conrelid::regclass::text, conname, contype,
         regexp_replace(pg_get_constraintdef(oid), ' ON UPDATE (RESTRICT|CASCADE|NO ACTION|SET NULL|SET DEFAULT)', '')
       FROM pg_constraint WHERE connamespace='qtkd'::regnamespace AND contype IN ('p','u','f')`),

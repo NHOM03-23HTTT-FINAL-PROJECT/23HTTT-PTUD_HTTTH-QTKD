@@ -37,6 +37,10 @@ export function contractBadge(contract: ContractRecord, date: IsoDate): { label:
 
 /** Phiên bản đã duyệt có hiệu lực tại ngày `date`. Bảng giá chờ duyệt không dùng để xác định giá. */
 export function priceApplies(version: PriceListVersion, date: IsoDate): boolean {
+  if ('appliedFrom' in version) {
+    const applied = version as PriceListVersion & { appliedFrom?: string; appliedTo?: string };
+    return !!applied.appliedFrom && !!applied.appliedTo && applied.appliedFrom <= date && date <= applied.appliedTo;
+  }
   return version.state === 'approved' && version.from <= date && (!version.to || date <= version.to);
 }
 

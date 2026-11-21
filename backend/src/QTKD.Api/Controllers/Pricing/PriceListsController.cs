@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authorization;
+using QTKD.Domain.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using QTKD.Api.Filters;
 using QTKD.Application.Common.Interfaces;
@@ -10,7 +13,7 @@ namespace QTKD.Api.Controllers.Pricing;
 [ApiController]
 [Authorize(Policy = "contracts.view")]
 [Route("api/v1")]
-public sealed class PriceListsController(PriceListService service, PriceConfirmationService confirmation, ICurrentActor actor) : ControllerBase
+public sealed class PriceListsController(PriceListService service, PriceConfirmationService confirmation, ICurrentActor actor, IDataProtectionProvider protection) : ControllerBase
 {
     [HttpGet("contracts/{contractCode}/price-list-options")]
     [Authorize(Policy = "contracts.create")]
@@ -31,7 +34,29 @@ public sealed class PriceListsController(PriceListService service, PriceConfirma
     [HttpPost("price-lists/{code}/sends")]
     [Authorize(Policy = "contracts.create")]
     [RequireCsrf]
-    public async Task<object> Send(string code, SendPriceList request, CancellationToken ct) => await confirmation.Send(await actor.Get(ct), code, request, ct);
+    public async Task<object> Send(string code, SendPriceList request, CancellationToken ct)
+    {
+        var sender = await actor.Get(ct);
+        Guid? handoverId = null;
+        if (request.Channel == "ExportFile")
+        {
+            if (string.IsNullOrEmpty(request.HandoverToken) || request.ContentVersion == null)
+                throw new BusinessException("HANDOVER_DOWNLOAD_REQUIRED", 409);
+            try
+            {
+                handoverId = new Guid(HandoverProtection(sender.Id, code, request.ContentVersion.Value)
+                    .Unprotect(Convert.FromBase64String(request.HandoverToken)));
+            }
+            catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException)
+            {
+                throw new BusinessException("HANDOVER_DOWNLOAD_REQUIRED", 409);
+            }
+        }
+        return await confirmation.Send(sender, code, request, ct, handoverId);
+    }
+
+    private IDataProtector HandoverProtection(Guid sender, string code, int version) =>
+        protection.CreateProtector("PriceListHandover.v1", sender.ToString(), code.ToUpperInvariant(), version.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     [HttpPost("price-lists/{code}/responses")]
     [Authorize(Policy = "contracts.create")]
@@ -52,9 +77,15 @@ public sealed class PriceListsController(PriceListService service, PriceConfirma
     }
 
     [HttpGet("price-lists/{code}/export")]
-    public async Task<IActionResult> Export(string code, [FromQuery] string format, CancellationToken ct)
+    public async Task<IActionResult> Export(string code, [FromQuery] string format, [FromQuery] int? version, [FromQuery] bool handover, CancellationToken ct)
     {
-        var file = await confirmation.Export(await actor.Get(ct), code, format ?? "", ct);
+        var sender = await actor.Get(ct);
+        var file = await confirmation.Export(sender, code, format ?? "", ct, version);
+        if (handover)
+        {
+            Response.Headers.CacheControl = "no-store";
+            Response.Headers["X-QTKD-Handover"] = Convert.ToBase64String(HandoverProtection(sender.Id, code, file.Version).Protect(Guid.NewGuid().ToByteArray()));
+        }
         Response.Headers.XContentTypeOptions = "nosniff";
         return File(file.Content, file.ContentType, file.Name);
     }

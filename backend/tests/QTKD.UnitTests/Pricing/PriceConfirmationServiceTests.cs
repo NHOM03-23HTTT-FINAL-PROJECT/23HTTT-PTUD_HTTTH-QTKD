@@ -47,7 +47,7 @@ public sealed class PriceConfirmationServiceTests
         var (service, repo, _) = Make();
         var e = await Fails(() => service.Send(Staff, "BG-000001", new() { Channel = "ExportFile", Format = "xls", HandoverDate = "2999-01-01" }, default));
         Assert.Equal("VALIDATION", e.Code);
-        await service.Send(Staff, "BG-000001", new() { Channel = "ExportFile", RecipientName = "Lê Thu Hà", Format = "docx", HandoverDate = Today() }, default);
+        await service.Send(Staff, "BG-000001", new() { Channel = "ExportFile", RecipientName = "Lê Thu Hà", Format = "docx", HandoverDate = Today(), ContentVersion = 1 }, default, Guid.NewGuid());
         Assert.Equal("ExportFile", Assert.Single(repo.Sends).Channel);
     }
 
@@ -196,7 +196,7 @@ public sealed class PriceConfirmationServiceTests
         public Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => Task.FromResult(new PriceActivity(
             Sends.Select(m => new PriceListSend(m.Id, view.Id, m.Channel, m.Recipient, m.Subject, m.Body, m.ContentVersion ?? 1, m.Payload, m.CreatedAt, "NV")).ToList(),
             Responses.Select(r => new PriceListResponse(r.PriceListCustomerResponseId, view.Id, r.MailOutboxId, r.Version, r.Result, r.DocumentName, r.DocumentPath, r.DocumentContentType, r.DocumentSize, r.Snapshot, r.RecordedAt, "NV")).ToList()));
-        public Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, CancellationToken ct) { Sends.Add(send); return Task.CompletedTask; }
+        public async Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, Func<Task>? deliver, CancellationToken ct) { if (deliver != null) await deliver(); Sends.Add(send); }
         public Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct)
         {
             if (FailResponse) throw new BusinessException("PRICE_LIST_CHANGED");

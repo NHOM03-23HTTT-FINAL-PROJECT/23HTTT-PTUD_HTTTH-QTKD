@@ -48,6 +48,8 @@ export function notificationTarget(
   item: NotificationItem,
   user: CurrentUser,
 ): { path: string; verify?: () => Promise<unknown> } | null {
+  if (item.recordType === 'PriceList' && user.permissions.has('prices.manage') && user.permissions.has('contracts.view') && item.recordTitle)
+    return { path: ROUTES.priceListDetail(item.recordTitle) };
   if (item.recordType === 'Customer') {
     const code = item.recordTitle;
     if (!user.permissions.has('customers.view') || !code || !/^KH-[0-9]{6,19}$/.test(code)) return null;

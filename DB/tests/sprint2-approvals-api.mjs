@@ -89,7 +89,20 @@ try {
   assert.equal((await call(path + '/submit', staff, 'POST', { baseVersion: 1 }, randomUUID())).body.code, 'CUSTOMER_CONFIRMATION_REQUIRED');
   pass('price scope, authentication, CSRF and mandatory customer confirmation');
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
-  await success(`/price-lists/${code}/sends`, staff, 'POST', { channel: 'ExportFile', recipientName: 'Isolated recipient', format: 'docx', handoverDate: today });
+  async function handover(priceCode) {
+    const detail = await success(`/price-lists/${priceCode}`, staff);
+    const contentVersion = detail.priceList.version;
+    const downloaded = await fetch(`http://127.0.0.1:${apiPort}/api/v1/price-lists/${priceCode}/export?format=docx&handover=true&version=${contentVersion}`,
+      {headers:{Authorization:`Bearer ${token(staff)}`}});
+    assert.equal(downloaded.status, 200);
+    const bytes = Buffer.from(await downloaded.arrayBuffer());
+    assert.equal(bytes.subarray(0,2).toString(), 'PK');
+    const handoverToken = downloaded.headers.get('X-QTKD-Handover');
+    assert(handoverToken);
+    await success(`/price-lists/${priceCode}/sends`, staff, 'POST', { channel: 'ExportFile', recipientName: 'Isolated recipient', format: 'docx',
+      handoverDate: today, contentVersion, handoverToken });
+  }
+  await handover(code);
   const form = new FormData(); form.set('result', 'Agreed'); form.set('responseDate', today); form.set('note', 'Test only'); form.set('file', new Blob(['%PDF-1.4\nfixture'], { type: 'application/pdf' }), 'confirmation.pdf');
   await success(`/price-lists/${code}/responses`, staff, 'POST', form);
   let submitted = await success(path + '/submit', staff, 'POST', { baseVersion: 1 }, 'submit-once');
@@ -140,7 +153,7 @@ try {
     lines: [{ serviceId: conflictItem.service_id, areaId: conflictItem.area_id, unit: 'container', unitPrice: 1000, taxRate: 8 }] })).priceList;
   const conflictPath = `/price-lists/${conflictPrice.code}/approval`;
   async function confirmPrice(priceCode) {
-    await success(`/price-lists/${priceCode}/sends`, staff, 'POST', { channel: 'ExportFile', recipientName: 'Isolated recipient', format: 'docx', handoverDate: today });
+    await handover(priceCode);
     const f = new FormData(); f.set('result', 'Agreed'); f.set('responseDate', today); f.set('note', 'Test only'); f.set('file', new Blob(['%PDF-1.4\ntest'], { type: 'application/pdf' }), 'confirmation.pdf');
     await success(`/price-lists/${priceCode}/responses`, staff, 'POST', f);
   }
@@ -181,9 +194,11 @@ try {
     contract_id: main.id, service_id: item.service_id, area_id: item.area_id, unit: 'container', unit_price: 1500, tax_rate: 8 });
   const versionCode = (await sql('SELECT price_list_code FROM qtkd.price_list WHERE price_list_id=$1', [versionId])).rows[0].price_list_code;
   const volumeId = randomUUID(), paymentId = randomUUID();
+  await sql("SELECT set_config('qtkd.history_import','on',false)");
   await insert('volume_period', { ...fixture.tables.volume_period[0], volume_period_id: volumeId, contract_id: main.id, billing_period: '2027-02' });
   await insert('payment_statement', { ...fixture.tables.payment_statement[0], payment_statement_id: paymentId, contract_id: main.id, price_list_id: created.priceList.id,
     volume_period_id: volumeId, billing_period: '2027-02', status: 'Rejected', issued_at: null, is_locked: false });
+  await sql("UPDATE qtkd.payment_statement SET status='Draft' WHERE payment_statement_id=$1", [paymentId]);
   await confirmPrice(versionCode);
   const versionPath = `/price-lists/${versionCode}/approval`;
   const versionProgress = (await success(versionPath + '/submit', staff, 'POST', { baseVersion: 1 })).progress;
@@ -191,6 +206,13 @@ try {
   await success(versionPath + '/decisions', manager, 'POST', { roundId: versionRound.id, stepId: versionRound.steps[0].id, baseVersion: 1, action: 'approve', comment: 'Version checked' });
   await success(versionPath + '/assign', board, 'POST', { roundId: versionRound.id, stepId: versionRound.steps[1].id, baseVersion: 1, assigneeId: board.user_account_id });
   await sql("UPDATE qtkd.payment_statement SET status='Draft' WHERE payment_statement_id=$1", [paymentId]);
+  const usageId = randomUUID();
+  await insert('volume_line', { volume_line_id: usageId, volume_period_id: volumeId, service_id: item.service_id, area_id: item.area_id, quantity: 1 });
+  await sql("SELECT set_config('qtkd.history_import','off',false)");
+  const originalLine = (await sql('SELECT price_list_line_id FROM qtkd.price_list_line WHERE price_list_id=$1 AND service_id=$2',
+    [created.priceList.id, item.service_id])).rows[0].price_list_line_id;
+  await insert('payment_statement_line', { payment_statement_line_id: randomUUID(), payment_statement_id: paymentId, price_list_line_id: originalLine,
+    volume_line_id: usageId, quantity: 1, unit_price: 1000, amount: 1000, is_mandatory: true });
   assert.equal((await call(versionPath + '/decisions', board, 'POST', { roundId: versionRound.id, stepId: versionRound.steps[1].id, baseVersion: 1, action: 'approve', comment: 'Recheck billed period' }, randomUUID())).body.code, 'PRICE_VERSION_DATE_INVALID');
   assert.equal((await success(versionPath, board)).status, 'UnderReview');
   pass('new versions retain their original scope and final approval rechecks newly billed periods');

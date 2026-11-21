@@ -1,0 +1,387 @@
+[
+  {
+    "uc": "SYS-PRC-05",
+    "title": "Gửi xác nhận phiên bản điều chỉnh",
+    "expected": "Bản vừa lập mở được luồng gửi khách hàng của SYS-PRC-02.",
+    "observed": "Mở đúng phiên bản 2, màn chi tiết có nút Gửi khách hàng. API trả về đúng mã phiên bản và người nhận hiện tại.",
+    "values": {
+      "source": "BG-000002",
+      "price": "BG-000003",
+      "revision": 2,
+      "contentVersion": 1
+    },
+    "time": "2026-11-21T04:59:38.577Z"
+  },
+  {
+    "uc": "SYS-CUS-10",
+    "title": "Loại liên hệ đang được chọn",
+    "expected": "Sau khi loại, người này rời danh bạ hiện hành. Thư đang soạn phải chọn lại trước khi gửi.",
+    "observed": "POST loại trả 200. Danh bạ đọc lại có Minh và không còn Lan. PostgreSQL đã lưu thời điểm loại.",
+    "values": {
+      "contactId": "5159b166-420e-42b8-8105-960e26395b4e",
+      "stored": {
+        "removed": true,
+        "is_primary": false
+      },
+      "active": [
+        "Minh hiện hành",
+        "Trần Liên Hệ Demo"
+      ]
+    },
+    "time": "2026-11-21T04:59:40.022Z"
+  },
+  {
+    "uc": "SYS-PRC-02",
+    "title": "Thư đang soạn có người nhận đã bị loại",
+    "expected": "Chặn gửi trước SMTP và yêu cầu chọn lại. Giữ tiêu đề và nội dung.",
+    "observed": "API trả 409 PRICE_RESELECT_CONTACT kể cả khi chỉ truyền email viết hoa. Hộp thư cũ nhận 0 thư, nhật ký gửi có 0 dòng.",
+    "values": {
+      "oldEmail": "lan.cu@example.invalid",
+      "draftRows": 0,
+      "messages": 0,
+      "unchangedSubject": "Đối chiếu đơn giá đã điều chỉnh",
+      "unchangedBody": "Kính gửi Quý công ty, vui lòng kiểm tra bảng giá đính kèm."
+    },
+    "time": "2026-11-21T04:59:40.384Z"
+  },
+  {
+    "uc": "SYS-PRC-02",
+    "title": "Gửi nháp sau khi chọn lại",
+    "expected": "Gửi đúng người mới một lần, kèm bảng giá đúng nội dung.",
+    "observed": "API trả 200. Minh nhận một email có tệp Word. Nhật ký giữ đúng người nhận, tiêu đề, nội dung và phiên bản.",
+    "values": {
+      "rows": [
+        {
+          "id": "7cb15ca3-3aa5-4686-b15e-d49815c28fc9",
+          "party": "customer",
+          "channel": "Email",
+          "state": "Sent",
+          "recipient": "minh.hienhanh@example.invalid",
+          "content_version": 1,
+          "source_id": "4572574f-e3f7-4d74-ac05-e22dceca2841",
+          "subject": "Đối chiếu đơn giá đã điều chỉnh",
+          "body": "Kính gửi Quý công ty, vui lòng kiểm tra bảng giá đính kèm.",
+          "created_at": "2026-11-21T04:59:40.619Z"
+        }
+      ],
+      "oldMailbox": 0,
+      "newMailbox": 1
+    },
+    "time": "2026-11-21T04:59:40.946Z"
+  },
+  {
+    "uc": "SYS-PRC-02",
+    "title": "Tải Word thất bại",
+    "expected": "Không cho xác nhận trao khi chưa nhận file. Tải lỗi không sinh nhật ký trao.",
+    "observed": "Backend tạo file trả 200. Đường truyền thử trả 503 cho Edge. PostgreSQL có 0 dòng ExportFile. POST trực tiếp thiếu bằng chứng tải trả 409.",
+    "values": {
+      "backendGet": 200,
+      "browserGet": 503,
+      "confirmationBeforeDownload": 409,
+      "wrongDownloadVersion": 409,
+      "handovers": 0
+    },
+    "time": "2026-11-21T04:59:41.866Z"
+  },
+  {
+    "uc": "SYS-PRC-02",
+    "title": "Tải thành công và hủy trước khi trao",
+    "expected": "Tải file hoặc đóng hộp thoại chưa ghi một lần trao.",
+    "observed": "Edge nhận đủ tệp DOCX của phiên bản đang mở. Trước và sau khi bấm Hủy đều có 0 lượt trao.",
+    "values": {
+      "fileName": "BG-000003_v1.docx",
+      "bytes": 2816,
+      "sha256": "d74adf1886f8b1ca6ecbafcc4ee9081757a33531820ef1d6c6de3d27865dbf2b",
+      "handovers": 0
+    },
+    "time": "2026-11-21T04:59:42.414Z"
+  },
+  {
+    "uc": "SYS-PRC-02",
+    "title": "Phát lại xác nhận sau khi mất phản hồi",
+    "expected": "Một lần trao chỉ có một nhật ký, kể cả khi tải lại trang hoặc bấm lại.",
+    "observed": "Backend đã lưu và trả 200 ở lần đầu, Edge nhận 503. Xác nhận lại trả 200. Hai yêu cầu lặp đồng thời giữ đúng một mã nhật ký. Đổi người hoặc dùng sai phiên bản bị từ chối.",
+    "values": {
+      "firstBackend": 200,
+      "firstBrowser": 503,
+      "retries": [
+        200,
+        200
+      ],
+      "changedRecipient": 409,
+      "wrongVersion": 409,
+      "rows": [
+        {
+          "id": "3c6c54b3-5776-472b-b4dc-78ab4fc5247a",
+          "party": "customer",
+          "channel": "ExportFile",
+          "state": "Sent",
+          "recipient": "Minh – nhận trực tiếp",
+          "content_version": 1,
+          "source_id": null,
+          "subject": null,
+          "body": "",
+          "created_at": "2026-11-21T04:59:42.934Z"
+        }
+      ]
+    },
+    "time": "2026-11-21T04:59:43.859Z"
+  },
+  {
+    "uc": "SYS-PRC-03",
+    "title": "Một bên đã nhận, SMTP từ chối bên còn lại",
+    "expected": "Giữ nhật ký Kế toán. Cho phép thử lại bên khách hàng khi SMTP xác nhận từ chối.",
+    "observed": "API nội bộ trả 204, Kế toán có một thông báo. SMTP trả 451, API khách hàng trả 503, DB có Failed và hộp thư chưa nhận thêm tệp.",
+    "values": {
+      "price": "BG-000004",
+      "accounting": {
+        "count": 1
+      },
+      "receipts": [
+        {
+          "id": "5d0cc6f9-d287-43fd-a8f0-0b9970b1572d",
+          "party": "accounting",
+          "channel": "Internal",
+          "state": "Sent",
+          "recipient": "KTOAN",
+          "content_version": 1,
+          "source_id": null,
+          "subject": "Bảng giá đã duyệt BG-000004 · phiên bản 1",
+          "body": "Bảng giá đã duyệt BG-000004 · phiên bản 1. Áp dụng từ 21/11/2026 đến 31/12/2099.\nNâng hạ container Demo · Block 01 Demo · 1,200 / tấn · VAT 8%",
+          "created_at": "2026-11-21T04:59:44.444Z"
+        },
+        {
+          "id": "146c052e-83f8-46e8-8f9b-f49d81d2232a",
+          "party": "customer",
+          "channel": "Email",
+          "state": "Failed",
+          "recipient": "minh.hienhanh@example.invalid",
+          "content_version": 1,
+          "source_id": "4572574f-e3f7-4d74-ac05-e22dceca2841",
+          "subject": "Bảng giá đã duyệt BG-000004 · phiên bản 1",
+          "body": "Bảng giá đã duyệt BG-000004 · phiên bản 1. Áp dụng từ 21/11/2026 đến 31/12/2099.",
+          "created_at": "2026-11-21T04:59:44.668Z"
+        }
+      ],
+      "docsAdded": 0
+    },
+    "time": "2026-11-21T04:59:44.915Z"
+  },
+  {
+    "uc": "SYS-PRC-03",
+    "title": "SMTP nhận thư trước khi bước áp dụng lỗi",
+    "expected": "Giữ cả hai nhật ký gửi thành công đúng nội dung và phân biệt lỗi áp dụng với lỗi gửi.",
+    "observed": "Hộp thư nhận một thư chính thức có DOCX. DB giữ hai dòng Sent và lần Failed trước đó. API báo PRICE_APPLICATION_PENDING, bảng giá còn Đã duyệt.",
+    "values": {
+      "price": "BG-000004",
+      "priceId": "3997e934-86f2-4eaf-aa01-987d988d0365",
+      "receipts": [
+        {
+          "id": "5d0cc6f9-d287-43fd-a8f0-0b9970b1572d",
+          "party": "accounting",
+          "channel": "Internal",
+          "state": "Sent",
+          "recipient": "KTOAN",
+          "content_version": 1,
+          "source_id": null,
+          "subject": "Bảng giá đã duyệt BG-000004 · phiên bản 1",
+          "body": "Bảng giá đã duyệt BG-000004 · phiên bản 1. Áp dụng từ 21/11/2026 đến 31/12/2099.\nNâng hạ container Demo · Block 01 Demo · 1,200 / tấn · VAT 8%",
+          "created_at": "2026-11-21T04:59:44.444Z"
+        },
+        {
+          "id": "146c052e-83f8-46e8-8f9b-f49d81d2232a",
+          "party": "customer",
+          "channel": "Email",
+          "state": "Failed",
+          "recipient": "minh.hienhanh@example.invalid",
+          "content_version": 1,
+          "source_id": "4572574f-e3f7-4d74-ac05-e22dceca2841",
+          "subject": "Bảng giá đã duyệt BG-000004 · phiên bản 1",
+          "body": "Bảng giá đã duyệt BG-000004 · phiên bản 1. Áp dụng từ 21/11/2026 đến 31/12/2099.",
+          "created_at": "2026-11-21T04:59:44.668Z"
+        },
+        {
+          "id": "ca59a0ee-1628-41f2-8069-7d3aac287473",
+          "party": "customer",
+          "channel": "Email",
+          "state": "Sent",
+          "recipient": "minh.hienhanh@example.invalid",
+          "content_version": 1,
+          "source_id": "4572574f-e3f7-4d74-ac05-e22dceca2841",
+          "subject": "Bảng giá đã duyệt BG-000004 · phiên bản 1",
+          "body": "Bảng giá đã duyệt BG-000004 · phiên bản 1. Áp dụng từ 21/11/2026 đến 31/12/2099.",
+          "created_at": "2026-11-21T04:59:44.955Z"
+        }
+      ],
+      "withAttachment": 1,
+      "state": {
+        "status": "Approved",
+        "applied_from": null,
+        "applied_to": null
+      }
+    },
+    "time": "2026-11-21T04:59:45.212Z"
+  },
+  {
+    "uc": "SYS-PRC-04",
+    "title": "Thử lại khi lỗi áp dụng vẫn còn",
+    "expected": "Giữ trạng thái Đã duyệt, giữ nhật ký hai bên và chỉ thử áp dụng lại.",
+    "observed": "Cả API thử áp dụng và phát lại yêu cầu gửi đều báo 503 PRICE_APPLICATION_PENDING. Số thư chính thức có tệp vẫn là một, ID và thời điểm của hai nhật ký Sent giữ nguyên.",
+    "values": {
+      "price": "BG-000004",
+      "retryApplication": 503,
+      "replayDispatch": 503,
+      "state": {
+        "status": "Approved",
+        "applied_from": null,
+        "applied_to": null
+      },
+      "mailCount": 1
+    },
+    "time": "2026-11-21T04:59:45.405Z"
+  },
+  {
+    "uc": "SYS-PRC-04",
+    "title": "Áp dụng thành công sau khi gỡ lỗi",
+    "expected": "Đổi sang Đang áp dụng đúng khoảng ngày. Thử lại không gửi thêm thư hay thông báo chính thức.",
+    "observed": "API thử áp dụng trả 204, bảng giá chuyển Effective. Phát lại từng bên trả 204. Các ID, ngày ghi nhận và số thư chính thức có DOCX giữ nguyên.",
+    "values": {
+      "result": {
+        "status": "Effective",
+        "applied_from": "2026-11-20T17:00:00.000Z",
+        "applied_to": "2099-12-30T17:00:00.000Z"
+      },
+      "receipts": [
+        {
+          "id": "5d0cc6f9-d287-43fd-a8f0-0b9970b1572d",
+          "party": "accounting",
+          "state": "Sent"
+        },
+        {
+          "id": "146c052e-83f8-46e8-8f9b-f49d81d2232a",
+          "party": "customer",
+          "state": "Failed"
+        },
+        {
+          "id": "ca59a0ee-1628-41f2-8069-7d3aac287473",
+          "party": "customer",
+          "state": "Sent"
+        }
+      ],
+      "replays": [
+        204,
+        204
+      ],
+      "officialMailWithFile": 1
+    },
+    "time": "2026-11-21T04:59:45.774Z"
+  },
+  {
+    "uc": "SYS-PRC-04",
+    "title": "Thông báo sau khi áp dụng",
+    "expected": "Khách hàng nhận email hiệu lực và Kế toán nhận thông báo nội bộ đúng bảng giá.",
+    "observed": "PostgreSQL có một PriceListEffective đã gửi cho Minh và một thông báo hiệu lực cho người dùng Kế toán. SMTP nhận thông báo hiệu lực riêng với thư có bảng giá đính kèm.",
+    "values": {
+      "customerNotice": [
+        {
+          "id": "a541e5f3-1d49-47ab-af08-29b1e5e8963d",
+          "party": "customer",
+          "channel": "Email",
+          "state": "Sent",
+          "recipient": "minh.hienhanh@example.invalid",
+          "content_version": 1,
+          "source_id": "4572574f-e3f7-4d74-ac05-e22dceca2841",
+          "subject": "Thông báo bảng giá BG-000004",
+          "body": "Bảng giá BG-000004 (phiên bản 1) có hiệu lực từ 2026-11-21 đến 2099-12-31.",
+          "created_at": "2026-11-21T04:59:45.432Z"
+        }
+      ],
+      "accountingNotice": {
+        "count": 1
+      }
+    },
+    "time": "2026-11-21T04:59:47.273Z"
+  },
+  {
+    "uc": "SYS-PRC-03",
+    "title": "Không xác định được kết quả SMTP",
+    "expected": "Chờ đối soát và ngăn phát lại khi chưa biết chắc SMTP đã nhận hay chưa.",
+    "observed": "SMTP thử đã giữ một thư và ngắt kết nối trước phản hồi cuối. UI hiển thị Chờ đối soát, API phát lại trả 409. DB có một dòng Blocked, hộp thư chỉ nhận một tệp.",
+    "values": {
+      "price": "BG-000005",
+      "priceId": "c6e6b33a-884f-419e-8f45-1104af540079",
+      "first": 409,
+      "repeat": 409,
+      "rows": [
+        {
+          "id": "88952484-9d98-4c77-a1cd-03bb1d30ce15",
+          "party": "customer",
+          "channel": "Email",
+          "state": "Blocked",
+          "recipient": "minh.hienhanh@example.invalid",
+          "content_version": 1,
+          "source_id": "4572574f-e3f7-4d74-ac05-e22dceca2841",
+          "subject": "Bảng giá đã duyệt BG-000005 · phiên bản 1",
+          "body": "Bảng giá đã duyệt BG-000005 · phiên bản 1. Áp dụng từ 21/11/2026 đến 31/12/2099.",
+          "created_at": "2026-11-21T04:59:47.743Z"
+        }
+      ],
+      "mailCount": 1
+    },
+    "time": "2026-11-21T04:59:47.977Z"
+  },
+  {
+    "uc": "SYS-PRC-03",
+    "title": "SMTP đã nhận nhưng chưa lưu được kết quả gửi",
+    "expected": "Giữ mã lần gửi để đối soát, ngăn phát hành thêm một email khi kết quả chưa rõ.",
+    "observed": "SMTP đã nhận một DOCX. Lỗi khi lưu kết quả trả 409 PRICE_DELIVERY_UNCONFIRMED, DB còn một lượt Pending. Sau khi phục hồi DB, phát lại API trả 409, số thư vẫn là một.",
+    "values": {
+      "price": "BG-000006",
+      "priceId": "63b6b569-c0db-471b-bd05-7bc8dc67b09a",
+      "receipts": [
+        {
+          "id": "5b7be4b5-28a0-44d9-8f43-f8ad8a9741d5",
+          "party": "customer",
+          "channel": "Email",
+          "state": "Pending",
+          "recipient": "minh.hienhanh@example.invalid",
+          "content_version": 1,
+          "source_id": "4572574f-e3f7-4d74-ac05-e22dceca2841",
+          "subject": "Bảng giá đã duyệt BG-000006 · phiên bản 1",
+          "body": "Bảng giá đã duyệt BG-000006 · phiên bản 1. Áp dụng từ 21/11/2026 đến 31/12/2099.",
+          "created_at": "2026-11-21T04:59:48.501Z"
+        }
+      ],
+      "replay": 409,
+      "mailCount": 1
+    },
+    "time": "2026-11-21T04:59:48.785Z"
+  },
+  {
+    "uc": "SYS-PRC-02",
+    "title": "Danh bạ trống hoặc địa chỉ đã được bàn giao",
+    "expected": "Giữ thư nháp trong lúc bổ sung danh bạ. Khi địa chỉ được dùng lại, chọn rõ người đang phụ trách.",
+    "observed": "Khi danh bạ trống, UI chặn gửi. Gửi chỉ bằng địa chỉ đã bàn giao trả 409. Sau khi cập nhật danh sách và chọn người mới, API trả 200, chỉ một nhật ký có ID người mới.",
+    "values": {
+      "oldContact": "517eacc4-c30e-41fa-97c3-b4e6e5e3e695",
+      "newContact": "8bae9fd4-8bea-4cce-a570-1ccb952c6028",
+      "emptyDirectory": 409,
+      "addressOnly": 409,
+      "rows": [
+        {
+          "id": "0d931d86-9ed4-48fd-a553-54a6a590dd63",
+          "party": "customer",
+          "channel": "Email",
+          "state": "Sent",
+          "recipient": "hopchung@example.invalid",
+          "content_version": 1,
+          "source_id": "8bae9fd4-8bea-4cce-a570-1ccb952c6028",
+          "subject": "[ABC Logistics] Bảng giá BG-000007 – đề nghị xác nhận",
+          "body": "Kính gửi Người phụ trách cũ, ABC Logistics gửi bảng giá dịch vụ áp dụng từ 2026-11-21 đến 2099-12-31 theo hợp đồng QA-9b979a2a. Đề nghị Quý công ty xem xét và phản hồi xác nhận.",
+          "created_at": "2026-11-21T04:59:49.872Z"
+        }
+      ]
+    },
+    "time": "2026-11-21T04:59:50.030Z"
+  }
+]

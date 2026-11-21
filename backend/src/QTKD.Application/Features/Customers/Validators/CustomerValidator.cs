@@ -7,7 +7,7 @@ public static class CustomerValidator
 {
     private static readonly HashSet<string> Groups = ["XNK", "HANG_TAU", "SAN_XUAT", "FORWARDER", "THUONG_MAI"];
     private static readonly HashSet<string> Services = ["LUU_KHO", "BOC_XEP", "VAN_CHUYEN_ND", "KHAI_THAC_CANG", "VAN_HANH_TB"];
-    public static CustomerDraft Validate(CustomerDraft? draft, string? taxCode = null, string? legacyGroup = null)
+    public static CustomerDraft Validate(CustomerDraft? draft, string? taxCode = null, string? legacyGroup = null, bool hasPersonChannel = false)
     {
         if (draft is null) throw new BusinessException("VALIDATION", 400);
         static string Clean(string? s) => (s ?? "").Trim();
@@ -17,7 +17,7 @@ public static class CustomerValidator
             ServiceGroups = draft.ServiceGroups ?? [] };
         if (d.Name.Length is < 1 or > 250 || d.Address.Length is < 1 or > 5000 || d.Representative.Length is < 1 or > 200
             || !Regex.IsMatch(d.TaxCode, "^(?:[0-9]{10}|[0-9]{13})$") || d.ContactName.Length > 200 || d.ContactTitle.Length > 150
-            || d.Phone.Length > 30 || d.Email.Length > 254 || (d.Phone.Length == 0 && d.Email.Length == 0)
+            || d.Phone.Length > 30 || d.Email.Length > 254 || (d.Phone.Length == 0 && d.Email.Length == 0 && !hasPersonChannel)
             || (d.Phone.Length > 0 && !Regex.IsMatch(d.Phone, "^\\+?[0-9]+$"))
             || (d.Email.Length > 0 && !Regex.IsMatch(d.Email, "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))
             || (d.CustomerGroup.Length > 0 && !Groups.Contains(d.CustomerGroup) && d.CustomerGroup != legacyGroup)

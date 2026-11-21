@@ -108,10 +108,14 @@ public sealed class PriceApprovalRepository(QtkdDbContext db, TimeProvider clock
     }
     public async Task<bool> HasBilledFromAsync(Guid priceListId, DateOnly from, CancellationToken ct)
     {
-        var periods = await db.Set<PaymentStatement>().Where(p => p.PriceListId == priceListId && p.Status != PaymentStatus.Rejected && p.Status != PaymentStatus.Cancelled)
-            .Select(p => p.BillingPeriod).ToListAsync(ct);
-        // BillingPeriod is yyyy-MM; a statement for the start month also prevents retroactive repricing.
-        return periods.Any(p => string.CompareOrdinal(p, from.ToString("yyyy-MM")) >= 0);
+        try
+        {
+            return await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS(SELECT 1 FROM qtkd.price_billed_periods({priceListId}, {from})
+                    WHERE period >= to_char({from}::date, 'YYYY-MM')) AS "Value"
+                """).SingleAsync(ct);
+        }
+        catch (Npgsql.NpgsqlException) { throw new BusinessException("BILLING_SOURCE_UNAVAILABLE", 503); }
     }
     public async Task<IReadOnlyDictionary<Guid, string>> NamesAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
         await Users.Where(u => ids.Contains(u.UserId)).ToDictionaryAsync(u => u.UserId, u => u.FullName, ct);
@@ -120,14 +124,15 @@ public sealed class PriceApprovalRepository(QtkdDbContext db, TimeProvider clock
         var parent = d.List.ParentPriceListId == null ? null : await db.Set<PriceList>().AsNoTracking().SingleAsync(p => p.PriceListId == d.List.ParentPriceListId, ct);
         var parentLines = parent == null ? [] : await db.Set<PriceListLine>().AsNoTracking().Where(l => l.PriceListId == parent.PriceListId).ToListAsync(ct);
         if (parent != null && (parent.ContractId != d.List.ContractId || parent.VersionNo + 1 != d.List.VersionNo ||
-            parent.Status is not (PriceListStatus.Approved or PriceListStatus.Effective) || d.List.EffectiveFrom < parent.EffectiveFrom ||
+            parent.Status is not (PriceListStatus.Approved or PriceListStatus.Effective or PriceListStatus.Expired) || d.List.EffectiveFrom < parent.EffectiveFrom ||
             !parentLines.Select(l => (l.ServiceId, l.AreaId)).ToHashSet().SetEquals(d.Lines.Select(l => (l.ServiceId, l.AreaId)))))
             throw new BusinessException("PRICE_VERSION_DATE_INVALID");
-        var appendix = d.List.AppendixContractId == null ? null : await db.Contracts.AsNoTracking().Where(c => c.ContractId == d.List.AppendixContractId)
-            .Select(c => new { c.ContractCode, c.Status, c.ParentContractId, c.StartDate }).SingleOrDefaultAsync(ct);
-        if (d.List.AppendixContractId != null && (appendix == null || appendix.Status is not (ContractStatus.Approved or ContractStatus.Signed or ContractStatus.Active)))
+        var appendix = d.List.AppendixContractId == null ? null : await
+            (from c in db.Contracts.AsNoTracking() join detail in db.Set<AppendixDetails>() on c.ContractId equals detail.ContractId
+             where c.ContractId == d.List.AppendixContractId select new { c.ContractCode, c.Status, c.ParentContractId, detail.EffectiveFrom }).SingleOrDefaultAsync(ct);
+        if (d.List.AppendixContractId != null && (appendix == null || appendix.Status is not (ContractStatus.Signed or ContractStatus.Active or ContractStatus.Expired)))
             throw new BusinessException("APPENDIX_NOT_APPROVED");
-        if (appendix != null && (appendix.ParentContractId != d.List.ContractId || d.List.EffectiveFrom < appendix.StartDate))
+        if (appendix != null && (appendix.ParentContractId != d.List.ContractId || d.List.EffectiveFrom < appendix.EffectiveFrom))
             throw new BusinessException("PRICE_VERSION_DATE_INVALID");
         var files = await db.Set<Attachment>().AsNoTracking().Where(a => a.ContractId == d.List.AppendixContractId && d.List.AppendixContractId != null)
             .Select(a => new { id = a.AttachmentId, a.FileName, a.FileSize }).ToListAsync(ct);

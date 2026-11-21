@@ -9,6 +9,7 @@ public sealed class PriceList
     public Guid ContractId { get; set; }
     public int VersionNo { get; set; } = 1;
     public int Version { get; set; } = 1;
+    public Guid? RecipientContactId { get; set; }
     public Guid? ParentPriceListId { get; set; }
     public string? AdjustmentReason { get; set; }
     public Guid? AppendixContractId { get; set; }

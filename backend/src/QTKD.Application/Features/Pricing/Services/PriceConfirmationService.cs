@@ -83,7 +83,7 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
                 p.EffectiveFrom, p.EffectiveTo, createdBy = p.CreatedByName, p.CreatedAt, updatedAt = p.UpdatedAt ?? p.CreatedAt,
                 lines = p.Lines.Select(l => new { l.ServiceId, l.ServiceName, l.AreaId, l.AreaName, l.Unit, l.UnitPrice, l.TaxRate })
             },
-            customerContact = new { name = contact.Name, email = contact.Email },
+            customerContact = contact,
             confirmation = new
             {
                 state = state.ToString(),
@@ -110,11 +110,15 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
 
     // ---- send (steps 1–4, A5) -----------------------------------------------------------------------------------------
 
-    public async Task<object> Send(Actor actor, string code, SendPriceList request, CancellationToken ct)
+    public async Task<object> Send(Actor actor, string code, SendPriceList request, CancellationToken ct, Guid? handoverId = null)
     {
         Require(actor);
         var p = await Find(actor, code, ct);
-        RequireOpen(p);
+        if (request.Channel == "Email")
+        {
+            RequireOpen(p);
+            if (request.ContentVersion.HasValue && request.ContentVersion != p.Version) throw new BusinessException("PRICE_LIST_CHANGED", 409);
+        }
         var errors = new Dictionary<string, string>();
         var email = request.Channel == "Email";
         var now = time.GetUtcNow().UtcDateTime;
@@ -147,6 +151,8 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
         else { recipient = ""; errors["channel"] = "Chọn hình thức gửi: Gửi qua email hoặc Export file."; }
         if (errors.Count > 0) throw new BusinessException("VALIDATION", 422, new { fieldErrors = errors });
 
+        if (!email && (handoverId == null || request.ContentVersion == null)) throw new BusinessException("HANDOVER_DOWNLOAD_REQUIRED", 409);
+        var version = request.ContentVersion ?? p.Version;
         // The sent content is the version being sent (version changes whenever the lines or dates are edited, US-PRC-04).
         var contentAt = p.UpdatedAt ?? p.CreatedAt;
         var fileName = FileName(p, format);
@@ -156,8 +162,7 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
             effectiveFrom = p.EffectiveFrom.ToString("yyyy-MM-dd"), effectiveTo = p.EffectiveTo.ToString("yyyy-MM-dd"),
             handoverDate = handover?.ToString("yyyy-MM-dd")
         });
-        // Deliver first, log after: a failed delivery must not appear in the history as a send.
-        if (email)
+        async Task Deliver()
         {
             var attachment = BuildExport(p, "docx");
             try { await mail.Send(recipient, subject!, body, EmailHtml(p, body), attachment.Name, attachment.Content, ct); }
@@ -165,12 +170,12 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { throw new BusinessException("MAIL_FAILED", 502); }
         }
-        await repository.RecordSendAsync(p.Id, p.Version, new MailOutbox
+        await repository.RecordSendAsync(p.Id, version, new MailOutbox
         {
-            Id = Guid.NewGuid(), RecordType = DocumentRecordType.PriceList, PriceListId = p.Id, Purpose = SendPurpose,
+            Id = handoverId ?? Guid.NewGuid(), SourceId = email ? request.RecipientContactId : null, RecordType = DocumentRecordType.PriceList, PriceListId = p.Id, Purpose = SendPurpose,
             Channel = email ? "Email" : "ExportFile", Party = "customer", Recipient = recipient, Subject = subject, Body = body, Payload = payload,
-            ContentVersion = p.Version, State = "Sent", Attempts = email ? 1 : 0, NextAttemptAt = now, SentAt = now, CreatedBy = actor.Id, CreatedAt = now
-        }, ct);
+            ContentVersion = version, State = "Sent", Attempts = email ? 1 : 0, NextAttemptAt = now, SentAt = now, CreatedBy = actor.Id, CreatedAt = now
+        }, email ? Deliver : null, ct);
         return await Detail(actor, await Find(actor, code, ct), ct);
     }
 
@@ -275,10 +280,11 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
 
     // ---- export (A5): the file handed over carries the code and export time for cross-checking -----------------------------
 
-    public async Task<ExportedFile> Export(Actor actor, string code, string format, CancellationToken ct)
+    public async Task<ExportedFile> Export(Actor actor, string code, string format, CancellationToken ct, int? expectedVersion = null)
     {
         View(actor);
         var p = await Find(actor, code, ct);
+        if (expectedVersion.HasValue && expectedVersion != p.Version) throw new BusinessException("PRICE_LIST_CHANGED", 409);
         format = format.ToLowerInvariant();
         if (!ExportFormats.Contains(format)) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { format = "Định dạng không hợp lệ." } });
         return BuildExport(p, format);
@@ -287,6 +293,6 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
     private ExportedFile BuildExport(PriceListView p, string format)
     {
         var exportedAt = TimeZoneInfo.ConvertTime(time.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Asia/Ho_Chi_Minh")).ToString("dd/MM/yyyy HH:mm");
-        return new ExportedFile(PriceDocx.Build(p, exportedAt), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", FileName(p, "docx"));
+        return new ExportedFile(PriceDocx.Build(p, exportedAt), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", FileName(p, "docx"), p.Version);
     }
 }

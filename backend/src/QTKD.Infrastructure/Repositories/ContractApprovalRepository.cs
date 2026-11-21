@@ -79,13 +79,13 @@ public sealed class ContractApprovalRepository(
     }
 
     internal static async Task<AssignmentDocument?> LoadAsync(QtkdDbContext db, Guid id, CancellationToken ct) =>
-        (await LoadManyAsync(db, [id], ct)).FirstOrDefault();
+        (await LoadManyAsync(db, [id], ct, requireWorkflow: true)).FirstOrDefault();
 
     /// <summary>
     /// Loads several contracts with their latest round in a fixed number of queries (not per contract), keeping the
     /// order of <paramref name="ids"/>. Contracts that do not exist are skipped.
     /// </summary>
-    internal static async Task<IReadOnlyList<AssignmentDocument>> LoadManyAsync(QtkdDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    internal static async Task<IReadOnlyList<AssignmentDocument>> LoadManyAsync(QtkdDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct, bool requireWorkflow = false)
     {
         if (ids.Count == 0) return [];
         var wanted = ids.Distinct().ToArray();
@@ -130,8 +130,12 @@ public sealed class ContractApprovalRepository(
             var id = source.Contract.ContractId;
             var round = source.Round;
             using var snapshot = JsonDocument.Parse(round.RecordSnapshot);
-            if (!snapshot.RootElement.TryGetProperty("workflow", out var config) || !config.TryGetProperty("stages", out var stages))
-                throw new ReviewFailure(409, "WORKFLOW_SNAPSHOT_MISSING");
+            if (!snapshot.RootElement.TryGetProperty("workflow", out var config) || config.ValueKind != JsonValueKind.Object
+                || !config.TryGetProperty("stages", out var stages) || stages.ValueKind != JsonValueKind.Array)
+            {
+                if (requireWorkflow) throw new ReviewFailure(409, "WORKFLOW_SNAPSHOT_MISSING");
+                continue;
+            }
             var configured = stages.EnumerateArray().Select(s => s.ValueKind == JsonValueKind.String
                 ? s.GetString() : s.GetProperty("key").GetString()).ToArray();
 

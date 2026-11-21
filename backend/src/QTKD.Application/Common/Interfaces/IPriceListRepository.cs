@@ -30,7 +30,7 @@ public interface IPriceListRepository
     Task<CustomerContact> CustomerContactAsync(string customerCode, CancellationToken ct);
     Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> priceListIds, CancellationToken ct);
     /// <summary>Under a per-list lock: checks the list is still open and at <paramref name="version"/>, then logs the send.</summary>
-    Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, CancellationToken ct);
+    Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, Func<Task>? deliver, CancellationToken ct);
     /// <summary>Same lock and checks; links the response to the latest send of that version (NOT_SENT when none).</summary>
     Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct);
     Task<PriceListResponse?> ResponseAsync(Guid priceListId, Guid responseId, CancellationToken ct);

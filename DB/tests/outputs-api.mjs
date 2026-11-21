@@ -84,16 +84,19 @@ async function browserFlow(port, apiPort) {
   const { chromium } = await import(pathToFileURL(playwright).href);
   const vite = spawn(process.execPath, [join(root, 'frontend/node_modules/vite/bin/vite.js'),
     '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
-    cwd: join(root, 'frontend'), windowsHide: true, stdio: 'ignore',
+    cwd: join(root, 'frontend'), windowsHide: true, stdio: ['ignore','pipe','pipe'],
     env: { ...process.env, QTKD_API_PROXY: `http://127.0.0.1:${apiPort}` },
   });
   const url = `http://127.0.0.1:${port}`;
   const pageErrors = [];
+  let uiLog = '';
+  const capture = chunk => { uiLog = (uiLog + chunk).slice(-4000); };
+  vite.stdout.on('data', capture); vite.stderr.on('data', capture);
   let browser;
   try {
     for (let attempt = 0; ; attempt++) {
       if (await fetch(url).then(result => result.ok, () => false)) break;
-      if (attempt >= 99 || vite.exitCode !== null) throw new Error('Vite did not start.');
+      if (attempt >= 299 || vite.exitCode !== null) throw new Error('Vite did not start. ' + uiLog);
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     browser = await chromium.launch({ executablePath: process.env.QTKD_BROWSER_EXECUTABLE, headless: true });

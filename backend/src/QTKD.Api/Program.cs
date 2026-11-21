@@ -127,8 +127,9 @@ builder.Services.AddRateLimiter(options =>
 });
 var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins(allowedOrigins)
-    .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE").WithHeaders("Content-Type", "Authorization", "X-QTKD-CSRF", "Idempotency-Key").AllowCredentials()));
+    .WithExposedHeaders("X-QTKD-Handover").WithMethods("GET", "POST", "PUT", "PATCH", "DELETE").WithHeaders("Content-Type", "Authorization", "X-QTKD-CSRF", "Idempotency-Key").AllowCredentials()));
 
+builder.Services.AddDataProtection();
 builder.Services.AddControllers().AddJsonOptions(options =>
 {
     options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
@@ -172,6 +173,11 @@ builder.Services.AddQtkdPersistence(
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<ICustomerStatusSource, PostgresCustomerStatusSource>();
 builder.Services.AddScoped<CustomerService>();
+builder.Services.AddScoped<QTKD.Application.Features.Prices.PriceVersionService>();
+builder.Services.AddScoped<QTKD.Application.Features.Prices.IPriceRepository, QTKD.Infrastructure.Repositories.PriceRepository>();
+builder.Services.AddOptions<QTKD.Infrastructure.Pricing.PriceEffectivityOptions>().BindConfiguration("Pricing:Effectivity");
+if (builder.Configuration.GetValue("Pricing:Effectivity:Enabled", !builder.Environment.IsEnvironment("Testing")))
+    builder.Services.AddHostedService<QTKD.Infrastructure.Pricing.PriceEffectivityWorker>();
 builder.Services.AddOptions<NotificationDeliveryOptions>().BindConfiguration("Notifications:Delivery")
     .Validate(o => o.BatchSize is >= 1 and <= 1000 && o.PollSeconds is >= 1 and <= 300,
         "Notification delivery batch size or polling interval is invalid.").ValidateOnStart();

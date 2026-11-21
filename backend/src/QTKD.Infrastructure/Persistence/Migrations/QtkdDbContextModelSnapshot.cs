@@ -1163,6 +1163,66 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("customer", "qtkd");
                 });
 
+            modelBuilder.Entity("QTKD.Domain.Entities.CustomerContactPerson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("contact_id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_primary");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("full_name");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("phone");
+
+                    b.Property<DateTime?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("work_role");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId")
+                        .IsUnique()
+                        .HasDatabaseName("customer_contact_primary")
+                        .HasFilter("is_primary");
+
+                    b.ToTable("customer_contact", "qtkd");
+                });
+
             modelBuilder.Entity("QTKD.Domain.Entities.IdempotencyRequest", b =>
                 {
                     b.Property<Guid>("ActorId")
@@ -1568,6 +1628,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnName("price_list_code")
                         .HasDefaultValueSql("('BG-'::text || lpad((nextval('qtkd.price_list_code_seq'::regclass))::text, 6, '0'::text))");
 
+                    b.Property<Guid?>("RecipientContactId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipient_contact_id");
+
                     b.Property<PriceListStatus>("Status")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("qtkd.price_list_status")
@@ -1616,6 +1680,9 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.HasIndex("PriceListCode")
                         .IsUnique()
                         .HasDatabaseName("price_list_price_list_code_key");
+
+                    b.HasIndex("RecipientContactId")
+                        .HasDatabaseName("price_list_recipient_contact_id_idx");
 
                     b.ToTable("price_list", "qtkd");
                 });
@@ -3044,6 +3111,15 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("customer_status_confirmed_by_fkey");
                 });
 
+            modelBuilder.Entity("QTKD.Domain.Entities.CustomerContactPerson", b =>
+                {
+                    b.HasOne("QTKD.Domain.Entities.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("QTKD.Domain.Entities.MailOutbox", b =>
                 {
                     b.HasOne("QTKD.Domain.Entities.Contract", null)
@@ -3178,6 +3254,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ParentPriceListId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("price_list_parent_price_list_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.CustomerContactPerson", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientContactId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("price_list_recipient_contact_id_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.PriceListCustomerResponse", b =>
