@@ -116,10 +116,6 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
         await service.Suspend(await Actor(ct), Session, code, Key, Parse<SuspendCustomerRequest>(body,
             ["baseVersion", "reasonGroup", "reason", "evidence", "plan", "coordinationNote", "reviewToken"], []), ct);
 
-    [HttpGet("{code}/prices/{id:guid}/date-basis")]
-    public async Task<QTKD.Application.Features.Prices.DateBasis> PriceDateBasis(string code, Guid id, CancellationToken ct) =>
-        await prices.ReviewBasis(await Actor(ct), code, id, ct);
-
     [HttpGet("{code}/records/{group}")]
     public async Task<object> Records(string code, string group, [FromServices] IContractRepository contracts, CancellationToken ct)
     {

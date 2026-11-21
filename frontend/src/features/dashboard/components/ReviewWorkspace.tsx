@@ -11,6 +11,7 @@ import type { ApprovalDecision, ApprovalStepKey } from '@/features/contracts/typ
 import { DECISION_LABELS } from '@/features/contracts/utils/contractStatus';
 import { formatDateTime, formatMoney } from '@/utils/format';
 import type { ActivityItem, StatItem } from '../types/dashboard';
+import { PriceTasksCard } from './PriceTasksCard';
 import { ActionQueueCard, ActivityCard, DashboardHeader, PanelCard, QuickLinksCard, type QueueTab, StatGrid } from './DashboardCards';
 import { CodeLink, LOADING, LoadState, Stack, waitingDays } from './workspaceShared';
 
@@ -351,6 +352,7 @@ export function ReviewWorkspace({
         </Alert>
       )}
       {assignmentNotice && <Alert tone={assignmentNotice.tone} title={assignmentNotice.message} />}
+      {stepKey === 'board' && <PriceTasksCard />}
       <ActionQueueCard
         title="Việc cần làm"
         subtitle={manager ? cfg.subtitleAssign : cfg.subtitleMine}

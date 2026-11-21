@@ -4,6 +4,7 @@ import { Icon } from '@/components/icon/Icon';
 import { ACCOUNT_NAV } from '@/constants/navigation';
 import { formatDateTime } from '@/utils/format';
 import { PanelCard } from './DashboardCards';
+import { PriceTasksCard } from './PriceTasksCard';
 
 export function AccountingWorkspace({ user }: { user: CurrentUser }) {
   const fields = [
@@ -15,6 +16,8 @@ export function AccountingWorkspace({ user }: { user: CurrentUser }) {
   ];
 
   return (
+    <>
+    <PriceTasksCard />
     <div className="dash-main">
       <div className="dash-main__primary">
         <section className="card empty-card">
@@ -49,6 +52,7 @@ export function AccountingWorkspace({ user }: { user: CurrentUser }) {
         </PanelCard>
       </div>
     </div>
+    </>
   );
 }
 

@@ -34,6 +34,8 @@ public sealed partial class PriceRepository(QtkdDbContext db, ILogger<PriceRepos
     }
     public async Task<PriceRow?> Find(Guid id, CancellationToken ct) =>
         (await Read(Lists.Where(p => p.PriceListId == id), ct)).SingleOrDefault();
+    public async Task<Guid?> IdByCode(string code, CancellationToken ct) =>
+        await Lists.Where(p => p.PriceListCode == code).Select(p => (Guid?)p.PriceListId).SingleOrDefaultAsync(ct);
     public Task LockContract(Guid id, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM qtkd.contract WHERE contract_id={id} FOR UPDATE", ct);
     public async Task<PriceRow[]> Chain(PriceRow selected, CancellationToken ct)
@@ -54,7 +56,9 @@ public sealed partial class PriceRepository(QtkdDbContext db, ILogger<PriceRepos
         var readiness = await db.Database.SqlQuery<string>($"""
             SELECT qtkd.price_readiness({row.Id},(clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::text AS "Value"
             """).SingleAsync(ct);
-        var source = row.SourceId is Guid sid ? await Lists.Where(p => p.PriceListId == sid).Select(p => (int?)p.VersionNo).SingleAsync(ct) : null;
+        var origin = row.SourceId is Guid sid ? await Lists.Where(p => p.PriceListId == sid)
+            .Select(p => new { p.VersionNo, p.PriceListCode, Status = p.Status.ToString() }).SingleAsync(ct) : null;
+        var source = origin?.VersionNo;
         var confirmed = await db.Database.SqlQuery<bool>($"SELECT qtkd.price_customer_agreed({row.Id}) AS \"Value\"").SingleAsync(ct);
         var reselect = row.RecipientContactId is Guid person && !await db.Set<CustomerContactPerson>().AnyAsync(c =>
             c.CustomerId == row.CustomerId && c.Id == person && c.RemovedAt == null, ct);
@@ -66,7 +70,8 @@ public sealed partial class PriceRepository(QtkdDbContext db, ILogger<PriceRepos
         return new(row.Id,row.Code,row.ContractCode,row.Version,row.From,row.To,row.AppliedFrom.HasValue ? "approved" : "pending",
             row.Status,row.AppliedFrom,row.AppliedTo,row.SourceId,source,row.AppendixId,row.Reason,
             string.Join(", ",items.Select(i => i.Name).Distinct()),items,JsonSerializer.Deserialize<JsonElement>(readiness),
-            row.RecipientContactId, reselect && row.Status == "Approved", canManage, key, confirmed, row.ChainId ?? row.Id, replacedBy);
+            row.RecipientContactId, reselect && row.Status == "Approved", canManage, key, confirmed, row.ChainId ?? row.Id, replacedBy,
+            origin?.PriceListCode, origin?.Status);
     }
 
     public Task<AppendixOption[]> Appendices(Guid contract, CancellationToken ct) =>

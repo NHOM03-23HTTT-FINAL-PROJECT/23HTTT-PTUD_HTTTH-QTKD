@@ -16,6 +16,7 @@ import { CustomerSearchError, type CustomerStatusDecisionItem } from '@/features
 import { ApiError } from '@/lib/http/client';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
 import type { ActivityItem, ContractProgress, PendingRecord, StatItem } from '../types/dashboard';
+import { PriceTasksCard } from './PriceTasksCard';
 import { ActionQueueCard, ActivityCard, DashboardHeader, PanelCard, PendingRecordsCard, ProgressCard, QuickLinksCard, StatGrid, TableCard } from './DashboardCards';
 import { CodeLink, LOADING, LoadState, Stack, WaitBadge, waitingDays } from './workspaceShared';
 
@@ -234,6 +235,7 @@ export function SalesStaffWorkspace({
           {forbidden} nằm ngoài phạm vi được phân quyền. Hệ thống đã chuyển bạn về trang làm việc.
         </Alert>
       )}
+      <PriceTasksCard />
       <PendingRecordsCard
         records={pendingRecords}
         unread={unread}
@@ -599,6 +601,7 @@ export function SalesManagerWorkspace({
           {forbidden} nằm ngoài phạm vi được phân quyền. Hệ thống đã chuyển bạn về trang làm việc.
         </Alert>
       )}
+      <PriceTasksCard />
       <ActionQueueCard
         title="Việc cần làm"
         subtitle="Bước Rà soát kinh doanh được giao cho bạn · hồ sơ chờ lâu nhất ở trên cùng"

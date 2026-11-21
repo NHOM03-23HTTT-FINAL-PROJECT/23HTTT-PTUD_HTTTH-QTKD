@@ -1,7 +1,8 @@
-import { PriceDetailVersions } from '../PriceVersionsPanel';
+import { PriceVersionsPanel } from '../PriceVersionsPanel';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
+import { Icon } from '@/components/icon/Icon';
 import { ROUTES } from '@/constants/routes';
 import { Alert, type AlertTone } from '@/components/feedback/Alert';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
@@ -9,6 +10,8 @@ import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import { PriceHistoryTable } from '../components/PriceHistoryTable';
 import { PriceApprovalPanel } from '../components/PriceApprovalPanel';
+import { ApplyConditionCard, OfficialBannerAlert, OfficialDeliveryCard, OfficialSendDialog, useOfficialDelivery } from '../components/OfficialDelivery';
+import { partyLog } from '../utils/officialDelivery';
 import { RecordResponseDialog } from '../components/RecordResponseDialog';
 import { SendPriceListDialog } from '../components/SendPriceListDialog';
 import type { ConfirmationState, PriceListFull } from '../types/priceList';
@@ -32,7 +35,11 @@ export function PriceListDetailPage() {
   const [dialog, setDialog] = useState<'send' | 'record' | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
   const [blocked, setBlocked] = useState(false);
+  const [submitRequest, setSubmitRequest] = useState(0);
+  const [sending, setSending] = useState(false);
   const [exportError, setExportError] = useState<unknown>(null);
+  const loaded = state.kind === 'ok' ? state.data.priceList : undefined;
+  const official = useOfficialDelivery(loaded?.id ?? '', loaded?.customerCode ?? '', loaded ? `${loaded.version}:${loaded.status}` : '');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,7 +86,7 @@ export function PriceListDetailPage() {
     if (!c.canSubmit) { setBlocked(true); setPending(''); return; }
     setBlocked(false);
     setPending('');
-    document.getElementById('price-approval')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setSubmitRequest((n) => n + 1);
   }
 
   async function exportAgain(format: string) {
@@ -87,6 +94,13 @@ export function PriceListDetailPage() {
     try { await priceListsApi.exportFile(p.code, p.version, format); } catch (e) { setExportError(e); }
   }
 
+  const ov = official.version;
+  const refresh = () => { official.reload(); void priceListsApi.get(code).then((next) => setState({ kind: 'ok', data: next })).catch(setExportError); };
+  const canSendOfficial = Boolean(ov?.canManage && ov.status === 'Approved' && (['customer', 'accounting'] as const).some((x) => partyLog(ov, x).state !== 'Sent'));
+  const showOfficial = Boolean(ov && (ov.status === 'Approved' || ov.status === 'Effective' || ov.readiness.deliveries.length > 0));
+  const services = [...new Set(p.lines.map((l) => l.serviceName))];
+  const areas = [...new Set(p.lines.map((l) => l.areaName).filter((a): a is string => Boolean(a)))];
+  const basisDoc = data.history.filter((h) => h.kind === 'Agreed' && h.documentName && !h.outdated).at(-1) ?? data.history.filter((h) => h.kind === 'Agreed' && h.documentName).at(-1);
   const variant = (action: Action) => (next === action ? 'primary' : 'secondary');
   return (
     <>
@@ -101,6 +115,8 @@ export function PriceListDetailPage() {
         </div>
         <div className="page-header__actions">
           <Button variant="secondary" onClick={() => navigate(ROUTES.priceLists)}>Về danh sách</Button>
+          {ov && <div id="price-version-actions"><PriceVersionsPanel versions={[ov]} customerCode={p.customerCode} detail onReload={refresh} /></div>}
+          {canSendOfficial && <Button onClick={() => setSending(true)}>Gửi chính thức</Button>}
           {open && (
             <>
               <Button variant={variant('edit')} onClick={() => p.versionNo > 1 ? document.getElementById('price-version-actions')?.scrollIntoView() : setPending('Chỉnh sửa bảng giá (US-PRC-04)')}>Chỉnh sửa</Button>
@@ -111,9 +127,8 @@ export function PriceListDetailPage() {
           )}
         </div>
       </div>
-      <PriceDetailVersions id={p.id} code={p.customerCode} revision={p.version + ':' + p.status}
-        onChange={() => { void priceListsApi.get(code).then(data => setState({ kind: 'ok', data })).catch(setExportError); }} />
-      <PriceApprovalPanel key={code} code={code} onChanged={async () => { const next = await priceListsApi.get(code); setState({ kind: 'ok', data: next }); }} />
+      {official.error && <Alert tone="warning" title={official.error} action={<Button onClick={official.reload}>Thử lại</Button>} />}
+      {showOfficial && <OfficialBannerAlert version={ov} />}
       {pending && <Alert tone="info" title="Chức năng chưa được triển khai">{pending} thuộc use case tiếp theo và chưa có trong phiên bản này.</Alert>}
       {blocked && (
         <Alert tone="danger" title="Chưa thể trình duyệt bảng giá"
@@ -140,19 +155,28 @@ export function PriceListDetailPage() {
       )}
       <div className="price-layout">
         <div className="price-main">
+          {showOfficial && ov && <OfficialDeliveryCard version={ov} recipient={data.customerContact} customerName={p.customerName} onChanged={refresh} />}
           <div className="price-card price-sections">
             <section className="price-section">
               <h2>1. Khách hàng &amp; hợp đồng</h2>
               <dl className="price-read">
                 <div><dt>Khách hàng</dt><dd>{p.customerCode} · {p.customerName}</dd></div>
                 <div><dt>Hợp đồng</dt><dd>{p.contractCode} · {p.contractTitle}</dd></div>
-                <div><dt>Thời hạn hợp đồng</dt><dd>{formatDate(p.contractStart)} – {formatDate(p.contractEnd)}</dd></div>
               </dl>
+              <div className="price-contract-box">
+                <p className="price-contract-box__title"><Icon name="shield" size={16} /> Thông tin hợp đồng {p.contractCode} – lấy từ hồ sơ hợp đồng, không sửa tại đây</p>
+                <dl className="price-read price-read--two">
+                  <div><dt>Thời hạn hợp đồng</dt><dd>{formatDate(p.contractStart)} – {formatDate(p.contractEnd)}</dd></div>
+                  <div><dt>Khu vực thực hiện</dt><dd>{areas.length ? areas.join(' · ') : 'Toàn hợp đồng'}</dd></div>
+                  <div><dt>Dịch vụ trong bảng giá</dt><dd>{services.join(' · ')}</dd></div>
+                </dl>
+              </div>
             </section>
             <section className="price-section">
               <h2>2. Phạm vi áp dụng</h2>
               <dl className="price-read">
-                <div><dt>Dịch vụ áp dụng</dt><dd>{[...new Set(p.lines.map((l) => l.serviceName))].join(' · ')}</dd></div>
+                <div><dt>Cách xác định phạm vi</dt><dd>Theo loại dịch vụ</dd></div>
+                <div><dt>Dịch vụ áp dụng</dt><dd>{services.length} loại dịch vụ thuộc hợp đồng · {services.join(' · ')}</dd></div>
               </dl>
             </section>
             <section className="price-section">
@@ -178,6 +202,18 @@ export function PriceListDetailPage() {
                 </table>
               </div>
             </section>
+            <section className="price-section">
+              <h2>5. Tài liệu căn cứ</h2>
+              {basisDoc ? (
+                <div className="price-doc">
+                  <Icon name="file" size={18} />
+                  <div>
+                    <button type="button" className="price-link" onClick={() => void priceListsApi.downloadResponseDocument(p.code, basisDoc.id, basisDoc.documentName ?? 'tai-lieu').catch(setExportError)}>{basisDoc.documentName}</button>
+                    <div className="price-table__sub">Tài liệu xác nhận của khách hàng · {formatDateTime(basisDoc.at)} · {basisDoc.by}</div>
+                  </div>
+                </div>
+              ) : <p className="price-empty">Chưa có tài liệu xác nhận của khách hàng.</p>}
+            </section>
           </div>
           <PriceHistoryTable code={p.code} rows={data.history} />
         </div>
@@ -192,6 +228,8 @@ export function PriceListDetailPage() {
               <dt>Thời điểm lập</dt><dd>{formatDateTime(p.createdAt)}</dd>
             </dl>
           </section>
+          <PriceApprovalPanel key={code} code={code} submitRequest={submitRequest} onChanged={async () => { const next = await priceListsApi.get(code); setState({ kind: 'ok', data: next }); }} />
+          {showOfficial && ov && <ApplyConditionCard version={ov} />}
           <section className="price-card">
             <h2>Xác nhận của khách hàng</h2>
             <p className="price-card__hint">Căn cứ để trình duyệt bảng giá (US-PRC-05).</p>
@@ -210,6 +248,7 @@ export function PriceListDetailPage() {
           </section>
         </aside>
       </div>
+      {sending && ov && <OfficialSendDialog version={ov} recipient={data.customerContact} customerName={p.customerName} onClose={() => setSending(false)} onChanged={refresh} />}
       {dialog === 'send' && <SendPriceListDialog data={data} onClose={() => setDialog(null)} onSent={onSent} />}
       {dialog === 'record' && <RecordResponseDialog data={data} onClose={() => setDialog(null)} onSaved={onRecorded} />}
     </>

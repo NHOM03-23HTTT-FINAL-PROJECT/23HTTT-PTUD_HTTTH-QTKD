@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '@/app/providers/AuthProvider';
 import { Alert } from '@/components/feedback/Alert';
 import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
@@ -12,8 +11,8 @@ import type { PriceListVersion } from '@/features/customers/types/customerRecord
 
 type Line = { id: string; name: string; area: string; serviceId: string; areaId: string; unit: string; price: number; priceText: string };
 export type PriceVersion = Omit<PriceListVersion, 'items'> & {
-  status: string; appliedFrom?: string; appliedTo?: string; sourceVersion?: number; replacedByVersion?: number; reason?: string; appendixId?: string;
-  readiness: { code: string; billingReviewPending: boolean; customerNotice?: 'Pending' | 'Sent'; deliveries: { party: string; channel: string; state: string; at: string }[]; missing: string[]; conflicts: { priceId: string; version: number; service: string; area: string; from: string; to: string }[] };
+  status: string; appliedFrom?: string; appliedTo?: string; sourceVersion?: number; sourceCode?: string; sourceStatus?: string; replacedByVersion?: number; reason?: string; appendixId?: string;
+  readiness: { code: string; billingReviewPending: boolean; customerNotice?: 'Pending' | 'Sent'; deliveries: { party: string; channel: string; state: string; at: string; by?: string; recipient?: string; version?: number }[]; missing: string[]; conflicts: { priceId: string; version: number; service: string; area: string; from: string; to: string }[] };
   recipientContactId?: string; reselectRecipient: boolean; canManage: boolean; confirmed: boolean; contentKey: string; items: Line[];
 };
 type Basis = { sourceStart: string; contractStart: string; contractEnd: string; appendixStart?: string; lastPeriod?: string; periodEnd?: string; earliest: string };
@@ -21,13 +20,13 @@ type Context = { source: PriceVersion; working?: PriceVersion; basis: Basis; app
 const status: Record<string, string> = { Draft: 'Dự thảo', Approved: 'Đã duyệt', Effective: 'Đang áp dụng', Expired: 'Hết hiệu lực',
   Superseded: 'Bị thay thế', Submitted: 'Chờ duyệt', UnderReview: 'Đang duyệt', RevisionRequested: 'Yêu cầu chỉnh sửa', Rejected: 'Bị từ chối', Cancelled: 'Đã hủy' };
 export const priceStatusLabel = (value: string) => status[value] ?? value;
-const deliveryLabel: Record<string, string> = { Sent: 'Đã gửi', Failed: 'Gửi thất bại', Pending: 'Chờ đối soát gửi', Blocked: 'Chờ đối soát gửi', Cancelled: 'Đã hủy lượt gửi' };
 const awaitingReceipt = (p: PriceVersion) => p.readiness.deliveries.some(d => d.party === 'customer' && ['Pending', 'Blocked'].includes(d.state));
 const waits: Record<string, string> = { NOT_DUE: 'Chưa đến ngày bắt đầu.', WAIT_DELIVERY: 'Chờ kết quả gửi chính thức.',
   WAIT_CONTRACT: 'Chờ hợp đồng đủ điều kiện.', WAIT_PREDECESSOR: 'Chờ xác định khoảng áp dụng của bản liền trước.',
   NO_LINES: 'Bảng giá thiếu dòng giá.', SCOPE_CONFLICT: 'Trùng khoảng áp dụng.', SAME_DAY_APPLIED: 'Bản cũ cùng ngày đã áp dụng. Chờ quyết định nghiệp vụ.',
   READY: 'Đã đủ điều kiện. Đang chờ tác vụ áp dụng.' };
-function errorText(error: unknown) {
+/** Bảng thông báo lỗi duy nhất của luồng bảng giá theo phiên bản và gửi chính thức. */
+export function errorText(error: unknown) {
   const code = error instanceof ApiError ? error.code : '';
   const messages: Record<string, string> = { BILLING_SOURCE_UNAVAILABLE: 'Chưa xác minh được nguồn kỳ tính phí. Hãy thử lại.',
     PRICE_DATE_OUTSIDE_RANGE: 'Ngày nằm ngoài khoảng cho phép. Đối chiếu lại căn cứ kỳ tính phí.',
@@ -37,7 +36,8 @@ function errorText(error: unknown) {
     PRICE_APPLICATION_PENDING: 'Đã ghi nhận việc gửi. Bảng giá đang chờ áp dụng. Có thể thử áp dụng lại.',
     PRICE_DELIVERY_UNCONFIRMED: 'Đang chờ đối soát kết quả gửi email. Kiểm tra nhật ký máy chủ thư trước khi xử lý tiếp.',
     PRICE_DELIVERY_FAILED: 'Gửi email chưa thành công. Kiểm tra người nhận rồi gửi lại.',
-    PRICE_NOT_APPROVED: 'Chỉ gửi chính thức sau khi bảng giá đã duyệt.',
+    PRICE_MESSAGE_REQUIRED: 'Nhập nội dung thông báo (tối đa 5.000 ký tự).',
+    PRICE_NOT_APPROVED: 'Chỉ gửi chính thức sau khi bảng giá đã duyệt.' + (error instanceof ApiError && typeof error.detail.status === 'string' ? ' Trạng thái hiện tại: ' + priceStatusLabel(error.detail.status) + '.' : ''),
     FORBIDDEN: 'Bạn không còn quyền xử lý bảng giá này.', PRICE_DATA_REQUIRED: 'Nhập đầy đủ lý do và căn cứ.',
     PRICE_PERIOD_NOT_BILLED: 'Chưa có dòng tính phí dùng giá này cho dịch vụ và kỳ đã chọn.',
     PRICE_RATE_INVALID: 'Đơn giá phải từ 0 trở lên và có tối đa hai chữ số thập phân.', ACCOUNTING_UNAVAILABLE: 'Chưa có người nhận ở phòng Kế toán.' };
@@ -48,31 +48,13 @@ function formatRate(value: string) {
   const grouped = BigInt(whole).toLocaleString('vi-VN');
   return fraction === '00' || !fraction ? grouped : grouped + ',' + fraction;
 }
-const root = (id: string) => '/prices/' + id;
-const getContext = (id: string, query = '') => apiRequest<Context>(root(id) + '/revision-context' + query);
+const root = (code: string) => '/price-lists/' + encodeURIComponent(code);
+const getContext = (code: string, query = '') => apiRequest<Context>(root(code) + '/revision-context' + query);
 
 function DateBasis({ basis }: { basis: Basis }) {
   return <div className="directory-person"><div><strong>Khoảng ngày bắt đầu cho phép · {basis.earliest} đến {basis.contractEnd}</strong>
     <p>Bản nguồn từ {basis.sourceStart} · Hợp đồng từ {basis.contractStart}{basis.appendixStart && ' · Phụ lục từ ' + basis.appendixStart}</p>
     <p>{basis.lastPeriod ? 'Kỳ gần nhất ' + basis.lastPeriod + ' · Ngày cuối kỳ ' + basis.periodEnd : 'Đã đối chiếu, chưa có kỳ tính phí sử dụng các phiên bản liên quan.'}</p></div></div>;
-}
-export function PriceDetailVersions({ id, code, revision, onChange }: { id: string; code: string; revision: string; onChange: () => void }) {
-  const { can } = useAuth();
-  const allowed = can('prices.manage');
-  const [rows, setRows] = useState<PriceVersion[]>([]);
-  const [attempt, setAttempt] = useState(0);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (!allowed) return;
-    let current = true;
-    apiRequest<PriceVersion[]>('/customers/' + encodeURIComponent(code) + '/records/priceLists')
-      .then(data => { if (current) { setRows(data.filter(p => p.id === id)); setError(''); } })
-      .catch(e => { if (current) setError(errorText(e)); });
-    return () => { current = false; };
-  }, [allowed, code, id, attempt, revision]);
-  if (!allowed) return null;
-  return <div id="price-version-actions">{error && <Alert tone="warning" title={error} action={<Button onClick={() => setAttempt(a => a + 1)}>Thử lại</Button>} />}
-    {!!rows.length && <PriceVersionsPanel versions={rows} customerCode={code} detail onReload={() => { setAttempt(a => a + 1); onChange(); }} />}</div>;
 }
 
 export function PriceVersionsPanel({ versions, customerCode, onReload, detail = false }: { versions: PriceVersion[]; customerCode: string; onReload: () => void; detail?: boolean }) {
@@ -88,7 +70,7 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
   async function action(p: PriceVersion, command: string) {
     setError(''); setBusy(true);
     try {
-      await apiRequest(root(p.id) + '/' + command, { method: 'POST', body: JSON.stringify({ contentKey: p.contentKey, reason }) });
+      await apiRequest(root(p.code) + '/' + command, { method: 'POST', body: JSON.stringify({ contentKey: p.contentKey, reason }) });
       setCancel(undefined); setReason(''); onReload();
     } catch (e) { setError(errorText(e)); onReload(); }
     finally { setBusy(false); }
@@ -100,13 +82,13 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
   async function showBasis(version: PriceVersion) {
     setError('');
     try {
-      const basis = await apiRequest<Basis>('/customers/' + encodeURIComponent(customerCode) + '/prices/' + version.id + '/date-basis');
+      const basis = await apiRequest<Basis>(root(version.code) + '/date-basis');
       setReview({ version, basis });
     } catch (e) { setError(errorText(e)); }
   }
-  async function revise(id: string) {
+  async function revise(code: string) {
     setError('');
-    try { setEditing(await getContext(id)); } catch (e) { setError(errorText(e)); }
+    try { setEditing(await getContext(code)); } catch (e) { setError(errorText(e)); }
   }
   async function select(p: PriceVersion) {
     setError('');
@@ -116,16 +98,17 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
   }
   async function saveRecipient() {
     if (!recipient || !choice) return;
-    try { await apiRequest(root(recipient.id) + '/recipient/' + choice, { method: 'PUT' }); setRecipient(undefined); onReload(); }
+    try { await apiRequest(root(recipient.code) + '/recipient/' + choice, { method: 'PUT' }); setRecipient(undefined); onReload(); }
     catch (e) { setError(errorText(e)); }
   }
-  return <section className="customer-card customer-form"><div className="customer-card__heading"><h2>Bảng giá theo hợp đồng</h2></div>
-    <div className="customer-form__grid" hidden={detail}><InputField label="Hợp đồng, dịch vụ hoặc khu vực" value={term} onChange={e => setTerm(e.target.value)} />
-      <InputField label="Tra giá đã áp dụng tại ngày" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
-    {error && <Alert tone="warning" title={error} />}
-    {!visibleVersions.length && <p>Chưa có phiên bản phù hợp với điều kiện tra cứu.</p>}
+  return <section className={detail ? 'price-actions-inline' : 'customer-card customer-form'}>
+    {!detail && <div className="customer-card__heading"><h2>Bảng giá theo hợp đồng</h2></div>}
+    {!detail && <div className="customer-form__grid"><InputField label="Hợp đồng, dịch vụ hoặc khu vực" value={term} onChange={e => setTerm(e.target.value)} />
+      <InputField label="Tra giá đã áp dụng tại ngày" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>}
+    {error && <div className="price-actions-inline__alert"><Alert tone="warning" title={error} /></div>}
+    {!detail && !visibleVersions.length && <p>Chưa có phiên bản phù hợp với điều kiện tra cứu.</p>}
     {visibleVersions
-      .map(p => <article key={p.id} className="directory-person" aria-label={'Phiên bản ' + p.version}><div>
+      .map(p => <article key={p.id} className={detail ? 'price-actions-inline' : 'directory-person'} aria-label={'Phiên bản ' + p.version}>{!detail && <div>
         <h3>{p.contractCode} · Phiên bản {p.version} · {priceStatusLabel(p.status)}</h3>
         <p>Thời hạn {p.from} – {p.to}{p.sourceVersion && ' · Nguồn từ phiên bản ' + p.sourceVersion}</p>
         {p.appliedFrom && <p>Khoảng áp dụng đã ghi nhận · {p.appliedFrom} – {p.appliedTo}</p>}
@@ -138,20 +121,14 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
         {p.readiness.customerNotice === 'Pending' && <p>Thông báo hiệu lực cho khách hàng đang chờ gửi.</p>}
         {p.readiness.customerNotice === 'Sent' && <p>Đã gửi thông báo hiệu lực cho khách hàng.</p>}
         {p.reselectRecipient && <p>Người nhận đã bị loại. Chọn lại trước khi gửi chính thức.</p>}
-        {p.readiness.deliveries?.map((d,i) => <p key={i}>{d.party === 'customer' ? 'Khách hàng · Email' : 'Kế toán · Nội bộ'} · {deliveryLabel[d.state] ?? d.state} · {new Date(d.at).toLocaleString('vi-VN')}</p>)}
         {p.items.map(l => <p key={l.serviceId + l.areaId}>{l.name} · {l.area} · {formatRate(l.priceText)} / {l.unit}</p>)}
         {p.status === 'Draft' && <p>{p.confirmed ? 'Đã có xác nhận cho nội dung hiện tại. Chờ luồng trình duyệt.' : 'Chờ xác nhận của khách hàng cho đúng nội dung phiên bản.'}</p>}
-      </div><div className="directory-actions">
+      </div>}<div className={detail ? 'price-actions-inline' : 'directory-actions'}>
         {!detail && <Link to={'/bang-gia/' + encodeURIComponent(p.code)}>Mở chi tiết bảng giá {p.code}</Link>}
-        {p.canManage && p.status === 'Approved' && <>
-          {p.readiness.missing.includes('Customer') && !awaitingReceipt(p) && <Button disabled={busy} onClick={() => void action(p, 'official/customer')}>Gửi chính thức cho khách hàng</Button>}
-          {p.readiness.code === 'READY' && <Button disabled={busy} onClick={() => void action(p, 'retry-application')}>Thử áp dụng lại</Button>}
-          {p.readiness.missing.includes('Accounting') && <Button disabled={busy} onClick={() => void action(p, 'official/accounting')}>Gửi nội bộ cho Kế toán</Button>}
-        </>}
-        {p.canManage && ['Draft','Rejected','RevisionRequested'].includes(p.status) && <Button variant="ghost" onClick={() => { setReason(''); setCancel(p); }}>Hủy bảng giá</Button>}
+        {p.canManage && ['Draft','Rejected','RevisionRequested'].includes(p.status) && <Button variant={detail ? 'secondary' : 'ghost'} className={detail ? 'price-cancel-btn' : undefined} onClick={() => { setReason(''); setCancel(p); }}>Hủy bảng giá</Button>}
         {p.sourceVersion && <Button variant="ghost" onClick={() => void showBasis(p)}>Đối chiếu căn cứ ngày</Button>}
         {p.canManage && (['Approved','Effective'].includes(p.status) || p.sourceVersion && ['Draft','Submitted','UnderReview','RevisionRequested','Rejected'].includes(p.status)) &&
-          <Button variant="secondary" onClick={() => void revise(p.id)}>{['Approved','Effective'].includes(p.status) ? 'Tạo phiên bản mới' : 'Mở phiên bản'}</Button>}
+          <Button variant="secondary" onClick={() => void revise(p.code)}>{['Approved','Effective'].includes(p.status) ? 'Tạo phiên bản mới' : 'Mở phiên bản'}</Button>}
         {p.canManage && p.status === 'Approved' && p.readiness.missing.includes('Customer') && !awaitingReceipt(p) &&
           <Button variant="secondary" onClick={() => void select(p)}>Chọn người nhận</Button>}
       </div></article>)}
@@ -201,7 +178,7 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
     const search = new URLSearchParams({ useSelection: 'true' });
     if (from) search.set('proposed',from);
     if (appendix) search.set('appendix',appendix);
-    const timer = setTimeout(() => getContext(current.id,'?' + search).then(v => { if (active) { setBasis(v.basis); setError(''); } })
+    const timer = setTimeout(() => getContext(current.code,'?' + search).then(v => { if (active) { setBasis(v.basis); setError(''); } })
       .catch(e => { if (active) setError(errorText(e)); }),150);
     return () => { active = false; clearTimeout(timer); };
   }, [current.id,from,appendix,refresh]);
@@ -210,7 +187,7 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
     if (!from || from < basis.earliest || to < from || to > basis.contractEnd) { setError('Chọn ngày trong khoảng cho phép.'); return; }
     if (!reason.trim() || rates.some(v => !/^\d{1,17}([.,]\d{1,2})?$/.test(v.trim()))) { setError('Nhập lý do và đơn giá hợp lệ với tối đa hai chữ số thập phân.'); return; }
     setBusy(true);
-    try { await apiRequest(root(current.id) + (context.working ? '/revision' : '/revisions'), {
+    try { await apiRequest(root(current.code) + (context.working ? '/revision' : '/revisions'), {
       method: context.working ? 'PUT' : 'POST', body: JSON.stringify({ from,to,reason,appendixId: appendix || null,contentKey:current.contentKey,
         rates: current.items.map((l,i) => ({ serviceId:l.serviceId,areaId:l.areaId,price:rates[i].trim().replace(',', '.') })) }) }); onSaved(); }
     catch(e) {
@@ -225,7 +202,7 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
     setBusy(true);
     setReferralFeedback(undefined);
     try {
-      await apiRequest(root(current.id) + '/accounting-requests', {
+      await apiRequest(root(current.code) + '/accounting-requests', {
         method: 'POST',
         headers: { 'Idempotency-Key': referKey },
         body: JSON.stringify({ period, serviceId: service, reason: referReason, basis: reference }),

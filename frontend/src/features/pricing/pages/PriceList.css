@@ -128,3 +128,29 @@
 .price-group__contract h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
 .price-table--clickable tbody tr { cursor: pointer; }
 .price-table--clickable tbody tr:hover td { background: var(--accent-soft, #eff6ff); }
+
+/* SYS-PRC-03 · gửi chính thức */
+.price-official__actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.price-send { display: flex; flex-direction: column; gap: 12px; }
+.price-send__facts { margin: 0; padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; font-size: 13px; background: var(--bg-subtle, #f8fafc); border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; }
+.price-send__facts dt { color: var(--text-secondary, #475569); }
+.price-send__facts dd { margin: 2px 0 0; font-weight: 600; color: var(--text-primary, #0f172a); }
+.price-card .price-table-wrap { margin-top: 12px; }
+@media (max-width: 720px) { .price-send__facts { grid-template-columns: 1fr; } }
+
+/* Trang chi tiết: các nút của phiên bản (hủy, tạo phiên bản mới…) nằm cùng hàng nút đầu trang, không còn thẻ riêng. */
+.price-actions-inline, #price-version-actions { display: contents; }
+.price-actions-inline__alert { flex: 1 0 100%; }
+.price-cancel-btn { color: var(--status-danger, #dc2626); border-color: var(--status-danger, #dc2626); }
+.price-send__tabs { display: flex; gap: 8px; }
+.price-send__tab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; background: var(--bg-surface, #fff); font: inherit; font-weight: 600; cursor: pointer; }
+.price-send__tab[aria-selected="true"] { border-color: var(--accent-strong, #1d4ed8); background: var(--accent-soft, #eff6ff); }
+.price-send__tab:disabled { cursor: not-allowed; opacity: .6; }
+
+/* Chi tiết bảng giá: khối thông tin hợp đồng khóa, tài liệu căn cứ, lượt duyệt gọn ở cột phải */
+.price-contract-box { padding: 12px 16px; background: var(--bg-subtle, #f8fafc); border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; }
+.price-contract-box__title { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12px; color: var(--text-secondary, #475569); }
+.price-doc { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; }
+.price-rounds { margin-top: 12px; font-size: 13px; }
+.price-rounds > summary { cursor: pointer; font-weight: 600; }
+.price-meta .status-badge { max-width: 100%; white-space: normal; }

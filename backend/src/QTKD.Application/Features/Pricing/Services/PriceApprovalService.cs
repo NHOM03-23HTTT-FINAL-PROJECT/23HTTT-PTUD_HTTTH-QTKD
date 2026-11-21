@@ -23,6 +23,9 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
     private static void Version(PriceApprovalData d, int version) => ContractRules.RequireVersion(d.List.Version, version);
     private static void Owner(Actor actor, PriceApprovalData d) => ContractRules.RequireOwner(actor, d.List.OwnerId);
 
+    /// <summary>Danh sách bảng giá đang chờ chính tài khoản này xử lý (dashboard "Việc cần làm").</summary>
+    public Task<IReadOnlyList<PriceTask>> Tasks(Actor actor, CancellationToken ct) => repository.TasksAsync(actor, ct);
+
     public Task<object> Progress(Actor actor, string code, CancellationToken ct) =>
         repository.LockedAsync(actor, code, d => View(actor, d, ct), ct);
 

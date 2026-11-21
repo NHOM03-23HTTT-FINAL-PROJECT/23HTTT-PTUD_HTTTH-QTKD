@@ -150,5 +150,50 @@ public sealed class PriceApprovalRepository(QtkdDbContext db, TimeProvider clock
         ActedAt = clock.GetUtcNow().UtcDateTime, StatusBefore = before, StatusAfter = p.Status.ToString(),
         ValueAfter = JsonSerializer.Serialize(details, new JsonSerializerOptions(JsonSerializerDefaults.Web)), Note = note
     });
+    public async Task<IReadOnlyList<PriceTask>> TasksAsync(Actor actor, CancellationToken ct)
+    {
+        var assign = await CanAssignAsync(actor, ct);
+        var role = actor.Role;
+        // Mỗi nhánh chỉ trả bảng giá đang chờ đúng tài khoản này; trạng thái được suy ra từ dữ liệu, không lưu bảng việc riêng.
+        var rows = await db.Database.SqlQuery<PriceTaskRow>($"""
+            WITH b AS (
+              SELECT p.price_list_id, p.price_list_code, p.status::text AS status, p.owner_id, p.effective_from, p.effective_to, p.updated_at, p.applied_at,
+                     cu.customer_name
+              FROM qtkd.price_list p JOIN qtkd.contract c ON c.contract_id = p.contract_id JOIN qtkd.customer cu ON cu.customer_id = c.customer_id),
+            r AS (SELECT price_list_id, party, sent_at FROM qtkd.price_delivery_receipt),
+            t AS (
+              SELECT b.*, 'ReadyToSubmit' AS kind, b.updated_at AS since, NULL::text AS detail FROM b
+                WHERE {role} = 'SalesStaff' AND b.owner_id = {actor.Id} AND b.status = 'Draft' AND qtkd.price_customer_agreed(b.price_list_id)
+              UNION ALL SELECT b.*, 'NeedsRevision', b.updated_at, NULL FROM b
+                WHERE {role} = 'SalesStaff' AND b.owner_id = {actor.Id} AND b.status = 'RevisionRequested'
+              UNION ALL SELECT b.*, 'Rejected', b.updated_at, NULL FROM b
+                WHERE {role} = 'SalesStaff' AND b.owner_id = {actor.Id} AND b.status = 'Rejected'
+              UNION ALL SELECT b.*, 'SendOfficial', b.updated_at,
+                     'Còn thiếu: ' || concat_ws(', ', CASE WHEN NOT EXISTS (SELECT 1 FROM r WHERE r.price_list_id = b.price_list_id AND r.party = 'Customer') THEN 'khách hàng' END,
+                                                      CASE WHEN NOT EXISTS (SELECT 1 FROM r WHERE r.price_list_id = b.price_list_id AND r.party = 'Accounting') THEN 'Phòng Kế toán' END) FROM b
+                WHERE {role} = 'SalesStaff' AND b.owner_id = {actor.Id} AND b.status = 'Approved'
+                  AND (SELECT count(DISTINCT r.party) FROM r WHERE r.price_list_id = b.price_list_id) < 2
+              UNION ALL SELECT b.*, 'ReviewStep', s.assigned_at, 'Bước 1 · Trưởng phòng Kinh doanh' FROM b
+                JOIN qtkd.approval_round ar ON ar.price_list_id = b.price_list_id AND ar.result = 'Running'
+                JOIN qtkd.approval_step s ON s.approval_round_id = ar.approval_round_id AND s.step_order = 1 AND s.assignee_id = {actor.Id} AND s.step_status IN ('Pending', 'Reviewing')
+                WHERE {role} = 'SalesManager'
+              UNION ALL SELECT b.*, 'Approve', s.assigned_at, 'Bước 2 · Ban Giám đốc' FROM b
+                JOIN qtkd.approval_round ar ON ar.price_list_id = b.price_list_id AND ar.result = 'Running'
+                JOIN qtkd.approval_step s ON s.approval_round_id = ar.approval_round_id AND s.step_order = 2 AND s.assignee_id = {actor.Id} AND s.step_status IN ('Pending', 'Reviewing')
+                WHERE {role} IN ('BoardMember', 'BoardChair')
+              UNION ALL SELECT b.*, 'Assign', s1.decided_at, 'Bước 2 · Ban Giám đốc chưa có người duyệt' FROM b
+                JOIN qtkd.approval_round ar ON ar.price_list_id = b.price_list_id AND ar.result = 'Running'
+                JOIN qtkd.approval_step s1 ON s1.approval_round_id = ar.approval_round_id AND s1.step_order = 1 AND s1.decision = 'Approve'
+                JOIN qtkd.approval_step s2 ON s2.approval_round_id = ar.approval_round_id AND s2.step_order = 2 AND s2.assignee_id IS NULL
+                WHERE {assign} AND {role} IN ('BoardMember', 'BoardChair')
+              UNION ALL SELECT b.*, 'AccountingNotice', r.sent_at, 'Đã gửi nội bộ cho Phòng Kế toán' FROM b JOIN r ON r.price_list_id = b.price_list_id AND r.party = 'Accounting'
+                WHERE {role} = 'Accountant' AND b.status IN ('Approved', 'Effective') AND (b.applied_at IS NULL OR b.applied_at > now() - interval '14 days'))
+            SELECT price_list_code AS "Code", customer_name AS "Customer", kind AS "Kind", status AS "Status", since AS "Since",
+                   effective_from AS "EffectiveFrom", effective_to AS "EffectiveTo", detail AS "Detail"
+            FROM t ORDER BY since DESC NULLS LAST LIMIT 100
+            """).ToListAsync(ct);
+        return rows.Select(x => new PriceTask(x.Code, x.Customer, x.Kind, x.Status, x.Since ?? DateTime.UtcNow, x.EffectiveFrom, x.EffectiveTo, x.Detail)).ToList();
+    }
+    private sealed record PriceTaskRow(string Code, string Customer, string Kind, string Status, DateTime? Since, DateOnly EffectiveFrom, DateOnly EffectiveTo, string? Detail);
     public async Task SaveAsync(CancellationToken ct) { await db.SaveChangesAsync(ct); }
 }

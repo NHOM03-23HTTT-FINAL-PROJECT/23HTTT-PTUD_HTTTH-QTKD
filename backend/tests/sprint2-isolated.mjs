@@ -124,7 +124,9 @@ try {
   page.on('response',r=>audit.trace(r.request().method(),r.url(),r.status(),'Edge'));
   const errors=[]; page.on('pageerror',e=>errors.push(e.message));
   const token=await login(page);
+  const byCode=async p=>{const m=/^\/prices\/([0-9a-f-]{36})(\/.*)?$/.exec(p);return m?'/price-lists/'+(await one('SELECT price_list_code FROM qtkd.price_list WHERE price_list_id=$1',[m[1]])).price_list_code+(m[2]??''):p;};
   async function call(method,path,data,key=randomUUID()){
+    path=await byCode(path);
     const r=await fetch(api+'/api/v1'+path,{method,headers:{Authorization:'Bearer '+token,Origin:base,'Content-Type':'application/json','X-QTKD-CSRF':'1','Idempotency-Key':key},body:data===undefined?undefined:JSON.stringify(data)});
     const out=await r.text();return {status:r.status,data:out?JSON.parse(out):null};
   }

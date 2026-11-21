@@ -22,9 +22,12 @@ public interface IPriceApprovalRepository
     void AddRound(ApprovalRound round, IEnumerable<ApprovalStep> steps);
     void Notify(Guid recipient, Guid list, string content);
     void Audit(Actor actor, PriceList list, string action, string before, object details, string? note);
+    Task<IReadOnlyList<PriceTask>> TasksAsync(Actor actor, CancellationToken ct);
     Task SaveAsync(CancellationToken ct);
 }
 
+/// <summary>Việc cần làm trên dashboard. Kind: ReadyToSubmit, NeedsRevision, Rejected, SendOfficial, ReviewStep, Approve, Assign, AccountingNotice.</summary>
+public sealed record PriceTask(string Code, string Customer, string Kind, string Status, DateTime Since, DateOnly EffectiveFrom, DateOnly EffectiveTo, string? Detail);
 public sealed record PriceApprover(Guid Id, string Name);
 public sealed record PriceApprovalConflict(string PriceListCode, string Status, string Service, string? Area, DateOnly From, DateOnly To);
 public sealed record PriceApprovalData(PriceList List, Contract Contract, Customer Customer,

@@ -16,7 +16,7 @@ namespace QTKD.Infrastructure.Repositories;
 
 public sealed partial class PriceRepository
 {
-    public async Task<OfficialDispatch> PrepareDispatch(PriceRow row, Actor actor, string party, string contentKey, CancellationToken ct)
+    public async Task<OfficialDispatch> PrepareDispatch(PriceRow row, Actor actor, string party, string contentKey, string? message, CancellationToken ct)
     {
         var document = await documents.GetAsync(actor, row.Code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         if (contentKey != document.Version.ToString(CultureInfo.InvariantCulture)) throw new BusinessException("PRICE_CHANGED", 409);
@@ -24,15 +24,10 @@ public sealed partial class PriceRepository
         var prior = logs.Where(m => m.PriceListId == row.Id && m.ContentVersion == document.Version && m.Purpose == "PriceListOfficial" && m.Party == party);
         if (await prior.AnyAsync(m => m.State == "Sent", ct)) return new();
         if (await prior.AnyAsync(m => m.State == "Pending" || m.State == "Blocked", ct)) return new(Error: "PRICE_DELIVERY_UNCONFIRMED");
-        if (row.Status != "Approved") throw new BusinessException("PRICE_NOT_APPROVED", 409);
+        if (row.Status != "Approved") throw new BusinessException("PRICE_NOT_APPROVED", 409, new { status = row.Status });
 
         var title = $"Bảng giá đã duyệt {document.Code} · phiên bản {document.VersionNo}";
-        var body = $"{title}. Áp dụng từ {document.EffectiveFrom:dd/MM/yyyy} đến {document.EffectiveTo:dd/MM/yyyy}.";
-        if (row.SourceId is Guid parent)
-        {
-            var oldCode = await Lists.Where(p => p.PriceListId == parent).Select(p => p.PriceListCode).SingleAsync(ct);
-            body += $" Bảng giá {oldCode} thôi áp dụng từ {document.EffectiveFrom:dd/MM/yyyy}.";
-        }
+        var body = message ?? await DefaultNotice(row, document, title, ct);
         var now = clock.GetUtcNow().UtcDateTime;
         var entry = new MailOutbox { Id = Guid.NewGuid(), RecordType = DocumentRecordType.PriceList, PriceListId = row.Id,
             Purpose = "PriceListOfficial", Party = party, ContentVersion = document.Version, Body = body, Subject = title,
@@ -66,6 +61,14 @@ public sealed partial class PriceRepository
         logs.Add(entry);
         await db.SaveChangesAsync(ct);
         return new(party == "customer" ? entry.Id : null);
+    }
+
+    private async Task<string> DefaultNotice(PriceRow row, PriceListView document, string title, CancellationToken ct)
+    {
+        var body = $"{title}. Áp dụng từ {document.EffectiveFrom:dd/MM/yyyy} đến {document.EffectiveTo:dd/MM/yyyy}.";
+        if (row.SourceId is not Guid parent) return body;
+        var oldCode = await Lists.Where(p => p.PriceListId == parent).Select(p => p.PriceListCode).SingleAsync(ct);
+        return body + $" Bảng giá {oldCode} thôi áp dụng từ {document.EffectiveFrom:dd/MM/yyyy}.";
     }
 
     private async Task<CustomerContactPerson?> OfficialContact(PriceRow row, CancellationToken ct)

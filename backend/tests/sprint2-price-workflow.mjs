@@ -13,7 +13,9 @@ export async function testPriceLifecycle({ db, one, ids, api, call, seed, passwo
     assert.equal(r.status, expected, label + ' ' + JSON.stringify(r.data));
     return r.data;
   }
+  const byCode=async p=>{const m=/^\/prices\/([0-9a-f-]{36})(\/.*)?$/.exec(p);return m?'/price-lists/'+(await one('SELECT price_list_code FROM qtkd.price_list WHERE price_list_id=$1',[m[1]])).price_list_code+(m[2]??''):p;};
   async function request(method, path, data, user = 'demo.sales') {
+    path = await byCode(path);
     const multipart = data instanceof FormData;
     const r = await fetch(api + '/api/v1' + path, {method,
       headers: {Origin:base, 'X-QTKD-CSRF':'1', 'Idempotency-Key':randomUUID(),

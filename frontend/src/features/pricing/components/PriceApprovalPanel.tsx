@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
+import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { Alert } from '@/components/feedback/Alert';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { documentRequest } from '@/features/contracts/api/documentApi';
@@ -38,7 +40,8 @@ export function approvalError(error: unknown): string {
   };
   return error instanceof ApiError ? messages[error.code] ?? 'Chưa hoàn tất thao tác. Kiểm tra dữ liệu và thử lại.' : 'Không kết nối được máy chủ.';
 }
-export function PriceApprovalPanel({ code, onChanged }: { code: string; onChanged: () => Promise<void> }) {
+/** `submitRequest` tăng lên khi người dùng bấm "Trình duyệt" ở đầu trang; panel mở hộp thoại trình duyệt tương ứng. */
+export function PriceApprovalPanel({ code, onChanged, submitRequest = 0 }: { code: string; onChanged: () => Promise<void>; submitRequest?: number }) {
   const { user } = useAuth();
   const [data, setData] = useState<Progress | null>(null);
   const [error, setError] = useState('');
@@ -56,6 +59,21 @@ export function PriceApprovalPanel({ code, onChanged }: { code: string; onChange
       .then(setData).catch(e => { if (!abort.signal.aborted) setError(approvalError(e)); });
     return () => abort.abort();
   }, [code, revision, user?.id]);
+  const [params, setParams] = useSearchParams();
+  // Liên kết từ dashboard (?action=assign) mở thẳng hộp thoại phân công khi người dùng có quyền.
+  useEffect(() => {
+    if (params.get('action') !== 'assign' || !data) return;
+    if (data.canAssign) open('assign');
+    setParams((p) => { p.delete('action'); return p; }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, data]);
+  const handled = useRef(submitRequest);
+  useEffect(() => {
+    if (submitRequest === handled.current || !data) return;
+    handled.current = submitRequest;
+    if (data.canSubmit && user?.permissions.has('contracts.create')) open('submit');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitRequest, data]);
   function open(next: Action) { setAction(next); setComment(''); setAssignee(''); setError(''); setConflicts([]); }
   async function save() {
     if (!data || !action || lock.current) return;
@@ -76,19 +94,30 @@ export function PriceApprovalPanel({ code, onChanged }: { code: string; onChange
     } catch (e) { setError(approvalError(e)); setConflicts(priceConflicts(e)); }
     finally { lock.current = false; setBusy(false); }
   }
+  const latest = data?.rounds.reduce<Round | undefined>((a, r) => (!a || r.no > a.no ? r : a), undefined);
+  const stepText = (r: Round, s: Step) => s.decision ? `${LABEL[s.decision]} · ${s.assigneeName ?? ''}${s.decidedAt ? ' · ' + formatDateTime(s.decidedAt) : ''}`
+    : s.assigneeName ? `${s.status === 'Completed' ? 'Đã xử lý' : LABEL[s.status] ?? s.status} · ${s.assigneeName}`
+      : r.result === 'Running' && s.order === 2 ? `Chờ phân công: ${data?.assignmentManagers.map(m => m.name).join(', ') || 'Đầu mối Ban Giám đốc chưa được cấu hình'}` : 'Chưa phân công';
   return <section id="price-approval" className="price-card" aria-labelledby="price-approval-title">
-    <div className="page-header"><h2 id="price-approval-title">Tiến độ và lịch sử phê duyệt</h2><Button variant="secondary" disabled={busy} onClick={() => setRevision(n => n + 1)}>Làm mới</Button></div>
+    <h2 id="price-approval-title">Lượt duyệt</h2>
+    <p className="price-card__hint">Hệ thống ghi nhận khi trình; bản nội dung trình không sửa được. {data && <>Cập nhật {formatDateTime(data.asOf)} · <button type="button" className="price-link" disabled={busy} onClick={() => setRevision(n => n + 1)}>Làm mới</button></>}</p>
     {error && !action && <Alert tone="danger" title="Chưa tải được kết quả">{error}</Alert>}
     {!data ? <p role="status">{error ? 'Có thể thử tải lại.' : 'Đang tải tiến độ…'}</p> : <>
-      <p>Cập nhật lúc {formatDateTime(data.asOf)}. Xem hồ sơ không làm bắt đầu bước duyệt.</p>
-      <div className="page-header__actions">
-        {data.canSubmit && user?.permissions.has('contracts.create') && <Button onClick={() => open('submit')}>Trình duyệt</Button>}
+      {(data.canWithdraw || data.canDecide || data.canAssign) && <div className="price-official__actions">
         {data.canWithdraw && <Button variant="secondary" onClick={() => open('withdraw')}>Rút bảng giá</Button>}
         {data.canDecide && user?.permissions.has('approvals.approve') && <>{(['approve', 'revision', 'reject'] as Action[]).map(a => <Button key={a} variant="secondary" onClick={() => open(a)}>{ACTION[a]}</Button>)}</>}
         {data.canAssign && <Button onClick={() => open('assign')}>Phân công người duyệt BGĐ</Button>}
-      </div>
-      {data.status === 'Approved' && <Alert tone="info" title="Đã duyệt nội bộ">Bảng giá giữ trạng thái Đã duyệt. Cần gửi chính thức cho khách hàng và Kế toán trước khi đưa vào áp dụng.</Alert>}
-      {!data.rounds.length && <p>Chưa có lượt trình duyệt.</p>}
+      </div>}
+      {!latest && <p>Chưa có lượt trình duyệt.</p>}
+      {latest && <dl className="price-meta">
+        <dt>Lượt</dt><dd>Lượt {latest.no} · {LABEL[latest.result] ?? latest.result}</dd>
+        <dt>Người trình</dt><dd>{latest.submittedByName} · {formatDateTime(latest.submittedAt)}</dd>
+        {latest.steps.map(s => <Fragment key={s.id}><dt>Bước {s.order} · {s.name}</dt>
+          <dd><StatusBadge label={stepText(latest, s)} tone={s.decision === 'Approve' ? 'success' : s.decision === 'Reject' ? 'danger' : s.decision ? 'warning' : 'neutral'} />
+            {s.comment && <span className="price-table__sub"> {s.comment}</span>}</dd></Fragment>)}
+        <dt>Bản nội dung trình</dt><dd>Đã cố định · nội dung bản {latest.version}</dd>
+      </dl>}
+      {!!data.rounds.length && <details className="price-rounds"><summary>Chi tiết các lượt, nội dung và căn cứ đã trình</summary>
       {data.rounds.map(r => <article key={r.id} className="side-card">
         <h3>Lượt {r.no} · {LABEL[r.result] ?? r.result}</h3><p>{r.submittedByName} · {formatDateTime(r.submittedAt)} · bản nội dung {r.version}</p>
         {r.endReason && <p>{r.endReason === 'RequesterWithdrawal' ? 'Người trình đã rút bảng giá.' : r.endReason === 'DocumentCancelled' ? 'Lượt dừng do hồ sơ bị hủy.' : r.endReason}</p>}
@@ -104,6 +133,7 @@ export function PriceApprovalPanel({ code, onChanged }: { code: string; onChange
           {r.snapshot.basis?.appendix && <div><p>Phụ lục căn cứ: {r.snapshot.basis.appendix.code}</p>{r.snapshot.basis.appendix.attachments.map(f => <Button key={f.id} variant="secondary" onClick={() => void priceListsApi.downloadBasis(code, r.id, f.id, f.fileName).catch(e => setError(approvalError(e)))}>{f.fileName}</Button>)}</div>}
         </details>
       </article>)}
+      </details>}
     </>}
     {action && <Dialog title={`${ACTION[action]} ${code}`} onClose={() => { if (!busy) setAction(null); }} actions={<><Button variant="secondary" disabled={busy} onClick={() => setAction(null)}>Đóng</Button><Button disabled={busy} onClick={() => void save()}>{busy ? 'Đang ghi nhận…' : 'Xác nhận'}</Button></>}>
       <div className="dialog__body">{action === 'submit' ? <p>Trình đúng nội dung hiện tại và tài liệu xác nhận khách hàng theo tuyến Trưởng phòng Kinh doanh → Ban Giám đốc. Nội dung bị khóa trong thời gian chờ duyệt.</p>

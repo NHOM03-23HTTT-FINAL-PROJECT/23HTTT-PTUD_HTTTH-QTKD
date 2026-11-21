@@ -19,7 +19,7 @@ public sealed record PriceView(Guid Id, string Code, string ContractCode, int Ve
     string State, string Status, DateOnly? AppliedFrom, DateOnly? AppliedTo, Guid? SourceId, int? SourceVersion,
     Guid? AppendixId, string? Reason, string Service, PriceItem[] Items, JsonElement Readiness,
     Guid? RecipientContactId, bool ReselectRecipient, bool CanManage, string ContentKey, bool Confirmed,
-    Guid ChainId, int? ReplacedByVersion);
+    Guid ChainId, int? ReplacedByVersion, string? SourceCode = null, string? SourceStatus = null);
 public sealed record DateBasis(DateOnly SourceStart, DateOnly ContractStart, DateOnly ContractEnd, DateOnly? AppendixStart,
     string? LastPeriod, DateOnly? PeriodEnd, DateOnly Earliest);
 public sealed record PriceRate(Guid ServiceId, Guid? AreaId,
@@ -34,6 +34,7 @@ public sealed record OfficialDispatch(Guid? MailId = null, string? Error = null)
 public interface IPriceRepository
 {
     Task<PriceRow?> Find(Guid id, CancellationToken ct);
+    Task<Guid?> IdByCode(string code, CancellationToken ct);
     Task LockContract(Guid id, CancellationToken ct);
     Task<PriceRow[]> Chain(PriceRow selected, CancellationToken ct);
     Task<PriceRow[]> ForCustomer(Guid customer, CancellationToken ct);
@@ -44,7 +45,7 @@ public interface IPriceRepository
     Task SelectRecipient(PriceRow row, Guid person, CancellationToken ct);
     Task ToAccounting(PriceRow row, AccountingRequest request, Guid actor, string key, CancellationToken ct);
     Task Cancel(PriceRow row, string reason, Guid actor, CancellationToken ct);
-    Task<OfficialDispatch> PrepareDispatch(PriceRow row, Actor actor, string party, string contentKey, CancellationToken ct);
+    Task<OfficialDispatch> PrepareDispatch(PriceRow row, Actor actor, string party, string contentKey, string? message, CancellationToken ct);
     Task<string?> DeliverReserved(PriceRow row, Actor actor, Guid attempt, CancellationToken ct);
     Task ApplyAfterDelivery(Guid id, CancellationToken ct);
     Task ProcessDue(CancellationToken ct);
@@ -73,12 +74,15 @@ public sealed class PriceVersionService(IPriceRepository prices, ICustomerReposi
         return result.ToArray();
     }
 
-    public async Task<DateBasis> ReviewBasis(Guid actorId, string code, Guid versionId, CancellationToken ct)
+    /// <summary>Đổi mã bảng giá (BG-…) sang id nội bộ; mọi API bảng giá đều định danh theo mã.</summary>
+    public async Task<Guid> IdOf(string code, CancellationToken ct) =>
+        await prices.IdByCode(code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+
+    public async Task<DateBasis> ReviewBasis(Guid actorId, string code, CancellationToken ct)
     {
         var actor = await Reader(actorId, ct);
-        var customer = await customers.Find(actor.DepartmentId, code, false, ct);
-        var version = await prices.Find(versionId, ct);
-        if (customer is null || version is null || version.CustomerId != customer.Id)
+        var version = await prices.Find(await IdOf(code, ct), ct);
+        if (version is null || await customers.Find(actor.DepartmentId, version.CustomerId, ct) is null)
             throw new BusinessException("NOT_FOUND", 404);
         return await prices.Basis(version.SourceId ?? version.Id, version.From, version.AppendixId, false, ct);
     }
@@ -176,14 +180,17 @@ public sealed class PriceVersionService(IPriceRepository prices, ICustomerReposi
         await tx.Commit(ct);
     }
 
-    public async Task Dispatch(Actor actor, Guid session, Guid id, string party, string contentKey, CancellationToken ct)
+    public async Task Dispatch(Actor actor, Guid session, Guid id, string party, string contentKey, string? message, CancellationToken ct)
     {
         if (party is not ("customer" or "accounting")) throw new BusinessException("VALIDATION", 422);
+        // SYS-PRC-03 step 3/5: the sender may edit the notice text; an empty or oversized text is rejected.
+        if (message is not null && (string.IsNullOrWhiteSpace(message) || message.Trim().Length > 5000)) throw new BusinessException("PRICE_MESSAGE_REQUIRED", 422);
+        message = message?.Trim();
         OfficialDispatch plan;
         await using (var tx = await customers.Begin(ct))
         {
             var row = await Authorized(actor.Id, session, id, ct);
-            plan = await prices.PrepareDispatch(row, actor, party, contentKey, ct);
+            plan = await prices.PrepareDispatch(row, actor, party, contentKey, message, ct);
             await tx.Commit(ct);
         }
         var failure = plan.Error;
