@@ -2,17 +2,41 @@
 ' SYS-CTR-10 – Phân công người duyệt hồ sơ hợp đồng (US-CTR-29)
 ' Luồng web: /phe-duyet/phan-cong (ApprovalAssignmentPage + AssignDialog)
 ' Nguồn: docs/specs/approvals/SYS-CTR-10.md
-autonumber "[000]"
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam TitleFontSize 16
+skinparam ArrowColor #32536C
+skinparam ActorBackgroundColor #E7F0F7
+skinparam ActorBorderColor #32536C
+skinparam BoundaryBackgroundColor #E7F0F7
+skinparam BoundaryBorderColor #32536C
+skinparam ControlBackgroundColor #E7F0F7
+skinparam ControlBorderColor #32536C
+skinparam DatabaseBackgroundColor #E7F0F7
+skinparam DatabaseBorderColor #32536C
+skinparam SequenceLifeLineBorderColor #32536C
+skinparam SequenceLifeLineBackgroundColor #D6E8F7
+skinparam SequenceGroupBorderColor #32536C
+skinparam SequenceGroupHeaderFontStyle bold
+
+title <b>SYS-CTR-10 · Phân công người duyệt hồ sơ hợp đồng</b>
+hide footbox
+autonumber "<b>[000]"
 
 actor "Trưởng bộ phận" as User
 boundary "Giao diện phân công người duyệt" as UI
 control "Dịch vụ phân công người duyệt" as Svc
 database "Cơ sở dữ liệu" as Db
 
+activate User
 User -> UI: Mở "Phân công người duyệt"\n(từ menu hoặc thông báo "Hồ sơ chờ phân công")
+activate UI
 UI -> Svc: Yêu cầu danh sách hồ sơ cần phân công bằng phiên đang dùng
+activate Svc
 Svc -> Db: Kiểm tra tài khoản, quyền phân công và phòng ban đang quản lý
+activate Db
 Db --> Svc: Thông tin người dùng và các bước được phụ trách
+deactivate Db
 
 break Phiên không hợp lệ hoặc không có quyền phân công
   Svc --> UI: Từ chối cung cấp danh sách
@@ -20,6 +44,7 @@ break Phiên không hợp lệ hoặc không có quyền phân công
 end
 
 Svc -> Db: Đọc hồ sơ đang duyệt có bước thuộc bộ phận người dùng
+activate Db
 
 break Không thể tải danh sách
   Db --> Svc: Lỗi truy xuất dữ liệu
@@ -28,7 +53,9 @@ break Không thể tải danh sách
 end
 
 Db --> Svc: Hồ sơ, lượt duyệt và các bước
+deactivate Db
 Svc --> UI: Danh sách hồ sơ kèm bước người dùng phụ trách
+deactivate Svc
 UI -> UI: Chỉ giữ bước đã đến lượt, đang chờ phân công,\nchưa có người được giao và đúng phiên bản được trình
 
 alt Không có hồ sơ cần phân công
@@ -36,23 +63,37 @@ alt Không có hồ sơ cần phân công
 else Có hồ sơ cần phân công
   UI --> User: Hiển thị hồ sơ, khách hàng, người lập, giá trị,\nthời điểm trình, lượt và bước kèm nút "Phân công"
 end
+deactivate UI
 
 opt Người dùng phân công một bước
   User -> UI: Chọn "Phân công" tại bước cần giao
+  activate UI
   UI -> Svc: Yêu cầu danh sách người duyệt hợp lệ cho bước
+  activate Svc
   Svc -> Db: Đọc người còn hoạt động, đúng vai trò, đúng phòng ban,\ncó quyền duyệt và không phải người lập hồ sơ
+  activate Db
 
   alt Không tải được danh sách người duyệt
     Db --> Svc: Lỗi truy xuất
+    deactivate Db
     Svc --> UI: Không tải được người duyệt
+    deactivate Svc
     UI --> User: Báo lỗi trong hộp thoại, không cho phân công
   else Không có người phù hợp
+    activate Svc
+    activate Db
     Db --> Svc: Danh sách rỗng
+    deactivate Db
     Svc --> UI: Không có ứng viên
+    deactivate Svc
     UI --> User: Báo "Không có người phù hợp" trong hộp thoại
   else Có người phù hợp
+    activate Svc
+    activate Db
     Db --> Svc: Danh sách người duyệt hợp lệ
+    deactivate Db
     Svc --> UI: Ứng viên cho bước
+    deactivate Svc
     UI --> User: Hiển thị hộp thoại: hồ sơ, người lập, ô chọn người duyệt,\nnút "Tự nhận" nếu bản thân thuộc danh sách
   end
 
@@ -62,7 +103,9 @@ opt Người dùng phân công một bước
   else Xác nhận phân công
     User -> UI: Chọn người duyệt rồi "Phân công", hoặc chọn "Tự nhận"
     UI -> Svc: Gửi phân công kèm lượt, bước, phiên bản đã xem và người được chọn
+    activate Svc
     Svc -> Db: Bắt đầu giao dịch, khóa hợp đồng
+    activate Db
     Svc -> Db: Kiểm tra lại quyền, trưởng bộ phận, bước, phiên bản và người được chọn
     Db --> Svc: Trạng thái hiện tại của hồ sơ và người được chọn
 
@@ -95,9 +138,13 @@ opt Người dùng phân công một bước
 
     Svc -> Db: Xác nhận giao dịch
     Db --> Svc: Đã lưu
+    deactivate Db
     Svc --> UI: Hồ sơ sau phân công
+    deactivate Svc
     UI --> User: Đóng hộp thoại, báo đã phân công;\nhồ sơ rời danh sách chờ phân công
   end
+  deactivate UI
+  deactivate User
 end
 
 @enduml

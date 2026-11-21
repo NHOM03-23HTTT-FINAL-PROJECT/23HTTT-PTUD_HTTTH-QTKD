@@ -3,7 +3,26 @@
 ' Luồng web: chuông thông báo / khối "Thông báo chưa đọc" / /thong-bao (NotificationInbox)
 '            và đường dẫn email /thong-bao/{id} (NotificationOpenPage).
 ' Nguồn: docs/specs/common/UC-CHUNG-05.md
-autonumber "[000]"
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam TitleFontSize 16
+skinparam ArrowColor #32536C
+skinparam ActorBackgroundColor #E7F0F7
+skinparam ActorBorderColor #32536C
+skinparam BoundaryBackgroundColor #E7F0F7
+skinparam BoundaryBorderColor #32536C
+skinparam ControlBackgroundColor #E7F0F7
+skinparam ControlBorderColor #32536C
+skinparam DatabaseBackgroundColor #E7F0F7
+skinparam DatabaseBorderColor #32536C
+skinparam SequenceLifeLineBorderColor #32536C
+skinparam SequenceLifeLineBackgroundColor #D6E8F7
+skinparam SequenceGroupBorderColor #32536C
+skinparam SequenceGroupHeaderFontStyle bold
+
+title <b>UC-CHUNG-05 · Xem thông báo</b>
+hide footbox
+autonumber "<b>[000]"
 
 actor "Người dùng" as User
 boundary "Giao diện thông báo" as UI
@@ -12,9 +31,13 @@ control "Dịch vụ hồ sơ liên quan" as Rec
 database "Cơ sở dữ liệu" as Db
 
 alt Mở từ biểu tượng "Thông báo" hoặc khối "Thông báo chưa đọc"
+  activate User
   User -> UI: Chọn "Thông báo"
+  activate UI
   UI -> Noti: Yêu cầu thông báo của người dùng theo bộ lọc và trang bằng phiên đang dùng
+  activate Noti
   Noti -> Db: Đọc thông báo có người nhận là người dùng,\nmới nhất trước, phân trang và đếm số chưa đọc
+  activate Db
 
   break Không tải được danh sách
     Db --> Noti: Lỗi truy xuất dữ liệu
@@ -23,49 +46,77 @@ alt Mở từ biểu tượng "Thông báo" hoặc khối "Thông báo chưa đ�
   end
 
   Db --> Noti: Trang thông báo và số chưa đọc
+  deactivate Db
   Noti --> UI: Danh sách thông báo và tổng số chưa đọc
+  deactivate Noti
 
   alt Chưa có thông báo
     UI --> User: Báo "Bạn chưa có thông báo nào"
   else Có thông báo
     UI --> User: Hiển thị nội dung, loại, mã hồ sơ liên quan, thời điểm,\ntrạng thái đọc (chưa đọc in đậm) và tổng số chưa đọc
   end
+  deactivate UI
 
   opt Lọc "Tất cả" hoặc "Chưa đọc"
     User -> UI: Chọn bộ lọc
+    activate UI
     UI -> Noti: Yêu cầu lại danh sách theo bộ lọc mới, từ trang đầu
+    activate Noti
     Noti -> Db: Đọc thông báo của người dùng theo bộ lọc
+    activate Db
     Db --> Noti: Trang thông báo và số chưa đọc
+    deactivate Db
     Noti --> UI: Danh sách theo bộ lọc
+    deactivate Noti
     UI --> User: Hiển thị lại danh sách theo bộ lọc
+    deactivate UI
   end
 
   opt Đánh dấu tất cả đã đọc
     User -> UI: Chọn "Đánh dấu tất cả đã đọc"
+    activate UI
     UI -> Noti: Yêu cầu đánh dấu mọi thông báo chưa đọc
+    activate Noti
     Noti -> Db: Chuyển mọi thông báo chưa đọc của người dùng sang "Đã đọc"
+    activate Db
     Db --> Noti: Số thông báo đã cập nhật
+    deactivate Db
     Noti --> UI: Kết quả đánh dấu
+    deactivate Noti
     UI --> User: Bỏ in đậm các thông báo, số chưa đọc về 0
+    deactivate UI
   end
 
   opt Chọn một thông báo
     User -> UI: Chọn một thông báo
+    activate UI
 
     opt Thông báo đang "Chưa đọc"
       UI -> Noti: Yêu cầu đánh dấu thông báo đã đọc
+      activate Noti
       Noti -> Db: Cập nhật trạng thái đọc của thông báo thuộc người dùng
+      activate Db
       alt Không cập nhật được trạng thái đọc
         Db --> Noti: Lỗi ghi dữ liệu
+        deactivate Db
         Noti --> UI: Đánh dấu thất bại
+        deactivate Noti
         UI -> UI: Giữ "Chưa đọc", vẫn tiếp tục mở hồ sơ\n(đánh dấu lại ở lần mở sau)
       else Đã cập nhật
+        activate Noti
+        activate Db
         Db --> Noti: Thông báo đã đọc
+        deactivate Db
         Noti --> UI: Thông báo ở trạng thái "Đã đọc"
+        deactivate Noti
         UI -> Noti: Yêu cầu số thông báo chưa đọc
+        activate Noti
         Noti -> Db: Đếm thông báo chưa đọc của người dùng
+        activate Db
         Db --> Noti: Số chưa đọc
+        deactivate Db
         Noti --> UI: Số chưa đọc mới
+        deactivate Noti
       end
     end
 
@@ -77,33 +128,53 @@ alt Mở từ biểu tượng "Thông báo" hoặc khối "Thông báo chưa đ�
       UI --> User: Mở màn hình "Phân công người duyệt" (SYS-CTR-10)
     else Hồ sơ cần xử lý, kết quả duyệt, yêu cầu chỉnh sửa hoặc hồ sơ khách hàng
       UI -> Rec: Kiểm tra hồ sơ liên quan còn tồn tại và quyền truy cập
+      activate Rec
       Rec -> Db: Đọc hồ sơ trong phạm vi người dùng
+      activate Db
       alt Không còn quyền với hồ sơ
         Db --> Rec: Hồ sơ ngoài phạm vi
+        deactivate Db
         Rec --> UI: Từ chối truy cập
+        deactivate Rec
         UI --> User: Báo "Bạn không có quyền truy cập nội dung này",\nở lại danh sách, thông báo vẫn "Đã đọc"
       else Hồ sơ không còn khả dụng
+        activate Rec
+        activate Db
         Db --> Rec: Không tìm thấy hồ sơ
+        deactivate Db
         Rec --> UI: Hồ sơ không tồn tại
+        deactivate Rec
         UI --> User: Báo "Hồ sơ không còn khả dụng", ở lại danh sách
       else Không đọc được hồ sơ
+        activate Rec
+        activate Db
         Db --> Rec: Lỗi truy xuất
+        deactivate Db
         Rec --> UI: Không mở được hồ sơ
+        deactivate Rec
         UI --> User: Báo "Không mở được hồ sơ. Hãy thử lại.", ở lại danh sách
       else Hồ sơ hợp lệ
+        activate Rec
+        activate Db
         Db --> Rec: Hồ sơ và trạng thái mới nhất
+        deactivate Db
         Rec --> UI: Hồ sơ được phép truy cập
+        deactivate Rec
         UI --> User: Mở màn hình rà soát hoặc xem hồ sơ liên quan;\nbước đã được người khác xử lý thì chỉ cho xem
       end
     end
+    deactivate UI
   end
 else Mở từ đường dẫn hồ sơ trong email
   User -> UI: Mở đường dẫn thông báo trong email
+  activate UI
   opt Chưa đăng nhập
     UI --> User: Chuyển đến đăng nhập (UC-CHUNG-01),\nđăng nhập xong quay lại đúng đường dẫn
   end
   UI -> Noti: Yêu cầu đánh dấu đã đọc thông báo theo mã bằng phiên đang dùng
+  activate Noti
   Noti -> Db: Tìm thông báo có người nhận là người dùng và đánh dấu đã đọc
+  activate Db
 
   break Không có thông báo trong hộp thư của người dùng hoặc không mở được
     Db --> Noti: Không tìm thấy hoặc lỗi
@@ -112,9 +183,13 @@ else Mở từ đường dẫn hồ sơ trong email
   end
 
   Db --> Noti: Thông báo đã đọc
+  deactivate Db
   Noti --> UI: Thông báo tương ứng
+  deactivate Noti
   ref over UI, Rec, Db: Xác định màn hình đích và kiểm tra hồ sơ liên quan\nnhư khi chọn một thông báo trong danh sách
   UI --> User: Mở hồ sơ liên quan, hoặc hiển thị toàn văn và lý do không mở được
+  deactivate UI
+  deactivate User
 end
 
 @enduml
