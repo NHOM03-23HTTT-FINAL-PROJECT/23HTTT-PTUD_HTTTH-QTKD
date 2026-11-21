@@ -18,6 +18,9 @@ public sealed class PriceListConfiguration : IEntityTypeConfiguration<PriceList>
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
         b.Property(x => x.VersionNo).HasColumnName("version_no").HasDefaultValue(1);
         b.Property(x => x.Version).HasColumnName("version").HasDefaultValue(1);
+        b.Property(x => x.RecipientContactId).HasColumnName("recipient_contact_id");
+        b.HasIndex(x => x.RecipientContactId).HasDatabaseName("price_list_recipient_contact_id_idx");
+        b.HasOne<QTKD.Domain.Entities.CustomerContactPerson>().WithMany().HasForeignKey(x => x.RecipientContactId).HasConstraintName("price_list_recipient_contact_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.Property(x => x.ParentPriceListId).HasColumnName("parent_price_list_id").HasColumnType("uuid");
         b.Property(x => x.AdjustmentReason).HasColumnName("adjustment_reason").HasColumnType("text");
         b.Property(x => x.AppendixContractId).HasColumnName("appendix_contract_id").HasColumnType("uuid");

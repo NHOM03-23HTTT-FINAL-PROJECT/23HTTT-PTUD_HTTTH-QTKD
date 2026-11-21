@@ -1,4 +1,4 @@
-import type { CatalogOption, CustomerChange, EditableCustomerField } from '../types/customer';
+import type { CatalogOption, CustomerChange, CustomerHistoryField } from '../types/customer';
 
 export type CustomerCatalogs = { customerGroups: CatalogOption[]; serviceGroups: CatalogOption[] };
 
@@ -10,7 +10,7 @@ function labelOf(options: CatalogOption[], code: string) {
 
 /** Giá trị hiển thị của một trường; rỗng trả về chuỗi rỗng để nơi gọi tự chọn cách hiển thị. */
 export function formatFieldValue(
-  field: EditableCustomerField | 'taxCode',
+  field: CustomerHistoryField,
   value: string | string[],
   catalogs: CustomerCatalogs,
 ): string {
@@ -20,7 +20,7 @@ export function formatFieldValue(
 }
 
 /** Giá trị mới của một thay đổi; nhóm dịch vụ hiển thị phần thêm/bớt như "+ Khai thác cảng" (02.1). */
-export function formatChangeAfter(change: CustomerChange, catalogs: CustomerCatalogs): string {
+export function formatChangeAfter(change: CustomerChange<CustomerHistoryField>, catalogs: CustomerCatalogs): string {
   if (change.field === 'serviceGroups') {
     const before = change.before as string[];
     const after = change.after as string[];
@@ -31,7 +31,7 @@ export function formatChangeAfter(change: CustomerChange, catalogs: CustomerCata
   return formatFieldValue(change.field, change.after, catalogs) || EMPTY_VALUE;
 }
 
-export function formatChangeBefore(change: CustomerChange, catalogs: CustomerCatalogs): string {
+export function formatChangeBefore(change: CustomerChange<CustomerHistoryField>, catalogs: CustomerCatalogs): string {
   return formatFieldValue(change.field, change.before, catalogs) || EMPTY_VALUE;
 }
 

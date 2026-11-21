@@ -1,0 +1,227 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Customers;
+using QTKD.Domain.Contracts;
+using QTKD.Domain.Customers;
+
+namespace QTKD.Application.Features.Prices;
+
+public sealed record PriceRow(Guid Id, Guid ContractId, string ContractCode, Guid CustomerId, Guid CreatedBy,
+    int Version, string Status, DateOnly From, DateOnly To, DateOnly? AppliedFrom, DateOnly? AppliedTo,
+    Guid? SourceId, Guid? ChainId, Guid? AppendixId, string? Reason, Guid? RecipientContactId, string Code);
+public sealed record PriceItem(Guid Id, Guid ServiceId, Guid? AreaId, string Name, string Area, string Unit, decimal Price)
+{
+    public string PriceText => Price.ToString("0.00", CultureInfo.InvariantCulture);
+}
+public sealed record PriceView(Guid Id, string Code, string ContractCode, int Version, DateOnly From, DateOnly To,
+    string State, string Status, DateOnly? AppliedFrom, DateOnly? AppliedTo, Guid? SourceId, int? SourceVersion,
+    Guid? AppendixId, string? Reason, string Service, PriceItem[] Items, JsonElement Readiness,
+    Guid? RecipientContactId, bool ReselectRecipient, bool CanManage, string ContentKey, bool Confirmed,
+    Guid ChainId, int? ReplacedByVersion);
+public sealed record DateBasis(DateOnly SourceStart, DateOnly ContractStart, DateOnly ContractEnd, DateOnly? AppendixStart,
+    string? LastPeriod, DateOnly? PeriodEnd, DateOnly Earliest);
+public sealed record PriceRate(Guid ServiceId, Guid? AreaId,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] decimal Price);
+public sealed record RevisionRequest(string? ContentKey, string? Reason, DateOnly From, DateOnly To, Guid? AppendixId, PriceRate[]? Rates);
+public sealed record AppendixOption(Guid Id, string Code, string Title);
+public sealed record RevisionContext(PriceView Source, PriceView? Working, DateBasis Basis, AppendixOption[] Appendices);
+public sealed record AccountingRequest(string? Period, Guid ServiceId, string? Reason, string? Basis);
+
+public sealed record OfficialDispatch(Guid? MailId = null, string? Error = null);
+
+public interface IPriceRepository
+{
+    Task<PriceRow?> Find(Guid id, CancellationToken ct);
+    Task LockContract(Guid id, CancellationToken ct);
+    Task<PriceRow[]> Chain(PriceRow selected, CancellationToken ct);
+    Task<PriceRow[]> ForCustomer(Guid customer, CancellationToken ct);
+    Task<PriceView> View(PriceRow row, bool canManage, CancellationToken ct);
+    Task<AppendixOption[]> Appendices(Guid contract, CancellationToken ct);
+    Task<DateBasis> Basis(Guid source, DateOnly? proposed, Guid? appendix, bool writing, CancellationToken ct);
+    Task<Guid> SaveRevision(PriceRow source, PriceRow? working, RevisionRequest request, Guid actor, CancellationToken ct);
+    Task SelectRecipient(PriceRow row, Guid person, CancellationToken ct);
+    Task ToAccounting(PriceRow row, AccountingRequest request, Guid actor, string key, CancellationToken ct);
+    Task Cancel(PriceRow row, string reason, Guid actor, CancellationToken ct);
+    Task<OfficialDispatch> PrepareDispatch(PriceRow row, Actor actor, string party, string contentKey, CancellationToken ct);
+    Task<string?> DeliverReserved(PriceRow row, Actor actor, Guid attempt, CancellationToken ct);
+    Task ApplyAfterDelivery(Guid id, CancellationToken ct);
+    Task ProcessDue(CancellationToken ct);
+}
+
+public sealed class PriceVersionService(IPriceRepository prices, ICustomerRepository customers)
+{
+    private static bool Eligible(PriceRow p) => p.Status is "Approved" or "Effective";
+    private static bool Open(PriceRow p) => p.SourceId.HasValue && p.Status is "Draft" or "RevisionRequested" or "Submitted" or "UnderReview" or "Rejected";
+
+    private async Task<CustomerActor> Reader(Guid actorId, CancellationToken ct)
+    {
+        var actor = await customers.Actor(actorId, ct) ?? throw new BusinessException("FORBIDDEN", 403);
+        if (!await customers.HasPermission(actor.Role, "prices.view", ct)) throw new BusinessException("FORBIDDEN", 403);
+        return actor;
+    }
+
+    public async Task<PriceView[]> List(Guid actorId, string code, CancellationToken ct)
+    {
+        var actor = await Reader(actorId, ct);
+        var row = await customers.Find(actor.DepartmentId, code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        var canManage = await customers.HasPermission(actor.Role, "prices.manage", ct);
+        var result = new List<PriceView>();
+        foreach (var version in await prices.ForCustomer(row.Id, ct))
+            result.Add(await prices.View(version, canManage && actor.Id == version.CreatedBy, ct));
+        return result.ToArray();
+    }
+
+    public async Task<DateBasis> ReviewBasis(Guid actorId, string code, Guid versionId, CancellationToken ct)
+    {
+        var actor = await Reader(actorId, ct);
+        var customer = await customers.Find(actor.DepartmentId, code, false, ct);
+        var version = await prices.Find(versionId, ct);
+        if (customer is null || version is null || version.CustomerId != customer.Id)
+            throw new BusinessException("NOT_FOUND", 404);
+        return await prices.Basis(version.SourceId ?? version.Id, version.From, version.AppendixId, false, ct);
+    }
+
+    private async Task<PriceRow> Authorized(Guid actorId, Guid session, Guid id, CancellationToken ct)
+    {
+        var actor = await customers.AuthorizeMutation(actorId, session, "prices.manage", false, ct)
+            ?? throw new BusinessException("FORBIDDEN", 403);
+        if (!await customers.HasPermission(actor.Role, "prices.view", ct)) throw new BusinessException("FORBIDDEN", 403);
+        if (!await customers.SessionValid(actor.Id, session, ct)) throw new BusinessException("SESSION_ENDED", 401);
+        var row = await prices.Find(id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        if (row.CreatedBy != actorId || await customers.Find(actor.DepartmentId, row.CustomerId, ct) is null)
+            throw new BusinessException("FORBIDDEN", 403);
+        await prices.LockContract(row.ContractId, ct);
+        row = await prices.Find(id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        if (row.CreatedBy != actorId) throw new BusinessException("FORBIDDEN", 403);
+        return row;
+    }
+
+    private async Task<(PriceRow Source, PriceRow? Working)> Resolve(Guid actor, PriceRow selected, CancellationToken ct)
+    {
+        var chain = await prices.Chain(selected, ct);
+        var working = chain.SingleOrDefault(Open);
+        if (!Eligible(selected) && selected.Id != working?.Id) throw new BusinessException("PRICE_SOURCE_INELIGIBLE", 409);
+        var source = working?.SourceId is Guid id ? chain.Single(p => p.Id == id) : chain.FirstOrDefault(Eligible);
+        if (source is null) throw new BusinessException("PRICE_SOURCE_INELIGIBLE", 409);
+        if ((working?.CreatedBy ?? source.CreatedBy) != actor) throw new BusinessException("FORBIDDEN", 403);
+        return (source, working);
+    }
+
+    public async Task<RevisionContext> Context(Guid actor, Guid session, Guid id, DateOnly? proposed, Guid? appendix, bool useSelection, CancellationToken ct)
+    {
+        await using var tx = await customers.Begin(ct);
+        var (source, working) = await Resolve(actor, await Authorized(actor, session, id, ct), ct);
+        var result = new RevisionContext(await prices.View(source, true, ct), working is null ? null : await prices.View(working, true, ct),
+            await prices.Basis(source.Id, proposed ?? working?.From, useSelection ? appendix : working?.AppendixId, false, ct),
+            await prices.Appendices(source.ContractId, ct));
+        await tx.Commit(ct);
+        return result;
+    }
+
+    public async Task<PriceView> Save(Guid actor, Guid session, Guid id, RevisionRequest request, bool update, CancellationToken ct)
+    {
+        await using var tx = await customers.Begin(ct);
+        var selected = await Authorized(actor, session, id, ct);
+        var (source, working) = await Resolve(actor, selected, ct);
+        if (!update && working is not null)
+        {
+            var existing = await prices.View(working, true, ct);
+            await tx.Commit(ct);
+            return existing;
+        }
+        if (working is null && !Eligible(source)) throw new BusinessException("PRICE_SOURCE_INELIGIBLE", 409);
+        if (update && (working?.Id != id || working.Status is not ("Draft" or "RevisionRequested")))
+            throw new BusinessException("PRICE_NOT_EDITABLE", 409);
+        var baseline = await prices.View(working ?? source, true, ct);
+        if (request.ContentKey != baseline.ContentKey || !update && selected.Id != source.Id)
+            throw new BusinessException("PRICE_CHANGED", 409);
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 5000 || request.Rates is not { Length: > 0 } rates)
+            throw new BusinessException("PRICE_DATA_REQUIRED", 400);
+        if (rates.Any(r => r.Price < 0 || r.Price > 99999999999999999.99m || decimal.Round(r.Price, 2) != r.Price))
+            throw new BusinessException("PRICE_RATE_INVALID", 400);
+        var scope = baseline.Items.Select(i => (i.ServiceId, i.AreaId)).ToHashSet();
+        if (scope.Count != rates.Length || !scope.SetEquals(rates.Select(r => (r.ServiceId,r.AreaId))))
+            throw new BusinessException("PRICE_NEW_SCOPE", 400);
+        var basis = await prices.Basis(source.Id, request.From, request.AppendixId, true, ct);
+        if (request.From < basis.Earliest || request.To > basis.ContractEnd || request.To < request.From)
+            throw new BusinessException("PRICE_DATE_OUTSIDE_RANGE", 409, new { basis });
+        var savedId = await prices.SaveRevision(source, working, request, actor, ct);
+        var result = await prices.View((await prices.Find(savedId, ct))!, true, ct);
+        await tx.Commit(ct);
+        return result;
+    }
+
+    public async Task Recipient(Guid actor, Guid session, Guid id, Guid person, CancellationToken ct)
+    {
+        await using var tx = await customers.Begin(ct);
+        var row = await Authorized(actor, session, id, ct);
+        if (row.Status != "Approved") throw new BusinessException("PRICE_NOT_APPROVED", 409);
+        await prices.SelectRecipient(row, person, ct);
+        await tx.Commit(ct);
+    }
+
+    public async Task Cancel(Guid actor, Guid session, Guid id, string contentKey, string reason, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 2000) throw new BusinessException("VALIDATION", 422);
+        await using var tx = await customers.Begin(ct);
+        var row = await Authorized(actor, session, id, ct);
+        if (row.Status != "Cancelled")
+        {
+            if (row.Status is not ("Draft" or "RevisionRequested" or "Rejected")) throw new BusinessException("PRICE_NOT_EDITABLE", 409);
+            if ((await prices.View(row, true, ct)).ContentKey != contentKey) throw new BusinessException("PRICE_CHANGED", 409);
+            await prices.Cancel(row, reason.Trim(), actor, ct);
+        }
+        await tx.Commit(ct);
+    }
+
+    public async Task Dispatch(Actor actor, Guid session, Guid id, string party, string contentKey, CancellationToken ct)
+    {
+        if (party is not ("customer" or "accounting")) throw new BusinessException("VALIDATION", 422);
+        OfficialDispatch plan;
+        await using (var tx = await customers.Begin(ct))
+        {
+            var row = await Authorized(actor.Id, session, id, ct);
+            plan = await prices.PrepareDispatch(row, actor, party, contentKey, ct);
+            await tx.Commit(ct);
+        }
+        var failure = plan.Error;
+        if (plan.MailId is Guid attempt)
+        {
+            // A committed reservation prevents a second send if the transport reply or final commit is lost.
+            await using var tx = await customers.Begin(ct);
+            var row = await Authorized(actor.Id, session, id, ct);
+            failure = await prices.DeliverReserved(row, actor, attempt, ct);
+            try { await tx.Commit(ct); }
+            catch (System.Data.Common.DbException) when (!ct.IsCancellationRequested)
+            {
+                throw new BusinessException("PRICE_DELIVERY_UNCONFIRMED", 409);
+            }
+        }
+        if (failure != null) throw new BusinessException(failure, failure is "PRICE_CHANGED" or "PRICE_RESELECT_CONTACT" or "PRICE_DELIVERY_UNCONFIRMED" ? 409 : 503);
+        await prices.ApplyAfterDelivery(id, ct);
+    }
+
+    public async Task RetryApplication(Guid actor, Guid session, Guid id, string contentKey, CancellationToken ct)
+    {
+        await using var tx = await customers.Begin(ct);
+        var row = await Authorized(actor, session, id, ct);
+        var view = await prices.View(row, true, ct);
+        if (view.ContentKey != contentKey) throw new BusinessException("PRICE_CHANGED", 409);
+        await prices.ApplyAfterDelivery(id, ct);
+        await tx.Commit(ct);
+    }
+
+    public async Task Refer(Guid actor, Guid session, Guid id, AccountingRequest request, string key, CancellationToken ct)
+    {
+        QTKD.Application.Features.Customers.CustomerValidator.Key(key);
+        await using var tx = await customers.Begin(ct);
+        var row = await Authorized(actor, session, id, ct);
+        if (!System.Text.RegularExpressions.Regex.IsMatch(request.Period ?? "", @"\A[0-9]{4}-(0[1-9]|1[0-2])\z")
+            || string.IsNullOrWhiteSpace(request.Reason) || string.IsNullOrWhiteSpace(request.Basis))
+            throw new BusinessException("PRICE_DATA_REQUIRED", 400);
+        await prices.ToAccounting(row, request, actor, key, ct);
+        await tx.Commit(ct);
+    }
+}

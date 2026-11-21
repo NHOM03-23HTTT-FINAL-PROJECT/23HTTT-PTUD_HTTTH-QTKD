@@ -2,7 +2,7 @@ import { documentRequest } from '@/features/contracts/api/documentApi';
 import { ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
 import type { PriceListDetail, PriceListDraft, PriceListFull, PriceListOptions, PriceListSummary, RecordResponseInput, SendPriceListInput } from '../types/priceList';
 
-async function download(path: string, name: string): Promise<void> {
+async function download(path: string, name: string): Promise<Response> {
   const response = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${(await getContractAccessToken()) ?? ''}` } });
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
@@ -14,6 +14,7 @@ async function download(path: string, name: string): Promise<void> {
   link.download = name;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return response;
 }
 
 export const priceListsApi = {
@@ -53,8 +54,13 @@ export const priceListsApi = {
     return documentRequest<PriceListFull>(`/price-lists/${encodeURIComponent(code)}/responses`, { method: 'POST', body: form });
   },
 
-  exportFile: (code: string, version: number, format: string) =>
-    download(`/price-lists/${encodeURIComponent(code)}/export?format=${encodeURIComponent(format)}`, `${code}_v${version}.${format}`),
+  async exportFile(code: string, version: number, format: string, handover = false) {
+    const params = new URLSearchParams({ format, version: String(version), handover: String(handover) });
+    const response = await download(`/price-lists/${encodeURIComponent(code)}/export?${params}`, `${code}_v${version}.${format}`);
+    const token = response.headers.get('X-QTKD-Handover');
+    if (handover && !token) throw new ApiError('HANDOVER_DOWNLOAD_REQUIRED', 409);
+    return token;
+  },
 
   downloadResponseDocument: (code: string, responseId: string, name: string) =>
     download(`/price-lists/${encodeURIComponent(code)}/responses/${encodeURIComponent(responseId)}/document`, name),

@@ -7,11 +7,16 @@ import { pathToFileURL } from 'node:url';
 export async function browserCheck({ repo, apiPort, uiPort, priceCode, documentCode, appendixCode, users, tokens, screenshot }) {
   const { chromium } = await import(pathToFileURL(process.env.QTKD_PLAYWRIGHT_MODULE).href);
   const vite = spawn(process.execPath, [join(repo, 'frontend/node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'],
-    { cwd: join(repo, 'frontend'), windowsHide: true, stdio: 'ignore', env: { ...process.env, QTKD_API_PROXY: `http://127.0.0.1:${apiPort}` } });
+    { cwd: join(repo, 'frontend'), windowsHide: true, stdio: ['ignore','pipe','pipe'], env: { ...process.env, QTKD_API_PROXY: `http://127.0.0.1:${apiPort}` } });
+  let uiLog = '';
+  const capture = chunk => { uiLog = (uiLog + chunk).slice(-4000); };
+  vite.stdout.on('data', capture); vite.stderr.on('data', capture);
   let browser;
   try {
     const origin = `http://127.0.0.1:${uiPort}`;
-    for (let i = 0; i < 100; i++) { try { if ((await fetch(origin)).ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
+    for (let i = 0; ; i++) { try { if ((await fetch(origin)).ok) break; } catch {}
+      if (i >= 299 || vite.exitCode !== null) throw new Error('Vite did not start. ' + uiLog);
+      await new Promise(r => setTimeout(r, 100)); }
     browser = await chromium.launch({ executablePath: process.env.QTKD_BROWSER_EXECUTABLE, headless: true });
     const errors = [];
     let turn = Promise.resolve();

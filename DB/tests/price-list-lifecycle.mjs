@@ -30,7 +30,7 @@ try {
   for (const row of fixture.tables.area) await insert('area', row);
   for (const row of fixture.tables.customer) await insert('customer', row);
   const contract = fixture.tables.contract.find(c => c.contract_id === fixture.tables.price_list[0].contract_id);
-  await insert('contract', { ...contract, contract_id: contract.contract_id, status: 'Approved' });
+  await insert('contract', { ...contract, contract_id: contract.contract_id, status: 'Approved', start_date: '2026-01-01', end_date: '2028-12-31' });
   const items = fixture.tables.contract_item.filter(i => i.contract_id === contract.contract_id);
   for (const item of items) await insert('contract_item', item);
   const [itemA, itemB] = items;
@@ -99,6 +99,10 @@ try {
   await assert.rejects(() => newList({ parent_price_list_id: v1, version_no: 2 }), /price_list_parent_price_list_id_key/); checks++;
   await assert.rejects(() => newList({ parent_price_list_id: v1, version_no: 1 }), /price_list_chain/); checks++;
   await addLine(v2, itemA, '1200.00'); await addLine(v2, itemB, '2400.00');
+  await assert.rejects(() => status(v2, 'Submitted'), /PRICE_CONFIRMATION_REQUIRED/); checks++;
+  await insert('price_list_customer_response', { price_list_customer_response_id: randomUUID(), price_list_id: v2, version: 1, result: 'Agreed',
+    document_name: 'approved.pdf', document_path: 'test/approved.pdf', document_content_type: 'application/pdf', document_size: 50,
+    snapshot: { lines: 2 }, recorded_by: owner });
   await status(v2, 'Submitted'); await status(v2, 'UnderReview'); await status(v2, 'Approved', ', approved_at=now()');
   await assert.rejects(() => status(v2, 'Effective', ", applied_at=now(), applied_from='2027-01-01', applied_to='2027-12-31'"), /overlaps/); checks++;
   // The replaced version is shortened first (same transaction), then the new one starts the next day.
@@ -143,8 +147,19 @@ try {
   await assert.rejects(() => sql("UPDATE qtkd.approval_round SET end_reason='Other' WHERE approval_round_id=$1", [round.approval_round_id]), /immutable/); checks++;
 
   // Permissions for the module.
+  // Date validation follows continuous signed contract extensions, including on the approval recheck.
+  const appendixId = randomUUID();
+  const originalEnd = (await sql('SELECT end_date::text d FROM qtkd.contract WHERE contract_id=$1',[contract.contract_id])).rows[0].d;
+  const extendedEnd = (await sql("SELECT ($1::date + interval '1 year')::date::text d",[originalEnd])).rows[0].d;
+  await insert('contract',{...contract, contract_id:appendixId, document_type:'Appendix', parent_contract_id:contract.contract_id, status:'Draft'});
+  await sql("INSERT INTO qtkd.contract_appendix_detail(contract_id,created_by,adjustment_types,effective_from,original_end_date,new_contract_end_date,service_changes,reason) VALUES($1,$2,'[\"extension\"]','2020-01-01',$3,$4,'[]','Gia hạn')",
+    [appendixId,contract.owner_id,originalEnd,extendedEnd]);
+  const endDate = async () => (await sql("SELECT qtkd.price_contract_end($1,'2026-11-20')::text d",[contract.contract_id])).rows[0].d;
+  assert.equal(await endDate(),originalEnd,ok('an unsigned extension cannot increase the price end date'));
+  await sql("UPDATE qtkd.contract SET status='Signed' WHERE contract_id=$1",[appendixId]);
+  assert.equal(await endDate(),extendedEnd,ok('signed extension updates the valid price end date'));
   const perms = (await sql("SELECT role::text r, permission_code FROM qtkd.role_permission WHERE permission_code LIKE 'prices.%' ORDER BY 1,2")).rows.map(r => `${r.r}:${r.permission_code}`);
-  assert.deepEqual(perms, ['Accountant:prices.view', 'BoardChair:prices.view', 'BoardMember:prices.view', 'SalesManager:prices.view',
-    'SalesStaff:prices.create', 'SalesStaff:prices.view'], ok('grants'));
+  assert.deepEqual(perms, ['Accountant:prices.view', 'BoardChair:prices.view', 'BoardMember:prices.view', 'SalesManager:prices.manage', 'SalesManager:prices.view',
+    'SalesStaff:prices.create', 'SalesStaff:prices.manage', 'SalesStaff:prices.view'], ok('grants'));
   console.log(`PASS ${checks} price list lifecycle SQL checks on disposable PGlite; all migrations applied.`);
 } finally { await db.close(); }

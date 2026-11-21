@@ -1,3 +1,4 @@
+import { PriceVersionsPanel, type PriceVersion } from '@/features/pricing/PriceVersionsPanel';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
@@ -295,6 +296,8 @@ export function PriceListsTab({
       </section>
     );
   }
+
+  if ('readiness' in state.data[0]) return <PriceVersionsPanel versions={state.data as PriceVersion[]} customerCode={customer.code} onReload={onRetry} />;
 
   const service = applied.service || services[0];
   const date = applied.date || today;

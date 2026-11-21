@@ -172,7 +172,7 @@ public sealed class DatabaseToolingTests
     {
         // Grants bootstrapped by 0003 plus grants added later in the same `SELECT 'Role', unnest(ARRAY[...])` form.
         var sql = MigrationSql.Read("202611020003_identity") + "\n" + MigrationSql.Read("202611030004_approval_assignment")
-            + "\n" + MigrationSql.Read("20261119000500_OutputWorkflow");
+            + "\n" + MigrationSql.Read("20261119000500_OutputWorkflow") + "\n" + MigrationSql.Read("20261120000100_PriceEffectivity");
         var data = Fixture();
         foreach (var role in data.Rows("role_definition").Select(r => r["role"]!.GetValue<string>()))
         {
@@ -191,7 +191,7 @@ public sealed class DatabaseToolingTests
         var tables = source["tables"]!.AsObject().ToDictionary(t => t.Key, t => t.Value!.AsArray().Select(c => c!.GetValue<string>()).ToList());
         var entities = Model.GetEntityTypes().ToDictionary(e => e.GetTableName()!);
         Assert.Equal(231, tables.Values.Sum(c => c.Count));
-        Assert.Equal(["contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "idempotency_request", "mail_outbox", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence",
+        Assert.Equal(["contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "customer_contact", "idempotency_request", "mail_outbox", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence",
             "volume_line_version", "volume_period_version"],
             entities.Keys.Where(t => !tables.ContainsKey(t)).Order().ToArray());
         var additions = new Dictionary<string, string[]>
@@ -211,7 +211,7 @@ public sealed class DatabaseToolingTests
             ["contract"] = ["cancellation_reason", "cancelled_at", "cancelled_by", "contract_code", "customer_snapshot",
                 "owning_department_id", "source_mode", "template_code", "updated_at"],
             ["price_list"] = ["adjustment_reason", "appendix_contract_id", "applied_at", "applied_from", "applied_to", "approved_at",
-                "cancellation_reason", "cancelled_at", "cancelled_by", "created_at", "owner_id", "parent_price_list_id", "price_list_code",
+                "cancellation_reason", "cancelled_at", "cancelled_by", "created_at", "owner_id", "parent_price_list_id", "price_list_code", "recipient_contact_id",
                 "updated_at", "version_no"],
             ["price_list_line"] = ["applied_from", "applied_to", "contract_id", "contract_item_id", "is_open", "tax_rate"],
             ["approval_round"] = ["end_reason", "price_list_id"],
@@ -225,7 +225,7 @@ public sealed class DatabaseToolingTests
         }
         // Dictionary FKs; user_account.role → role_definition and the two raw-SQL contract FKs came later.
         var later = new HashSet<string> { "user_account.role", "contract.owning_department_id", "contract.cancelled_by", "customer.created_by", "customer.status_confirmed_by",
-            "price_list.owner_id", "price_list.parent_price_list_id", "price_list.appendix_contract_id", "price_list.cancelled_by",
+            "price_list.owner_id", "price_list.recipient_contact_id", "price_list.parent_price_list_id", "price_list.appendix_contract_id", "price_list.cancelled_by",
             "price_list_line.contract_item_id", "price_list_line.contract_id", "approval_round.price_list_id", "approval_step.assigned_by",
             "attachment.volume_line_id", "volume_line.confirmed_by", "volume_line.recorded_by", "volume_period.submitted_by" };
         var fks = source["foreignKeys"]!.AsArray().Select(f => $"{f!["table"]}.{f["column"]}->{f["target"]}").Order().ToArray();
@@ -260,7 +260,7 @@ public sealed class DatabaseToolingTests
             var metadata = assembly.CreateMigration(assembly.Migrations[metadataId], db.Database.ProviderName!);
             Assert.Empty(metadata.UpOperations); Assert.Empty(metadata.DownOperations);
         }
-        Assert.Equal(names.Count + metadataNames.Length, ids.Count);
+        Assert.Equal(names.Select(name => name.Split('_')[0]).Distinct().Count() + metadataNames.Length, ids.Count);
     }
 
     [Fact]

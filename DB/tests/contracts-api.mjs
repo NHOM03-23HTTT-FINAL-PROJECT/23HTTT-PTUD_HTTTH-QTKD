@@ -9,8 +9,9 @@ import { createServer } from 'node:net';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { hash } from 'bcryptjs';
+import pg from 'pg';
 
-// Disposable PostgreSQL in WASM only. DIRECT_URL and DB/.env are never read by this test.
+// Use PGlite by default, or a new database in the explicitly disposable loopback cluster.
 const dbRoot = fileURLToPath(new URL('..', import.meta.url));
 const repo = resolve(dbRoot, '..');
 // Same SQL files and fixture the EF Core migrations and QTKD.DbTool seed use.
@@ -18,7 +19,15 @@ const sqlDir = join(repo, 'backend/src/QTKD.Infrastructure/Persistence/Migration
 const fixture = JSON.parse(await readFile(join(repo, 'backend/src/QTKD.Infrastructure/Persistence/Seed/demo-seed.json'), 'utf8'));
 const ids = fixture.ids;
 const camel = (name) => name.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
-const db = await PGlite.create();
+const nativePort = Number(process.env.QTKD_CONTRACTS_POSTGRES_PORT ?? 0);
+if (nativePort && (process.env.QTKD_CUSTOMER_TEST_DISPOSABLE !== 'true' || !Number.isInteger(nativePort) || nativePort <= 1023 || nativePort > 65535))
+  throw new Error('The contracts fixture requires a disposable loopback database.');
+const database = nativePort ? 'qtkd_contract_' + randomBytes(10).toString('hex') : 'postgres';
+const config = {host:'127.0.0.1',port:nativePort,user:'postgres',password:'qtkd-test-only'};
+const admin = nativePort ? new pg.Client({...config,database:'postgres'}) : null;
+const native = nativePort ? new pg.Client({...config,database}) : null;
+if (admin) { await admin.connect(); await admin.query('CREATE DATABASE ' + database); await native.connect(); }
+const db = native ? {query:(query,args)=>native.query(query,args),exec:query=>native.query(query),close:()=>native.end()} : await PGlite.create();
 let server,
   child,
   logs = '';
@@ -96,11 +105,13 @@ try {
     "INSERT INTO qtkd.user_account(user_account_id,username,company_email,password_hash,full_name,department_id,role,must_change_password) SELECT $1,'demo.legal.unassigned','unassigned@example.invalid',password_hash,'Legal Unassigned',department_id,role,false FROM qtkd.user_account WHERE user_account_id=$2",
     [unassignedLegalId, ids.legalStaff],
   );
-  const dbPort = await freePort(),
+  const dbPort = nativePort || await freePort(),
     apiPort = await freePort();
   const approvalUiPort = await freePort();
-  server = new PGLiteSocketServer({ db, port: dbPort, host: '127.0.0.1' });
-  await server.start();
+  if (!native) {
+    server = new PGLiteSocketServer({ db, port: dbPort, host: '127.0.0.1' });
+    await server.start();
+  }
   child = spawn(
     'dotnet',
     [
@@ -116,7 +127,7 @@ try {
         ASPNETCORE_ENVIRONMENT: 'Testing',
         // Keep queued states deterministic on PGlite's single backend. Worker recovery is tested separately.
         Notifications__Delivery__Enabled: 'false',
-        ConnectionStrings__Identity: `Host=127.0.0.1;Port=${dbPort};Database=postgres;Username=postgres;SSL Mode=Disable;Pooling=false;Timeout=5;Command Timeout=10`,
+        ConnectionStrings__Identity: `Host=127.0.0.1;Port=${dbPort};Database=${database};Username=postgres;${native ? 'Password=qtkd-test-only;' : ''}SSL Mode=Disable;Pooling=false;Timeout=5;Command Timeout=10`,
         Storage__Root: tempRoot,
         Jwt__SigningKey: signingKey,
         Jwt__Issuer: 'contract-test-identity',
@@ -222,7 +233,11 @@ try {
       assert.equal(typeof row.pendingStep, running ? 'string' : 'object', 'pending step only for a running round: ' + JSON.stringify(row));
       assert.equal(row.priceList, null);
     }
-    assert.equal((await call(`/customers/${customerCode}/records/priceLists`, sales)).body.code, 'SOURCE_UNAVAILABLE');
+    const prices = await call(`/customers/${customerCode}/records/priceLists`, sales);
+    assert.equal(prices.status, 200, JSON.stringify(prices.body));
+    assert(Array.isArray(prices.body));
+    const customerPrices = await db.query('SELECT p.price_list_id FROM qtkd.price_list p JOIN qtkd.contract c USING(contract_id) WHERE c.customer_id=$1',[customerId]);
+    assert.deepEqual(prices.body.map(p => p.id).sort(), customerPrices.rows.map(p => p.price_list_id).sort());
     pass('customer contract records come from the database within the viewer scope');
   }
   const legalManagerList = await call('/contracts', tokenFor('demo.legal.manager'));
@@ -698,7 +713,7 @@ try {
       salesUser: data.userAccount.find((u) => u.userAccountId === ids.salesStaff),
       managerUser: data.userAccount.find((u) => u.userAccountId === ids.salesManager),
       apiPort,
-      freePort,
+      uiPort: approvalUiPort,
       cancellationCode,
       screenshot: process.env.QTKD_SCREENSHOT ?? join(tempRoot, 'contract.png'),
     });
@@ -793,6 +808,7 @@ try {
   }
   if (server) await server.stop();
   await db.close();
+  if (admin) { await admin.query('DROP DATABASE ' + database + ' WITH (FORCE)'); await admin.end(); }
   // Only the verified, uniquely created test upload directory is recursively removed.
   if (
     resolve(tempRoot).startsWith(resolve(tmpdir()) + sep) &&

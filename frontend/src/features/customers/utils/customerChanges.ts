@@ -2,6 +2,7 @@ import type {
   CustomerChange,
   CustomerDraft,
   CustomerField,
+  CustomerHistoryField,
   EditableCustomerDraft,
   EditableCustomerField,
 } from '../types/customer';
@@ -18,6 +19,12 @@ export const CUSTOMER_FIELD_LABELS: Record<CustomerField, string> = {
   email: 'Email',
   customerGroup: 'Nhóm khách hàng',
   serviceGroups: 'Nhóm dịch vụ quan tâm',
+};
+
+export const CUSTOMER_HISTORY_LABELS: Record<CustomerHistoryField, string> = {
+  ...CUSTOMER_FIELD_LABELS,
+  personName: 'Họ và tên người liên hệ',
+  workRole: 'Vai trò công việc',
 };
 
 /** Thứ tự trường trên biểu mẫu chỉnh sửa (02.1). */

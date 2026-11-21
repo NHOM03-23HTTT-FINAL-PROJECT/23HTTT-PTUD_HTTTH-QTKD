@@ -1,8 +1,7 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useSession, useUnsavedChanges } from '@/app/providers/SessionProvider';
-import { useAuth } from '@/app/providers/AuthProvider';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Icon } from '@/components/icon/Icon';
@@ -15,12 +14,15 @@ import { CustomerConflictDialog, UnsavedChangesCard } from '../components/Custom
 import { FormSection } from '../components/FormSection';
 import { CustomerNavigationGuard } from '../components/CustomerNavigationGuard';
 import { useEditCustomerForm, type EditCustomerAlert } from '../hooks/useEditCustomerForm';
-import { useCustomer } from '../hooks/useCustomer';
 import { useCustomerCatalogs } from '../hooks/useCustomerCatalogs';
 import type { Customer, EditableCustomerField } from '../types/customer';
 import { CUSTOMER_FIELD_LABELS } from '../utils/customerChanges';
 import { CUSTOMER_STATUS_BADGE, type CustomerDetailState } from './CustomerDetailPage';
 import './CustomerPages.css';
+
+import { CustomerDirectory } from '../components/CustomerDirectory';
+import { editContext, type DirectoryResult, type EditContext } from '../api/customerDirectoryApi';
+import { ApiError } from '@/lib/http/client';
 
 const FORM_ID = 'edit-customer-form';
 
@@ -42,7 +44,7 @@ const CONTACT_FIELDS: FieldConfig[] = [
 ];
 
 const LOCKED_NOTES = [
-  'Mã số thuế: theo quy trình riêng nếu doanh nghiệp có yêu cầu (A3.1).',
+  'Đổi mã số thuế cần quyền riêng và căn cứ xác nhận bên đứng tên.',
   'Trạng thái: qua UC-CUS-03 / UC-CUS-04 bởi người có thẩm quyền (A3.2).',
   'Nhân viên phụ trách: theo quy trình phân công riêng (A3.3).',
 ];
@@ -50,39 +52,28 @@ const LOCKED_NOTES = [
 /** UC-CUS-02 · Cập nhật thông tin khách hàng – frame 02.1 → 02.8; lưu thành công chuyển sang 02.9. */
 export function CustomerEditPage() {
   const { code = '' } = useParams();
-  const { customer, loading, failed } = useCustomer(code);
-  const { user } = useAuth();
-  if (loading) return <Alert tone="info" title="Đang tải hồ sơ khách hàng" />;
-  if (failed) return <Alert tone="danger" title="Không tải được hồ sơ khách hàng">Vui lòng thử lại sau.</Alert>;
-
-  if (!customer) {
-    return (
-      <>
-        <nav className="breadcrumb" aria-label="Đường dẫn">
-          <Link to={ROUTES.customers}>Khách hàng</Link>
-          <span className="breadcrumb__separator">/</span>
-          <span className="breadcrumb__current" aria-current="page">
-            {code}
-          </span>
-        </nav>
-        <Alert tone="warning" title="Không mở được hồ sơ khách hàng">
-          Không có khách hàng mã {code} hoặc bạn không có quyền cập nhật hồ sơ này.
-        </Alert>
-        <div>
-          <ButtonLink to={ROUTES.customers} variant="secondary">
-            Về danh sách
-          </ButtonLink>
-        </div>
-      </>
-    );
-  }
-  if (!user?.roles.includes('TP_KD') && customer.ownerId !== user?.id)
-    return <Alert tone="warning" title="Không có quyền cập nhật">Bạn chỉ được sửa khách hàng mình phụ trách.</Alert>;
-  // Mỗi hồ sơ một trạng thái biểu mẫu riêng.
-  return <CustomerEditForm key={customer.code} customer={customer} />;
+  return <LiveEditPage key={code} code={code} />;
 }
 
-function CustomerEditForm({ customer }: { customer: Customer }) {
+function LiveEditPage({ code }: { code: string }) {
+  const [context, setContext] = useState<EditContext>();
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    editContext(code).then(result => { if (current) setContext(result); }).catch((e: unknown) => {
+      if (current) setError(e instanceof ApiError && [403,404].includes(e.status) ? 'Không có quyền cập nhật' : 'Không tải được hồ sơ khách hàng');
+    });
+    return () => { current = false; };
+  }, [code, attempt]);
+  if (error) return <Alert tone="warning" title={error} action={<Button variant="ghost" onClick={() => { setError(''); setAttempt(n => n + 1); }}>Thử lại</Button>} />;
+  if (!context) return <Alert tone="info" title="Đang tải hồ sơ khách hàng" />;
+  return <CustomerEditForm customer={context.customer} initialContext={context} />;
+}
+
+function CustomerEditForm({ customer, initialContext }: { customer: Customer; initialContext?: EditContext }) {
+  const [context, setContext] = useState(initialContext);
+  const readOnly = context?.canUpdate === false;
   const navigate = useNavigate();
   const { endSession } = useSession();
   const formRef = useRef<HTMLFormElement>(null);
@@ -97,7 +88,12 @@ function CustomerEditForm({ customer }: { customer: Customer }) {
       navigate(ROUTES.customerDetail(updated.code), { replace: true, state });
     },
     onSessionEnded: endSession,
+    hasPersonChannel: context?.contacts.some(p => !!(p.phone || p.email)),
   });
+  function acceptDirectory(result: DirectoryResult) {
+    setContext(current => current && current.customer.version <= result.customer.version ? { ...current, ...result } : current);
+    form.acceptDirectory(result.customer);
+  }
   const { baseline, values, errors, submitting, changedFields } = form;
   const options = useMemo(() => {
     const toOption = ({ code, label }: { code: string; label: string }) => ({ value: code, label });
@@ -121,7 +117,7 @@ function CustomerEditForm({ customer }: { customer: Customer }) {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void save();
+    if (!readOnly) void save();
   }
 
   // A3.5: đã thay đổi thì hỏi xác nhận (02.5), chưa sửa gì thì đóng ngay.
@@ -143,7 +139,7 @@ function CustomerEditForm({ customer }: { customer: Customer }) {
         value={values[config.field]}
         error={errors[config.field]}
         changed={changedFields.has(config.field)}
-        disabled={submitting}
+        disabled={submitting || readOnly}
         onChange={(e) => form.setField(config.field, e.target.value)}
       />
     );
@@ -175,7 +171,7 @@ function CustomerEditForm({ customer }: { customer: Customer }) {
           <Button variant="secondary" disabled={submitting} onClick={requestCancel}>
             Hủy
           </Button>
-          <Button type="submit" form={FORM_ID} disabled={submitting} className={submitting ? 'is-busy' : undefined}>
+          <Button type="submit" form={FORM_ID} disabled={submitting || readOnly} className={submitting ? 'is-busy' : undefined}>
             {submitting ? 'Đang lưu…' : 'Lưu thay đổi'}
           </Button>
         </div>
@@ -195,23 +191,21 @@ function CustomerEditForm({ customer }: { customer: Customer }) {
         <form ref={formRef} id={FORM_ID} className="customer-card customer-form" noValidate onSubmit={handleSubmit} aria-busy={submitting}>
           <FormSection title="Thông tin doanh nghiệp">
             {textField({ field: 'name', placeholder: 'Tên đầy đủ theo đăng ký kinh doanh', required: true })}
-            <InputField
-              label={CUSTOMER_FIELD_LABELS.taxCode}
-              value={baseline.taxCode}
-              disabled
-              readOnly
-              hint="Chỉ đọc. Sai MST hoặc đổi pháp nhân xử lý theo quy trình riêng."
-              trailing={<Icon name="lock" size={16} className="field__lock" />}
-            />
+            <div className="directory-tax-field">
+              <InputField label={CUSTOMER_FIELD_LABELS.taxCode} value={context?.customer.taxCode ?? baseline.taxCode}
+                disabled readOnly trailing={<Icon name="lock" size={16} className="field__lock" />} />
+              {context && <CustomerDirectory context={context} onResult={acceptDirectory} tax />}
+            </div>
             {textField({ field: 'address', placeholder: 'Số nhà, đường, phường/xã, tỉnh/thành phố', required: true })}
             {textField({ field: 'representative', placeholder: 'Họ và tên người đại diện', required: true })}
           </FormSection>
 
           <hr className="customer-card__divider" />
 
-          <FormSection title="Thông tin liên hệ" description="Phải giữ ít nhất một phương thức liên hệ hợp lệ: điện thoại hoặc email.">
-            {CONTACT_FIELDS.map(textField)}
+          <FormSection title={context ? 'Thông tin liên lạc chung' : 'Thông tin liên hệ'}>
+            {(context ? CONTACT_FIELDS.filter(f => f.field === 'phone' || f.field === 'email') : CONTACT_FIELDS).map(textField)}
           </FormSection>
+          {context && <CustomerDirectory context={context} onResult={acceptDirectory} />}
 
           <hr className="customer-card__divider" />
 
@@ -222,7 +216,7 @@ function CustomerEditForm({ customer }: { customer: Customer }) {
               options={options.customerGroups}
               value={values.customerGroup}
               changed={changedFields.has('customerGroup')}
-              disabled={submitting}
+              disabled={submitting || readOnly}
               onChange={(value) => form.setField('customerGroup', value)}
             />
             <MultiSelectField
@@ -231,7 +225,7 @@ function CustomerEditForm({ customer }: { customer: Customer }) {
               options={options.serviceGroups}
               value={values.serviceGroups}
               changed={changedFields.has('serviceGroups')}
-              disabled={submitting}
+              disabled={submitting || readOnly}
               onChange={(value) => form.setField('serviceGroups', value)}
             />
           </FormSection>
@@ -245,7 +239,7 @@ function CustomerEditForm({ customer }: { customer: Customer }) {
               placeholder="Nhập lý do hoặc căn cứ thay đổi"
               value={form.reason}
               error={errors.reason}
-              disabled={submitting}
+              disabled={submitting || readOnly}
               onChange={(e) => form.setReason(e.target.value)}
             />
           </FormSection>
@@ -273,7 +267,7 @@ function CustomerEditForm({ customer }: { customer: Customer }) {
             </div>
           </section>
           <section className="side-card">
-            <h2 className="side-card__title">Không thay đổi tại đây</h2>
+            <h2 className="side-card__title">Quy trình thay đổi riêng</h2>
             <ul className="locked-notes">
               {LOCKED_NOTES.map((note) => (
                 <li key={note}>

@@ -29,7 +29,7 @@ public sealed class ApprovalAssignmentPostgresRollbackTests
         }
         try
         {
-            await using (var applied = ApprovalPostgresRollbackTests.Command(connection, transaction, "SELECT EXISTS(SELECT 1 FROM qtkd.permission WHERE code='approvals.assign')"))
+            await using (var applied = ApprovalPostgresRollbackTests.Command(connection, transaction, "SELECT EXISTS(SELECT 1 FROM qtkd.permission WHERE permission_code='approvals.assign')"))
                 Assert.True((bool)(await applied.ExecuteScalarAsync())!, "Apply all migrations to the test DB first.");
 
             var people = new (string Role, string Dept)[] { ("SalesStaff", "KD"), ("SalesManager", "KD"), ("LegalStaff", "PC"), ("LegalManager", "PC"), ("BoardChair", "BGD") };

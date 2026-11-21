@@ -1,3 +1,4 @@
+import { PriceDetailVersions } from '../PriceVersionsPanel';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
@@ -65,7 +66,7 @@ export function PriceListDetailPage() {
     const at = next.confirmation.latestSendAt ? formatDateTime(next.confirmation.latestSendAt) : '';
     reload(next, channel === 'Email'
       ? { tone: 'success', title: `Đã gửi bảng giá ${p.code} cho khách hàng`, body: `Ghi nhận lần gửi qua email lúc ${at}. Bảng giá giữ trạng thái ${badge.label}; chưa thể trình duyệt cho đến khi khách hàng xác nhận đồng ý.` }
-      : { tone: 'success', title: `Đã export bảng giá ${p.code} và ghi nhận lần gửi`, body: `Ghi nhận lần gửi hình thức Export file lúc ${at}. Chưa thể trình duyệt cho đến khi khách hàng xác nhận đồng ý.` });
+      : { tone: 'success', title: `Đã ghi nhận trao bảng giá ${p.code}`, body: `Ghi nhận lần gửi hình thức Export file lúc ${at}. Chưa thể trình duyệt cho đến khi khách hàng xác nhận đồng ý.` });
   }
 
   function onRecorded(next: PriceListFull, result: 'Agreed' | 'Disagreed') {
@@ -102,8 +103,7 @@ export function PriceListDetailPage() {
           <Button variant="secondary" onClick={() => navigate(ROUTES.priceLists)}>Về danh sách</Button>
           {open && (
             <>
-              <Button variant="secondary" className="btn--danger-outline" onClick={() => setPending('Hủy bảng giá (US-PRC-03)')}>Hủy bảng giá</Button>
-              <Button variant={variant('edit')} onClick={() => setPending('Chỉnh sửa bảng giá (US-PRC-04)')}>Chỉnh sửa</Button>
+              <Button variant={variant('edit')} onClick={() => p.versionNo > 1 ? document.getElementById('price-version-actions')?.scrollIntoView() : setPending('Chỉnh sửa bảng giá (US-PRC-04)')}>Chỉnh sửa</Button>
               <Button variant={variant('record')} disabled={!c.canRecord} title={c.canRecord ? undefined : 'Gửi bảng giá cho khách hàng trước'} onClick={() => setDialog('record')}>Ghi nhận phản hồi</Button>
               <Button variant={variant('send')} onClick={() => setDialog('send')}>Gửi khách hàng</Button>
               <Button variant={variant('submit')} onClick={submit}>Trình duyệt</Button>
@@ -111,6 +111,8 @@ export function PriceListDetailPage() {
           )}
         </div>
       </div>
+      <PriceDetailVersions id={p.id} code={p.customerCode} revision={p.version + ':' + p.status}
+        onChange={() => { void priceListsApi.get(code).then(data => setState({ kind: 'ok', data })).catch(setExportError); }} />
       <PriceApprovalPanel key={code} code={code} onChanged={async () => { const next = await priceListsApi.get(code); setState({ kind: 'ok', data: next }); }} />
       {pending && <Alert tone="info" title="Chức năng chưa được triển khai">{pending} thuộc use case tiếp theo và chưa có trong phiên bản này.</Alert>}
       {blocked && (

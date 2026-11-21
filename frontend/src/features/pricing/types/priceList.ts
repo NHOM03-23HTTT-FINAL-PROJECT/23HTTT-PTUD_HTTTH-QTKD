@@ -73,7 +73,7 @@ export type PriceHistoryRow = {
 
 export type PriceListFull = {
   priceList: PriceListDetail & { version: number; updatedAt: string };
-  customerContact: { name: string | null; email: string | null };
+  customerContact: { id?: string | null; name: string | null; email: string | null };
   confirmation: {
     state: ConfirmationState;
     latestSendAt: string | null;
@@ -86,8 +86,8 @@ export type PriceListFull = {
 };
 
 export type SendPriceListInput =
-  | { channel: 'Email'; recipient: string; subject: string; body: string }
-  | { channel: 'ExportFile'; recipientName: string; format: string; handoverDate: string };
+  | { channel: 'Email'; recipient: string; recipientContactId?: string | null; contentVersion?: number; subject: string; body: string }
+  | { channel: 'ExportFile'; recipientName: string; format: string; handoverDate: string; handoverToken: string; contentVersion: number };
 
 export type RecordResponseInput = { result: 'Agreed' | 'Disagreed'; responseDate: string; note: string; file: File | null };
 

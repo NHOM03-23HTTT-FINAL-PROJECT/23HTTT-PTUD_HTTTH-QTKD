@@ -23,6 +23,9 @@ export type Permission =
   | 'customers.view'
   | 'customers.create'
   | 'customers.update'
+  | 'customers.change-tax'
+  | 'prices.view'
+  | 'prices.manage'
   /** Tạm ngưng / kích hoạt lại khách hàng (UC-CUS-03 / 04) – chỉ Trưởng phòng Kinh doanh. */
   | 'customers.change-status'
   | 'contracts.view'
@@ -74,7 +77,7 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'NV_KD',
     name: 'Nhân viên Kinh doanh',
     department: 'KD',
-    permissions: ['customers.view', 'customers.create', 'customers.update', 'contracts.view', 'contracts.create', 'approvals.track', 'areas.view'],
+    permissions: ['customers.view', 'customers.create', 'customers.update', 'prices.view', 'prices.manage', 'contracts.view', 'contracts.create', 'approvals.track', 'areas.view'],
   },
   TP_KD: {
     code: 'TP_KD',
@@ -84,6 +87,8 @@ export const ROLES: Record<RoleCode, Role> = {
       'customers.view',
       'customers.update',
       'customers.change-status',
+      'prices.view',
+      'prices.manage',
       'contracts.view',
       'approvals.track',
       'approvals.approve',

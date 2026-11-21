@@ -209,6 +209,18 @@
       {
         "permission_code": "workflows.manage",
         "name": "workflows.manage"
+      },
+      {
+        "permission_code": "customers.change-tax",
+        "name": "Thay đổi mã số thuế khách hàng"
+      },
+      {
+        "permission_code": "prices.view",
+        "name": "Xem bảng giá"
+      },
+      {
+        "permission_code": "prices.manage",
+        "name": "Quản lý phiên bản bảng giá"
       }
     ],
     "role_permission": [
@@ -407,6 +419,22 @@
       {
         "role": "SystemAdmin",
         "permission_code": "catalogs.manage"
+      },
+      {
+        "role": "SalesStaff",
+        "permission_code": "prices.view"
+      },
+      {
+        "role": "SalesStaff",
+        "permission_code": "prices.manage"
+      },
+      {
+        "role": "SalesManager",
+        "permission_code": "prices.view"
+      },
+      {
+        "role": "SalesManager",
+        "permission_code": "prices.manage"
       }
     ],
     "department": [

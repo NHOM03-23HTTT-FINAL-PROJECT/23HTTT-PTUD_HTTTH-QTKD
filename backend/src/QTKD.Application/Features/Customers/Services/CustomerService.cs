@@ -87,10 +87,35 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
                 changes.Add(new(field, oldValue ?? JsonSerializer.SerializeToElement<object?>(null),
                     newValue ?? JsonSerializer.SerializeToElement<object?>(null)));
             }
-        return new(record.Action == "CUSTOMER_CREATED" ? "Tạo hồ sơ khách hàng" : "Cập nhật thông tin",
+        string Value(JsonElement? value, string key) => value is { ValueKind: JsonValueKind.Object } obj &&
+            obj.TryGetProperty(key, out var element) ? element.GetString() ?? "" : "";
+        string note = record.Note ?? "";
+        if (record.Action == "CUSTOMER_TAX_CHANGED")
+        {
+            changes.Add(new("taxCode", Value(before, "taxCode"), Value(after, "taxCode")));
+            note += " · Căn cứ đối chiếu: " + Value(after, "basis");
+        }
+        if (record.Action == "CONTACT_PRIMARY")
+            changes.Add(new("contactName", Value(before, "primary"), Value(after, "primary")));
+        if (record.Action is "CONTACT_ADDED" or "CONTACT_EDITED" or "CONTACT_REMOVED")
+        {
+            var oldPerson = before is { } b1 && b1.TryGetProperty("person", out var p1) ? p1 : (JsonElement?)null;
+            var newPerson = after.TryGetProperty("person", out var p2) ? p2 : (JsonElement?)null;
+            foreach (var (key, field) in new[] { ("name","personName"), ("title","contactTitle"), ("role","workRole"), ("email","email"), ("phone","phone") })
+                if (Value(oldPerson, key) != Value(newPerson, key))
+                    changes.Add(new(field, Value(oldPerson, key), Value(newPerson, key)));
+        }
+        var label = record.Action switch
+        {
+            "CUSTOMER_CREATED" => "Tạo hồ sơ khách hàng", "CUSTOMER_TAX_CHANGED" => "Thay đổi mã số thuế",
+            "CONTACT_ADDED" => "Thêm người liên hệ", "CONTACT_EDITED" => "Sửa người liên hệ",
+            "CONTACT_REMOVED" => "Loại người liên hệ", "CONTACT_PRIMARY" => "Đặt người liên hệ chính",
+            _ => "Cập nhật thông tin"
+        };
+        return new(label,
             record.ActorName ?? "Không rõ", record.ActedAt, after.GetProperty("version").GetInt32(),
             before is { } b && b.TryGetProperty("version", out var version) ? version.GetInt32() : null,
-            record.Note, changes.Count == 0 ? null : changes.ToArray());
+            note, changes.Count == 0 ? null : changes.ToArray());
     }
     private static string Fold(string value) => new string(value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD)
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
@@ -161,7 +186,12 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         if (request.BaseVersion != row.Version)
             throw new BusinessException("CONFLICT", 409, new { latest = await View(row, ct) });
         var reason = RequiredReason(request.Reason);
-        var d = Validate(request.Draft, row.TaxCode, row.Group);
+        var draft = request.Draft;
+        var needsPersonChannel = string.IsNullOrWhiteSpace(draft?.Phone) && string.IsNullOrWhiteSpace(draft?.Email);
+        var d = Validate(draft, row.TaxCode, row.Group, needsPersonChannel &&
+            (await repository.Contacts(row.Id, ct)).Any(c => c.Phone != "" || c.Email != ""));
+        if (row.ContactName != d.ContactName || row.ContactTitle != d.ContactTitle)
+            throw new BusinessException("CONTACT_DIRECTORY_REQUIRED", 400);
         var changes = new List<CustomerChange>();
         void Change(string field, string before, string after) { if (before != after) changes.Add(new(field, before, after)); }
         Change("name", row.Name, d.Name!); Change("address", row.Address, d.Address!); Change("representative", row.Representative, d.Representative!);

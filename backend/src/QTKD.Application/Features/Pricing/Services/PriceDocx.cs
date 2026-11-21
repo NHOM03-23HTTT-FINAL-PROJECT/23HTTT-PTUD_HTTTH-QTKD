@@ -42,7 +42,7 @@ public static class PriceDocx
 
     private static string Row(params string[] cells) => $"<w:tr><w:trPr><w:cantSplit/></w:trPr>{string.Concat(cells)}</w:tr>";
 
-    public static byte[] Build(PriceListView p, string exportedAt)
+    public static byte[] Build(PriceListView p, string exportedAt, bool official = false)
     {
         var body = new StringBuilder();
         body.Append(Text("ABC LOGISTICS", bold: true, size: 30, color: "1D4ED8", after: 0));
@@ -71,8 +71,8 @@ public static class PriceDocx
             var fill = i % 2 == 1 ? "F8FAFC" : null;
             string C(int c, string t, string align = "left") => Cell(w[c], Text(t, size: 19, align: align, after: 0), fill);
             rows.Add(Row(C(0, (i + 1).ToString(), "center"), C(1, l.ServiceName), C(2, l.AreaName ?? "—"), C(3, l.Unit),
-                C(4, l.UnitPrice.ToString("N0", Vi), "right"), C(5, $"{l.TaxRate:0.##}%", "right"),
-                C(6, decimal.Round(l.UnitPrice * (1 + l.TaxRate / 100m)).ToString("N0", Vi), "right")));
+                C(4, l.UnitPrice.ToString("#,##0.##", Vi), "right"), C(5, $"{l.TaxRate:0.##}%", "right"),
+                C(6, decimal.Round(l.UnitPrice * (1 + l.TaxRate / 100m), 2).ToString("#,##0.##", Vi), "right")));
         }
         body.Append(Table(w, rows));
 
@@ -83,19 +83,22 @@ public static class PriceDocx
             $"Bảng giá áp dụng cho dịch vụ theo hợp đồng {p.ContractCode}, trong thời gian hiệu lực nêu trên.",
             "Đơn giá chưa bao gồm thuế giá trị gia tăng; cột \"Sau thuế\" đã cộng thuế suất tương ứng.",
             "Đơn giá tính theo đơn vị tính ghi ở từng dòng; sản lượng thực tế được ghi nhận khi phát sinh dịch vụ.",
-            "Bảng giá này là bản dự thảo và chỉ có giá trị áp dụng sau khi hai bên xác nhận và được phê duyệt.",
+            official ? "Bảng giá đã được phê duyệt. Thời gian áp dụng ghi trên bảng giá." : "Bảng giá này là bản dự thảo và chỉ có giá trị áp dụng sau khi hai bên xác nhận và được phê duyệt.",
         })
             body.Append(Text("• " + t, size: 19, after: 40));
 
-        // Customer response block
-        body.Append(Text("III. XÁC NHẬN CỦA KHÁCH HÀNG", bold: true, size: 23, before: 280, after: 100));
-        body.Append(Text("Quý khách vui lòng đánh dấu lựa chọn, ghi lý do (nếu không đồng ý), ký tên và gửi lại cho ABC Logistics.", size: 19, color: "475569", after: 100));
-        int[] resp = [4819, 4819];
-        body.Append(Table(resp, [
-            Row(Cell(resp[0], Text("☐  ĐỒNG Ý với nội dung bảng giá", bold: true, after: 0)), Cell(resp[1], Text("☐  KHÔNG ĐỒNG Ý", bold: true, after: 0))),
-            Row(Cell(PageWidth, Text("Lý do / đề nghị điều chỉnh:", bold: true, size: 19, after: 700), span: 2)),
-            Row(Cell(resp[0], Text("Ngày phản hồi: ____ / ____ / ________", size: 19, after: 0, before: 60)),
-                Cell(resp[1], Text("Người đại diện (ký, ghi rõ họ tên, đóng dấu):", size: 19, after: 900, before: 60)))]));
+        if (!official)
+        {
+            // Customer response block
+            body.Append(Text("III. XÁC NHẬN CỦA KHÁCH HÀNG", bold: true, size: 23, before: 280, after: 100));
+            body.Append(Text("Quý khách vui lòng đánh dấu lựa chọn, ghi lý do (nếu không đồng ý), ký tên và gửi lại cho ABC Logistics.", size: 19, color: "475569", after: 100));
+            int[] resp = [4819, 4819];
+            body.Append(Table(resp, [
+                Row(Cell(resp[0], Text("☐  ĐỒNG Ý với nội dung bảng giá", bold: true, after: 0)), Cell(resp[1], Text("☐  KHÔNG ĐỒNG Ý", bold: true, after: 0))),
+                Row(Cell(PageWidth, Text("Lý do / đề nghị điều chỉnh:", bold: true, size: 19, after: 700), span: 2)),
+                Row(Cell(resp[0], Text("Ngày phản hồi: ____ / ____ / ________", size: 19, after: 0, before: 60)),
+                    Cell(resp[1], Text("Người đại diện (ký, ghi rõ họ tên, đóng dấu):", size: 19, after: 900, before: 60)))]));
+        }
 
         body.Append(Text($"{p.Code} · v{p.Version} · xuất lúc {exportedAt}", size: 16, color: "94A3B8", align: "center", before: 240, after: 0));
 
