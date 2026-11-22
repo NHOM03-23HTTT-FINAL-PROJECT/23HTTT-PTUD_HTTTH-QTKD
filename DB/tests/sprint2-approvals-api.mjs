@@ -318,6 +318,8 @@ try {
   assert(salesItem.appendix.parent.services.length > 0); assert.deepEqual(salesItem.appendix.adjustmentTypes, ['terms']);
   assert.equal(salesItem.appendix.termsAfter, 'New terms'); assert.equal(salesItem.appendix.effectiveFrom, '2027-01-01');
   assert.deepEqual(salesItem.appendix.related.map(r => `${r.code}:${r.overlaps}`).sort(), [`${overlapping.code}:true`, `${earlier.code}:false`].sort());
+  const detailRound = (await success(`/appendices/${reviewed.code}`, manager)).rounds.at(-1);
+  assert.equal(detailRound.id, review.roundId); assert.equal(detailRound.steps[0].key, 'sales'); assert.equal(detailRound.steps[0].assigneeId, manager.user_account_id);
   assert.equal((await call(review.path + '/accept', other, 'POST', review.sales, randomUUID())).status, 403);
   assert.equal((await success(review.path + '/accept', manager, 'POST', review.sales)).document.status, 'under-review');
   assert.equal((await call(review.path + '/decisions', manager, 'POST', { ...review.sales, viewedVersion: reviewed.version + 1, decision: 'approve', comment: 'Phù hợp' }, randomUUID())).body.code, 'VERSION_MISMATCH');
@@ -325,8 +327,10 @@ try {
   assert.equal(reviewOutcome.document.status, 'under-review'); assert.equal(reviewOutcome.document.steps.find(s => s.key === 'legal').state, 'unassigned');
   pass('sales manager reviews an appendix beside its parent contract with the contract workflow');
 
+  assert.equal((await call(`/appendices/${overlapping.code}`, legal)).status, 404);
   await success(review.path + '/assignment', legalManager, 'POST', { roundId: review.roundId, stepId: review.steps[1], viewedVersion: reviewed.version, assigneeId: legal.user_account_id });
   const legalItem = (await success('/approvals/inbox?step=legal', legal)).find(d => d.id === reviewed.id);
+  assert.equal((await success(`/appendices/${overlapping.code}`, legal)).code, overlapping.code);
   assert.equal(legalItem.documentType, 'appendix'); assert.equal(legalItem.appendix.related.filter(r => r.overlaps).length, 1);
   await success(review.path + '/accept', legal, 'POST', review.legal);
   reviewOutcome = await success(review.path + '/decisions', legal, 'POST', { ...review.legal, decision: 'approve', comment: `Đã đối chiếu ${main.code}; chồng lấn với ${overlapping.code} không mâu thuẫn` });

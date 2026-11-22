@@ -179,6 +179,7 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
         a.Details.EffectiveFrom, a.Details.ApplicableUntil, resolvedApplicableUntil = a.Document.EndDate, a.Details.OriginalEndDate, a.Details.NewContractEndDate,
         a.Details.Reason, serviceChanges = JsonNode.Parse(a.Details.ServiceChanges), a.Details.TermsBefore, a.Details.TermsAfter, a.Details.OtherName, a.Details.OtherBefore, a.Details.OtherAfter,
         attachments = a.Document.Attachments, approvalProgress = a.Document.Rounds.Count == 0 ? null : a.Document.Rounds.Select(r => new { r.No, r.Result, r.SubmittedAt, r.EndedAt, currentStep = r.Steps.Where(s => s.Status is "Pending" or "Reviewing").Select(s => new { s.Label, s.AssigneeName, s.AssignedAt }).FirstOrDefault() }),
+        rounds = new JsonArray(a.Document.Rounds.Select((r, i) => (JsonNode)ContractService.Round(r, i > 0 ? a.Document.Rounds[i - 1].Result : null, actor)).ToArray()),
         revisionRequest = a.Document.Status == "RevisionRequested" && a.Document.LastDecision is { } decision ?
             new { decision.StepLabel, decision.ByName, decision.At, reason = decision.Comment } : null,
         cancellation = a.Document.Cancellation,

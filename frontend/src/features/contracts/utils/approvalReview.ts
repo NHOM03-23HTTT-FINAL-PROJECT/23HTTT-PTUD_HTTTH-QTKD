@@ -3,7 +3,13 @@ import { BOARD_ROLES, LEGAL_ROLES } from '@/constants/roles';
 import type { CurrentUser } from '@/app/providers/AuthProvider';
 import type { ReviewDocument } from '../api/approvalApi';
 import type { ApprovalStepKey, Contract } from '../types/contract';
+import { ROUTES } from '@/constants/routes';
 import { latestRound, STEP_LABELS } from './contractStatus';
+
+export type ApprovalRecord = Pick<Contract, 'id' | 'code' | 'version' | 'rounds'>;
+
+export const documentDetailPath = (doc: { code: string; documentType?: 'contract' | 'appendix' }) =>
+  doc.documentType === 'appendix' ? ROUTES.appendixDetail(doc.code) : ROUTES.contractDetail(doc.code);
 
 export function approvalStepFor(user: Pick<CurrentUser, 'roles'>): ApprovalStepKey | undefined {
   if (user.roles.includes('TP_KD')) return 'sales';
@@ -15,6 +21,7 @@ export const approvalPermission = (step: ApprovalStepKey) => step === 'legal' ? 
 
 export function approvalError(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Chưa nhận được kết quả. Tải lại hồ sơ để kiểm tra trước khi gửi lại; nội dung nhận xét vẫn được giữ.';
+  if (error.code === 'APPENDIX_PARENT_UNAVAILABLE') return 'Chưa tải được hợp đồng gốc hoặc nội dung điều chỉnh của phụ lục; chưa thể ghi nhận quyết định.';
   if (error.status === 403) return 'Bạn không có quyền hoặc không còn là người được giao xử lý. Hãy tải lại hồ sơ để kiểm tra phân công.';
   if (error.status === 409) return 'Lượt duyệt, bước xử lý hoặc phiên bản đã thay đổi. Hãy tải lại hồ sơ trước khi quyết định.';
   if (error.status === 400 || error.status === 422) return 'Kiểm tra nội dung nhận xét và thông tin lượt duyệt trước khi gửi.';
@@ -24,7 +31,7 @@ export function approvalError(error: unknown): string {
 
 export type ApprovalView = { kind: 'info' | 'accept' | 'decide' | 'stale'; message: string };
 /** Display guards only. The BE revalidates the snapshot and authority inside the workflow transaction. */
-export function approvalView(contract: Contract, user: Pick<CurrentUser, 'id' | 'roles' | 'permissions'>, doc?: ReviewDocument | null): ApprovalView {
+export function approvalView(contract: ApprovalRecord, user: Pick<CurrentUser, 'id' | 'roles' | 'permissions'>, doc?: ReviewDocument | null): ApprovalView {
   const role = approvalStepFor(user);
   const round = latestRound(contract);
   if (!role) return { kind: 'info', message: 'Theo dõi người đang xử lý tại mục Tiến độ phê duyệt.' };
