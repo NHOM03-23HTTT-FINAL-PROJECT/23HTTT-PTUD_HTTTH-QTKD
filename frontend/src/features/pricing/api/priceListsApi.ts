@@ -1,6 +1,6 @@
 import { documentRequest } from '@/features/contracts/api/documentApi';
 import { ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
-import type { PriceListDetail, PriceListDraft, PriceListFull, PriceListOptions, PriceListSummary, RecordResponseInput, SendPriceListInput } from '../types/priceList';
+import type { PriceListDetail, PriceListDraft, PriceListFull, PriceListOptions, PriceListSummary, PriceListUpdateResult, RecordResponseInput, SendPriceListInput } from '../types/priceList';
 
 async function download(path: string, name: string): Promise<Response> {
   const response = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${(await getContractAccessToken()) ?? ''}` } });
@@ -17,24 +17,32 @@ async function download(path: string, name: string): Promise<Response> {
   return response;
 }
 
+const lineInputs = (draft: PriceListDraft) => draft.lines.map((line) => ({
+  serviceId: line.serviceId || '00000000-0000-0000-0000-000000000000',
+  areaId: line.areaId || null,
+  unit: line.unit,
+  unitPrice: Number(line.unitPrice) || 0,
+  taxRate: Number(line.taxRate) || 0,
+}));
+
 export const priceListsApi = {
   options: (contractCode: string, signal?: AbortSignal) =>
     documentRequest<PriceListOptions>(`/contracts/${encodeURIComponent(contractCode)}/price-list-options`, { signal }),
 
   async create(contractCode: string, draft: PriceListDraft): Promise<PriceListDetail> {
-    const lines = draft.lines.map((line) => ({
-      serviceId: line.serviceId || '00000000-0000-0000-0000-000000000000',
-      areaId: line.areaId || null,
-      unit: line.unit,
-      unitPrice: Number(line.unitPrice) || 0,
-      taxRate: Number(line.taxRate) || 0,
-    }));
+    const lines = lineInputs(draft);
     const result = await documentRequest<{ priceList: PriceListDetail }>(`/contracts/${encodeURIComponent(contractCode)}/price-lists`, {
       method: 'POST',
       body: json({ effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo, lines }),
     });
     return result.priceList;
   },
+
+  update: (code: string, baseVersion: number, draft: PriceListDraft, reason: string) =>
+    documentRequest<PriceListUpdateResult>(`/price-lists/${encodeURIComponent(code)}`, {
+      method: 'PUT',
+      body: json({ baseVersion, effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo, lines: lineInputs(draft), reason }),
+    }),
 
   get: (code: string, signal?: AbortSignal) => documentRequest<PriceListFull>(`/price-lists/${encodeURIComponent(code)}`, { signal }),
 

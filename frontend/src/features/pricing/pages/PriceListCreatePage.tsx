@@ -100,7 +100,7 @@ export function PriceListCreatePage() {
   }
 
   const contractError = options.kind === 'error' && options.error instanceof ApiError && options.error.code === 'CONTRACT_STATUS' && selectedContract
-    ? `Hợp đồng đang ${badgeOf(selectedContract).label}, chưa lập bảng giá. Chọn hợp đồng Đã ký.`
+    ? `Hợp đồng đang ${badgeOf(selectedContract).label}, chưa lập bảng giá. Chọn hợp đồng Đã duyệt, Đã ký hoặc Có hiệu lực.`
     : undefined;
   const dateConflictNote = conflicts[0]
     ? `${conflicts[0].service} trùng ${overlapRange(conflicts[0], draft.effectiveFrom, draft.effectiveTo).map(formatDate).join(' – ')} với ${conflicts[0].priceListCode}.`
@@ -146,7 +146,7 @@ export function PriceListCreatePage() {
               <OptionPicker label="Hợp đồng" required placeholder="Chọn hợp đồng của khách hàng" searchPlaceholder="Tìm theo mã hoặc tên hợp đồng"
                 disabled={!customerCode} value={contractCode} onChange={setContractCode} error={contractError}
                 options={ofCustomer.map((c) => ({ value: c.code, label: `${c.code} · ${c.title}`, sub: `Hiệu lực ${formatDate(c.effectiveFrom)} – ${formatDate(c.effectiveTo)}`, badge: badgeOf(c) }))}
-                footer={customerCode ? `${ofCustomer.length} hợp đồng của ${customerCode} · Chỉ hợp đồng Đã ký mới lập được bảng giá` : undefined} />
+                footer={customerCode ? `${ofCustomer.length} hợp đồng của ${customerCode} · Chỉ hợp đồng Đã duyệt, Đã ký hoặc Có hiệu lực mới lập được bảng giá` : undefined} />
               {options.kind === 'loading' && <p role="status">Đang tải thông tin hợp đồng…</p>}
               {ready && <ContractInfoCard code={ready.contract.code} startDate={ready.contract.startDate} endDate={ready.contract.endDate} items={ready.items} />}
             </section>

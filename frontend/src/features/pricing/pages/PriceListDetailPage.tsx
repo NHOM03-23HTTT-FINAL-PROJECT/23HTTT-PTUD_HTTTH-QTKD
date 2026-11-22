@@ -1,6 +1,7 @@
 import { PriceVersionsPanel } from '../PriceVersionsPanel';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { Icon } from '@/components/icon/Icon';
 import { ROUTES } from '@/constants/routes';
@@ -9,29 +10,43 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import { PriceHistoryTable } from '../components/PriceHistoryTable';
+import { PriceListEditForm } from '../components/PriceListEditForm';
 import { PriceApprovalPanel } from '../components/PriceApprovalPanel';
 import { ApplyConditionCard, OfficialBannerAlert, OfficialDeliveryCard, OfficialSendDialog, useOfficialDelivery } from '../components/OfficialDelivery';
 import { partyLog } from '../utils/officialDelivery';
 import { RecordResponseDialog } from '../components/RecordResponseDialog';
 import { SendPriceListDialog } from '../components/SendPriceListDialog';
-import type { ConfirmationState, PriceListFull } from '../types/priceList';
+import type { ConfirmationState, PriceListFull, PriceListUpdateResult } from '../types/priceList';
 import { CHANNEL_LABEL, CONFIRMATION_BADGE, PRICE_LIST_STATUS_BADGE, priceListErrorMessage } from '../utils/priceListPresentation';
 import './PriceList.css';
 
 type State = { kind: 'loading' } | { kind: 'ok'; data: PriceListFull } | { kind: 'error'; error: unknown };
-type Flash = { tone: AlertTone; title: string; body: ReactNode };
+type Flash = { tone: AlertTone; title: string; body: ReactNode; action?: ReactNode };
 type Action = 'send' | 'record' | 'edit' | 'submit';
 
 /** Nút nổi bật theo bước kế tiếp của luồng (frame 02.1, 02.3, 02.7, 02.9, 02.10). */
 const NEXT_ACTION: Record<ConfirmationState, Action> = { NotSent: 'send', Pending: 'record', Agreed: 'submit', Disagreed: 'edit', NeedsResend: 'send' };
+
+/** Hướng dẫn khi bảng giá không ở trạng thái được chỉnh sửa. */
+const EDIT_BLOCKED: Record<string, { title: string; body: string }> = {
+  Submitted: { title: 'Bảng giá đang chờ duyệt – không thể chỉnh sửa', body: 'Rút hồ sơ trình duyệt để chỉnh sửa, hoặc chờ kết quả duyệt.' },
+  UnderReview: { title: 'Bảng giá đang chờ duyệt – không thể chỉnh sửa', body: 'Rút hồ sơ trình duyệt để chỉnh sửa, hoặc chờ kết quả duyệt.' },
+  Approved: { title: 'Bảng giá đã duyệt – không thể chỉnh sửa', body: 'Bảng giá đã duyệt (kể cả chưa đến ngày áp dụng) không được sửa. Tạo phiên bản mới để thay đổi giá.' },
+  Effective: { title: 'Bảng giá đang áp dụng – không thể chỉnh sửa', body: 'Tạo phiên bản mới để thay đổi giá.' },
+  Superseded: { title: 'Bảng giá đã bị thay thế – không thể chỉnh sửa', body: 'Lập bảng giá mới cho giai đoạn tiếp theo.' },
+  Expired: { title: 'Bảng giá đã hết hiệu lực – không thể chỉnh sửa', body: 'Lập bảng giá mới cho giai đoạn tiếp theo.' },
+  Cancelled: { title: 'Bảng giá đã hủy – không thể chỉnh sửa', body: 'Lập bảng giá mới cho giai đoạn tiếp theo.' },
+};
 
 /** Frame 01.4 và 02.x · chi tiết bảng giá, gửi khách hàng và ghi nhận xác nhận. */
 export function PriceListDetailPage() {
   const { code = '' } = useParams();
   const created = (useLocation().state as { created?: boolean } | null)?.created;
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [state, setState] = useState<State>({ kind: 'loading' });
-  const [pending, setPending] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [editBlocked, setEditBlocked] = useState(false);
   const [dialog, setDialog] = useState<'send' | 'record' | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
   const [blocked, setBlocked] = useState(false);
@@ -67,8 +82,28 @@ export function PriceListDetailPage() {
     setState({ kind: 'ok', data: next });
     setDialog(null);
     setBlocked(false);
-    setPending('');
+    setEditBlocked(false);
     setFlash(flashMessage);
+  }
+
+  function onUpdated({ needsResend, detail }: PriceListUpdateResult) {
+    setEditing(false);
+    reload(detail, needsResend
+      ? { tone: 'success', title: 'Cập nhật bảng giá thành công',
+        body: 'Nội dung chính đã thay đổi nên xác nhận trước đó của khách hàng không còn giá trị. Gửi lại bảng giá để khách hàng xác nhận trước khi trình duyệt.',
+        action: <Button onClick={() => setDialog('send')}>Gửi lại khách hàng</Button> }
+      : { tone: 'success', title: 'Cập nhật bảng giá thành công', body: `Nội dung mới đã được lưu cùng lý do điều chỉnh; bảng giá giữ trạng thái ${PRICE_LIST_STATUS_BADGE[detail.priceList.status]?.label ?? detail.priceList.status}.` });
+  }
+
+  function reloadForEdit() {
+    setEditing(false);
+    void priceListsApi.get(code).then((next) => setState({ kind: 'ok', data: next })).catch((error) => setState({ kind: 'error', error }));
+  }
+
+  function startEdit() {
+    setFlash(null);
+    setBlocked(false);
+    if (open) { setEditBlocked(false); setEditing(true); } else setEditBlocked(true);
   }
 
   function onSent(next: PriceListFull, channel: 'Email' | 'ExportFile') {
@@ -85,9 +120,8 @@ export function PriceListDetailPage() {
   }
 
   function submit() {
-    if (!c.canSubmit) { setBlocked(true); setPending(''); return; }
+    if (!c.canSubmit) { setBlocked(true); return; }
     setBlocked(false);
-    setPending('');
     setSubmitRequest((n) => n + 1);
   }
 
@@ -104,6 +138,8 @@ export function PriceListDetailPage() {
   const areas = [...new Set(p.lines.map((l) => l.areaName).filter((a): a is string => Boolean(a)))];
   const basisDoc = data.history.filter((h) => h.kind === 'Agreed' && h.documentName && !h.outdated).at(-1) ?? data.history.filter((h) => h.kind === 'Agreed' && h.documentName).at(-1);
   const variant = (action: Action) => (next === action ? 'primary' : 'secondary');
+  const isSalesStaff = Boolean(user?.roles.includes('NV_KD'));
+  const blockedEdit = EDIT_BLOCKED[p.status];
   return (
     <>
       <nav className="breadcrumb" aria-label="Đường dẫn">
@@ -116,23 +152,26 @@ export function PriceListDetailPage() {
           <p>{p.customerCode} · {p.customerName} · {p.contractCode} · Hiệu lực {formatDate(p.effectiveFrom)} – {formatDate(p.effectiveTo)}</p>
         </div>
         <div className="page-header__actions">
+          {editing ? <StatusBadge label="Đang chỉnh sửa" tone="warning" /> : <>
           <Button variant="secondary" onClick={() => navigate(ROUTES.priceLists)}>Về danh sách</Button>
           {ov && <div id="price-version-actions"><PriceVersionsPanel versions={[ov]} customerCode={p.customerCode} detail onReload={refresh} /></div>}
           {canSendOfficial && <Button onClick={() => setSending(true)}>Gửi chính thức</Button>}
           {open && (
             <>
-              <Button variant={variant('edit')} onClick={() => p.versionNo > 1 ? document.getElementById('price-version-actions')?.scrollIntoView() : setPending('Chỉnh sửa bảng giá (US-PRC-04)')}>Chỉnh sửa</Button>
+              <Button variant={variant('edit')} onClick={startEdit}>Chỉnh sửa</Button>
               <Button variant={variant('record')} disabled={!c.canRecord} title={c.canRecord ? undefined : 'Gửi bảng giá cho khách hàng trước'} onClick={() => setDialog('record')}>Ghi nhận phản hồi</Button>
               <Button variant={variant('send')} onClick={() => setDialog('send')}>Gửi khách hàng</Button>
               <Button variant={variant('submit')} onClick={submit}>Trình duyệt</Button>
             </>
           )}
+          {!open && isSalesStaff && blockedEdit && <Button variant="secondary" onClick={startEdit}>Chỉnh sửa</Button>}
+          </>}
           <div ref={setApprovalActions} className="price-approval__slot" />
         </div>
       </div>
       {official.error && <Alert tone="warning" title={official.error} action={<Button onClick={official.reload}>Thử lại</Button>} />}
       {showOfficial && <OfficialBannerAlert version={ov} />}
-      {pending && <Alert tone="info" title="Chức năng chưa được triển khai">{pending} thuộc use case tiếp theo và chưa có trong phiên bản này.</Alert>}
+      {editBlocked && blockedEdit && <Alert tone="warning" title={blockedEdit.title}>{blockedEdit.body}</Alert>}
       {blocked && (
         <Alert tone="danger" title="Chưa thể trình duyệt bảng giá"
           action={c.canRecord ? <button type="button" className="price-link" onClick={() => setDialog('record')}>Ghi nhận phản hồi</button> : undefined}>
@@ -140,13 +179,13 @@ export function PriceListDetailPage() {
         </Alert>
       )}
       {exportError != null && <Alert tone="danger" title="Chưa tải được file">{priceListErrorMessage(exportError)}</Alert>}
-      {flash && <Alert tone={flash.tone} title={flash.title}>{flash.body}</Alert>}
-      {!flash && c.state === 'Disagreed' && open && (
+      {flash && <Alert tone={flash.tone} title={flash.title} action={flash.action}>{flash.body}</Alert>}
+      {!flash && !editing && c.state === 'Disagreed' && open && (
         <Alert tone="warning" title="Khách hàng không đồng ý bảng giá">
           Trao đổi lại với khách hàng, chỉnh sửa bảng giá (US-PRC-04) rồi gửi lại. Nếu hai bên không thống nhất được giá, hủy bảng giá dự thảo (US-PRC-03) và ghi lý do.
         </Alert>
       )}
-      {!flash && c.state === 'NeedsResend' && open && (
+      {!flash && !editing && c.state === 'NeedsResend' && open && (
         <Alert tone="warning" title="Xác nhận của khách hàng không còn giá trị để trình duyệt">
           Bảng giá đã được sửa sau khi khách hàng đồng ý. Gửi lại bảng giá để có xác nhận mới trước khi trình duyệt.
         </Alert>
@@ -160,7 +199,7 @@ export function PriceListDetailPage() {
       <div className="price-layout price-layout--detail">
         <div className="price-main">
           {showOfficial && ov && <OfficialDeliveryCard version={ov} recipient={data.customerContact} customerName={p.customerName} onChanged={refresh} />}
-          <div className="price-card price-sections">
+          {editing ? <PriceListEditForm data={data} onCancel={() => setEditing(false)} onSaved={onUpdated} onReload={reloadForEdit} /> : <div className="price-card price-sections">
             <section className="price-section">
               <h2>1. Khách hàng &amp; hợp đồng</h2>
               <dl className="price-read">
@@ -218,7 +257,7 @@ export function PriceListDetailPage() {
                 </div>
               ) : <p className="price-empty">Chưa có tài liệu xác nhận của khách hàng.</p>}
             </section>
-          </div>
+          </div>}
           <PriceHistoryTable code={p.code} rows={data.history} />
         </div>
         <aside className="price-side">

@@ -45,6 +45,17 @@ public sealed class PriceListServiceTests
         Assert.Equal(2, repo.Saved!.Count);
     }
 
+    [Theory]
+    [InlineData("Approved")]
+    [InlineData("Signed")]
+    [InlineData("Active")]
+    public async Task Approved_signed_or_active_contract_is_accepted(string status)
+    {
+        var (service, repo) = Make(Contract(status: status));
+        await service.Create(Staff, "HD-1", Request(Line(ServiceA)), default);
+        Assert.NotNull(repo.Saved);
+    }
+
     [Fact]
     public async Task Only_sales_staff_may_create()
     {
@@ -58,7 +69,7 @@ public sealed class PriceListServiceTests
     public async Task E1_suspended_customer_or_wrong_contract_status_is_rejected()
     {
         Assert.Equal("CUSTOMER_SUSPENDED", (await Fails(Make(Contract(suspended: true)).Service, Request(Line(ServiceA)))).Code);
-        foreach (var status in new[] { "Draft", "Approved", "Active", "Cancelled", "Expired" })
+        foreach (var status in new[] { "Draft", "UnderReview", "Cancelled", "Expired" })
             Assert.Equal("CONTRACT_STATUS", (await Fails(Make(Contract(status: status)).Service, Request(Line(ServiceA)))).Code);
     }
 

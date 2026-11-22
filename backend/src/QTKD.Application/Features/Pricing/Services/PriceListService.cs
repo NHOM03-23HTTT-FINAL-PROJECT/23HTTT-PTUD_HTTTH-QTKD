@@ -11,7 +11,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
     private static readonly PriceListStatus[] Unapproved = [PriceListStatus.Draft, PriceListStatus.Submitted, PriceListStatus.UnderReview,
         PriceListStatus.RevisionRequested, PriceListStatus.Rejected];
     private static readonly PriceListStatus[] Decided = [PriceListStatus.Approved, PriceListStatus.Effective];
-    private static readonly string[] AllowedContract = ["Signed"];
+    private static readonly string[] AllowedContract = ["Approved", "Signed", "Active"];
 
     private static void Require(Actor actor) { if (!actor.IsSalesStaff) throw new BusinessException("FORBIDDEN", 403); }
 
@@ -21,7 +21,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         // E1: checked at step 2 and again when saving.
         if (contract.CustomerSuspended) throw new BusinessException("CUSTOMER_SUSPENDED", 409, new { message = "Khách hàng đang bị tạm ngưng." });
         if (!AllowedContract.Contains(contract.Status))
-            throw new BusinessException("CONTRACT_STATUS", 409, new { message = "Hợp đồng phải ở trạng thái Đã ký mới lập được bảng giá.", status = contract.Status });
+            throw new BusinessException("CONTRACT_STATUS", 409, new { message = "Hợp đồng phải ở trạng thái Đã duyệt, Đã ký hoặc Có hiệu lực mới lập được bảng giá.", status = contract.Status });
         return contract;
     }
 

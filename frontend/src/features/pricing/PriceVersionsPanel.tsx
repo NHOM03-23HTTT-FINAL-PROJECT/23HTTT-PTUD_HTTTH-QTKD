@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Alert } from '@/components/feedback/Alert';
 import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
@@ -58,6 +58,7 @@ function DateBasis({ basis }: { basis: Basis }) {
 }
 
 export function PriceVersionsPanel({ versions, customerCode, onReload, detail = false }: { versions: PriceVersion[]; customerCode: string; onReload: () => void; detail?: boolean }) {
+  const navigate = useNavigate();
   const [editing, setEditing] = useState<Context>();
   const [review, setReview] = useState<{ version: PriceVersion; basis: Basis }>();
   const [recipient, setRecipient] = useState<PriceVersion>();
@@ -88,7 +89,11 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
   }
   async function revise(code: string) {
     setError('');
-    try { setEditing(await getContext(code)); } catch (e) { setError(errorText(e)); }
+    try {
+      const context = await getContext(code);
+      if (context.working) navigate('/bang-gia/' + encodeURIComponent(context.working.code));
+      else setEditing(context);
+    } catch (e) { setError(errorText(e)); }
   }
   async function select(p: PriceVersion) {
     setError('');
@@ -127,8 +132,8 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
         {!detail && <Link to={'/bang-gia/' + encodeURIComponent(p.code)}>Mở chi tiết bảng giá {p.code}</Link>}
         {p.canManage && ['Draft','Rejected','RevisionRequested'].includes(p.status) && <Button variant={detail ? 'secondary' : 'ghost'} className={detail ? 'price-cancel-btn' : undefined} onClick={() => { setReason(''); setCancel(p); }}>Hủy bảng giá</Button>}
         {p.sourceVersion && <Button variant="ghost" onClick={() => void showBasis(p)}>Đối chiếu căn cứ ngày</Button>}
-        {p.canManage && (['Approved','Effective'].includes(p.status) || p.sourceVersion && ['Draft','Submitted','UnderReview','RevisionRequested','Rejected'].includes(p.status)) &&
-          <Button variant="secondary" onClick={() => void revise(p.code)}>{['Approved','Effective'].includes(p.status) ? 'Tạo phiên bản mới' : 'Mở phiên bản'}</Button>}
+        {p.canManage && ['Approved','Effective'].includes(p.status) &&
+          <Button variant="secondary" onClick={() => void revise(p.code)}>Tạo phiên bản mới</Button>}
         {p.canManage && p.status === 'Approved' && p.readiness.missing.includes('Customer') && !awaitingReceipt(p) &&
           <Button variant="secondary" onClick={() => void select(p)}>Chọn người nhận</Button>}
       </div></article>)}
@@ -151,12 +156,12 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
 }
 
 function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClose: () => void; onSaved: () => void }) {
-  const current = context.working ?? context.source;
-  const [from, setFrom] = useState(context.working?.from ?? context.basis.earliest);
+  const current = context.source;
+  const [from, setFrom] = useState(context.basis.earliest);
   const [to, setTo] = useState(current.to ?? '');
-  const [appendix, setAppendix] = useState(context.working?.appendixId ?? '');
+  const [appendix, setAppendix] = useState('');
   const [rates, setRates] = useState(current.items.map(i => i.priceText));
-  const [reason, setReason] = useState(context.working?.reason ?? '');
+  const [reason, setReason] = useState('');
   const [basis, setBasis] = useState<Basis | null>(context.basis);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState('');
@@ -172,7 +177,6 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
   useEffect(() => {
     if (referralFeedback) feedbackElement.current?.scrollIntoView({ block: 'nearest' });
   }, [referralFeedback]);
-  const locked = !!context.working && !['Draft','RevisionRequested'].includes(context.working.status);
   useEffect(() => {
     let active = true; setBasis(null);
     const search = new URLSearchParams({ useSelection: 'true' });
@@ -183,12 +187,12 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
     return () => { active = false; clearTimeout(timer); };
   }, [current.id,from,appendix,refresh]);
   async function save() {
-    if (!basis || busy || locked) return;
+    if (!basis || busy) return;
     if (!from || from < basis.earliest || to < from || to > basis.contractEnd) { setError('Chọn ngày trong khoảng cho phép.'); return; }
     if (!reason.trim() || rates.some(v => !/^\d{1,17}([.,]\d{1,2})?$/.test(v.trim()))) { setError('Nhập lý do và đơn giá hợp lệ với tối đa hai chữ số thập phân.'); return; }
     setBusy(true);
-    try { await apiRequest(root(current.code) + (context.working ? '/revision' : '/revisions'), {
-      method: context.working ? 'PUT' : 'POST', body: JSON.stringify({ from,to,reason,appendixId: appendix || null,contentKey:current.contentKey,
+    try { await apiRequest(root(current.code) + '/revisions', {
+      method: 'POST', body: JSON.stringify({ from,to,reason,appendixId: appendix || null,contentKey:current.contentKey,
         rates: current.items.map((l,i) => ({ serviceId:l.serviceId,areaId:l.areaId,price:rates[i].trim().replace(',', '.') })) }) }); onSaved(); }
     catch(e) {
       if (e instanceof ApiError && e.detail.basis) setBasis(e.detail.basis as Basis);
@@ -216,21 +220,19 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
       setBusy(false);
     }
   }
-  return <Dialog title={context.working ? 'Phiên bản điều chỉnh ' + current.version : 'Tạo phiên bản mới'} width={680}
+  return <Dialog title="Tạo phiên bản mới" width={680}
     onClose={() => { if (!busy) onClose(); }} actions={<><Button variant="secondary" disabled={busy} onClick={onClose}>Đóng</Button>
-    {!locked && <Button disabled={!basis || busy} onClick={() => void save()}>Lưu dự thảo</Button>}</>}>
+    <Button disabled={!basis || busy} onClick={() => void save()}>Lưu dự thảo</Button></>}>
     <div className="directory-dialog"><p>Bản nguồn · {context.source.contractCode} · Phiên bản {context.source.version}</p>
-      {locked && <p>{status[current.status]} · Đối chiếu căn cứ trước quyết định duyệt.</p>}
-      <TextAreaField label="Lý do điều chỉnh" required value={reason} disabled={locked} onChange={e => setReason(e.target.value)} />
-      {current.items.map((l,i) => <InputField key={l.id ?? i} label={'Đơn giá · ' + l.name + ' · ' + l.area + ' / ' + l.unit} value={rates[i]} disabled={locked}
+      <TextAreaField label="Lý do điều chỉnh" required value={reason} onChange={e => setReason(e.target.value)} />
+      {current.items.map((l,i) => <InputField key={l.id ?? i} label={'Đơn giá · ' + l.name + ' · ' + l.area + ' / ' + l.unit} value={rates[i]}
         onChange={e => setRates(rates.map((v,j) => i === j ? e.target.value : v))} />)}
       <p>Để thêm hoặc bỏ dịch vụ, thay đổi khu vực hoặc hợp đồng, hãy lập bảng giá mới.</p>
-      <label>Phụ lục làm căn cứ<select disabled={locked} value={appendix} onChange={e => setAppendix(e.target.value)}><option value="">Không sử dụng phụ lục</option>
+      <label>Phụ lục làm căn cứ<select value={appendix} onChange={e => setAppendix(e.target.value)}><option value="">Không sử dụng phụ lục</option>
         {context.appendices.map(a => <option key={a.id} value={a.id}>{a.code} · {a.title}</option>)}</select></label>
-      <InputField label="Ngày bắt đầu" required type="date" value={from} disabled={locked} onChange={e => setFrom(e.target.value)} />
-      <InputField label="Ngày kết thúc" required type="date" value={to} disabled={locked} onChange={e => setTo(e.target.value)} />
+      <InputField label="Ngày bắt đầu" required type="date" value={from} onChange={e => setFrom(e.target.value)} />
+      <InputField label="Ngày kết thúc" required type="date" value={to} onChange={e => setTo(e.target.value)} />
       {basis ? <DateBasis basis={basis} /> : <div>Đang chờ xác minh kỳ tính phí. <Button variant="ghost" onClick={() => setRefresh(n => n + 1)}>Kiểm tra lại</Button></div>}
-      {context.working && <p>{current.confirmed ? 'Đã xác nhận đúng nội dung phiên bản.' : 'Chờ xác nhận nội dung phiên bản.'} Trình và duyệt qua quy trình phê duyệt bảng giá.</p>}
       <Button variant="secondary" disabled={busy} onClick={() => { setReferralFeedback(undefined); setRefer(v => !v); }}>Đề nghị Kế toán xử lý kỳ đã tính</Button>
       {refer && <><InputField label="Kỳ tính phí" type="month" disabled={busy} value={period} onChange={e => setPeriod(e.target.value)} />
         <label>Dịch vụ<select disabled={busy} value={service} onChange={e => setService(e.target.value)}>{current.items.map(l => <option key={l.serviceId + l.areaId} value={l.serviceId}>{l.name}</option>)}</select></label>
