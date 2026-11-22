@@ -354,6 +354,39 @@ try {
   const blocked = await call(legacyReview.path + '/decisions', manager, 'POST', { ...legacyReview.sales, decision: 'approve', comment: 'Thiếu dữ liệu' }, randomUUID());
   assert.equal(blocked.status, 409); assert.equal(blocked.body.code, 'APPENDIX_PARENT_UNAVAILABLE');
   pass('an appendix without comparable adjustment data can be accepted but not decided');
+  const submitParent = await contract();
+  const submitDraft = (title, terms) => ({ title, reason: 'Submit flow', effectiveFrom: '2027-01-01', applicableUntil: null,
+    adjustmentTypes: ['terms'], serviceChanges: [], termsBefore: '', termsAfter: terms });
+  async function appendixWithFile(title, beforeFile = 'MISSING') {
+    const created = (await success(`/contracts/${submitParent.code}/appendices`, staff, 'POST', { baseVersion: 1, draft: submitDraft(title, `${title} terms`) })).appendix;
+    assert.equal((await call(`/appendices/${created.code}/submit-check`, staff)).body.code, beforeFile);
+    const file = new FormData(); file.set('baseVersion', String(created.version));
+    file.set('file', new Blob(['%PDF-1.4\nsubmit fixture'], { type: 'application/pdf' }), 'appendix.pdf');
+    return (await success(`/appendices/${created.code}/attachments`, staff, 'POST', file)).appendix;
+  }
+  let flow = await appendixWithFile('Submit flow appendix');
+  assert.equal(flow.availableActions.submit, true);
+  assert.equal((await call(`/appendices/${flow.code}/submit-check`, manager)).status, 403);
+  let check = await success(`/appendices/${flow.code}/submit-check`, staff);
+  assert.equal(check.salesReviewer, manager.full_name); assert.equal(check.resubmit, false);
+  let appendixSubmit = await success(`/appendices/${flow.code}/submit`, staff, 'POST', { baseVersion: flow.version }, 'submit-flow-1');
+  assert.equal(appendixSubmit.appendix.status, 'submitted'); assert.equal(appendixSubmit.appendix.availableActions.submit, false);
+  assert.equal((await success(`/appendices/${flow.code}/submit`, staff, 'POST', { baseVersion: flow.version }, 'submit-flow-1')).replayed, true);
+  const second = await appendixWithFile('Second appendix of the same contract', 'APPENDIX_REVIEW_RUNNING');
+  assert.equal((await call(`/appendices/${second.code}/submit`, staff, 'POST', { baseVersion: second.version }, randomUUID())).body.code, 'APPENDIX_REVIEW_RUNNING');
+  let appendixRound = appendixSubmit.appendix.rounds.at(-1);
+  const salesStep = { roundId: appendixRound.id, stepId: appendixRound.steps[0].id, viewedVersion: appendixSubmit.appendix.version, step: 'sales' };
+  await success(`/approvals/contracts/${flow.id}/accept`, manager, 'POST', salesStep);
+  await success(`/approvals/contracts/${flow.id}/decisions`, manager, 'POST', { ...salesStep, decision: 'revision', comment: 'Bổ sung căn cứ điều chỉnh' });
+  flow = await success(`/appendices/${flow.code}`, staff);
+  assert.equal(flow.status, 'revision-requested'); assert.equal(flow.availableActions.submit, true);
+  flow = (await success(`/appendices/${flow.code}`, staff, 'PUT', { version: flow.version, draft: submitDraft('Submit flow appendix', 'Revised terms') })).appendix;
+  check = await success(`/appendices/${flow.code}/submit-check`, staff); assert.equal(check.resubmit, true);
+  appendixSubmit = await success(`/appendices/${flow.code}/submit`, staff, 'POST', { baseVersion: flow.version }, 'submit-flow-2');
+  assert.equal(appendixSubmit.appendix.status, 'submitted'); assert.equal(appendixSubmit.appendix.rounds.length, 2);
+  appendixRound = appendixSubmit.appendix.rounds.at(-1);
+  assert.equal(appendixRound.steps[0].key, 'sales'); assert.equal(appendixRound.steps[0].assigneeId, manager.user_account_id); assert.equal(appendixRound.steps[0].state, 'pending-accept');
+  pass('an appendix is submitted, returned for revision and resubmitted from the sales manager like a contract');
   if (process.env.QTKD_PLAYWRIGHT_MODULE) {
     const doc = await submittedDocument();
     const { browserCheck } = await import('./sprint2-approvals-browser.mjs');
