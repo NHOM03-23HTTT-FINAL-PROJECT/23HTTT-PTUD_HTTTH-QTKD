@@ -235,3 +235,7 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+.price-edit__bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.price-edit__bar h2 { margin: 0 0 4px; }
+.price-edit__actions { display: flex; gap: 8px; }

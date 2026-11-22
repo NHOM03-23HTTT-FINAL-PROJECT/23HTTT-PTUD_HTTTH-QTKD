@@ -20,7 +20,7 @@ export const EMPTY_PRICE_LIST_DRAFT: PriceListDraft = { effectiveFrom: '', effec
 
 const ERRORS: Record<string, string> = {
   CUSTOMER_SUSPENDED: 'Khách hàng đang bị tạm ngưng nên chưa lập được bảng giá.',
-  CONTRACT_STATUS: 'Hợp đồng phải ở trạng thái Đã ký mới lập được bảng giá.',
+  CONTRACT_STATUS: 'Hợp đồng phải ở trạng thái Đã duyệt, Đã ký hoặc Có hiệu lực mới lập được bảng giá.',
   PRICE_LIST_STATUS: 'Bảng giá không còn ở trạng thái cho phép gửi hoặc ghi nhận phản hồi. Tải lại trang để xem trạng thái hiện tại.',
   PRICE_LIST_CHANGED: 'Nội dung bảng giá vừa được thay đổi. Tải lại trang rồi thực hiện lại.',
   CONTACTS_UNAVAILABLE: 'Chưa đọc được danh sách người nhận. Hãy cập nhật lại danh sách.',
@@ -32,6 +32,11 @@ const ERRORS: Record<string, string> = {
   MAIL_NOT_CONFIGURED: 'Chưa cấu hình gửi email (SMTP) trên máy chủ nên chưa gửi được.',
   NOT_SENT: 'Chưa gửi nội dung bảng giá hiện tại cho khách hàng nên chưa ghi nhận được phản hồi.',
   DOCUMENT_REQUIRED: 'Cần đính kèm tài liệu xác nhận trước khi lưu phản hồi.',
+  PRICE_LIST_PENDING_APPROVAL: 'Bảng giá đang chờ duyệt nên không sửa được. Rút hồ sơ trình duyệt hoặc chờ kết quả duyệt.',
+  PRICE_LIST_DECIDED: 'Bảng giá đã duyệt hoặc đang áp dụng nên không sửa được. Tạo phiên bản mới để thay đổi giá.',
+  PRICE_LIST_CLOSED: 'Bảng giá đã bị thay thế, hết hiệu lực hoặc đã hủy nên không sửa được. Lập bảng giá mới cho giai đoạn tiếp theo.',
+  NO_CHANGES: 'Không có nội dung cần cập nhật.',
+  USE_NEW_VERSION: 'Thời gian hiệu lực trùng với bảng giá đã duyệt hoặc đang áp dụng cùng phạm vi.',
 };
 
 export function priceListErrorMessage(error: unknown): string {

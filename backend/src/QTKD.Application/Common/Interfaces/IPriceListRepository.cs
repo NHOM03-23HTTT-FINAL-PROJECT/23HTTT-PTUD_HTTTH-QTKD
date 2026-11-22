@@ -23,6 +23,14 @@ public interface IPriceListRepository
     /// <summary>Runs <paramref name="validate"/> under a per-contract lock, then saves the Draft in the same transaction.</summary>
     Task<string> CreateDraftAsync(Actor actor, Guid contractId, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines,
         Func<Task> validate, CancellationToken ct);
+    /// <summary>
+    /// Under the per-contract and per-list locks: checks the list is still editable at <paramref name="baseVersion"/>, runs
+    /// <paramref name="validate"/>, replaces the period and lines, bumps the content version and logs before/after with the reason.
+    /// </summary>
+    Task UpdateDraftAsync(Actor actor, Guid priceListId, int baseVersion, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines,
+        string reason, Func<Task> validate, CancellationToken ct);
+    /// <summary>Allowed period of a new version of <paramref name="parentId"/>; null when it cannot be determined.</summary>
+    Task<(DateOnly Earliest, DateOnly End)?> VersionDateRangeAsync(Guid parentId, DateOnly from, Guid? appendixId, CancellationToken ct);
 
     // SYS-PRC-02 – gửi bảng giá dự thảo và ghi nhận xác nhận của khách hàng.
     /// <summary>Every price list in the actor's contract scope, with lines.</summary>

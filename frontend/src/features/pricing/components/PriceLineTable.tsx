@@ -8,6 +8,8 @@ type Props = {
   lines: PriceLineDraft[];
   errors: Record<string, string>;
   onChange: (lines: PriceLineDraft[]) => void;
+  /** Giữ nguyên tập dịch vụ/khu vực: không thêm, bỏ hay đổi khu vực của dòng giá. */
+  fixedScope?: boolean;
 };
 
 let counter = 0;
@@ -20,7 +22,7 @@ export function newLine(item: PriceContractItem | undefined, units: string[]): P
 }
 
 /** Bảng "Dòng giá" (frame 01.3/01.10): chọn dịch vụ, khu vực, đơn vị, đơn giá, thuế suất; dòng lỗi đánh dấu đỏ. */
-export function PriceLineTable({ items, units, lines, errors, onChange }: Props) {
+export function PriceLineTable({ items, units, lines, errors, onChange, fixedScope = false }: Props) {
   const services = [...new Map(items.map((i) => [i.serviceId, i])).values()];
   const patch = (index: number, change: Partial<PriceLineDraft>) => onChange(lines.map((line, i) => (i === index ? { ...line, ...change } : line)));
   const pickService = (index: number, serviceId: string) => {
@@ -65,7 +67,7 @@ export function PriceLineTable({ items, units, lines, errors, onChange }: Props)
                   </td>
                   <td>
                     {item?.requiresArea ? (
-                      <select className={error && !line.areaId ? 'price-input price-input--error' : 'price-input'} aria-label="Khu vực thực hiện" value={line.areaId} onChange={(e) => patch(index, { areaId: e.target.value })}>
+                      <select className={error && !line.areaId ? 'price-input price-input--error' : 'price-input'} aria-label="Khu vực thực hiện" disabled={fixedScope} value={line.areaId} onChange={(e) => patch(index, { areaId: e.target.value })}>
                         <option value="">Chọn</option>
                         {areas.map((a) => <option key={a.areaId} value={a.areaId!}>{a.areaCode} · {a.areaName}</option>)}
                       </select>
@@ -85,7 +87,7 @@ export function PriceLineTable({ items, units, lines, errors, onChange }: Props)
                     </div>
                   </td>
                   <td>
-                    <button type="button" className="price-remove" aria-label="Bỏ dòng giá" onClick={() => onChange(lines.filter((_, i) => i !== index))}><Icon name="x" /></button>
+                    {!fixedScope && <button type="button" className="price-remove" aria-label="Bỏ dòng giá" onClick={() => onChange(lines.filter((_, i) => i !== index))}><Icon name="x" /></button>}
                   </td>
                 </tr>
               );
@@ -94,7 +96,7 @@ export function PriceLineTable({ items, units, lines, errors, onChange }: Props)
           </tbody>
         </table>
       </div>
-      <button type="button" className="price-add" onClick={() => onChange([...lines, newLine(undefined, units)])}>+ Thêm dòng giá</button>
+      {!fixedScope && <button type="button" className="price-add" onClick={() => onChange([...lines, newLine(undefined, units)])}>+ Thêm dòng giá</button>}
     </div>
   );
 }

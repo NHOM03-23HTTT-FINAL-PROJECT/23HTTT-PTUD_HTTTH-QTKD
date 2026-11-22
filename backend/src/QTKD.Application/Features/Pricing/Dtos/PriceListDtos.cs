@@ -10,6 +10,15 @@ public sealed class CreatePriceList
     public List<PriceLineInput> Lines { get; set; } = [];
 }
 
+public sealed class UpdatePriceList
+{
+    public int BaseVersion { get; set; }
+    public string EffectiveFrom { get; set; } = "";
+    public string EffectiveTo { get; set; } = "";
+    public List<PriceLineInput> Lines { get; set; } = [];
+    public string? Reason { get; set; }
+}
+
 public sealed class PriceLineInput
 {
     public Guid ServiceId { get; set; }
@@ -29,6 +38,6 @@ public sealed record PriceListLineView(Guid ServiceId, string ServiceName, Guid?
 
 public sealed record PriceListView(Guid Id, string Code, string ContractCode, string ContractTitle, DateOnly ContractStart, DateOnly ContractEnd, string CustomerCode, string CustomerName, int VersionNo, PriceListStatus Status,
     DateOnly EffectiveFrom, DateOnly EffectiveTo, string CreatedByName, DateTime CreatedAt, IReadOnlyList<PriceListLineView> Lines,
-    int Version = 1, DateTime? UpdatedAt = null);
+    int Version = 1, DateTime? UpdatedAt = null, Guid? ParentId = null, Guid OwnerId = default, Guid? AppendixId = null);
 
 public sealed record NewPriceLine(PriceContractItem Item, string Unit, decimal UnitPrice, decimal TaxRate);

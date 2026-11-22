@@ -85,6 +85,8 @@ export type PriceListFull = {
   history: PriceHistoryRow[];
 };
 
+export type PriceListUpdateResult = { needsResend: boolean; detail: PriceListFull };
+
 export type SendPriceListInput =
   | { channel: 'Email'; recipient: string; recipientContactId?: string | null; contentVersion?: number; subject: string; body: string }
   | { channel: 'ExportFile'; recipientName: string; format: string; handoverDate: string; handoverToken: string; contentVersion: number };
