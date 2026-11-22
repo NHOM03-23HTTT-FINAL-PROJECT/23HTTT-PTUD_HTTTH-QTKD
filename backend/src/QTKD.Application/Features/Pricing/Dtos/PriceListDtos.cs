@@ -19,6 +19,12 @@ public sealed class UpdatePriceList
     public string? Reason { get; set; }
 }
 
+public sealed class CancelPriceList
+{
+    public int BaseVersion { get; set; }
+    public string? Reason { get; set; }
+}
+
 public sealed class PriceLineInput
 {
     public Guid ServiceId { get; set; }

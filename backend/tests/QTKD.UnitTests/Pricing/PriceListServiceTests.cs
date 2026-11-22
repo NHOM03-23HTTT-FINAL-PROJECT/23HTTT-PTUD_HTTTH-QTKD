@@ -291,6 +291,61 @@ public sealed class PriceListServiceTests
         Assert.Equal("VALIDATION", (await EditFails(service, Edit())).Code);
     }
 
+    private static async Task<BusinessException> CancelFails(PriceListService service, CancelPriceList request) =>
+        await Assert.ThrowsAsync<BusinessException>(() => service.Cancel(Staff, "BG-000001", request, default));
+
+    [Theory]
+    [InlineData(PriceListStatus.Draft)]
+    [InlineData(PriceListStatus.RevisionRequested)]
+    [InlineData(PriceListStatus.Rejected)]
+    public async Task Cancel_closes_an_unapproved_list_with_reason(PriceListStatus status)
+    {
+        var (service, repo) = MakeEdit(Editable(status));
+        Assert.True(await service.Cancel(Staff, "BG-000001", new() { BaseVersion = 3, Reason = "  Không thống nhất giá  " }, default));
+        Assert.Equal((3, "Không thống nhất giá"), repo.Cancelled);
+    }
+
+    [Fact]
+    public async Task Cancel_by_someone_other_than_the_owner_is_forbidden()
+    {
+        var (service, repo) = MakeEdit(Editable(owner: Guid.NewGuid()));
+        Assert.Equal(403, (await CancelFails(service, new() { BaseVersion = 3, Reason = "Lý do" })).Status);
+        Assert.Null(repo.Cancelled);
+    }
+
+    [Theory]
+    [InlineData(PriceListStatus.Submitted, "PRICE_LIST_PENDING_APPROVAL")]
+    [InlineData(PriceListStatus.UnderReview, "PRICE_LIST_PENDING_APPROVAL")]
+    [InlineData(PriceListStatus.Approved, "PRICE_LIST_DECIDED")]
+    [InlineData(PriceListStatus.Effective, "PRICE_LIST_DECIDED")]
+    [InlineData(PriceListStatus.Superseded, "PRICE_LIST_CLOSED")]
+    [InlineData(PriceListStatus.Expired, "PRICE_LIST_CLOSED")]
+    [InlineData(PriceListStatus.Cancelled, "PRICE_LIST_CLOSED")]
+    public async Task Cancel_is_refused_outside_unapproved_states(PriceListStatus status, string code)
+    {
+        var (service, repo) = MakeEdit(Editable(status));
+        Assert.Equal(code, (await CancelFails(service, new() { BaseVersion = 3, Reason = "Lý do" })).Code);
+        Assert.Null(repo.Cancelled);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public async Task Cancel_without_reason_is_rejected(string? reason)
+    {
+        var (service, repo) = MakeEdit(Editable());
+        Assert.Equal("VALIDATION", (await CancelFails(service, new() { BaseVersion = 3, Reason = reason })).Code);
+        Assert.Null(repo.Cancelled);
+    }
+
+    [Fact]
+    public async Task Cancel_with_stale_version_is_rejected()
+    {
+        var (service, repo) = MakeEdit(Editable());
+        Assert.Equal("PRICE_LIST_CHANGED", (await CancelFails(service, new() { BaseVersion = 2, Reason = "Lý do" })).Code);
+        Assert.Null(repo.Cancelled);
+    }
+
     private sealed class FakeEffectivity : IAppendixEffectivity
     {
         public Task<DateOnly> EffectiveEndAsync(Guid parentId, DateOnly at, CancellationToken ct) => Task.FromResult(new DateOnly(2026, 12, 31));
@@ -318,6 +373,12 @@ public sealed class PriceListServiceTests
             Updated = (lines, reason, baseVersion);
         }
         public Task<(DateOnly Earliest, DateOnly End)?> VersionDateRangeAsync(Guid parentId, DateOnly from, Guid? appendixId, CancellationToken ct) => Task.FromResult(Range);
+        public (int BaseVersion, string Reason)? Cancelled { get; private set; }
+        public Task<bool> CancelAsync(Actor actor, Guid priceListId, int baseVersion, string reason, CancellationToken ct)
+        {
+            Cancelled = (baseVersion, reason);
+            return Task.FromResult(true);
+        }
         public async Task<string> CreateDraftAsync(Actor actor, Guid contractId, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines, Func<Task> validate, CancellationToken ct)
         {
             await validate();

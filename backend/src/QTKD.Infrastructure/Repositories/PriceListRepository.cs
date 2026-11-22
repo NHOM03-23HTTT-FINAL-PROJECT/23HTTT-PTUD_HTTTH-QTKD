@@ -293,6 +293,40 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
         await tx.CommitAsync(ct);
     }
 
+    public async Task<bool> CancelAsync(Actor actor, Guid priceListId, int baseVersion, string reason, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockAndCheckAsync(priceListId, baseVersion, ct);
+        var list = await db.Set<PriceList>().SingleAsync(p => p.PriceListId == priceListId, ct);
+        var before = list.Status;
+        var now = clock.GetUtcNow().UtcDateTime;
+        list.Status = PriceListStatus.Cancelled;
+        list.CancelledBy = actor.Id;
+        list.CancelledAt = now;
+        list.CancellationReason = reason;
+        db.Add(new AuditLog
+        {
+            ActorId = actor.Id, EntityType = "PriceList", EntityId = priceListId, Action = "PRICE_CANCELLED", ActedAt = now, Note = reason,
+            StatusBefore = before.ToString(), StatusAfter = nameof(PriceListStatus.Cancelled)
+        });
+
+        var sent = await db.Set<MailOutbox>().AsNoTracking()
+            .Where(m => m.PriceListId == priceListId && m.Purpose == PriceConfirmationService.SendPurpose && m.Party == "customer" && m.State == "Sent")
+            .OrderByDescending(m => m.SentAt).FirstOrDefaultAsync(ct);
+        if (sent != null)
+            db.Add(new MailOutbox
+            {
+                Id = Guid.NewGuid(), RecordType = DocumentRecordType.PriceList, PriceListId = priceListId, Purpose = "PriceListCancelled",
+                Channel = "Email", Party = "customer", Recipient = sent.Channel == "Email" ? sent.Recipient : "", SourceId = sent.SourceId,
+                ContentVersion = list.Version, Subject = $"Thông báo hủy bảng giá {list.PriceListCode}",
+                Body = $"Bảng giá dự thảo {list.PriceListCode} (hiệu lực {list.EffectiveFrom:dd/MM/yyyy} – {list.EffectiveTo:dd/MM/yyyy}) đã bị hủy và không còn giá trị. Lý do: {reason}",
+                State = "Pending", NextAttemptAt = now, CreatedBy = actor.Id, CreatedAt = now
+            });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return sent != null;
+    }
+
     public async Task<(DateOnly Earliest, DateOnly End)?> VersionDateRangeAsync(Guid parentId, DateOnly from, Guid? appendixId, CancellationToken ct)
     {
         var basis = await db.Database.SqlQuery<VersionRange>(
