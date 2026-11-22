@@ -50,28 +50,37 @@ export async function browserCheck({ repo, apiPort, uiPort, priceCode, documentC
     await staff.getByRole('button', { name: 'Rút bảng giá', exact: true }).click();
     await staff.getByLabel(/^Lý do rút/).fill('UI price withdrawal');
     await staff.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-    await staff.getByRole('dialog').waitFor({ state: 'hidden' });
-    await staff.locator('#price-approval').getByRole('button', { name: 'Trình duyệt', exact: true }).click();
-    await staff.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-    await staff.getByRole('dialog').waitFor({ state: 'hidden' });
+    await staff.getByRole('alertdialog').waitFor({ state: 'hidden' });
+    await staff.getByRole('button', { name: 'Trình duyệt', exact: true }).click();
+    const submission = staff.getByRole('alertdialog');
+    await submission.getByRole('heading', { name: 'Bản nội dung trình' }).waitFor();
+    await submission.getByRole('heading', { name: 'Căn cứ' }).waitFor();
+    await submission.getByRole('heading', { name: 'Tuyến duyệt' }).waitFor();
+    await submission.getByText(`${users[1].full_name} · nhận nhiệm vụ ngay khi trình`, { exact: true }).waitFor();
+    await submission.getByText(/1\.000 ₫ \/ container · thuế 8%/).waitFor();
+    await staff.screenshot({ path: screenshot.replace('.png', '-submit.png'), fullPage: true });
+    await submission.getByRole('button', { name: 'Xác nhận trình', exact: true }).click();
+    await staff.getByText(`Đã trình duyệt bảng giá ${priceCode}`, { exact: true }).waitFor();
     const manager = await pageFor(1, 'TP_KD');
     await manager.goto(`${origin}/bang-gia/${priceCode}`);
-    try { await manager.getByRole('heading', { name: 'Tiến độ và lịch sử phê duyệt' }).waitFor({ timeout: 15000 }); }
+    try { await manager.getByRole('heading', { name: 'Quyết định bước 1' }).waitFor({ timeout: 15000 }); }
     catch (error) { console.error('Browser fixture:', errors, manager.url(), await manager.locator('body').innerText()); await manager.screenshot({ path: screenshot.replace('.png', '-error.png'), fullPage: true }); throw error; }
-    try { await manager.getByRole('button', { name: 'Phê duyệt', exact: true }).click({ timeout: 15000 }); }
+    const salesDecision = manager.getByRole('button', { name: 'Phê duyệt và chuyển Ban Giám đốc', exact: true });
+    try { await salesDecision.click({ timeout: 15000 }); }
     catch (error) { console.error('Browser state:', errors, manager.url(), await manager.locator('body').innerText()); throw error; }
-    await manager.getByLabel('Ý kiến / lý do').fill('UI sales approval');
-    await manager.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-    await manager.getByRole('dialog').waitFor({ state: 'hidden' });
+    await manager.getByText('Nhập ý kiến hoặc lý do.', { exact: true }).waitFor();
+    await manager.getByLabel('Ý kiến phê duyệt').fill('UI sales approval');
+    await manager.screenshot({ path: screenshot.replace('.png', '-review.png'), fullPage: true });
+    await salesDecision.click();
+    await manager.getByText('Đã phê duyệt bước 1 và chuyển Ban Giám đốc', { exact: true }).waitFor();
     const board = await pageFor(2, 'TGD');
     await board.goto(`${origin}/bang-gia/${priceCode}`);
     await board.getByRole('button', { name: 'Phân công người duyệt BGĐ' }).click();
     await board.getByLabel('Người được giao').selectOption(users[2].user_account_id);
     await board.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-    await board.getByRole('dialog').waitFor({ state: 'hidden' });
+    await board.getByRole('alertdialog').waitFor({ state: 'hidden' });
+    await board.getByLabel('Ý kiến phê duyệt').fill('UI board approval');
     await board.getByRole('button', { name: 'Phê duyệt', exact: true }).click();
-    await board.getByLabel('Ý kiến / lý do').fill('UI board approval');
-    await board.getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await board.getByText('Đã duyệt nội bộ', { exact: true }).waitFor();
     await board.screenshot({ path: screenshot, fullPage: true });
     // The contract detail exposes the actual two-party withdrawal flow.
@@ -79,7 +88,7 @@ export async function browserCheck({ repo, apiPort, uiPort, priceCode, documentC
     await staff.getByRole('button', { name: 'Yêu cầu rút hồ sơ', exact: true }).click();
     await staff.getByLabel('Lý do rút (không bắt buộc)').fill('UI withdrawal');
     await staff.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-    await staff.getByRole('dialog').waitFor({ state: 'hidden' });
+    await staff.getByRole('alertdialog').waitFor({ state: 'hidden' });
     await manager.goto(`${origin}/hop-dong/${documentCode}`);
     await manager.getByRole('button', { name: 'Ghi nhận rút và hoàn trả', exact: true }).click();
     await manager.getByRole('button', { name: 'Xác nhận', exact: true }).click();
@@ -89,7 +98,7 @@ export async function browserCheck({ repo, apiPort, uiPort, priceCode, documentC
     await staff.getByRole('button', { name: 'Yêu cầu rút hồ sơ', exact: true }).click();
     await staff.getByLabel('Lý do rút (không bắt buộc)').fill('UI appendix withdrawal');
     await staff.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-    await staff.getByRole('dialog').waitFor({ state: 'hidden' });
+    await staff.getByRole('alertdialog').waitFor({ state: 'hidden' });
     await manager.goto(`${origin}/phu-luc/${appendixCode}`);
     await manager.getByRole('button', { name: 'Ghi nhận rút và hoàn trả', exact: true }).click();
     await manager.getByRole('button', { name: 'Xác nhận', exact: true }).click();

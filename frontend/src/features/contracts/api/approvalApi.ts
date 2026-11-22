@@ -12,7 +12,8 @@ export type ReviewDocument = {
   code?: string;
   id: string; title: string; customerName: string; ownerName: string; department: string; value: number;
   status: ContractStatus; version: number; roundId: string; roundNo: number; submittedVersion: number;
-  roundResult: string; submittedAt: string; steps: ReviewStep[]; content: string; paymentTerm: string;
+  roundResult: string; submittedAt: string; submittedByName?: string | null; updatedAt?: string | null;
+  steps: ReviewStep[]; content: string; paymentTerm: string;
   attachments: { name: string; url: string }[]; pendingTask?: string | null;
   contractType: string; startDate: string | null; endDate: string | null;
   services: { name: string; area: string; unit: string }[] | null;
