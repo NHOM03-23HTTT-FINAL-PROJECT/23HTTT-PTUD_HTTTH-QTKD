@@ -1,4 +1,3 @@
-using System.Text.Json;
 using QTKD.Application.Features.ContractApprovals;
 using Xunit;
 
@@ -28,12 +27,42 @@ public sealed class AppendixReviewRulesTests
         return (document, actor, new ReviewRequest(document.RoundId, sales.Id, document.Version, "sales"));
     }
 
-    [Fact]
-    public void Decision_on_an_appendix_without_parent_data_is_refused()
+    [Theory]
+    [InlineData("approve")]
+    [InlineData("revision")]
+    [InlineData("reject")]
+    public void Sales_decision_on_an_appendix_without_parent_data_is_refused(string decision)
     {
         var (document, actor, request) = SalesStep("reviewing", "under-review", null);
-        var failure = Assert.Throws<ReviewFailure>(() => ContractApprovalService.Validate(actor, document, request, accept: false));
+        var failure = Assert.Throws<ReviewFailure>(() => ContractApprovalService.Validate(actor, document, request, accept: false, decision: decision));
         Assert.Equal("APPENDIX_PARENT_UNAVAILABLE", failure.Code);
+    }
+
+    private static (ReviewDocument Document, ReviewActor Actor, ReviewRequest Request) LegalStep(ReviewAppendix? appendix)
+    {
+        var actor = new ReviewActor(Guid.NewGuid(), "NV_PC", "PC", "approvals.legal");
+        var document = AssignmentRulesTests.Document("KD", ("done", "approve", true), ("reviewing", null, false), ("waiting", null, false));
+        var steps = document.Steps.Select(s => s.Key == "legal" ? s with { AssigneeId = actor.Id } : s).ToArray();
+        document = document with { Steps = steps, DocumentType = "appendix", Appendix = appendix };
+        var legal = steps.Single(s => s.Key == "legal");
+        return (document, actor, new ReviewRequest(document.RoundId, legal.Id, document.Version, "legal"));
+    }
+
+    [Fact]
+    public void Legal_cannot_approve_an_appendix_without_parent_data()
+    {
+        var (document, actor, request) = LegalStep(null);
+        var failure = Assert.Throws<ReviewFailure>(() => ContractApprovalService.Validate(actor, document, request, accept: false, decision: "approve"));
+        Assert.Equal("APPENDIX_PARENT_UNAVAILABLE", failure.Code);
+    }
+
+    [Theory]
+    [InlineData("revision")]
+    [InlineData("reject")]
+    public void Legal_can_return_or_reject_an_appendix_without_parent_data(string decision)
+    {
+        var (document, actor, request) = LegalStep(null);
+        ContractApprovalService.Validate(actor, document, request, accept: false, decision: decision);
     }
 
     [Fact]
@@ -46,10 +75,10 @@ public sealed class AppendixReviewRulesTests
     [Fact]
     public void Decision_on_an_appendix_with_parent_data_passes()
     {
-        var parent = new ReviewParent(Guid.NewGuid(), "HD-1", "Hợp đồng gốc", "active", D("2026-01-01"), D("2028-12-31"), 1000, "", "", []);
-        var appendix = new ReviewAppendix(parent, ["terms"], D("2027-01-01"), null, null, null, JsonDocument.Parse("[]").RootElement,
+        var parent = new ReviewParent(Guid.NewGuid(), "HD-1", "Hợp đồng gốc", "active", D("2026-01-01"), D("2028-12-31"), 1000, "", []);
+        var appendix = new ReviewAppendix(parent, ["terms"], D("2027-01-01"), null, null, null, [],
             null, "Điều khoản mới", null, null, null, "Lý do", []);
         var (document, actor, request) = SalesStep("reviewing", "under-review", appendix);
-        ContractApprovalService.Validate(actor, document, request, accept: false);
+        ContractApprovalService.Validate(actor, document, request, accept: false, decision: "approve");
     }
 }

@@ -21,9 +21,9 @@ function rows(a: ReviewAppendix): Row[] {
   if (a.adjustmentTypes.includes('services'))
     result.push({ key: 'services', label: 'Dịch vụ · khu vực',
       parent: p.services.map(s => `${s.name}${s.area ? ` · ${s.area}` : ''}`).join('\n') || '—',
-      appendix: a.serviceChanges.map(c => `${c.operation === 'add' ? '+' : '−'} ${c.serviceCode}${c.areaCode ? ` · ${c.areaCode}` : ''}`).join('\n') || '—' });
+      appendix: a.serviceChanges.map(c => `${c.operation === 'add' ? 'Thêm' : 'Bỏ'}: ${c.service}${c.area ? ` · ${c.area}` : ''}`).join('\n') || '—' });
   if (a.adjustmentTypes.includes('terms'))
-    result.push({ key: 'terms', label: 'Điều khoản', parent: a.termsBefore || p.paymentTerm || '—', appendix: a.termsAfter || '—' });
+    result.push({ key: 'terms', label: 'Điều khoản', parent: a.termsBefore || 'Phụ lục không ghi nội dung trước điều chỉnh', appendix: a.termsAfter || '—' });
   if (a.adjustmentTypes.includes('other'))
     result.push({ key: 'other', label: a.otherName || 'Nội dung khác', parent: a.otherBefore || '—', appendix: a.otherAfter || '—' });
   return result;

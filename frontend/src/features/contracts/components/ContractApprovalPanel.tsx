@@ -80,6 +80,7 @@ export function ContractApprovalPanel({ contract, user, onRefresh }: {
   const disabled = busy || loading;
   const actionDisabled = disabled || blocked;
   const appendixMissing = doc?.documentType === 'appendix' && !doc.appendix;
+  const decisionBlocked = appendixMissing && (step === 'sales' || decision === 'approve');
   async function refresh() {
     if (inFlight.current) return;
     setLoading(true); setError('');
@@ -134,7 +135,9 @@ export function ContractApprovalPanel({ contract, user, onRefresh }: {
     {doc && doc.pendingTask?.toLowerCase().includes('thông báo') &&
       <div className="review-panel__actions"><Button variant="secondary" disabled={actionDisabled} onClick={() => void act('retry')}>Gửi lại thông báo</Button></div>}
     {doc?.appendix && <AppendixReviewComparison appendix={doc.appendix} showRelated={step !== 'sales'} />}
-    {appendixMissing && <Alert tone="warning" title="Chưa tải được hợp đồng gốc">Chưa thể ghi nhận quyết định cho đến khi xem được hợp đồng gốc và nội dung điều chỉnh của phụ lục.</Alert>}
+    {appendixMissing && <Alert tone="warning" title="Chưa tải được hợp đồng gốc">{step === 'sales'
+      ? 'Chưa thể ghi nhận quyết định cho đến khi xem được hợp đồng gốc và nội dung điều chỉnh của phụ lục.'
+      : 'Chưa thể chấp thuận khi chưa đối chiếu được với hợp đồng gốc; vẫn có thể yêu cầu chỉnh sửa hoặc từ chối.'}</Alert>}
     {doc && view.kind === 'accept' && <div className="review-panel__actions"><Button disabled={actionDisabled} onClick={() => void act('accept')}>Tiếp nhận rà soát</Button></div>}
     {doc && view.kind === 'decide' && <>
       {doc.steps.some(s => s.order < (own?.order ?? 0)) && <div className="review-panel__previous">{doc.steps.filter(s => s.order < (own?.order ?? 0)).map(s =>
@@ -145,8 +148,9 @@ export function ContractApprovalPanel({ contract, user, onRefresh }: {
           onClick={() => { setDecision(d); setCommentError(''); }}><span className="contract-radio" />{label(d, step)}</button>)}</div>
       <TextAreaField label={decision === 'approve' ? step === 'legal' ? 'Kết luận rà soát pháp lý' : step === 'board' ? 'Ý kiến phê duyệt' : 'Ý kiến rà soát'
         : decision === 'revision' ? 'Nội dung cần chỉnh sửa và lý do' : 'Lý do từ chối'} required maxLength={4000} value={comment} error={commentError} disabled={disabled}
+        hint={doc.appendix && step === 'legal' && decision === 'approve' ? 'Ghi rõ kết quả đối chiếu với hợp đồng gốc và các phụ lục liên quan, kể cả phụ lục chồng lấn thời gian áp dụng.' : undefined}
         onChange={e => { setComment(e.target.value); setCommentError(''); }} />
-      <div className="review-panel__actions"><Button variant={decision === 'reject' ? 'danger' : 'primary'} disabled={actionDisabled || appendixMissing} onClick={() => {
+      <div className="review-panel__actions"><Button variant={decision === 'reject' ? 'danger' : 'primary'} disabled={actionDisabled || decisionBlocked} onClick={() => {
         if (!comment.trim()) { setCommentError('Nhập ý kiến/kết luận hoặc lý do bắt buộc.'); return; } setConfirm(true);
       }}>{label(decision, step)}</Button></div>
     </>}

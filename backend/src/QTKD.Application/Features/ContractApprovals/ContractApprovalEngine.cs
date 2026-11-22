@@ -25,7 +25,8 @@ public sealed class ContractApprovalEngine(IApprovalStore store, WorkflowEngine 
             return receipt.Outcome;
         }
         var document = tx.Document;
-        ContractApprovalService.Validate(command.Actor, document, command.Expected, command.Action == "accept", command.Action == "handoff");
+        ContractApprovalService.Validate(command.Actor, document, command.Expected, command.Action == "accept", command.Action == "handoff",
+            command.Action is "approve" or "revision" or "reject" ? command.Action : null);
         var state = new WorkflowState(document.RoundResult, document.Steps.Select(s => new WorkflowTask(s.Id, s.Order, s.AssigneeId, s.State, s.Decision, s.RequiresHandoff, RequiresAcceptance: true)).ToArray());
         WorkflowState result;
         try

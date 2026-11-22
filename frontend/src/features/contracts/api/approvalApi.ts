@@ -1,7 +1,7 @@
 import { apiRequest } from '@/lib/http/client';
 import { notifyApprovalsChanged } from './approvalEvents';
 import type { ApprovalDecision, ApprovalStepKey, ContractStatus } from '../types/contract';
-import type { AdjustmentType, AppendixServiceChange, DocumentStatus } from '../types/appendix';
+import type { AdjustmentType, DocumentStatus } from '../types/appendix';
 
 export type ReviewStep = {
   id: string; key: ApprovalStepKey; order: number; assigneeId: string | null; assigneeName: string | null;
@@ -26,9 +26,10 @@ export type ReviewRelatedAppendix = {
 };
 export type ReviewAppendix = {
   parent: { id: string; code: string; title: string; status: DocumentStatus; startDate: string; endDate: string; value: number;
-    paymentTerm: string; content: string; services: { name: string; area: string; unit: string }[] };
+    content: string; services: { name: string; area: string; unit: string }[] };
   adjustmentTypes: AdjustmentType[]; effectiveFrom: string; applicableUntil: string | null;
-  originalEndDate: string | null; newContractEndDate: string | null; serviceChanges: AppendixServiceChange[];
+  originalEndDate: string | null; newContractEndDate: string | null;
+  serviceChanges: { operation: 'add' | 'remove'; service: string; area: string | null }[];
   termsBefore: string | null; termsAfter: string | null; otherName: string | null; otherBefore: string | null; otherAfter: string | null;
   reason: string; related: ReviewRelatedAppendix[];
 };

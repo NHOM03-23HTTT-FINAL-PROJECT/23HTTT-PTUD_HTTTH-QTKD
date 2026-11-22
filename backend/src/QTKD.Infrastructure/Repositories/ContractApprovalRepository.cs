@@ -187,15 +187,16 @@ public sealed class ContractApprovalRepository(
 
     private sealed record AppendixRow(Contract Contract, AppendixDetails Details);
     private sealed record AppendixData(IReadOnlyDictionary<Guid, AppendixDetails> Details, IReadOnlyDictionary<Guid, Contract> Parents,
-        ILookup<Guid, AppendixRow> Siblings);
+        ILookup<Guid, AppendixRow> Siblings, IReadOnlyDictionary<string, string> ServiceNames, IReadOnlyDictionary<string, string> AreaNames);
 
-    /// <summary>Batch-loads appendix details, parents and siblings in three queries.</summary>
+    /// <summary>Batch-loads appendix details, parents, siblings and catalog names of changed services.</summary>
     private static async Task<AppendixData> LoadAppendicesAsync(QtkdDbContext db, IReadOnlyList<Contract> contracts, CancellationToken ct)
     {
         var ids = contracts.Where(c => c.DocumentType == ContractDocumentType.Appendix).Select(c => c.ContractId).ToArray();
         var parentIds = contracts.Where(c => c.DocumentType == ContractDocumentType.Appendix && c.ParentContractId != null)
             .Select(c => c.ParentContractId!.Value).Distinct().ToArray();
-        if (ids.Length == 0) return new(new Dictionary<Guid, AppendixDetails>(), new Dictionary<Guid, Contract>(), Array.Empty<AppendixRow>().ToLookup(r => Guid.Empty));
+        if (ids.Length == 0) return new(new Dictionary<Guid, AppendixDetails>(), new Dictionary<Guid, Contract>(), Array.Empty<AppendixRow>().ToLookup(r => Guid.Empty),
+            new Dictionary<string, string>(), new Dictionary<string, string>());
         var details = await db.Set<AppendixDetails>().AsNoTracking().Where(d => ids.Contains(d.ContractId)).ToDictionaryAsync(d => d.ContractId, ct);
         var parents = await db.Contracts.AsNoTracking()
             .Where(c => parentIds.Contains(c.ContractId) && c.DocumentType == ContractDocumentType.Contract).ToDictionaryAsync(c => c.ContractId, ct);
@@ -207,7 +208,12 @@ public sealed class ContractApprovalRepository(
                                orderby d.EffectiveFrom, c.ContractCode
                                select new AppendixRow(c, d)).ToListAsync(ct))
             .ToLookup(r => r.Contract.ParentContractId!.Value);
-        return new(details, parents, siblings);
+        var changes = details.Values.SelectMany(d => Changes(d.ServiceChanges)).ToArray();
+        var serviceCodes = changes.Select(c => c.ServiceCode).Distinct().ToArray();
+        var areaCodes = changes.Where(c => c.AreaCode != null).Select(c => c.AreaCode!).Distinct().ToArray();
+        var serviceNames = await db.Services.AsNoTracking().Where(s => serviceCodes.Contains(s.ServiceCode)).ToDictionaryAsync(s => s.ServiceCode, s => s.ServiceName, ct);
+        var areaNames = await db.Areas.AsNoTracking().Where(a => areaCodes.Contains(a.AreaCode)).ToDictionaryAsync(a => a.AreaCode, a => a.AreaName, ct);
+        return new(details, parents, siblings, serviceNames, areaNames);
     }
 
     private static ReviewAppendix? AppendixOf(Contract appendix, AppendixData data, ILookup<Guid, ReviewService> services)
@@ -221,15 +227,18 @@ public sealed class ContractApprovalRepository(
                 Types(r.Details.AdjustmentTypes), r.Details.EffectiveFrom, r.Contract.EndDate,
                 AppendixReviewRules.Overlaps(detail.EffectiveFrom, appendix.EndDate, r.Details.EffectiveFrom, r.Contract.EndDate)))
             .ToList();
-        using var changes = JsonDocument.Parse(detail.ServiceChanges);
+        var changes = Changes(detail.ServiceChanges).Select(c => new ReviewServiceChange(c.Operation,
+            data.ServiceNames.GetValueOrDefault(c.ServiceCode, c.ServiceCode),
+            c.AreaCode is null ? null : data.AreaNames.GetValueOrDefault(c.AreaCode, c.AreaCode))).ToList();
         return new(new ReviewParent(parent.ContractId, parent.ContractCode, parent.Title, ContractRules.ToClientStatus(parent.Status.ToString()),
-                parent.StartDate, parent.EndDate, parent.ContractValue, parent.PaymentTerms, parent.Content, services[parent.ContractId].ToList()),
+                parent.StartDate, parent.EndDate, parent.ContractValue, parent.Content, services[parent.ContractId].ToList()),
             Types(detail.AdjustmentTypes), detail.EffectiveFrom, detail.ApplicableUntil, detail.OriginalEndDate, detail.NewContractEndDate,
-            changes.RootElement.Clone(), detail.TermsBefore, detail.TermsAfter, detail.OtherName, detail.OtherBefore, detail.OtherAfter,
+            changes, detail.TermsBefore, detail.TermsAfter, detail.OtherName, detail.OtherBefore, detail.OtherAfter,
             detail.Reason, related);
     }
 
     private static IReadOnlyList<string> Types(string json) => JsonSerializer.Deserialize<string[]>(json) ?? [];
+    private static ServiceAdjustment[] Changes(string json) => JsonSerializer.Deserialize<ServiceAdjustment[]>(json, JsonSerializerOptions.Web) ?? [];
 
     private static string Status(ContractStatus value) => value switch
     {

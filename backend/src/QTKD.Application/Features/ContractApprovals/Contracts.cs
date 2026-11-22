@@ -13,11 +13,12 @@ public sealed record ReviewDocument(Guid Id, string Title, string CustomerName, 
 public sealed record ReviewService(string Name, string Area, string Unit);
 /// <summary>Null when the parent contract or adjustment data cannot be loaded.</summary>
 public sealed record ReviewAppendix(ReviewParent Parent, IReadOnlyList<string> AdjustmentTypes, DateOnly EffectiveFrom,
-    DateOnly? ApplicableUntil, DateOnly? OriginalEndDate, DateOnly? NewContractEndDate, System.Text.Json.JsonElement ServiceChanges,
+    DateOnly? ApplicableUntil, DateOnly? OriginalEndDate, DateOnly? NewContractEndDate, IReadOnlyList<ReviewServiceChange> ServiceChanges,
     string? TermsBefore, string? TermsAfter, string? OtherName, string? OtherBefore, string? OtherAfter, string Reason,
     IReadOnlyList<ReviewRelatedAppendix> Related);
 public sealed record ReviewParent(Guid Id, string Code, string Title, string Status, DateOnly StartDate, DateOnly EndDate,
-    decimal Value, string PaymentTerm, string Content, IReadOnlyList<ReviewService> Services);
+    decimal Value, string Content, IReadOnlyList<ReviewService> Services);
+public sealed record ReviewServiceChange(string Operation, string Service, string? Area);
 public sealed record ReviewRelatedAppendix(string Code, string Title, string Status, IReadOnlyList<string> AdjustmentTypes,
     DateOnly EffectiveFrom, DateOnly? AppliesUntil, bool Overlaps);
 public sealed record ReviewCoordination(Guid Id, Guid DocumentId, Guid RoundId, string Department, string Content,

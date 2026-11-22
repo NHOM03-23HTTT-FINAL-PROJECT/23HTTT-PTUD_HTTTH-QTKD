@@ -435,15 +435,16 @@ test('appendix review opens the appendix page and shows the parent comparison', 
   assert.match(api.approvalError(new api.ApiError(409, 'APPENDIX_PARENT_UNAVAILABLE')), /hợp đồng gốc/);
   const appendix = {
     parent: { id: 'p', code: 'HD-1', title: 'Gốc', status: 'active', startDate: '2026-01-01', endDate: '2028-12-31', value: 1000,
-      paymentTerm: 'Thanh toán 30 ngày', content: '', services: [{ name: 'Bốc xếp', area: 'Bến 1', unit: 'tấn' }] },
-    adjustmentTypes: ['terms'], effectiveFrom: '2027-01-01', applicableUntil: null, originalEndDate: null, newContractEndDate: null,
-    serviceChanges: [], termsBefore: null, termsAfter: 'Thanh toán 15 ngày', otherName: null, otherBefore: null, otherAfter: null, reason: 'x',
+      content: '', services: [{ name: 'Bốc xếp', area: 'Bến 1', unit: 'tấn' }] },
+    adjustmentTypes: ['terms', 'services'], effectiveFrom: '2027-01-01', applicableUntil: null, originalEndDate: null, newContractEndDate: null,
+    serviceChanges: [{ operation: 'add', service: 'Lưu kho', area: 'Bến 2' }], termsBefore: 'Thanh toán 30 ngày', termsAfter: 'Thanh toán 15 ngày', otherName: null, otherBefore: null, otherAfter: null, reason: 'x',
     related: [{ code: 'PL-0', title: 'Cũ', status: 'signed', adjustmentTypes: ['terms'], effectiveFrom: '2026-06-01', appliesUntil: null, overlaps: true }],
   };
   const render = showRelated => renderToString(React.createElement(StaticRouter, { location: '/' },
     React.createElement(api.AppendixReviewComparison, { appendix, showRelated })));
   const sales = render(false);
   assert.match(sales, /Thanh toán 30 ngày/); assert.match(sales, /Thanh toán 15 ngày/);
+  assert.match(sales, /Thêm: Lưu kho · Bến 2/);
   assert.doesNotMatch(sales, /PL-0/);
   const legal = render(true);
   assert.match(legal, /PL-0/); assert.match(legal, /Chồng lấn/);
