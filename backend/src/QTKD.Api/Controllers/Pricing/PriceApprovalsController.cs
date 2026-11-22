@@ -14,6 +14,10 @@ public sealed class PriceApprovalsController(PriceApprovalService service, ICurr
     private string Key => Request.Headers["Idempotency-Key"].FirstOrDefault() ?? "";
     [HttpGet]
     public async Task<object> Progress(string code, CancellationToken ct) => await service.Progress(await actor.Get(ct), code, ct);
+    [HttpGet("submit-preview"), Authorize(Policy = "contracts.create")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<PriceSubmitPreview> SubmitPreview(string code, [FromQuery] int version, CancellationToken ct) =>
+        await service.SubmitPreview(await actor.Get(ct), code, version, ct);
     [HttpGet("rounds/{roundId:guid}/attachments/{attachmentId:guid}")]
     public async Task<IActionResult> BasisFile(string code, Guid roundId, Guid attachmentId, CancellationToken ct)
     {

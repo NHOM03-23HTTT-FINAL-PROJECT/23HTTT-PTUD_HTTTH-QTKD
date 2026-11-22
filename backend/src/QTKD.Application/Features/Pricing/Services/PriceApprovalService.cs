@@ -29,6 +29,16 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
     public Task<object> Progress(Actor actor, string code, CancellationToken ct) =>
         repository.LockedAsync(actor, code, d => View(actor, d, ct), ct);
 
+    public async Task<PriceSubmitPreview> SubmitPreview(Actor actor, string code, int version, CancellationToken ct)
+    {
+        var data = await repository.ReadAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        var (assignee, confirmation) = await CheckSubmit(actor, data, version, ct);
+        var names = await repository.NamesAsync([assignee], ct);
+        if (!names.TryGetValue(assignee, out var name)) throw new BusinessException("NO_APPROVER");
+        return new(data.List.Version, NextRoundNo(data), new(assignee, name),
+            new(confirmation.Id, confirmation.DocumentName, confirmation.RecordedAt));
+    }
+
     public async Task<(FileMetadata File, Stream Content)> BasisFile(Actor actor, string code, Guid roundId, Guid attachmentId, CancellationToken ct)
     {
         var d = await repository.ReadAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
@@ -58,27 +68,19 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
     public Task<JsonObject> Submit(Actor actor, string code, PriceSubmitRequest request, string key, CancellationToken ct) =>
         Write(actor, code, "submit", key, request, async d =>
         {
-            Owner(actor, d); Version(d, request.BaseVersion);
-            if (!await repository.CanSubmitAsync(actor, ct)) throw new BusinessException("FORBIDDEN", 403);
-            if (d.List.Status is not (PriceListStatus.Draft or PriceListStatus.RevisionRequested or PriceListStatus.Rejected))
-                throw new BusinessException("PRICE_LIST_STATUS");
-            if (d.Rounds.Any(r => r.Result == ApprovalResult.Running)) throw new BusinessException("ALREADY_SUBMITTED");
-            await Validate(d, ct);
-            var activity = await prices.ActivityAsync([d.List.PriceListId], ct);
-            if (PriceConfirmation.Compute(d.List.Version, activity.Sends, activity.Responses) != ConfirmationState.Agreed)
-                throw new BusinessException("CUSTOMER_CONFIRMATION_REQUIRED");
-            var sales = await repository.SalesManagerAsync(d.Contract.OwningDepartmentId, d.List.OwnerId, ct)
-                ?? throw new BusinessException("NO_APPROVER");
+            var (sales, agreed) = await CheckSubmit(actor, d, request.BaseVersion, ct);
+            var roundNo = NextRoundNo(d);
+            if (request.Expected is { } expected && expected != new PriceSubmitExpectation(roundNo, sales, agreed.Id))
+                throw new BusinessException("SUBMISSION_PREVIEW_CHANGED", 409);
             var before = d.List.Status.ToString();
             // Existing DB requires Rejected -> Draft -> Submitted. Both transitions stay in this transaction.
             if (d.List.Status == PriceListStatus.Rejected) { d.List.Status = PriceListStatus.Draft; await repository.SaveAsync(ct); }
             d.List.Status = PriceListStatus.Submitted;
             var view = await prices.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
-            var agreed = activity.Responses.Where(r => r.Version == d.List.Version && r.Result == CustomerResult.Agreed).OrderByDescending(r => r.RecordedAt).First();
             var round = new ApprovalRound
             {
                 RoundId = Guid.NewGuid(), RecordType = DocumentRecordType.PriceList, PriceListId = d.List.PriceListId,
-                RecordVersion = d.List.Version, RoundNo = d.Rounds.Select(r => r.RoundNo).DefaultIfEmpty().Max() + 1,
+                RecordVersion = d.List.Version, RoundNo = roundNo,
                 SubmittedBy = actor.Id, SubmittedAt = Now, Result = ApprovalResult.Running,
                 RecordSnapshot = JsonSerializer.Serialize(new { priceList = view, confirmation = new { agreed.Id, agreed.Version, agreed.DocumentName, agreed.RecordedAt, agreed.By },
                     basis = await repository.BasisAsync(d, ct), workflow = new { version = 1, stages = new[] { "SalesManager", "BoardMember" } } }, Json)
@@ -94,6 +96,27 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
             repository.Notify(sales, d.List.PriceListId, $"Bảng giá {code} chờ phê duyệt.");
             repository.Audit(actor, d.List, "PRICE_SUBMITTED", before, new { roundId = round.RoundId, round.RecordVersion }, null);
         }, ct);
+
+    private static int NextRoundNo(PriceApprovalData data) => data.Rounds.Select(r => r.RoundNo).DefaultIfEmpty().Max() + 1;
+
+    private async Task<(Guid Assignee, PriceListResponse Confirmation)> CheckSubmit(Actor actor, PriceApprovalData data, int version, CancellationToken ct)
+    {
+        Owner(actor, data);
+        Version(data, version);
+        if (!await repository.CanSubmitAsync(actor, ct)) throw new BusinessException("FORBIDDEN", 403);
+        if (data.List.Status is not (PriceListStatus.Draft or PriceListStatus.RevisionRequested or PriceListStatus.Rejected))
+            throw new BusinessException("PRICE_LIST_STATUS");
+        if (data.Rounds.Any(r => r.Result == ApprovalResult.Running)) throw new BusinessException("ALREADY_SUBMITTED");
+        await Validate(data, ct);
+        var activity = await prices.ActivityAsync([data.List.PriceListId], ct);
+        if (PriceConfirmation.Compute(data.List.Version, activity.Sends, activity.Responses) != ConfirmationState.Agreed)
+            throw new BusinessException("CUSTOMER_CONFIRMATION_REQUIRED");
+        var confirmation = activity.Responses.Where(r => r.Version == data.List.Version && r.Result == CustomerResult.Agreed)
+            .OrderByDescending(r => r.RecordedAt).First();
+        var assignee = await repository.SalesManagerAsync(data.Contract.OwningDepartmentId, data.List.OwnerId, ct)
+            ?? throw new BusinessException("NO_APPROVER");
+        return (assignee, confirmation);
+    }
 
     private async Task Validate(PriceApprovalData d, CancellationToken ct)
     {

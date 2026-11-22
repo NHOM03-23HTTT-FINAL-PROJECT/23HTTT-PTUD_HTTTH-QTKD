@@ -38,6 +38,8 @@ export function PriceListDetailPage() {
   const [submitRequest, setSubmitRequest] = useState(0);
   const [sending, setSending] = useState(false);
   const [exportError, setExportError] = useState<unknown>(null);
+  const [approvalActions, setApprovalActions] = useState<HTMLDivElement | null>(null);
+  const [approvalNotices, setApprovalNotices] = useState<HTMLDivElement | null>(null);
   const loaded = state.kind === 'ok' ? state.data.priceList : undefined;
   const official = useOfficialDelivery(loaded?.id ?? '', loaded?.customerCode ?? '', loaded ? `${loaded.version}:${loaded.status}` : '');
 
@@ -125,6 +127,7 @@ export function PriceListDetailPage() {
               <Button variant={variant('submit')} onClick={submit}>Trình duyệt</Button>
             </>
           )}
+          <div ref={setApprovalActions} className="price-approval__slot" />
         </div>
       </div>
       {official.error && <Alert tone="warning" title={official.error} action={<Button onClick={official.reload}>Thử lại</Button>} />}
@@ -153,7 +156,8 @@ export function PriceListDetailPage() {
           Bảng giá được lưu ở trạng thái Dự thảo lúc {formatDateTime(p.createdAt)} bởi {p.createdBy}. Rà soát lại rồi gửi khách hàng xác nhận ở bước tiếp theo.
         </Alert>
       )}
-      <div className="price-layout">
+      <div ref={setApprovalNotices} className="price-approval__slot" />
+      <div className="price-layout price-layout--detail">
         <div className="price-main">
           {showOfficial && ov && <OfficialDeliveryCard version={ov} recipient={data.customerContact} customerName={p.customerName} onChanged={refresh} />}
           <div className="price-card price-sections">
@@ -218,17 +222,20 @@ export function PriceListDetailPage() {
           <PriceHistoryTable code={p.code} rows={data.history} />
         </div>
         <aside className="price-side">
-          <section className="price-card">
-            <h2>Thông tin quản lý</h2>
-            <p className="price-card__hint">Do hệ thống ghi nhận khi lưu.</p>
-            <dl className="price-meta">
-              <dt>Mã bảng giá</dt><dd>{p.code}</dd>
-              <dt>Trạng thái</dt><dd><StatusBadge label={badge.label} tone={badge.tone} /></dd>
-              <dt>Người lập</dt><dd>{p.createdBy}</dd>
-              <dt>Thời điểm lập</dt><dd>{formatDateTime(p.createdAt)}</dd>
-            </dl>
-          </section>
-          <PriceApprovalPanel key={code} code={code} submitRequest={submitRequest} onChanged={async () => { const next = await priceListsApi.get(code); setState({ kind: 'ok', data: next }); }} />
+          <PriceApprovalPanel key={code} price={p}
+            actionTarget={approvalActions} noticeTarget={approvalNotices} submitRequest={submitRequest}
+            onChanged={async () => { const next = await priceListsApi.get(code); setState({ kind: 'ok', data: next }); }}>
+            <section className="price-card">
+              <h2>Thông tin quản lý</h2>
+              <p className="price-card__hint">Do hệ thống ghi nhận khi lưu.</p>
+              <dl className="price-meta">
+                <dt>Mã bảng giá</dt><dd>{p.code}</dd>
+                <dt>Trạng thái</dt><dd><StatusBadge label={badge.label} tone={badge.tone} /></dd>
+                <dt>Người lập</dt><dd>{p.createdBy}</dd>
+                <dt>Thời điểm lập</dt><dd>{formatDateTime(p.createdAt)}</dd>
+              </dl>
+            </section>
+          </PriceApprovalPanel>
           {showOfficial && ov && <ApplyConditionCard version={ov} />}
           <section className="price-card">
             <h2>Xác nhận của khách hàng</h2>
