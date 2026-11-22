@@ -1,0 +1,75 @@
+.document-lifecycle__action-slot {
+  display: contents;
+}
+
+.document-lifecycle__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.document-lifecycle__history {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+.document-lifecycle__history > h2,
+.document-lifecycle__history > summary {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.document-lifecycle__history > summary {
+  cursor: pointer;
+}
+
+.document-lifecycle__entry {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--border-default);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.document-lifecycle__entry > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.document-lifecycle__entry p {
+  white-space: pre-wrap;
+}
+
+.document-lifecycle__entry time,
+.document-lifecycle__summary dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.document-lifecycle__entry > .btn {
+  justify-self: start;
+}
+
+.document-lifecycle__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  overflow-wrap: anywhere;
+}
+
+.document-lifecycle__summary dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}

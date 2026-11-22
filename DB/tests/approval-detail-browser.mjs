@@ -73,6 +73,46 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
       }, { path: inboxPaths[step], count });
       return count;
     }
+    const inboxResponse = await call('/approvals/inbox?step=sales&done=false', actors.manager.token);
+    const sourceRow = inboxResponse.body.find(row => row.code === submitted.code);
+    assert.equal(sourceRow.submittedByName, actors.sales.user.fullName);
+    assert(Number.isFinite(Date.parse(sourceRow.updatedAt)));
+    const listPage = await pageFor(actors.manager);
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' }).format(new Date());
+    const widenedInbox = Array.from({ length: 12 }, (_, i) => ({
+      ...sourceRow,
+      id: `paging-id-${i + 1}`,
+      code: `TRANG-${i + 1}`,
+      title: 'Hồ sơ kiểm tra phân trang',
+      updatedAt: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+      startDate: i === 0 ? today : i === 1 ? '2000-01-01' : '2099-01-01',
+      endDate: i === 0 ? today : i === 1 ? '2000-12-31' : '2099-12-31',
+    }));
+    await listPage.route('**/api/v1/approvals/inbox?*', route => route.fulfill({ json: widenedInbox }));
+    await listPage.goto(`${origin}${inboxPaths.sales}`);
+    const footer = listPage.getByRole('navigation', { name: 'Phân trang' });
+    const visibleCodes = () => listPage.locator('.approval-inbox .contract-list__code').allTextContents();
+    await footer.getByText('Hiển thị 1–10 trên 12 hồ sơ', { exact: true }).waitFor();
+    assert.equal((await visibleCodes())[0], 'TRANG-12');
+    await footer.getByRole('button', { name: 'Trang sau', exact: true }).click();
+    await footer.getByText('Hiển thị 11–12 trên 12 hồ sơ', { exact: true }).waitFor();
+    assert.deepEqual(await visibleCodes(), ['TRANG-2', 'TRANG-1']);
+    await listPage.getByLabel('Sắp xếp').selectOption('updated-asc');
+    await footer.getByText('Hiển thị 1–10 trên 12 hồ sơ', { exact: true }).waitFor();
+    assert.equal((await visibleCodes())[0], 'TRANG-1');
+    await listPage.getByLabel('Hiệu lực').selectOption('within');
+    await listPage.getByRole('link', { name: 'TRANG-1', exact: true }).waitFor();
+    assert.deepEqual(await visibleCodes(), ['TRANG-1'], 'Same-day start and end are inclusive in Vietnam');
+    await listPage.getByLabel('Hiệu lực').selectOption('expired');
+    await listPage.getByRole('link', { name: 'TRANG-2', exact: true }).waitFor();
+    assert.deepEqual(await visibleCodes(), ['TRANG-2']);
+    await listPage.getByLabel('Hiệu lực').selectOption('upcoming');
+    await footer.getByText('Hiển thị 1–10 trên 10 hồ sơ', { exact: true }).waitFor();
+    await listPage.getByRole('button', { name: 'Xóa bộ lọc', exact: true }).click();
+    await footer.getByText('Hiển thị 1–10 trên 12 hồ sơ', { exact: true }).waitFor();
+    await listPage.screenshot({ path: join(screenshotRoot, '00-sales-inbox-filters.png'), fullPage: true });
+    await listPage.unrouteAll({ behavior: 'wait' });
+    await listPage.close();
     // HTML section aria-label is a landmark region; the same selectors exercise the actual detail component.
     await detail(manager, submitted);
     await checkInboxBadge(manager, 'sales', actors.manager);
@@ -137,6 +177,13 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     await legal.evaluate(() => window.dispatchEvent(new Event('focus')));
     await checkInboxBadge(legal, 'legal', actors.legalReviewer);
     const row = legal.getByRole('row').filter({ hasText: submitted.title });
+    await legal.getByRole('searchbox', { name: 'Tìm hồ sơ' }).fill('khong-co-ho-so-nay');
+    await legal.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
+    await legal.getByText('Không tìm thấy hồ sơ phù hợp', { exact: true }).waitFor();
+    await legal.getByRole('searchbox', { name: 'Tìm hồ sơ' }).fill('kiem thu ui phe duyet');
+    await legal.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
+    await row.waitFor();
+    await legal.screenshot({ path: join(screenshotRoot, '00-legal-inbox.png'), fullPage: true });
     await row.getByRole('link', { name: 'Rà soát', exact: true }).click();
     await legal.getByRole('button', { name: 'Tiếp nhận rà soát', exact: true }).click();
     await legal.getByLabel('Kết luận rà soát pháp lý').waitFor();

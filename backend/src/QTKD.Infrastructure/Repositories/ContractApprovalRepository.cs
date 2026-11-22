@@ -95,10 +95,13 @@ public sealed class ContractApprovalRepository(
                              join owner in db.UserAccounts.AsNoTracking() on contract.OwnerId equals owner.UserId
                              join department in db.Set<Department>().AsNoTracking() on owner.DepartmentId equals department.DepartmentId
                              join candidateRound in db.Set<ApprovalRound>().AsNoTracking() on contract.ContractId equals candidateRound.ContractId
+                             join user in db.UserAccounts.AsNoTracking() on candidateRound.SubmittedBy equals user.UserId into submitters
+                             from submitter in submitters.DefaultIfEmpty()
                              where wanted.Contains(contract.ContractId)
                                  && candidateRound.RoundNo == db.Set<ApprovalRound>()
                                      .Where(r => r.ContractId == contract.ContractId).Max(r => r.RoundNo)
-                             select new { Contract = contract, Round = candidateRound, customer.CustomerName, owner.FullName, department.Code })
+                             select new { Contract = contract, Round = candidateRound, customer.CustomerName, owner.FullName, department.Code,
+                                 SubmittedByName = submitter == null ? null : submitter.FullName })
             .ToListAsync(ct);
         if (sources.Count == 0) return [];
 
@@ -179,6 +182,7 @@ public sealed class ContractApprovalRepository(
                 round.RecordVersion, Result(round.Result), round.SubmittedAt, steps, contractRecord.Content,
                 contractRecord.PaymentTerms, attachments[id].ToList(), pending.Length == 0 ? null : pending, contractRecord.ContractType,
                 contractRecord.StartDate, contractRecord.EndDate, services[id].ToList(), contractRecord.ContractCode,
+                source.SubmittedByName, contractRecord.UpdatedAt,
                 contractRecord.DocumentType == ContractDocumentType.Appendix ? "appendix" : "contract",
                 AppendixOf(contractRecord, appendices, services)), contractRecord.OwnerId);
         }
