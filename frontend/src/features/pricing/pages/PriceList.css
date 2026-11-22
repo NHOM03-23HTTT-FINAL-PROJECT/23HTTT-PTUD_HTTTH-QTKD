@@ -154,3 +154,84 @@
 .price-rounds { margin-top: 12px; font-size: 13px; }
 .price-rounds > summary { cursor: pointer; font-weight: 600; }
 .price-meta .status-badge { max-width: 100%; white-space: normal; }
+
+.price-decision > .btn {
+  white-space: normal;
+}
+
+@media (max-width: 1100px) {
+  .price-layout--detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .price-layout--detail:has(.price-decision) > .price-side {
+    display: contents;
+  }
+
+  .price-layout--detail .price-decision {
+    order: -1;
+  }
+}
+
+.price-approval__slot {
+  display: contents;
+}
+
+.dialog:has(.price-approval__dialog) {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.price-approval__dialog {
+  display: grid;
+  gap: 12px;
+}
+
+.price-approval__dialog-group {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--bg-subtle);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.price-approval__dialog-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.price-approval__dialog-group dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.price-approval__dialog-group dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.price-approval__dialog-group dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.price-approval__lines {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding-inline-start: 16px;
+}
+
+.price-approval__conflicts {
+  margin: 0;
+  padding-inline-start: 18px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

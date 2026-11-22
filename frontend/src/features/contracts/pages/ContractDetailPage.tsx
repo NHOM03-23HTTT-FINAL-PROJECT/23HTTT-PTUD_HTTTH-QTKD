@@ -61,6 +61,8 @@ export function ContractDetailPage() {
   const [checking, setChecking] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [lifecycleActions, setLifecycleActions] = useState<HTMLDivElement | null>(null);
+  const [lifecycleNotices, setLifecycleNotices] = useState<HTMLDivElement | null>(null);
   const detailTarget = useRef(''); detailTarget.current = `${code}|${user?.id}`;
 
   useEffect(() => {
@@ -233,116 +235,126 @@ export function ContractDetailPage() {
   return (
     <>
       {breadcrumb}
-      <div className="page-header">
-        <div className="page-header__title contract-detail-title">
-          <div>
-            <h1>{contract.title}</h1>
-            <StatusBadge label={badge.label} tone={badge.tone} />
-          </div>
-          <p>
-            {contract.code} · {contract.customerName} · {contract.contractType}
-          </p>
-        </div>
-        <div className="page-header__actions">
-          {isOwner && user.permissions.has('contracts.create') && ['approved', 'signed', 'active'].includes(contract.status) && (
-            <ButtonLink to={ROUTES.appendixCreate(code)} variant="secondary">+ Tạo phụ lục</ButtonLink>
-          )}
-          {isOwner && user.permissions.has('contracts.create') && contract.status === 'approved' && (
-            <ButtonLink to={ROUTES.signing(code)}>Gửi ký</ButtonLink>
-          )}
-          <ButtonLink to={ROUTES.signingProgress(code)} variant="secondary">Theo dõi ký kết</ButtonLink>
-          {editable && (
-            <ButtonLink to={ROUTES.contractEdit(code)} variant="secondary">
-              Chỉnh sửa
-            </ButtonLink>
-          )}
-          {contract.id && user?.permissions.has('audit.view') && (
-            // A1: mở nhật ký đã lọc theo hồ sơ này; không giới hạn thời gian mặc định.
-            <ButtonLink to={`${ROUTES.auditLogs}?entityId=${encodeURIComponent(contract.id)}`} variant="secondary">
-              Xem nhật ký
-            </ButtonLink>
-          )}
-          {editable && contract.status === 'draft' && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setNotice(null);
-                setCancelOpen(true);
-              }}
-            >
-              Hủy hồ sơ
-            </Button>
-          )}
-          {editable && (
-            <Button disabled={checking} onClick={() => void openSubmit()}>
-              {checking
-                ? 'Đang kiểm tra…'
-                : contract.status === 'revision-requested'
-                  ? 'Trình lại'
-                  : 'Gửi trình duyệt'}
-            </Button>
-          )}
-          {!editable && (
-            <ButtonLink to={ROUTES.contracts} variant="secondary">
-              Danh sách hợp đồng
-            </ButtonLink>
-          )}
-        </div>
-      </div>
-
-      {arrival?.created && !notice && (
-        <Alert tone="success" title="Tạo hợp đồng thành công">
-          Đã tạo hồ sơ {contract.code} ở trạng thái Nháp và ghi nhận bạn là người phụ trách. Có thể bổ sung
-          tệp đính kèm ngay; hồ sơ chưa gửi phê duyệt.
-          {arrival.replayed ? ' Đây là kết quả của yêu cầu đã được xử lý trước đó.' : ''}
-        </Alert>
-      )}
-      {arrival?.updated && !notice && (
-        <Alert tone="success" title="Cập nhật hợp đồng thành công">
-          Thông tin vừa thay đổi đã được lưu và ghi nhật ký; trạng thái hồ sơ giữ nguyên ({badge.label}).
-        </Alert>
-      )}
-      {notice && (
-        <Alert tone={notice.tone} title={notice.title}>
-          {notice.body}
-        </Alert>
-      )}
-      {!editable && isOwner && contract.status === 'submitted' && (
-        <Alert tone="info" title="Hồ sơ đã trình – không chỉnh sửa trực tiếp">
-          Hồ sơ đang chờ Trưởng phòng Kinh doanh tiếp nhận. Nội dung bị khóa trong suốt quy trình phê duyệt.
-        </Alert>
-      )}
-
-      <RecordNotice contract={contract} />
-      {<ContractApprovalPanel key={contract.id ?? contract.code} user={user} contract={contract} onRefresh={refreshApprovalDetail} />}
-      <DocumentLifecyclePanel code={contract.code} onChanged={() => setRetry(n => n + 1)} />
-
-      <div className="contract-layout contract-detail-layout">
-        <ContractInfoSections contract={contract} />
-        <aside className="contract-layout__side">
-          <ManagementInfoCard contract={contract} />
-          {editable ? (
-            <section className="side-card">
-              <h2 className="side-card__title">Tệp đính kèm ({contract.attachments.length})</h2>
-              <p className="side-card__subtitle">
-                Tệp được gắn với {contract.code}; trạng thái hồ sơ không đổi khi đính kèm.
+      <ContractApprovalPanel key={contract.id ?? contract.code} user={user} contract={contract} onRefresh={refreshApprovalDetail}>
+        {({ reviewAction, reviewNotice, reviewCard }) => <>
+          <div className="page-header">
+            <div className="page-header__title contract-detail-title">
+              <div>
+                <h1>{contract.title}</h1>
+                <StatusBadge label={badge.label} tone={badge.tone} />
+              </div>
+              <p>
+                {contract.code} · {contract.customerName} · {contract.contractType}
               </p>
-              <FileUploadField
-                multiple={false}
-                onDownload={(file) => contractsApi.download(contract.code, file.id!, file.name)}
-                label="Tệp hợp đồng"
-                files={contract.attachments}
-                disabled={uploading}
-                buttonLabel={uploading ? 'Đang cập nhật…' : '+ Tải tệp lên'}
-                onChange={(files) => void setAttachments(files)}
-              />
-            </section>
-          ) : (
-            <AttachmentList contract={contract} />
+            </div>
+            <div className="page-header__actions">
+              {isOwner && user.permissions.has('contracts.create') && ['approved', 'signed', 'active'].includes(contract.status) && (
+                <ButtonLink to={ROUTES.appendixCreate(code)} variant="secondary">+ Tạo phụ lục</ButtonLink>
+              )}
+              {isOwner && user.permissions.has('contracts.create') && contract.status === 'approved' && (
+                <ButtonLink to={ROUTES.signing(code)}>Gửi ký</ButtonLink>
+              )}
+              <ButtonLink to={ROUTES.signingProgress(code)} variant="secondary">Theo dõi ký kết</ButtonLink>
+              {editable && (
+                <ButtonLink to={ROUTES.contractEdit(code)} variant="secondary">
+                  Chỉnh sửa
+                </ButtonLink>
+              )}
+              {contract.id && user?.permissions.has('audit.view') && (
+                // A1: mở nhật ký đã lọc theo hồ sơ này; không giới hạn thời gian mặc định.
+                <ButtonLink to={`${ROUTES.auditLogs}?entityId=${encodeURIComponent(contract.id)}`} variant="secondary">
+                  Xem nhật ký
+                </ButtonLink>
+              )}
+              {editable && contract.status === 'draft' && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setNotice(null);
+                    setCancelOpen(true);
+                  }}
+                >
+                  Hủy hồ sơ
+                </Button>
+              )}
+              {editable && (
+                <Button disabled={checking} onClick={() => void openSubmit()}>
+                  {checking
+                    ? 'Đang kiểm tra…'
+                    : contract.status === 'revision-requested'
+                      ? 'Trình lại'
+                      : 'Gửi trình duyệt'}
+                </Button>
+              )}
+              {!editable && (
+                <ButtonLink to={ROUTES.contracts} variant="secondary">
+                  Danh sách hợp đồng
+                </ButtonLink>
+              )}
+              {reviewAction}
+              <div ref={setLifecycleActions} className="document-lifecycle__action-slot" />
+            </div>
+          </div>
+
+          {arrival?.created && !notice && (
+            <Alert tone="success" title="Tạo hợp đồng thành công">
+              Đã tạo hồ sơ {contract.code} ở trạng thái Nháp và ghi nhận bạn là người phụ trách. Có thể bổ sung
+              tệp đính kèm ngay; hồ sơ chưa gửi phê duyệt.
+              {arrival.replayed ? ' Đây là kết quả của yêu cầu đã được xử lý trước đó.' : ''}
+            </Alert>
           )}
-          <ProgressSummaryCard contract={contract} />
-        </aside>
-      </div>
+          {arrival?.updated && !notice && (
+            <Alert tone="success" title="Cập nhật hợp đồng thành công">
+              Thông tin vừa thay đổi đã được lưu và ghi nhật ký; trạng thái hồ sơ giữ nguyên ({badge.label}).
+            </Alert>
+          )}
+          {notice && (
+            <Alert tone={notice.tone} title={notice.title}>
+              {notice.body}
+            </Alert>
+          )}
+          {!editable && isOwner && contract.status === 'submitted' && (
+            <Alert tone="info" title="Hồ sơ đã trình – không chỉnh sửa trực tiếp">
+              Hồ sơ đang chờ Trưởng phòng Kinh doanh tiếp nhận. Nội dung bị khóa trong suốt quy trình phê duyệt.
+            </Alert>
+          )}
+
+          <RecordNotice contract={contract} />
+          {reviewNotice}
+          <div ref={setLifecycleNotices} className="document-lifecycle__action-slot" />
+
+          <div className={`contract-layout contract-detail-layout${reviewCard ? ' contract-detail-layout--review' : ''}`}>
+            <ContractInfoSections contract={contract} />
+            <aside className="contract-layout__side">
+              {reviewCard}
+              <ManagementInfoCard contract={contract} />
+              {editable ? (
+                <section className="side-card">
+                  <h2 className="side-card__title">Tệp đính kèm ({contract.attachments.length})</h2>
+                  <p className="side-card__subtitle">
+                    Tệp được gắn với {contract.code}; trạng thái hồ sơ không đổi khi đính kèm.
+                  </p>
+                  <FileUploadField
+                    multiple={false}
+                    onDownload={(file) => contractsApi.download(contract.code, file.id!, file.name)}
+                    label="Tệp hợp đồng"
+                    files={contract.attachments}
+                    disabled={uploading}
+                    buttonLabel={uploading ? 'Đang cập nhật…' : '+ Tải tệp lên'}
+                    onChange={(files) => void setAttachments(files)}
+                  />
+                </section>
+              ) : (
+                <AttachmentList contract={contract} />
+              )}
+              <ProgressSummaryCard contract={contract} />
+            </aside>
+          </div>
+        </>}
+      </ContractApprovalPanel>
+
+      <DocumentLifecyclePanel key={contract.code} code={contract.code} actionTarget={lifecycleActions}
+        noticeTarget={lifecycleNotices} onChanged={() => setRetry(n => n + 1)} />
 
       {<RelatedAppendices key={code} code={code} />}
       {!!contract.history?.length && (

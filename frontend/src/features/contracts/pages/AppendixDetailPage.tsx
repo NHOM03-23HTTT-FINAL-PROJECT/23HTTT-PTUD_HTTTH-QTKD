@@ -32,6 +32,7 @@ export function AppendixDetailPage() {
   const [attachmentsBusy, setAttachmentsBusy] = useState(false);
   const [resubmitOpen, setResubmitOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const [lifecycleActions, setLifecycleActions] = useState<HTMLDivElement | null>(null);
   const target = useRef(''); target.current = `${code}|${user?.id}`;
   useEffect(() => {
     const controller = new AbortController();
@@ -66,6 +67,7 @@ export function AppendixDetailPage() {
         <p>{appendix.code} · Hợp đồng gốc {appendix.parent.code} · Người phụ trách: {appendix.ownerName}</p>
       </div>
       <div className="page-header__actions">
+        <div ref={setLifecycleActions} className="document-lifecycle__action-slot" />
         <ButtonLink to={ROUTES.contractDetail(appendix.parent.code)} variant="secondary">Về hợp đồng gốc</ButtonLink>
         {editable && <ButtonLink to={ROUTES.appendixEdit(code)} variant="secondary">Chỉnh sửa</ButtonLink>}
         {allowed && appendix.availableActions.resubmitWithdrawn && <Button disabled={attachmentsBusy} onClick={() => setResubmitOpen(true)}>Trình lại sau khi rút</Button>}
@@ -79,8 +81,14 @@ export function AppendixDetailPage() {
       {appendix.revisionRequest.byName}{appendix.revisionRequest.at ? ` · ${formatDateTime(appendix.revisionRequest.at)}` : ''} · {appendix.revisionRequest.reason || 'Chưa có nội dung yêu cầu.'}
     </Alert>}
     {appendix.cancellation && <Alert tone="info" title="Phụ lục đã hủy">{appendix.cancellation.byName || 'Người hủy'} · {formatDateTime(appendix.cancellation.at)} · {appendix.cancellation.reason}</Alert>}
-    <ContractApprovalPanel key={appendix.id} user={user} contract={appendix} onRefresh={async () => update(await appendicesApi.get(code))} />
-    <DocumentLifecyclePanel code={code} onChanged={() => setRetry(n => n + 1)} />
+    <ContractApprovalPanel key={appendix.id} user={user} contract={appendix} onRefresh={async () => update(await appendicesApi.get(code))}>
+      {({ reviewAction, reviewNotice, reviewCard }) => <>
+        {reviewNotice}
+        {reviewAction && <div className="review-panel__actions">{reviewAction}</div>}
+        {reviewCard}
+      </>}
+    </ContractApprovalPanel>
+    <DocumentLifecyclePanel key={code} code={code} actionTarget={lifecycleActions} onChanged={() => setRetry(n => n + 1)} />
     <div className="contract-layout contract-detail-layout">
       <div className="contract-card">
         <ContractSection title="1. Hợp đồng gốc"><div className="contract-customer-snapshot">
