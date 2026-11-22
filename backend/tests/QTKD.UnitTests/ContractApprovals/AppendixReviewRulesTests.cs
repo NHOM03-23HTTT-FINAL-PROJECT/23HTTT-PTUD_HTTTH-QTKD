@@ -1,0 +1,55 @@
+using System.Text.Json;
+using QTKD.Application.Features.ContractApprovals;
+using Xunit;
+
+namespace QTKD.UnitTests.ContractApprovals;
+
+public sealed class AppendixReviewRulesTests
+{
+    private static DateOnly D(string value) => DateOnly.Parse(value);
+
+    [Theory]
+    [InlineData("2027-01-01", "2027-06-30", "2027-06-01", "2027-12-31", true)]  // partial overlap
+    [InlineData("2027-01-01", "2027-06-30", "2027-06-30", "2027-12-31", true)]  // same boundary day counts
+    [InlineData("2027-01-01", "2027-06-30", "2027-07-01", "2027-12-31", false)] // adjacent, no overlap
+    [InlineData("2027-07-01", "2027-12-31", "2027-01-01", "2027-06-30", false)] // order does not matter
+    [InlineData("2027-01-01", null, "2030-01-01", "2030-12-31", true)]          // open-ended A
+    [InlineData("2027-01-01", "2027-06-30", "2026-01-01", null, true)]          // open-ended B started earlier
+    public void Overlaps_uses_inclusive_ranges_and_open_ends(string fromA, string? untilA, string fromB, string? untilB, bool expected) =>
+        Assert.Equal(expected, AppendixReviewRules.Overlaps(D(fromA), untilA is null ? null : D(untilA), D(fromB), untilB is null ? null : D(untilB)));
+
+    private static (ReviewDocument Document, ReviewActor Actor, ReviewRequest Request) SalesStep(string state, string status, ReviewAppendix? appendix)
+    {
+        var actor = new ReviewActor(Guid.NewGuid(), "TP_KD", "KD", "approvals.approve");
+        var document = AssignmentRulesTests.Document("KD", (state, null, true), ("waiting", null, false), ("waiting", null, false));
+        var steps = document.Steps.Select(s => s.Key == "sales" ? s with { AssigneeId = actor.Id } : s).ToArray();
+        document = document with { Steps = steps, Status = status, DocumentType = "appendix", Appendix = appendix };
+        var sales = steps.Single(s => s.Key == "sales");
+        return (document, actor, new ReviewRequest(document.RoundId, sales.Id, document.Version, "sales"));
+    }
+
+    [Fact]
+    public void Decision_on_an_appendix_without_parent_data_is_refused()
+    {
+        var (document, actor, request) = SalesStep("reviewing", "under-review", null);
+        var failure = Assert.Throws<ReviewFailure>(() => ContractApprovalService.Validate(actor, document, request, accept: false));
+        Assert.Equal("APPENDIX_PARENT_UNAVAILABLE", failure.Code);
+    }
+
+    [Fact]
+    public void Accepting_an_appendix_without_parent_data_is_still_allowed()
+    {
+        var (document, actor, request) = SalesStep("pending-accept", "submitted", null);
+        ContractApprovalService.Validate(actor, document, request, accept: true);
+    }
+
+    [Fact]
+    public void Decision_on_an_appendix_with_parent_data_passes()
+    {
+        var parent = new ReviewParent(Guid.NewGuid(), "HD-1", "Hợp đồng gốc", "active", D("2026-01-01"), D("2028-12-31"), 1000, "", "", []);
+        var appendix = new ReviewAppendix(parent, ["terms"], D("2027-01-01"), null, null, null, JsonDocument.Parse("[]").RootElement,
+            null, "Điều khoản mới", null, null, null, "Lý do", []);
+        var (document, actor, request) = SalesStep("reviewing", "under-review", appendix);
+        ContractApprovalService.Validate(actor, document, request, accept: false);
+    }
+}

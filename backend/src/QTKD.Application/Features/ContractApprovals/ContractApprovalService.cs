@@ -60,6 +60,8 @@ public sealed class ContractApprovalService(IContractApprovalEngine engine, IIde
         var step = d.Steps.SingleOrDefault(s => s.Id == request.StepId && s.Key == request.Step)
             ?? throw new ReviewFailure(409, "STEP_NOT_READY");
         if (step.AssigneeId != actor.Id) throw new ReviewFailure(403, "NOT_ASSIGNEE");
+        if (!accept && !handoff && d.DocumentType == "appendix" && d.Appendix is null)
+            throw new ReviewFailure(409, "APPENDIX_PARENT_UNAVAILABLE");
         var predecessors = step.Key switch { "legal" => new[] { "sales" }, "board" => new[] { "sales", "legal" }, _ => Array.Empty<string>() };
         if (predecessors.Any(key => !d.Steps.Any(s => s.Key == key && s.Order < step.Order))
             || d.Steps.Any(s => s.Order < step.Order && (s.State != "done" || s.Decision != "approve" || s.ReviewedVersion != d.SubmittedVersion)))
