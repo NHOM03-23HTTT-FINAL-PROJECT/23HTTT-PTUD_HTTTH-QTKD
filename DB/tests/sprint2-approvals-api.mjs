@@ -336,6 +336,17 @@ try {
   reviewOutcome = await success(review.path + '/decisions', legal, 'POST', { ...review.legal, decision: 'approve', comment: `Đã đối chiếu ${main.code}; chồng lấn với ${overlapping.code} không mâu thuẫn` });
   assert.equal(reviewOutcome.document.status, 'under-review'); assert.equal(reviewOutcome.document.steps.find(s => s.key === 'board').state, 'unassigned');
   pass('legal reviews an appendix against its parent and overlapping sibling appendices, then hands it to the board');
+  const boardStep = { ...review.legal, stepId: review.steps[2], step: 'board' };
+  await success(review.path + '/assignment', board, 'POST', { roundId: review.roundId, stepId: review.steps[2], viewedVersion: reviewed.version, assigneeId: board.user_account_id });
+  const boardItem = (await success('/approvals/inbox?step=board', board)).find(d => d.id === reviewed.id);
+  assert.equal(boardItem.documentType, 'appendix'); assert.equal(boardItem.appendix.parent.code, main.code);
+  assert(boardItem.steps.find(s => s.key === 'legal').comment.includes(main.code));
+  await success(review.path + '/accept', board, 'POST', boardStep);
+  reviewOutcome = await success(review.path + '/decisions', board, 'POST', { ...boardStep, decision: 'approve', comment: 'Phê duyệt phụ lục' });
+  assert.equal(reviewOutcome.document.status, 'approved'); assert.equal(reviewOutcome.document.roundResult, 'completed');
+  const approvedAppendix = await success(`/appendices/${reviewed.code}`, staff);
+  assert.equal(approvedAppendix.status, 'approved'); assert.equal(approvedAppendix.availableActions.sendSigning, true);
+  pass('the board approves an appendix with the contract workflow and it becomes ready for signing');
 
   const legacy = await reviewAppendix('Submitted', '2027-01-01', '2035-12-31', false), legacyReview = await threeStepRound(legacy);
   assert.equal((await success(`${legacyReview.path}?step=sales`, manager)).appendix, null);

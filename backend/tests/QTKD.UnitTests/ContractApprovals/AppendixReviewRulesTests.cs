@@ -81,4 +81,37 @@ public sealed class AppendixReviewRulesTests
         var (document, actor, request) = SalesStep("reviewing", "under-review", appendix);
         ContractApprovalService.Validate(actor, document, request, accept: false, decision: "approve");
     }
+
+    private static (ReviewDocument Document, ReviewActor Actor, ReviewRequest Request) BoardStep(string parentStatus)
+    {
+        var actor = new ReviewActor(Guid.NewGuid(), "GD", "BGD", "approvals.approve");
+        var document = AssignmentRulesTests.Document("KD", ("done", "approve", true), ("done", "approve", true), ("reviewing", null, false));
+        var steps = document.Steps.Select(s => s.Key == "board" ? s with { AssigneeId = actor.Id } : s).ToArray();
+        var parent = new ReviewParent(Guid.NewGuid(), "HD-1", "Hợp đồng gốc", parentStatus, D("2026-01-01"), D("2028-12-31"), 1000, "", []);
+        var appendix = new ReviewAppendix(parent, ["terms"], D("2027-01-01"), null, null, null, [], null, "Điều khoản mới", null, null, null, "Lý do", []);
+        document = document with { Steps = steps, DocumentType = "appendix", Appendix = appendix };
+        return (document, actor, new ReviewRequest(document.RoundId, steps.Single(s => s.Key == "board").Id, document.Version, "board"));
+    }
+
+    [Theory]
+    [InlineData("approved")]
+    [InlineData("signed")]
+    [InlineData("active")]
+    public void Board_approves_an_appendix_of_a_live_parent(string parentStatus)
+    {
+        var (document, actor, request) = BoardStep(parentStatus);
+        ContractApprovalService.Validate(actor, document, request, accept: false, decision: "approve");
+    }
+
+    [Theory]
+    [InlineData("cancelled")]
+    [InlineData("expired")]
+    public void Board_cannot_approve_an_appendix_of_an_ended_parent_but_can_close_it(string parentStatus)
+    {
+        var (document, actor, request) = BoardStep(parentStatus);
+        var failure = Assert.Throws<ReviewFailure>(() => ContractApprovalService.Validate(actor, document, request, accept: false, decision: "approve"));
+        Assert.Equal("PARENT_STATUS", failure.Code);
+        ContractApprovalService.Validate(actor, document, request, accept: false, decision: "reject");
+        ContractApprovalService.Validate(actor, document, request, accept: false, decision: "revision");
+    }
 }
