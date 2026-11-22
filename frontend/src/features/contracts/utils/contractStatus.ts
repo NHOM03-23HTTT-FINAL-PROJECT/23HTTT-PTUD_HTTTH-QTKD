@@ -87,14 +87,12 @@ export const ACTION_LABELS: Record<ApprovalAction, string> = {
   'coordination-reply': 'Ghi nhận phản hồi phối hợp',
 };
 
-/** Trạng thái người phụ trách còn được sửa và trình (CTR-01). */
 export const EDITABLE_STATUSES: ContractStatus[] = ['draft', 'revision-requested'];
 
-export function latestRound(contract: Contract): ApprovalRound | undefined {
+export function latestRound(contract: Pick<Contract, 'rounds'>): ApprovalRound | undefined {
   return contract.rounds[contract.rounds.length - 1];
 }
 
-/** Bước đang giữ hồ sơ trong lượt đang chạy; không có khi lượt đã kết thúc. */
 export function activeStep(round?: ApprovalRound): ApprovalStep | undefined {
   if (!round || round.result !== 'in-progress') return undefined;
   return round.steps.find(

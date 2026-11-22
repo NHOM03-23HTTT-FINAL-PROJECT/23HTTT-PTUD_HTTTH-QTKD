@@ -8,11 +8,10 @@ import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Pagination } from '@/components/data-table/Pagination';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
-import { ROUTES } from '@/constants/routes';
 import { formatDateTime, formatMoney, todayIso } from '@/utils/format';
 import { approvalApi, approvalReviewPath } from '../api/approvalApi';
 import { APPROVALS_CHANGED } from '../api/approvalEvents';
-import { approvalError } from '../utils/approvalReview';
+import { approvalError, documentDetailPath } from '../utils/approvalReview';
 import { ContractActionError, type ApprovalInboxItem, type ApprovalStepKey } from '../types/contract';
 import { CONTRACT_STATUS_BADGE, DECISION_LABELS } from '../utils/contractStatus';
 import './Contracts.css';
@@ -42,6 +41,7 @@ const SORTS = [
 type InboxRow = Pick<ApprovalInboxItem, 'code' | 'title' | 'customerName' | 'value' | 'status' | 'submittedAt' | 'assignedAt' | 'decidedAt' | 'decision' | 'previousStep'> & {
   reviewId?: string;
   detailCode?: string;
+  documentType?: 'contract' | 'appendix';
   state?: 'pending-accept' | 'reviewing';
   areas: string[];
   roundNo: number;
@@ -123,7 +123,7 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
     setLoad({ kind: 'loading' });
     const request: Promise<InboxRow[]> = approvalApi.inbox(step, done, controller.signal).then(docs => docs.map(d => {
         const reviewed = d.steps.find(s => s.key === step && s.assigneeId === user.id);
-        return { code: d.code || d.id, detailCode: d.code, reviewId: d.id, title: d.title, customerName: d.customerName,
+        return { code: d.code || d.id, detailCode: d.code, reviewId: d.id, documentType: d.documentType, title: d.title, customerName: d.customerName,
           value: d.value, status: d.status, submittedAt: d.submittedAt,
           submittedByName: d.submittedByName ?? null,
           updatedAt: d.updatedAt ?? d.submittedAt,
@@ -183,10 +183,11 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
     setPage(1);
     setStateFilter(undefined);
   }
-  const reviewPath = (row: InboxRow) => row.detailCode ? ROUTES.contractDetail(row.code) : approvalReviewPath(row.reviewId ?? row.code, step);
+  const reviewPath = (row: InboxRow) => row.detailCode ? documentDetailPath({ code: row.detailCode, documentType: row.documentType }) : approvalReviewPath(row.reviewId ?? row.code, step);
   const columns: Column<InboxRow>[] = [
-    { key: 'code', header: 'Mã hợp đồng', width: 130, render: (row) => <Link to={reviewPath(row)} className="contract-list__code">{row.code}</Link> },
-    { key: 'title', header: 'Hợp đồng · khách hàng', render: (row) => <span className="contract-list__stack"><span>{row.title}</span><small>{row.customerName} · {formatMoney(row.value)}</small></span> },
+    { key: 'code', header: 'Mã hồ sơ', width: 130, render: (row) => <Link to={reviewPath(row)} className="contract-list__code">{row.code}</Link> },
+    { key: 'type', header: 'Loại hồ sơ', width: 110, render: (row) => row.documentType === 'appendix' ? 'Phụ lục' : 'Hợp đồng' },
+    { key: 'title', header: 'Hồ sơ · khách hàng', render: (row) => <span className="contract-list__stack"><span>{row.title}</span><small>{row.customerName} · {formatMoney(row.value)}</small></span> },
     { key: 'submitter', header: 'Người trình', width: 138, render: (row) => row.submittedByName || '—' },
     done
       ? { key: 'decision', header: 'Kết quả', width: 170, render: (row) => <span className="contract-list__stack"><StatusBadge label={row.decision ? DECISION_LABELS[row.decision] : '—'} tone={row.decision === 'approve' ? 'success' : row.decision === 'reject' ? 'danger' : 'warning'} /><small>{row.decidedAt ? formatDateTime(row.decidedAt) : ''}</small></span> }

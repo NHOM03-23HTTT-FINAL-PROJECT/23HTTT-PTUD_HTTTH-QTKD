@@ -12,6 +12,11 @@ namespace QTKD.Api.Controllers.Contracts;
 public sealed class AppendicesController(AppendixService service, ICurrentActor actor) : ControllerBase
 {
     private string Key => ContractService.Key(Request.Headers["Idempotency-Key"].FirstOrDefault());
+    [HttpGet("{code}/submit-check"), Authorize(Policy = "contracts.create")]
+    public async Task<object> SubmitCheck(string code, CancellationToken ct) => await service.SubmitCheck(await actor.Get(ct), code, ct);
+    [HttpPost("{code}/submit"), Authorize(Policy = "contracts.create"), RequireCsrf]
+    public async Task<object> Submit(string code, RequestWithdrawal request, CancellationToken ct) =>
+        await service.Submit(await actor.Get(ct), code, request.BaseVersion, Key, ct);
     [HttpPost("{code}/resubmit-withdrawn"), Authorize(Policy = "contracts.create"), RequireCsrf]
     public async Task<object> ResubmitWithdrawn(string code, RequestWithdrawal request, CancellationToken ct) =>
         await service.ResubmitWithdrawn(await actor.Get(ct), code, request.BaseVersion, Key, ct);

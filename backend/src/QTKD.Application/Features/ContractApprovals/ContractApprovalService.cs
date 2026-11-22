@@ -47,7 +47,7 @@ public sealed class ContractApprovalService(IContractApprovalEngine engine, IIde
         if (!InScope(actor, document)) throw new ReviewFailure(403, "FORBIDDEN");
         return document;
     }
-    public static void Validate(ReviewActor actor, ReviewDocument d, ReviewRequest request, bool accept, bool handoff = false)
+    public static void Validate(ReviewActor actor, ReviewDocument d, ReviewRequest request, bool accept, bool handoff = false, string? decision = null)
     {
         if (!InScope(actor, d)) throw new ReviewFailure(403, "FORBIDDEN");
         if (request.RoundId != d.RoundId || d.RoundResult != "in-progress") throw new ReviewFailure(409, "STEP_DONE");
@@ -60,6 +60,10 @@ public sealed class ContractApprovalService(IContractApprovalEngine engine, IIde
         var step = d.Steps.SingleOrDefault(s => s.Id == request.StepId && s.Key == request.Step)
             ?? throw new ReviewFailure(409, "STEP_NOT_READY");
         if (step.AssigneeId != actor.Id) throw new ReviewFailure(403, "NOT_ASSIGNEE");
+        if (d.DocumentType == "appendix" && d.Appendix is null && (step.Key == "sales" ? decision is not null : decision == "approve"))
+            throw new ReviewFailure(409, "APPENDIX_PARENT_UNAVAILABLE");
+        if (decision == "approve" && d.Appendix?.Parent.Status is not (null or "approved" or "signed" or "active"))
+            throw new ReviewFailure(409, "PARENT_STATUS");
         var predecessors = step.Key switch { "legal" => new[] { "sales" }, "board" => new[] { "sales", "legal" }, _ => Array.Empty<string>() };
         if (predecessors.Any(key => !d.Steps.Any(s => s.Key == key && s.Order < step.Order))
             || d.Steps.Any(s => s.Order < step.Order && (s.State != "done" || s.Decision != "approve" || s.ReviewedVersion != d.SubmittedVersion)))

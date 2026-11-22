@@ -11,6 +11,7 @@ import { formatDate, formatDateTime } from '@/utils/format';
 import { appendicesApi } from '../api/appendicesApi';
 import { ApiError } from '../api/contractHttp';
 import { AppendixAttachments } from '../components/AppendixAttachments';
+import { ContractApprovalPanel } from '../components/ContractApprovalPanel';
 import { DocumentLifecyclePanel } from '../components/DocumentLifecyclePanel';
 import { ContractUnavailable } from '../components/ContractDetailParts';
 import { ContractSection, Summary } from '../components/ContractFormParts';
@@ -80,6 +81,13 @@ export function AppendixDetailPage() {
       {appendix.revisionRequest.byName}{appendix.revisionRequest.at ? ` · ${formatDateTime(appendix.revisionRequest.at)}` : ''} · {appendix.revisionRequest.reason || 'Chưa có nội dung yêu cầu.'}
     </Alert>}
     {appendix.cancellation && <Alert tone="info" title="Phụ lục đã hủy">{appendix.cancellation.byName || 'Người hủy'} · {formatDateTime(appendix.cancellation.at)} · {appendix.cancellation.reason}</Alert>}
+    <ContractApprovalPanel key={appendix.id} user={user} contract={appendix} onRefresh={async () => update(await appendicesApi.get(code))}>
+      {({ reviewAction, reviewNotice, reviewCard }) => <>
+        {reviewNotice}
+        {reviewAction && <div className="review-panel__actions">{reviewAction}</div>}
+        {reviewCard}
+      </>}
+    </ContractApprovalPanel>
     <DocumentLifecyclePanel key={code} code={code} actionTarget={lifecycleActions} onChanged={() => setRetry(n => n + 1)} />
     <div className="contract-layout contract-detail-layout">
       <div className="contract-card">

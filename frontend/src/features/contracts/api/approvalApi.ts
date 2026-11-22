@@ -1,6 +1,7 @@
 import { apiRequest } from '@/lib/http/client';
 import { notifyApprovalsChanged } from './approvalEvents';
 import type { ApprovalDecision, ApprovalStepKey, ContractStatus } from '../types/contract';
+import type { AdjustmentType, DocumentStatus } from '../types/appendix';
 
 export type ReviewStep = {
   id: string; key: ApprovalStepKey; order: number; assigneeId: string | null; assigneeName: string | null;
@@ -17,6 +18,21 @@ export type ReviewDocument = {
   attachments: { name: string; url: string }[]; pendingTask?: string | null;
   contractType: string; startDate: string | null; endDate: string | null;
   services: { name: string; area: string; unit: string }[] | null;
+  documentType?: 'contract' | 'appendix';
+  appendix?: ReviewAppendix | null;
+};
+export type ReviewRelatedAppendix = {
+  code: string; title: string; status: DocumentStatus; adjustmentTypes: AdjustmentType[];
+  effectiveFrom: string; appliesUntil: string | null; overlaps: boolean;
+};
+export type ReviewAppendix = {
+  parent: { id: string; code: string; title: string; status: DocumentStatus; startDate: string; endDate: string; value: number;
+    content: string; services: { name: string; area: string; unit: string }[] };
+  adjustmentTypes: AdjustmentType[]; effectiveFrom: string; applicableUntil: string | null;
+  originalEndDate: string | null; newContractEndDate: string | null;
+  serviceChanges: { operation: 'add' | 'remove'; service: string; area: string | null }[];
+  termsBefore: string | null; termsAfter: string | null; otherName: string | null; otherBefore: string | null; otherAfter: string | null;
+  reason: string; related: ReviewRelatedAppendix[];
 };
 export type ReviewCoordination = { id: string; documentId: string; roundId: string; department: string; content: string;
   requestedBy: string; requestedAt: string; reply: string | null; repliedBy: string | null; repliedAt: string | null };

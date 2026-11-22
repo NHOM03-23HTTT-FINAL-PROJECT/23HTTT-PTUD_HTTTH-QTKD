@@ -114,7 +114,7 @@ public partial class ContractService
         return data;
     }
 
-    private static JsonObject Round(ApprovalRoundRecord r, string? previousResult, Actor actor)
+    internal static JsonObject Round(ApprovalRoundRecord r, string? previousResult, Actor actor)
     {
         var snapshot = JsonNode.Parse(r.Snapshot);
         var stages = snapshot?["workflow"]?["stages"] as JsonArray;

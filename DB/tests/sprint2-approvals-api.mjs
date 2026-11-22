@@ -31,6 +31,7 @@ try {
   for (const d of fixture.tables.department) await sql('UPDATE qtkd.department SET manager_id=$2 WHERE department_id=$1', [d.department_id, d.manager_id]);
   const users = fixture.tables.user_account;
   const staff = users.find(u => u.username === 'demo.sales'), manager = users.find(u => u.username === 'demo.sales.manager'), board = users.find(u => u.username === 'demo.board.chair');
+  const legal = users.find(u => u.username === 'demo.legal'), legalManager = users.find(u => u.username === 'demo.legal.manager');
   const other = { ...staff, user_account_id: randomUUID(), username: 'isolated.other', company_email: 'other@example.invalid', must_change_password: false }; await insert('user_account', other);
   const wrongBoard = { ...other, user_account_id: randomUUID(), username: 'isolated.wrong-department', company_email: 'wrong-department@example.invalid', role: 'BoardMember' };
   await insert('user_account', wrongBoard);
@@ -46,7 +47,7 @@ try {
   }
   const main = await contract();
   const sessions = new Map();
-  for (const u of [staff, manager, board, other]) {
+  for (const u of [staff, manager, board, other, legal, legalManager]) {
     const sid = randomUUID(); sessions.set(u.user_account_id, sid);
     await sql("INSERT INTO qtkd.login_session(login_session_id,user_account_id,refresh_token_hash,logout_token_hash,expires_at,last_activity_at) VALUES($1,$2,$3,$4,now()+interval '1 hour',now())", [sid, u.user_account_id, randomBytes(32).toString('hex'), randomBytes(32).toString('hex')]);
   }
@@ -307,6 +308,104 @@ try {
   assert.equal(snapshots[0].record_snapshot.content, 'Previously submitted terms');
   assert(snapshots[1].record_snapshot.content.includes('Updated terms for isolated test'));
   pass('a real appendix can be withdrawn, edited and resubmitted through the existing approval workflow without overwriting its old snapshot');
+
+  async function reviewAppendix(status, effectiveFrom, endDate, withDetails = true) {
+    const doc = await contract('Draft', true);
+    if (withDetails) await insert('contract_appendix_detail', { contract_id: doc.id, created_by: staff.user_account_id, adjustment_types: ['terms'],
+      effective_from: effectiveFrom, service_changes: [], terms_before: 'Old terms', terms_after: 'New terms', reason: 'Isolated review fixture' });
+    await sql('UPDATE qtkd.contract SET end_date=$2 WHERE contract_id=$1', [doc.id, endDate]);
+    await sql('UPDATE qtkd.contract SET status=$2 WHERE contract_id=$1', [doc.id, status]);
+    return { ...doc, version: (await sql('SELECT version FROM qtkd.contract WHERE contract_id=$1', [doc.id])).rows[0].version };
+  }
+  async function threeStepRound(doc) {
+    const roundId = randomUUID(), steps = [randomUUID(), randomUUID(), randomUUID()];
+    await insert('approval_round', { approval_round_id: roundId, record_type: 'Contract', contract_id: doc.id, record_version: doc.version, round_no: 1,
+      submitted_by: staff.user_account_id, result: 'Running', record_snapshot: { workflow: { version: 1, stages: ['SalesManager', 'LegalStaff', 'BoardMember'] } } });
+    await insert('approval_step', { approval_step_id: steps[0], approval_round_id: roundId, step_name: 'Sales', step_order: 1,
+      assignee_id: manager.user_account_id, assigned_at: new Date().toISOString(), step_status: 'Pending' });
+    await insert('approval_step', { approval_step_id: steps[1], approval_round_id: roundId, step_name: 'Legal', step_order: 2, step_status: 'NotStarted' });
+    await insert('approval_step', { approval_step_id: steps[2], approval_round_id: roundId, step_name: 'Board', step_order: 3, step_status: 'NotStarted' });
+    const expected = (step, i) => ({ roundId, stepId: steps[i], viewedVersion: doc.version, step });
+    return { roundId, steps, sales: expected('sales', 0), legal: expected('legal', 1), path: `/approvals/contracts/${doc.id}` };
+  }
+  const overlapping = await reviewAppendix('Signed', '2028-01-01', '2035-12-31');
+  const earlier = await reviewAppendix('Signed', '2026-02-01', '2026-06-30');
+  await reviewAppendix('Draft', '2027-03-01', '2035-12-31');
+  const reviewed = await reviewAppendix('Submitted', '2027-01-01', '2035-12-31'), review = await threeStepRound(reviewed);
+  const salesItem = (await success('/approvals/inbox?step=sales', manager)).find(d => d.id === reviewed.id);
+  assert.equal(salesItem.documentType, 'appendix'); assert.equal(salesItem.appendix.parent.code, main.code);
+  assert(salesItem.appendix.parent.services.length > 0); assert.deepEqual(salesItem.appendix.adjustmentTypes, ['terms']);
+  assert.equal(salesItem.appendix.termsAfter, 'New terms'); assert.equal(salesItem.appendix.effectiveFrom, '2027-01-01');
+  assert.deepEqual(salesItem.appendix.related.map(r => `${r.code}:${r.overlaps}`).sort(), [`${overlapping.code}:true`, `${earlier.code}:false`].sort());
+  const detailRound = (await success(`/appendices/${reviewed.code}`, manager)).rounds.at(-1);
+  assert.equal(detailRound.id, review.roundId); assert.equal(detailRound.steps[0].key, 'sales'); assert.equal(detailRound.steps[0].assigneeId, manager.user_account_id);
+  assert.equal((await call(review.path + '/accept', other, 'POST', review.sales, randomUUID())).status, 403);
+  assert.equal((await success(review.path + '/accept', manager, 'POST', review.sales)).document.status, 'under-review');
+  assert.equal((await call(review.path + '/decisions', manager, 'POST', { ...review.sales, viewedVersion: reviewed.version + 1, decision: 'approve', comment: 'Phù hợp' }, randomUUID())).body.code, 'VERSION_MISMATCH');
+  let reviewOutcome = await success(review.path + '/decisions', manager, 'POST', { ...review.sales, decision: 'approve', comment: 'Phù hợp nhu cầu kinh doanh' });
+  assert.equal(reviewOutcome.document.status, 'under-review'); assert.equal(reviewOutcome.document.steps.find(s => s.key === 'legal').state, 'unassigned');
+  pass('sales manager reviews an appendix beside its parent contract with the contract workflow');
+
+  assert.equal((await call(`/appendices/${overlapping.code}`, legal)).status, 404);
+  await success(review.path + '/assignment', legalManager, 'POST', { roundId: review.roundId, stepId: review.steps[1], viewedVersion: reviewed.version, assigneeId: legal.user_account_id });
+  const legalItem = (await success('/approvals/inbox?step=legal', legal)).find(d => d.id === reviewed.id);
+  assert.equal((await success(`/appendices/${overlapping.code}`, legal)).code, overlapping.code);
+  assert.equal(legalItem.documentType, 'appendix'); assert.equal(legalItem.appendix.related.filter(r => r.overlaps).length, 1);
+  await success(review.path + '/accept', legal, 'POST', review.legal);
+  reviewOutcome = await success(review.path + '/decisions', legal, 'POST', { ...review.legal, decision: 'approve', comment: `Đã đối chiếu ${main.code}; chồng lấn với ${overlapping.code} không mâu thuẫn` });
+  assert.equal(reviewOutcome.document.status, 'under-review'); assert.equal(reviewOutcome.document.steps.find(s => s.key === 'board').state, 'unassigned');
+  pass('legal reviews an appendix against its parent and overlapping sibling appendices, then hands it to the board');
+  const boardStep = { ...review.legal, stepId: review.steps[2], step: 'board' };
+  await success(review.path + '/assignment', board, 'POST', { roundId: review.roundId, stepId: review.steps[2], viewedVersion: reviewed.version, assigneeId: board.user_account_id });
+  const boardItem = (await success('/approvals/inbox?step=board', board)).find(d => d.id === reviewed.id);
+  assert.equal(boardItem.documentType, 'appendix'); assert.equal(boardItem.appendix.parent.code, main.code);
+  assert(boardItem.steps.find(s => s.key === 'legal').comment.includes(main.code));
+  await success(review.path + '/accept', board, 'POST', boardStep);
+  reviewOutcome = await success(review.path + '/decisions', board, 'POST', { ...boardStep, decision: 'approve', comment: 'Phê duyệt phụ lục' });
+  assert.equal(reviewOutcome.document.status, 'approved'); assert.equal(reviewOutcome.document.roundResult, 'completed');
+  const approvedAppendix = await success(`/appendices/${reviewed.code}`, staff);
+  assert.equal(approvedAppendix.status, 'approved'); assert.equal(approvedAppendix.availableActions.sendSigning, true);
+  pass('the board approves an appendix with the contract workflow and it becomes ready for signing');
+
+  const legacy = await reviewAppendix('Submitted', '2027-01-01', '2035-12-31', false), legacyReview = await threeStepRound(legacy);
+  assert.equal((await success(`${legacyReview.path}?step=sales`, manager)).appendix, null);
+  await success(legacyReview.path + '/accept', manager, 'POST', legacyReview.sales);
+  const blocked = await call(legacyReview.path + '/decisions', manager, 'POST', { ...legacyReview.sales, decision: 'approve', comment: 'Thiếu dữ liệu' }, randomUUID());
+  assert.equal(blocked.status, 409); assert.equal(blocked.body.code, 'APPENDIX_PARENT_UNAVAILABLE');
+  pass('an appendix without comparable adjustment data can be accepted but not decided');
+  const submitParent = await contract();
+  const submitDraft = (title, terms) => ({ title, reason: 'Submit flow', effectiveFrom: '2027-01-01', applicableUntil: null,
+    adjustmentTypes: ['terms'], serviceChanges: [], termsBefore: '', termsAfter: terms });
+  async function appendixWithFile(title, beforeFile = 'MISSING') {
+    const created = (await success(`/contracts/${submitParent.code}/appendices`, staff, 'POST', { baseVersion: 1, draft: submitDraft(title, `${title} terms`) })).appendix;
+    assert.equal((await call(`/appendices/${created.code}/submit-check`, staff)).body.code, beforeFile);
+    const file = new FormData(); file.set('baseVersion', String(created.version));
+    file.set('file', new Blob(['%PDF-1.4\nsubmit fixture'], { type: 'application/pdf' }), 'appendix.pdf');
+    return (await success(`/appendices/${created.code}/attachments`, staff, 'POST', file)).appendix;
+  }
+  let flow = await appendixWithFile('Submit flow appendix');
+  assert.equal(flow.availableActions.submit, true);
+  assert.equal((await call(`/appendices/${flow.code}/submit-check`, manager)).status, 403);
+  let check = await success(`/appendices/${flow.code}/submit-check`, staff);
+  assert.equal(check.salesReviewer, manager.full_name); assert.equal(check.resubmit, false);
+  let appendixSubmit = await success(`/appendices/${flow.code}/submit`, staff, 'POST', { baseVersion: flow.version }, 'submit-flow-1');
+  assert.equal(appendixSubmit.appendix.status, 'submitted'); assert.equal(appendixSubmit.appendix.availableActions.submit, false);
+  assert.equal((await success(`/appendices/${flow.code}/submit`, staff, 'POST', { baseVersion: flow.version }, 'submit-flow-1')).replayed, true);
+  const second = await appendixWithFile('Second appendix of the same contract', 'APPENDIX_REVIEW_RUNNING');
+  assert.equal((await call(`/appendices/${second.code}/submit`, staff, 'POST', { baseVersion: second.version }, randomUUID())).body.code, 'APPENDIX_REVIEW_RUNNING');
+  let appendixRound = appendixSubmit.appendix.rounds.at(-1);
+  const salesStep = { roundId: appendixRound.id, stepId: appendixRound.steps[0].id, viewedVersion: appendixSubmit.appendix.version, step: 'sales' };
+  await success(`/approvals/contracts/${flow.id}/accept`, manager, 'POST', salesStep);
+  await success(`/approvals/contracts/${flow.id}/decisions`, manager, 'POST', { ...salesStep, decision: 'revision', comment: 'Bổ sung căn cứ điều chỉnh' });
+  flow = await success(`/appendices/${flow.code}`, staff);
+  assert.equal(flow.status, 'revision-requested'); assert.equal(flow.availableActions.submit, true);
+  flow = (await success(`/appendices/${flow.code}`, staff, 'PUT', { version: flow.version, draft: submitDraft('Submit flow appendix', 'Revised terms') })).appendix;
+  check = await success(`/appendices/${flow.code}/submit-check`, staff); assert.equal(check.resubmit, true);
+  appendixSubmit = await success(`/appendices/${flow.code}/submit`, staff, 'POST', { baseVersion: flow.version }, 'submit-flow-2');
+  assert.equal(appendixSubmit.appendix.status, 'submitted'); assert.equal(appendixSubmit.appendix.rounds.length, 2);
+  appendixRound = appendixSubmit.appendix.rounds.at(-1);
+  assert.equal(appendixRound.steps[0].key, 'sales'); assert.equal(appendixRound.steps[0].assigneeId, manager.user_account_id); assert.equal(appendixRound.steps[0].state, 'pending-accept');
+  pass('an appendix is submitted, returned for revision and resubmitted from the sales manager like a contract');
   if (process.env.QTKD_PLAYWRIGHT_MODULE) {
     const doc = await submittedDocument();
     const { browserCheck } = await import('./sprint2-approvals-browser.mjs');
