@@ -210,5 +210,7 @@ public sealed class PriceConfirmationServiceTests
         public Task<IReadOnlyList<PriceListView>> LiveListsAsync(Guid contractId, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<PriceListView>> ListAsync(Actor actor, CancellationToken ct) => Task.FromResult<IReadOnlyList<PriceListView>>([view]);
         public Task<string> CreateDraftAsync(Actor actor, Guid contractId, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines, Func<Task> validate, CancellationToken ct) => throw new NotSupportedException();
+        public Task UpdateDraftAsync(Actor actor, Guid priceListId, int baseVersion, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines, string reason, Func<Task> validate, CancellationToken ct) => throw new NotSupportedException();
+        public Task<(DateOnly Earliest, DateOnly End)?> VersionDateRangeAsync(Guid parentId, DateOnly from, Guid? appendixId, CancellationToken ct) => throw new NotSupportedException();
     }
 }

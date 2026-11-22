@@ -81,7 +81,7 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
                            join u in db.Set<UserAccount>().AsNoTracking() on p.CreatedBy equals u.UserId
                            orderby p.CreatedAt
                            select new { p.PriceListId, p.PriceListCode, c.ContractCode, ContractTitle = c.Title, ContractStart = c.StartDate, ContractEnd = c.EndDate, cu.CustomerCode, cu.CustomerName, p.VersionNo, p.Status,
-                               p.EffectiveFrom, p.EffectiveTo, u.FullName, p.CreatedAt, p.Version, p.UpdatedAt }).ToListAsync(ct);
+                               p.EffectiveFrom, p.EffectiveTo, u.FullName, p.CreatedAt, p.Version, p.UpdatedAt, p.ParentPriceListId, p.OwnerId, p.AppendixContractId }).ToListAsync(ct);
         var ids = heads.Select(h => h.PriceListId).ToList();
         var lines = await (from l in db.Set<PriceListLine>().AsNoTracking().Where(l => ids.Contains(l.PriceListId))
                            join s in db.Set<Service>().AsNoTracking() on l.ServiceId equals s.ServiceId
@@ -91,7 +91,8 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
                            select new { l.PriceListId, View = new PriceListLineView(l.ServiceId, s.ServiceName, l.AreaId, a.AreaName, l.Unit, l.UnitPrice, l.TaxRate) })
             .ToListAsync(ct);
         return heads.Select(h => new PriceListView(h.PriceListId, h.PriceListCode, h.ContractCode, h.ContractTitle, h.ContractStart, h.ContractEnd, h.CustomerCode, h.CustomerName, h.VersionNo, h.Status,
-            h.EffectiveFrom, h.EffectiveTo, h.FullName, h.CreatedAt, lines.Where(l => l.PriceListId == h.PriceListId).Select(l => l.View).ToList(), h.Version, h.UpdatedAt)).ToList();
+            h.EffectiveFrom, h.EffectiveTo, h.FullName, h.CreatedAt, lines.Where(l => l.PriceListId == h.PriceListId).Select(l => l.View).ToList(), h.Version, h.UpdatedAt,
+            h.ParentPriceListId, h.OwnerId, h.AppendixContractId)).ToList();
     }
 
     public async Task<IReadOnlyList<PriceListView>> ListAsync(Actor actor, CancellationToken ct)
@@ -239,4 +240,65 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
         await tx.CommitAsync(ct);
         return code;
     }
+
+    public async Task UpdateDraftAsync(Actor actor, Guid priceListId, int baseVersion, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines,
+        string reason, Func<Task> validate, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var contractId = await db.Set<PriceList>().AsNoTracking().Where(p => p.PriceListId == priceListId).Select(p => (Guid?)p.ContractId).SingleOrDefaultAsync(ct)
+            ?? throw new BusinessException("NOT_FOUND", 404);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"price-draft:" + contractId}, 0))", ct);
+        await LockAndCheckAsync(priceListId, baseVersion, ct);
+        await validate();
+
+        var list = await db.Set<PriceList>().SingleAsync(p => p.PriceListId == priceListId, ct);
+        var current = await db.Set<PriceListLine>().Where(l => l.PriceListId == priceListId).ToListAsync(ct);
+        static object Snapshot(int version, DateOnly from, DateOnly to, IEnumerable<PriceListLine> lines) => new
+        {
+            version, effectiveFrom = from.ToString("yyyy-MM-dd"), effectiveTo = to.ToString("yyyy-MM-dd"),
+            lines = lines.OrderBy(l => l.ServiceId).ThenBy(l => l.AreaId).Select(l => new { l.ServiceId, l.AreaId, l.Unit, l.UnitPrice, l.TaxRate }).ToList()
+        };
+        var before = JsonSerializer.Serialize(Snapshot(list.Version, list.EffectiveFrom, list.EffectiveTo, current));
+
+        var wanted = lines.ToDictionary(l => (l.Item.ServiceId, l.Item.AreaId));
+        foreach (var line in current.Where(l => !wanted.ContainsKey((l.ServiceId, l.AreaId)))) db.Remove(line);
+        var kept = current.Where(l => wanted.ContainsKey((l.ServiceId, l.AreaId))).ToList();
+        foreach (var line in kept)
+        {
+            var l = wanted[(line.ServiceId, line.AreaId)];
+            line.ContractItemId = l.Item.ItemId;
+            line.Unit = l.Unit;
+            line.UnitPrice = l.UnitPrice;
+            line.TaxRate = l.TaxRate;
+        }
+        var added = lines.Where(l => !current.Any(c => c.ServiceId == l.Item.ServiceId && c.AreaId == l.Item.AreaId))
+            .Select(l => new PriceListLine
+            {
+                LineId = Guid.NewGuid(), PriceListId = priceListId, ContractItemId = l.Item.ItemId, ContractId = contractId,
+                ServiceId = l.Item.ServiceId, AreaId = l.Item.AreaId, Unit = l.Unit, UnitPrice = l.UnitPrice, TaxRate = l.TaxRate
+            }).ToList();
+        db.AddRange(added);
+
+        list.EffectiveFrom = from;
+        list.EffectiveTo = to;
+        list.Version = baseVersion + 1;
+        var now = clock.GetUtcNow().UtcDateTime;
+        db.Add(new AuditLog
+        {
+            ActorId = actor.Id, EntityType = "PriceList", EntityId = priceListId, Action = "PRICE_UPDATED", ActedAt = now, Note = reason,
+            StatusBefore = list.Status.ToString(), StatusAfter = list.Status.ToString(),
+            ValueBefore = before, ValueAfter = JsonSerializer.Serialize(Snapshot(list.Version, from, to, kept.Concat(added)))
+        });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task<(DateOnly Earliest, DateOnly End)?> VersionDateRangeAsync(Guid parentId, DateOnly from, Guid? appendixId, CancellationToken ct)
+    {
+        var basis = await db.Database.SqlQuery<VersionRange>(
+            $"SELECT \"Earliest\", \"ContractEnd\" FROM qtkd.price_date_basis({parentId},{from}::date,{appendixId}::uuid)").SingleOrDefaultAsync(ct);
+        return basis == null ? null : (basis.Earliest, basis.ContractEnd);
+    }
+
+    private sealed record VersionRange(DateOnly Earliest, DateOnly ContractEnd);
 }

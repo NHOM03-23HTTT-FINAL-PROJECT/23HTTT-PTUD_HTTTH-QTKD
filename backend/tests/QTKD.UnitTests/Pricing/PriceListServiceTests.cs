@@ -140,6 +140,146 @@ public sealed class PriceListServiceTests
         Assert.NotNull(repo.Saved);
     }
 
+    private static PriceListView Editable(PriceListStatus status = PriceListStatus.Draft, Guid? owner = null, Guid? parent = null) =>
+        Existing(status, (ServiceA, null)) with { Version = 3, OwnerId = owner ?? Staff.Id, ParentId = parent };
+
+    private static UpdatePriceList Edit(string? reason = "Khách đề nghị giảm giá", params PriceLineInput[] lines) =>
+        new() { BaseVersion = 3, EffectiveFrom = "2026-01-01", EffectiveTo = "2026-12-31", Reason = reason, Lines = lines.Length > 0 ? [.. lines] : [Line(ServiceA)] };
+
+    private static (PriceListService Service, FakeRepository Repo) MakeEdit(PriceListView editing, params PriceListView[] others)
+    {
+        var (service, repo) = Make(null, [editing, .. others]);
+        repo.Editing = editing;
+        return (service, repo);
+    }
+
+    private static async Task<BusinessException> EditFails(PriceListService service, UpdatePriceList request) =>
+        await Assert.ThrowsAsync<BusinessException>(() => service.Update(Staff, "BG-000001", request, default));
+
+    [Theory]
+    [InlineData(PriceListStatus.Draft)]
+    [InlineData(PriceListStatus.RevisionRequested)]
+    [InlineData(PriceListStatus.Rejected)]
+    public async Task Update_saves_new_content_with_reason(PriceListStatus status)
+    {
+        var (service, repo) = MakeEdit(Editable(status));
+        var resend = await service.Update(Staff, "BG-000001", Edit("  Sửa đơn giá  ", Line(ServiceA, price: 90), Line(ServiceB, Area1)), default);
+        Assert.Equal(2, repo.Updated!.Value.Lines.Count);
+        Assert.Equal("Sửa đơn giá", repo.Updated.Value.Reason);
+        Assert.Equal(3, repo.Updated.Value.BaseVersion);
+        Assert.False(resend);
+    }
+
+    [Fact]
+    public async Task Update_reports_resend_when_the_old_content_was_sent()
+    {
+        var editing = Editable();
+        var (service, repo) = MakeEdit(editing);
+        repo.Sends.Add(new PriceListSend(Guid.NewGuid(), editing.Id, "Email", "a@b.vn", "s", "", 3, null, DateTime.UtcNow, "NV"));
+        Assert.True(await service.Update(Staff, "BG-000001", Edit(), default));
+    }
+
+    [Fact]
+    public async Task Update_by_someone_other_than_the_owner_is_forbidden()
+    {
+        var (service, repo) = MakeEdit(Editable(owner: Guid.NewGuid()));
+        Assert.Equal(403, (await EditFails(service, Edit())).Status);
+        Assert.Null(repo.Updated);
+    }
+
+    [Theory]
+    [InlineData(PriceListStatus.Submitted, "PRICE_LIST_PENDING_APPROVAL")]
+    [InlineData(PriceListStatus.UnderReview, "PRICE_LIST_PENDING_APPROVAL")]
+    [InlineData(PriceListStatus.Approved, "PRICE_LIST_DECIDED")]
+    [InlineData(PriceListStatus.Effective, "PRICE_LIST_DECIDED")]
+    [InlineData(PriceListStatus.Superseded, "PRICE_LIST_CLOSED")]
+    [InlineData(PriceListStatus.Expired, "PRICE_LIST_CLOSED")]
+    [InlineData(PriceListStatus.Cancelled, "PRICE_LIST_CLOSED")]
+    public async Task Update_is_refused_outside_editable_states(PriceListStatus status, string code)
+    {
+        var (service, repo) = MakeEdit(Editable(status));
+        Assert.Equal(code, (await EditFails(service, Edit())).Code);
+        Assert.Null(repo.Updated);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public async Task Update_without_reason_is_rejected(string? reason)
+    {
+        var (service, repo) = MakeEdit(Editable());
+        Assert.Equal("VALIDATION", (await EditFails(service, Edit(reason))).Code);
+        Assert.Null(repo.Updated);
+    }
+
+    [Fact]
+    public async Task Update_with_stale_version_is_rejected()
+    {
+        var (service, _) = MakeEdit(Editable());
+        var request = Edit();
+        request.BaseVersion = 2;
+        Assert.Equal("PRICE_LIST_CHANGED", (await EditFails(service, request)).Code);
+    }
+
+    [Fact]
+    public async Task Update_with_invalid_content_is_rejected()
+    {
+        var (service, _) = MakeEdit(Editable());
+        var request = Edit("Lý do", Line(Guid.NewGuid()));
+        request.EffectiveTo = "2027-01-01";
+        Assert.Equal("VALIDATION", (await EditFails(service, request)).Code);
+    }
+
+    [Fact]
+    public async Task Update_without_real_changes_is_reported()
+    {
+        var (service, repo) = MakeEdit(Editable());
+        var same = new PriceLineInput { ServiceId = ServiceA, Unit = "container", UnitPrice = 1, TaxRate = 0 };
+        Assert.Equal("NO_CHANGES", (await EditFails(service, Edit("Lý do", same))).Code);
+        Assert.Null(repo.Updated);
+    }
+
+    [Fact]
+    public async Task Update_overlapping_another_unapproved_list_is_rejected()
+    {
+        var (service, _) = MakeEdit(Editable(), Existing(PriceListStatus.Draft, (ServiceB, Area1)));
+        Assert.Equal("PRICE_LIST_EXISTS", (await EditFails(service, Edit("Lý do", Line(ServiceA), Line(ServiceB, Area1)))).Code);
+    }
+
+    [Fact]
+    public async Task Update_overlapping_an_approved_list_is_rejected()
+    {
+        var (service, _) = MakeEdit(Editable(), Existing(PriceListStatus.Approved, (ServiceA, null), (ServiceB, Area1)));
+        Assert.Equal("PRICE_OVERLAP", (await EditFails(service, Edit())).Code);
+    }
+
+    [Fact]
+    public async Task New_version_does_not_conflict_with_the_list_it_replaces()
+    {
+        var parent = Existing(PriceListStatus.Effective, (ServiceA, null));
+        var (service, repo) = MakeEdit(Editable(parent: parent.Id), parent);
+        await service.Update(Staff, "BG-000001", Edit(), default);
+        Assert.NotNull(repo.Updated);
+    }
+
+    [Fact]
+    public async Task New_version_scope_is_read_only()
+    {
+        var parent = Existing(PriceListStatus.Effective, (ServiceA, null));
+        var (service, repo) = MakeEdit(Editable(parent: parent.Id), parent);
+        Assert.Equal("VALIDATION", (await EditFails(service, Edit("Lý do", Line(ServiceA), Line(ServiceB, Area1)))).Code);
+        Assert.Null(repo.Updated);
+    }
+
+    [Fact]
+    public async Task New_version_period_must_fit_its_date_basis()
+    {
+        var parent = Existing(PriceListStatus.Effective, (ServiceA, null));
+        var (service, repo) = MakeEdit(Editable(parent: parent.Id), parent);
+        repo.Range = (new(2026, 6, 1), new(2026, 12, 31));
+        Assert.Equal("VALIDATION", (await EditFails(service, Edit())).Code);
+    }
+
     private sealed class FakeEffectivity : IAppendixEffectivity
     {
         public Task<DateOnly> EffectiveEndAsync(Guid parentId, DateOnly at, CancellationToken ct) => Task.FromResult(new DateOnly(2026, 12, 31));
@@ -156,7 +296,17 @@ public sealed class PriceListServiceTests
         public Task<PriceContract?> FindContractAsync(Actor actor, string contractCode, CancellationToken ct) => Task.FromResult<PriceContract?>(contract);
         public Task<IReadOnlyList<PriceContractItem>> ContractItemsAsync(Guid contractId, CancellationToken ct) => Task.FromResult(items);
         public Task<IReadOnlyList<PriceListView>> LiveListsAsync(Guid contractId, CancellationToken ct) => Task.FromResult(lists);
-        public Task<PriceListView?> GetAsync(Actor actor, string code, CancellationToken ct) => Task.FromResult<PriceListView?>(Existing(PriceListStatus.Draft));
+        public PriceListView? Editing { get; set; }
+        public (DateOnly Earliest, DateOnly End)? Range { get; set; } = (new(2026, 1, 1), new(2026, 12, 31));
+        public List<PriceListSend> Sends { get; } = [];
+        public (IReadOnlyList<NewPriceLine> Lines, string Reason, int BaseVersion)? Updated { get; private set; }
+        public Task<PriceListView?> GetAsync(Actor actor, string code, CancellationToken ct) => Task.FromResult<PriceListView?>(Editing ?? Existing(PriceListStatus.Draft));
+        public async Task UpdateDraftAsync(Actor actor, Guid priceListId, int baseVersion, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines, string reason, Func<Task> validate, CancellationToken ct)
+        {
+            await validate();
+            Updated = (lines, reason, baseVersion);
+        }
+        public Task<(DateOnly Earliest, DateOnly End)?> VersionDateRangeAsync(Guid parentId, DateOnly from, Guid? appendixId, CancellationToken ct) => Task.FromResult(Range);
         public async Task<string> CreateDraftAsync(Actor actor, Guid contractId, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines, Func<Task> validate, CancellationToken ct)
         {
             await validate();
@@ -165,7 +315,7 @@ public sealed class PriceListServiceTests
         }
         public Task<IReadOnlyList<PriceListView>> ListAsync(Actor actor, CancellationToken ct) => throw new NotSupportedException();
         public Task<CustomerContact> CustomerContactAsync(string customerCode, CancellationToken ct) => throw new NotSupportedException();
-        public Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> priceListIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> priceListIds, CancellationToken ct) => Task.FromResult(new PriceActivity(Sends, []));
         public Task RecordSendAsync(Guid priceListId, int version, QTKD.Domain.Entities.MailOutbox send, Func<Task>? deliver, CancellationToken ct) => throw new NotSupportedException();
         public Task RecordResponseAsync(Guid priceListId, int version, QTKD.Domain.Entities.PriceListCustomerResponse response, CancellationToken ct) => throw new NotSupportedException();
         public Task<PriceListResponse?> ResponseAsync(Guid priceListId, Guid responseId, CancellationToken ct) => throw new NotSupportedException();

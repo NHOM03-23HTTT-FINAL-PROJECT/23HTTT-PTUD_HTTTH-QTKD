@@ -54,27 +54,105 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         var contract = await Eligible(actor, contractCode, ct);
         var items = await repository.ContractItemsAsync(contract.Id, ct);
         var errors = new Dictionary<string, string>();
-
-        // E4: effective period.
-        var from = ParseDate(request.EffectiveFrom, "effectiveFrom", errors);
-        var to = ParseDate(request.EffectiveTo, "effectiveTo", errors);
+        var (from, to, lines) = Validate(request.EffectiveFrom, request.EffectiveTo, request.Lines, items, errors);
         var end = await effectivity.EffectiveEndAsync(contract.Id, ContractCalendar.Today(time), ct);
-        if (from is DateOnly f && to is DateOnly t)
-        {
-            if (f > t) errors["effectiveFrom"] = "Ngày bắt đầu không được sau ngày kết thúc.";
-            else if (f < contract.StartDate || t > end)
-                errors["effectiveTo"] = $"Thời gian hiệu lực phải nằm trong thời hạn hợp đồng ({contract.StartDate:yyyy-MM-dd} – {end:yyyy-MM-dd}).";
-        }
+        if (from is DateOnly f && to is DateOnly t && f <= t && (f < contract.StartDate || t > end))
+            errors["effectiveTo"] = $"Thời gian hiệu lực phải nằm trong thời hạn hợp đồng ({contract.StartDate:yyyy-MM-dd} – {end:yyyy-MM-dd}).";
+        if (errors.Count > 0) throw new BusinessException("VALIDATION", 422, new { fieldErrors = errors });
 
-        // E2/E3: scope and lines.
+        var start = from!.Value;
+        var finish = to!.Value;
+        var code = await repository.CreateDraftAsync(actor, contract.Id, start, finish, lines, async () =>
+        {
+            // Re-check the conditions that may change between steps 2 and 8.
+            await Eligible(actor, contractCode, ct);
+            await CheckExisting(contract.Id, start, finish, lines, new HashSet<Guid>(), ct);
+        }, ct);
+        return Detail(await repository.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404));
+    }
+
+    /// <summary>Saves the edited content and returns whether the customer must be sent the list again.</summary>
+    public async Task<bool> Update(Actor actor, string code, UpdatePriceList request, CancellationToken ct)
+    {
+        Require(actor);
+        var p = await repository.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        if (p.OwnerId != actor.Id) throw new BusinessException("FORBIDDEN", 403, new { message = "Chỉ người phụ trách bảng giá được chỉnh sửa." });
+        switch (p.Status)
+        {
+            case PriceListStatus.Submitted or PriceListStatus.UnderReview:
+                throw new BusinessException("PRICE_LIST_PENDING_APPROVAL", 409, new { status = p.Status.ToString(), message = "Bảng giá đang chờ duyệt: rút hồ sơ trình duyệt hoặc chờ kết quả duyệt." });
+            case PriceListStatus.Approved or PriceListStatus.Effective:
+                throw new BusinessException("PRICE_LIST_DECIDED", 409, new { status = p.Status.ToString(), message = "Bảng giá đã duyệt: tạo phiên bản mới để thay đổi giá." });
+            case PriceListStatus.Superseded or PriceListStatus.Expired or PriceListStatus.Cancelled:
+                throw new BusinessException("PRICE_LIST_CLOSED", 409, new { status = p.Status.ToString(), message = "Bảng giá đã kết thúc: lập bảng giá mới cho giai đoạn tiếp theo." });
+        }
+        if (request.BaseVersion != p.Version) throw new BusinessException("PRICE_LIST_CHANGED", 409);
+
+        var contract = await Eligible(actor, p.ContractCode, ct);
+        var items = await repository.ContractItemsAsync(contract.Id, ct);
+        var errors = new Dictionary<string, string>();
+        var (from, to, lines) = Validate(request.EffectiveFrom, request.EffectiveTo, request.Lines, items, errors);
+        var reason = (request.Reason ?? "").Trim();
+        if (reason.Length == 0) errors["reason"] = "Nhập lý do điều chỉnh.";
+        else if (reason.Length > 2000) errors["reason"] = "Lý do điều chỉnh tối đa 2000 ký tự.";
+
+        if (from is DateOnly f && to is DateOnly t && f <= t)
+        {
+            if (p.ParentId is Guid parent)
+            {
+                var range = await repository.VersionDateRangeAsync(parent, f, p.AppendixId, ct);
+                if (range is not { } r) errors["effectiveTo"] = "Không xác định được thời gian hiệu lực hợp lệ cho phiên bản này.";
+                else if (f < r.Earliest || t > r.End)
+                    errors["effectiveTo"] = $"Thời gian hiệu lực phải nằm trong khoảng {r.Earliest:yyyy-MM-dd} – {r.End:yyyy-MM-dd}.";
+            }
+            else
+            {
+                var end = await effectivity.EffectiveEndAsync(contract.Id, ContractCalendar.Today(time), ct);
+                if (f < contract.StartDate || t > end)
+                    errors["effectiveTo"] = $"Thời gian hiệu lực phải nằm trong thời hạn hợp đồng ({contract.StartDate:yyyy-MM-dd} – {end:yyyy-MM-dd}).";
+            }
+        }
+        if (p.ParentId != null && lines.Count == request.Lines.Count &&
+            !lines.Select(l => (l.Item.ServiceId, l.Item.AreaId)).ToHashSet().SetEquals(p.Lines.Select(l => (l.ServiceId, l.AreaId))))
+            errors["lines"] = "Phạm vi áp dụng của phiên bản mới không được thay đổi.";
+        if (errors.Count > 0) throw new BusinessException("VALIDATION", 422, new { fieldErrors = errors });
+
+        var start = from!.Value;
+        var finish = to!.Value;
+        var unchanged = start == p.EffectiveFrom && finish == p.EffectiveTo &&
+            lines.Select(l => (l.Item.ServiceId, l.Item.AreaId, l.Unit, l.UnitPrice, l.TaxRate)).ToHashSet()
+                .SetEquals(p.Lines.Select(l => (l.ServiceId, l.AreaId, l.Unit, l.UnitPrice, l.TaxRate)));
+        if (unchanged) throw new BusinessException("NO_CHANGES", 422, new { message = "Không có nội dung cần cập nhật." });
+
+        // The list itself and the versions it would replace never count as conflicts.
+        var live = (await repository.LiveListsAsync(contract.Id, ct)).ToDictionary(l => l.Id);
+        var exclude = new HashSet<Guid> { p.Id };
+        for (var id = p.ParentId; id is Guid next && live.TryGetValue(next, out var ancestor) && exclude.Add(next); id = ancestor.ParentId) { }
+
+        await repository.UpdateDraftAsync(actor, p.Id, p.Version, start, finish, lines, reason, async () =>
+        {
+            await Eligible(actor, p.ContractCode, ct);
+            await CheckExisting(contract.Id, start, finish, lines, exclude, ct);
+        }, ct);
+        return (await repository.ActivityAsync([p.Id], ct)).Sends.Any(s => s.Version == p.Version);
+    }
+
+    /// <summary>Parses the period and checks each line against the contract items; the contract-term check is left to the caller.</summary>
+    private static (DateOnly? From, DateOnly? To, List<NewPriceLine> Lines) Validate(string? effectiveFrom, string? effectiveTo,
+        List<PriceLineInput>? input, IReadOnlyList<PriceContractItem> items, Dictionary<string, string> errors)
+    {
+        var from = ParseDate(effectiveFrom, "effectiveFrom", errors);
+        var to = ParseDate(effectiveTo, "effectiveTo", errors);
+        if (from > to) errors["effectiveFrom"] = "Ngày bắt đầu không được sau ngày kết thúc.";
+
         var lines = new List<NewPriceLine>();
-        if (request.Lines is not { Count: > 0 }) errors["lines"] = "Chưa xác định phạm vi áp dụng: chọn ít nhất một dịch vụ.";
+        if (input is not { Count: > 0 }) errors["lines"] = "Chưa xác định phạm vi áp dụng: chọn ít nhất một dịch vụ.";
         else
         {
             var seen = new HashSet<(Guid, Guid?)>();
-            for (var i = 0; i < request.Lines.Count; i++)
+            for (var i = 0; i < input.Count; i++)
             {
-                var line = request.Lines[i];
+                var line = input[i];
                 var key = $"lines[{i}]";
                 var ofService = items.Where(x => x.ServiceId == line.ServiceId).ToList();
                 if (line.ServiceId == Guid.Empty) { errors[key] = "Chưa chọn loại dịch vụ."; continue; }
@@ -92,24 +170,14 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
                 lines.Add(new NewPriceLine(item, unit, line.UnitPrice, line.TaxRate));
             }
         }
-        if (errors.Count > 0) throw new BusinessException("VALIDATION", 422, new { fieldErrors = errors });
-
-        var start = from!.Value;
-        var finish = to!.Value;
-        var code = await repository.CreateDraftAsync(actor, contract.Id, start, finish, lines, async () =>
-        {
-            // Re-check the conditions that may change between steps 2 and 8.
-            await Eligible(actor, contractCode, ct);
-            await CheckExisting(contract.Id, start, finish, lines, ct);
-        }, ct);
-        return Detail(await repository.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404));
+        return (from, to, lines);
     }
 
-    private async Task CheckExisting(Guid contractId, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines, CancellationToken ct)
+    private async Task CheckExisting(Guid contractId, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines, IReadOnlySet<Guid> exclude, CancellationToken ct)
     {
         var wanted = lines.Select(l => (l.Item.ServiceId, l.Item.AreaId)).ToHashSet();
         bool Shares(PriceListView l) => l.Lines.Any(x => wanted.Contains((x.ServiceId, x.AreaId)));
-        var live = await repository.LiveListsAsync(contractId, ct);
+        var live = (await repository.LiveListsAsync(contractId, ct)).Where(l => !exclude.Contains(l.Id)).ToList();
 
         // A1: an unapproved list of the same object is continued instead of creating another one.
         if (live.FirstOrDefault(l => Unapproved.Contains(l.Status) && Shares(l)) is { } open)
