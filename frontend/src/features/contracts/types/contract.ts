@@ -11,6 +11,9 @@ export type ContractServiceItem = {
   requiresArea: boolean;
   areaCode: string;
   areaActive?: boolean;
+  /** Tên khu vực và thời điểm bắt đầu đợt tạm ngưng đang có hiệu lực (chỉ có khi khu vực tạm ngưng). */
+  areaName?: string | null;
+  areaSuspendedAt?: string | null;
 };
 
 /** Dữ liệu người dùng nhập trong SYS-CTR-01; giá trị hợp đồng giữ dạng chuỗi để báo lỗi đúng dữ liệu gốc. */

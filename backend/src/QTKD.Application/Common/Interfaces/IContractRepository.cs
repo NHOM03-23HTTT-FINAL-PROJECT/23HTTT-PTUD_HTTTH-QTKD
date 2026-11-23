@@ -69,7 +69,9 @@ public sealed record ContractRecord(
     ApprovalDecisionRecord? LastDecision,
     IReadOnlyList<ContractHistoryRecord> History);
 
-public sealed record ContractItemRecord(Guid Id, string ServiceCode, string ServiceName, string Unit, bool RequiresArea, string? AreaCode, bool? AreaActive);
+/// <summary>AreaSuspendedAt: when the suspension now in effect on the item's area (or an ancestor) started.</summary>
+public sealed record ContractItemRecord(Guid Id, string ServiceCode, string ServiceName, string Unit, bool RequiresArea, string? AreaCode, bool? AreaActive,
+    string? AreaName = null, DateTime? AreaSuspendedAt = null);
 
 public sealed record ContractAttachmentRecord(Guid Id, string Name, long Size);
 

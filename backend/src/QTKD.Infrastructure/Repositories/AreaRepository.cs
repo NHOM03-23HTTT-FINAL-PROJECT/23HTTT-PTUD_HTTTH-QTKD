@@ -2,9 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Identity;
+using QTKD.Domain.Notifications;
 using QTKD.Infrastructure.Persistence;
 using AuditLog = QTKD.Domain.Entities.AuditLog;
 using Contract = QTKD.Domain.Entities.Contract;
+using ContractDocumentType = QTKD.Domain.Enums.ContractDocumentType;
+using ContractStatus = QTKD.Domain.Enums.ContractStatus;
 using ContractItem = QTKD.Domain.Entities.ContractItem;
 using Customer = QTKD.Domain.Entities.Customer;
 using PriceList = QTKD.Domain.Entities.PriceList;
@@ -175,4 +178,43 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
                orderby c.StartDate descending
                select new AreaContractRecord(c.Title, cu == null ? null : cu.CustomerName, c.StartDate, c.EndDate))
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<SuspendedAreaContractItem>> ActiveContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
+    {
+        var rows = await (from i in db.Set<ContractItem>().AsNoTracking()
+                          where i.AreaId != null && areaIds.Contains(i.AreaId.Value)
+                          join c in db.Set<Contract>().AsNoTracking() on i.ContractId equals c.ContractId
+                          where c.Status == ContractStatus.Active && c.DocumentType == ContractDocumentType.Contract
+                          join s in db.Services.AsNoTracking() on i.ServiceId equals s.ServiceId
+                          join a in db.Areas.AsNoTracking() on i.AreaId equals a.AreaId
+                          join o in db.UserAccounts.AsNoTracking() on c.OwnerId equals o.UserId
+                          orderby c.ContractCode, s.ServiceName, a.AreaCode
+                          select new
+                          {
+                              c.ContractId, c.ContractCode, c.OwnerId, OwnerStatus = o.Status,
+                              DepartmentId = c.OwningDepartmentId ?? o.DepartmentId, s.ServiceName, a.AreaCode,
+                          })
+            .ToListAsync(ct);
+
+        // The active Sales Manager of each owning department receives the notice when the owner left.
+        var departments = rows.Select(r => r.DepartmentId).Distinct().ToList();
+        var managers = await (from d in db.Departments.AsNoTracking()
+                              where departments.Contains(d.DepartmentId)
+                              join m in db.UserAccounts.AsNoTracking() on d.ManagerId equals m.UserId
+                              where m.Role == UserRole.SalesManager && m.Status == UserStatus.Active
+                              select new { d.DepartmentId, m.UserId })
+            .ToDictionaryAsync(x => x.DepartmentId, x => x.UserId, ct);
+
+        return rows.Select(r => new SuspendedAreaContractItem(r.ContractId, r.ContractCode, r.OwnerId,
+                r.OwnerStatus == UserStatus.Active, managers.TryGetValue(r.DepartmentId, out var manager) ? manager : null,
+                r.ServiceName, r.AreaCode))
+            .ToList();
+    }
+
+    public void AddContractNotification(Guid recipientId, Guid contractId, string content, string sourceEventKey) =>
+        db.Notifications.Add(new Notification
+        {
+            NotificationId = Guid.NewGuid(), RecipientId = recipientId, RecordType = RecordType.Contract, RecordId = contractId,
+            Content = content, SourceEventKey = sourceEventKey, SendStatus = SendStatus.Pending, IsRead = false,
+        });
 }

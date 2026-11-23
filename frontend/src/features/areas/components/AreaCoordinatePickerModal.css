@@ -167,3 +167,69 @@
   cursor: not-allowed;
 }
 
+
+/* Tìm theo địa chỉ (Nominatim) */
+.coordinate-picker__address {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.coordinate-picker__address-row {
+  display: flex;
+  gap: 8px;
+}
+
+.coordinate-picker__input--address {
+  flex: 1;
+  min-width: 0;
+  padding-right: 12px;
+  font-family: inherit;
+}
+
+.coordinate-picker__address-row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.coordinate-picker__results {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface);
+}
+
+.coordinate-picker__result {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.coordinate-picker__result:hover,
+.coordinate-picker__result:focus-visible {
+  background: var(--bg-subtle);
+  outline: none;
+}
+
+.coordinate-picker__result svg,
+.coordinate-picker__result > :first-child {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent);
+}

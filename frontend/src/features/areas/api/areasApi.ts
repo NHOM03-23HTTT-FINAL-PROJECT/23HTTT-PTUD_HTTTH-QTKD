@@ -45,7 +45,7 @@ export type { AreaDashboardArea, AreaDashboardDto, AreaDashboardNode, SuspendedA
 function toOperationError(error: unknown): unknown {
   if (!(error instanceof ApiError)) return error;
   if (error.status === 401 || error.code === 'SESSION_ENDED') return new AreaOperationError('SESSION_ENDED');
-  if (error.code === 'ALREADY_ASSIGNED' || error.code === 'SAME_STATUS' || error.code === 'PARENT_SUSPENDED') {
+  if (error.code === 'ALREADY_ASSIGNED' || error.code === 'SAME_STATUS' || error.code === 'PARENT_SUSPENDED' || error.code === 'NOTIFICATION_FAILED') {
     return new AreaOperationError(error.code);
   }
   if (error.status === 400) return new AreaOperationError('VALIDATION');

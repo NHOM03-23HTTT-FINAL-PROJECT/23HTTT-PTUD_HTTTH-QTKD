@@ -197,17 +197,63 @@ public sealed partial class AreasService
         area.Status = dto.Status;
         area.RowVersion++;
         // Suspending a parent suspends the whole branch below it (ARE-06).
+        var notified = 0;
         if (dto.Status == ActiveStatus.Suspended)
         {
-            foreach (var sub in Descendants(area.AreaId, all))
+            var branch = Descendants(area.AreaId, all).ToList();
+            foreach (var sub in branch)
             {
                 sub.Status = ActiveStatus.Suspended;
                 sub.RowVersion++;
             }
+            notified = await NotifyAffectedContracts(area, [area.AreaId, .. branch.Select(a => a.AreaId)], ct);
         }
-        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, StatusChanged, oldStatus.ToString(), dto.Status.ToString(),
-            dto.Reason.Trim()), ct);
+
+        var audit = new AreaAuditEntry(actor.Id, ip, area.AreaId, StatusChanged, oldStatus.ToString(), dto.Status.ToString(),
+            dto.Reason.Trim());
+        if (notified == 0)
+        {
+            await repository.SaveAsync(audit, ct);
+        }
+        else
+        {
+            // The notices share the save with the suspension, so a failed write keeps the area Active.
+            try
+            {
+                await repository.SaveAsync(audit, ct);
+            }
+            catch (Exception e) when (e is not (OperationCanceledException or BusinessException))
+            {
+                throw new BusinessException("NOTIFICATION_FAILED", 503, new
+                {
+                    message = "Không gửi được thông báo cho bộ phận Kinh doanh. Việc tạm ngưng chưa được lưu, vui lòng thử lại.",
+                });
+            }
+        }
 
         return await WithHistory(area, ct);
+    }
+
+    /// <summary>Queues one notice per affected Active contract (owner, else its Sales Manager); returns how many.</summary>
+    private async Task<int> NotifyAffectedContracts(Area area, IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
+    {
+        var items = await repository.ActiveContractItemsAsync(areaIds, ct);
+        var since = Now.AddHours(7).ToString("dd/MM/yyyy HH:mm");
+        var count = 0;
+        foreach (var contract in items.GroupBy(i => i.ContractId))
+        {
+            var first = contract.First();
+            var recipient = first.OwnerActive ? first.OwnerId : first.SalesManagerId;
+            if (recipient is null) continue;
+
+            var lines = string.Join(", ", contract.Select(i => $"{i.ServiceName} · {i.AreaCode}"));
+            repository.AddContractNotification(recipient.Value, contract.Key,
+                $"Khu vực {area.AreaCode} - {area.AreaName} đã tạm ngưng từ {since}. Hợp đồng {first.ContractCode} có " +
+                $"{contract.Count()} hạng mục bị ảnh hưởng: {lines}. Hợp đồng vẫn giữ hiệu lực; vui lòng trao đổi với " +
+                "khách hàng và lập phụ lục chuyển địa điểm nếu cần.",
+                $"area-suspended:{area.AreaId:N}:{area.RowVersion}:{contract.Key:N}");
+            count++;
+        }
+        return count;
     }
 }

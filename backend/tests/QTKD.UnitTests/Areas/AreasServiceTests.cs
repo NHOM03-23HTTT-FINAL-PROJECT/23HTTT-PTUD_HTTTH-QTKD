@@ -115,6 +115,72 @@ public sealed class AreasServiceTests
         Assert.Equal(("AREA_STATUS_CHANGED", "Active", "Suspended", "Bảo trì"), (audit.Action, audit.StatusBefore, audit.StatusAfter, audit.Note));
     }
 
+    private static ChangeAreaStatusDto Suspend() => new() { Status = ActiveStatus.Suspended, Reason = "Bảo trì", RowVersion = 1 };
+
+    [Fact]
+    public async Task Suspension_sends_one_notice_per_contract_to_its_owner_covering_the_whole_branch()
+    {
+        var owner = Guid.NewGuid();
+        var (hd1, hd2) = (Guid.NewGuid(), Guid.NewGuid());
+        repository.ContractItems.AddRange([
+            new(hd1, "HD-000001", owner, true, null, "Lưu kho", "KV-BAI"),
+            new(hd1, "HD-000001", owner, true, null, "Nâng hạ", "KV-BLOCK"),
+            new(hd2, "HD-000002", owner, true, null, "Lưu kho", "KV-BLOCK"),
+        ]);
+
+        await Service().ChangeStatusAsync(actor, null, "KV-CANG", Suspend(), default);
+
+        Assert.Equal(new[] { cang.AreaId, bai.AreaId, block.AreaId }.Order(), repository.QueriedAreas!.Order());
+        Assert.Equal(2, repository.Notifications.Count);
+        var first = repository.Notifications.Single(n => n.Contract == hd1);
+        Assert.Equal(owner, first.Recipient);
+        Assert.Contains("Khu vực KV-CANG - KV-CANG đã tạm ngưng từ", first.Content);
+        Assert.Contains("Hợp đồng HD-000001 có 2 hạng mục bị ảnh hưởng: Lưu kho · KV-BAI, Nâng hạ · KV-BLOCK.", first.Content);
+        Assert.Equal($"area-suspended:{cang.AreaId:N}:2:{hd1:N}", first.Key);
+        Assert.Single(repository.Saved);
+    }
+
+    [Fact]
+    public async Task Notice_goes_to_the_sales_manager_when_the_owner_left_and_is_skipped_without_one()
+    {
+        var manager = Guid.NewGuid();
+        var (hd1, hd2) = (Guid.NewGuid(), Guid.NewGuid());
+        repository.ContractItems.AddRange([
+            new(hd1, "HD-000001", Guid.NewGuid(), false, manager, "Lưu kho", "KV-KHO"),
+            new(hd2, "HD-000002", Guid.NewGuid(), false, null, "Lưu kho", "KV-KHO"),
+        ]);
+
+        await Service().ChangeStatusAsync(actor, null, "KV-KHO", Suspend(), default);
+
+        var notice = Assert.Single(repository.Notifications);
+        Assert.Equal((manager, hd1), (notice.Recipient, notice.Contract));
+    }
+
+    [Fact]
+    public async Task Suspension_without_affected_contracts_or_reopening_sends_nothing()
+    {
+        await Service().ChangeStatusAsync(actor, null, "KV-KHO", Suspend(), default);
+        Assert.Empty(repository.Notifications);
+
+        kho.Status = ActiveStatus.Suspended;
+        repository.ContractItems.Add(new(Guid.NewGuid(), "HD-000001", Guid.NewGuid(), true, null, "Lưu kho", "KV-KHO"));
+        await Service().ChangeStatusAsync(actor, null, "KV-KHO", new ChangeAreaStatusDto { Status = ActiveStatus.Active, Reason = "Xong", RowVersion = 2 }, default);
+        Assert.Empty(repository.Notifications);
+        Assert.Equal(2, repository.Saved.Count);
+    }
+
+    [Fact]
+    public async Task Failed_notice_write_reports_E1_and_nothing_is_saved()
+    {
+        repository.ContractItems.Add(new(Guid.NewGuid(), "HD-000001", Guid.NewGuid(), true, null, "Lưu kho", "KV-KHO"));
+        repository.SaveFailure = new InvalidOperationException("db down");
+
+        var error = await Fails(() => Service().ChangeStatusAsync(actor, null, "KV-KHO", Suspend(), default), "NOTIFICATION_FAILED", 503);
+
+        Assert.Contains("Việc tạm ngưng chưa được lưu", (string)error.Details!.GetType().GetProperty("message")!.GetValue(error.Details)!);
+        Assert.Empty(repository.Saved);
+    }
+
     [Fact]
     public async Task Missing_area_is_not_found()
     {
@@ -474,11 +540,24 @@ public sealed class AreasServiceTests
         }
         public Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct)
         {
+            if (SaveFailure is not null) throw SaveFailure;
             Saved.Add(audit);
             return Task.CompletedTask;
         }
         public Task<IReadOnlyList<AreaHistoryRecord>> HistoryAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaHistoryRecord>>(History);
         public Task<IReadOnlyList<AreaPriceListRecord>> PriceListsAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaPriceListRecord>>([]);
         public Task<IReadOnlyList<AreaContractRecord>> ContractsAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaContractRecord>>([]);
+
+        public readonly List<SuspendedAreaContractItem> ContractItems = [];
+        public readonly List<(Guid Recipient, Guid Contract, string Content, string Key)> Notifications = [];
+        public IReadOnlyCollection<Guid>? QueriedAreas;
+        public Exception? SaveFailure;
+        public Task<IReadOnlyList<SuspendedAreaContractItem>> ActiveContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
+        {
+            QueriedAreas = areaIds;
+            return Task.FromResult<IReadOnlyList<SuspendedAreaContractItem>>(ContractItems.ToList());
+        }
+        public void AddContractNotification(Guid recipientId, Guid contractId, string content, string sourceEventKey) =>
+            Notifications.Add((recipientId, contractId, content, sourceEventKey));
     }
 }

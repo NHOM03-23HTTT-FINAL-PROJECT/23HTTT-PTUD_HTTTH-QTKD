@@ -21,6 +21,7 @@ const ERROR_TEXT: Record<AreaOperationError['code'], string> = {
   NO_CHANGES: 'Danh mục dịch vụ không thay đổi so với hiện tại.',
   SAME_STATUS: 'Khu vực đã ở trạng thái này. Tải lại trang để xem thông tin mới nhất.',
   PARENT_SUSPENDED: 'Khu vực cấp trên đang tạm ngưng. Mở lại khu vực cấp trên trước khi mở lại khu vực này.',
+  NOTIFICATION_FAILED: 'Không gửi được thông báo cho bộ phận Kinh doanh. Việc tạm ngưng chưa được lưu, vui lòng thử lại.',
   CONFLICT: 'Hồ sơ khu vực vừa được người khác cập nhật. Tải lại trang trước khi đổi trạng thái.',
   NOT_FOUND: 'Khu vực hoặc phân công không còn tồn tại.',
   FORBIDDEN: 'Tài khoản không còn quyền thực hiện thao tác này (chỉ Trưởng phòng Khai thác).',
