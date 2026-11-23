@@ -44,7 +44,6 @@ public interface IPriceRepository
     Task<Guid> SaveRevision(PriceRow source, PriceRow? working, RevisionRequest request, Guid actor, CancellationToken ct);
     Task SelectRecipient(PriceRow row, Guid person, CancellationToken ct);
     Task ToAccounting(PriceRow row, AccountingRequest request, Guid actor, string key, CancellationToken ct);
-    Task Cancel(PriceRow row, string reason, Guid actor, CancellationToken ct);
     Task<OfficialDispatch> PrepareDispatch(PriceRow row, Actor actor, string party, string contentKey, string? message, CancellationToken ct);
     Task<string?> DeliverReserved(PriceRow row, Actor actor, Guid attempt, CancellationToken ct);
     Task ApplyAfterDelivery(Guid id, CancellationToken ct);
@@ -163,20 +162,6 @@ public sealed class PriceVersionService(IPriceRepository prices, ICustomerReposi
         var row = await Authorized(actor, session, id, ct);
         if (row.Status != "Approved") throw new BusinessException("PRICE_NOT_APPROVED", 409);
         await prices.SelectRecipient(row, person, ct);
-        await tx.Commit(ct);
-    }
-
-    public async Task Cancel(Guid actor, Guid session, Guid id, string contentKey, string reason, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 2000) throw new BusinessException("VALIDATION", 422);
-        await using var tx = await customers.Begin(ct);
-        var row = await Authorized(actor, session, id, ct);
-        if (row.Status != "Cancelled")
-        {
-            if (row.Status is not ("Draft" or "RevisionRequested" or "Rejected")) throw new BusinessException("PRICE_NOT_EDITABLE", 409);
-            if ((await prices.View(row, true, ct)).ContentKey != contentKey) throw new BusinessException("PRICE_CHANGED", 409);
-            await prices.Cancel(row, reason.Trim(), actor, ct);
-        }
         await tx.Commit(ct);
     }
 

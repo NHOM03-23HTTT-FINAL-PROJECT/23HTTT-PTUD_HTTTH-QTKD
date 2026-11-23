@@ -65,17 +65,6 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
   const [people, setPeople] = useState<ContactPerson[]>([]);
   const [choice, setChoice] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [cancel, setCancel] = useState<PriceVersion>();
-  const [reason, setReason] = useState('');
-  async function action(p: PriceVersion, command: string) {
-    setError(''); setBusy(true);
-    try {
-      await apiRequest(root(p.code) + '/' + command, { method: 'POST', body: JSON.stringify({ contentKey: p.contentKey, reason }) });
-      setCancel(undefined); setReason(''); onReload();
-    } catch (e) { setError(errorText(e)); onReload(); }
-    finally { setBusy(false); }
-  }
   const [term, setTerm] = useState('');
   const [date, setDate] = useState('');
   const visibleVersions = versions.filter(p => (!date || (p.appliedFrom && p.appliedFrom <= date && p.appliedTo && p.appliedTo >= date)) &&
@@ -130,7 +119,6 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
         {p.status === 'Draft' && <p>{p.confirmed ? 'Đã có xác nhận cho nội dung hiện tại. Chờ luồng trình duyệt.' : 'Chờ xác nhận của khách hàng cho đúng nội dung phiên bản.'}</p>}
       </div>}<div className={detail ? 'price-actions-inline' : 'directory-actions'}>
         {!detail && <Link to={'/bang-gia/' + encodeURIComponent(p.code)}>Mở chi tiết bảng giá {p.code}</Link>}
-        {p.canManage && ['Draft','Rejected','RevisionRequested'].includes(p.status) && <Button variant={detail ? 'secondary' : 'ghost'} className={detail ? 'price-cancel-btn' : undefined} onClick={() => { setReason(''); setCancel(p); }}>Hủy bảng giá</Button>}
         {p.sourceVersion && <Button variant="ghost" onClick={() => void showBasis(p)}>Đối chiếu căn cứ ngày</Button>}
         {p.canManage && ['Approved','Effective'].includes(p.status) &&
           <Button variant="secondary" onClick={() => void revise(p.code)}>Tạo phiên bản mới</Button>}
@@ -144,10 +132,6 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
         {review.version.from < review.basis.earliest && <p>Đã phát sinh kỳ tính phí ảnh hưởng đến ngày đã chọn.</p>}
       </div></Dialog>}
     {editing && <RevisionDialog context={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); onReload(); }} />}
-    {cancel && <Dialog title="Hủy bảng giá" onClose={() => setCancel(undefined)} actions={<Button disabled={busy || !reason.trim()} onClick={() => void action(cancel,'cancel')}>Xác nhận hủy</Button>}>
-      <TextAreaField label="Lý do hủy" value={reason} onChange={e => setReason(e.target.value)} />
-      {error && <Alert tone="warning" title={error} />}
-    </Dialog>}
     {recipient && <Dialog title="Chọn người nhận bảng giá" onClose={() => setRecipient(undefined)} actions={<Button disabled={!choice} onClick={() => void saveRecipient()}>Xác nhận</Button>}>
       <div className="directory-dialog"><label>Người liên hệ hiện hành<select value={choice} onChange={e => setChoice(e.target.value)}><option value="">Chọn người nhận</option>
         {people.map(p => <option value={p.id} key={p.id}>{p.name} · {p.email || p.phone}</option>)}</select></label>

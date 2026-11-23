@@ -29,15 +29,6 @@ public sealed class PriceVersionsController(PriceVersionService prices, ICurrent
     public async Task<PriceView> Update(string code, RevisionRequest request, CancellationToken ct) =>
         await prices.Save((await currentActor.Get(ct)).Id, Session, await prices.IdOf(code, ct), request, true, ct);
 
-    public sealed record CancelRequest(string ContentKey, string Reason);
-
-    [HttpPost("cancel"), RequireCsrf]
-    public async Task<IActionResult> Cancel(string code, CancelRequest request, CancellationToken ct)
-    {
-        await prices.Cancel((await currentActor.Get(ct)).Id, Session, await prices.IdOf(code, ct), request.ContentKey, request.Reason, ct);
-        return NoContent();
-    }
-
     public sealed record DispatchRequest(string ContentKey, string? Message = null);
 
     [HttpPost("retry-application"), RequireCsrf]

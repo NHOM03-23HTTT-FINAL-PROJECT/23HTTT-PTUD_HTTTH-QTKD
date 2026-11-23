@@ -29,6 +29,11 @@ public interface IPriceListRepository
     /// </summary>
     Task UpdateDraftAsync(Actor actor, Guid priceListId, int baseVersion, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines,
         string reason, Func<Task> validate, CancellationToken ct);
+    /// <summary>
+    /// Under the per-list lock: checks the list is still open at <paramref name="baseVersion"/>, marks it Cancelled and, when the
+    /// customer was ever sent the draft, queues a notice; returns whether the notice was queued.
+    /// </summary>
+    Task<bool> CancelAsync(Actor actor, Guid priceListId, int baseVersion, string reason, CancellationToken ct);
     /// <summary>Allowed period of a new version of <paramref name="parentId"/>; null when it cannot be determined.</summary>
     Task<(DateOnly Earliest, DateOnly End)?> VersionDateRangeAsync(Guid parentId, DateOnly from, Guid? appendixId, CancellationToken ct);
 

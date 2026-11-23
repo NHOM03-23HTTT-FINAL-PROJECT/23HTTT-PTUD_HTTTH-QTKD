@@ -280,6 +280,34 @@ try {
   assert.equal(cancellation.contract.status, 'cancelled');
   assert.equal((await sql('SELECT status FROM qtkd.signing_session WHERE signing_session_id=$1', [signingId])).rows[0].status, 'Cancelled');
   pass('Approved cancellation requires both decisions and atomically stops unsigned signing');
+  const closing = await contract('Approved');
+  const [closingA, closingB] = (await sql('SELECT * FROM qtkd.contract_item WHERE contract_id=$1 ORDER BY contract_item_id', [closing.id])).rows;
+  assert(closingB, 'fixture contract needs two items');
+  const priceOn = async line => (await success(`/contracts/${closing.code}/price-lists`, staff, 'POST', { effectiveFrom: '2027-01-01', effectiveTo: '2027-12-31',
+    lines: [{ serviceId: line.service_id, areaId: line.area_id, unit: 'container', unitPrice: 900, taxRate: 8 }] })).priceList.code;
+  const draftCode = await priceOn(closingA), pendingCode = await priceOn(closingB);
+  await handover(draftCode);
+  await confirmPrice(pendingCode);
+  await success(`/price-lists/${pendingCode}/approval/submit`, staff, 'POST', { baseVersion: (await success(`/price-lists/${pendingCode}`, staff)).priceList.version });
+  let closingCancel = await success(`/documents/${closing.code}/cancellation-requests`, staff, 'POST', { baseVersion: 1, party: 'customer', reason: 'Customer stops' });
+  let closingReq = closingCancel.contract.cancellationRequests[0];
+  closingCancel = await success(`/documents/${closing.code}/cancellation-requests/${closingReq.id}/decision`, manager, 'POST', { baseVersion: closingReq.version, approve: true });
+  closingReq = closingCancel.contract.cancellationRequests[0];
+  closingCancel = await success(`/documents/${closing.code}/cancellation-requests/${closingReq.id}/decision`, board, 'POST', { baseVersion: closingReq.version, approve: true });
+  assert.equal(closingCancel.contract.status, 'cancelled');
+  for (const priceCode of [draftCode, pendingCode]) {
+    const view = await success(`/price-lists/${priceCode}`, staff);
+    assert.equal(view.priceList.status, 'Cancelled', priceCode);
+    assert.equal(view.priceList.cancellation.reason, 'Hợp đồng bị hủy/chấm dứt');
+    assert.equal(view.priceList.cancellation.noticeState, 'Pending');
+  }
+  const closedRound = (await sql('SELECT r.result, r.end_reason FROM qtkd.approval_round r JOIN qtkd.price_list p ON p.price_list_id=r.price_list_id WHERE p.price_list_code=$1', [pendingCode])).rows;
+  assert.deepEqual(closedRound, [{ result: 'Withdrawn', end_reason: 'DocumentCancelled' }]);
+  const told = (await sql("SELECT n.recipient_id, p.price_list_code FROM qtkd.notification n JOIN qtkd.price_list p ON p.price_list_id=n.record_id WHERE p.contract_id=$1 AND n.content LIKE '%bị hủy%'", [closing.id])).rows;
+  assert.equal(told.filter(n => n.recipient_id === staff.user_account_id).length, 2);
+  assert(told.some(n => n.recipient_id === manager.user_account_id && n.price_list_code === pendingCode));
+  assert.equal(Number((await sql("SELECT count(*) FROM qtkd.audit_log a JOIN qtkd.price_list p ON p.price_list_id=a.entity_id WHERE p.contract_id=$1 AND a.action='PRICE_CANCELLED'", [closing.id])).rows[0].count), 2);
+  pass('cancelling a contract cancels its unapproved price lists, stops their approval and notifies the owner, approvers and customer');
   const appendixParent = await contract();
   let actualAppendix = (await success(`/contracts/${appendixParent.code}/appendices`, staff, 'POST', { baseVersion: 1,
     draft: { title: 'Isolated terms appendix', reason: 'Terms update', effectiveFrom: '2027-01-01', applicableUntil: null,
@@ -406,6 +434,55 @@ try {
   appendixRound = appendixSubmit.appendix.rounds.at(-1);
   assert.equal(appendixRound.steps[0].key, 'sales'); assert.equal(appendixRound.steps[0].assigneeId, manager.user_account_id); assert.equal(appendixRound.steps[0].state, 'pending-accept');
   pass('an appendix is submitted, returned for revision and resubmitted from the sales manager like a contract');
+  const draftOn = async target => (await success(`/contracts/${target.code}/price-lists`, staff, 'POST', { effectiveFrom: '2027-01-01', effectiveTo: '2027-12-31',
+    lines: [{ serviceId: item.service_id, areaId: item.area_id, unit: 'container', unitPrice: 1500, taxRate: 8 }] }).then(c => success(`/price-lists/${c.priceList.code}`, staff))).priceList;
+  const cancelTarget = await contract(), unsent = await draftOn(cancelTarget), cancelPath = `/price-lists/${unsent.code}/cancel`;
+  assert.equal((await call(cancelPath, staff, 'POST', { baseVersion: unsent.version, reason: 'x' }, undefined, false)).status, 403);
+  assert.equal((await success(`/price-lists/${unsent.code}`, staff)).confirmation.canCancel, true);
+  const managerView = await success(`/price-lists/${unsent.code}`, manager);
+  assert.equal(managerView.confirmation.canCancel, false); assert.equal(managerView.confirmation.isOwner, false);
+  assert.equal((await call(cancelPath, other, 'POST', { baseVersion: unsent.version, reason: 'x' })).status, 404);
+  assert.equal((await call(cancelPath, staff, 'POST', { baseVersion: unsent.version, reason: '  ' })).body.code, 'VALIDATION');
+  assert.equal((await call(cancelPath, staff, 'POST', { baseVersion: unsent.version + 1, reason: 'x' })).body.code, 'PRICE_LIST_CHANGED');
+  assert.equal((await sql('SELECT status FROM qtkd.price_list WHERE price_list_code=$1', [unsent.code])).rows[0].status, 'Draft');
+  const cancelled = await success(cancelPath, staff, 'POST', { baseVersion: unsent.version, reason: '  Hai bên không thống nhất giá  ' });
+  assert.equal(cancelled.customerNotified, false); assert.equal(cancelled.detail.priceList.status, 'Cancelled');
+  assert.equal(cancelled.detail.confirmation.canCancel, false);
+  assert.equal(cancelled.detail.priceList.cancellation.reason, 'Hai bên không thống nhất giá'); assert.equal(cancelled.detail.priceList.cancellation.by, staff.full_name);
+  assert.equal(cancelled.detail.priceList.cancellation.noticeState, null);
+  const stored = (await sql('SELECT price_list_id, cancelled_by, cancellation_reason, cancelled_at FROM qtkd.price_list WHERE price_list_code=$1', [unsent.code])).rows[0];
+  assert.equal(stored.cancelled_by, staff.user_account_id); assert.equal(stored.cancellation_reason, 'Hai bên không thống nhất giá'); assert(stored.cancelled_at);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM qtkd.audit_log WHERE entity_id=$1 AND action='PRICE_CANCELLED'", [stored.price_list_id])).rows[0].n, 1);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM qtkd.mail_outbox WHERE price_list_id=$1 AND purpose='PriceListCancelled'", [stored.price_list_id])).rows[0].n, 0);
+  const again = await call(cancelPath, staff, 'POST', { baseVersion: cancelled.detail.priceList.version, reason: 'x' });
+  assert.equal(again.status, 409); assert.equal(again.body.code, 'PRICE_LIST_CLOSED');
+  assert.equal((await call(`/price-lists/${unsent.code}`, staff, 'PUT', { baseVersion: cancelled.detail.priceList.version, effectiveFrom: '2027-01-01', effectiveTo: '2027-12-31',
+    reason: 'x', lines: [{ serviceId: item.service_id, areaId: item.area_id, unit: 'container', unitPrice: 1, taxRate: 8 }] })).body.code, 'PRICE_LIST_CLOSED');
+  await draftOn(cancelTarget);
+  pass('an unsent draft price list is cancelled by its owner with a reason, stays read-only and frees its scope');
+  const sent = await draftOn(await contract());
+  await handover(sent.code);
+  assert.equal((await success(`/price-lists/${sent.code}/cancel`, staff, 'POST', { baseVersion: sent.version, reason: 'Khách không đồng ý' })).customerNotified, true);
+  const notice = (await sql("SELECT m.state, m.channel, m.party, m.body FROM qtkd.mail_outbox m JOIN qtkd.price_list p ON p.price_list_id=m.price_list_id WHERE p.price_list_code=$1 AND m.purpose='PriceListCancelled'", [sent.code])).rows;
+  assert.equal(notice.length, 1); assert.equal(notice[0].state, 'Pending');
+  assert.equal((await success(`/price-lists/${sent.code}`, staff)).priceList.cancellation.noticeState, 'Pending'); assert.equal(notice[0].party, 'customer'); assert.match(notice[0].body, /Khách không đồng ý/);
+  pass('cancelling a price list the customer received queues one cancellation notice');
+  const rejectable = await draftOn(await contract());
+  await confirmPrice(rejectable.code);
+  const rejectablePath = `/price-lists/${rejectable.code}/approval`, rejectableCancel = `/price-lists/${rejectable.code}/cancel`;
+  let rejectableProgress = (await success(rejectablePath + '/submit', staff, 'POST', { baseVersion: rejectable.version })).progress;
+  const pending = await call(rejectableCancel, staff, 'POST', { baseVersion: rejectable.version, reason: 'x' });
+  assert.equal(pending.status, 409); assert.equal(pending.body.code, 'PRICE_LIST_PENDING_APPROVAL');
+  assert.equal((await success(`/price-lists/${rejectable.code}`, staff)).confirmation.canCancel, false);
+  const rejectableRound = rejectableProgress.rounds[0];
+  rejectableProgress = (await success(rejectablePath + '/decisions', manager, 'POST', { roundId: rejectableRound.id, stepId: rejectableRound.steps[0].id,
+    baseVersion: rejectable.version, action: 'reject', comment: 'Giá chưa phù hợp' })).progress;
+  assert.equal(rejectableProgress.status, 'Rejected');
+  const rejectedView = await success(`/price-lists/${rejectable.code}`, staff);
+  assert.equal(rejectedView.confirmation.canCancel, true);
+  const closed = await success(rejectableCancel, staff, 'POST', { baseVersion: rejectedView.priceList.version, reason: 'Không trình lại' });
+  assert.equal(closed.detail.priceList.status, 'Cancelled'); assert.equal(closed.customerNotified, true);
+  pass('a price list waiting for approval cannot be cancelled; once rejected its owner cancels it to close the file');
   if (process.env.QTKD_PLAYWRIGHT_MODULE) {
     const doc = await submittedDocument();
     const { browserCheck } = await import('./sprint2-approvals-browser.mjs');

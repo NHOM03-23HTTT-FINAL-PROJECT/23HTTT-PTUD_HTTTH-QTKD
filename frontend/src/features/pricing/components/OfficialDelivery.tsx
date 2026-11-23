@@ -22,7 +22,7 @@ export function useOfficialDelivery(id: string, customerCode: string, revision: 
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (!allowed) return;
+    if (!allowed || !customerCode) return;
     let current = true;
     apiRequest<PriceVersion[]>(`/customers/${encodeURIComponent(customerCode)}/records/priceLists`)
       .then((rows) => { if (current) { setVersion(rows.find((p) => p.id === id)); setError(''); } })

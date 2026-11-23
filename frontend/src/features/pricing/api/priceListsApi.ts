@@ -1,6 +1,6 @@
 import { documentRequest } from '@/features/contracts/api/documentApi';
 import { ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
-import type { PriceListDetail, PriceListDraft, PriceListFull, PriceListOptions, PriceListSummary, PriceListUpdateResult, RecordResponseInput, SendPriceListInput } from '../types/priceList';
+import type { PriceListDetail, PriceListDraft, PriceListFull, PriceListCancelResult, PriceListOptions, PriceListSummary, PriceListUpdateResult, RecordResponseInput, SendPriceListInput } from '../types/priceList';
 
 async function download(path: string, name: string): Promise<Response> {
   const response = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${(await getContractAccessToken()) ?? ''}` } });
@@ -43,6 +43,9 @@ export const priceListsApi = {
       method: 'PUT',
       body: json({ baseVersion, effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo, lines: lineInputs(draft), reason }),
     }),
+
+  cancel: (code: string, baseVersion: number, reason: string) =>
+    documentRequest<PriceListCancelResult>(`/price-lists/${encodeURIComponent(code)}/cancel`, { method: 'POST', body: json({ baseVersion, reason }) }),
 
   get: (code: string, signal?: AbortSignal) => documentRequest<PriceListFull>(`/price-lists/${encodeURIComponent(code)}`, { signal }),
 

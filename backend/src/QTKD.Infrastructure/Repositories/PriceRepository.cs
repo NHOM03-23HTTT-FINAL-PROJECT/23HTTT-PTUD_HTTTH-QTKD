@@ -158,17 +158,6 @@ public sealed partial class PriceRepository(QtkdDbContext db, ILogger<PriceRepos
         return version.PriceListId;
     }
 
-    public async Task Cancel(PriceRow row, string reason, Guid actor, CancellationToken ct)
-    {
-        var now = clock.GetUtcNow().UtcDateTime;
-        await Lists.Where(p => p.PriceListId == row.Id).ExecuteUpdateAsync(s => s
-            .SetProperty(p => p.Status, PriceListStatus.Cancelled).SetProperty(p => p.CancelledAt, now)
-            .SetProperty(p => p.CancelledBy, actor).SetProperty(p => p.CancellationReason, reason), ct);
-        db.Add(new AuditLog { ActorId = actor, EntityType = "PriceList", EntityId = row.Id, Action = "PRICE_CANCELLED",
-            StatusBefore = row.Status, StatusAfter = "Cancelled", Note = reason, ActedAt = now });
-        await db.SaveChangesAsync(ct);
-    }
-
     public async Task SelectRecipient(PriceRow row, Guid person, CancellationToken ct)
     {
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM qtkd.customer_contact WHERE contact_id={person} FOR SHARE",ct);

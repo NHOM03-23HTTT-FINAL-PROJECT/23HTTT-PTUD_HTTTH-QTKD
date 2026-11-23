@@ -80,7 +80,7 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
             priceList = new
             {
                 p.Id, p.Code, p.ContractCode, p.ContractTitle, p.ContractStart, p.ContractEnd, p.CustomerCode, p.CustomerName, p.VersionNo, p.Version, status = p.Status.ToString(),
-                p.EffectiveFrom, p.EffectiveTo, createdBy = p.CreatedByName, p.CreatedAt, updatedAt = p.UpdatedAt ?? p.CreatedAt,
+                p.EffectiveFrom, p.EffectiveTo, createdBy = p.CreatedByName, p.CreatedAt, updatedAt = p.UpdatedAt ?? p.CreatedAt, p.Cancellation,
                 lines = p.Lines.Select(l => new { l.ServiceId, l.ServiceName, l.AreaId, l.AreaName, l.Unit, l.UnitPrice, l.TaxRate })
             },
             customerContact = contact,
@@ -90,7 +90,9 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
                 latestSendAt = latest?.At, latestSendChannel = latest?.Channel,
                 canSend = open && actor.IsSalesStaff,
                 canRecord = open && actor.IsSalesStaff && latest != null,
-                canSubmit = open && state == ConfirmationState.Agreed
+                canSubmit = open && state == ConfirmationState.Agreed,
+                canCancel = open && actor.IsSalesStaff && p.OwnerId == actor.Id,
+                isOwner = p.OwnerId == actor.Id
             },
             history
         };

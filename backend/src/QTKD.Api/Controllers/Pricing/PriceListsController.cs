@@ -41,6 +41,16 @@ public sealed class PriceListsController(PriceListService service, PriceConfirma
         return new { needsResend, detail = await confirmation.Get(editor, code, ct) };
     }
 
+    [HttpPost("price-lists/{code}/cancel")]
+    [Authorize(Policy = "contracts.create")]
+    [RequireCsrf]
+    public async Task<object> Cancel(string code, CancelPriceList request, CancellationToken ct)
+    {
+        var canceller = await actor.Get(ct);
+        var customerNotified = await service.Cancel(canceller, code, request, ct);
+        return new { customerNotified, detail = await confirmation.Get(canceller, code, ct) };
+    }
+
     [HttpPost("price-lists/{code}/sends")]
     [Authorize(Policy = "contracts.create")]
     [RequireCsrf]

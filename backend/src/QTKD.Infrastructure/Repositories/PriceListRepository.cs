@@ -15,6 +15,7 @@ namespace QTKD.Infrastructure.Repositories;
 /// <summary>SYS-PRC-01 data access. Contract scope mirrors the appendix repository: staff see their own contracts, managers their department's.</summary>
 public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : IPriceListRepository
 {
+    public const string CancellationNotice = "PriceListCancelled";
     private static readonly PriceListStatus[] Ended = [PriceListStatus.Cancelled, PriceListStatus.Superseded, PriceListStatus.Expired];
 
     private IQueryable<Contract> Scoped(Actor actor)
@@ -79,9 +80,12 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
                            join c in db.Contracts.AsNoTracking() on p.ContractId equals c.ContractId
                            join cu in db.Set<Customer>().AsNoTracking() on c.CustomerId equals cu.CustomerId
                            join u in db.Set<UserAccount>().AsNoTracking() on p.CreatedBy equals u.UserId
+                           join x in db.Set<UserAccount>().AsNoTracking() on p.CancelledBy equals x.UserId into cancellers
+                           from x in cancellers.DefaultIfEmpty()
                            orderby p.CreatedAt
                            select new { p.PriceListId, p.PriceListCode, c.ContractCode, ContractTitle = c.Title, ContractStart = c.StartDate, ContractEnd = c.EndDate, cu.CustomerCode, cu.CustomerName, p.VersionNo, p.Status,
-                               p.EffectiveFrom, p.EffectiveTo, u.FullName, p.CreatedAt, p.Version, p.UpdatedAt, p.ParentPriceListId, p.OwnerId, p.AppendixContractId }).ToListAsync(ct);
+                               p.EffectiveFrom, p.EffectiveTo, u.FullName, p.CreatedAt, p.Version, p.UpdatedAt, p.ParentPriceListId, p.OwnerId, p.AppendixContractId,
+                               CancelledByName = x.FullName, p.CancelledAt, p.CancellationReason }).ToListAsync(ct);
         var ids = heads.Select(h => h.PriceListId).ToList();
         var lines = await (from l in db.Set<PriceListLine>().AsNoTracking().Where(l => ids.Contains(l.PriceListId))
                            join s in db.Set<Service>().AsNoTracking() on l.ServiceId equals s.ServiceId
@@ -90,9 +94,15 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
                            orderby s.ServiceName, a.AreaName
                            select new { l.PriceListId, View = new PriceListLineView(l.ServiceId, s.ServiceName, l.AreaId, a.AreaName, l.Unit, l.UnitPrice, l.TaxRate) })
             .ToListAsync(ct);
+        var cancelledIds = heads.Where(h => h.CancelledAt != null).Select(h => h.PriceListId).ToList();
+        var notices = cancelledIds.Count == 0 ? [] : await db.Set<MailOutbox>().AsNoTracking()
+            .Where(m => m.PriceListId != null && cancelledIds.Contains(m.PriceListId.Value) && m.Purpose == CancellationNotice)
+            .Select(m => new { PriceListId = m.PriceListId!.Value, m.State }).ToListAsync(ct);
         return heads.Select(h => new PriceListView(h.PriceListId, h.PriceListCode, h.ContractCode, h.ContractTitle, h.ContractStart, h.ContractEnd, h.CustomerCode, h.CustomerName, h.VersionNo, h.Status,
             h.EffectiveFrom, h.EffectiveTo, h.FullName, h.CreatedAt, lines.Where(l => l.PriceListId == h.PriceListId).Select(l => l.View).ToList(), h.Version, h.UpdatedAt,
-            h.ParentPriceListId, h.OwnerId, h.AppendixContractId)).ToList();
+            h.ParentPriceListId, h.OwnerId, h.AppendixContractId,
+            h.CancelledAt is DateTime at ? new PriceListCancellation(h.CancelledByName ?? "", at, h.CancellationReason ?? "",
+                notices.FirstOrDefault(n => n.PriceListId == h.PriceListId)?.State) : null)).ToList();
     }
 
     public async Task<IReadOnlyList<PriceListView>> ListAsync(Actor actor, CancellationToken ct)
@@ -291,6 +301,29 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
         });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+    }
+
+    public async Task<bool> CancelAsync(Actor actor, Guid priceListId, int baseVersion, string reason, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockAndCheckAsync(priceListId, baseVersion, ct);
+        var list = await db.Set<PriceList>().SingleAsync(p => p.PriceListId == priceListId, ct);
+        var before = list.Status;
+        var now = clock.GetUtcNow().UtcDateTime;
+        list.Status = PriceListStatus.Cancelled;
+        list.CancelledBy = actor.Id;
+        list.CancelledAt = now;
+        list.CancellationReason = reason;
+        db.Add(new AuditLog
+        {
+            ActorId = actor.Id, EntityType = "PriceList", EntityId = priceListId, Action = "PRICE_CANCELLED", ActedAt = now, Note = reason,
+            StatusBefore = before.ToString(), StatusAfter = nameof(PriceListStatus.Cancelled)
+        });
+        await db.SaveChangesAsync(ct);
+        // The customer notice is queued by the price_cancellation_notice trigger.
+        var queued = await db.Set<MailOutbox>().AnyAsync(m => m.PriceListId == priceListId && m.Purpose == CancellationNotice, ct);
+        await tx.CommitAsync(ct);
+        return queued;
     }
 
     public async Task<(DateOnly Earliest, DateOnly End)?> VersionDateRangeAsync(Guid parentId, DateOnly from, Guid? appendixId, CancellationToken ct)

@@ -141,7 +141,6 @@
 /* Trang chi tiết: các nút của phiên bản (hủy, tạo phiên bản mới…) nằm cùng hàng nút đầu trang, không còn thẻ riêng. */
 .price-actions-inline, #price-version-actions { display: contents; }
 .price-actions-inline__alert { flex: 1 0 100%; }
-.price-cancel-btn { color: var(--status-danger, #dc2626); border-color: var(--status-danger, #dc2626); }
 .price-send__tabs { display: flex; gap: 8px; }
 .price-send__tab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; background: var(--bg-surface, #fff); font: inherit; font-weight: 600; cursor: pointer; }
 .price-send__tab[aria-selected="true"] { border-color: var(--accent-strong, #1d4ed8); background: var(--accent-soft, #eff6ff); }

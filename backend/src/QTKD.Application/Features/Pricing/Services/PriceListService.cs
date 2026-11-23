@@ -77,15 +77,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         Require(actor);
         var p = await repository.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         if (p.OwnerId != actor.Id) throw new BusinessException("FORBIDDEN", 403, new { message = "Chỉ người phụ trách bảng giá được chỉnh sửa." });
-        switch (p.Status)
-        {
-            case PriceListStatus.Submitted or PriceListStatus.UnderReview:
-                throw new BusinessException("PRICE_LIST_PENDING_APPROVAL", 409, new { status = p.Status.ToString(), message = "Bảng giá đang chờ duyệt: rút hồ sơ trình duyệt hoặc chờ kết quả duyệt." });
-            case PriceListStatus.Approved or PriceListStatus.Effective:
-                throw new BusinessException("PRICE_LIST_DECIDED", 409, new { status = p.Status.ToString(), message = "Bảng giá đã duyệt: tạo phiên bản mới để thay đổi giá." });
-            case PriceListStatus.Superseded or PriceListStatus.Expired or PriceListStatus.Cancelled:
-                throw new BusinessException("PRICE_LIST_CLOSED", 409, new { status = p.Status.ToString(), message = "Bảng giá đã kết thúc: lập bảng giá mới cho giai đoạn tiếp theo." });
-        }
+        RequireUnapproved(p);
         if (request.BaseVersion != p.Version) throw new BusinessException("PRICE_LIST_CHANGED", 409);
 
         var contract = await Eligible(actor, p.ContractCode, ct);
@@ -135,6 +127,33 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
             await CheckExisting(contract.Id, start, finish, lines, exclude, ct);
         }, ct);
         return (await repository.ActivityAsync([p.Id], ct)).Sends.Any(s => s.Version == p.Version);
+    }
+
+    /// <summary>Cancels an unapproved list and returns whether a notice to the customer was queued.</summary>
+    public async Task<bool> Cancel(Actor actor, string code, CancelPriceList request, CancellationToken ct)
+    {
+        Require(actor);
+        var p = await repository.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        if (p.OwnerId != actor.Id) throw new BusinessException("FORBIDDEN", 403, new { message = "Chỉ người phụ trách bảng giá được hủy bảng giá." });
+        RequireUnapproved(p);
+        var reason = (request.Reason ?? "").Trim();
+        if (reason.Length == 0) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new Dictionary<string, string> { ["reason"] = "Nhập lý do hủy." } });
+        if (reason.Length > 2000) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new Dictionary<string, string> { ["reason"] = "Lý do hủy tối đa 2000 ký tự." } });
+        if (request.BaseVersion != p.Version) throw new BusinessException("PRICE_LIST_CHANGED", 409);
+        return await repository.CancelAsync(actor, p.Id, p.Version, reason, ct);
+    }
+
+    private static void RequireUnapproved(PriceListView p)
+    {
+        switch (p.Status)
+        {
+            case PriceListStatus.Submitted or PriceListStatus.UnderReview:
+                throw new BusinessException("PRICE_LIST_PENDING_APPROVAL", 409, new { status = p.Status.ToString(), message = "Bảng giá đang chờ duyệt: rút hồ sơ trình duyệt hoặc chờ kết quả duyệt." });
+            case PriceListStatus.Approved or PriceListStatus.Effective:
+                throw new BusinessException("PRICE_LIST_DECIDED", 409, new { status = p.Status.ToString(), message = "Bảng giá đã duyệt: tạo phiên bản mới để thay đổi giá." });
+            case PriceListStatus.Superseded or PriceListStatus.Expired or PriceListStatus.Cancelled:
+                throw new BusinessException("PRICE_LIST_CLOSED", 409, new { status = p.Status.ToString(), message = "Bảng giá đã kết thúc: lập bảng giá mới cho giai đoạn tiếp theo." });
+        }
     }
 
     /// <summary>Parses the period and checks each line against the contract items; the contract-term check is left to the caller.</summary>
