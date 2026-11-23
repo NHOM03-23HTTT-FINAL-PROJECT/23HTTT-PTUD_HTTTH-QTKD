@@ -87,6 +87,8 @@ try {
   const v1 = await newList();
   await addLine(v1, itemA, '1000.00'); await addLine(v1, itemB, '2000.00');
   await status(v1, 'Submitted'); await status(v1, 'UnderReview');
+  // A pending list is cancelled only together with its contract.
+  await assert.rejects(() => status(v1, 'Cancelled', ", cancelled_by='" + owner + "', cancelled_at=now(), cancellation_reason='x'"), /Invalid price list status transition/); checks++;
   await assert.rejects(() => status(v1, 'Approved'), /price_list_approved/); checks++;
   await status(v1, 'Approved', ', approved_at=now()');
   await assert.rejects(() => sql('UPDATE qtkd.price_list_line SET unit_price=1 WHERE price_list_id=$1', [v1]), /can only change while/); checks++;

@@ -36,6 +36,7 @@ const ERRORS: Record<string, string> = {
   PRICE_LIST_DECIDED: 'Bảng giá đã duyệt hoặc đang áp dụng nên không sửa được. Tạo phiên bản mới để thay đổi giá.',
   PRICE_LIST_CLOSED: 'Bảng giá đã bị thay thế, hết hiệu lực hoặc đã hủy nên không sửa được. Lập bảng giá mới cho giai đoạn tiếp theo.',
   NO_CHANGES: 'Không có nội dung cần cập nhật.',
+  FORBIDDEN: 'Chỉ người phụ trách bảng giá được thực hiện thao tác này.',
   USE_NEW_VERSION: 'Thời gian hiệu lực trùng với bảng giá đã duyệt hoặc đang áp dụng cùng phạm vi.',
 };
 

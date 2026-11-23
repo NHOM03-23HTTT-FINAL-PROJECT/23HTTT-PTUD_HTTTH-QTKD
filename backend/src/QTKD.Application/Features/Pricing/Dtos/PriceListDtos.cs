@@ -44,6 +44,10 @@ public sealed record PriceListLineView(Guid ServiceId, string ServiceName, Guid?
 
 public sealed record PriceListView(Guid Id, string Code, string ContractCode, string ContractTitle, DateOnly ContractStart, DateOnly ContractEnd, string CustomerCode, string CustomerName, int VersionNo, PriceListStatus Status,
     DateOnly EffectiveFrom, DateOnly EffectiveTo, string CreatedByName, DateTime CreatedAt, IReadOnlyList<PriceListLineView> Lines,
-    int Version = 1, DateTime? UpdatedAt = null, Guid? ParentId = null, Guid OwnerId = default, Guid? AppendixId = null);
+    int Version = 1, DateTime? UpdatedAt = null, Guid? ParentId = null, Guid OwnerId = default, Guid? AppendixId = null,
+    PriceListCancellation? Cancellation = null);
+
+/// <param name="NoticeState">State of the customer notice; null when the customer never received the list.</param>
+public sealed record PriceListCancellation(string By, DateTime At, string Reason, string? NoticeState = null);
 
 public sealed record NewPriceLine(PriceContractItem Item, string Unit, decimal UnitPrice, decimal TaxRate);

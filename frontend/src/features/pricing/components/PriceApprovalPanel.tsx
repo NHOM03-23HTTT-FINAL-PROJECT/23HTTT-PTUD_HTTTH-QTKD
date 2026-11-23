@@ -61,11 +61,13 @@ export function approvalError(error: unknown): string {
   return error instanceof ApiError ? messages[error.code] ?? 'Chưa hoàn tất thao tác. Kiểm tra dữ liệu và thử lại.' : 'Không kết nối được máy chủ.';
 }
 /** `submitRequest` tăng lên khi người dùng bấm "Trình duyệt" ở đầu trang; panel mở hộp thoại trình duyệt tương ứng. */
-export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChanged, submitRequest = 0, children }: {
+export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChanged, onCancel, submitRequest = 0, children }: {
   price: PriceListFull['priceList'];
   actionTarget: HTMLDivElement | null;
   noticeTarget: HTMLDivElement | null;
   onChanged: () => Promise<void>;
+  /** Có khi người dùng được hủy bảng giá. */
+  onCancel?: () => void;
   submitRequest?: number;
   children: ReactNode;
 }) {
@@ -172,6 +174,7 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
   const stepText = (r: Round, s: Step) => s.decision ? `${LABEL[s.decision]} · ${s.assigneeName ?? ''}${s.decidedAt ? ' · ' + formatDateTime(s.decidedAt) : ''}`
     : s.assigneeName ? `${s.status === 'Completed' ? 'Đã xử lý' : LABEL[s.status] ?? s.status} · ${s.assigneeName}`
       : r.result === 'Running' && s.order === 2 ? `Chờ phân công: ${data?.assignmentManagers.map(m => m.name).join(', ') || 'Đầu mối Ban Giám đốc chưa được cấu hình'}` : 'Chưa phân công';
+  const rejection = price.status === 'Rejected' && latest?.result === 'Rejected' ? latest.steps.find(s => s.decision === 'Reject') : undefined;
   const canDecide = Boolean(step && data?.version === price.version && data.canDecide && user?.permissions.has('approvals.approve'));
   const decisionLabel = decision === 'approve' && step?.order === 1 ? 'Phê duyệt và chuyển Ban Giám đốc' : ACTION[decision];
   const readyToSubmit = preview?.version === price.version;
@@ -183,6 +186,11 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
     {actionTarget && createPortal(actionButtons, actionTarget)}
     {noticeTarget && createPortal(<>
       {notice && <Alert tone="success" title={notice} />}
+      {!notice && rejection && <Alert tone="warning" title="Bảng giá bị từ chối"
+        action={onCancel && <button type="button" className="price-link" onClick={onCancel}>Hủy bảng giá</button>}>
+        Lý do từ chối: {rejection.comment || '—'} ({rejection.assigneeName ?? ''}{rejection.decidedAt ? ` · ${formatDateTime(rejection.decidedAt)}` : ''}).
+        {onCancel && ' Nếu không trình lại, hủy bảng giá để đóng hồ sơ và lập bảng giá mới cho phạm vi này.'}
+      </Alert>}
       {canDecide && !notice && <Alert tone="info" title={`Bảng giá được giao cho bạn tại bước ${step?.order}`}>
         Kiểm tra bản nội dung trình và tài liệu xác nhận trước khi ghi nhận quyết định.
       </Alert>}

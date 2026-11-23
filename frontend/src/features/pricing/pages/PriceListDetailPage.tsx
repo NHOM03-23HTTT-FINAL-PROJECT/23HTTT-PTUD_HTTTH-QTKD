@@ -15,8 +15,9 @@ import { PriceApprovalPanel } from '../components/PriceApprovalPanel';
 import { ApplyConditionCard, OfficialBannerAlert, OfficialDeliveryCard, OfficialSendDialog, useOfficialDelivery } from '../components/OfficialDelivery';
 import { partyLog } from '../utils/officialDelivery';
 import { RecordResponseDialog } from '../components/RecordResponseDialog';
+import { CancelPriceListDialog } from '../components/CancelPriceListDialog';
 import { SendPriceListDialog } from '../components/SendPriceListDialog';
-import type { ConfirmationState, PriceListFull, PriceListUpdateResult } from '../types/priceList';
+import type { ConfirmationState, PriceListCancelResult, PriceListFull, PriceListUpdateResult } from '../types/priceList';
 import { CHANNEL_LABEL, CONFIRMATION_BADGE, PRICE_LIST_STATUS_BADGE, priceListErrorMessage } from '../utils/priceListPresentation';
 import './PriceList.css';
 
@@ -38,6 +39,21 @@ const EDIT_BLOCKED: Record<string, { title: string; body: string }> = {
   Cancelled: { title: 'Bảng giá đã hủy – không thể chỉnh sửa', body: 'Lập bảng giá mới cho giai đoạn tiếp theo.' },
 };
 
+/** Hướng dẫn khi bảng giá không ở trạng thái được hủy. */
+const CANCEL_BLOCKED: Record<string, { title: string; body: string }> = {
+  Submitted: { title: 'Bảng giá đang chờ duyệt – chưa thể hủy', body: 'Rút hồ sơ trình duyệt trước, sau đó hủy bảng giá.' },
+  UnderReview: { title: 'Bảng giá đang chờ duyệt – chưa thể hủy', body: 'Rút hồ sơ trình duyệt trước, sau đó hủy bảng giá.' },
+  Approved: { title: 'Bảng giá đã duyệt – không thể hủy', body: 'Nếu cần thay đổi giá, tạo phiên bản mới.' },
+  Effective: { title: 'Bảng giá đang áp dụng – không thể hủy', body: 'Nếu cần thay đổi giá, tạo phiên bản mới.' },
+};
+
+/** Trạng thái gửi thông báo hủy cho khách hàng. */
+const CANCEL_NOTICE: Record<string, { tone: AlertTone; text: string }> = {
+  Pending: { tone: 'info', text: 'Thông báo cho khách hàng đang chờ gửi.' },
+  Failed: { tone: 'warning', text: 'Gửi thông báo cho khách hàng chưa thành công; hệ thống sẽ tự gửi lại.' },
+  Sent: { tone: 'info', text: 'Đã thông báo cho khách hàng bảng giá dự thảo không còn giá trị.' },
+};
+
 /** Frame 01.4 và 02.x · chi tiết bảng giá, gửi khách hàng và ghi nhận xác nhận. */
 export function PriceListDetailPage() {
   const { code = '' } = useParams();
@@ -47,7 +63,8 @@ export function PriceListDetailPage() {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [editing, setEditing] = useState(false);
   const [editBlocked, setEditBlocked] = useState(false);
-  const [dialog, setDialog] = useState<'send' | 'record' | null>(null);
+  const [cancelBlocked, setCancelBlocked] = useState(false);
+  const [dialog, setDialog] = useState<'send' | 'record' | 'cancel' | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [submitRequest, setSubmitRequest] = useState(0);
@@ -83,6 +100,7 @@ export function PriceListDetailPage() {
     setDialog(null);
     setBlocked(false);
     setEditBlocked(false);
+    setCancelBlocked(false);
     setFlash(flashMessage);
   }
 
@@ -93,6 +111,18 @@ export function PriceListDetailPage() {
         body: 'Nội dung chính đã thay đổi nên xác nhận trước đó của khách hàng không còn giá trị. Gửi lại bảng giá để khách hàng xác nhận trước khi trình duyệt.',
         action: <Button onClick={() => setDialog('send')}>Gửi lại khách hàng</Button> }
       : { tone: 'success', title: 'Cập nhật bảng giá thành công', body: `Nội dung mới đã được lưu cùng lý do điều chỉnh; bảng giá giữ trạng thái ${PRICE_LIST_STATUS_BADGE[detail.priceList.status]?.label ?? detail.priceList.status}.` });
+  }
+
+  function onCancelled({ customerNotified, detail }: PriceListCancelResult) {
+    reload(detail, { tone: 'success', title: 'Hủy bảng giá thành công',
+      body: customerNotified
+        ? 'Bảng giá đã chuyển sang Đã hủy. Thông báo bảng giá dự thảo không còn giá trị đang được gửi cho khách hàng; hệ thống tự gửi lại nếu lần gửi lỗi.'
+        : 'Bảng giá đã chuyển sang Đã hủy. Khách hàng chưa từng nhận bảng giá này nên không gửi thông báo.' });
+  }
+
+  function startCancel() {
+    setFlash(null);
+    if (c.canCancel) { setCancelBlocked(false); setDialog('cancel'); } else setCancelBlocked(true);
   }
 
   function reloadForEdit() {
@@ -140,6 +170,8 @@ export function PriceListDetailPage() {
   const variant = (action: Action) => (next === action ? 'primary' : 'secondary');
   const isSalesStaff = Boolean(user?.roles.includes('NV_KD'));
   const blockedEdit = EDIT_BLOCKED[p.status];
+  const blockedCancel = CANCEL_BLOCKED[p.status];
+  const cancelNotice = p.cancellation?.noticeState ? CANCEL_NOTICE[p.cancellation.noticeState] : undefined;
   return (
     <>
       <nav className="breadcrumb" aria-label="Đường dẫn">
@@ -164,6 +196,7 @@ export function PriceListDetailPage() {
               <Button variant={variant('submit')} onClick={submit}>Trình duyệt</Button>
             </>
           )}
+          {(c.canCancel || (c.isOwner && isSalesStaff && blockedCancel)) && <Button variant="danger" onClick={startCancel}>Hủy bảng giá</Button>}
           {!open && isSalesStaff && blockedEdit && <Button variant="secondary" onClick={startEdit}>Chỉnh sửa</Button>}
           </>}
           <div ref={setApprovalActions} className="price-approval__slot" />
@@ -171,6 +204,7 @@ export function PriceListDetailPage() {
       </div>
       {official.error && <Alert tone="warning" title={official.error} action={<Button onClick={official.reload}>Thử lại</Button>} />}
       {showOfficial && <OfficialBannerAlert version={ov} />}
+      {cancelBlocked && blockedCancel && <Alert tone="warning" title={blockedCancel.title}>{blockedCancel.body}</Alert>}
       {editBlocked && blockedEdit && <Alert tone="warning" title={blockedEdit.title}>{blockedEdit.body}</Alert>}
       {blocked && (
         <Alert tone="danger" title="Chưa thể trình duyệt bảng giá"
@@ -190,6 +224,12 @@ export function PriceListDetailPage() {
           Bảng giá đã được sửa sau khi khách hàng đồng ý. Gửi lại bảng giá để có xác nhận mới trước khi trình duyệt.
         </Alert>
       )}
+      {p.cancellation && (
+        <Alert tone="info" title={`Bảng giá đã hủy lúc ${formatDateTime(p.cancellation.at)} bởi ${p.cancellation.by}`}>
+          Lý do: {p.cancellation.reason}. Nội dung và lịch sử được giữ nguyên để tra cứu.
+        </Alert>
+      )}
+      {cancelNotice && <Alert tone={cancelNotice.tone} title={cancelNotice.text} />}
       {created && !flash && (
         <Alert tone="success" title={`Đã lập bảng giá dự thảo ${p.code}`}>
           Bảng giá được lưu ở trạng thái Dự thảo lúc {formatDateTime(p.createdAt)} bởi {p.createdBy}. Rà soát lại rồi gửi khách hàng xác nhận ở bước tiếp theo.
@@ -263,6 +303,7 @@ export function PriceListDetailPage() {
         <aside className="price-side">
           <PriceApprovalPanel key={code} price={p}
             actionTarget={approvalActions} noticeTarget={approvalNotices} submitRequest={submitRequest}
+            onCancel={c.canCancel ? () => { setFlash(null); setDialog('cancel'); } : undefined}
             onChanged={async () => { const next = await priceListsApi.get(code); setState({ kind: 'ok', data: next }); }}>
             <section className="price-card">
               <h2>Thông tin quản lý</h2>
@@ -272,6 +313,12 @@ export function PriceListDetailPage() {
                 <dt>Trạng thái</dt><dd><StatusBadge label={badge.label} tone={badge.tone} /></dd>
                 <dt>Người lập</dt><dd>{p.createdBy}</dd>
                 <dt>Thời điểm lập</dt><dd>{formatDateTime(p.createdAt)}</dd>
+                {p.cancellation && <>
+                  <dt>Người hủy</dt><dd>{p.cancellation.by}</dd>
+                  <dt>Thời điểm hủy</dt><dd>{formatDateTime(p.cancellation.at)}</dd>
+                  <dt>Lý do hủy</dt><dd>{p.cancellation.reason}</dd>
+                  <dt>Thông báo khách hàng</dt><dd>{cancelNotice?.text ?? 'Không cần – khách hàng chưa từng nhận bảng giá'}</dd>
+                </>}
               </dl>
             </section>
           </PriceApprovalPanel>
@@ -296,6 +343,7 @@ export function PriceListDetailPage() {
       </div>
       {sending && ov && <OfficialSendDialog version={ov} recipient={data.customerContact} customerName={p.customerName} onClose={() => setSending(false)} onChanged={refresh} />}
       {dialog === 'send' && <SendPriceListDialog data={data} onClose={() => setDialog(null)} onSent={onSent} />}
+      {dialog === 'cancel' && <CancelPriceListDialog data={data} onClose={() => setDialog(null)} onCancelled={onCancelled} />}
       {dialog === 'record' && <RecordResponseDialog data={data} onClose={() => setDialog(null)} onSaved={onRecorded} />}
     </>
   );

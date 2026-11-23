@@ -136,7 +136,7 @@ public sealed partial class PriceRepository
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var due = await db.Set<MailOutbox>().AsNoTracking().Where(m => (m.Purpose == "PriceListEffective" ||
-                m.Purpose == "PriceListSuperseded" || m.Purpose == "PriceListExpired" || m.Purpose == "PriceListCancelled") && (m.State == "Pending" || m.State == "Failed")
+                m.Purpose == "PriceListSuperseded" || m.Purpose == "PriceListExpired" || m.Purpose == PriceListRepository.CancellationNotice) && (m.State == "Pending" || m.State == "Failed")
                 && m.NextAttemptAt <= now).OrderBy(m => m.NextAttemptAt).Select(m => m.Id).Take(40).ToListAsync(ct);
         foreach (var id in due)
         {

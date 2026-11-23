@@ -72,7 +72,7 @@ export type PriceHistoryRow = {
 };
 
 export type PriceListFull = {
-  priceList: PriceListDetail & { version: number; updatedAt: string };
+  priceList: PriceListDetail & { version: number; updatedAt: string; cancellation: { by: string; at: string; reason: string; noticeState: 'Pending' | 'Failed' | 'Sent' | null } | null };
   customerContact: { id?: string | null; name: string | null; email: string | null };
   confirmation: {
     state: ConfirmationState;
@@ -81,11 +81,15 @@ export type PriceListFull = {
     canSend: boolean;
     canRecord: boolean;
     canSubmit: boolean;
+    canCancel: boolean;
+    isOwner: boolean;
   };
   history: PriceHistoryRow[];
 };
 
 export type PriceListUpdateResult = { needsResend: boolean; detail: PriceListFull };
+
+export type PriceListCancelResult = { customerNotified: boolean; detail: PriceListFull };
 
 export type SendPriceListInput =
   | { channel: 'Email'; recipient: string; recipientContactId?: string | null; contentVersion?: number; subject: string; body: string }
