@@ -115,7 +115,6 @@ public sealed class AreasServiceTests
         Assert.Equal(("AREA_STATUS_CHANGED", "Active", "Suspended", "Bảo trì"), (audit.Action, audit.StatusBefore, audit.StatusAfter, audit.Note));
     }
 
-    // SYS-CTR-14 · Thông báo hợp đồng bị ảnh hưởng khi khu vực tạm ngưng.
     private static ChangeAreaStatusDto Suspend() => new() { Status = ActiveStatus.Suspended, Reason = "Bảo trì", RowVersion = 1 };
 
     [Fact]

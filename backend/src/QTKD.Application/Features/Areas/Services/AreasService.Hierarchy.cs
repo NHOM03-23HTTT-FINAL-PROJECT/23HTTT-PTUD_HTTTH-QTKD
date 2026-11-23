@@ -217,7 +217,7 @@ public sealed partial class AreasService
         }
         else
         {
-            // SYS-CTR-14 E1: the notices share the save with the suspension, so a failed write keeps the area Active.
+            // The notices share the save with the suspension, so a failed write keeps the area Active.
             try
             {
                 await repository.SaveAsync(audit, ct);
@@ -234,11 +234,7 @@ public sealed partial class AreasService
         return await WithHistory(area, ct);
     }
 
-    /// <summary>
-    /// SYS-CTR-14: one notice per Active contract with an item in the suspended branch, to its owner or, when the owner
-    /// left (A4), to the Sales Manager of its department. The key carries the area's new row version, so one suspension
-    /// never notifies the same contract twice. Returns the number of queued notices.
-    /// </summary>
+    /// <summary>Queues one notice per affected Active contract (owner, else its Sales Manager); returns how many.</summary>
     private async Task<int> NotifyAffectedContracts(Area area, IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
     {
         var items = await repository.ActiveContractItemsAsync(areaIds, ct);

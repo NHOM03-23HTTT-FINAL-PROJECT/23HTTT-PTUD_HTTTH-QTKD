@@ -11,7 +11,7 @@ export type ContractServiceItem = {
   requiresArea: boolean;
   areaCode: string;
   areaActive?: boolean;
-  /** SYS-CTR-14: tên khu vực và thời điểm bắt đầu đợt tạm ngưng đang có hiệu lực (chỉ có khi khu vực tạm ngưng). */
+  /** Tên khu vực và thời điểm bắt đầu đợt tạm ngưng đang có hiệu lực (chỉ có khi khu vực tạm ngưng). */
   areaName?: string | null;
   areaSuspendedAt?: string | null;
 };

@@ -108,11 +108,7 @@ public partial class ContractRepository
             items, attachments, await RoundsOf(id, ct), await CancellationRequestsOf(id, ct), cancellation, lastDecision, history);
     }
 
-    /// <summary>
-    /// SYS-CTR-14 step 9: for items whose area is suspended, the start of the suspension now in effect. A suspended
-    /// branch is audited on the area the manager suspended, so the latest suspension of the area or any suspended
-    /// ancestor counts.
-    /// </summary>
+    /// <summary>Adds when the suspension of each suspended item's area (or suspended ancestor) started.</summary>
     private async Task<List<ContractItemRecord>> WithSuspensionTimes(List<ContractItemRecord> items, CancellationToken ct)
     {
         if (!items.Any(i => i.AreaActive == false)) return items;

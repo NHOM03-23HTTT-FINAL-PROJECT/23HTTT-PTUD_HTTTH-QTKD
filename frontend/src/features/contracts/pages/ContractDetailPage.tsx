@@ -315,7 +315,6 @@ export function ContractDetailPage() {
             </Alert>
           )}
           {suspendedItems.length > 0 && (
-            // SYS-CTR-14 bước 9: cảnh báo hạng mục ở khu vực tạm ngưng; trạng thái và hiệu lực hợp đồng giữ nguyên.
             <Alert tone="warning" title="Khu vực thực hiện đang tạm ngưng">
               <ul className="contract-suspended-areas">
                 {suspendedItems.map((item) => (

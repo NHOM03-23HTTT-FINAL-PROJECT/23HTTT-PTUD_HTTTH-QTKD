@@ -360,7 +360,7 @@ export type AreaOperationErrorCode =
   | 'NO_CHANGES'
   | 'SAME_STATUS' // khu vực đã ở trạng thái yêu cầu
   | 'PARENT_SUSPENDED' // ARE-06: mở lại khi khu vực cấp trên còn tạm ngưng
-  | 'NOTIFICATION_FAILED' // SYS-CTR-14 E1: không ghi được thông báo, việc tạm ngưng chưa được lưu
+  | 'NOTIFICATION_FAILED' // không ghi được thông báo, việc tạm ngưng chưa được lưu
   | 'CONFLICT'
   | 'NOT_FOUND'
   | 'FORBIDDEN'

@@ -196,7 +196,7 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
                           })
             .ToListAsync(ct);
 
-        // A4: the active Sales Manager of each owning department receives the notice when the owner left.
+        // The active Sales Manager of each owning department receives the notice when the owner left.
         var departments = rows.Select(r => r.DepartmentId).Distinct().ToList();
         var managers = await (from d in db.Departments.AsNoTracking()
                               where departments.Contains(d.DepartmentId)
