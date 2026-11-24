@@ -70,9 +70,9 @@ public static class PriceDocx
             var l = p.Lines[i];
             var fill = i % 2 == 1 ? "F8FAFC" : null;
             string C(int c, string t, string align = "left") => Cell(w[c], Text(t, size: 19, align: align, after: 0), fill);
-            rows.Add(Row(C(0, (i + 1).ToString(), "center"), C(1, l.ServiceName), C(2, l.AreaName ?? "—"), C(3, l.Unit),
-                C(4, l.UnitPrice.ToString("#,##0.##", Vi), "right"), C(5, $"{l.TaxRate:0.##}%", "right"),
-                C(6, decimal.Round(l.UnitPrice * (1 + l.TaxRate / 100m), 2).ToString("#,##0.##", Vi), "right")));
+            rows.Add(Row(C(0, (i + 1).ToString(), "center"), C(1, l.ServiceName), C(2, l.AreaName ?? "—"), C(3, l.Unit ?? ""),
+                C(4, l.UnitPrice.GetValueOrDefault().ToString("#,##0.##", Vi), "right"), C(5, $"{l.TaxRate:0.##}%", "right"),
+                C(6, decimal.Round(l.UnitPrice.GetValueOrDefault() * (1 + l.TaxRate / 100m), 2).ToString("#,##0.##", Vi), "right")));
         }
         body.Append(Table(w, rows));
 

@@ -13,8 +13,8 @@ public sealed class PriceList
     public Guid? ParentPriceListId { get; set; }
     public string? AdjustmentReason { get; set; }
     public Guid? AppendixContractId { get; set; }
-    public DateOnly EffectiveFrom { get; set; }
-    public DateOnly EffectiveTo { get; set; }
+    public DateOnly? EffectiveFrom { get; set; }
+    public DateOnly? EffectiveTo { get; set; }
     public PriceListStatus Status { get; set; }
     public Guid CreatedBy { get; set; }
     public Guid OwnerId { get; set; }

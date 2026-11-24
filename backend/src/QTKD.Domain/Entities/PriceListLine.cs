@@ -10,8 +10,8 @@ public sealed class PriceListLine
     public Guid ContractId { get; set; }
     public Guid ServiceId { get; set; }
     public Guid? AreaId { get; set; }
-    public decimal UnitPrice { get; set; }
-    public string Unit { get; set; } = "";
+    public decimal? UnitPrice { get; set; }
+    public string? Unit { get; set; }
     public decimal TaxRate { get; set; }
     public bool IsOpen { get; set; } = true;
     public DateOnly? AppliedFrom { get; set; }

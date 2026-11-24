@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
@@ -14,12 +14,13 @@ import { formatDate } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import { ContractInfoCard } from '../components/ContractInfoCard';
 import { ExistingPriceLists } from '../components/ExistingPriceLists';
+import { usePriceListAutosave } from '../hooks/usePriceListAutosave';
 import { OptionPicker } from '../components/OptionPicker';
 import { newLine, PriceLineTable } from '../components/PriceLineTable';
 import { PriceListNotices } from '../components/PriceListNotices';
 import { PriceListSidePanels } from '../components/PriceListSidePanels';
 import { PriceVersionDialog } from '../components/PriceVersionDialog';
-import type { PriceListDraft, PriceListOptions } from '../types/priceList';
+import type { IncompletePriceListDraft, PriceListDraft, PriceListOptions } from '../types/priceList';
 import { EMPTY_PRICE_LIST_DRAFT, overlapRange, priceConflicts, priceListErrorMessage, priceListFieldErrors } from '../utils/priceListPresentation';
 import './PriceList.css';
 
@@ -42,12 +43,23 @@ export function PriceListCreatePage() {
   const [saveError, setSaveError] = useState<unknown>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [versionOpen, setVersionOpen] = useState(false);
+  const [restoredAt, setRestoredAt] = useState<Date | null>(null);
+  const pendingRestore = useRef<IncompletePriceListDraft | null>(null);
 
   useEffect(() => {
     contractsApi
       .list({ query: { documentType: 'contract', keyword: '', status: '', areaCode: '', contractType: '', page: 1, size: 100 }, variant: 'all' })
       .then((result) => setContracts(result.items))
       .catch(setLoadError);
+  }, []);
+
+  useEffect(() => {
+    priceListsApi.incompleteDraft().then((saved) => {
+      if (!saved) return;
+      pendingRestore.current = saved;
+      setCustomerCode(saved.customerCode);
+      setContractCode(saved.contractCode);
+    }).catch(() => undefined);
   }, []);
 
   const customers = useMemo(
@@ -59,8 +71,8 @@ export function PriceListCreatePage() {
   const badgeOf = (c: ContractListItem) => CONTRACT_STATUS_BADGE[c.status] ?? { label: c.status, tone: 'neutral' as const };
 
   useEffect(() => {
-    setSaveError(null); setScopeError(false); setScopeValue(''); setScopeMode('group');
-    setDraft(EMPTY_PRICE_LIST_DRAFT);
+    setSaveError(null); setScopeError(false);
+    if (!pendingRestore.current) { setScopeValue(''); setScopeMode('group'); setDraft(EMPTY_PRICE_LIST_DRAFT); }
     if (!contractCode) return setOptions({ kind: 'idle' });
     const controller = new AbortController();
     setOptions({ kind: 'loading' });
@@ -71,6 +83,31 @@ export function PriceListCreatePage() {
   }, [contractCode]);
 
   const ready = options.kind === 'ok' ? options.data : null;
+  const autosave = usePriceListAutosave({ contractCode, scopeValue, draft, enabled: ready != null && !saving && pendingRestore.current == null });
+
+  useEffect(() => {
+    const saved = pendingRestore.current;
+    if (!saved || !ready || ready.contract.code !== saved.contractCode) return;
+    pendingRestore.current = null;
+    const picked = new Set(saved.lines.map((line) => line.serviceId));
+    const wholeContract = picked.size === new Set(ready.items.map((item) => item.serviceId)).size;
+    const single = !wholeContract && picked.size === 1;
+    setScopeMode(single ? 'service' : 'group');
+    setScopeValue(picked.size === 0 ? '' : single ? [...picked][0] : 'all');
+    setDraft({
+      effectiveFrom: saved.effectiveFrom ?? '',
+      effectiveTo: saved.effectiveTo ?? '',
+      lines: saved.lines.map((line) => ({
+        ...newLine(ready.items.find((item) => item.serviceId === line.serviceId && (item.areaId ?? null) === line.areaId), ready.units),
+        unit: line.unit ?? '',
+        unitPrice: line.unitPrice == null ? '' : String(line.unitPrice),
+        taxRate: String(line.taxRate),
+      })),
+    });
+    const at = saved.savedAt ? new Date(saved.savedAt) : null;
+    autosave.adopt(saved.code, saved.version, saved.contractCode, at);
+    setRestoredAt(at ?? new Date());
+  }, [ready, autosave]);
   const fieldErrors = priceListFieldErrors(saveError);
   const conflicts = priceConflicts(saveError);
   const apiError = saveError instanceof ApiError ? saveError : null;
@@ -90,13 +127,21 @@ export function PriceListCreatePage() {
     setSaving(true);
     setSaveError(null);
     try {
-      const created = await priceListsApi.create(ready.contract.code, draft);
-      navigate(`/bang-gia/${encodeURIComponent(created.code)}`, { state: { created: true } });
+      const saved = await autosave.flush();
+      const code = saved
+        ? (await priceListsApi.complete(saved.code, saved.version, draft), saved.code)
+        : (await priceListsApi.create(ready.contract.code, draft)).code;
+      navigate(`/bang-gia/${encodeURIComponent(code)}`, { state: { created: true } });
     } catch (error) {
       setSaveError(error);
       if (error instanceof ApiError && error.code === 'USE_NEW_VERSION') setVersionOpen(true);
       setSaving(false);
     }
+  }
+
+  async function discardDraft() {
+    await autosave.discard();
+    setRestoredAt(null); setCustomerCode(''); setContractCode(''); setScopeValue(''); setScopeMode('group'); setDraft(EMPTY_PRICE_LIST_DRAFT);
   }
 
   const contractError = options.kind === 'error' && options.error instanceof ApiError && options.error.code === 'CONTRACT_STATUS' && selectedContract
@@ -118,7 +163,15 @@ export function PriceListCreatePage() {
           <p>Trường có dấu * là bắt buộc. Bảng giá được lưu ở trạng thái Dự thảo, chưa gửi khách hàng xác nhận.</p>
         </div>
         <div className="page-header__actions">
-          <Button variant="secondary" disabled={saving} onClick={() => navigate(ROUTES.dashboard)}>Hủy</Button>
+          {autosave.status !== 'idle' && (
+            <span className="autosave-note" role="status">
+              {autosave.status === 'saving' && 'Đang lưu nháp…'}
+              {autosave.status === 'saved' && autosave.savedAt && `Đã lưu nháp lúc ${autosave.savedAt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`}
+              {autosave.status === 'error' && 'Chưa lưu được nháp'}
+              {autosave.status === 'blocked' && 'Chưa lưu nháp: đã có bảng giá chưa duyệt cùng đối tượng'}
+            </span>
+          )}
+          <Button variant="secondary" disabled={saving} onClick={() => void autosave.discard().then(() => navigate(ROUTES.dashboard))}>Hủy</Button>
           {existing
             ? <ButtonLink to={ROUTES.priceListDetail(existing)}>Mở bảng giá {existing}</ButtonLink>
             : <Button disabled={!ready || saving} onClick={save}>{saving ? 'Đang lưu…' : 'Lưu dự thảo'}</Button>}
@@ -133,6 +186,12 @@ export function PriceListCreatePage() {
               {contractError && selectedContract
                 ? `${selectedContract.code} đang ở trạng thái ${badgeOf(selectedContract).label}. Chỉ lập bảng giá khi khách hàng không bị tạm ngưng và hợp đồng Đã ký. Chọn lại khách hàng, hợp đồng hoặc hủy thao tác.`
                 : priceListErrorMessage(options.error)}
+            </Alert>
+          )}
+          {restoredAt && (
+            <Alert tone="info" title={`Đã khôi phục bản nháp lưu lúc ${restoredAt.toLocaleString('vi-VN')}`}
+              action={<button type="button" className="autosave-link" onClick={() => void discardDraft()}>Bỏ bản nháp</button>}>
+              Các thông tin bạn đã nhập được giữ lại; tiếp tục nhập hoặc bỏ bản nháp để lập mới.
             </Alert>
           )}
           <PriceListNotices error={saveError} scopeError={scopeError} draft={draft} />

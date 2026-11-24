@@ -104,7 +104,7 @@ public sealed class PriceApprovalRepository(QtkdDbContext db, TimeProvider clock
         var areas = await db.Set<Area>().Where(a => areaIds.Contains(a.AreaId)).ToDictionaryAsync(a => a.AreaId, a => a.AreaName, ct);
         return conflicts.SelectMany(p => lines.Where(l => l.PriceListId == p.PriceListId && scope.Contains((l.ServiceId, l.AreaId)))
             .Select(l => new PriceApprovalConflict(p.PriceListCode, p.Status.ToString(), services[l.ServiceId], l.AreaId is Guid id ? areas.GetValueOrDefault(id) : null,
-                p.EffectiveFrom > d.List.EffectiveFrom ? p.EffectiveFrom : d.List.EffectiveFrom, p.EffectiveTo < d.List.EffectiveTo ? p.EffectiveTo : d.List.EffectiveTo))).ToList();
+                p.EffectiveFrom > d.List.EffectiveFrom ? p.EffectiveFrom!.Value : d.List.EffectiveFrom!.Value, p.EffectiveTo < d.List.EffectiveTo ? p.EffectiveTo!.Value : d.List.EffectiveTo!.Value))).ToList();
     }
     public async Task<bool> HasBilledFromAsync(Guid priceListId, DateOnly from, CancellationToken ct)
     {

@@ -32,7 +32,7 @@ Thành công:
 
 - Mọi trường người dùng đã nhập (kể cả trường rỗng một phần, dòng dữ liệu chưa đủ cột) được lưu vào bản nháp của người dùng sau tối đa 5 giây kể từ lần thay đổi cuối.
 - Khi người dùng mở lại đúng loại hồ sơ (và đúng hồ sơ ở chế độ chỉnh sửa), biểu mẫu hiển thị lại đúng các giá trị đã lưu cùng thời điểm lưu gần nhất; người dùng chọn tiếp tục hoặc bỏ bản nháp.
-- Bản nháp không tạo mã hồ sơ chính thức, không xuất hiện trong danh sách hay danh mục chọn của hồ sơ chính thức, không kích hoạt thông báo, quy trình duyệt hay kiểm tra nghiệp vụ.
+- Bản nháp là hồ sơ ở trạng thái Nháp của chính người dùng, không kích hoạt thông báo, quy trình duyệt hay kiểm tra nghiệp vụ cho đến khi người dùng trình.
 - Khi người dùng lưu hoặc trình hồ sơ thành công, bản nháp tương ứng bị xóa.
 
 Thất bại:
@@ -72,28 +72,20 @@ Không lưu vào bản nháp: tệp đính kèm chưa tải lên xong (chỉ lư
 **Quy tắc về trường thiếu**
 
 - Bản nháp không áp dụng kiểm tra trường bắt buộc, định dạng hay quy tắc nghiệp vụ; mọi trường đều được phép rỗng hoặc sai định dạng.
-- Chỉ ràng buộc: tổng kích thước bản nháp không quá 1 MB, mỗi trường văn bản không vượt giới hạn chung của hệ thống, và dữ liệu phải thuộc đúng loại hồ sơ (không chứa trường lạ).
+- Chỉ ràng buộc: dữ liệu phải thuộc đúng loại hồ sơ và đúng khách hàng, hợp đồng người dùng được phép; giá trị sai định dạng được lưu thành trống.
 - Tối thiểu để tạo bản nháp: người dùng đã nhập ít nhất một trường có giá trị. Biểu mẫu mới mở, chưa nhập gì, không tạo bản nháp.
 
 **Lưu ở cơ sở dữ liệu**
 
-Bản nháp được lưu trong một bảng riêng, tách khỏi bảng hồ sơ chính để các bảng chính vẫn giữ nguyên ràng buộc bắt buộc:
+Không có bảng riêng cho bản nháp. Thông tin đang nhập được ghi thẳng vào bảng hồ sơ hiện có với trạng thái Nháp (Dự thảo), các cột chưa nhập để trống (NULL); người sở hữu là người đang nhập:
 
-| Cột | Ý nghĩa |
-|---|---|
-| Mã bản nháp | Khóa chính |
-| Người dùng | Người sở hữu |
-| Loại hồ sơ | Customer, Contract, PriceList, PaymentSheet, Area |
-| Chế độ | Tạo mới hoặc Chỉnh sửa |
-| Mã hồ sơ gốc | Chỉ có khi chỉnh sửa; rỗng khi tạo mới |
-| Dữ liệu biểu mẫu | Nội dung các trường dạng JSON, cho phép trường thiếu |
-| Phiên bản hồ sơ gốc | Dấu phiên bản của hồ sơ khi bắt đầu sửa, dùng phát hiện xung đột |
-| Phiên bản nháp | Số tăng dần mỗi lần lưu, dùng chống ghi đè do nhiều tab |
-| Thời điểm tạo, cập nhật, hết hạn | Phục vụ khôi phục và dọn dẹp |
+| Loại hồ sơ | Bảng | Cột được phép trống khi còn Nháp |
+|---|---|---|
+| Bảng giá | `price_list`, `price_list_line` | Ngày hiệu lực từ/đến; đơn vị tính và đơn giá của từng dòng |
 
-Ràng buộc duy nhất: (Người dùng, Loại hồ sơ, Mã hồ sơ gốc), với tạo mới thì Mã hồ sơ gốc rỗng.
+Hồ sơ nháp chỉ cần định danh tối thiểu (bảng giá: hợp đồng, người lập, mã). Cơ sở dữ liệu chặn hồ sơ rời trạng thái Nháp (trình duyệt, gửi khách hàng...) khi còn trường trống; các bảng khác áp dụng cùng cách khi được bổ sung.
 
-Khi người dùng chọn nút lưu sẵn có trên biểu mẫu tạo mới, hệ thống tạo hồ sơ chính thức trạng thái Nháp theo đúng quy định của loại hồ sơ (UC-CTR-01, UC-PRC-01 và tương đương), lúc đó mới áp dụng các kiểm tra tối thiểu để cấp mã; xem A2.
+Mỗi lần lưu ghi đè đúng hồ sơ nháp đó, không tạo thêm bản mới và không ghi nhật ký kiểm toán. Khi người dùng chọn nút lưu sẵn có trên biểu mẫu, hệ thống kiểm tra đầy đủ rồi cập nhật chính hồ sơ nháp đó (xem A2).
 
 **Thời điểm tự động lưu**
 
@@ -103,19 +95,7 @@ Khi người dùng chọn nút lưu sẵn có trên biểu mẫu tạo mới, h�
 
 **Thời hạn giữ**
 
-- Bản nháp tạo mới giữ 30 ngày kể từ lần cập nhật cuối; bản nháp chỉnh sửa giữ 14 ngày; mỗi lần lưu làm mới thời hạn.
-- Hệ thống dọn các bản nháp quá hạn theo lịch hằng ngày; trước khi xóa không thông báo. Khi mở lại một bản nháp đã quá hạn mà chưa được dọn, vẫn coi là hết hạn và không khôi phục.
-
-**Phân biệt với hồ sơ ở trạng thái Nháp**
-
-| | Bản nháp tự động (UC này) | Hồ sơ trạng thái Nháp |
-|---|---|---|
-| Có mã hồ sơ | Không | Có |
-| Có trong danh sách, tìm kiếm, báo cáo | Không | Có |
-| Người khác thấy | Không | Theo phạm vi quyền của hồ sơ |
-| Kiểm tra bắt buộc | Không | Theo từng loại hồ sơ tại thời điểm lưu |
-| Hiện ở "Hồ sơ chờ tôi xử lý" | Không | Có (UC-CHUNG-07) |
-| Tạo thông báo hoặc quy trình | Không | Không, đến khi trình |
+Bản nháp là hồ sơ ở trạng thái Nháp nên được giữ đến khi người dùng lưu, trình, hủy hoặc chọn "Bỏ bản nháp"; không tự hết hạn. Chỉ người lập khôi phục được bản nháp của mình.
 
 ## Luồng cơ bản
 
@@ -169,19 +149,11 @@ Hồ sơ đã được người khác sửa, đã chuyển sang trạng thái kh
 
 Hệ thống không mở biểu mẫu và không khôi phục; bản nháp được giữ đến hết hạn để người dùng lấy lại nếu quyền được cấp lại.
 
-### E5 — Bản nháp vượt giới hạn (tại bước 6)
-
-Vượt 1 MB hoặc có trường vượt giới hạn: hệ thống không lưu lần đó, hiển thị "Dữ liệu nháp quá lớn, không thể tự động lưu" và giữ bản nháp cuối cùng đã lưu; người dùng vẫn nhập và lưu hồ sơ bình thường.
-
-### E6 — Bản nháp hỏng hoặc sai cấu trúc (tại bước 3)
+### E5 — Bản nháp hỏng hoặc sai cấu trúc (tại bước 3)
 
 Hệ thống bỏ qua bản nháp, hiển thị biểu mẫu mặc định kèm "Không khôi phục được bản nháp" và ghi nhật ký (UC-CHUNG-06); bản nháp lỗi bị xóa khi người dùng lưu nháp mới.
 
-### E7 — Đã đạt giới hạn số bản nháp (tại bước 6)
-
-Mỗi người dùng có tối đa 20 bản nháp chỉnh sửa còn hạn (không tính tạo mới). Khi vượt, hệ thống xóa bản có thời điểm cập nhật cũ nhất; không chặn nhập.
-
-### E8 — Xóa bản nháp khi lưu hồ sơ thất bại (tại bước 8)
+### E6 — Xóa bản nháp khi lưu hồ sơ thất bại (tại bước 8)
 
 Nếu kiểm tra khi lưu hoặc trình báo lỗi, bản nháp không bị xóa và biểu mẫu giữ nguyên giá trị đã nhập; chỉ xóa sau khi hồ sơ chính thức ghi thành công.
 

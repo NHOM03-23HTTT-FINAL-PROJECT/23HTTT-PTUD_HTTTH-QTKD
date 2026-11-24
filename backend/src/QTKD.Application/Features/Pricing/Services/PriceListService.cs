@@ -72,7 +72,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
     }
 
     /// <summary>Saves the edited content and returns whether the customer must be sent the list again.</summary>
-    public async Task<bool> Update(Actor actor, string code, UpdatePriceList request, CancellationToken ct)
+    public async Task<bool> Update(Actor actor, string code, UpdatePriceList request, CancellationToken ct, bool completing = false)
     {
         Require(actor);
         var p = await repository.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
@@ -84,7 +84,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         var items = await repository.ContractItemsAsync(contract.Id, ct);
         var errors = new Dictionary<string, string>();
         var (from, to, lines) = Validate(request.EffectiveFrom, request.EffectiveTo, request.Lines, items, errors);
-        var reason = (request.Reason ?? "").Trim();
+        var reason = completing ? "Hoàn thiện bản nháp" : (request.Reason ?? "").Trim();
         if (reason.Length == 0) errors["reason"] = "Nhập lý do điều chỉnh.";
         else if (reason.Length > 2000) errors["reason"] = "Lý do điều chỉnh tối đa 2000 ký tự.";
 
@@ -112,9 +112,9 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         var start = from!.Value;
         var finish = to!.Value;
         var unchanged = start == p.EffectiveFrom && finish == p.EffectiveTo &&
-            lines.Select(l => (l.Item.ServiceId, l.Item.AreaId, l.Unit, l.UnitPrice, l.TaxRate)).ToHashSet()
+            lines.Select(l => (l.Item.ServiceId, l.Item.AreaId, (string?)l.Unit, (decimal?)l.UnitPrice, l.TaxRate)).ToHashSet()
                 .SetEquals(p.Lines.Select(l => (l.ServiceId, l.AreaId, l.Unit, l.UnitPrice, l.TaxRate)));
-        if (unchanged) throw new BusinessException("NO_CHANGES", 422, new { message = "Không có nội dung cần cập nhật." });
+        if (unchanged && !completing) throw new BusinessException("NO_CHANGES", 422, new { message = "Không có nội dung cần cập nhật." });
 
         // The list itself and the versions it would replace never count as conflicts.
         var live = (await repository.LiveListsAsync(contract.Id, ct)).ToDictionary(l => l.Id);
@@ -127,6 +127,49 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
             await CheckExisting(contract.Id, start, finish, lines, exclude, ct);
         }, ct);
         return (await repository.ActivityAsync([p.Id], ct)).Sends.Any(s => s.Version == p.Version);
+    }
+
+    /// <summary>Autosaves what the user has entered so far; missing or invalid fields are stored empty.</summary>
+    public async Task<object> Autosave(Actor actor, string contractCode, AutosavePriceList request, CancellationToken ct)
+    {
+        Require(actor);
+        var contract = await Eligible(actor, contractCode, ct);
+        var items = await repository.ContractItemsAsync(contract.Id, ct);
+        var from = DateOnly.TryParseExact(request.EffectiveFrom, "yyyy-MM-dd", out var f) ? f : (DateOnly?)null;
+        var to = DateOnly.TryParseExact(request.EffectiveTo, "yyyy-MM-dd", out var t) ? t : (DateOnly?)null;
+        if (from > to) to = null;
+
+        var lines = new List<WorkingPriceLine>();
+        var seen = new HashSet<(Guid, Guid?)>();
+        foreach (var line in request.Lines ?? [])
+        {
+            var item = items.FirstOrDefault(x => x.ServiceId == line.ServiceId && x.AreaId == line.AreaId);
+            if (item == null || !seen.Add((item.ServiceId, item.AreaId))) continue;
+            var unit = Units.FirstOrDefault(u => u.Equals(line.Unit?.Trim(), StringComparison.OrdinalIgnoreCase));
+            decimal? price = line.UnitPrice is > 0 and < 1_000_000_000_000_000m && decimal.Round(line.UnitPrice, 2) == line.UnitPrice ? line.UnitPrice : null;
+            var tax = line.TaxRate is >= 0 and <= 100 && decimal.Round(line.TaxRate, 2) == line.TaxRate ? line.TaxRate : 0;
+            lines.Add(new WorkingPriceLine(item, unit, price, tax));
+        }
+        var (code, version) = await repository.SaveWorkingDraftAsync(actor, contract.Id, request.Code, request.BaseVersion, from, to, lines, ct);
+        return new { code, version };
+    }
+
+    /// <summary>The user's latest price list draft that is still incomplete, for restoring the form.</summary>
+    public async Task<object?> IncompleteDraft(Actor actor, CancellationToken ct)
+    {
+        Require(actor);
+        var p = await repository.FindIncompleteDraftAsync(actor, ct);
+        return p == null ? null : new
+        {
+            p.Code, p.Version, p.ContractCode, p.CustomerCode, p.EffectiveFrom, p.EffectiveTo, savedAt = p.UpdatedAt,
+            lines = p.Lines.Select(l => new { l.ServiceId, l.AreaId, l.Unit, l.UnitPrice, l.TaxRate })
+        };
+    }
+
+    public Task DiscardDraft(Actor actor, string code, CancellationToken ct)
+    {
+        Require(actor);
+        return repository.DeleteDraftAsync(actor, code, ct);
     }
 
     /// <summary>Cancels an unapproved list and returns whether a notice to the customer was queued.</summary>

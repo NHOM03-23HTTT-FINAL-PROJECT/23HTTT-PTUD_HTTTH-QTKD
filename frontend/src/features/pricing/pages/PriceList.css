@@ -248,3 +248,6 @@
 .price-edit__bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .price-edit__bar h2 { margin: 0 0 4px; }
 .price-edit__actions { display: flex; gap: 8px; }
+
+.autosave-note { align-self: center; color: var(--color-text-muted, #5b6472); font-size: 13px; }
+.autosave-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

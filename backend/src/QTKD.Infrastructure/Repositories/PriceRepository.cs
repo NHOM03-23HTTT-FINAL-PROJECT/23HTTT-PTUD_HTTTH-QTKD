@@ -29,7 +29,7 @@ public sealed partial class PriceRepository(QtkdDbContext db, ILogger<PriceRepos
             return id;
         }
         return rows.Select(x => new PriceRow(x.p.PriceListId,x.p.ContractId,x.ContractCode,x.CustomerId,x.p.CreatedBy,x.p.VersionNo,
-            x.p.Status.ToString(),x.p.EffectiveFrom,x.p.EffectiveTo,x.p.AppliedFrom,x.p.AppliedTo,x.p.ParentPriceListId,
+            x.p.Status.ToString(),x.p.EffectiveFrom.GetValueOrDefault(),x.p.EffectiveTo.GetValueOrDefault(),x.p.AppliedFrom,x.p.AppliedTo,x.p.ParentPriceListId,
             Root(x.p.PriceListId),x.p.AppendixContractId,x.p.AdjustmentReason,x.p.RecipientContactId,x.p.PriceListCode)).ToArray();
     }
     public async Task<PriceRow?> Find(Guid id, CancellationToken ct) =>
@@ -51,7 +51,7 @@ public sealed partial class PriceRepository(QtkdDbContext db, ILogger<PriceRepos
         var items = await (from l in Lines.AsNoTracking() join s in db.Services on l.ServiceId equals s.ServiceId
             join area in db.Areas on l.AreaId equals area.AreaId into areas
             from a in areas.DefaultIfEmpty() where l.PriceListId == row.Id orderby s.ServiceName,a.AreaName
-            select new PriceItem(l.LineId,l.ServiceId,l.AreaId,s.ServiceName,a == null ? "" : a.AreaName,l.Unit,l.UnitPrice)).ToArrayAsync(ct);
+            select new PriceItem(l.LineId,l.ServiceId,l.AreaId,s.ServiceName,a == null ? "" : a.AreaName,l.Unit ?? "",l.UnitPrice.GetValueOrDefault())).ToArrayAsync(ct);
         var key = await db.Database.SqlQuery<string>($"SELECT qtkd.price_content_key({row.Id}) AS \"Value\"").SingleAsync(ct);
         var readiness = await db.Database.SqlQuery<string>($"""
             SELECT qtkd.price_readiness({row.Id},(clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::text AS "Value"

@@ -149,7 +149,7 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
         var ids = lines.Select(l => l.PriceListId).Distinct().ToList();
 
         var lists = await (from p in db.Set<PriceList>().AsNoTracking()
-                           where ids.Contains(p.PriceListId)
+                           where ids.Contains(p.PriceListId) && p.EffectiveFrom != null && p.EffectiveTo != null
                            join c in db.Set<Contract>().AsNoTracking() on p.ContractId equals c.ContractId into contracts
                            from c in contracts.DefaultIfEmpty()
                            join cu in db.Set<Customer>().AsNoTracking() on c.CustomerId equals cu.CustomerId into customers
@@ -165,7 +165,7 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
         return lists.Select(p =>
         {
             var names = lines.Where(l => l.PriceListId == p.PriceListId && l.Name != null).Select(l => l.Name).ToList();
-            return new AreaPriceListRecord(p.PriceListId, p.Version, p.EffectiveFrom, p.EffectiveTo, p.Effective, p.Title,
+            return new AreaPriceListRecord(p.PriceListId, p.Version, p.EffectiveFrom!.Value, p.EffectiveTo!.Value, p.Effective, p.Title,
                 p.Customer, names.Count == 0 ? null : string.Join(", ", names));
         }).ToList();
     }

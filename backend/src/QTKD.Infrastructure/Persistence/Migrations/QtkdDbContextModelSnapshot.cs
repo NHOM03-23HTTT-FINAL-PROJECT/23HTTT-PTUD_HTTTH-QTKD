@@ -1605,11 +1605,11 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
-                    b.Property<DateOnly>("EffectiveFrom")
+                    b.Property<DateOnly?>("EffectiveFrom")
                         .HasColumnType("date")
                         .HasColumnName("effective_from");
 
-                    b.Property<DateOnly>("EffectiveTo")
+                    b.Property<DateOnly?>("EffectiveTo")
                         .HasColumnType("date")
                         .HasColumnName("effective_to");
 
@@ -1809,11 +1809,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnName("tax_rate");
 
                     b.Property<string>("Unit")
-                        .IsRequired()
                         .HasColumnType("character varying(50)")
                         .HasColumnName("unit");
 
-                    b.Property<decimal>("UnitPrice")
+                    b.Property<decimal?>("UnitPrice")
                         .HasColumnType("numeric(19,2)")
                         .HasColumnName("unit_price");
 

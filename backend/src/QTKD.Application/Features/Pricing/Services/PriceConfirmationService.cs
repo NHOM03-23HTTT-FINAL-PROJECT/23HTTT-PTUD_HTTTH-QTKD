@@ -161,7 +161,7 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
         var payload = JsonSerializer.Serialize(new
         {
             fileName, format, version = p.Version, contentAt, lineCount = p.Lines.Count,
-            effectiveFrom = p.EffectiveFrom.ToString("yyyy-MM-dd"), effectiveTo = p.EffectiveTo.ToString("yyyy-MM-dd"),
+            effectiveFrom = p.EffectiveFrom?.ToString("yyyy-MM-dd"), effectiveTo = p.EffectiveTo?.ToString("yyyy-MM-dd"),
             handoverDate = handover?.ToString("yyyy-MM-dd")
         });
         async Task Deliver()
@@ -248,7 +248,7 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
                 responseDate = date.ToString("yyyy-MM-dd"), note = note.Length == 0 ? null : note,
                 content = new
                 {
-                    p.Code, p.Version, effectiveFrom = p.EffectiveFrom.ToString("yyyy-MM-dd"), effectiveTo = p.EffectiveTo.ToString("yyyy-MM-dd"),
+                    p.Code, p.Version, effectiveFrom = p.EffectiveFrom?.ToString("yyyy-MM-dd"), effectiveTo = p.EffectiveTo?.ToString("yyyy-MM-dd"),
                     lines = p.Lines.Select(l => new { l.ServiceId, l.ServiceName, l.AreaId, l.AreaName, l.Unit, l.UnitPrice, l.TaxRate })
                 }
             });
