@@ -39,7 +39,7 @@ const KIND_META: Record<ImpactKind, { label: string; stat: string; icon: IconNam
   service: { label: 'Dịch vụ', stat: 'Dịch vụ chưa tính phí', icon: 'alert', source: 'phân hệ Sản lượng', department: 'Kế toán' },
   approval: { label: 'Hồ sơ', stat: 'Hồ sơ đang duyệt', icon: 'inbox', source: 'phân hệ Phê duyệt', department: 'Kinh doanh' },
 };
-const KINDS = Object.keys(KIND_META) as ImpactKind[];
+const KINDS: ImpactKind[] = ['contract', 'approval'];
 
 type ServerAlert = 'notification-unavailable' | 'save-failed' | 'network' | 'conflict' | 'forbidden' | 'review-incomplete' | 'review-failed' | 'plan-incomplete';
 
@@ -364,8 +364,8 @@ function SuspendFlow({ customer }: { customer: Customer }) {
               <div className="customer-card__heading">
                 <h2>Hồ sơ và công việc bị ảnh hưởng</h2>
                 <p>
-                  Rà soát hợp đồng còn hiệu lực, công việc đang thực hiện, dịch vụ chưa tính phí và hồ sơ đang duyệt. Tạm ngưng
-                  không tự hủy hoặc dừng các mục này.
+                  Rà soát hợp đồng còn hiệu lực và hồ sơ đang duyệt (hợp đồng, bảng thanh toán). Tạm ngưng không tự hủy hoặc
+                  dừng các mục này.
                 </p>
               </div>
               <div className="impact-table__wrap">

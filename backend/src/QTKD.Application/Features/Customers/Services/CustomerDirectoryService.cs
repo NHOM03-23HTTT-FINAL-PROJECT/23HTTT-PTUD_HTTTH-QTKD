@@ -44,7 +44,7 @@ public sealed partial class CustomerService
     }
 
     private async Task<DirectoryResult> DirectoryWrite(Guid actorId, Guid session, string code, string key, string operation,
-        object request, Func<CustomerRecord, ContactPerson[], Task> write, CancellationToken ct)
+        object request, Func<CustomerRecord, ContactPerson[], Task> write, CancellationToken ct, string? draftForm = null)
     {
         Key(key);
         await using var tx = await repository.Begin(ct);
@@ -57,6 +57,7 @@ public sealed partial class CustomerService
         if (result is null)
         {
             await write(row, await repository.Contacts(row.Id, ct));
+            if (draftForm is not null) await repository.ClearEditDraft(row.Id, actorId, draftForm, ct);
             var updated = await Find(actor, row.Id, ct);
             result = new(await View(updated, ct), await repository.Contacts(row.Id, ct), updated.Version == row.Version);
             await Receipt(actorId, operation, key, hash, row.Id, result, ct);
@@ -83,7 +84,7 @@ public sealed partial class CustomerService
             await DirectoryAudit(actor, row, "CUSTOMER_TAX_CHANGED", new { row.Version, row.TaxCode },
                 new { version = row.Version + 1, taxCode, basis }, reason, ct);
             await repository.ChangeTax(row.Id, taxCode, ct);
-        }, ct);
+        }, ct, "tax");
 
     private static ContactValues ValidatePerson(ContactValues? raw)
     {
@@ -133,7 +134,7 @@ public sealed partial class CustomerService
                 await PrimaryAudit(actor, row, contacts.SingleOrDefault(c => c.IsPrimary), next, ct);
             }
             await repository.TouchDirectory(row.Id, ct);
-        }, ct);
+        }, ct, id.HasValue ? "edit-person:" + id.Value.ToString("D") : "add-person");
 
     public Task<DirectoryResult> RemovePerson(Guid actor, Guid session, string code, Guid id, string key, RemovePersonRequest request, CancellationToken ct) =>
         DirectoryWrite(actor, session, code, key, "remove-person", new { id, request }, async (row, contacts) =>

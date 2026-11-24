@@ -10,6 +10,10 @@ public sealed record CustomerRecord(Guid Id, string Name, string TaxCode, string
     DateTime? UpdatedAt, string Code, string? LegacyInterestedServices);
 public sealed record CustomerValues(string Name, string TaxCode, string Address, string Representative,
     string ContactName, string ContactTitle, string Phone, string Email, string Group, string[] Services);
+/// <summary>What a customer draft holds: anything missing or malformed is null or empty.</summary>
+public sealed record CustomerDraftValues(string Name, string? TaxCode, string? Address, string? Representative,
+    string ContactName, string ContactTitle, string Phone, string Email, string? Group, string[] Services);
+public sealed record CustomerDraftRecord(string Code, int Version, DateTime? SavedAt, CustomerDraftValues Values);
 public sealed record CustomerReceipt(Guid CustomerId, string Hash, string Response);
 public sealed record CustomerAuditEntry(Guid ActorId, Guid EntityId, string EntityType, string Action,
     string? StatusBefore, string? StatusAfter, string? ValueBefore, string? ValueAfter, string? Note);

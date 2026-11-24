@@ -146,7 +146,7 @@ public sealed partial class PriceRepository(QtkdDbContext db, ILogger<PriceRepos
             ActorId = actor,
             EntityId = version.PriceListId,
             EntityType = "PriceList",
-            Action = working is null ? "PRICE_REVISION_CREATED" : "PRICE_REVISION_UPDATED",
+            Action = working is null || working.Reason is null ? "PRICE_REVISION_CREATED" : "PRICE_REVISION_UPDATED",
             ActedAt = DateTime.UtcNow,
             Note = version.AdjustmentReason,
             ValueAfter = JsonSerializer.Serialize(new

@@ -1013,7 +1013,6 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnName("account_manager_id");
 
                     b.Property<string>("Address")
-                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("address");
 
@@ -1053,6 +1052,13 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp(6) with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<string>("EditDrafts")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("edit_drafts")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
                     b.Property<string>("Email")
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
@@ -1067,8 +1073,13 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("interested_services");
 
+                    b.Property<bool>("IsDraft")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_draft");
+
                     b.Property<string>("LegalRepresentative")
-                        .IsRequired()
                         .HasColumnType("character varying(200)")
                         .HasColumnName("legal_representative");
 
@@ -1126,7 +1137,6 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnName("status_review_metadata");
 
                     b.Property<string>("TaxCode")
-                        .IsRequired()
                         .HasColumnType("character varying(13)")
                         .HasColumnName("tax_code");
 
@@ -1158,7 +1168,8 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TaxCode")
                         .IsUnique()
-                        .HasDatabaseName("customer_tax_code_key");
+                        .HasDatabaseName("customer_tax_code_key")
+                        .HasFilter("NOT is_draft");
 
                     b.ToTable("customer", "qtkd");
                 });

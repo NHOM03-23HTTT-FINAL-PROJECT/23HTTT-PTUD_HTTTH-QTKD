@@ -464,8 +464,8 @@ public sealed partial class CustomerReactivationPostgresTests
         f.Source.Allowed = true; f.Source.Missing = true;
         Assert.Equal("REVIEW_INCOMPLETE", await Error(await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())));
         f.Source.Missing = false; f.Source.Basis = null;
-        Assert.Equal("REVIEW_INCOMPLETE", await Error(await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())));
-        f.Source.Basis = "Xác nhận từ nguồn thử"; f.Source.CheckStatus = "unknown";
+        Assert.Equal("VALIDATION", await Error(await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())));
+        f.Source.Basis = "Xác nhận từ nguồn thử"; f.Source.CheckStatus = "unmet";
         Assert.Equal("CONDITIONS_NOT_MET", await Error(await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())));
         f.Source.CheckStatus = "met";
         var noDecision = await f.Customer(decision: false);
@@ -518,7 +518,7 @@ public sealed partial class CustomerReactivationPostgresTests
             """, id));
         await Task.WhenAll(f.PublishNotifications(), f.PublishNotifications());
         var total = await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id AND record_type='Customer' AND send_status='Sent'", id);
-        Assert.True(total >= 3);
+        Assert.True(total >= 2);
         Assert.Equal(0, await f.Count("SELECT count(*) FROM (SELECT recipient_id FROM qtkd.notification WHERE record_id=@id GROUP BY recipient_id HAVING count(*)>1) x", id));
         Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/suspend", request, key)).StatusCode);
         await f.PublishNotifications();

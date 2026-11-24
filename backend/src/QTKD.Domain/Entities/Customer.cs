@@ -7,9 +7,13 @@ public sealed class Customer
     public string CustomerCode { get; set; } = "";
     public Guid CustomerId { get; set; }
     public string CustomerName { get; set; } = "";
+    // Tax code, address and representative are null only while IsDraft; drafts are hidden from every other query.
     public string TaxCode { get; set; } = "";
     public string Address { get; set; } = "";
     public string LegalRepresentative { get; set; } = "";
+    public bool IsDraft { get; set; }
+    /// <summary>Unsaved edit forms per user: { userId: { form: { baseVersion, savedAt, values } } }.</summary>
+    public string EditDrafts { get; set; } = "{}";
     public string? ContactName { get; set; }
     public string? ContactTitle { get; set; }
     public string? Phone { get; set; }

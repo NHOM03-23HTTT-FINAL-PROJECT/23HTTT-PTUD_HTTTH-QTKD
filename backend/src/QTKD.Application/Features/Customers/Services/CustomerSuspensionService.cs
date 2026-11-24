@@ -15,6 +15,25 @@ public sealed partial class CustomerService
         new("DE_NGHI_KH", "Theo đề nghị của khách hàng"), new("KHAC", "Lý do khác")
     ];
 
+    private static readonly Dictionary<string, string> DepartmentNames = new(StringComparer.OrdinalIgnoreCase)
+        { ["KD"] = "Kinh doanh", ["KT"] = "Khai thác", ["KTOAN"] = "Kế toán", ["PC"] = "Pháp chế" };
+    private static string DepartmentName(string department) => DepartmentNames.GetValueOrDefault(department, department);
+
+    private static Dictionary<string, string> SuspensionMessages(CustomerRecord row, CustomerActor actor, string reasonGroup,
+        string reason, SuspensionPlanItem[] plan, string note, string[] departments)
+    {
+        var group = SuspensionReasons.Single(g => g.Code == reasonGroup).Label;
+        var header = $"Khách hàng {row.Code} – {row.Name} đã được tạm ngưng theo quyết định của {actor.Name}. Lý do: {group} – {reason}.";
+        return departments.Select(DepartmentName).Append("Kinh doanh").Distinct().ToDictionary(d => d, d =>
+        {
+            var work = plan.Where(p => DepartmentName(p.Department) == d).Select(p => $"{p.Code}: {p.Option}").ToArray();
+            var body = work.Length > 0
+                ? $" Việc phòng {d} cần phối hợp: {string.Join("; ", work)}."
+                : $" Phòng {d} không có hồ sơ cần phối hợp; không phát sinh giao dịch dịch vụ mới với khách hàng này.";
+            return header + body + (note.Length > 0 ? $" Ghi chú phối hợp: {note}" : "");
+        });
+    }
+
     private static string ReviewToken(CustomerRecord row, SuspensionSourceResult source) =>
         Hash(new { row.Id, row.Version, source.Complete, source.Fingerprint, source.Items, source.FailedKinds,
             source.MissingSources, source.NotificationDepartments });
@@ -82,7 +101,8 @@ public sealed partial class CustomerService
         var updated = await Find(actor, row.Id, ct);
         await Audit(actor.Id, "CUSTOMER_SUSPENDED", row, updated, reason, ct,
             new { id = decision, plan, coordinationNote = note });
-        await repository.AddStatusNotifications(decision, source.NotificationDepartments, ct);
+        await repository.AddStatusNotifications(decision, SuspensionMessages(updated, actor, request.ReasonGroup!, reason, plan, note,
+            source.NotificationDepartments), ct);
         var result = new StatusChangeResult(await View(updated, ct), false);
         await Receipt(actorId, "suspend", key, hash, row.Id, result, ct);
         await tx.Commit(ct);

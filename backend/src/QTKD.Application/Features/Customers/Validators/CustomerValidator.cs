@@ -5,8 +5,8 @@ namespace QTKD.Application.Features.Customers;
 
 public static class CustomerValidator
 {
-    private static readonly HashSet<string> Groups = ["XNK", "HANG_TAU", "SAN_XUAT", "FORWARDER", "THUONG_MAI"];
-    private static readonly HashSet<string> Services = ["LUU_KHO", "BOC_XEP", "VAN_CHUYEN_ND", "KHAI_THAC_CANG", "VAN_HANH_TB"];
+    internal static readonly HashSet<string> Groups = ["XNK", "HANG_TAU", "SAN_XUAT", "FORWARDER", "THUONG_MAI"];
+    internal static readonly HashSet<string> Services =["LUU_KHO", "BOC_XEP", "VAN_CHUYEN_ND", "KHAI_THAC_CANG", "VAN_HANH_TB"];
     public static CustomerDraft Validate(CustomerDraft? draft, string? taxCode = null, string? legacyGroup = null, bool hasPersonChannel = false)
     {
         if (draft is null) throw new BusinessException("VALIDATION", 400);
