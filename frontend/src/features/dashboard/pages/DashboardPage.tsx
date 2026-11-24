@@ -121,7 +121,6 @@ export function DashboardPage() {
   const { user } = useAuth();
   const location = useLocation();
   const [opsData, setOpsData] = useState<AreaDashboardDto | null>(() => cachedOpsData || areasApi.getCachedDashboard());
-  const [opsLoading, setOpsLoading] = useState(() => !opsData);
   const [opsError, setOpsError] = useState(false);
   const [opsRetry, setOpsRetry] = useState(0);
   const { unread, setPanelOpen } = useNotifications();
@@ -132,7 +131,6 @@ export function DashboardPage() {
     if (workspace === 'khai-thac') {
       let active = true;
       setOpsError(false);
-      if (!cachedOpsData) setOpsLoading(true);
       areasApi.fetchDashboardAsync().then((res) => {
         if (!active) return;
         if (res) {
@@ -141,7 +139,6 @@ export function DashboardPage() {
         } else {
           setOpsError(true);
         }
-        setOpsLoading(false);
       });
       return () => {
         active = false;
@@ -161,8 +158,6 @@ export function DashboardPage() {
       <SalesStaffWorkspace
         user={user}
         forbidden={forbidden}
-        unread={unread}
-        onOpenNotifications={() => setPanelOpen(true)}
       />
     );
   }
@@ -181,12 +176,9 @@ export function DashboardPage() {
       <OperationsStaffWorkspace
         user={user}
         forbidden={forbidden}
-        unread={unread}
-        onOpenNotifications={() => setPanelOpen(true)}
-        data={operations}
-        loading={opsLoading}
-        error={opsError}
-        onRetry={() => setOpsRetry((value) => value + 1)}
+        areas={operations}
+        areasError={opsError}
+        onRetryAreas={() => setOpsRetry((value) => value + 1)}
       />
     );
   }
@@ -196,12 +188,9 @@ export function DashboardPage() {
       <OperationsManagerWorkspace
         user={user}
         forbidden={forbidden}
-        unread={unread}
-        onOpenNotifications={() => setPanelOpen(true)}
-        data={operationsManager}
-        loading={opsLoading}
-        error={opsError}
-        onRetry={() => setOpsRetry((value) => value + 1)}
+        areas={operationsManager}
+        areasError={opsError}
+        onRetryAreas={() => setOpsRetry((value) => value + 1)}
       />
     );
   }

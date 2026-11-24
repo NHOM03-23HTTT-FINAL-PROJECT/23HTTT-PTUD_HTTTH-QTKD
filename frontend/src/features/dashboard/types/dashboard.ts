@@ -22,6 +22,8 @@ export type StatItem = {
   hint: string;
   icon: IconName;
   to?: string;
+  /** Viền cảnh báo khi có hồ sơ quá hạn hoặc sắp đến hạn. */
+  alert?: boolean;
 };
 
 export type Badge = { label: string; tone: BadgeTone };

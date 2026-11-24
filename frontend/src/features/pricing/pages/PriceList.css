@@ -50,6 +50,7 @@
 /* Bảng dòng giá: cột cố định, không xuống dòng ở khu vực/đơn vị, cuộn ngang khi hẹp. */
 .price-table-wrap { overflow-x: auto; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; }
 .price-table-wrap .price-table { border: 0; min-width: 760px; }
+.price-table-wrap .price-table.price-table--list { min-width: 900px; }
 .price-table--lines { table-layout: fixed; }
 .price-table--lines td { vertical-align: top; }
 .price-table--lines .c-stt { width: 44px; }
@@ -127,6 +128,15 @@
 .price-group__contract { margin-top: 16px; }
 .price-group__contract h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
 .price-table--clickable tbody tr { cursor: pointer; }
+.price-table--list { table-layout: fixed; min-width: 900px; }
+.price-table--list td, .price-table--list th { vertical-align: middle; overflow-wrap: anywhere; }
+.price-table--list .c-code { width: 15%; }
+.price-table--list .c-ver { width: 9%; }
+.price-table--list .c-period { width: 20%; }
+.price-table--list .c-lines { width: 10%; }
+.price-table--list .c-status { width: 14%; }
+.price-table--list .c-confirm { width: 18%; }
+.price-table--list .c-by { width: 14%; }
 .price-table--clickable tbody tr:hover td { background: var(--accent-soft, #eff6ff); }
 
 /* SYS-PRC-03 · gửi chính thức */

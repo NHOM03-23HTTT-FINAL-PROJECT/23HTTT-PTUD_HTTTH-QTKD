@@ -105,7 +105,7 @@ export function PendingTasksCard({ pending, unread, onOpenNotifications }: {
 export function StatGrid({ stats, compact = false }: { stats: StatItem[]; compact?: boolean }) {
   if (stats.length === 0) return null;
   return (
-    <div className={compact ? 'stat-grid stat-grid--2' : 'stat-grid'}>
+    <div className={compact ? 'stat-grid stat-grid--2' : stats.length === 5 ? 'stat-grid stat-grid--5' : stats.length === 3 ? 'stat-grid stat-grid--3' : 'stat-grid'}>
       {stats.map((stat) => {
         const content = (
           <>
@@ -120,11 +120,11 @@ export function StatGrid({ stats, compact = false }: { stats: StatItem[]; compac
           </>
         );
         return stat.to ? (
-          <Link key={stat.label} to={stat.to} className="card stat-card stat-card--link">
+          <Link key={stat.label} to={stat.to} className={stat.alert ? 'card stat-card stat-card--link stat-card--alert' : 'card stat-card stat-card--link'}>
             {content}
           </Link>
         ) : (
-          <div key={stat.label} className="card stat-card">
+          <div key={stat.label} className={stat.alert ? 'card stat-card stat-card--alert' : 'card stat-card'}>
             {content}
           </div>
         );
@@ -357,9 +357,9 @@ export function ProgressCard({ progress }: { progress: ContractProgress }) {
   );
 }
 
-export function ActivityCard({ title, items }: { title: string; items: ActivityItem[] }) {
+export function ActivityCard({ title, subtitle, items }: { title: string; subtitle?: string; items: ActivityItem[] }) {
   return (
-    <PanelCard title={title} className="activity-card">
+    <PanelCard title={title} subtitle={subtitle} className="activity-card">
       {items.map((item) => (
         <div key={item.title} className="activity-item">
           <span className={`activity-item__dot activity-item__dot--${item.tone}`} />

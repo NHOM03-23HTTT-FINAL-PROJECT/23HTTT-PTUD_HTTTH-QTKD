@@ -29,6 +29,7 @@ export const CONTRACT_STATUS_OPTIONS: { value: ContractStatusFilter; label: stri
   { value: 'needs-action', label: 'Cần tôi xử lý' },
   { value: 'in-progress', label: 'Đang duyệt' },
   { value: 'later-step', label: 'Đang ở Pháp chế / Ban Giám đốc' },
+  { value: 'expiring', label: 'Sắp hết hạn (30 ngày)' },
   ...(Object.keys(CONTRACT_STATUS_BADGE) as ContractStatus[]).map((value) => ({
     value,
     label: CONTRACT_STATUS_BADGE[value].label,
@@ -38,6 +39,7 @@ export const CONTRACT_STATUS_OPTIONS: { value: ContractStatusFilter; label: stri
 export function contractStatusFilterLabel(value: ContractStatusFilter): string {
   if (value === 'needs-action') return 'Cần tôi xử lý';
   if (value === 'later-step') return 'Đang ở Pháp chế / Ban Giám đốc';
+  if (value === 'expiring') return 'Sắp hết hạn (30 ngày)';
   return value === 'in-progress' ? 'Đang duyệt' : CONTRACT_STATUS_BADGE[value].label;
 }
 

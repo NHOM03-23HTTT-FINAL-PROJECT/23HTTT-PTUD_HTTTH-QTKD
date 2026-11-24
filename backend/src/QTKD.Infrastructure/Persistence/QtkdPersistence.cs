@@ -31,6 +31,9 @@ public static class QtkdPersistence
         services.AddDbContext<QtkdDbContext>((sp, options) =>
             options.UseNpgsql(connectionString(sp), pg => Configure(pg, enumNames)));
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<ISalesDashboardRepository, SalesDashboardRepository>();
+        services.AddScoped<ISalesManagerDashboardRepository, SalesManagerDashboardRepository>();
+        services.AddScoped<IOperationsDashboardRepository, OperationsDashboardRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<INotificationDeliveryRepository, NotificationDeliveryRepository>();
         services.AddScoped<ContractRepository>();

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '@/app/providers/AuthProvider';
 import { Alert } from '@/components/feedback/Alert';
 import { ButtonLink } from '@/components/button/Button';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
@@ -7,12 +8,16 @@ import { ROUTES } from '@/constants/routes';
 import { formatDate } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import type { PriceListSummary } from '../types/priceList';
-import { CONFIRMATION_BADGE, PRICE_LIST_STATUS_BADGE, priceListErrorMessage } from '../utils/priceListPresentation';
+import { CONFIRMATION_BADGE, PRICE_LIST_STATUS_BADGE, priceListErrorMessage, statusLabel } from '../utils/priceListPresentation';
 import './PriceList.css';
 
 type State = { kind: 'loading' } | { kind: 'ok'; items: PriceListSummary[] } | { kind: 'error'; error: unknown };
 
 type CustomerGroup = { code: string; name: string; contracts: { code: string; lists: PriceListSummary[] }[] };
+
+const STATUS_LABELS = [...new Set(Object.values(PRICE_LIST_STATUS_BADGE).map((b) => b.label))];
+
+const normalize = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase();
 
 /** Gom bảng giá theo khách hàng, rồi theo hợp đồng của khách hàng đó. */
 function group(items: PriceListSummary[]): CustomerGroup[] {
@@ -30,6 +35,7 @@ function group(items: PriceListSummary[]): CustomerGroup[] {
 /** Danh sách bảng giá theo khách hàng và hợp đồng; chọn một bảng giá để xem chi tiết. */
 export function PriceListListPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -44,9 +50,9 @@ export function PriceListListPage() {
 
   const groups = useMemo(() => {
     if (state.kind !== 'ok') return [];
-    const q = search.trim().toLowerCase();
-    return group(state.items.filter((i) => (!status || i.status === status)
-      && (!q || [i.code, i.customerCode, i.customerName, i.contractCode].some((v) => v.toLowerCase().includes(q)))));
+    const q = normalize(search.trim());
+    return group(state.items.filter((i) => (!status || statusLabel(i.status) === status)
+      && (!q || [i.code, i.customerCode, i.customerName, i.contractCode].some((v) => normalize(v).includes(q)))));
   }, [state, search, status]);
 
   return (
@@ -57,13 +63,13 @@ export function PriceListListPage() {
           <h1>Danh sách bảng giá</h1>
           <p>Bảng giá theo từng khách hàng và hợp đồng. Chọn một bảng giá để xem chi tiết.</p>
         </div>
-        <div className="page-header__actions"><ButtonLink to={ROUTES.priceListCreate}>Lập bảng giá</ButtonLink></div>
+        {user?.permissions.has('contracts.create') && <div className="page-header__actions"><ButtonLink to={ROUTES.priceListCreate}>Lập bảng giá</ButtonLink></div>}
       </div>
       <div className="price-filter">
         <input className="price-input" type="search" placeholder="Tìm mã bảng giá, khách hàng, hợp đồng…" aria-label="Tìm bảng giá" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select className="price-input" aria-label="Lọc theo trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Tất cả trạng thái</option>
-          {Object.entries(PRICE_LIST_STATUS_BADGE).map(([value, b]) => <option key={value} value={value}>{b.label}</option>)}
+          {STATUS_LABELS.map((label) => <option key={label} value={label}>{label}</option>)}
         </select>
       </div>
       {state.kind === 'loading' && <p role="status">Đang tải danh sách bảng giá…</p>}
@@ -76,7 +82,8 @@ export function PriceListListPage() {
             <div key={contract.code} className="price-group__contract">
               <h3>Hợp đồng {contract.code}</h3>
               <div className="price-table-wrap">
-                <table className="price-table price-table--clickable">
+                <table className="price-table price-table--clickable price-table--list">
+                  <colgroup><col className="c-code" /><col className="c-ver" /><col className="c-period" /><col className="c-lines" /><col className="c-status" /><col className="c-confirm" /><col className="c-by" /></colgroup>
                   <thead><tr><th>Mã bảng giá</th><th>Phiên bản</th><th>Thời gian hiệu lực</th><th>Số dòng giá</th><th>Trạng thái</th><th>Xác nhận khách hàng</th><th>Người lập</th></tr></thead>
                   <tbody>
                     {contract.lists.map((l) => {

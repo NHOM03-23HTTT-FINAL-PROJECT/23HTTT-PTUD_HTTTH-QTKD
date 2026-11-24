@@ -97,6 +97,8 @@ public partial class ContractRepository
                 source = source.Where(c => (c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview) &&
                     Rounds.Any(r => r.ContractId == c.ContractId && r.Result == ApprovalResult.Running &&
                         Steps.Any(s => s.RoundId == r.RoundId && s.StepOrder == 1 && s.StepStatus == ApprovalStepStatus.Completed)));
+            else if (query.Status == "expiring")
+                source = source.Where(c => c.Status == ContractStatus.Active && c.DocumentType == ContractDocumentType.Contract);
             else if (query.Status == "needs-action")
                 source = source.Where(c => c.Status == ContractStatus.Draft || c.Status == ContractStatus.RevisionRequested);
             else
@@ -127,6 +129,8 @@ public partial class ContractRepository
                     select new { Contract = c, End = c.DocumentType == ContractDocumentType.Appendix ?
                         db.Set<AppendixDetails>().Where(d => d.ContractId == c.ContractId).Select(d => d.ApplicableUntil).SingleOrDefault() ??
                             (plannedEnd != null && plannedEnd > extendedEnd ? plannedEnd.Value : extendedEnd) : extendedEnd };
+        // Cùng ngưỡng 30 ngày với thẻ "Sắp hết hạn" trên trang làm việc của nhân viên kinh doanh.
+        if (query.Status == "expiring") timed = timed.Where(c => c.End >= today && c.End <= today.AddDays(30));
         if (query.EffectiveFrom is DateOnly from) timed = timed.Where(c => c.End >= from);
         if (query.EffectiveTo is DateOnly to) timed = timed.Where(c => c.Contract.StartDate <= to);
         var total = await timed.CountAsync(ct);
