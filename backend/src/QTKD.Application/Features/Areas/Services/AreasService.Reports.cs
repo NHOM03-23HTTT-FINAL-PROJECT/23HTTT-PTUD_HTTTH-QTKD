@@ -11,16 +11,16 @@ namespace QTKD.Application.Features.Areas;
 public sealed partial class AreasService
 {
     /// <summary>What locks the area code (ARE-07): price lists, contracts and output periods referencing the area.</summary>
-    public async Task<AreaReferencesDto> GetReferencesAsync(string idOrCode, CancellationToken ct)
+    public async Task<AreaReferencesDto> GetReferencesAsync(Actor actor, string idOrCode, CancellationToken ct)
     {
-        var references = await repository.ReferencesAsync((await Find(idOrCode, ct)).AreaId, ct);
+        var references = await repository.ReferencesAsync((await FindVisible(actor, idOrCode, ct)).AreaId, ct);
         return new AreaReferencesDto { PriceLists = references.PriceLists, Contracts = references.Contracts, OutputPeriods = references.OutputPeriods };
     }
 
     /// <summary>Empty when the area does not exist.</summary>
-    public async Task<List<AreaPriceListDto>> GetPriceListsAsync(string idOrCode, CancellationToken ct)
+    public async Task<List<AreaPriceListDto>> GetPriceListsAsync(Actor actor, string idOrCode, CancellationToken ct)
     {
-        if (await repository.FindAsync(idOrCode, ct) is not { } area) return [];
+        if (await repository.FindAsync(idOrCode, ct) is not { } area || !await CanSee(actor, area, ct)) return [];
         return (await repository.PriceListsAsync(area.AreaId, ct)).Select(p => new AreaPriceListDto
         {
             Code = $"BG-{p.Version:D3}-{p.PriceListId.ToString()[..4].ToUpper()}",
@@ -34,10 +34,10 @@ public sealed partial class AreasService
     }
 
     /// <summary>Empty when the area does not exist. Volume figures are placeholders until the output module exists.</summary>
-    public async Task<AreaContractsDto> GetContractsAsync(string idOrCode, CancellationToken ct)
+    public async Task<AreaContractsDto> GetContractsAsync(Actor actor, string idOrCode, CancellationToken ct)
     {
         var result = new AreaContractsDto();
-        if (await repository.FindAsync(idOrCode, ct) is not { } area) return result;
+        if (await repository.FindAsync(idOrCode, ct) is not { } area || !await CanSee(actor, area, ct)) return result;
 
         result.Items = (await repository.ContractsAsync(area.AreaId, ct)).Select(c => new AreaContractItemDto
         {
@@ -53,9 +53,9 @@ public sealed partial class AreasService
         return result;
     }
 
-    public async Task<AreaDashboardDto> GetDashboardAsync(CancellationToken ct)
+    public async Task<AreaDashboardDto> GetDashboardAsync(Actor actor, CancellationToken ct)
     {
-        var all = await repository.ListAllAsync(ct);
+        var all = await VisibleAreas(actor, ct);
         var level1 = all.Where(a => a.Level == 1).ToList();
         var now = Now;
         var suspendedAreas = new List<SuspendedAreaDashboardDto>();
@@ -98,4 +98,7 @@ public sealed partial class AreasService
             AreaTree = Tree(all),
         };
     }
+
+    private async Task<bool> CanSee(Actor actor, Area area, CancellationToken ct) =>
+        await VisibleAreaIds(actor, ct) is not { } visible || visible.Contains(area.AreaId);
 }

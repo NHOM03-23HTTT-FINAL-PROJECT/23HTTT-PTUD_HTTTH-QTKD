@@ -392,6 +392,10 @@ export type AreaSearchQuery = {
   page: number;
   /** Chỉ khu vực thiếu diện tích hoặc sức chứa (thẻ "Thiếu thông tin" ở trang làm việc). */
   incomplete?: boolean;
+  /** Mã, tên hoặc mã số thuế khách hàng có hợp đồng tại khu vực. */
+  customer?: string;
+  /** Mã hoặc tiêu đề hợp đồng có hạng mục tại khu vực. */
+  contract?: string;
 };
 
 export type AreaSearchRequest = AreaSearchQuery & {

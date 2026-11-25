@@ -16,7 +16,10 @@ public static partial class NotificationKinds
     public const string ReviewRequired = "ReviewRequired";
     public const string ApprovalResult = "ApprovalResult";
     public const string RevisionRequested = "RevisionRequested";
+    public const string AreaStatusChanged = "AreaStatusChanged";
 
+    public static string AreaSuspended(string area, string since) => $"Khu vực {area} đã tạm ngưng từ {since}.";
+    public static string AreaReopened(string area, string since) => $"Khu vực {area} đã mở lại hoạt động từ {since}.";
     public static string Assigned(string stepLabel, string title) => $"Bạn được phân công {stepLabel} hồ sơ {title}.";
     public static string AssignmentRequired(string stepLabel, string title) => $"Cần phân công {stepLabel} hồ sơ {title}.";
     public static string Revoked(string stepLabel, string title) => $"Bạn không còn được phân công {stepLabel} hồ sơ {title}.";
@@ -28,6 +31,7 @@ public static partial class NotificationKinds
         if (content.StartsWith("Cần phân công ", StringComparison.Ordinal)) return ReviewAssignmentRequired;
         if (content.StartsWith("Bạn không còn được phân công ", StringComparison.Ordinal)) return AssignmentRevoked;
         if (content.StartsWith("Bạn được phân công ", StringComparison.Ordinal)) return ReviewAssigned;
+        if (content.StartsWith("Khu vực ", StringComparison.Ordinal)) return AreaStatusChanged;
         var decision = DecisionPattern().Match(content);
         if (!decision.Success) return General;
         return decision.Groups[1].Value switch

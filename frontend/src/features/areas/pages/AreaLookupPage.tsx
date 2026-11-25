@@ -75,7 +75,7 @@ const RESULT_SUFFIX: Record<AreaStatusFilter, string> = {
   all: 'khu vực',
 };
 
-const DEFAULT_QUERY: AreaSearchQuery = { keyword: '', status: 'active', type: '', parentCode: '', page: 1 };
+const DEFAULT_QUERY: AreaSearchQuery = { keyword: '', status: 'active', type: '', parentCode: '', page: 1, customer: '', contract: '' };
 
 const KEYWORD_MAX_LENGTH = 100;
 const DEBOUNCE_MS = 400;
@@ -90,6 +90,8 @@ function readQuery(params: URLSearchParams): AreaSearchQuery {
     parentCode: params.get('parent') ?? '',
     page: Math.max(1, Number(params.get('page')) || 1),
     incomplete: params.get('missing') === 'info',
+    customer: (params.get('customer') ?? '').slice(0, KEYWORD_MAX_LENGTH),
+    contract: (params.get('contract') ?? '').slice(0, KEYWORD_MAX_LENGTH),
   };
 }
 
@@ -100,6 +102,8 @@ function toParams(query: AreaSearchQuery, view: ViewMode, defaultView: ViewMode)
   if (query.type) params.set('type', query.type);
   if (query.parentCode) params.set('parent', query.parentCode);
   if (query.incomplete) params.set('missing', 'info');
+  if (query.customer) params.set('customer', query.customer);
+  if (query.contract) params.set('contract', query.contract);
   if (query.page > 1) params.set('page', String(query.page));
   if (view !== defaultView) params.set('view', view);
   return params;
@@ -133,6 +137,8 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
   const detailTarget = (code: string) => `${ROUTES.areaDetail(code)}${managerAction ? `?action=${managerAction}` : ''}`;
 
   const [draft, setDraft] = useState(query.keyword);
+  const [customerDraft, setCustomerDraft] = useState(query.customer ?? '');
+  const [contractDraft, setContractDraft] = useState(query.contract ?? '');
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [retryCount, setRetryCount] = useState(0);
   const lastResult = useRef<AreaSearchResult | null>(null);
@@ -147,6 +153,8 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
   const parentOptions = useMemo(() => tree.filter((a) => a.level < 3), [tree]);
 
   useEffect(() => setDraft(query.keyword), [query.keyword]);
+  useEffect(() => setCustomerDraft(query.customer ?? ''), [query.customer]);
+  useEffect(() => setContractDraft(query.contract ?? ''), [query.contract]);
 
   // Tự tìm sau khi ngừng gõ (debounce – 12.2).
   useEffect(() => {
@@ -185,16 +193,19 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
 
   function handleSearch(event: FormEvent) {
     event.preventDefault();
-    update({ keyword: draft.trim() });
+    update({ keyword: draft.trim(), customer: customerDraft.trim(), contract: contractDraft.trim() });
   }
 
   function reset() {
     setDraft('');
+    setCustomerDraft('');
+    setContractDraft('');
     setRetryCount(0);
     setSearchParams(toParams(DEFAULT_QUERY, view, text.defaultView));
   }
 
-  const filtered = query.keyword !== '' || query.status !== DEFAULT_QUERY.status || query.type !== '' || query.parentCode !== '' || !!query.incomplete;
+  const filtered = query.keyword !== '' || query.status !== DEFAULT_QUERY.status || query.type !== '' || query.parentCode !== '' || !!query.incomplete
+    || !!query.customer || !!query.contract;
   const shown = state.kind === 'ok' ? state.result : state.kind === 'loading' ? lastResult.current : null;
   const subtitle =
     variant === 'change-parent'
@@ -311,6 +322,30 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
           </button>
           <Button type="submit">Tìm kiếm</Button>
         </div>
+        <div className="area-filters__row">
+          <label className="area-filters__search">
+            <Icon name="users" />
+            <span className="visually-hidden">Khách hàng</span>
+            <input
+              type="search"
+              value={customerDraft}
+              maxLength={KEYWORD_MAX_LENGTH}
+              placeholder="Khách hàng: mã, tên hoặc mã số thuế"
+              onChange={(e) => setCustomerDraft(e.target.value)}
+            />
+          </label>
+          <label className="area-filters__search">
+            <Icon name="file" />
+            <span className="visually-hidden">Hợp đồng</span>
+            <input
+              type="search"
+              value={contractDraft}
+              maxLength={KEYWORD_MAX_LENGTH}
+              placeholder="Hợp đồng: mã hoặc tiêu đề"
+              onChange={(e) => setContractDraft(e.target.value)}
+            />
+          </label>
+        </div>
 
         {filtered && (
           <div className="area-chips">
@@ -321,6 +356,8 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
               onRemove={query.status === 'active' ? undefined : () => update({ status: 'active' })}
             />
             {query.incomplete && <Chip label="Thiếu diện tích hoặc sức chứa" onRemove={() => update({ incomplete: false })} />}
+            {query.customer && <Chip label={`Khách hàng: "${query.customer}"`} onRemove={() => update({ customer: '' })} />}
+            {query.contract && <Chip label={`Hợp đồng: "${query.contract}"`} onRemove={() => update({ contract: '' })} />}
             {query.type && <Chip label={`Loại:${areaTypeLabel(query.type)}`} onRemove={() => update({ type: '' })} />}
             {query.parentCode && (
               <Chip label={`Khu vực cha: ${parentLabel?.name ?? query.parentCode}`} onRemove={() => update({ parentCode: '' })} />

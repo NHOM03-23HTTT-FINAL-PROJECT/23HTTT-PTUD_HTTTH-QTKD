@@ -295,10 +295,6 @@
       },
       {
         "role": "OperationsStaff",
-        "permission_code": "areas.create"
-      },
-      {
-        "role": "OperationsStaff",
         "permission_code": "areas.update"
       },
       {
@@ -332,6 +328,18 @@
       {
         "role": "OperationsManager",
         "permission_code": "areas.manage"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "areas.view"
+      },
+      {
+        "role": "BoardMember",
+        "permission_code": "areas.view"
+      },
+      {
+        "role": "BoardChair",
+        "permission_code": "areas.view"
       },
       {
         "role": "OperationsManager",

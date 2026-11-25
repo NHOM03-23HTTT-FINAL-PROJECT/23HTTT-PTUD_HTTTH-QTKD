@@ -221,6 +221,8 @@ export const areasApi = {
       if (request.type) params.set('areaType', request.type);
       if (request.parentCode) params.set('parentCode', request.parentCode);
       if (request.incomplete) params.set('incomplete', 'true');
+      if (request.customer) params.set('customer', request.customer);
+      if (request.contract) params.set('contract', request.contract);
       params.set('pageNumber', String(request.page || 1));
       params.set('pageSize', String(request.all ? 1000 : 10));
 

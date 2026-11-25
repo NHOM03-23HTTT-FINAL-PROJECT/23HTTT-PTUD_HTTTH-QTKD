@@ -4,6 +4,7 @@ using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 using QTKD.Domain.Identity;
+using QTKD.Domain.Notifications;
 
 namespace QTKD.Application.Features.Areas;
 
@@ -51,6 +52,8 @@ public sealed partial class AreasService
             RowVersion = 1,
         };
         repository.Add(area);
+        // The author's autosaved draft ends with the area it was for.
+        if (await repository.FindDraftAsync(actor.Id, ct) is { } draft) repository.Remove(draft);
         await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Created, null, nameof(ActiveStatus.Active),
             $"Tạo mới khu vực {code} - {name}"), ct);
 
@@ -59,7 +62,7 @@ public sealed partial class AreasService
 
     public async Task<AreaDto> UpdateAreaAsync(Actor actor, string? ip, string idOrCode, UpdateAreaDto dto, CancellationToken ct)
     {
-        var area = await Find(idOrCode, ct);
+        var area = await FindVisible(actor, idOrCode, ct);
         await CheckVersion(area, dto.RowVersion, ct);
         AreaValidator.Technical(dto.AreaName, dto.AreaType, dto.AreaM2, dto.Capacity);
         if (string.IsNullOrWhiteSpace(dto.Reason))
@@ -102,13 +105,14 @@ public sealed partial class AreasService
         area.TechnicalDescription = dto.TechnicalDescription;
         area.RowVersion++;
         await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Updated, null, null, dto.Reason.Trim()), ct);
+        await repository.SaveEditDraftAsync(area.AreaId, actor.Id, null, ct);
 
         return await WithHistory(area, ct);
     }
 
     public async Task<AreaDto> ChangeParentAsync(Actor actor, string? ip, string idOrCode, ChangeAreaParentDto dto, CancellationToken ct)
     {
-        var area = await Find(idOrCode, ct);
+        var area = await FindVisible(actor, idOrCode, ct);
         await CheckVersion(area, dto.RowVersion, ct);
 
         var all = await repository.ListAllAsync(ct);
@@ -196,28 +200,29 @@ public sealed partial class AreasService
         var oldStatus = area.Status;
         area.Status = dto.Status;
         area.RowVersion++;
-        // Suspending a parent suspends the whole branch below it (ARE-06).
-        var notified = 0;
-        if (dto.Status == ActiveStatus.Suspended)
+        var suspending = dto.Status == ActiveStatus.Suspended;
+        // Suspending a parent suspends the whole branch below it; reopening touches this area only.
+        var changed = new List<Area> { area };
+        if (suspending)
         {
-            var branch = Descendants(area.AreaId, all).ToList();
-            foreach (var sub in branch)
+            foreach (var sub in Descendants(area.AreaId, all))
             {
                 sub.Status = ActiveStatus.Suspended;
                 sub.RowVersion++;
+                changed.Add(sub);
             }
-            notified = await NotifyAffectedContracts(area, [area.AreaId, .. branch.Select(a => a.AreaId)], ct);
         }
+        var reason = dto.Reason.Trim();
+        var notified = await NotifyStatusChange(area, suspending, reason, changed.Select(a => a.AreaId).ToList(), ct);
 
-        var audit = new AreaAuditEntry(actor.Id, ip, area.AreaId, StatusChanged, oldStatus.ToString(), dto.Status.ToString(),
-            dto.Reason.Trim());
+        var audit = new AreaAuditEntry(actor.Id, ip, area.AreaId, StatusChanged, oldStatus.ToString(), dto.Status.ToString(), reason);
         if (notified == 0)
         {
             await repository.SaveAsync(audit, ct);
         }
         else
         {
-            // The notices share the save with the suspension, so a failed write keeps the area Active.
+            // The notices share the save with the status change, so a failed write leaves the area as it was.
             try
             {
                 await repository.SaveAsync(audit, ct);
@@ -226,7 +231,7 @@ public sealed partial class AreasService
             {
                 throw new BusinessException("NOTIFICATION_FAILED", 503, new
                 {
-                    message = "Không gửi được thông báo cho bộ phận Kinh doanh. Việc tạm ngưng chưa được lưu, vui lòng thử lại.",
+                    message = $"Không gửi được thông báo cho bộ phận Kinh doanh. Việc {(suspending ? "tạm ngưng" : "mở lại")} chưa được lưu, vui lòng thử lại.",
                 });
             }
         }
@@ -234,24 +239,41 @@ public sealed partial class AreasService
         return await WithHistory(area, ct);
     }
 
-    /// <summary>Queues one notice per affected Active contract (owner, else its Sales Manager); returns how many.</summary>
-    private async Task<int> NotifyAffectedContracts(Area area, IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
+    /// <summary>
+    /// Queues one notice per affected contract (to its owner, else its department's Sales Manager) and one per active
+    /// Sales Manager about the area itself; returns how many.
+    /// </summary>
+    private async Task<int> NotifyStatusChange(Area area, bool suspending, string reason, IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
     {
-        var items = await repository.ActiveContractItemsAsync(areaIds, ct);
+        var items = await repository.AffectedContractItemsAsync(areaIds, ct);
         var since = Now.AddHours(7).ToString("dd/MM/yyyy HH:mm");
+        var label = $"{area.AreaCode} - {area.AreaName}";
+        var opening = suspending ? NotificationKinds.AreaSuspended(label, since) : NotificationKinds.AreaReopened(label, since);
+        var kind = suspending ? "area-suspended" : "area-reopened";
         var count = 0;
-        foreach (var contract in items.GroupBy(i => i.ContractId))
+
+        var contracts = items.GroupBy(i => i.ContractId).ToList();
+        foreach (var contract in contracts)
         {
             var first = contract.First();
             var recipient = first.OwnerActive ? first.OwnerId : first.SalesManagerId;
             if (recipient is null) continue;
 
             var lines = string.Join(", ", contract.Select(i => $"{i.ServiceName} · {i.AreaCode}"));
-            repository.AddContractNotification(recipient.Value, contract.Key,
-                $"Khu vực {area.AreaCode} - {area.AreaName} đã tạm ngưng từ {since}. Hợp đồng {first.ContractCode} có " +
-                $"{contract.Count()} hạng mục bị ảnh hưởng: {lines}. Hợp đồng vẫn giữ hiệu lực; vui lòng trao đổi với " +
-                "khách hàng và lập phụ lục chuyển địa điểm nếu cần.",
-                $"area-suspended:{area.AreaId:N}:{area.RowVersion}:{contract.Key:N}");
+            var advice = suspending
+                ? "Hợp đồng vẫn giữ hiệu lực; vui lòng trao đổi với khách hàng và lập phụ lục chuyển địa điểm nếu cần."
+                : "Các hạng mục có thể tiếp tục thực hiện tại khu vực này.";
+            repository.AddNotification(recipient.Value, RecordType.Contract, contract.Key,
+                $"{opening} Hợp đồng {first.ContractCode} có {contract.Count()} hạng mục {(suspending ? "bị ảnh hưởng" : "tại khu vực")}: {lines}. {advice}",
+                $"{kind}:{area.AreaId:N}:{area.RowVersion}:{contract.Key:N}");
+            count++;
+        }
+
+        var summary = $"{opening} Lý do: {reason}. {contracts.Count} hợp đồng có hạng mục tại khu vực{(suspending ? " bị ảnh hưởng" : "")}.";
+        foreach (var manager in (await repository.ActiveUsersAsync(ct)).Where(u => u.Role == UserRole.SalesManager))
+        {
+            repository.AddNotification(manager.UserId, RecordType.Area, area.AreaId, summary,
+                $"{kind}:{area.AreaId:N}:{area.RowVersion}:{manager.UserId:N}");
             count++;
         }
         return count;

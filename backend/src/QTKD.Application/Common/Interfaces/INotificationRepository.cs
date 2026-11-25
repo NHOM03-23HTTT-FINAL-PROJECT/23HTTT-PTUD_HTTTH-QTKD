@@ -23,4 +23,5 @@ public interface INotificationRepository
 }
 
 /// <summary>A notification entity plus the title of the record it points to (contracts only today).</summary>
-public sealed record NotificationRecord(Notification Entity, string? RecordTitle);
+/// <summary>RecordCode is the contract or area code used to open the record from the inbox.</summary>
+public sealed record NotificationRecord(Notification Entity, string? RecordTitle, string? RecordCode = null);

@@ -20,7 +20,7 @@ public sealed record NotificationQuery(bool UnreadOnly, int Page, int PageSize)
 /// record's own API, which checks access and existence (UC-CHUNG-05 E1/E2).
 /// </summary>
 public sealed record NotificationItem(Guid Id, string Kind, string RecordType, Guid RecordId, string? RecordTitle,
-    string Content, bool IsRead, DateTime CreatedAt);
+    string Content, bool IsRead, DateTime CreatedAt, string? RecordCode = null);
 
 /// <summary>Response: Total counts rows matching the filter; UnreadCount is always over all of the caller's notifications.</summary>
 public sealed record NotificationPage(IReadOnlyList<NotificationItem> Items, int Total, int UnreadCount, int Page, int PageSize);

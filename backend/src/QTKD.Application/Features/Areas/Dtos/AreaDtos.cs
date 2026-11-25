@@ -54,6 +54,10 @@ public class AreaFilterQuery
     public string? ParentCode { get; set; }
     /// <summary>True keeps only areas missing area (m²) or capacity, the "Thiếu thông tin" dashboard card.</summary>
     public bool Incomplete { get; set; }
+    /// <summary>Customer code, name or tax code of a contract with an item in the area.</summary>
+    public string? Customer { get; set; }
+    /// <summary>Code or title of a contract with an item in the area.</summary>
+    public string? Contract { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 20;
 }
@@ -257,3 +261,46 @@ public class AreaContractsDto
     public AreaOutputSummaryDto? Output { get; set; }
 }
 
+
+/// <summary>What the user has typed so far; any field may be empty or not yet valid.</summary>
+public class AreaDraftValues
+{
+    public string? AreaCode { get; set; }
+    public string? AreaName { get; set; }
+    public string? AreaType { get; set; }
+    public string? ParentCode { get; set; }
+    public string? Coordinates { get; set; }
+    public string? Address { get; set; }
+    public decimal? AreaM2 { get; set; }
+    public decimal? Capacity { get; set; }
+    public string? TechnicalDescription { get; set; }
+}
+
+/// <summary>
+/// Version is the draft version the client last saw (null for its first save); Force overwrites a newer draft.
+/// BaseVersion is the area version the edit started from.
+/// </summary>
+public class SaveAreaDraftDto
+{
+    public int? Version { get; set; }
+    public bool Force { get; set; }
+    public int? BaseVersion { get; set; }
+    public AreaDraftValues Values { get; set; } = new();
+}
+
+public class AreaDraftDto
+{
+    public int Version { get; set; }
+    public string SavedAt { get; set; } = string.Empty;
+    public AreaDraftValues Values { get; set; } = new();
+    public int? BaseVersion { get; set; }
+    /// <summary>The area changed after the edit draft was started.</summary>
+    public bool Stale { get; set; }
+}
+
+public class AreaDraftSavedDto
+{
+    /// <summary>0 when nothing was typed and no draft was kept.</summary>
+    public int Version { get; set; }
+    public string? SavedAt { get; set; }
+}

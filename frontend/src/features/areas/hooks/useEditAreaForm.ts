@@ -208,6 +208,7 @@ export function useEditAreaForm({ area, onUpdated, onSessionEnded }: Options) {
     submitting,
     dirty: changes.length > 0 || reason.trim() !== '',
     setField,
+    restore: setValues,
     setReason,
     reloadLatest,
     submit,

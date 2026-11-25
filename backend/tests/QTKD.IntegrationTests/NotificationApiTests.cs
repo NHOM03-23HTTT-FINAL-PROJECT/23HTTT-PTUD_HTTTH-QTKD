@@ -55,7 +55,7 @@ public sealed class NotificationApiTests : IDisposable
         // Wire contract for FE: page envelope and the fields needed to label and open the record (bước 3, 7).
         using var raw = JsonDocument.Parse(await (await client.GetAsync("/api/v1/notifications")).Content.ReadAsStringAsync());
         Assert.Equal(["items", "total", "unreadCount", "page", "pageSize"], raw.RootElement.EnumerateObject().Select(p => p.Name).ToArray());
-        Assert.Equal(["id", "kind", "recordType", "recordId", "recordTitle", "content", "isRead", "createdAt"],
+        Assert.Equal(["id", "kind", "recordType", "recordId", "recordTitle", "content", "isRead", "createdAt", "recordCode"],
             raw.RootElement.GetProperty("items").EnumerateArray().Single().EnumerateObject().Select(p => p.Name).ToArray());
         var count = await client.GetFromJsonAsync<JsonElement>("/api/v1/notifications/unread-count");
         Assert.Equal(1, count.GetProperty("count").GetInt32());

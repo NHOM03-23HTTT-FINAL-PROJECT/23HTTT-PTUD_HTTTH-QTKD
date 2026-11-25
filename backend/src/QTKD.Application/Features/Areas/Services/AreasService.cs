@@ -20,9 +20,9 @@ public sealed partial class AreasService(IAreaRepository repository, TimeProvide
         StatusChanged = "AREA_STATUS_CHANGED", StaffAssigned = "AREA_STAFF_ASSIGNED", StaffEnded = "AREA_STAFF_ENDED",
         ServicesUpdated = "AREA_SERVICES_UPDATED";
 
-    public async Task<PagedResult<AreaDto>> SearchAreasAsync(AreaFilterQuery request, CancellationToken ct)
+    public async Task<PagedResult<AreaDto>> SearchAreasAsync(Actor actor, AreaFilterQuery request, CancellationToken ct)
     {
-        var query = AreaValidator.Search(request);
+        var query = AreaValidator.Search(request) with { AreaIds = await VisibleAreaIds(actor, ct) };
         var (items, total) = await repository.SearchAsync(query, ct);
         return new PagedResult<AreaDto>
         {
@@ -33,7 +33,7 @@ public sealed partial class AreasService(IAreaRepository repository, TimeProvide
         };
     }
 
-    public async Task<List<AreaNodeDto>> GetAreaTreeAsync(CancellationToken ct) => Tree(await repository.ListAllAsync(ct));
+    public async Task<List<AreaNodeDto>> GetAreaTreeAsync(Actor actor, CancellationToken ct) => Tree(await VisibleAreas(actor, ct));
 
     public async Task<List<AreaLookupDto>> GetActiveLookupAsync(CancellationToken ct) =>
         (await repository.ListAllAsync(ct))
@@ -45,9 +45,9 @@ public sealed partial class AreasService(IAreaRepository repository, TimeProvide
             })
             .ToList();
 
-    public async Task<AreaDto> GetByIdOrCodeAsync(string idOrCode, CancellationToken ct)
+    public async Task<AreaDto> GetByIdOrCodeAsync(Actor actor, string idOrCode, CancellationToken ct)
     {
-        var area = await Find(idOrCode, ct);
+        var area = await FindVisible(actor, idOrCode, ct);
         var dto = ToDto(area);
         if (dto.Assignments.Count > 0)
         {
@@ -73,6 +73,33 @@ public sealed partial class AreasService(IAreaRepository repository, TimeProvide
 
     private async Task<Area> Find(string idOrCode, CancellationToken ct) =>
         await repository.FindAsync(idOrCode, ct) ?? throw NotFound($"Không tìm thấy khu vực với mã hoặc ID '{idOrCode}'.");
+
+    /// <summary>Operations staff only reach the areas they are assigned to and the sub-areas below them.</summary>
+    private async Task<Area> FindVisible(Actor actor, string idOrCode, CancellationToken ct)
+    {
+        var area = await Find(idOrCode, ct);
+        if (await VisibleAreaIds(actor, ct) is { } visible && !visible.Contains(area.AreaId))
+            throw NotFound($"Không tìm thấy khu vực với mã hoặc ID '{idOrCode}'.");
+        return area;
+    }
+
+    /// <summary>Null when the actor sees every area.</summary>
+    private async Task<HashSet<Guid>?> VisibleAreaIds(Actor actor, CancellationToken ct)
+    {
+        if (actor.Role != nameof(UserRole.OperationsStaff)) return null;
+        var assigned = await repository.AssignedAreaIdsAsync(actor.Id, Now, ct);
+        var visible = new HashSet<Guid>(assigned);
+        if (assigned.Count == 0) return visible;
+        var all = await repository.ListAllAsync(ct);
+        foreach (var id in assigned) visible.UnionWith(Descendants(id, all).Select(a => a.AreaId));
+        return visible;
+    }
+
+    private async Task<List<Area>> VisibleAreas(Actor actor, CancellationToken ct)
+    {
+        var all = await repository.ListAllAsync(ct);
+        return await VisibleAreaIds(actor, ct) is { } visible ? all.Where(a => visible.Contains(a.AreaId)).ToList() : all;
+    }
 
     // 0 means the client did not send a version; anything else must match the stored one. The conflict carries the
     // stored record and its last change so the edit form can show what changed (UC-ARE-04 04.5).

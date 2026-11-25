@@ -22,7 +22,7 @@ public sealed partial class AreasService
         if (user is null || user.Status != UserStatus.Active)
             throw NotFound($"Không tìm thấy nhân viên đang hoạt động '{username ?? userId.ToString()}'.");
         if (!IsOperationsStaff(user.Role))
-            throw new BusinessException("VALIDATION", 400, new { field = nameof(dto.StaffCode), message = "Chỉ phân công nhân sự phòng Khai thác phụ trách khu vực." });
+            throw new BusinessException("VALIDATION", 400, new { field = nameof(dto.StaffCode), message = "Chỉ phân công nhân viên Khai thác phụ trách khu vực." });
         if (await repository.OpenAssignmentAsync(area.AreaId, user.UserId, Now, ct) is not null)
             throw Rule("ALREADY_ASSIGNED", $"Nhân viên '{user.FullName}' đã được phân công phụ trách khu vực này.");
 
@@ -136,5 +136,5 @@ public sealed partial class AreasService
         return result;
     }
 
-    private static bool IsOperationsStaff(UserRole role) => role is UserRole.OperationsStaff or UserRole.OperationsManager;
+    private static bool IsOperationsStaff(UserRole role) => role == UserRole.OperationsStaff;
 }
