@@ -52,7 +52,9 @@ export function notificationTarget(
     return { path: ROUTES.priceListDetail(item.recordTitle) };
   if (item.recordType === 'Customer') {
     const code = item.recordTitle;
-    if (!user.permissions.has('customers.view') || !code || !/^KH-[0-9]{6,19}$/.test(code)) return null;
+    // Phòng ban khác không xem hồ sơ khách hàng: mở hộp yêu cầu phối hợp để phản hồi.
+    if (!user.permissions.has('customers.view')) return { path: '/phe-duyet/phoi-hop' };
+    if (!code || !/^KH-[0-9]{6,19}$/.test(code)) return null;
     return { path: ROUTES.customerDetail(code), verify: async () => {
       const customer = await customersApi.getCustomer(code);
       if (!customer) throw new ApiError(404, 'NOT_FOUND');

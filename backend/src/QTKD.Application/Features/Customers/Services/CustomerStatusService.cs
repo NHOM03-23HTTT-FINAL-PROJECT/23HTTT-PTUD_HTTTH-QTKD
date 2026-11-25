@@ -81,7 +81,7 @@ public sealed partial class CustomerService
         await Audit(actor.Id, "CUSTOMER_REACTIVATED", row, updated, reason, ct,
             new { id = decision, basis });
         var message = $"Khách hàng {updated.Code} – {updated.Name} đã được kích hoạt lại theo quyết định của {actor.Name}. " +
-            $"Lý do: {reason}. Căn cứ: {basis}. Giao dịch mới vẫn phải đáp ứng điều kiện của từng phân hệ.";
+            $"Lý do: {reason.TrimEnd('.')}. Căn cứ: {basis.TrimEnd('.')}. Giao dịch mới vẫn phải đáp ứng điều kiện của từng phân hệ.";
         await repository.AddStatusNotifications(decision, (review.NotificationDepartments ?? []).Select(DepartmentName)
             .Append("Kinh doanh").Distinct().ToDictionary(d => d, _ => message), ct);
         var result = new StatusChangeResult(await View(updated, ct), false);

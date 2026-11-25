@@ -49,4 +49,9 @@ public interface ICustomerRepository
     /// <summary>Queues one message per department, keyed by department name or code.</summary>
     Task AddStatusNotifications(Guid decision, IReadOnlyDictionary<string, string> messages, CancellationToken ct);
     Task Audit(CustomerAuditEntry entry, CancellationToken ct);
+    /// <summary>Coordination requests and replies, newest state per request; filtered by customer and/or department code.</summary>
+    Task<CustomerCoordination[]> Coordinations(Guid? customer, string? department, CancellationToken ct);
+    Task AddCoordination(Guid actor, CustomerCoordination value, bool isReply, CancellationToken ct);
+    /// <summary>Department code and name of an active user who may act, of any department; null otherwise.</summary>
+    Task<(string Department, string Name)?> ActiveDepartment(Guid user, CancellationToken ct);
 }

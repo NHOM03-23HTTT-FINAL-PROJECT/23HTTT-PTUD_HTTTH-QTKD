@@ -9,8 +9,8 @@ namespace QTKD.Infrastructure.Customers;
 
 // A source is trusted server-side infrastructure, never request-supplied data.
 // Suspension reviews the contracts and approvals stored here and protects their freshness
-// through the transaction. Other departments are notified, not asked to confirm:
-// reactivation checks stay "unknown" until the sales manager records the basis.
+// through the transaction. Reactivation waits for the reply of the department asked to
+// coordinate at suspension; without such a request the sales manager records the basis.
 public sealed class PostgresCustomerStatusSource(ICustomerRepository repository, IConfiguration configuration) : ICustomerStatusSource
 {
     public async Task<SuspensionSourceResult> Suspension(Guid customerId, Guid actorId, bool forConfirmation, CancellationToken ct)
@@ -49,25 +49,38 @@ public sealed class PostgresCustomerStatusSource(ICustomerRepository repository,
             fingerprint, departments.Distinct().Order().ToArray());
     }
 
-    public Task<ReactivationSourceResult> Reactivation(Guid customerId, Guid actorId, string? reasonGroup,
-        StatusException? exception, CancellationToken cancellationToken)
+    private static readonly Dictionary<string, string> DepartmentCodes = new() { ["Khai thác"] = "KT", ["Kế toán"] = "KTOAN", ["Pháp chế"] = "PC" };
+
+    public async Task<ReactivationSourceResult> Reactivation(Guid customerId, Guid actorId, string? reasonGroup,
+        StatusException? exception, CancellationToken ct)
     {
-        var checks = reasonGroup switch
+        var check = reasonGroup switch
         {
-            "CONG_NO" => new[] { new ReactivationCheck("debt", "Công nợ", "unknown", "Ghi căn cứ Kế toán xác nhận đã xử lý công nợ (biên bản đối chiếu, chứng từ thu)") },
-            "TRANH_CHAP" or "VI_PHAM_HD" => new[] { new ReactivationCheck("dispute", "Tranh chấp và điều khoản", "unknown", "Ghi căn cứ Pháp chế xác nhận tranh chấp hoặc vi phạm đã được giải quyết") },
-            "VAN_HANH" => new[] { new ReactivationCheck("operation", "Vận hành", "unknown", "Ghi căn cứ Khai thác xác nhận vấn đề vận hành, an toàn đã được khắc phục") },
-            _ => new[] { new ReactivationCheck("operation", "Căn cứ tiếp tục hợp tác", "unknown", "Ghi căn cứ cho phép tiếp tục hợp tác theo lý do tạm ngưng") }
+            "CONG_NO" => new ReactivationCheck("debt", "Công nợ", "unknown", "Ghi căn cứ Kế toán xác nhận đã xử lý công nợ (biên bản đối chiếu, chứng từ thu)"),
+            "TRANH_CHAP" or "VI_PHAM_HD" => new ReactivationCheck("dispute", "Tranh chấp và điều khoản", "unknown", "Ghi căn cứ Pháp chế xác nhận tranh chấp hoặc vi phạm đã được giải quyết"),
+            "VAN_HANH" => new ReactivationCheck("operation", "Vận hành", "unknown", "Ghi căn cứ Khai thác xác nhận vấn đề vận hành, an toàn đã được khắc phục"),
+            _ => new ReactivationCheck("operation", "Căn cứ tiếp tục hợp tác", "unknown", "Ghi căn cứ cho phép tiếp tục hợp tác theo lý do tạm ngưng")
         };
+        // The department asked to coordinate at suspension decides the check; without such a request the manager records the basis.
+        var related = CustomerService.ReasonDepartment(reasonGroup);
+        string? basis = null;
+        if (related is not null)
+        {
+            var all = await repository.Coordinations(customerId, null, ct);
+            var latest = all.FirstOrDefault()?.DecisionId;
+            var request = all.FirstOrDefault(c => c.DecisionId == latest && c.Department == DepartmentCodes[related]);
+            if (request?.Reply is { } reply)
+            {
+                check = check with { Status = "met", Detail = $"Phòng {related} đã phản hồi: {reply} ({request.RepliedBy})" };
+                basis = $"Phòng {related} xác nhận: {reply}";
+            }
+            else if (request is not null)
+                check = check with { Status = "unmet", Detail = $"Chờ phòng {related} phản hồi yêu cầu phối hợp đã gửi khi tạm ngưng" };
+        }
         var configured = configuration.GetSection("Customers:ReactivationNotifications:Departments").Get<string[]>();
-        var related = reasonGroup switch
-        {
-            "CONG_NO" => "Kế toán", "VAN_HANH" => "Khai thác",
-            "TRANH_CHAP" or "VI_PHAM_HD" => "Pháp chế", _ => "Kinh doanh"
-        };
-        var departments = configured is { Length: > 0 } ? configured : new[] { "Kinh doanh", related };
+        var departments = configured is { Length: > 0 } ? configured : new[] { "Kinh doanh", related ?? "Kinh doanh" };
         if (departments.Any(d => !new[] { "Kinh doanh", "Khai thác", "Kế toán", "Pháp chế" }.Contains(d)))
             throw new BusinessException("NOTIFICATION_CONFIGURATION_INVALID", 503);
-        return Task.FromResult(new ReactivationSourceResult(true, true, [], checks, null, departments.Distinct().Order().ToArray()));
+        return new ReactivationSourceResult(true, true, [], [check], basis, departments.Distinct().Order().ToArray());
     }
 }

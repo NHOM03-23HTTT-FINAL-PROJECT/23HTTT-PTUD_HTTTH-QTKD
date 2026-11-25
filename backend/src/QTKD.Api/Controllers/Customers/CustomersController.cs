@@ -125,6 +125,10 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
     public async Task<DirectoryResult> Primary(string code, PrimaryRequest body, CancellationToken ct) =>
         await service.ChoosePrimary(await Actor(ct), Session, code, Key, body, ct);
 
+    [HttpGet("{code}/coordination")]
+    public async Task<QTKD.Domain.Customers.CustomerCoordination[]> Coordination(string code, CancellationToken ct) =>
+        await service.CustomerCoordination(await Actor(ct), code, ct);
+
     [HttpGet("{code}/status-permissions")]
     public async Task<CustomerStatusPermissions> Permissions(string code, CancellationToken ct) => await service.GetStatusPermissions(await Actor(ct), code, ct);
 

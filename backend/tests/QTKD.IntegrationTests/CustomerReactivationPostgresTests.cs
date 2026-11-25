@@ -122,7 +122,7 @@ public sealed partial class CustomerReactivationPostgresTests
             var prefix = "reactivate." + Guid.NewGuid().ToString("N")[..10];
             var users = new Dictionary<string, Guid>(); var names = new Dictionary<string, string>();
             foreach (var (name, role, department) in new[] { ("manager", "SalesManager", "KD"), ("staff", "SalesStaff", "KD"),
-                ("other", "SalesStaff", "KD"), ("outside", "OperationsStaff", "KT") })
+                ("other", "SalesStaff", "KD"), ("outside", "OperationsStaff", "KT"), ("accountant", "Accountant", "KTOAN") })
             {
                 names[name] = prefix + "." + name;
                 await using var cmd = new NpgsqlCommand("""
@@ -267,7 +267,8 @@ public sealed partial class CustomerReactivationPostgresTests
             var body = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal("DUPLICATE_TAX_CODE", body.GetProperty("code").GetString());
             var existing = body.GetProperty("existing");
-            if (owner == "outside")
+            // Staff only see the customers they manage, so a peer's record is not described either.
+            if (owner is "outside" or "other")
                 Assert.Equal(JsonValueKind.Null, existing.ValueKind);
             else
             {
@@ -313,6 +314,42 @@ public sealed partial class CustomerReactivationPostgresTests
         new(version, "KHAC", reason, [], plan ?? [], note, token);
     private static async Task<string> ReviewToken(HttpClient client, string path) =>
         (await client.GetFromJsonAsync<JsonElement>(path + "/suspension-review")).GetProperty("reviewToken").GetString()!;
+
+    [LocalCustomerPostgresFact]
+    public async Task Debt_suspension_asks_accounting_and_reactivation_waits_for_its_reply()
+    {
+        await using var f = await Fixture.Create(productionSource: true);
+        using var manager = await f.Client("manager"); using var accountant = await f.Client("accountant"); using var outside = await f.Client("outside");
+        var code = await f.Customer(suspended: false); var path = "/api/v1/customers/" + code;
+        var suspend = Suspend(await ReviewToken(manager, path)) with { ReasonGroup = "CONG_NO", Reason = "Công nợ quá hạn." };
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/suspend", suspend, Guid.NewGuid().ToString())).StatusCode);
+
+        var inbox = await accountant.GetFromJsonAsync<JsonElement>("/api/v1/customer-coordination/inbox");
+        var request = Assert.Single(inbox.EnumerateArray(), i => i.GetProperty("customerCode").GetString() == code);
+        Assert.Equal("KTOAN", request.GetProperty("department").GetString());
+        Assert.DoesNotContain("..", request.GetProperty("content").GetString());
+        var id = request.GetProperty("id").GetString();
+        Assert.DoesNotContain((await outside.GetFromJsonAsync<JsonElement>("/api/v1/customer-coordination/inbox")).EnumerateArray(),
+            i => i.GetProperty("customerCode").GetString() == code);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(outside, $"/api/v1/customer-coordination/{id}/reply", new { reply = "Không phải phòng tôi" })).StatusCode);
+
+        var waiting = await manager.GetFromJsonAsync<JsonElement>(path + "/reactivation-context");
+        Assert.False(waiting.GetProperty("canReactivate").GetBoolean());
+        Assert.Equal("unmet", waiting.GetProperty("checks")[0].GetProperty("status").GetString());
+        var version = (await manager.GetFromJsonAsync<JsonElement>(path)).GetProperty("version").GetInt32();
+        Assert.Equal("CONDITIONS_NOT_MET", await Error(await Post(manager, path + "/reactivate", Reactivate(version), Guid.NewGuid().ToString())));
+
+        Assert.Equal(HttpStatusCode.OK, (await Post(accountant, $"/api/v1/customer-coordination/{id}/reply", new { reply = "Đã thu đủ công nợ" })).StatusCode);
+        Assert.Equal("ALREADY_REPLIED", await Error(await Post(accountant, $"/api/v1/customer-coordination/{id}/reply", new { reply = "Lần hai" })));
+        var status = await manager.GetFromJsonAsync<JsonElement>(path + "/coordination");
+        Assert.Equal("Đã thu đủ công nợ", Assert.Single(status.EnumerateArray()).GetProperty("reply").GetString());
+
+        var ready = await manager.GetFromJsonAsync<JsonElement>(path + "/reactivation-context");
+        Assert.True(ready.GetProperty("canReactivate").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/reactivate", Reactivate(version), Guid.NewGuid().ToString())).StatusCode);
+        var reactivated = await manager.GetFromJsonAsync<JsonElement>(path);
+        Assert.Contains("Đã thu đủ công nợ", reactivated.GetProperty("statusDecisions").EnumerateArray().Last().GetProperty("basis").GetString());
+    }
 
     [LocalCustomerPostgresFact]
     public async Task Suspension_is_atomic_idempotent_concurrent_and_enqueues_only_configured_notifications()
@@ -429,8 +466,7 @@ public sealed partial class CustomerReactivationPostgresTests
         await f.AssignSalesManager();
         var review = await manager.GetFromJsonAsync<JsonElement>(path + "/suspension-review");
         Assert.Equal(3, review.GetProperty("items").GetArrayLength());
-        Assert.Contains(review.GetProperty("missingSources").EnumerateArray(), x => x.GetString() == "operations_jobs");
-        Assert.Contains(review.GetProperty("missingSources").EnumerateArray(), x => x.GetString() == "unbilled_services");
+        Assert.Empty(review.GetProperty("missingSources").EnumerateArray());
         Assert.Contains(review.GetProperty("notificationDepartments").EnumerateArray(), d => d.GetString() == "Kinh doanh");
         var oldToken = review.GetProperty("reviewToken").GetString();
         await f.Execute("UPDATE qtkd.contract SET status='Active' WHERE owner_id=@id AND title='Visible review fixture'", ("id", f.Users["staff"]));

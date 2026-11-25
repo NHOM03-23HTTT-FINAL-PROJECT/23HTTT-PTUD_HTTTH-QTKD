@@ -6,6 +6,7 @@ import { SelectField } from '@/components/form/SelectField';
 import { Dialog } from '@/components/feedback/Dialog';
 import { approvalApi, type ReviewCoordination, type ReviewDocument } from '../api/approvalApi';
 import { ApiError } from '@/lib/http/client';
+import { CustomerCoordinationInbox } from '@/features/customers/components/CustomerCoordinationPanels';
 
 export function LegalCoordinationPanel({ document, editable }: { document: ReviewDocument; editable: boolean }) {
   const [items, setItems] = useState<ReviewCoordination[]>([]);
@@ -73,6 +74,7 @@ export function CoordinationInboxPage() {
     finally { inFlight.current = false; setBusy(false); }
   }
   return <><h1>Yêu cầu phối hợp của phòng ban</h1><Button variant="secondary" onClick={() => setReload(n => n + 1)}>Tải lại</Button>
+    <CustomerCoordinationInbox key={reload} />
     {error && <Alert tone="danger" title="Chưa hoàn tất">{error}</Alert>}
     {items.map(item => <section className="side-card" key={item.id}><h2>Hồ sơ {item.documentId}</h2><p>{item.content} · {item.requestedBy}</p>
       {item.reply ? <p>Phản hồi: {item.reply} · {item.repliedBy}</p> : <><TextAreaField label="Thông tin / ý kiến phản hồi" required value={replies[item.id] ?? ''} disabled={busy} onChange={e => setReplies(v => ({ ...v, [item.id]: e.target.value }))} />

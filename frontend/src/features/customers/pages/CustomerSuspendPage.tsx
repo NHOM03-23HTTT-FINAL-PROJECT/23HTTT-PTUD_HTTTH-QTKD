@@ -40,6 +40,7 @@ const KIND_META: Record<ImpactKind, { label: string; stat: string; icon: IconNam
   approval: { label: 'Hồ sơ', stat: 'Hồ sơ đang duyệt', icon: 'inbox', source: 'phân hệ Phê duyệt', department: 'Kinh doanh' },
 };
 const KINDS: ImpactKind[] = ['contract', 'approval'];
+const REASON_DEPARTMENT: Record<string, string> = { CONG_NO: 'Kế toán', VAN_HANH: 'Khai thác', TRANH_CHAP: 'Pháp chế', VI_PHAM_HD: 'Pháp chế' };
 
 type ServerAlert = 'notification-unavailable' | 'save-failed' | 'network' | 'conflict' | 'forbidden' | 'review-incomplete' | 'review-failed' | 'plan-incomplete';
 
@@ -192,9 +193,12 @@ function SuspendFlow({ customer }: { customer: Customer }) {
   }
 
   const affectedCount = review?.items.length ?? 0;
-  const noticeDepartments = review?.notificationDepartments ?? [
-    ...new Set((review?.items ?? []).map((i) => i.department).filter((d) => d !== 'Kinh doanh')),
-  ];
+  // Phòng theo lý do (công nợ → Kế toán…) cũng nhận yêu cầu phối hợp, như máy chủ gửi khi xác nhận.
+  const reasonDepartment = REASON_DEPARTMENT[reasonGroup];
+  const noticeDepartments = [...new Set([
+    ...(review?.notificationDepartments ?? (review?.items ?? []).map((i) => i.department).filter((d) => d !== 'Kinh doanh')),
+    ...(reasonDepartment ? [reasonDepartment] : []),
+  ])];
 
   return (
     <>
