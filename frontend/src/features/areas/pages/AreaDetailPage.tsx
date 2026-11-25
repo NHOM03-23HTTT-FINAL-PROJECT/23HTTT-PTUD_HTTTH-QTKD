@@ -261,6 +261,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       </div>
 
       <ResultBanners area={area} parent={parent} state={state} />
+      {area.status === 'suspended' && <SuspensionNotice area={area} />}
       {exportedAt && (
         <Alert tone="success" title="Đã xuất file lý lịch khu vực">
           Tệp lý lịch {area.code} được mở để in/lưu PDF lúc {formatDateTime(exportedAt)}; nhật ký đã ghi nhận người xuất và thời
@@ -522,6 +523,24 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
         />
       )}
     </>
+  );
+}
+
+/** Lần tạm ngưng đang có hiệu lực; khu vực con bị tạm ngưng theo cấp trên không có dòng nhật ký riêng. */
+function SuspensionNotice({ area }: { area: Area }) {
+  const entry = [...area.history].reverse().find((h) => h.kind === 'status' && h.action === 'Tạm ngưng khu vực');
+  return (
+    <Alert tone="warning" title="Khu vực đang tạm ngưng">
+      {entry ? (
+        <>
+          Tạm ngưng từ {formatDateTime(entry.at)} bởi {entry.by}
+          {entry.byTitle ? ` (${entry.byTitle})` : ''}
+          {entry.reason ? ` · Lý do: ${entry.reason}` : ''}.
+        </>
+      ) : (
+        'Khu vực tạm ngưng theo khu vực cấp trên.'
+      )}
+    </Alert>
   );
 }
 

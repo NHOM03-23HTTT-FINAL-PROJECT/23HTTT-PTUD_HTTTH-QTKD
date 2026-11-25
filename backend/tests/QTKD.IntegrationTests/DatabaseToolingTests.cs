@@ -162,7 +162,8 @@ public sealed class DatabaseToolingTests
         var grants = data.Rows("role_permission");
         var permissions = data.Rows("permission").Select(p => p["permission_code"]!.GetValue<string>()).ToHashSet();
         Assert.All(grants, g => Assert.Contains(g["permission_code"]!.GetValue<string>(), permissions));
-        Assert.Equal("outputs.view", Assert.Single(grants, g => g["role"]!.GetValue<string>() == "Accountant")["permission_code"]!.GetValue<string>());
+        Assert.Equal(["areas.view", "outputs.view"], grants.Where(g => g["role"]!.GetValue<string>() == "Accountant")
+            .Select(g => g["permission_code"]!.GetValue<string>()).Order().ToArray());
         foreach (var code in new[] { "users.manage", "roles.manage", "departments.manage" })
             Assert.Contains(grants, g => g["role"]!.GetValue<string>() == "SystemAdmin" && g["permission_code"]!.GetValue<string>() == code);
     }
@@ -172,12 +173,16 @@ public sealed class DatabaseToolingTests
     {
         // Grants bootstrapped by 0003 plus grants added later in the same `SELECT 'Role', unnest(ARRAY[...])` form.
         var sql = MigrationSql.Read("202611020003_identity") + "\n" + MigrationSql.Read("202611030004_approval_assignment")
-            + "\n" + MigrationSql.Read("20261119000500_OutputWorkflow") + "\n" + MigrationSql.Read("20261120000100_PriceEffectivity");
+            + "\n" + MigrationSql.Read("20261119000500_OutputWorkflow") + "\n" + MigrationSql.Read("20261120000100_PriceEffectivity")
+            + "\n" + MigrationSql.Read("20261125000300_AreaRolePermissions");
         var data = Fixture();
         foreach (var role in data.Rows("role_definition").Select(r => r["role"]!.GetValue<string>()))
         {
             var fromSql = Regex.Matches(sql, $@"SELECT '{role}', unnest\(ARRAY\[([^\]]*)\]")
-                .SelectMany(m => Regex.Matches(m.Groups[1].Value, "'([^']+)'").Select(v => v.Groups[1].Value)).Order().ToList();
+                .SelectMany(m => Regex.Matches(m.Groups[1].Value, "'([^']+)'").Select(v => v.Groups[1].Value))
+                .Except(Regex.Matches(sql, $@"DELETE FROM qtkd\.role_permission WHERE role = '{role}' AND permission_code = '([^']+)'")
+                    .Select(m => m.Groups[1].Value))
+                .Order().ToList();
             var fromFixture = data.Rows("role_permission").Where(g => g["role"]!.GetValue<string>() == role)
                 .Select(g => g["permission_code"]!.GetValue<string>()).Order().ToList();
             Assert.Equal(fromFixture, fromSql);

@@ -106,14 +106,14 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'NV_KT',
     name: 'Nhân viên Khai thác',
     department: 'KT',
-    // Tác nhân "Nhân viên Khai thác được phân quyền" của UC-ARE-01/02/04; không có thao tác chỉ dành cho Trưởng phòng.
-    permissions: ['areas.view', 'areas.create', 'areas.update', 'outputs.view', 'outputs.create', 'outputs.adjust', 'outputs.submit'],
+    // Chỉ xem và sửa khu vực được phân công; tạo khu vực và các thao tác quản lý là của Trưởng phòng.
+    permissions: ['areas.view', 'areas.update', 'outputs.view', 'outputs.create', 'outputs.adjust', 'outputs.submit'],
   },
   NV_KTOAN: {
     code: 'NV_KTOAN',
     name: 'Nhân viên Kế toán',
     department: 'KTOAN',
-    permissions: ['outputs.view'],
+    permissions: ['outputs.view', 'areas.view'],
   },
   NV_PC: {
     code: 'NV_PC',
@@ -132,14 +132,14 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'GD',
     name: 'Giám đốc',
     department: 'BGD',
-    permissions: ['contracts.view', 'approvals.track', 'approvals.approve'],
+    permissions: ['contracts.view', 'approvals.track', 'approvals.approve', 'areas.view'],
   },
   TGD: {
     code: 'TGD',
     name: 'Tổng Giám đốc',
     department: 'BGD',
     // Giao diện như thành viên Ban Giám đốc, thêm tab "Phân công người duyệt" (SYS-CTR-10).
-    permissions: ['contracts.view', 'approvals.track', 'approvals.approve', 'approvals.assign'],
+    permissions: ['contracts.view', 'approvals.track', 'approvals.approve', 'approvals.assign', 'areas.view'],
   },
   QTHT: {
     code: 'QTHT',

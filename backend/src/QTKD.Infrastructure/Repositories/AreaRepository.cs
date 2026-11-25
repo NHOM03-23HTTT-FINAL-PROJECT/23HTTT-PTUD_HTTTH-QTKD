@@ -34,6 +34,16 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
         if (query.ParentAreaId is { } parentId) areas = areas.Where(a => a.ParentAreaId == parentId);
         if (query.ParentCode is { } parentCode)
             areas = areas.Where(a => a.ParentArea != null && a.ParentArea.AreaCode.ToLower() == parentCode);
+        if (query.AreaIds is { } ids) areas = areas.Where(a => ids.Contains(a.AreaId));
+        if (query.Contract is { } contract)
+            areas = areas.Where(a => db.Set<ContractItem>().Any(i => i.AreaId == a.AreaId
+                && db.Set<Contract>().Any(c => c.ContractId == i.ContractId
+                    && (c.ContractCode.ToLower().Contains(contract) || c.Title.ToLower().Contains(contract)))));
+        if (query.Customer is { } customer)
+            areas = areas.Where(a => db.Set<ContractItem>().Any(i => i.AreaId == a.AreaId
+                && db.Set<Contract>().Any(c => c.ContractId == i.ContractId
+                    && db.Set<Customer>().Any(k => k.CustomerId == c.CustomerId && (k.CustomerCode.ToLower().Contains(customer)
+                        || k.CustomerName.ToLower().Contains(customer) || k.TaxCode.Contains(customer))))));
 
         var total = await areas.CountAsync(ct);
         var items = await areas.OrderBy(a => a.Level).ThenBy(a => a.AreaCode)
@@ -179,12 +189,13 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
                select new AreaContractRecord(c.Title, cu == null ? null : cu.CustomerName, c.StartDate, c.EndDate))
             .ToListAsync(ct);
 
-    public async Task<IReadOnlyList<SuspendedAreaContractItem>> ActiveContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
+    public async Task<IReadOnlyList<AffectedContractItem>> AffectedContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
     {
         var rows = await (from i in db.Set<ContractItem>().AsNoTracking()
                           where i.AreaId != null && areaIds.Contains(i.AreaId.Value)
                           join c in db.Set<Contract>().AsNoTracking() on i.ContractId equals c.ContractId
-                          where c.Status == ContractStatus.Active && c.DocumentType == ContractDocumentType.Contract
+                          where (c.Status == ContractStatus.Approved || c.Status == ContractStatus.Signed || c.Status == ContractStatus.Active)
+                              && c.DocumentType == ContractDocumentType.Contract
                           join s in db.Services.AsNoTracking() on i.ServiceId equals s.ServiceId
                           join a in db.Areas.AsNoTracking() on i.AreaId equals a.AreaId
                           join o in db.UserAccounts.AsNoTracking() on c.OwnerId equals o.UserId
@@ -205,16 +216,21 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
                               select new { d.DepartmentId, m.UserId })
             .ToDictionaryAsync(x => x.DepartmentId, x => x.UserId, ct);
 
-        return rows.Select(r => new SuspendedAreaContractItem(r.ContractId, r.ContractCode, r.OwnerId,
+        return rows.Select(r => new AffectedContractItem(r.ContractId, r.ContractCode, r.OwnerId,
                 r.OwnerStatus == UserStatus.Active, managers.TryGetValue(r.DepartmentId, out var manager) ? manager : null,
                 r.ServiceName, r.AreaCode))
             .ToList();
     }
 
-    public void AddContractNotification(Guid recipientId, Guid contractId, string content, string sourceEventKey) =>
+    public void AddNotification(Guid recipientId, RecordType recordType, Guid recordId, string content, string sourceEventKey) =>
         db.Notifications.Add(new Notification
         {
-            NotificationId = Guid.NewGuid(), RecipientId = recipientId, RecordType = RecordType.Contract, RecordId = contractId,
+            NotificationId = Guid.NewGuid(), RecipientId = recipientId, RecordType = recordType, RecordId = recordId,
             Content = content, SourceEventKey = sourceEventKey, SendStatus = SendStatus.Pending, IsRead = false,
         });
+
+    public async Task<IReadOnlyList<Guid>> AssignedAreaIdsAsync(Guid userId, DateTime now, CancellationToken ct) =>
+        await db.AreaAssignments.AsNoTracking()
+            .Where(a => a.UserId == userId && a.FromDate <= now && (a.ToDate == null || a.ToDate > now))
+            .Select(a => a.AreaId).Distinct().ToListAsync(ct);
 }

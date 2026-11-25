@@ -17,6 +17,7 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   ReviewRequired: 'Hồ sơ cần xử lý',
   ApprovalResult: 'Kết quả duyệt',
   RevisionRequested: 'Yêu cầu chỉnh sửa',
+  AreaStatusChanged: 'Khu vực thay đổi trạng thái',
 };
 
 export const RECORD_LABELS: Record<NotificationRecordType, string> = {
@@ -67,6 +68,12 @@ export function notificationTarget(
         throw error;
       }
     } };
+  }
+  if (item.recordType === 'Area') {
+    return user.permissions.has('areas.view') && item.recordCode ? { path: ROUTES.areaDetail(item.recordCode) } : null;
+  }
+  if (item.recordType === 'Contract' && item.kind === 'AreaStatusChanged') {
+    return user.permissions.has('contracts.view') && item.recordCode ? { path: ROUTES.contractDetail(item.recordCode) } : null;
   }
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
   if (item.kind === 'ReviewAssignmentRequired') return user.permissions.has('approvals.assign') ? { path: ROUTES.approvalAssignments } : null;

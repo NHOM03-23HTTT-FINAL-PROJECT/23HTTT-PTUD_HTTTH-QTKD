@@ -6,7 +6,8 @@ export type NotificationKind =
   | 'AssignmentRevoked'
   | 'ReviewRequired'
   | 'ApprovalResult'
-  | 'RevisionRequested';
+  | 'RevisionRequested'
+  | 'AreaStatusChanged';
 
 export type NotificationRecordType =
   | 'Contract'
@@ -25,6 +26,8 @@ export type NotificationItem = {
   /** UUID hồ sơ khi dùng API; mã hồ sơ (ví dụ HD-2026-013) trong chế độ prototype. */
   recordId: string;
   recordTitle: string | null;
+  /** Mã hợp đồng hoặc mã khu vực để mở hồ sơ từ thông báo. */
+  recordCode?: string | null;
   content: string;
   isRead: boolean;
   createdAt: string;

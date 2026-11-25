@@ -54,6 +54,10 @@ public class AreaFilterQuery
     public string? ParentCode { get; set; }
     /// <summary>True keeps only areas missing area (m²) or capacity, the "Thiếu thông tin" dashboard card.</summary>
     public bool Incomplete { get; set; }
+    /// <summary>Customer code, name or tax code of a contract with an item in the area.</summary>
+    public string? Customer { get; set; }
+    /// <summary>Code or title of a contract with an item in the area.</summary>
+    public string? Contract { get; set; }
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 20;
 }

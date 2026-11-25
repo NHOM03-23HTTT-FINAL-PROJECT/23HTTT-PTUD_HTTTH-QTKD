@@ -1,6 +1,7 @@
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 using QTKD.Domain.Identity;
+using QTKD.Domain.Notifications;
 
 namespace QTKD.Application.Common.Interfaces;
 
@@ -69,16 +70,23 @@ public interface IAreaRepository
     /// <summary>Contracts with at least one item in the area, latest start date first.</summary>
     Task<IReadOnlyList<AreaContractRecord>> ContractsAsync(Guid areaId, CancellationToken ct);
 
-    /// <summary>Items of Active contracts placed in one of <paramref name="areaIds"/>, with who must be told.</summary>
-    Task<IReadOnlyList<SuspendedAreaContractItem>> ActiveContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct);
+    /// <summary>Items of approved, signed or active contracts placed in one of <paramref name="areaIds"/>, with who must be told.</summary>
+    Task<IReadOnlyList<AffectedContractItem>> AffectedContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct);
 
-    /// <summary>Queues an in-app notification on a contract; it is written by the next <see cref="SaveAsync"/>.</summary>
-    void AddContractNotification(Guid recipientId, Guid contractId, string content, string sourceEventKey);
+    /// <summary>Queues an in-app notification; it is written by the next <see cref="SaveAsync"/>.</summary>
+    void AddNotification(Guid recipientId, RecordType recordType, Guid recordId, string content, string sourceEventKey);
+
+    /// <summary>Areas the user is assigned to at <paramref name="now"/>.</summary>
+    Task<IReadOnlyList<Guid>> AssignedAreaIdsAsync(Guid userId, DateTime now, CancellationToken ct);
 }
 
-/// <summary>Validated search filter. Types holds every stored spelling of the requested area type.</summary>
+/// <summary>
+/// Validated search filter. Types holds every stored spelling of the requested area type; AreaIds limits the result
+/// to those areas; Customer and Contract keep areas with a contract item of a matching customer or contract.
+/// </summary>
 public sealed record AreaSearch(string? Keyword, ActiveStatus? Status, IReadOnlyList<string>? Types, int? Level,
-    Guid? ParentAreaId, string? ParentCode, int Page, int PageSize, bool Incomplete = false);
+    Guid? ParentAreaId, string? ParentCode, int Page, int PageSize, bool Incomplete = false,
+    IReadOnlyCollection<Guid>? AreaIds = null, string? Customer = null, string? Contract = null);
 
 public sealed record AreaReferenceCounts(int PriceLists, int Contracts, int OutputPeriods)
 {
@@ -101,8 +109,8 @@ public sealed record AreaPriceListRecord(Guid PriceListId, int Version, DateOnly
 public sealed record AreaContractRecord(string Title, string? CustomerName, DateOnly StartDate, DateOnly EndDate);
 
 /// <summary>
-/// One contract item affected by an area suspension. OwnerActive is false when the owner account is locked or disabled;
+/// One contract item in an area whose status changed. OwnerActive is false when the owner account is locked or disabled;
 /// SalesManagerId is the active Sales Manager of the contract's owning department, if any.
 /// </summary>
-public sealed record SuspendedAreaContractItem(Guid ContractId, string ContractCode, Guid OwnerId, bool OwnerActive,
+public sealed record AffectedContractItem(Guid ContractId, string ContractCode, Guid OwnerId, bool OwnerActive,
     Guid? SalesManagerId, string ServiceName, string AreaCode);
