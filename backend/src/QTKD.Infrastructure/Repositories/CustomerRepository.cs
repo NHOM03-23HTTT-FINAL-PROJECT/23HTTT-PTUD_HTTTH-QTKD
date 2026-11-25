@@ -27,8 +27,9 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
 {
     private IQueryable<DbUser> Users => db.Set<DbUser>().AsNoTracking();
     private IQueryable<Customer> Customers => db.Set<Customer>().AsNoTracking();
-    private IQueryable<Customer> Scoped(Guid department) =>
-        Customers.Where(c => Users.Any(u => u.UserId == c.AccountManagerId && u.DepartmentId == department));
+    private IQueryable<Customer> Scoped(CustomerActor viewer) => viewer.Role == UserRole.SalesManager
+        ? Customers.Where(c => Users.Any(u => u.UserId == c.AccountManagerId && u.DepartmentId == viewer.DepartmentId))
+        : Customers.Where(c => c.AccountManagerId == viewer.Id);
     private sealed class Transaction(QtkdDbContext context, IDbContextTransaction transaction) : ICustomerTransaction
     {
         public Task Commit(CancellationToken ct) => transaction.CommitAsync(ct);
@@ -95,16 +96,18 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
             c.ServiceGroups, c.Status == ActiveStatus.Active ? "Active" : "Suspended",
             c.AccountManagerId, owner.FullName, c.Version, c.CreatedAt,
             creator == null ? null : creator.FullName, c.CustomerUpdatedAt, c.CustomerCode, c.InterestedServices);
-    public async Task<CustomerRecord?> Find(Guid department, string code, bool forUpdate, CancellationToken ct)
+    public async Task<CustomerRecord?> Find(CustomerActor viewer, string code, bool forUpdate, CancellationToken ct)
     {
         if (forUpdate)
-            await db.Set<Customer>().Where(c => c.CustomerCode == code
-                    && Users.Any(owner => owner.UserId == c.AccountManagerId && owner.DepartmentId == department))
+        {
+            var visible = Scoped(viewer).Where(c => c.CustomerCode == code).Select(c => c.CustomerId);
+            await db.Set<Customer>().Where(c => visible.Contains(c.CustomerId))
                 .Select(c => c.CustomerId).ForUpdate().ToListAsync(ct);
-        return await Records(Scoped(department).Where(c => c.CustomerCode == code)).SingleOrDefaultAsync(ct);
+        }
+        return await Records(Scoped(viewer).Where(c => c.CustomerCode == code)).SingleOrDefaultAsync(ct);
     }
-    public Task<CustomerRecord?> Find(Guid department, Guid id, CancellationToken ct) =>
-        Records(Scoped(department).Where(c => c.CustomerId == id)).SingleOrDefaultAsync(ct);
+    public Task<CustomerRecord?> Find(CustomerActor viewer, Guid id, CancellationToken ct) =>
+        Records(Scoped(viewer).Where(c => c.CustomerId == id)).SingleOrDefaultAsync(ct);
 
     // Built as LINQ string.Replace calls so PostgreSQL can filter/sort folded text
     // without a new DB extension, function, client-side scan or schema migration.
@@ -117,9 +120,9 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
             value = Expression.Call(value, nameof(string.Replace), Type.EmptyTypes, Expression.Constant(accents[i].ToString()), Expression.Constant(plain[i].ToString()));
         return value;
     }
-    public async Task<(CustomerRecord[] Items, int Total)> Search(Guid department, string term, string status, string sort, int page, int size, CancellationToken ct)
+    public async Task<(CustomerRecord[] Items, int Total)> Search(CustomerActor viewer, string term, string status, string sort, int page, int size, CancellationToken ct)
     {
-        var query = Scoped(department);
+        var query = Scoped(viewer);
         if (status != "all") query = query.Where(c => c.Status == (status == "active" ? ActiveStatus.Active : ActiveStatus.Suspended));
         var parameter = Expression.Parameter(typeof(Customer), "c");
         if (term.Length > 0)
@@ -139,7 +142,7 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
             _ => query.OrderBy(c => c.CustomerUpdatedAt == null).ThenByDescending(c => c.CustomerUpdatedAt).ThenBy(c => c.CustomerCode)
         };
         var ids = await ordered.Skip((page - 1) * size).Take(size).Select(c => c.CustomerId).ToArrayAsync(ct);
-        var records = await Records(Scoped(department).Where(c => ids.Contains(c.CustomerId))).ToDictionaryAsync(c => c.Id, ct);
+        var records = await Records(Scoped(viewer).Where(c => ids.Contains(c.CustomerId))).ToDictionaryAsync(c => c.Id, ct);
         return (ids.Select(id => records[id]).ToArray(), total);
     }
     public Task<CustomerAuditRecord[]> History(Guid customer, CancellationToken ct) =>
@@ -183,8 +186,8 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
         static string? Field(JsonElement value, string key) => value.ValueKind == JsonValueKind.Object &&
             value.TryGetProperty(key, out var property) && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
     }
-    public Task<CustomerRecentDecision[]> RecentDecisions(Guid department, int size, CancellationToken ct) =>
-        (from c in Scoped(department).AsNoTracking()
+    public Task<CustomerRecentDecision[]> RecentDecisions(CustomerActor viewer, int size, CancellationToken ct) =>
+        (from c in Scoped(viewer).AsNoTracking()
          join u in Users on c.StatusConfirmedBy equals u.UserId
          where c.StatusDecisionType != null
          orderby c.StatusDecidedAt descending, c.CustomerId
@@ -210,7 +213,7 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
         {
             await transaction.RollbackToSavepointAsync("customer_insert", ct);
             db.ChangeTracker.Clear();
-            return new(null, await Records(Scoped(actor.DepartmentId).Where(c => c.TaxCode == values.TaxCode)).SingleOrDefaultAsync(ct));
+            return new(null, await Records(Scoped(actor).Where(c => c.TaxCode == values.TaxCode)).SingleOrDefaultAsync(ct));
         }
         return new(entity.CustomerId, null);
     }

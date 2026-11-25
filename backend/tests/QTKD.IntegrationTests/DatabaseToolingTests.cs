@@ -52,7 +52,7 @@ public sealed class DatabaseToolingTests
     {
         var counts = DemoSeedValidator.Validate(Fixture(), Model);
         Assert.Equal(28, counts.Count);
-        Assert.Equal(11, counts["user_account"]);
+        Assert.Equal(12, counts["user_account"]);
         Assert.Equal(6, counts["department"]);
     }
 
@@ -203,7 +203,7 @@ public sealed class DatabaseToolingTests
             ["volume_line"] = ["area_code_snapshot", "area_name_snapshot", "confirmation_status", "confirmed_at", "confirmed_by",
                 "exception_code", "performed_at", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
             ["volume_period"] = ["return_reason", "revision", "submitted_at", "submitted_by", "submitted_revision"],
-            ["customer"] = ["created_at", "created_by", "customer_code", "flow_revision", "profile_updated_at", "service_groups", "status_basis",
+            ["customer"] = ["created_at", "created_by", "customer_code", "edit_drafts", "flow_revision", "is_draft", "profile_updated_at", "service_groups", "status_basis",
                 "status_confirmed_by", "status_decided_at", "status_decision_id", "status_decision_type", "status_follow_up_plan",
                 "status_reason", "status_review_metadata", "updated_at"],
             ["notification"] = ["source_event_key"],

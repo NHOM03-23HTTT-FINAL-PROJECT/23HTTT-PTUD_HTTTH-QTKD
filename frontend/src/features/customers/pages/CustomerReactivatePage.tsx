@@ -33,7 +33,7 @@ const CHECK_VIEW: Record<ReactivationCheck['status'], { icon: IconName; tone: st
   met: { icon: 'check', tone: 'success', badge: 'Đạt', badgeTone: 'success' },
   unmet: { icon: 'x-circle', tone: 'danger', badge: 'Chưa đạt', badgeTone: 'danger' },
   exception: { icon: 'alert', tone: 'warning', badge: 'Ngoại lệ', badgeTone: 'warning' },
-  unknown: { icon: 'info', tone: 'neutral', badge: 'Chưa xác minh', badgeTone: 'neutral' },
+  unknown: { icon: 'info', tone: 'neutral', badge: 'Cần căn cứ', badgeTone: 'neutral' },
 };
 
 type ServerAlert = 'notification-unavailable' | 'save-failed' | 'network' | 'conflict' | 'forbidden' | 'conditions';
@@ -92,13 +92,14 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
   const [loadFailedAt, setLoadFailedAt] = useState<string | null>(null);
   const [sourcesIncomplete, setSourcesIncomplete] = useState(false);
   const [reason, setReason] = useState('');
+  const [basis, setBasis] = useState('');
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [serverAlert, setServerAlert] = useState<ServerAlert | null>(null);
   const inFlight = useRef(false);
   const idempotencyKey = useRef(newIdempotencyKey());
 
-  useUnsavedChanges(reason.trim() ? `Kích hoạt lại khách hàng – ${customer.code}` : null);
+  useUnsavedChanges(reason.trim() || basis.trim() ? `Kích hoạt lại khách hàng – ${customer.code}` : null);
 
   const load = useCallback(
     async (retry: boolean) => {
@@ -138,8 +139,8 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
 
   const errors = {
     reason: attempted && !reason.trim() ? 'Vui lòng nhập lý do kích hoạt lại.' : undefined,
-    evidence: attempted && !context?.verifiedBasis
-      ? 'Chưa có căn cứ được xác minh để tiếp tục hợp tác.' : undefined,
+    evidence: attempted && !basis.trim() && !context?.verifiedBasis
+      ? 'Vui lòng nhập căn cứ xác nhận đủ điều kiện tiếp tục hợp tác.' : undefined,
   };
   const backToDetail = () => navigate(ROUTES.customerDetail(customer.code));
 
@@ -147,7 +148,7 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
     if (inFlight.current || !user || !canConfirm) return;
     setAttempted(true);
     // A5: thiếu lý do hoặc căn cứ bắt buộc.
-    if (!reason.trim() || !context?.verifiedBasis) return;
+    if (!reason.trim() || (!basis.trim() && !context?.verifiedBasis)) return;
     inFlight.current = true;
     setSubmitting(true);
     setServerAlert(null);
@@ -159,6 +160,7 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
         code: customer.code,
         baseVersion: customer.version,
         reason,
+        basis,
         evidence: [],
       });
       const state: CustomerDetailState = { reactivated: true, replayed };
@@ -329,7 +331,16 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
               disabled={submitting}
               onChange={(e) => setReason(e.target.value)}
             />
-            <p>{context?.verifiedBasis ? `Căn cứ đã xác minh: ${context.verifiedBasis}` : 'Chưa có căn cứ được xác minh.'}</p>
+            <TextAreaField
+              label="Căn cứ xác nhận đủ điều kiện"
+              required={!context?.verifiedBasis}
+              placeholder="Ví dụ: Kế toán xác nhận đã thu đủ công nợ theo biên bản đối chiếu ngày …"
+              value={basis}
+              error={errors.evidence}
+              disabled={submitting}
+              onChange={(e) => setBasis(e.target.value)}
+            />
+            {context?.verifiedBasis && <p>Căn cứ đã xác minh: {context.verifiedBasis}</p>}
           </section>
         </div>
 

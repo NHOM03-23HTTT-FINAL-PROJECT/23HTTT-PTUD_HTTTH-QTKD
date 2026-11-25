@@ -122,7 +122,7 @@ public sealed partial class CustomerReactivationPostgresTests
             var prefix = "reactivate." + Guid.NewGuid().ToString("N")[..10];
             var users = new Dictionary<string, Guid>(); var names = new Dictionary<string, string>();
             foreach (var (name, role, department) in new[] { ("manager", "SalesManager", "KD"), ("staff", "SalesStaff", "KD"),
-                ("other", "SalesStaff", "KD"), ("outside", "OperationsStaff", "KT") })
+                ("other", "SalesStaff", "KD"), ("outside", "OperationsStaff", "KT"), ("accountant", "Accountant", "KTOAN") })
             {
                 names[name] = prefix + "." + name;
                 await using var cmd = new NpgsqlCommand("""
@@ -267,7 +267,8 @@ public sealed partial class CustomerReactivationPostgresTests
             var body = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal("DUPLICATE_TAX_CODE", body.GetProperty("code").GetString());
             var existing = body.GetProperty("existing");
-            if (owner == "outside")
+            // Staff only see the customers they manage, so a peer's record is not described either.
+            if (owner is "outside" or "other")
                 Assert.Equal(JsonValueKind.Null, existing.ValueKind);
             else
             {
@@ -313,6 +314,62 @@ public sealed partial class CustomerReactivationPostgresTests
         new(version, "KHAC", reason, [], plan ?? [], note, token);
     private static async Task<string> ReviewToken(HttpClient client, string path) =>
         (await client.GetFromJsonAsync<JsonElement>(path + "/suspension-review")).GetProperty("reviewToken").GetString()!;
+
+    [LocalCustomerPostgresFact]
+    public async Task Customer_price_lists_leave_out_a_draft_that_is_still_being_autosaved()
+    {
+        await using var f = await Fixture.Create(); using var staff = await f.Client("staff");
+        var code = await f.Customer(suspended: false); var path = "/api/v1/customers/" + code;
+        await f.Execute("""
+            INSERT INTO qtkd.contract(customer_id,title,contract_type,start_date,end_date,contract_value,payment_terms,content,status,owner_id,owning_department_id)
+            SELECT c.customer_id,'Autosave fixture','Logistics','2026-01-01','2027-01-01',1000,'30 ngày','Nội dung','Approved',u.user_account_id,u.department_id
+            FROM qtkd.customer c JOIN qtkd.user_account u ON u.user_account_id=@owner WHERE c.customer_code=@code
+            """, ("code", code), ("owner", f.Users["staff"]));
+        await using var find = new NpgsqlCommand("SELECT k.contract_code FROM qtkd.contract k JOIN qtkd.customer c USING(customer_id) WHERE c.customer_code=@code", f.Db);
+        find.Parameters.AddWithValue("code", code);
+        var contract = (string)(await find.ExecuteScalarAsync())!;
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/contracts/{contract}/price-list-draft")
+            { Content = JsonContent.Create(new { code = (string?)null, baseVersion = (int?)null, effectiveFrom = "2026-02-01", effectiveTo = "", lines = Array.Empty<object>() }) };
+        Assert.Equal(HttpStatusCode.OK, (await staff.SendAsync(request)).StatusCode);
+        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.price_list p JOIN qtkd.contract k USING(contract_id) WHERE k.owner_id=@id AND p.status='Draft' AND p.effective_to IS NULL", f.Users["staff"]));
+        Assert.Empty((await staff.GetFromJsonAsync<JsonElement>(path + "/records/priceLists")).EnumerateArray());
+    }
+
+    [LocalCustomerPostgresFact]
+    public async Task Debt_suspension_asks_accounting_and_reactivation_waits_for_its_reply()
+    {
+        await using var f = await Fixture.Create(productionSource: true);
+        using var manager = await f.Client("manager"); using var accountant = await f.Client("accountant"); using var outside = await f.Client("outside");
+        var code = await f.Customer(suspended: false); var path = "/api/v1/customers/" + code;
+        var suspend = Suspend(await ReviewToken(manager, path)) with { ReasonGroup = "CONG_NO", Reason = "Công nợ quá hạn." };
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/suspend", suspend, Guid.NewGuid().ToString())).StatusCode);
+
+        var inbox = await accountant.GetFromJsonAsync<JsonElement>("/api/v1/customer-coordination/inbox");
+        var request = Assert.Single(inbox.EnumerateArray(), i => i.GetProperty("customerCode").GetString() == code);
+        Assert.Equal("KTOAN", request.GetProperty("department").GetString());
+        Assert.DoesNotContain("..", request.GetProperty("content").GetString());
+        var id = request.GetProperty("id").GetString();
+        Assert.DoesNotContain((await outside.GetFromJsonAsync<JsonElement>("/api/v1/customer-coordination/inbox")).EnumerateArray(),
+            i => i.GetProperty("customerCode").GetString() == code);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(outside, $"/api/v1/customer-coordination/{id}/reply", new { reply = "Không phải phòng tôi" })).StatusCode);
+
+        var waiting = await manager.GetFromJsonAsync<JsonElement>(path + "/reactivation-context");
+        Assert.False(waiting.GetProperty("canReactivate").GetBoolean());
+        Assert.Equal("unmet", waiting.GetProperty("checks")[0].GetProperty("status").GetString());
+        var version = (await manager.GetFromJsonAsync<JsonElement>(path)).GetProperty("version").GetInt32();
+        Assert.Equal("CONDITIONS_NOT_MET", await Error(await Post(manager, path + "/reactivate", Reactivate(version), Guid.NewGuid().ToString())));
+
+        Assert.Equal(HttpStatusCode.OK, (await Post(accountant, $"/api/v1/customer-coordination/{id}/reply", new { reply = "Đã thu đủ công nợ" })).StatusCode);
+        Assert.Equal("ALREADY_REPLIED", await Error(await Post(accountant, $"/api/v1/customer-coordination/{id}/reply", new { reply = "Lần hai" })));
+        var status = await manager.GetFromJsonAsync<JsonElement>(path + "/coordination");
+        Assert.Equal("Đã thu đủ công nợ", Assert.Single(status.EnumerateArray()).GetProperty("reply").GetString());
+
+        var ready = await manager.GetFromJsonAsync<JsonElement>(path + "/reactivation-context");
+        Assert.True(ready.GetProperty("canReactivate").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/reactivate", Reactivate(version), Guid.NewGuid().ToString())).StatusCode);
+        var reactivated = await manager.GetFromJsonAsync<JsonElement>(path);
+        Assert.Contains("Đã thu đủ công nợ", reactivated.GetProperty("statusDecisions").EnumerateArray().Last().GetProperty("basis").GetString());
+    }
 
     [LocalCustomerPostgresFact]
     public async Task Suspension_is_atomic_idempotent_concurrent_and_enqueues_only_configured_notifications()
@@ -429,8 +486,7 @@ public sealed partial class CustomerReactivationPostgresTests
         await f.AssignSalesManager();
         var review = await manager.GetFromJsonAsync<JsonElement>(path + "/suspension-review");
         Assert.Equal(3, review.GetProperty("items").GetArrayLength());
-        Assert.Contains(review.GetProperty("missingSources").EnumerateArray(), x => x.GetString() == "operations_jobs");
-        Assert.Contains(review.GetProperty("missingSources").EnumerateArray(), x => x.GetString() == "unbilled_services");
+        Assert.Empty(review.GetProperty("missingSources").EnumerateArray());
         Assert.Contains(review.GetProperty("notificationDepartments").EnumerateArray(), d => d.GetString() == "Kinh doanh");
         var oldToken = review.GetProperty("reviewToken").GetString();
         await f.Execute("UPDATE qtkd.contract SET status='Active' WHERE owner_id=@id AND title='Visible review fixture'", ("id", f.Users["staff"]));
@@ -464,8 +520,8 @@ public sealed partial class CustomerReactivationPostgresTests
         f.Source.Allowed = true; f.Source.Missing = true;
         Assert.Equal("REVIEW_INCOMPLETE", await Error(await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())));
         f.Source.Missing = false; f.Source.Basis = null;
-        Assert.Equal("REVIEW_INCOMPLETE", await Error(await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())));
-        f.Source.Basis = "Xác nhận từ nguồn thử"; f.Source.CheckStatus = "unknown";
+        Assert.Equal("VALIDATION", await Error(await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())));
+        f.Source.Basis = "Xác nhận từ nguồn thử"; f.Source.CheckStatus = "unmet";
         Assert.Equal("CONDITIONS_NOT_MET", await Error(await Post(manager, path + "/reactivate", Reactivate(), Guid.NewGuid().ToString())));
         f.Source.CheckStatus = "met";
         var noDecision = await f.Customer(decision: false);
@@ -518,7 +574,7 @@ public sealed partial class CustomerReactivationPostgresTests
             """, id));
         await Task.WhenAll(f.PublishNotifications(), f.PublishNotifications());
         var total = await f.Count("SELECT count(*) FROM qtkd.notification WHERE record_id=@id AND record_type='Customer' AND send_status='Sent'", id);
-        Assert.True(total >= 3);
+        Assert.True(total >= 2);
         Assert.Equal(0, await f.Count("SELECT count(*) FROM (SELECT recipient_id FROM qtkd.notification WHERE record_id=@id GROUP BY recipient_id HAVING count(*)>1) x", id));
         Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/suspend", request, key)).StatusCode);
         await f.PublishNotifications();

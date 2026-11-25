@@ -360,3 +360,6 @@
 .directory-tax-field > :first-child { flex: 1 1 10rem; }
 .directory-tax-field > [role="alert"], .directory-tax-field > [role="status"] { flex-basis: 100%; }
 .directory-dialog label select { display: block; width: 100%; margin-top: .3rem; padding: .55rem; }
+
+.autosave-note { align-self: center; color: var(--color-text-muted, #5b6472); font-size: 13px; }
+.autosave-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

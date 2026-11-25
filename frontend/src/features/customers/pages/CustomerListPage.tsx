@@ -97,6 +97,8 @@ export function CustomerListPage() {
   const { user, can } = useAuth();
   const actorKey = user ? [user.id, user.signedInAt, user.department, ...user.roles, ...[...user.permissions].sort()].join('|') : '';
   const { endSession } = useSession();
+  // Trưởng phòng (có quyền đổi trạng thái) xem cả phòng; nhân viên chỉ xem khách hàng mình phụ trách.
+  const scopeText = can('customers.change-status') ? 'trong phạm vi phòng Kinh doanh' : 'trong số khách hàng bạn phụ trách';
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => readCustomerQuery(searchParams), [searchParams]);
   const problems = useMemo(() => validateCustomerQuery(query), [query]);
@@ -173,7 +175,7 @@ export function CustomerListPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Danh sách khách hàng</h1>
-          <p>Tìm theo mã, tên hoặc mã số thuế trong phạm vi phòng Kinh doanh.</p>
+          <p>Tìm theo mã, tên hoặc mã số thuế {scopeText}.</p>
         </div>
         {can('customers.create') && (
           <div className="page-header__actions">
@@ -276,7 +278,7 @@ export function CustomerListPage() {
                 <p>
                   {query.keyword
                     ? `${STATUS_SCOPE_TEXT[query.status]} · trong phạm vi của bạn`
-                    : 'Chỉ gồm khách hàng trong phạm vi phòng Kinh doanh'}
+                    : can('customers.change-status') ? 'Chỉ gồm khách hàng trong phạm vi phòng Kinh doanh' : 'Chỉ gồm khách hàng bạn phụ trách'}
                 </p>
               </>
             )}

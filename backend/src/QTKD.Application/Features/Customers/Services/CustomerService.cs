@@ -28,9 +28,9 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         return actor;
     }
     private async Task<CustomerRecord> Find(CustomerActor actor, string code, CancellationToken ct, bool locked = false) =>
-        await repository.Find(actor.DepartmentId, Code(code), locked, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        await repository.Find(actor, Code(code), locked, ct) ?? throw new BusinessException("NOT_FOUND", 404);
     private async Task<CustomerRecord> Find(CustomerActor actor, Guid id, CancellationToken ct) =>
-        await repository.Find(actor.DepartmentId, id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        await repository.Find(actor, id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
     private static void MayEdit(CustomerActor actor, CustomerRecord row)
     {
         if (actor.Role != UserRole.SalesManager && row.OwnerId != actor.Id) throw new BusinessException("FORBIDDEN", 403);
@@ -131,18 +131,18 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
             throw new BusinessException("INVALID_QUERY", 400);
         var actor = await Actor(actorId, ct);
         await using var tx = await repository.Begin(ct, repeatableRead: true);
-        var result = await repository.Search(actor.DepartmentId, Fold(keyword ?? ""), status!, sort!, page, size, ct);
+        var result = await repository.Search(actor, Fold(keyword ?? ""), status!, sort!, page, size, ct);
         await tx.Commit(ct);
         return new(result.Items.Select(r => new CustomerListItem(r.Code, r.Name, r.Address, r.TaxCode, Status(r.Status), r.UpdatedAt)).ToArray(),
             result.Total, page, size);
     }
 
-    /// <summary>UC-CHUNG-07 A2: latest suspend/reactivate decisions of customers in the actor's department, one query.</summary>
+    /// <summary>UC-CHUNG-07 A2: latest suspend/reactivate decisions of customers visible to the actor, one query.</summary>
     public async Task<CustomerRecentDecisionResult> RecentStatusDecisions(Guid actorId, int size, CancellationToken ct)
     {
         if (size is < 1 or > 20) throw new BusinessException("INVALID_QUERY", 400);
         var actor = await Actor(actorId, ct);
-        var rows = await repository.RecentDecisions(actor.DepartmentId, size, ct);
+        var rows = await repository.RecentDecisions(actor, size, ct);
         return new(rows.Select(r => new CustomerRecentDecisionView(r.CustomerCode, r.CustomerName, r.Type, r.Reason, r.By, r.At)).ToArray());
     }
 
@@ -159,7 +159,10 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
             await Find(actor, replay.Customer.Code, ct);
             await tx.Commit(ct); return replay with { Replayed = true };
         }
-        var inserted = await repository.Insert(actor, Values(Validate(request.Draft)), ct);
+        var values = Values(Validate(request.Draft));
+        var inserted = request.DraftCode is { } draftCode
+            ? await repository.CompleteDraft(actor, Code(draftCode), request.DraftVersion ?? 0, values, ct)
+            : await repository.Insert(actor, values, ct);
         if (inserted.Id is not { } id)
         {
             var duplicate = inserted.Duplicate;
@@ -200,6 +203,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         if (!row.Services.SequenceEqual(d.ServiceGroups!)) changes.Add(new("serviceGroups", row.Services, d.ServiceGroups!));
         if (changes.Count == 0) throw new BusinessException("NO_CHANGES", 400);
         await repository.Update(row.Id, Values(d), ct);
+        await repository.ClearEditDraft(row.Id, actorId, "edit", ct);
         var updated = await Find(actor, row.Id, ct);
         await Audit(actorId, "CUSTOMER_UPDATED", row, updated, reason, ct);
         var response = new UpdateCustomerResult(await View(updated, ct), changes.Select(c => c.Field).ToArray(), false);

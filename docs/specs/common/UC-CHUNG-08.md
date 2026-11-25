@@ -82,8 +82,12 @@ Không có bảng riêng cho bản nháp. Thông tin đang nhập được ghi t
 | Loại hồ sơ | Bảng | Cột được phép trống khi còn Nháp |
 |---|---|---|
 | Bảng giá | `price_list`, `price_list_line` | Ngày hiệu lực từ/đến; đơn vị tính và đơn giá của từng dòng |
+| Phiên bản mới của bảng giá | `price_list` (có bảng giá gốc), `price_list_line` | Như bảng giá, thêm lý do điều chỉnh và phụ lục |
+| Khách hàng | `customer` (`is_draft`) | Tên, mã số thuế, địa chỉ, người đại diện, liên lạc, nhóm khách hàng |
 
-Hồ sơ nháp chỉ cần định danh tối thiểu (bảng giá: hợp đồng, người lập, mã). Cơ sở dữ liệu chặn hồ sơ rời trạng thái Nháp (trình duyệt, gửi khách hàng...) khi còn trường trống; các bảng khác áp dụng cùng cách khi được bổ sung.
+Hồ sơ nháp chỉ cần định danh tối thiểu (bảng giá: hợp đồng, người lập, mã; khách hàng: người lập, mã). Khách hàng Nháp bị ẩn khỏi mọi truy vấn của các phân hệ khác và không được gắn vào hợp đồng.
+
+Ở chế độ chỉnh sửa, các thay đổi chưa lưu của khách hàng (sửa thông tin, đổi mã số thuế, thêm/sửa người liên hệ) được ghi vào cột `customer.edit_drafts`, tách theo người dùng và biểu mẫu, kèm phiên bản hồ sơ lúc bắt đầu sửa; ghi cột này không đổi phiên bản hồ sơ. Cơ sở dữ liệu chặn hồ sơ rời trạng thái Nháp (trình duyệt, gửi khách hàng...) khi còn trường trống; các bảng khác áp dụng cùng cách khi được bổ sung.
 
 Mỗi lần lưu ghi đè đúng hồ sơ nháp đó, không tạo thêm bản mới và không ghi nhật ký kiểm toán. Khi người dùng chọn nút lưu sẵn có trên biểu mẫu, hệ thống kiểm tra đầy đủ rồi cập nhật chính hồ sơ nháp đó (xem A2).
 

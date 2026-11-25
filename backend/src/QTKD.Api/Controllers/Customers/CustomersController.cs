@@ -56,7 +56,38 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
 
     [HttpPost, RequireCsrf, Authorize(Policy = "customers.create")]
     public async Task<CreateCustomerResult> Create(JsonElement body, CancellationToken ct) =>
-        await service.Create(await Actor(ct), Session, Key, Parse<CreateCustomerRequest>(body, ["draft"], CreateFields), ct);
+        await service.Create(await Actor(ct), Session, Key, Parse<CreateCustomerRequest>(body, ["draft", "draftCode", "draftVersion"], CreateFields), ct);
+
+    [HttpGet("draft"), Authorize(Policy = "customers.create")]
+    public async Task<object> CurrentDraft(CancellationToken ct) => new { draft = await service.CurrentDraft(await Actor(ct), ct) };
+
+    [HttpPut("draft"), RequireCsrf, Authorize(Policy = "customers.create")]
+    public async Task<CustomerDraftSaved> AutosaveDraft(JsonElement body, CancellationToken ct) =>
+        await service.AutosaveDraft(await Actor(ct), Session, Parse<AutosaveCustomerRequest>(body, ["code", "baseVersion", "draft"], CreateFields), ct);
+
+    [HttpDelete("draft/{code}"), RequireCsrf, Authorize(Policy = "customers.create")]
+    public async Task<IActionResult> DiscardDraft(string code, CancellationToken ct)
+    {
+        await service.DiscardDraft(await Actor(ct), Session, code, ct);
+        return NoContent();
+    }
+
+    [HttpGet("{code}/edit-drafts")]
+    public async Task<JsonElement> EditDrafts(string code, CancellationToken ct) => await service.EditDrafts(await Actor(ct), code, ct);
+
+    [HttpPut("{code}/edit-drafts/{form}"), RequireCsrf]
+    public async Task<IActionResult> SaveEditDraft(string code, string form, SaveEditDraftRequest body, CancellationToken ct)
+    {
+        await service.SaveEditDraft(await Actor(ct), Session, code, form, body, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("{code}/edit-drafts/{form}"), RequireCsrf]
+    public async Task<IActionResult> DiscardEditDraft(string code, string form, CancellationToken ct)
+    {
+        await service.DiscardEditDraft(await Actor(ct), Session, code, form, ct);
+        return NoContent();
+    }
 
     [HttpPatch("{code}"), RequireCsrf, Authorize(Policy = "customers.update")]
     public async Task<UpdateCustomerResult> Update(string code, JsonElement body, CancellationToken ct) =>
@@ -93,6 +124,10 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
     [HttpPost("{code}/contacts/primary"), RequireCsrf, Authorize(Policy = "customers.update")]
     public async Task<DirectoryResult> Primary(string code, PrimaryRequest body, CancellationToken ct) =>
         await service.ChoosePrimary(await Actor(ct), Session, code, Key, body, ct);
+
+    [HttpGet("{code}/coordination")]
+    public async Task<QTKD.Domain.Customers.CustomerCoordination[]> Coordination(string code, CancellationToken ct) =>
+        await service.CustomerCoordination(await Actor(ct), code, ct);
 
     [HttpGet("{code}/status-permissions")]
     public async Task<CustomerStatusPermissions> Permissions(string code, CancellationToken ct) => await service.GetStatusPermissions(await Actor(ct), code, ct);

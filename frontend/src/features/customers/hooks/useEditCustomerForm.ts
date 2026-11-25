@@ -187,6 +187,7 @@ export function useEditCustomerForm(initial: Customer, { onUpdated, onSessionEnd
     dirty: changes.length > 0 || reason.trim() !== '',
     setField,
     setReason,
+    restore: (next: EditableCustomerDraft, nextReason: string) => { setValues(next); setReason(nextReason); },
     submit,
     reloadLatest,
     acceptDirectory: (latest: Customer) => {

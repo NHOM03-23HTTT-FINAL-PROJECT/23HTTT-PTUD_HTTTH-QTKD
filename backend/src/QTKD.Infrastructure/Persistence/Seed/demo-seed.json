@@ -50,7 +50,12 @@
     "assignLegalRound": "00000000-0000-4000-8000-000000005dc5",
     "assignBoardRound": "00000000-0000-4000-8000-000000005dc6",
     "contractFile": "00000000-0000-4000-8000-000000001b59",
-    "paymentFile": "00000000-0000-4000-8000-000000001b5a"
+    "paymentFile": "00000000-0000-4000-8000-000000001b5a",
+    "salesStaff2": "00000000-0000-4000-8000-0000000007dc",
+    "suspendDemoCustomer": "00000000-0000-4000-8000-000000001f43",
+    "reactivateDemoCustomer": "00000000-0000-4000-8000-000000001f44",
+    "peerCustomer": "00000000-0000-4000-8000-000000001f45",
+    "suspendDemoContract": "00000000-0000-4000-8000-0000000036b8"
   },
   "tables": {
     "role_definition": [
@@ -490,6 +495,19 @@
         "can_sign": false
       },
       {
+        "user_account_id": "00000000-0000-4000-8000-0000000007dc",
+        "username": "demo.sales.2",
+        "full_name": "Phan Bảo Demo",
+        "department_id": "00000000-0000-4000-8000-0000000003e9",
+        "role": "SalesStaff",
+        "company_email": "demo.sales.2@example.invalid",
+        "password_hash": "__SEED_PASSWORD_HASH__",
+        "status": "Active",
+        "failed_login_count": 0,
+        "must_change_password": true,
+        "can_sign": false
+      },
+      {
         "user_account_id": "00000000-0000-4000-8000-0000000007d2",
         "username": "demo.sales.manager",
         "full_name": "Trần Bình Demo",
@@ -731,6 +749,62 @@
         "status_follow_up_plan": "Tiếp tục đối soát nghĩa vụ cũ nếu có.",
         "status_confirmed_by": "00000000-0000-4000-8000-0000000007d2",
         "status_decided_at": "2026-11-01T02:00:00.000Z"
+      },
+      {
+        "customer_id": "00000000-0000-4000-8000-000000001f43",
+        "customer_name": "Công ty Vận tải Bình Minh Demo",
+        "tax_code": "0000000003",
+        "address": "Địa chỉ giả lập, Bà Rịa - Vũng Tàu",
+        "legal_representative": "Đại Diện Demo",
+        "contact_name": "Liên Hệ Demo",
+        "contact_title": "Điều phối",
+        "phone": "0900000003",
+        "email": "contact3@example.invalid",
+        "customer_group": "Doanh nghiệp logistics",
+        "status": "Active",
+        "account_manager_id": "00000000-0000-4000-8000-0000000007d1",
+        "version": 1
+      },
+      {
+        "customer_id": "00000000-0000-4000-8000-000000001f44",
+        "customer_name": "Công ty Xuất nhập khẩu Sao Mai Demo",
+        "tax_code": "0000000004",
+        "address": "Địa chỉ giả lập, Bà Rịa - Vũng Tàu",
+        "legal_representative": "Đại Diện Demo",
+        "contact_name": "Liên Hệ Demo",
+        "contact_title": "Điều phối",
+        "phone": "0900000004",
+        "email": "contact4@example.invalid",
+        "customer_group": "Doanh nghiệp logistics",
+        "status": "Suspended",
+        "account_manager_id": "00000000-0000-4000-8000-0000000007dc",
+        "version": 2,
+        "status_decision_id": "00000000-0000-4000-8000-00000000232a",
+        "status_decision_type": "Suspend",
+        "status_reason": "Công nợ phí lưu bãi quá hạn 60 ngày (dữ liệu demo).",
+        "status_basis": "Kế toán báo công nợ quá hạn",
+        "status_confirmed_by": "00000000-0000-4000-8000-0000000007d2",
+        "status_decided_at": "2026-11-10T02:00:00.000Z",
+        "status_review_metadata": {
+          "reasonGroup": "CONG_NO",
+          "plan": [],
+          "coordinationNote": "Kế toán theo dõi thu hồi công nợ."
+        }
+      },
+      {
+        "customer_id": "00000000-0000-4000-8000-000000001f45",
+        "customer_name": "Công ty Thương mại Hải Đăng Demo",
+        "tax_code": "0000000005",
+        "address": "Địa chỉ giả lập, Bà Rịa - Vũng Tàu",
+        "legal_representative": "Đại Diện Demo",
+        "contact_name": "Liên Hệ Demo",
+        "contact_title": "Điều phối",
+        "phone": "0900000005",
+        "email": "contact5@example.invalid",
+        "customer_group": "Doanh nghiệp logistics",
+        "status": "Active",
+        "account_manager_id": "00000000-0000-4000-8000-0000000007dc",
+        "version": 1
       }
     ],
     "area": [
@@ -1020,6 +1094,33 @@
         "document_type": "Contract",
         "title": "Chờ Tổng Giám đốc phân công Demo",
         "status": "UnderReview"
+      },
+      {
+        "owning_department_id": "00000000-0000-4000-8000-0000000003e9",
+        "customer_snapshot": {
+          "name": "Công ty Vận tải Bình Minh Demo",
+          "taxCode": "0000000003",
+          "address": "Địa chỉ giả lập, Bà Rịa - Vũng Tàu",
+          "representative": "Đại Diện Demo",
+          "contactName": "Liên Hệ Demo",
+          "email": "contact3@example.invalid",
+          "phone": "0900000003"
+        },
+        "customer_id": "00000000-0000-4000-8000-000000001f43",
+        "contract_type": "Dịch vụ logistics",
+        "start_date": "2026-10-01",
+        "end_date": "2027-09-30",
+        "contract_value": "100000000.00",
+        "payment_terms": "Thanh toán trong 30 ngày (dữ liệu demo).",
+        "content": "Nội dung giả lập phục vụ kiểm tra dữ liệu; không phải hợp đồng thực tế.",
+        "owner_id": "00000000-0000-4000-8000-0000000007d1",
+        "version": 1,
+        "created_at": "2026-10-01T02:00:00.000Z",
+        "updated_at": "2026-10-01T02:00:00.000Z",
+        "contract_id": "00000000-0000-4000-8000-0000000036b8",
+        "document_type": "Contract",
+        "title": "Hợp đồng lưu bãi Bình Minh Demo",
+        "status": "Active"
       }
     ],
     "contract_item": [

@@ -32,6 +32,7 @@ import type { CustomerRecordGroup } from '../types/customerRecords';
 import { CUSTOMER_FIELD_LABELS, CUSTOMER_HISTORY_LABELS } from '../utils/customerChanges';
 import { contractStatusAt, priceApplies } from '../utils/customerRecords';
 import './CustomerPages.css';
+import { CustomerCoordinationCard } from '../components/CustomerCoordinationPanels';
 import './CustomerStatus.css';
 import './CustomerList.css';
 import './CustomerRecords.css';
@@ -362,6 +363,7 @@ function OverviewTab({ customer, catalogs, state, records, onRetry, onOpenTab }:
       </div>
 
       <aside className="customer-layout__side">
+        <CustomerCoordinationCard code={customer.code} version={customer.version} />
         <section className="side-card">
           <h2 className="side-card__title">Trạng thái hợp tác</h2>
           <div className="side-card__item">

@@ -16,7 +16,10 @@ import { CustomerNavigationGuard } from '../components/CustomerNavigationGuard';
 import { useEditCustomerForm, type EditCustomerAlert } from '../hooks/useEditCustomerForm';
 import { useCustomerCatalogs } from '../hooks/useCustomerCatalogs';
 import type { Customer, EditableCustomerField } from '../types/customer';
-import { CUSTOMER_FIELD_LABELS } from '../utils/customerChanges';
+import { CUSTOMER_FIELD_LABELS, toEditableDraft } from '../utils/customerChanges';
+import { AutosaveNote } from '../components/AutosaveNote';
+import { useEditDraft } from '../hooks/useEditDraft';
+import { formatDateTime } from '@/utils/format';
 import { CUSTOMER_STATUS_BADGE, type CustomerDetailState } from './CustomerDetailPage';
 import './CustomerPages.css';
 
@@ -103,12 +106,21 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
     return { customerGroups, serviceGroups: catalogs.serviceGroups.map(toOption) };
   }, [catalogs, baseline.customerGroup]);
   useUnsavedChanges(form.dirty ? `Chỉnh sửa khách hàng – ${baseline.code}` : null);
+  const editDraft = useEditDraft({
+    code: baseline.code,
+    form: readOnly ? null : 'edit',
+    baseVersion: baseline.version,
+    value: { values, reason: form.reason },
+    dirty: form.dirty && !submitting,
+    onRestore: (draft) => form.restore(draft.values, draft.reason),
+  });
   const detailPath = ROUTES.customerDetail(baseline.code);
   const badge = CUSTOMER_STATUS_BADGE[baseline.status];
   if (loadingCatalogs) return <Alert tone="info" title="Đang tải danh mục khách hàng" />;
   if (catalogsFailed) return <Alert tone="danger" title="Không tải được danh mục khách hàng">Vui lòng tải lại trang để thử lại.</Alert>;
 
   async function save() {
+    await editDraft.flush();
     const outcome = await form.submit();
     if (outcome === 'invalid') {
       window.requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
@@ -168,6 +180,7 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
           </p>
         </div>
         <div className="page-header__actions">
+          <AutosaveNote status={editDraft.status} savedAt={editDraft.savedAt} />
           <Button variant="secondary" disabled={submitting} onClick={requestCancel}>
             Hủy
           </Button>
@@ -177,6 +190,28 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
         </div>
       </div>
 
+      {editDraft.restoredAt && (
+        <Alert
+          tone="info"
+          title={`Đã khôi phục bản nháp lưu lúc ${formatDateTime(editDraft.restoredAt)}`}
+          action={<button type="button" className="autosave-link" disabled={submitting}
+            onClick={() => { void editDraft.discard(); form.restore(toEditableDraft(baseline), ''); }}>Bỏ bản nháp</button>}
+        />
+      )}
+      {editDraft.stale && (
+        <Alert
+          tone="warning"
+          title="Hồ sơ đã thay đổi sau khi bạn lưu nháp"
+          action={<button type="button" className="autosave-link" onClick={() => void editDraft.discard()}>Bỏ bản nháp</button>}
+        >
+          Bản nháp lưu lúc {formatDateTime(editDraft.stale.savedAt)} không được áp vào hồ sơ. Sao chép giá trị cần giữ:{' '}
+          {Object.entries(editDraft.stale.values.values)
+            .filter(([field, value]) => String(value ?? '') !== String(baseline[field as EditableCustomerField] ?? ''))
+            .map(([field, value]) => `${CUSTOMER_FIELD_LABELS[field as EditableCustomerField] ?? field}: ${Array.isArray(value) ? value.join(', ') : value}`)
+            .concat(editDraft.stale.values.reason ? [`Lý do: ${editDraft.stale.values.reason}`] : [])
+            .join(' · ') || 'không có thay đổi.'}
+        </Alert>
+      )}
       {form.alert && (
         <EditCustomerAlertBanner alert={form.alert} version={baseline.version} retrying={submitting} onRetry={() => void save()} />
       )}
@@ -293,7 +328,7 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
               <Button variant="secondary" onClick={() => setConfirmCancel(false)}>
                 Tiếp tục chỉnh sửa
               </Button>
-              <Button variant="danger" onClick={() => { bypassNavigation.current = true; navigate(detailPath); }}>
+              <Button variant="danger" onClick={() => { bypassNavigation.current = true; void editDraft.discard(); navigate(detailPath); }}>
                 Hủy chỉnh sửa
               </Button>
             </>
