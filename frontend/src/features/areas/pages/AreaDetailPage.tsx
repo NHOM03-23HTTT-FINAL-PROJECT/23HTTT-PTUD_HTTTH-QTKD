@@ -526,7 +526,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
   );
 }
 
-/** Lần tạm ngưng đang có hiệu lực; khu vực con bị tạm ngưng theo cấp trên không có dòng nhật ký riêng. */
+/** Lần tạm ngưng đang có hiệu lực; khu vực con tạm ngưng theo cấp trên và dữ liệu nạp sẵn không có dòng nhật ký riêng. */
 function SuspensionNotice({ area }: { area: Area }) {
   const entry = [...area.history].reverse().find((h) => h.kind === 'status' && h.action === 'Tạm ngưng khu vực');
   return (
@@ -538,7 +538,7 @@ function SuspensionNotice({ area }: { area: Area }) {
           {entry.reason ? ` · Lý do: ${entry.reason}` : ''}.
         </>
       ) : (
-        'Khu vực tạm ngưng theo khu vực cấp trên.'
+        'Khu vực này không có nhật ký tạm ngưng riêng: khu vực bị tạm ngưng theo khu vực cấp trên hoặc là dữ liệu nạp sẵn.'
       )}
     </Alert>
   );

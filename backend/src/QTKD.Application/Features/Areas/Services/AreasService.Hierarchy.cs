@@ -52,6 +52,8 @@ public sealed partial class AreasService
             RowVersion = 1,
         };
         repository.Add(area);
+        // The author's autosaved draft ends with the area it was for.
+        if (await repository.FindDraftAsync(actor.Id, ct) is { } draft) repository.Remove(draft);
         await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Created, null, nameof(ActiveStatus.Active),
             $"Tạo mới khu vực {code} - {name}"), ct);
 
@@ -103,6 +105,7 @@ public sealed partial class AreasService
         area.TechnicalDescription = dto.TechnicalDescription;
         area.RowVersion++;
         await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Updated, null, null, dto.Reason.Trim()), ct);
+        await repository.SaveEditDraftAsync(area.AreaId, actor.Id, null, ct);
 
         return await WithHistory(area, ct);
     }

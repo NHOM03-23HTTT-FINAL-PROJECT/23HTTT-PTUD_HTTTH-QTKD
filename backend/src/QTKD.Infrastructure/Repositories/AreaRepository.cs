@@ -233,4 +233,19 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
         await db.AreaAssignments.AsNoTracking()
             .Where(a => a.UserId == userId && a.FromDate <= now && (a.ToDate == null || a.ToDate > now))
             .Select(a => a.AreaId).Distinct().ToListAsync(ct);
+
+    public Task<Area?> FindDraftAsync(Guid ownerId, CancellationToken ct) =>
+        db.Areas.IgnoreQueryFilters().Include(a => a.ParentArea)
+            .FirstOrDefaultAsync(a => a.IsDraft && a.DraftOwnerId == ownerId, ct);
+
+    public void Remove(Area draft) => db.Areas.Remove(draft);
+
+    public Task<string?> EditDraftAsync(Guid areaId, Guid userId, CancellationToken ct) =>
+        db.Database.SqlQuery<string?>($"SELECT (edit_drafts -> {userId.ToString()})::text AS \"Value\" FROM qtkd.area WHERE area_id = {areaId}")
+            .FirstOrDefaultAsync(ct);
+
+    public Task SaveEditDraftAsync(Guid areaId, Guid userId, string? json, CancellationToken ct) => json is null
+        ? db.Database.ExecuteSqlInterpolatedAsync($"UPDATE qtkd.area SET edit_drafts = edit_drafts - {userId.ToString()} WHERE area_id = {areaId}", ct)
+        : db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE qtkd.area SET edit_drafts = jsonb_set(edit_drafts, ARRAY[{userId.ToString()}], CAST({json} AS jsonb)) WHERE area_id = {areaId}", ct);
 }

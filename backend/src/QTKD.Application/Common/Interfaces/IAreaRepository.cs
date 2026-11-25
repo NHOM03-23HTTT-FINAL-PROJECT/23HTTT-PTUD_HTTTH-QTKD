@@ -78,6 +78,17 @@ public interface IAreaRepository
 
     /// <summary>Areas the user is assigned to at <paramref name="now"/>.</summary>
     Task<IReadOnlyList<Guid>> AssignedAreaIdsAsync(Guid userId, DateTime now, CancellationToken ct);
+
+    /// <summary>The area the user is creating, tracked, with its parent; drafts are hidden from every other read.</summary>
+    Task<Area?> FindDraftAsync(Guid ownerId, CancellationToken ct);
+
+    void Remove(Area draft);
+
+    /// <summary>The user's unsaved edits of the area as stored JSON, or null.</summary>
+    Task<string?> EditDraftAsync(Guid areaId, Guid userId, CancellationToken ct);
+
+    /// <summary>Stores the user's unsaved edits without changing the area; null removes them. Written immediately.</summary>
+    Task SaveEditDraftAsync(Guid areaId, Guid userId, string? json, CancellationToken ct);
 }
 
 /// <summary>

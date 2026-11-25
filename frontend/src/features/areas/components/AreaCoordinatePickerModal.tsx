@@ -62,7 +62,7 @@ async function searchAddress(query: string, signal: AbortSignal): Promise<Addres
 export interface AreaCoordinatePickerModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (coordinates: string) => void;
+  onConfirm: (coordinates: string, address?: string) => void;
   initialCoordinates?: string | null;
   parentCoordinates?: string | null;
   parentName?: string | null;
@@ -269,7 +269,7 @@ function CoordinatePickerContent({
     if (trimmed) {
       const valid = parseCoordinates(trimmed);
       if (valid) {
-        onConfirm(formatCoordinates(valid[0], valid[1]));
+        onConfirm(formatCoordinates(valid[0], valid[1]), pickedAddress ?? undefined);
         onClose();
       }
     } else {

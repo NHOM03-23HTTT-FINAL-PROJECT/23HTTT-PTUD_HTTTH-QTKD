@@ -33,7 +33,13 @@ public sealed class AreaConfiguration : IEntityTypeConfiguration<Area>
         b.Property(x => x.Status).HasColumnName("status").HasColumnType("qtkd.active_status")
             .HasDefaultValue(ActiveStatus.Active);
         b.Property(x => x.RowVersion).HasColumnName("row_version").HasDefaultValue(1);
-        b.HasIndex(x => x.AreaCode).IsUnique().HasDatabaseName("area_area_code_key");
+        b.Property(x => x.IsDraft).HasColumnName("is_draft");
+        b.Property(x => x.DraftOwnerId).HasColumnName("draft_owner_id").HasColumnType("uuid");
+        b.Property(x => x.DraftSavedAt).HasColumnName("draft_saved_at").HasColumnType("timestamp with time zone");
+        b.Property(x => x.DraftAddress).HasColumnName("draft_address").HasColumnType("text");
+        b.HasIndex(x => x.AreaCode).IsUnique().HasDatabaseName("area_area_code_key").HasFilter("NOT is_draft");
+        // An area being created is its author's draft: every query works on created areas unless it asks otherwise.
+        b.HasQueryFilter(x => !x.IsDraft);
         b.HasIndex(x => x.ParentAreaId).HasDatabaseName("area_parent_area_id_idx");
         b.HasOne(x => x.ParentArea).WithMany(p => p.SubAreas).HasForeignKey(x => x.ParentAreaId)
             .HasConstraintName("area_parent_area_id_fkey").OnDelete(DeleteBehavior.Restrict);

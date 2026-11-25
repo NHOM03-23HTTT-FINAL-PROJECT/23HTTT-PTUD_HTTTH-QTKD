@@ -201,6 +201,7 @@ public sealed class DatabaseToolingTests
             entities.Keys.Where(t => !tables.ContainsKey(t)).Order().ToArray());
         var additions = new Dictionary<string, string[]>
         {
+            ["area"] = ["draft_address", "draft_owner_id", "draft_saved_at", "is_draft"],
             ["department"] = ["code"],
             ["user_account"] = ["password_changed_at"],
             ["login_session"] = ["last_activity_at", "logout_token_hash", "remember", "revocation_reason"],

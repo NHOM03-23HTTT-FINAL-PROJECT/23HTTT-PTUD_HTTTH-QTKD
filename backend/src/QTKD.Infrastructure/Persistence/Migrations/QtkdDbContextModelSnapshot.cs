@@ -336,10 +336,26 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("coordinates");
 
+                    b.Property<string>("DraftAddress")
+                        .HasColumnType("text")
+                        .HasColumnName("draft_address");
+
+                    b.Property<Guid?>("DraftOwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("draft_owner_id");
+
+                    b.Property<DateTime?>("DraftSavedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("draft_saved_at");
+
                     b.Property<string>("HierarchyPath")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("hierarchy_path");
+
+                    b.Property<bool>("IsDraft")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_draft");
 
                     b.Property<int>("Level")
                         .ValueGeneratedOnAdd()
@@ -372,7 +388,8 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AreaCode")
                         .IsUnique()
-                        .HasDatabaseName("area_area_code_key");
+                        .HasDatabaseName("area_area_code_key")
+                        .HasFilter("NOT is_draft");
 
                     b.HasIndex("ParentAreaId")
                         .HasDatabaseName("area_parent_area_id_idx");

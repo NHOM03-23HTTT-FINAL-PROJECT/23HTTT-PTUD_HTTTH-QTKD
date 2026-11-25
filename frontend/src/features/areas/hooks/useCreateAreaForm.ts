@@ -140,6 +140,7 @@ export function useCreateAreaForm({ onCreated, onSessionEnded }: Options) {
     submitting,
     dirty: !isAreaDraftEmpty(values),
     setField,
+    restore: setValues,
     submit,
   };
 }

@@ -12,10 +12,13 @@ import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { formatDateTime } from '@/utils/format';
+import { fromDraftValues, toDraftValues } from '../api/areaDraftApi';
 import { areasApi } from '../api/areasApi';
 import { AreaCoordinatePickerModal } from '../components/AreaCoordinatePickerModal';
+import { AreaDraftStatus } from '../components/AreaDraftStatus';
 import { ParentAreaField } from '../components/ParentAreaField';
 import { ParentAreaPicker } from '../components/ParentAreaPicker';
+import { useAreaAutosave } from '../hooks/useAreaAutosave';
 import { useEditAreaForm, type EditAreaAlert } from '../hooks/useEditAreaForm';
 import type { Area, AreaConflict, AreaField, AreaTypeCode } from '../types/area';
 import { AREA_FIELD_LABELS, currentVersionEntry, diffAreaDraft, toAreaDraft } from '../utils/areaChanges';
@@ -69,10 +72,12 @@ function EditAreaForm({ area }: { area: Area }) {
   const [conflictOpen, setConflictOpen] = useState(false);
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [tree, setTree] = useState<Area[]>(() => areasApi.getTree());
+  const [address, setAddress] = useState('');
 
   const form = useEditAreaForm({
     area,
     onUpdated: (result) => {
+      autosave.finish();
       const entry = result.area.history[result.area.history.length - 1];
       const state: AreaDetailState = {
         replayed: result.replayed,
@@ -84,6 +89,21 @@ function EditAreaForm({ area }: { area: Area }) {
     onSessionEnded: endSession,
   });
   const { original, initial, values, errors, submitting, changes } = form;
+  const draftValues = useMemo(() => toDraftValues(values, address), [values, address]);
+  const autosave = useAreaAutosave({
+    code: original.code,
+    values: draftValues,
+    dirty: changes.length > 0,
+    baseVersion: original.version,
+    onRestore: (draft) => {
+      form.restore(fromDraftValues(draft.values, initial));
+      setAddress(draft.values.address ?? '');
+    },
+    onDiscard: () => {
+      form.restore(initial);
+      setAddress('');
+    },
+  });
   useUnsavedChanges(form.dirty ? `Chỉnh sửa khu vực ${original.code}` : null);
 
   const parent = useMemo(() => tree.find((a) => a.code === values.parentCode) ?? null, [tree, values.parentCode]);
@@ -150,6 +170,7 @@ function EditAreaForm({ area }: { area: Area }) {
         </div>
       </div>
 
+      <AreaDraftStatus autosave={autosave} />
       {form.alert ? (
         <EditAreaAlertBanner
           alert={form.alert}
@@ -428,7 +449,10 @@ function EditAreaForm({ area }: { area: Area }) {
         initialCoordinates={values.gps}
         parentCoordinates={parent?.gps}
         parentName={parent?.name}
-        onConfirm={(coords) => form.setField('gps', coords)}
+        onConfirm={(coords, pinned) => {
+          form.setField('gps', coords);
+          setAddress(pinned ?? '');
+        }}
       />
     </>
   );

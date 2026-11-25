@@ -67,6 +67,47 @@ public class AreasController : ControllerBase
     public async Task<AreaDashboardDto> GetDashboard(CancellationToken ct) =>
         await _service.GetDashboardAsync(await _actor.Get(ct), ct);
 
+    /// <summary>Bản nháp tự lưu của khu vực người dùng đang tạo; null khi chưa có.</summary>
+    [HttpGet("draft")]
+    [Authorize(Policy = "areas.create")]
+    public async Task<object> GetDraft(CancellationToken ct) => new { draft = await _service.GetDraftAsync(await _actor.Get(ct), ct) };
+
+    [HttpPut("draft")]
+    [Authorize(Policy = "areas.create")]
+    [RequireCsrf]
+    public async Task<AreaDraftSavedDto> SaveDraft([FromBody] SaveAreaDraftDto dto, CancellationToken ct) =>
+        await _service.SaveDraftAsync(await _actor.Get(ct), dto, ct);
+
+    [HttpDelete("draft")]
+    [Authorize(Policy = "areas.create")]
+    [RequireCsrf]
+    public async Task<IActionResult> DiscardDraft(CancellationToken ct)
+    {
+        await _service.DiscardDraftAsync(await _actor.Get(ct), ct);
+        return NoContent();
+    }
+
+    /// <summary>Các thay đổi chưa lưu của người dùng trên khu vực; null khi chưa có.</summary>
+    [HttpGet("{idOrCode}/draft")]
+    [Authorize(Policy = "areas.update")]
+    public async Task<object> GetEditDraft(string idOrCode, CancellationToken ct) =>
+        new { draft = await _service.GetEditDraftAsync(await _actor.Get(ct), idOrCode, ct) };
+
+    [HttpPut("{idOrCode}/draft")]
+    [Authorize(Policy = "areas.update")]
+    [RequireCsrf]
+    public async Task<AreaDraftSavedDto> SaveEditDraft(string idOrCode, [FromBody] SaveAreaDraftDto dto, CancellationToken ct) =>
+        await _service.SaveEditDraftAsync(await _actor.Get(ct), idOrCode, dto, ct);
+
+    [HttpDelete("{idOrCode}/draft")]
+    [Authorize(Policy = "areas.update")]
+    [RequireCsrf]
+    public async Task<IActionResult> DiscardEditDraft(string idOrCode, CancellationToken ct)
+    {
+        await _service.DiscardEditDraftAsync(await _actor.Get(ct), idOrCode, ct);
+        return NoContent();
+    }
+
     /// <summary>
     /// Xem chi tiết thông tin một khu vực theo mã hoặc ID (UC-ARE-13, TASK-042).
     /// </summary>
