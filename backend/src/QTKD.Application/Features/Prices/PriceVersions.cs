@@ -78,7 +78,7 @@ public sealed class PriceVersionService(IPriceRepository prices, ICustomerReposi
         var row = await customers.Find(actor, code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var canManage = await customers.HasPermission(actor.Role, "prices.manage", ct);
         var result = new List<PriceView>();
-        foreach (var version in (await prices.ForCustomer(row.Id, ct)).Where(v => !Autosaved(v)))
+        foreach (var version in await prices.ForCustomer(row.Id, ct))
             result.Add(await prices.View(version, canManage && actor.Id == version.CreatedBy, ct));
         return result.ToArray();
     }

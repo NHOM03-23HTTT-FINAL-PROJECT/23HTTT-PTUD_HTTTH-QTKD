@@ -43,8 +43,12 @@ public sealed partial class PriceRepository(QtkdDbContext db, ILogger<PriceRepos
         var root = selected.ChainId ?? selected.Id;
         return (await Read(Lists.Where(p => p.ContractId == selected.ContractId), ct)).Where(p => p.ChainId == root).ToArray();
     }
+    // A Draft still being autosaved (missing period, a line price or unit, or a version's reason) is not shown as a price list.
     public Task<PriceRow[]> ForCustomer(Guid customer, CancellationToken ct) =>
-        Read(Lists.Where(p => db.Contracts.Any(c => c.ContractId == p.ContractId && c.CustomerId == customer)), ct);
+        Read(Lists.Where(p => db.Contracts.Any(c => c.ContractId == p.ContractId && c.CustomerId == customer)
+            && (p.Status != PriceListStatus.Draft || p.EffectiveFrom != null && p.EffectiveTo != null
+                && (p.ParentPriceListId == null || p.AdjustmentReason != null)
+                && !Lines.Any(l => l.PriceListId == p.PriceListId && (l.UnitPrice == null || l.Unit == null)))), ct);
 
     public async Task<PriceView> View(PriceRow row, bool canManage, CancellationToken ct)
     {
