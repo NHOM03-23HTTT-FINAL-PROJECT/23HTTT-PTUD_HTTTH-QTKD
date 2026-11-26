@@ -97,6 +97,17 @@ export type PriceListFull = {
     isOwner: boolean;
   };
   history: PriceHistoryRow[];
+  versions?: PriceVersionItem[];
+};
+
+export type PriceVersionItem = {
+  code: string;
+  versionNo: number;
+  status: string;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  sourceCode: string | null;
+  lines: { serviceId: string; serviceName: string; areaId: string | null; areaName: string | null; unit: string | null; unitPrice: number | null; taxRate: number }[];
 };
 
 export type PriceListUpdateResult = { needsResend: boolean; detail: PriceListFull };

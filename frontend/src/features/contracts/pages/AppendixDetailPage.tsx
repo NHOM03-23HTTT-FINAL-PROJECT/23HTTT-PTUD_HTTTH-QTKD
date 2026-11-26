@@ -16,6 +16,9 @@ import { DocumentLifecyclePanel } from '../components/DocumentLifecyclePanel';
 import { ContractUnavailable } from '../components/ContractDetailParts';
 import { ContractSection, Summary } from '../components/ContractFormParts';
 import type { AppendixDetail } from '../types/appendix';
+import type { SubmitCheck } from '../types/contract';
+import { appendixSubmitError } from '../utils/appendixSubmitError';
+import { STEP_LABELS } from '../utils/contractStatus';
 import { ADJUSTMENT_LABELS, documentBadge, documentErrorMessage, documentFieldErrors } from '../utils/documentPresentation';
 import './Contracts.css';
 import './AppendixDetail.css';
@@ -32,11 +35,14 @@ export function AppendixDetailPage() {
   const [attachmentsBusy, setAttachmentsBusy] = useState(false);
   const [resubmitOpen, setResubmitOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const [submitCheck, setSubmitCheck] = useState<SubmitCheck | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [lifecycleActions, setLifecycleActions] = useState<HTMLDivElement | null>(null);
   const target = useRef(''); target.current = `${code}|${user?.id}`;
   useEffect(() => {
     const controller = new AbortController();
-    setLoad({ kind: 'loading' }); setNotice(''); setCancelOpen(false);
+    setLoad({ kind: 'loading' }); setNotice(''); setCancelOpen(false); setSubmitCheck(null); setSubmitError('');
     if (user) void appendicesApi.get(code, controller.signal).then(appendix => {
       if (!controller.signal.aborted) setLoad({ kind: 'ok', appendix });
     }).catch(error => {
@@ -60,6 +66,17 @@ export function AppendixDetailPage() {
   const round = appendix.approvalProgress?.[appendix.approvalProgress.length - 1];
   const currentTarget = target.current;
   function update(next: AppendixDetail) { if (target.current === currentTarget) setLoad({ kind: 'ok', appendix: next }); }
+  // Reload so the page shows the latest status after a rejected submission.
+  async function submitFailed(cause: unknown) {
+    setSubmitCheck(null); setNotice(''); setSubmitError(appendixSubmitError(cause));
+    try { update(await appendicesApi.get(code)); } catch { /* keep the current view */ }
+  }
+  async function openSubmit() {
+    setChecking(true); setSubmitError('');
+    try { const check = await appendicesApi.checkSubmit(code); if (target.current === currentTarget) setSubmitCheck(check); }
+    catch (cause) { if (target.current === currentTarget) await submitFailed(cause); }
+    finally { setChecking(false); }
+  }
   return <>
     {breadcrumb}
     <div className="page-header">
@@ -70,6 +87,7 @@ export function AppendixDetailPage() {
         <div ref={setLifecycleActions} className="document-lifecycle__action-slot" />
         <ButtonLink to={ROUTES.contractDetail(appendix.parent.code)} variant="secondary">Về hợp đồng gốc</ButtonLink>
         {editable && <ButtonLink to={ROUTES.appendixEdit(code)} variant="secondary">Chỉnh sửa</ButtonLink>}
+        {allowed && appendix.availableActions.submit && !appendix.availableActions.resubmitWithdrawn && <Button disabled={attachmentsBusy || checking} onClick={() => void openSubmit()}>{checking ? 'Đang kiểm tra…' : appendix.status === 'revision-requested' ? 'Trình lại' : 'Gửi trình duyệt'}</Button>}
         {allowed && appendix.availableActions.resubmitWithdrawn && <Button disabled={attachmentsBusy} onClick={() => setResubmitOpen(true)}>Trình lại sau khi rút</Button>}
         {allowed && appendix.availableActions.cancel && appendix.status === 'draft' && <Button variant="secondary" disabled={attachmentsBusy} onClick={() => setCancelOpen(true)}>Hủy phụ lục</Button>}
         {allowed && appendix.availableActions.sendSigning && <ButtonLink to={ROUTES.signing(code, 'appendix')}>Gửi ký</ButtonLink>}
@@ -77,6 +95,7 @@ export function AppendixDetailPage() {
       </div>
     </div>
     {(notice || arrival?.created || arrival?.updated) && <Alert tone="success" title={notice || (arrival?.created ? 'Tạo phụ lục thành công' : 'Cập nhật phụ lục thành công')}>{notice ? 'Kết quả và lịch sử xử lý đã được ghi nhận.' : `Đã lưu hồ sơ ${appendix.code}.${arrival?.replayed ? ' Đây là kết quả yêu cầu đã được xử lý trước đó.' : ''}`}</Alert>}
+    {submitError && <Alert tone="danger" title="Chưa thể gửi trình duyệt">{submitError}</Alert>}
     {appendix.revisionRequest && <Alert tone="warning" title={`Yêu cầu chỉnh sửa từ ${appendix.revisionRequest.stepLabel}`}>
       {appendix.revisionRequest.byName}{appendix.revisionRequest.at ? ` · ${formatDateTime(appendix.revisionRequest.at)}` : ''} · {appendix.revisionRequest.reason || 'Chưa có nội dung yêu cầu.'}
     </Alert>}
@@ -131,6 +150,7 @@ export function AppendixDetailPage() {
         </section>
       </aside>
     </div>
+    {submitCheck && <SubmitAppendixDialog appendix={appendix} check={submitCheck} onClose={() => setSubmitCheck(null)} onDone={next => { update(next); setSubmitCheck(null); setNotice('Gửi trình duyệt thành công'); }} onError={cause => void submitFailed(cause)} />}
     {resubmitOpen && <ResubmitAppendixDialog appendix={appendix} onClose={() => setResubmitOpen(false)} onDone={next => { update(next); setResubmitOpen(false); setNotice('Đã trình lại phụ lục sau khi rút'); }} />}
     {cancelOpen && <CancelAppendixDialog appendix={appendix} onClose={() => setCancelOpen(false)} onDone={next => { update(next); setCancelOpen(false); setNotice('Đã hủy phụ lục dự thảo'); }} />}
   </>;
@@ -142,6 +162,47 @@ function ManagementItem({ label, children }: { label: string; children: ReactNod
 function Adjustment({ title, before, after }: { title: string; before: string | null; after: string | null }) {
   return <div className="appendix-detail__adjustment"><h3>{title}</h3><dl className="appendix-detail__comparison"><Summary label="Trước điều chỉnh" value={before || 'Chưa có thông tin'} /><Summary label="Sau điều chỉnh" value={after || 'Chưa có thông tin'} /></dl></div>;
 }
+function changeSummary(appendix: AppendixDetail) {
+  return appendix.adjustmentTypes.map(type => {
+    const label = type === 'other' ? appendix.otherName || ADJUSTMENT_LABELS.other : ADJUSTMENT_LABELS[type];
+    if (type === 'services') return { type, label, lines: appendix.serviceChanges.map(c => `${c.operation === 'add' ? '+ Bổ sung' : '− Loại bỏ'}: ${c.serviceCode}${c.areaCode ? ` · ${c.areaCode}` : ''}`) };
+    const [before, after] = type === 'extension'
+      ? [appendix.originalEndDate && formatDate(appendix.originalEndDate), appendix.newContractEndDate && formatDate(appendix.newContractEndDate)]
+      : type === 'terms' ? [appendix.termsBefore, appendix.termsAfter] : [appendix.otherBefore, appendix.otherAfter];
+    return { type, label, lines: [`Trước: ${before || 'Chưa có thông tin'}`, `Sau: ${after || 'Chưa có thông tin'}`] };
+  });
+}
+
+function SubmitAppendixDialog({ appendix, check, onClose, onDone, onError }: { appendix: AppendixDetail; check: SubmitCheck; onClose: () => void; onDone: (next: AppendixDetail) => void; onError: (cause: unknown) => void }) {
+  const [busy, setBusy] = useState(false);
+  const key = useRef(crypto.randomUUID());
+  const locked = useRef(false);
+  async function confirm() {
+    if (locked.current) return;
+    locked.current = true; setBusy(true);
+    try { onDone((await appendicesApi.submit(appendix.code, appendix.version, key.current)).appendix); }
+    catch (cause) { onError(cause); }
+    finally { locked.current = false; setBusy(false); }
+  }
+  return <Dialog title={check.resubmit ? 'Trình lại phụ lục?' : 'Gửi trình duyệt phụ lục?'} icon="workflow" tone="info" width={560} initialFocus="first" onClose={() => { if (!locked.current) onClose(); }}
+    actions={<><Button variant="secondary" disabled={busy} onClick={onClose}>Hủy</Button><Button disabled={busy} onClick={() => void confirm()}>{busy ? 'Đang gửi…' : 'Xác nhận trình'}</Button></>}>
+    <div className="dialog__body contract-dialog-summary">
+      <dl>
+        <div><dt>Mã phụ lục</dt><dd>{appendix.code}</dd></div>
+        <div><dt>Hợp đồng gốc</dt><dd>{appendix.parent.code}</dd></div>
+        <div><dt>Khách hàng</dt><dd>{appendix.customerName}</dd></div>
+        <div><dt>Ngày hiệu lực</dt><dd>{formatDate(appendix.effectiveFrom)}</dd></div>
+        <div><dt>Tuyến duyệt</dt><dd>Trưởng phòng Kinh doanh → Pháp chế → Ban Giám đốc</dd></div>
+        <div><dt>Bước đầu giao cho</dt><dd>{check.salesReviewer} ({STEP_LABELS.sales})</dd></div>
+        {changeSummary(appendix).map(change => <div key={change.type}><dt>{change.label}</dt><dd className="appendix-detail__text">{change.lines.join('\n')}</dd></div>)}
+      </dl>
+      <p>{check.resubmit
+        ? 'Hệ thống tạo lượt duyệt mới bắt đầu lại từ Trưởng phòng Kinh doanh; kết quả các lượt trước được giữ trong lịch sử.'
+        : 'Sau khi trình, phụ lục chuyển sang Đã trình và không được chỉnh sửa trực tiếp. Hợp đồng gốc giữ nguyên.'}</p>
+    </div>
+  </Dialog>;
+}
+
 function ResubmitAppendixDialog({ appendix, onClose, onDone }: { appendix: AppendixDetail; onClose: () => void; onDone: (next: AppendixDetail) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

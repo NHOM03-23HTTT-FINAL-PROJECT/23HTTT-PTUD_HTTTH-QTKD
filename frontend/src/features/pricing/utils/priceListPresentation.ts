@@ -75,4 +75,19 @@ export const CONFIRMATION_BADGE: Record<ConfirmationState, { label: string; tone
   NeedsResend: { label: 'Cần gửi lại', tone: 'warning' },
 };
 
+const CANCELLED_CONFIRMATION: Record<ConfirmationState, string> = {
+  NotSent: 'Chưa gửi trước khi hủy',
+  Pending: 'Chưa phản hồi trước khi hủy',
+  Agreed: 'Đã đồng ý trước khi hủy',
+  Disagreed: 'Không đồng ý trước khi hủy',
+  NeedsResend: 'Chưa gửi lại trước khi hủy',
+};
+
+export function confirmationBadge(state: ConfirmationState, status: string): { label: string; tone: BadgeTone } {
+  return status === 'Cancelled' ? { label: CANCELLED_CONFIRMATION[state], tone: 'neutral' } : CONFIRMATION_BADGE[state];
+}
+
+/** Only these statuses can still be sent to the customer and submitted. */
+export const isOpenPriceList = (status: string): boolean => ['Draft', 'RevisionRequested', 'Rejected'].includes(status);
+
 export const CHANNEL_LABEL: Record<string, string> = { Email: 'Email', ExportFile: 'Export file' };

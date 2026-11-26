@@ -43,6 +43,8 @@ const DECISION_HINT: Record<Decision, string> = {
   revision: 'Trả bảng giá để chỉnh sửa.',
   reject: 'Kết thúc lượt duyệt.',
 };
+// Stored snapshots may lack dates, which formatDate cannot render.
+const snapshotDate = (value?: string | null) => value ? formatDate(value) : '—';
 export function approvalError(error: unknown): string {
   const messages: Record<string, string> = {
     CUSTOMER_CONFIRMATION_REQUIRED: 'Cần khách hàng đồng ý nội dung hiện tại kèm tài liệu xác nhận.',
@@ -241,10 +243,10 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
           {s.assignedByName && <p>Phân công: {s.assignedByName} · {s.assignedAt && formatDateTime(s.assignedAt)}</p>}
           {s.decision && <p>{LABEL[s.decision]} · {s.decidedAt && formatDateTime(s.decidedAt)} · {s.comment}</p>}</li>)}</ol>
         <details><summary>Nội dung và căn cứ đã trình</summary>
-          {r.snapshot.priceList && <><p>{r.snapshot.priceList.code} · {formatDate(r.snapshot.priceList.effectiveFrom)} – {formatDate(r.snapshot.priceList.effectiveTo)}</p>
+          {r.snapshot.priceList && <><p>{r.snapshot.priceList.code} · {snapshotDate(r.snapshot.priceList.effectiveFrom)} – {snapshotDate(r.snapshot.priceList.effectiveTo)}</p>
             <ul>{r.snapshot.priceList.lines.map((l, i) => <li key={i}>{l.serviceName} · {l.areaName ?? 'Không gắn khu vực'} · {formatMoney(l.unitPrice)} / {l.unit} · thuế {l.taxRate}%</li>)}</ul></>}
           {r.snapshot.confirmation && <Button variant="secondary" onClick={() => void priceListsApi.downloadResponseDocument(code, r.snapshot.confirmation!.id, r.snapshot.confirmation!.documentName).catch(e => setError(approvalError(e)))}>Tải căn cứ xác nhận khách hàng</Button>}
-          {r.snapshot.basis?.original && <div><h4>Bảng giá gốc {r.snapshot.basis.original.code}</h4><p>{formatDate(r.snapshot.basis.original.effectiveFrom)} – {formatDate(r.snapshot.basis.original.effectiveTo)}</p>
+          {r.snapshot.basis?.original && <div><h4>Bảng giá gốc {r.snapshot.basis.original.code}</h4><p>{snapshotDate(r.snapshot.basis.original.effectiveFrom)} – {snapshotDate(r.snapshot.basis.original.effectiveTo)}</p>
             <ul>{r.snapshot.basis.original.lines.map((l, i) => <li key={i}>{r.snapshot.priceList?.lines.find(x => x.serviceId === l.serviceId && x.areaId === l.areaId)?.serviceName ?? l.serviceId} · {formatMoney(l.unitPrice)} / {l.unit} · thuế {l.taxRate}%</li>)}</ul></div>}
           {r.snapshot.basis?.appendix && <div><p>Phụ lục căn cứ: {r.snapshot.basis.appendix.code}</p>{r.snapshot.basis.appendix.attachments.map(f => <Button key={f.id} variant="secondary" onClick={() => void priceListsApi.downloadBasis(code, r.id, f.id, f.fileName).catch(e => setError(approvalError(e)))}>{f.fileName}</Button>)}</div>}
         </details>

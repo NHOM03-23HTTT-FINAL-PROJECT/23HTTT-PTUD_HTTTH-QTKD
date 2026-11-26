@@ -94,8 +94,29 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
                 canCancel = open && actor.IsSalesStaff && p.OwnerId == actor.Id,
                 isOwner = p.OwnerId == actor.Id
             },
-            history
+            history,
+            versions = await Versions(actor, p, ct)
         };
+    }
+
+    /// <summary>Lists linked to this one by their source list, limited to what the actor may read.</summary>
+    private async Task<object> Versions(Actor actor, PriceListView p, CancellationToken ct)
+    {
+        var lists = (await repository.ListAsync(actor, ct)).Where(l => l.ContractCode == p.ContractCode).ToDictionary(l => l.Id);
+        lists[p.Id] = p;
+        Guid Root(PriceListView l)
+        {
+            var seen = new HashSet<Guid>();
+            while (seen.Add(l.Id) && l.ParentId is Guid parent && lists.TryGetValue(parent, out var next)) l = next;
+            return l.Id;
+        }
+        var root = Root(p);
+        return lists.Values.Where(l => Root(l) == root).OrderBy(l => l.VersionNo).ThenBy(l => l.CreatedAt).Select(l => new
+        {
+            l.Code, l.VersionNo, status = l.Status.ToString(), l.EffectiveFrom, l.EffectiveTo,
+            sourceCode = l.ParentId is Guid parent && lists.TryGetValue(parent, out var source) ? source.Code : null,
+            lines = l.Lines.Select(x => new { x.ServiceId, x.ServiceName, x.AreaId, x.AreaName, x.Unit, x.UnitPrice, x.TaxRate })
+        }).ToList();
     }
 
     private static string? Read(string? json, string name)

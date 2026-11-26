@@ -47,15 +47,13 @@ export function PriceListCreatePage() {
   const pendingRestore = useRef<IncompletePriceListDraft | null>(null);
 
   useEffect(() => {
-    contractsApi
-      .list({ query: { documentType: 'contract', keyword: '', status: '', areaCode: '', contractType: '', page: 1, size: 100 }, variant: 'all' })
-      .then((result) => setContracts(result.items))
-      .catch(setLoadError);
-  }, []);
-
-  useEffect(() => {
-    priceListsApi.incompleteDraft().then((saved) => {
-      if (!saved) return;
+    const loaded = Promise.all((['active', 'signed'] as const).map((status) =>
+      contractsApi.list({ query: { documentType: 'contract', keyword: '', status, areaCode: '', contractType: '', page: 1, size: 100 }, variant: 'all' })))
+      .then((results) => results.flatMap((result) => result.items));
+    loaded.then(setContracts).catch(setLoadError);
+    // A draft is restored only when its contract is still selectable.
+    Promise.all([loaded, priceListsApi.incompleteDraft()]).then(([items, saved]) => {
+      if (!saved || !items.some((c) => c.code === saved.contractCode)) return;
       pendingRestore.current = saved;
       setCustomerCode(saved.customerCode);
       setContractCode(saved.contractCode);
@@ -145,7 +143,7 @@ export function PriceListCreatePage() {
   }
 
   const contractError = options.kind === 'error' && options.error instanceof ApiError && options.error.code === 'CONTRACT_STATUS' && selectedContract
-    ? `Hợp đồng đang ${badgeOf(selectedContract).label}, chưa lập bảng giá. Chọn hợp đồng Đã duyệt, Đã ký hoặc Có hiệu lực.`
+    ? `Hợp đồng đang ${badgeOf(selectedContract).label}, chưa lập bảng giá. Chọn hợp đồng Đã ký hoặc Có hiệu lực.`
     : undefined;
   const dateConflictNote = conflicts[0]
     ? `${conflicts[0].service} trùng ${overlapRange(conflicts[0], draft.effectiveFrom, draft.effectiveTo).map(formatDate).join(' – ')} với ${conflicts[0].priceListCode}.`
@@ -184,7 +182,7 @@ export function PriceListCreatePage() {
           {options.kind === 'error' && (
             <Alert tone="danger" title="Không thể lập bảng giá cho hợp đồng đã chọn">
               {contractError && selectedContract
-                ? `${selectedContract.code} đang ở trạng thái ${badgeOf(selectedContract).label}. Chỉ lập bảng giá khi khách hàng không bị tạm ngưng và hợp đồng Đã ký. Chọn lại khách hàng, hợp đồng hoặc hủy thao tác.`
+                ? `${selectedContract.code} đang ở trạng thái ${badgeOf(selectedContract).label}. Chỉ lập bảng giá khi khách hàng không bị tạm ngưng và hợp đồng Đã ký hoặc Có hiệu lực. Chọn lại khách hàng, hợp đồng hoặc hủy thao tác.`
                 : priceListErrorMessage(options.error)}
             </Alert>
           )}
@@ -199,13 +197,13 @@ export function PriceListCreatePage() {
           <div className="price-card price-sections">
             <section className="price-section">
               <h2>1. Khách hàng &amp; hợp đồng</h2>
-              <p className="price-section__hint">Chọn khách hàng và hợp đồng liên quan. Chỉ lập được bảng giá khi khách hàng không bị tạm ngưng và hợp đồng ở trạng thái Đã ký.</p>
+              <p className="price-section__hint">Chọn khách hàng và hợp đồng liên quan. Chỉ lập được bảng giá khi khách hàng không bị tạm ngưng và hợp đồng ở trạng thái Đã ký hoặc Có hiệu lực.</p>
               <OptionPicker label="Khách hàng" required placeholder="Chọn khách hàng" searchPlaceholder="Tìm theo mã hoặc tên khách hàng"
                 options={customers} value={customerCode} onChange={(value) => { setCustomerCode(value); setContractCode(''); }} />
               <OptionPicker label="Hợp đồng" required placeholder="Chọn hợp đồng của khách hàng" searchPlaceholder="Tìm theo mã hoặc tên hợp đồng"
                 disabled={!customerCode} value={contractCode} onChange={setContractCode} error={contractError}
                 options={ofCustomer.map((c) => ({ value: c.code, label: `${c.code} · ${c.title}`, sub: `Hiệu lực ${formatDate(c.effectiveFrom)} – ${formatDate(c.effectiveTo)}`, badge: badgeOf(c) }))}
-                footer={customerCode ? `${ofCustomer.length} hợp đồng của ${customerCode} · Chỉ hợp đồng Đã duyệt, Đã ký hoặc Có hiệu lực mới lập được bảng giá` : undefined} />
+                footer={customerCode ? `${ofCustomer.length} hợp đồng Đã ký hoặc Có hiệu lực của ${customerCode}` : undefined} />
               {options.kind === 'loading' && <p role="status">Đang tải thông tin hợp đồng…</p>}
               {ready && <ContractInfoCard code={ready.contract.code} startDate={ready.contract.startDate} endDate={ready.contract.endDate} items={ready.items} />}
             </section>

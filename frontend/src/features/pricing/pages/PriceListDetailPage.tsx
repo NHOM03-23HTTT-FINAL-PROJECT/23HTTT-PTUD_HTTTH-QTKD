@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import { PriceHistoryTable } from '../components/PriceHistoryTable';
+import { PriceVersionComparison, RelatedPriceVersions } from '../components/PriceVersionSections';
 import { PriceListEditForm } from '../components/PriceListEditForm';
 import { PriceApprovalPanel } from '../components/PriceApprovalPanel';
 import { ApplyConditionCard, OfficialBannerAlert, OfficialDeliveryCard, OfficialSendDialog, useOfficialDelivery } from '../components/OfficialDelivery';
@@ -18,7 +19,7 @@ import { RecordResponseDialog } from '../components/RecordResponseDialog';
 import { CancelPriceListDialog } from '../components/CancelPriceListDialog';
 import { SendPriceListDialog } from '../components/SendPriceListDialog';
 import type { ConfirmationState, PriceListCancelResult, PriceListFull, PriceListUpdateResult } from '../types/priceList';
-import { CHANNEL_LABEL, CONFIRMATION_BADGE, PRICE_LIST_STATUS_BADGE, priceListErrorMessage } from '../utils/priceListPresentation';
+import { CHANNEL_LABEL, confirmationBadge, isOpenPriceList, PRICE_LIST_STATUS_BADGE, priceListErrorMessage } from '../utils/priceListPresentation';
 import './PriceList.css';
 
 type State = { kind: 'loading' } | { kind: 'ok'; data: PriceListFull } | { kind: 'error'; error: unknown };
@@ -27,25 +28,6 @@ type Action = 'send' | 'record' | 'edit' | 'submit';
 
 /** Nút nổi bật theo bước kế tiếp của luồng (frame 02.1, 02.3, 02.7, 02.9, 02.10). */
 const NEXT_ACTION: Record<ConfirmationState, Action> = { NotSent: 'send', Pending: 'record', Agreed: 'submit', Disagreed: 'edit', NeedsResend: 'send' };
-
-/** Hướng dẫn khi bảng giá không ở trạng thái được chỉnh sửa. */
-const EDIT_BLOCKED: Record<string, { title: string; body: string }> = {
-  Submitted: { title: 'Bảng giá đang chờ duyệt – không thể chỉnh sửa', body: 'Rút hồ sơ trình duyệt để chỉnh sửa, hoặc chờ kết quả duyệt.' },
-  UnderReview: { title: 'Bảng giá đang chờ duyệt – không thể chỉnh sửa', body: 'Rút hồ sơ trình duyệt để chỉnh sửa, hoặc chờ kết quả duyệt.' },
-  Approved: { title: 'Bảng giá đã duyệt – không thể chỉnh sửa', body: 'Bảng giá đã duyệt (kể cả chưa đến ngày áp dụng) không được sửa. Tạo phiên bản mới để thay đổi giá.' },
-  Effective: { title: 'Bảng giá đang áp dụng – không thể chỉnh sửa', body: 'Tạo phiên bản mới để thay đổi giá.' },
-  Superseded: { title: 'Bảng giá đã bị thay thế – không thể chỉnh sửa', body: 'Lập bảng giá mới cho giai đoạn tiếp theo.' },
-  Expired: { title: 'Bảng giá đã hết hiệu lực – không thể chỉnh sửa', body: 'Lập bảng giá mới cho giai đoạn tiếp theo.' },
-  Cancelled: { title: 'Bảng giá đã hủy – không thể chỉnh sửa', body: 'Lập bảng giá mới cho giai đoạn tiếp theo.' },
-};
-
-/** Hướng dẫn khi bảng giá không ở trạng thái được hủy. */
-const CANCEL_BLOCKED: Record<string, { title: string; body: string }> = {
-  Submitted: { title: 'Bảng giá đang chờ duyệt – chưa thể hủy', body: 'Rút hồ sơ trình duyệt trước, sau đó hủy bảng giá.' },
-  UnderReview: { title: 'Bảng giá đang chờ duyệt – chưa thể hủy', body: 'Rút hồ sơ trình duyệt trước, sau đó hủy bảng giá.' },
-  Approved: { title: 'Bảng giá đã duyệt – không thể hủy', body: 'Nếu cần thay đổi giá, tạo phiên bản mới.' },
-  Effective: { title: 'Bảng giá đang áp dụng – không thể hủy', body: 'Nếu cần thay đổi giá, tạo phiên bản mới.' },
-};
 
 /** Trạng thái gửi thông báo hủy cho khách hàng. */
 const CANCEL_NOTICE: Record<string, { tone: AlertTone; text: string }> = {
@@ -62,11 +44,8 @@ export function PriceListDetailPage() {
   const { user } = useAuth();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [editing, setEditing] = useState(false);
-  const [editBlocked, setEditBlocked] = useState(false);
-  const [cancelBlocked, setCancelBlocked] = useState(false);
   const [dialog, setDialog] = useState<'send' | 'record' | 'cancel' | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
-  const [blocked, setBlocked] = useState(false);
   const [submitRequest, setSubmitRequest] = useState(0);
   const [sending, setSending] = useState(false);
   const [exportError, setExportError] = useState<unknown>(null);
@@ -78,6 +57,7 @@ export function PriceListDetailPage() {
   useEffect(() => {
     const controller = new AbortController();
     setState({ kind: 'loading' });
+    setEditing(false); setDialog(null); setFlash(null); setSending(false); setExportError(null);
     priceListsApi.get(code, controller.signal)
       .then((data) => setState({ kind: 'ok', data }))
       .catch((error) => { if (!controller.signal.aborted) setState({ kind: 'error', error }); });
@@ -90,7 +70,8 @@ export function PriceListDetailPage() {
   const p = data.priceList;
   const c = data.confirmation;
   const badge = PRICE_LIST_STATUS_BADGE[p.status] ?? { label: p.status, tone: 'neutral' as const };
-  const confirmation = CONFIRMATION_BADGE[c.state];
+  const confirmation = confirmationBadge(c.state, p.status);
+  const stillOpen = isOpenPriceList(p.status);
   const next = NEXT_ACTION[c.state];
   const open = c.canSend;
   const latest = c.latestSendAt ? `${formatDateTime(c.latestSendAt)} · ${CHANNEL_LABEL[c.latestSendChannel ?? 'Email']}` : '—';
@@ -98,9 +79,6 @@ export function PriceListDetailPage() {
   function reload(next: PriceListFull, flashMessage: Flash) {
     setState({ kind: 'ok', data: next });
     setDialog(null);
-    setBlocked(false);
-    setEditBlocked(false);
-    setCancelBlocked(false);
     setFlash(flashMessage);
   }
 
@@ -120,11 +98,6 @@ export function PriceListDetailPage() {
         : 'Bảng giá đã chuyển sang Đã hủy. Khách hàng chưa từng nhận bảng giá này nên không gửi thông báo.' });
   }
 
-  function startCancel() {
-    setFlash(null);
-    if (c.canCancel) { setCancelBlocked(false); setDialog('cancel'); } else setCancelBlocked(true);
-  }
-
   function reloadForEdit() {
     setEditing(false);
     void priceListsApi.get(code).then((next) => setState({ kind: 'ok', data: next })).catch((error) => setState({ kind: 'error', error }));
@@ -132,8 +105,7 @@ export function PriceListDetailPage() {
 
   function startEdit() {
     setFlash(null);
-    setBlocked(false);
-    if (open) { setEditBlocked(false); setEditing(true); } else setEditBlocked(true);
+    setEditing(true);
   }
 
   function onSent(next: PriceListFull, channel: 'Email' | 'ExportFile') {
@@ -149,12 +121,6 @@ export function PriceListDetailPage() {
       : { tone: 'warning', title: 'Đã ghi nhận khách hàng không đồng ý', body: 'Phản hồi và tài liệu xác nhận đã được lưu vào lịch sử. Trao đổi lại với khách hàng, chỉnh sửa bảng giá (US-PRC-04) rồi gửi lại.' });
   }
 
-  function submit() {
-    if (!c.canSubmit) { setBlocked(true); return; }
-    setBlocked(false);
-    setSubmitRequest((n) => n + 1);
-  }
-
   async function exportAgain(format: string) {
     setExportError(null);
     try { await priceListsApi.exportFile(p.code, p.version, format); } catch (e) { setExportError(e); }
@@ -168,50 +134,42 @@ export function PriceListDetailPage() {
   const areas = [...new Set(p.lines.map((l) => l.areaName).filter((a): a is string => Boolean(a)))];
   const basisDoc = data.history.filter((h) => h.kind === 'Agreed' && h.documentName && !h.outdated).at(-1) ?? data.history.filter((h) => h.kind === 'Agreed' && h.documentName).at(-1);
   const variant = (action: Action) => (next === action ? 'primary' : 'secondary');
-  const isSalesStaff = Boolean(user?.roles.includes('NV_KD'));
-  const blockedEdit = EDIT_BLOCKED[p.status];
-  const blockedCancel = CANCEL_BLOCKED[p.status];
+  const canEdit = open && c.isOwner;
+  const canSendCustomer = open && c.state !== 'Agreed';
+  const canRecord = c.canRecord && c.state === 'Pending';
+  const canSubmit = c.canSubmit && c.isOwner && Boolean(user?.permissions.has('contracts.create'));
   const cancelNotice = p.cancellation?.noticeState ? CANCEL_NOTICE[p.cancellation.noticeState] : undefined;
+  const versions = data.versions ?? [];
+  const version = versions.find((v) => v.code === p.code);
+  const source = versions.find((v) => v.code === version?.sourceCode);
   return (
     <>
       <nav className="breadcrumb" aria-label="Đường dẫn">
         <Link to={ROUTES.priceLists}>Bảng giá</Link><span className="breadcrumb__separator">/</span>
+        {source && <><Link to={ROUTES.priceListDetail(source.code)}>{source.code}</Link><span className="breadcrumb__separator">/</span></>}
         <span className="breadcrumb__current" aria-current="page">{p.code}</span>
       </nav>
       <div className="page-header">
         <div className="page-header__title">
           <h1 className="price-title">Bảng giá {p.code} <StatusBadge label={badge.label} tone={badge.tone} /></h1>
-          <p>{p.customerCode} · {p.customerName} · {p.contractCode} · Hiệu lực {formatDate(p.effectiveFrom)} – {formatDate(p.effectiveTo)}</p>
+          <p>{p.customerCode} · {p.customerName} · {p.contractCode} · Hiệu lực {formatDate(p.effectiveFrom)} – {formatDate(p.effectiveTo)}{versions.length > 1 && ` · Phiên bản ${p.versionNo}`}{source && <> · Tạo từ <Link className="price-link" to={ROUTES.priceListDetail(source.code)}>{source.code}</Link></>}</p>
         </div>
         <div className="page-header__actions">
           {editing ? <StatusBadge label="Đang chỉnh sửa" tone="warning" /> : <>
           <Button variant="secondary" onClick={() => navigate(ROUTES.priceLists)}>Về danh sách</Button>
           {ov && <div id="price-version-actions"><PriceVersionsPanel versions={[ov]} customerCode={p.customerCode} detail onReload={refresh} /></div>}
           {canSendOfficial && <Button onClick={() => setSending(true)}>Gửi chính thức</Button>}
-          {open && (
-            <>
-              <Button variant={variant('edit')} onClick={startEdit}>Chỉnh sửa</Button>
-              <Button variant={variant('record')} disabled={!c.canRecord} title={c.canRecord ? undefined : 'Gửi bảng giá cho khách hàng trước'} onClick={() => setDialog('record')}>Ghi nhận phản hồi</Button>
-              <Button variant={variant('send')} onClick={() => setDialog('send')}>Gửi khách hàng</Button>
-              <Button variant={variant('submit')} onClick={submit}>Trình duyệt</Button>
-            </>
-          )}
-          {(c.canCancel || (c.isOwner && isSalesStaff && blockedCancel)) && <Button variant="danger" onClick={startCancel}>Hủy bảng giá</Button>}
-          {!open && isSalesStaff && blockedEdit && <Button variant="secondary" onClick={startEdit}>Chỉnh sửa</Button>}
+          {canEdit && <Button variant={variant('edit')} onClick={startEdit}>Chỉnh sửa</Button>}
+          {canRecord && <Button variant={variant('record')} onClick={() => setDialog('record')}>Ghi nhận phản hồi</Button>}
+          {canSendCustomer && <Button variant={variant('send')} onClick={() => setDialog('send')}>Gửi khách hàng</Button>}
+          {canSubmit && <Button variant={variant('submit')} onClick={() => setSubmitRequest((n) => n + 1)}>Trình duyệt</Button>}
+          {c.canCancel && <Button variant="danger" onClick={() => { setFlash(null); setDialog('cancel'); }}>Hủy bảng giá</Button>}
           </>}
           <div ref={setApprovalActions} className="price-approval__slot" />
         </div>
       </div>
       {official.error && <Alert tone="warning" title={official.error} action={<Button onClick={official.reload}>Thử lại</Button>} />}
       {showOfficial && <OfficialBannerAlert version={ov} />}
-      {cancelBlocked && blockedCancel && <Alert tone="warning" title={blockedCancel.title}>{blockedCancel.body}</Alert>}
-      {editBlocked && blockedEdit && <Alert tone="warning" title={blockedEdit.title}>{blockedEdit.body}</Alert>}
-      {blocked && (
-        <Alert tone="danger" title="Chưa thể trình duyệt bảng giá"
-          action={c.canRecord ? <button type="button" className="price-link" onClick={() => setDialog('record')}>Ghi nhận phản hồi</button> : undefined}>
-          Khách hàng chưa xác nhận đồng ý nội dung bảng giá hiện tại. Ghi nhận phản hồi đồng ý kèm tài liệu xác nhận rồi trình duyệt lại.
-        </Alert>
-      )}
       {exportError != null && <Alert tone="danger" title="Chưa tải được file">{priceListErrorMessage(exportError)}</Alert>}
       {flash && <Alert tone={flash.tone} title={flash.title} action={flash.action}>{flash.body}</Alert>}
       {!flash && !editing && c.state === 'Disagreed' && open && (
@@ -239,6 +197,7 @@ export function PriceListDetailPage() {
       <div className="price-layout price-layout--detail">
         <div className="price-main">
           {showOfficial && ov && <OfficialDeliveryCard version={ov} recipient={data.customerContact} customerName={p.customerName} onChanged={refresh} />}
+          {!editing && version && source && <PriceVersionComparison current={version} source={source} />}
           {editing ? <PriceListEditForm data={data} onCancel={() => setEditing(false)} onSaved={onUpdated} onReload={reloadForEdit} /> : <div className="price-card price-sections">
             <section className="price-section">
               <h2>1. Khách hàng &amp; hợp đồng</h2>
@@ -298,6 +257,7 @@ export function PriceListDetailPage() {
               ) : <p className="price-empty">Chưa có tài liệu xác nhận của khách hàng.</p>}
             </section>
           </div>}
+          {versions.length > 1 && <RelatedPriceVersions versions={versions} currentCode={p.code} />}
           <PriceHistoryTable code={p.code} rows={data.history} />
         </div>
         <aside className="price-side">
@@ -331,11 +291,13 @@ export function PriceListDetailPage() {
               <dd>{data.customerContact.name || '—'}{data.customerContact.email ? ` · ${data.customerContact.email}` : ''}</dd>
               <dt>Xác nhận</dt><dd><StatusBadge label={confirmation.label} tone={confirmation.tone} /></dd>
               <dt>Lần gửi gần nhất</dt><dd>{latest}</dd>
-              <dt>Điều kiện trình duyệt</dt>
-              <dd>{c.canSubmit ? 'Đã đáp ứng – khách hàng đã xác nhận đồng ý' : c.state === 'Disagreed' ? 'Chưa đáp ứng – chỉnh sửa và gửi lại'
-                : c.state === 'NeedsResend' ? 'Chưa đáp ứng – xác nhận trước không áp dụng cho nội dung hiện tại' : 'Chưa đáp ứng – cần khách hàng xác nhận đồng ý'}</dd>
+              {stillOpen && <>
+                <dt>Điều kiện trình duyệt</dt>
+                <dd>{c.canSubmit ? 'Đã đáp ứng – khách hàng đã xác nhận đồng ý' : c.state === 'Disagreed' ? 'Chưa đáp ứng – chỉnh sửa và gửi lại'
+                  : c.state === 'NeedsResend' ? 'Chưa đáp ứng – xác nhận trước không áp dụng cho nội dung hiện tại' : 'Chưa đáp ứng – cần khách hàng xác nhận đồng ý'}</dd>
+              </>}
             </dl>
-            {c.latestSendChannel === 'ExportFile' && c.state === 'Pending' && (
+            {stillOpen && c.latestSendChannel === 'ExportFile' && c.state === 'Pending' && (
               <p className="price-card__hint">Cần lấy lại file đã trao? <button type="button" className="price-link" onClick={() => void exportAgain('docx')}>Tải Word</button></p>
             )}
           </section>

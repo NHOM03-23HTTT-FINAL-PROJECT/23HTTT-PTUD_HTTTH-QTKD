@@ -8,7 +8,7 @@ import { ROUTES } from '@/constants/routes';
 import { formatDate } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import type { PriceListSummary } from '../types/priceList';
-import { CONFIRMATION_BADGE, PRICE_LIST_STATUS_BADGE, priceListErrorMessage, statusLabel } from '../utils/priceListPresentation';
+import { confirmationBadge, PRICE_LIST_STATUS_BADGE, priceListErrorMessage, statusLabel } from '../utils/priceListPresentation';
 import './PriceList.css';
 
 type State = { kind: 'loading' } | { kind: 'ok'; items: PriceListSummary[] } | { kind: 'error'; error: unknown };
@@ -88,7 +88,7 @@ export function PriceListListPage() {
                   <tbody>
                     {contract.lists.map((l) => {
                       const badge = PRICE_LIST_STATUS_BADGE[l.status] ?? { label: l.status, tone: 'neutral' as const };
-                      const confirmation = CONFIRMATION_BADGE[l.confirmation];
+                      const confirmation = confirmationBadge(l.confirmation, l.status);
                       const open = () => navigate(ROUTES.priceListDetail(l.code));
                       return (
                         <tr key={l.code} onClick={open}>

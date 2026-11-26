@@ -220,8 +220,9 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
     public async Task CheckResubmissionAsync(Guid appendixId, AppendixDraft draft, CancellationToken ct)
     {
         var current = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == appendixId, ct);
-        if (await db.Contracts.AnyAsync(c => c.ParentContractId == current.ParentContractId && c.ContractId != appendixId &&
-            (c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview), ct)) throw new BusinessException("APPENDIX_REVIEW_RUNNING");
+        var running = await db.Contracts.Where(c => c.ParentContractId == current.ParentContractId && c.ContractId != appendixId &&
+            (c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview)).Select(c => c.ContractCode).FirstOrDefaultAsync(ct);
+        if (running != null) throw new BusinessException("APPENDIX_REVIEW_RUNNING", 409, new { appendixCode = running });
         if (!await db.Set<Customer>().AnyAsync(c => c.CustomerId == current.CustomerId && c.Status == ActiveStatus.Active, ct))
             throw new BusinessException("CUSTOMER_SUSPENDED");
         await ValidateCatalog(draft, ct);
@@ -229,6 +230,7 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
 
     private async Task ValidateCatalog(AppendixDraft draft, CancellationToken ct)
     {
+        var inactive = new List<string>();
         foreach (var change in draft.ServiceChanges.OrderBy(c => c.ServiceCode, StringComparer.Ordinal).ThenBy(c => c.AreaCode, StringComparer.Ordinal))
         {
             var service = (await db.Set<Service>().AsNoTracking().Where(s => s.ServiceCode == change.ServiceCode).ForShare().ToListAsync(ct)).SingleOrDefault();
@@ -240,11 +242,12 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
             if (change.AreaCode == null) continue;
             var chain = await AreaChains.LockAsync(db, change.AreaCode, ct);
             var area = chain.SingleOrDefault(a => a.AreaCode == change.AreaCode);
-            if (area == null || chain.Any(a => a.Status != AreaStatus.Active)) throw new BusinessException("AREA_INACTIVE", 409);
+            if (area == null || chain.Any(a => a.Status != AreaStatus.Active)) { inactive.Add($"{service.ServiceName} · {change.AreaCode}"); continue; }
             var link = (await db.Set<AreaService>().AsNoTracking().Where(l => l.ServiceId == service.ServiceId && l.AreaId == area.AreaId)
                 .ForShare().ToListAsync(ct)).SingleOrDefault();
             if (link == null) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ không khả dụng tại khu vực đã chọn." } });
         }
+        if (inactive.Count > 0) throw new BusinessException("AREA_INACTIVE", 409, new { items = inactive });
     }
     public async Task CancelAsync(Guid id, Actor actor, string reason, CancellationToken ct)
     {
