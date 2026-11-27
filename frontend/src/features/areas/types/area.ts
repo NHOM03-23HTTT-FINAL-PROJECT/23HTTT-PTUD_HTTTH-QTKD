@@ -360,6 +360,7 @@ export type AreaOperationErrorCode =
   | 'NO_CHANGES'
   | 'SAME_STATUS' // khu vực đã ở trạng thái yêu cầu
   | 'PARENT_SUSPENDED' // ARE-06: mở lại khi khu vực cấp trên còn tạm ngưng
+  | 'NOTIFICATION_FAILED' // không ghi được thông báo, việc tạm ngưng chưa được lưu
   | 'CONFLICT'
   | 'NOT_FOUND'
   | 'FORBIDDEN'
@@ -391,6 +392,10 @@ export type AreaSearchQuery = {
   page: number;
   /** Chỉ khu vực thiếu diện tích hoặc sức chứa (thẻ "Thiếu thông tin" ở trang làm việc). */
   incomplete?: boolean;
+  /** Mã, tên hoặc mã số thuế khách hàng có hợp đồng tại khu vực. */
+  customer?: string;
+  /** Mã hoặc tiêu đề hợp đồng có hạng mục tại khu vực. */
+  contract?: string;
 };
 
 export type AreaSearchRequest = AreaSearchQuery & {

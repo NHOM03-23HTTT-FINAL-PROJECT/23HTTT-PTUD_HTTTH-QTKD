@@ -39,7 +39,9 @@ public static class AreaValidator
             string.IsNullOrWhiteSpace(request.ParentCode) ? null : request.ParentCode.Trim().ToLower(),
             request.PageNumber > 0 ? request.PageNumber : 1,
             request.PageSize > 0 ? request.PageSize : DefaultPageSize,
-            request.Incomplete);
+            request.Incomplete,
+            Customer: string.IsNullOrWhiteSpace(request.Customer) ? null : request.Customer.Trim().ToLower(),
+            Contract: string.IsNullOrWhiteSpace(request.Contract) ? null : request.Contract.Trim().ToLower());
     }
 
     /// <summary>The upper-cased code, or null when it is blank and the service generates one.</summary>

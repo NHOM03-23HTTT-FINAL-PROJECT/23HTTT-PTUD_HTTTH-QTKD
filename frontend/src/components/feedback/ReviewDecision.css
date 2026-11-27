@@ -1,0 +1,57 @@
+.review-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+.review-panel__head h2 { font-size: 15px; font-weight: 600; }
+.review-panel__head p, .review-panel__text { font-size: 12px; color: var(--text-secondary); }
+.review-panel__actions .btn { white-space: normal; }
+.review-panel__previous { padding: 10px 12px; border-radius: 8px; background: var(--bg-subtle); font-size: 12px; }
+.review-panel__previous summary { cursor: pointer; font-weight: 600; }
+.review-panel__previous > div { display: grid; gap: 2px; margin-top: 8px; overflow-wrap: anywhere; }
+.review-panel__previous span { color: var(--text-secondary); white-space: pre-wrap; }
+.review-panel__decisions { display: grid; gap: 6px; }
+.review-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+.review-option input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent-strong); }
+.review-option strong, .review-option small { display: block; }
+.review-option strong { font-size: 13px; }
+.review-option small { font-size: 12px; color: var(--text-secondary); }
+.review-option--selected { border-color: var(--accent); background: var(--accent-soft); }
+.review-option--reject.review-option--selected { border-color: var(--danger); background: var(--danger-soft); }
+.review-option--reject input { accent-color: var(--danger); }
+.review-option:has(input:disabled) { opacity: .6; cursor: default; }
+.review-panel .review-coordination__head,
+.review-panel .review-coordination .review-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 1100px) {
+  .contract-detail-layout--review {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contract-detail-layout--review > .contract-layout__side {
+    display: contents;
+  }
+
+  .contract-detail-layout--review .review-panel {
+    order: -1;
+  }
+}

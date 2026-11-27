@@ -8,7 +8,8 @@ using QTKD.Domain.Contracts;
 using QTKD.Domain.Notifications;
 using QTKD.Domain.Signatures;
 using QTKD.Infrastructure.Persistence;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using QTKD.Infrastructure.Repositories;
 using UserAccount = QTKD.Domain.Identity.UserAccount;
 using UserRole = QTKD.Domain.Identity.UserRole;
@@ -193,7 +194,7 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         Assert.DoesNotContain(await db.Notifications.ToListAsync(), n => n.RecipientId == other || n.RecipientId == owner);
         var session = (await Repository.SessionAsync(document.ContractId, id, default))!;
         await Repository.SignAsync(descriptor with { Status = "Signing" }, session, "customer", "canvas", null, now, default);
-        Assert.Equal("Pending", (await db.Set<SigningMail>().SingleAsync(m => m.Party == "company")).State);
+        Assert.Equal("Pending", (await db.Set<MailOutbox>().SingleAsync(m => m.Party == "company")).State);
         Assert.Equal(2, await db.Notifications.CountAsync());
         Assert.Contains(await db.Notifications.ToListAsync(), n => n.RecipientId == signer && NotificationKinds.Of(n.Content) == NotificationKinds.SigningReady);
         await Repository.CancelAsync(descriptor with { Status = "Signing" }, session, new(owner, "SalesStaff", department, "Owner"), "Cancelled", now, default);

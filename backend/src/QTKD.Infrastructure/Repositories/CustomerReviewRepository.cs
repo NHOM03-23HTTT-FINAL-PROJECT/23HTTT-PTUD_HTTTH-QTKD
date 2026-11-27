@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using QTKD.Infrastructure.Persistence;
 using QTKD.Domain.Customers;
 using UserRole = QTKD.Domain.Identity.UserRole;
 using QTKD.Domain.Identity;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Repositories;
 
@@ -10,16 +12,15 @@ public sealed partial class CustomerRepository
 {
     public async Task<CustomerSuspensionSnapshot> SuspensionSnapshot(Guid customer, Guid actor, bool forConfirmation, CancellationToken ct)
     {
-        if (forConfirmation && db.Database.IsNpgsql())
+        if (forConfirmation)
         {
             // The service holds the customer FOR UPDATE. Contract creation takes a
             // customer lock too; share-lock existing contracts against changes during confirmation.
-            await db.Set<Contract>().FromSqlInterpolated($"SELECT * FROM qtkd.contract WHERE customer_id={customer} ORDER BY contract_id FOR SHARE")
-                .AsNoTracking().ToListAsync(ct);
-            await db.Set<ApprovalRound>().FromSqlInterpolated($"""
-                SELECT r.* FROM qtkd.approval_round r JOIN qtkd.contract c ON c.contract_id=r.contract_id
-                WHERE c.customer_id={customer} ORDER BY r.round_id FOR SHARE OF r
-                """).AsNoTracking().ToListAsync(ct);
+            await db.Set<Contract>().Where(c => c.CustomerId == customer).OrderBy(c => c.ContractId)
+                .Select(c => c.ContractId).ForShare().ToListAsync(ct);
+            await db.Set<ApprovalRound>()
+                .Where(r => db.Set<Contract>().Any(c => c.ContractId == r.ContractId && c.CustomerId == customer))
+                .OrderBy(r => r.RoundId).Select(r => r.RoundId).ForShare().ToListAsync(ct);
         }
         var viewer = await Users.SingleAsync(u => u.UserId == actor, ct);
         var canRead = await HasPermission(viewer.Role, "contracts.view", ct);

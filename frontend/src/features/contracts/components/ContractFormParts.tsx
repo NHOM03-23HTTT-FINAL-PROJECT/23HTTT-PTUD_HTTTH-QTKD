@@ -9,7 +9,6 @@ import type { Customer } from '@/features/customers/types/customer';
 import type { ContractDraftForm } from '../hooks/useContractDraftForm';
 import type { ContractServiceItem } from '../types/contract';
 import { formatContractValueInput } from '../utils/contractValidation';
-import { BACKEND_ENABLED } from '@/features/contracts/config/backend';
 
 export function ContractSection({
   title,
@@ -236,7 +235,7 @@ function ServiceTable({
                   <input
                     type="checkbox"
                     checked={item.requiresArea}
-                    disabled={disabled || BACKEND_ENABLED}
+                    disabled
                     onChange={(event) =>
                       onUpdate(item.id, { requiresArea: event.target.checked, areaCode: '' })
                     }

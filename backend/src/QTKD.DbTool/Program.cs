@@ -11,7 +11,6 @@ using QTKD.Infrastructure.Persistence.Tooling;
 //   connection-check  SELECT 1 only
 //   status            applied / pending EF migrations
 //   check             fail if schema has pending migrations (read only)
-//   adopt             DB built by Prisma: record the baseline in EF history, no DDL
 //   migrate           apply pending EF migrations
 //   seed [--dry-run]  idempotent demo seed (--dry-run: offline fixture check, no connection)
 // DIRECT_URL and SEED_PASSWORD come from the environment or DB/.env. Never commit or paste them.
@@ -46,11 +45,6 @@ try
         case "check":
         {
             await using var db = Context();
-            if (await PrismaAdoption.NeedsAdoption(db, ct))
-            {
-                Console.WriteLine("DB do Prisma dựng, chưa adopt sang EF Core. Chạy lệnh adopt trước migrate.");
-                if (command == "check") return 2;
-            }
             var applied = (await db.Database.GetAppliedMigrationsAsync(ct)).ToList();
             var pending = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();
             foreach (var id in applied) Console.WriteLine($"applied  {id}");
@@ -63,19 +57,9 @@ try
             }
             return 0;
         }
-        case "adopt":
-        {
-            await using var db = Context();
-            var recorded = await PrismaAdoption.Adopt(db, ct);
-            foreach (var id in recorded) Console.WriteLine($"recorded {id}");
-            Console.WriteLine(recorded.Count == 0 ? "Đã adopt từ trước; không ghi gì." : $"Adopted: {recorded.Count} baseline migration(s) recorded, no DDL executed.");
-            return 0;
-        }
         case "migrate":
         {
             await using var db = Context();
-            if (await PrismaAdoption.NeedsAdoption(db, ct))
-                throw new InvalidOperationException("DB do Prisma dựng nhưng chưa adopt. Chạy adopt trước; migrate sẽ không chạy lại DDL baseline.");
             var pending = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();
             await db.Database.MigrateAsync(ct);
             Console.WriteLine(pending.Count == 0 ? "Không có migration chờ." : "Applied: " + string.Join(", ", pending));
@@ -94,7 +78,7 @@ try
             return 0;
         }
         default:
-            Console.Error.WriteLine("Lệnh: connection-check | status | check | adopt | migrate | seed [--dry-run]. Tùy chọn: --env <file>, --api-connection, --disposable-local.");
+            Console.Error.WriteLine("Lệnh: connection-check | status | check | migrate | seed [--dry-run]. Tùy chọn: --env <file>, --api-connection, --disposable-local.");
             return 1;
     }
 }

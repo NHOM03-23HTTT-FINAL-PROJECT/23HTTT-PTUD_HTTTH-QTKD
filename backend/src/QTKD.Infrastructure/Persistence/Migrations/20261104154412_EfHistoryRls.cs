@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace QTKD.Infrastructure.Persistence.Migrations
 {
     /// <summary>
-    /// First EF-native migration. Its Designer/snapshot carry the full model of the schema left by the Prisma baseline,
+    /// First EF-native migration. Its Designer/snapshot carry the full model of the schema left by the baseline,
     /// so later "dotnet ef migrations add" only emits real changes. The body only protects the EF history table.
     /// </summary>
     public partial class EfHistoryRls : Migration
@@ -15,6 +15,6 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder) =>
-            migrationBuilder.Sql("""ALTER TABLE qtkd."__EFMigrationsHistory" DISABLE ROW LEVEL SECURITY;""");
+            migrationBuilder.Sql("""ALTER TABLE qtkd.ef_migrations_history DISABLE ROW LEVEL SECURITY;""");
     }
 }

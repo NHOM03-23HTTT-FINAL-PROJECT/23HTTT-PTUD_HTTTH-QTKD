@@ -5,14 +5,12 @@ import { useSession, useUnsavedChanges } from '@/app/providers/SessionProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
-import { FileUploadField } from '@/components/file-upload/FileUploadField';
 import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { formatTime } from '@/utils/format';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { useCustomer } from '../hooks/useCustomer';
 import { useCustomerStatusPermissions } from '../hooks/useCustomerStatusPermissions';
 import { customerStatusApi } from '../api/customerStatusApi';
@@ -20,7 +18,6 @@ import { DecisionItem, StepProgress } from '../components/CustomerStatusPanels';
 import type { Customer } from '../types/customer';
 import {
   StatusChangeError,
-  type AttachedFile,
   type ImpactKind,
   type SuspensionReview,
 } from '../types/customerStatus';
@@ -42,7 +39,8 @@ const KIND_META: Record<ImpactKind, { label: string; stat: string; icon: IconNam
   service: { label: 'Dịch vụ', stat: 'Dịch vụ chưa tính phí', icon: 'alert', source: 'phân hệ Sản lượng', department: 'Kế toán' },
   approval: { label: 'Hồ sơ', stat: 'Hồ sơ đang duyệt', icon: 'inbox', source: 'phân hệ Phê duyệt', department: 'Kinh doanh' },
 };
-const KINDS = Object.keys(KIND_META) as ImpactKind[];
+const KINDS: ImpactKind[] = ['contract', 'approval'];
+const REASON_DEPARTMENT: Record<string, string> = { CONG_NO: 'Kế toán', VAN_HANH: 'Khai thác', TRANH_CHAP: 'Pháp chế', VI_PHAM_HD: 'Pháp chế' };
 
 type ServerAlert = 'notification-unavailable' | 'save-failed' | 'network' | 'conflict' | 'forbidden' | 'review-incomplete' | 'review-failed' | 'plan-incomplete';
 
@@ -102,7 +100,6 @@ function SuspendFlow({ customer }: { customer: Customer }) {
   const [step, setStep] = useState<0 | 1>(0);
   const [reasonGroup, setReasonGroup] = useState('');
   const [reason, setReason] = useState('');
-  const [evidence, setEvidence] = useState<AttachedFile[]>([]);
   const [attempted, setAttempted] = useState(false);
   const [review, setReview] = useState<SuspensionReview | null>(null);
   const [loadingReview, setLoadingReview] = useState(false);
@@ -114,7 +111,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
   const inFlight = useRef(false);
   const idempotencyKey = useRef(newIdempotencyKey());
 
-  const dirty = Boolean(reasonGroup || reason.trim() || evidence.length || note.trim());
+  const dirty = Boolean(reasonGroup || reason.trim() || note.trim());
   useUnsavedChanges(dirty ? `Tạm ngưng khách hàng – ${customer.code}` : null);
 
   const errors = {
@@ -134,7 +131,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
       setReview(result);
       // Giữ hướng xử lý đã chọn; mục mới lấy hướng đầu tiên làm mặc định.
       setPlan((current) => Object.fromEntries(result.items.map((item) => [item.id,
-        item.options.includes(current[item.id]) ? current[item.id] : IS_MOCK_AUTH ? item.options[0] : ''])));
+        item.options.includes(current[item.id]) ? current[item.id] : ''])));
       setServerAlert(null);
     } catch {
       setServerAlert('review-failed');
@@ -165,7 +162,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
         baseVersion: customer.version,
         reasonGroup,
         reason,
-        evidence,
+        evidence: [],
         plan: Object.entries(plan).map(([id, option]) => ({ id, option })),
         coordinationNote: note,
         reviewToken: review?.reviewToken,
@@ -196,9 +193,12 @@ function SuspendFlow({ customer }: { customer: Customer }) {
   }
 
   const affectedCount = review?.items.length ?? 0;
-  const noticeDepartments = review?.notificationDepartments ?? [
-    ...new Set((review?.items ?? []).map((i) => i.department).filter((d) => d !== 'Kinh doanh')),
-  ];
+  // Phòng theo lý do (công nợ → Kế toán…) cũng nhận yêu cầu phối hợp, như máy chủ gửi khi xác nhận.
+  const reasonDepartment = REASON_DEPARTMENT[reasonGroup];
+  const noticeDepartments = [...new Set([
+    ...(review?.notificationDepartments ?? (review?.items ?? []).map((i) => i.department).filter((d) => d !== 'Kinh doanh')),
+    ...(reasonDepartment ? [reasonDepartment] : []),
+  ])];
 
   return (
     <>
@@ -308,8 +308,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
               disabled={loadingReview}
               onChange={(e) => setReason(e.target.value)}
             />
-            {IS_MOCK_AUTH ? <FileUploadField label="Căn cứ liên quan (nếu có)" files={evidence} onChange={setEvidence} disabled={loadingReview} />
-              : <p className="field__hint">Tải tệp căn cứ chưa được tích hợp. Có thể ghi số văn bản và nội dung phối hợp ở bước rà soát.</p>}
+            <p className="field__hint">Tải tệp căn cứ chưa được tích hợp. Có thể ghi số văn bản và nội dung phối hợp ở bước rà soát.</p>
           </div>
           <aside className="customer-layout__side">
             <section className="side-card">
@@ -369,8 +368,8 @@ function SuspendFlow({ customer }: { customer: Customer }) {
               <div className="customer-card__heading">
                 <h2>Hồ sơ và công việc bị ảnh hưởng</h2>
                 <p>
-                  Rà soát hợp đồng còn hiệu lực, công việc đang thực hiện, dịch vụ chưa tính phí và hồ sơ đang duyệt. Tạm ngưng
-                  không tự hủy hoặc dừng các mục này.
+                  Rà soát hợp đồng còn hiệu lực và hồ sơ đang duyệt (hợp đồng, bảng thanh toán). Tạm ngưng không tự hủy hoặc
+                  dừng các mục này.
                 </p>
               </div>
               <div className="impact-table__wrap">
@@ -433,7 +432,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
                                 disabled={submitting}
                                 onChange={(e) => setPlan((current) => ({ ...current, [item.id]: e.target.value }))}
                               >
-                                {!IS_MOCK_AUTH && <option value="" disabled>Chọn hướng xử lý</option>}
+                                <option value="" disabled>Chọn hướng xử lý</option>
                                 {item.options.map((option) => (
                                   <option key={option}>{option}</option>
                                 ))}
@@ -476,7 +475,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
                   <dl className="customer-detail__grid customer-detail__grid--single">
                     <DecisionItem label="Nhóm lý do">{reasonLabel}</DecisionItem>
                     <DecisionItem label="Nội dung">{reason.trim()}</DecisionItem>
-                    <DecisionItem label="Căn cứ">{evidence.length ? evidence.map((f) => f.name).join(', ') : '—'}</DecisionItem>
+                    <DecisionItem label="Căn cứ">—</DecisionItem>
                   </dl>
                 </section>
               </aside>
@@ -518,7 +517,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
                 {affectedCount} hồ sơ, công việc liên quan giữ nguyên trạng thái và xử lý theo phương án đã ghi nhận.
               </li>
             )}
-            {(IS_MOCK_AUTH || noticeDepartments.length > 0) && <li>
+            {noticeDepartments.length > 0 && <li>
               <Icon name="check" className="icon-tone--success" />
               {(noticeDepartments.length ? noticeDepartments : ['Kế toán']).join(', ')} sẽ nhận thông báo về thay đổi trạng thái khách hàng.
             </li>}

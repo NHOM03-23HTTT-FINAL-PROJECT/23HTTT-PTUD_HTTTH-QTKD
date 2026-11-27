@@ -1,0 +1,29 @@
+using QTKD.Application.Features.Outputs;
+using QTKD.Application.Features.Contracts;
+using QTKD.Domain.Contracts;
+using QTKD.Domain.Entities;
+
+namespace QTKD.Application.Common.Interfaces;
+
+public interface IOutputRepository
+{
+    Task<OutputOptions> Options(Actor actor, DateTime now, CancellationToken ct);
+    Task<(IReadOnlyList<OutputListItem> Items, int Total)> List(Actor actor, OutputFilter filters, DateTime now, CancellationToken ct);
+    Task<OutputListItem> Get(Actor actor, Guid lineId, DateTime now, CancellationToken ct);
+    Task<FileMetadata> File(Actor actor, Guid lineId, Guid fileId, DateTime now, CancellationToken ct);
+    Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, CancellationToken ct);
+    Task<OutputPeriodDetail> Period(Actor actor, Guid id, DateTime now, CancellationToken ct);
+    Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct);
+    Task<OutputValidation> Validate(Actor actor, Contract contract, OutputDraft line, DateOnly date, DateTime now, CancellationToken ct);
+    Task<bool> SourceExists(string kind, string key, CancellationToken ct);
+    Task<bool> IsLocked(Guid contractId, string period, CancellationToken ct);
+    Task<VolumePeriod> LockForEntry(Guid contractId, string period, CancellationToken ct);
+    Task<VolumePeriod> LockPeriod(Guid id, CancellationToken ct);
+    Task<VolumeLine> Edit(Actor actor, Guid id, DateTime now, CancellationToken ct);
+    Task<T> Write<T>(Func<Task<T>> operation, CancellationToken ct);
+    void AddLine(OutputChange change);
+    void AddAdjustment(Attachment file, VolumeLineVersion version);
+    void AddSnapshot(VolumePeriodVersion snapshot);
+    Task Notify(VolumePeriod period, Actor actor, string action, Guid? submitter, string text, bool missingPrice, DateTime now, CancellationToken ct);
+    Task Save(CancellationToken ct);
+}

@@ -4,10 +4,12 @@ using Microsoft.EntityFrameworkCore;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.ContractApprovals;
 using QTKD.Application.Features.Identity;
+using QTKD.Domain.Contracts;
 using QTKD.Domain.Notifications;
 using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using UserRole = QTKD.Domain.Identity.UserRole;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
 
@@ -33,10 +35,8 @@ public sealed class ContractApprovalRepository(
     public Task<T> Locked<T>(Guid id, Func<IApprovalTransaction, Task<T>> action, CancellationToken ct) =>
         InLockedContractAsync(db, id, async () =>
         {
-            await db.Database.SqlQuery<Guid>($"""
-                SELECT round_id AS "Value" FROM qtkd.approval_round
-                WHERE contract_id={id} ORDER BY round_no DESC LIMIT 1 FOR UPDATE
-                """).ToListAsync(ct);
+            await db.Set<ApprovalRound>().Where(r => r.ContractId == id).OrderByDescending(r => r.RoundNo)
+                .Select(r => r.RoundId).Take(1).ForUpdate().ToListAsync(ct);
             var stored = await LoadAsync(db, id, ct) ?? throw new ReviewFailure(409, "STEP_NOT_READY");
             return await action(new ApprovalTransaction(db, stored.Document, stored.OwnerId,
                 http?.HttpContext?.Connection.RemoteIpAddress?.ToString()));
@@ -58,36 +58,35 @@ public sealed class ContractApprovalRepository(
     }
 
     internal static async Task<bool> LockContractAsync(QtkdDbContext db, Guid id, CancellationToken ct) =>
-        (await db.Database.SqlQuery<Guid>($"""
-            SELECT contract_id AS "Value" FROM qtkd.contract WHERE contract_id={id} FOR UPDATE
-            """).ToListAsync(ct)).Count != 0;
+        (await db.Contracts.Where(c => c.ContractId == id).Select(c => c.ContractId).ForUpdate().ToListAsync(ct)).Count != 0;
 
     internal static async Task AssertActorAsync(QtkdDbContext db, ReviewActor actor, CancellationToken ct)
     {
-        // Row locks protect the mutable identity/grant until the approval transaction commits.
-        var rows = await db.Database.SqlQuery<ReviewerRole>($"""
-            SELECT u.role::text AS "Role", d.code AS "Department"
-            FROM qtkd.user_account u JOIN qtkd.department d USING(department_id)
-            JOIN qtkd.role_permission p ON p.role=u.role AND p.permission_code={actor.Permission}
-            WHERE u.user_id={actor.Id} AND u.status='Active' AND NOT u.must_change_password
-            FOR SHARE OF u,p
-            """).ToListAsync(ct);
+        // Row locks (user, grant) protect the mutable identity/grant until the approval transaction commits.
+        // The department is read in a scalar subquery so it is not locked.
+        var rows = await (from u in db.UserAccounts
+                          join p in db.Set<RolePermission>() on u.Role equals p.Role
+                          where p.PermissionCode == actor.Permission && u.UserId == actor.Id
+                              && u.Status == UserStatus.Active && !u.MustChangePassword
+                          select new
+                          {
+                              u.Role,
+                              Department = db.Set<Department>().Where(d => d.DepartmentId == u.DepartmentId).Select(d => d.Code).Single()
+                          }).ForShare().ToListAsync(ct);
         var row = rows.SingleOrDefault();
-        if (row is null || !Enum.TryParse<UserRole>(row.Role, out var role)
-            || !IdentityCodes.RoleCodes.TryGetValue(role, out var code) || code != actor.Role || row.Department != actor.Department)
+        if (row is null || !IdentityCodes.RoleCodes.TryGetValue(row.Role, out var code) || code != actor.Role
+            || row.Department != actor.Department)
             throw new ReviewFailure(403, "FORBIDDEN");
     }
 
-    private sealed record ReviewerRole(string Role, string Department);
-
     internal static async Task<AssignmentDocument?> LoadAsync(QtkdDbContext db, Guid id, CancellationToken ct) =>
-        (await LoadManyAsync(db, [id], ct)).FirstOrDefault();
+        (await LoadManyAsync(db, [id], ct, requireWorkflow: true)).FirstOrDefault();
 
     /// <summary>
     /// Loads several contracts with their latest round in a fixed number of queries (not per contract), keeping the
     /// order of <paramref name="ids"/>. Contracts that do not exist are skipped.
     /// </summary>
-    internal static async Task<IReadOnlyList<AssignmentDocument>> LoadManyAsync(QtkdDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    internal static async Task<IReadOnlyList<AssignmentDocument>> LoadManyAsync(QtkdDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct, bool requireWorkflow = false)
     {
         if (ids.Count == 0) return [];
         var wanted = ids.Distinct().ToArray();
@@ -96,10 +95,13 @@ public sealed class ContractApprovalRepository(
                              join owner in db.UserAccounts.AsNoTracking() on contract.OwnerId equals owner.UserId
                              join department in db.Set<Department>().AsNoTracking() on owner.DepartmentId equals department.DepartmentId
                              join candidateRound in db.Set<ApprovalRound>().AsNoTracking() on contract.ContractId equals candidateRound.ContractId
+                             join user in db.UserAccounts.AsNoTracking() on candidateRound.SubmittedBy equals user.UserId into submitters
+                             from submitter in submitters.DefaultIfEmpty()
                              where wanted.Contains(contract.ContractId)
                                  && candidateRound.RoundNo == db.Set<ApprovalRound>()
                                      .Where(r => r.ContractId == contract.ContractId).Max(r => r.RoundNo)
-                             select new { Contract = contract, Round = candidateRound, customer.CustomerName, owner.FullName, department.Code })
+                             select new { Contract = contract, Round = candidateRound, customer.CustomerName, owner.FullName, department.Code,
+                                 SubmittedByName = submitter == null ? null : submitter.FullName })
             .ToListAsync(ct);
         if (sources.Count == 0) return [];
 
@@ -114,15 +116,17 @@ public sealed class ContractApprovalRepository(
             .ToLookup(t => t.Task.RoundId);
         var attachments = (await db.Set<Attachment>().AsNoTracking()
                 .Where(a => a.ContractId != null && contractIds.Contains(a.ContractId.Value))
-                .Select(a => new { ContractId = a.ContractId!.Value, Item = new ReviewAttachment(a.FileName, a.FilePath) }).ToListAsync(ct))
+                .Select(a => new { ContractId = a.ContractId!.Value, Item = new ReviewAttachment(a.FileName, a.FilePath, a.AttachmentId) }).ToListAsync(ct))
             .ToLookup(a => a.ContractId, a => a.Item);
         var notificationPending = (await db.Notifications.AsNoTracking()
                 .Where(n => n.RecordType == RecordType.Contract && contractIds.Contains(n.RecordId)
                     && (n.SendStatus == SendStatus.Pending || n.SendStatus == SendStatus.Failed))
                 .Select(n => n.RecordId).Distinct().ToListAsync(ct)).ToHashSet();
+        var appendices = await LoadAppendicesAsync(db, sources.Select(s => s.Contract).ToArray(), ct);
+        var serviceIds = contractIds.Concat(appendices.Parents.Keys).ToArray();
         var services = (await (from item in db.Set<ContractItem>().AsNoTracking()
                                join service in db.Services.AsNoTracking() on item.ServiceId equals service.ServiceId
-                               where contractIds.Contains(item.ContractId)
+                               where serviceIds.Contains(item.ContractId)
                                select new { item.ContractId, Item = new ReviewService(service.ServiceName, item.AreaNameSnapshot, service.Unit) }).ToListAsync(ct))
             .ToLookup(s => s.ContractId, s => s.Item);
 
@@ -132,8 +136,12 @@ public sealed class ContractApprovalRepository(
             var id = source.Contract.ContractId;
             var round = source.Round;
             using var snapshot = JsonDocument.Parse(round.RecordSnapshot);
-            if (!snapshot.RootElement.TryGetProperty("workflow", out var config) || !config.TryGetProperty("stages", out var stages))
-                throw new ReviewFailure(409, "WORKFLOW_SNAPSHOT_MISSING");
+            if (!snapshot.RootElement.TryGetProperty("workflow", out var config) || config.ValueKind != JsonValueKind.Object
+                || !config.TryGetProperty("stages", out var stages) || stages.ValueKind != JsonValueKind.Array)
+            {
+                if (requireWorkflow) throw new ReviewFailure(409, "WORKFLOW_SNAPSHOT_MISSING");
+                continue;
+            }
             var configured = stages.EnumerateArray().Select(s => s.ValueKind == JsonValueKind.String
                 ? s.GetString() : s.GetProperty("key").GetString()).ToArray();
 
@@ -166,17 +174,75 @@ public sealed class ContractApprovalRepository(
             {
                 round.Result == ApprovalResult.Running && steps.Any(s => s.State == "unassigned")
                     ? "Bước hiện tại đang chờ trưởng bộ phận phân công." : null,
-                notificationPending.Contains(id) ? "Thông báo đang chờ gửi; kết quả duyệt đã được lưu." : null
+                notificationPending.Contains(id) ? "Thông báo đang chờ gửi." : null
             }.Where(part => part is not null));
             var contractRecord = source.Contract;
             byId[id] = new(new ReviewDocument(id, contractRecord.Title, source.CustomerName, source.FullName, source.Code,
                 contractRecord.ContractValue, Status(contractRecord.Status), contractRecord.Version, round.RoundId, round.RoundNo,
                 round.RecordVersion, Result(round.Result), round.SubmittedAt, steps, contractRecord.Content,
                 contractRecord.PaymentTerms, attachments[id].ToList(), pending.Length == 0 ? null : pending, contractRecord.ContractType,
-                contractRecord.StartDate, contractRecord.EndDate, services[id].ToList(), contractRecord.ContractCode), contractRecord.OwnerId);
+                contractRecord.StartDate, contractRecord.EndDate, services[id].ToList(), contractRecord.ContractCode,
+                source.SubmittedByName, contractRecord.UpdatedAt,
+                contractRecord.DocumentType == ContractDocumentType.Appendix ? "appendix" : "contract",
+                AppendixOf(contractRecord, appendices, services)), contractRecord.OwnerId);
         }
         return wanted.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
     }
+
+    private sealed record AppendixRow(Contract Contract, AppendixDetails Details);
+    private sealed record AppendixData(IReadOnlyDictionary<Guid, AppendixDetails> Details, IReadOnlyDictionary<Guid, Contract> Parents,
+        ILookup<Guid, AppendixRow> Siblings, IReadOnlyDictionary<string, string> ServiceNames, IReadOnlyDictionary<string, string> AreaNames);
+
+    /// <summary>Batch-loads appendix details, parents, siblings and catalog names of changed services.</summary>
+    private static async Task<AppendixData> LoadAppendicesAsync(QtkdDbContext db, IReadOnlyList<Contract> contracts, CancellationToken ct)
+    {
+        var ids = contracts.Where(c => c.DocumentType == ContractDocumentType.Appendix).Select(c => c.ContractId).ToArray();
+        var parentIds = contracts.Where(c => c.DocumentType == ContractDocumentType.Appendix && c.ParentContractId != null)
+            .Select(c => c.ParentContractId!.Value).Distinct().ToArray();
+        if (ids.Length == 0) return new(new Dictionary<Guid, AppendixDetails>(), new Dictionary<Guid, Contract>(), Array.Empty<AppendixRow>().ToLookup(r => Guid.Empty),
+            new Dictionary<string, string>(), new Dictionary<string, string>());
+        var details = await db.Set<AppendixDetails>().AsNoTracking().Where(d => ids.Contains(d.ContractId)).ToDictionaryAsync(d => d.ContractId, ct);
+        var parents = await db.Contracts.AsNoTracking()
+            .Where(c => parentIds.Contains(c.ContractId) && c.DocumentType == ContractDocumentType.Contract).ToDictionaryAsync(c => c.ContractId, ct);
+        var statuses = AppendixReviewRules.RelatedStatuses.ToArray();
+        var siblings = (await (from c in db.Contracts.AsNoTracking()
+                               join d in db.Set<AppendixDetails>().AsNoTracking() on c.ContractId equals d.ContractId
+                               where c.ParentContractId != null && parentIds.Contains(c.ParentContractId.Value)
+                                   && c.DocumentType == ContractDocumentType.Appendix && statuses.Contains(c.Status)
+                               orderby d.EffectiveFrom, c.ContractCode
+                               select new AppendixRow(c, d)).ToListAsync(ct))
+            .ToLookup(r => r.Contract.ParentContractId!.Value);
+        var changes = details.Values.SelectMany(d => Changes(d.ServiceChanges)).ToArray();
+        var serviceCodes = changes.Select(c => c.ServiceCode).Distinct().ToArray();
+        var areaCodes = changes.Where(c => c.AreaCode != null).Select(c => c.AreaCode!).Distinct().ToArray();
+        var serviceNames = await db.Services.AsNoTracking().Where(s => serviceCodes.Contains(s.ServiceCode)).ToDictionaryAsync(s => s.ServiceCode, s => s.ServiceName, ct);
+        var areaNames = await db.Areas.AsNoTracking().Where(a => areaCodes.Contains(a.AreaCode)).ToDictionaryAsync(a => a.AreaCode, a => a.AreaName, ct);
+        return new(details, parents, siblings, serviceNames, areaNames);
+    }
+
+    private static ReviewAppendix? AppendixOf(Contract appendix, AppendixData data, ILookup<Guid, ReviewService> services)
+    {
+        if (appendix.DocumentType != ContractDocumentType.Appendix || appendix.ParentContractId is not Guid parentId
+            || !data.Details.TryGetValue(appendix.ContractId, out var detail) || !data.Parents.TryGetValue(parentId, out var parent))
+            return null;
+        // contract.end_date holds the resolved applicable-until date.
+        var related = data.Siblings[parentId].Where(r => r.Contract.ContractId != appendix.ContractId)
+            .Select(r => new ReviewRelatedAppendix(r.Contract.ContractCode, r.Contract.Title, ContractRules.ToClientStatus(r.Contract.Status.ToString()),
+                Types(r.Details.AdjustmentTypes), r.Details.EffectiveFrom, r.Contract.EndDate,
+                AppendixReviewRules.Overlaps(detail.EffectiveFrom, appendix.EndDate, r.Details.EffectiveFrom, r.Contract.EndDate)))
+            .ToList();
+        var changes = Changes(detail.ServiceChanges).Select(c => new ReviewServiceChange(c.Operation,
+            data.ServiceNames.GetValueOrDefault(c.ServiceCode, c.ServiceCode),
+            c.AreaCode is null ? null : data.AreaNames.GetValueOrDefault(c.AreaCode, c.AreaCode))).ToList();
+        return new(new ReviewParent(parent.ContractId, parent.ContractCode, parent.Title, ContractRules.ToClientStatus(parent.Status.ToString()),
+                parent.StartDate, parent.EndDate, parent.ContractValue, parent.Content, services[parent.ContractId].ToList()),
+            Types(detail.AdjustmentTypes), detail.EffectiveFrom, detail.ApplicableUntil, detail.OriginalEndDate, detail.NewContractEndDate,
+            changes, detail.TermsBefore, detail.TermsAfter, detail.OtherName, detail.OtherBefore, detail.OtherAfter,
+            detail.Reason, related);
+    }
+
+    private static IReadOnlyList<string> Types(string json) => JsonSerializer.Deserialize<string[]>(json) ?? [];
+    private static ServiceAdjustment[] Changes(string json) => JsonSerializer.Deserialize<ServiceAdjustment[]>(json, JsonSerializerOptions.Web) ?? [];
 
     private static string Status(ContractStatus value) => value switch
     {
@@ -215,12 +281,12 @@ public sealed class ContractApprovalRepository(
         public async Task<ApprovalReceipt?> Receipt(Guid actorId, string key, CancellationToken ct)
         {
             // Receipt keys live inside the existing jsonb audit payload.
-            var rows = await db.Database.SqlQuery<string>($"""
-                SELECT value_after::text AS "Value" FROM qtkd.audit_log
-                WHERE entity_type='ContractApproval' AND entity_id={Document.Id} AND actor_id={actorId}
-                    AND value_after->>'key'={key} ORDER BY acted_at DESC LIMIT 1
-                """).ToListAsync(ct);
-            if (rows.SingleOrDefault() is not { } value) return null;
+            var match = JsonSerializer.Serialize(new { key });
+            var value = await db.AuditLogs.AsNoTracking()
+                .Where(a => a.EntityType == "ContractApproval" && a.EntityId == Document.Id && a.ActorId == actorId
+                    && EF.Functions.JsonContains(a.ValueAfter!, match))
+                .OrderByDescending(a => a.ActedAt).Select(a => a.ValueAfter).FirstOrDefaultAsync(ct);
+            if (value is null) return null;
             using var json = JsonDocument.Parse(value);
             return new(json.RootElement.GetProperty("fingerprint").GetString()!,
                 json.RootElement.GetProperty("outcome").Deserialize<ReviewOutcome>()!);
@@ -228,6 +294,16 @@ public sealed class ContractApprovalRepository(
 
         public async Task Save(ReviewCommand command, ReviewDocument next, string fingerprint, IReadOnlyList<ApprovalMessage> messages, CancellationToken ct)
         {
+            if (command.Action == "accept" && command.Expected.Step == "sales")
+            {
+                var withdrawalOwners = await db.Set<ChangeRequest>().Where(r => r.ContractId == next.Id && r.RequestType == ChangeRequestType.Withdrawal && r.Status == ChangeRequestStatus.Pending)
+                    .Select(r => r.RequestedBy).Distinct().ToListAsync(ct);
+                await db.Set<ChangeRequest>().Where(r => r.ContractId == next.Id && r.RequestType == ChangeRequestType.Withdrawal && r.Status == ChangeRequestStatus.Pending)
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, ChangeRequestStatus.Rejected).SetProperty(r => r.ApprovedBy, command.Actor.Id)
+                        .SetProperty(r => r.DecidedAt, DateTime.UtcNow).SetProperty(r => r.ApproverComment, "Không thể rút vì quá trình rà soát đã bắt đầu."), ct);
+                foreach (var owner in withdrawalOwners) db.Notifications.Add(new Notification { RecipientId = owner, RecordType = RecordType.Contract, RecordId = next.Id,
+                    Content = $"Yêu cầu rút {next.Code} không còn hợp lệ vì Trưởng phòng đã bắt đầu rà soát." });
+            }
             // Apply steps in workflow order so PostgreSQL's history guard sees the completed predecessor.
             foreach (var step in next.Steps.OrderBy(s => s.Order))
             {

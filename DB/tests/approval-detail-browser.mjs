@@ -10,7 +10,7 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
   const origin = `http://127.0.0.1:${browserPort}`;
   const vite = spawn(process.execPath, [join(repo, 'frontend/node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(browserPort), '--strictPort'], {
     cwd: join(repo, 'frontend'), windowsHide: true, stdio: 'ignore',
-    env: { ...process.env, VITE_CONTRACTS_USE_BACKEND: 'true', VITE_AUTH_MODE: 'api', QTKD_API_PROXY: `http://127.0.0.1:${apiPort}` },
+    env: { ...process.env, QTKD_API_PROXY: `http://127.0.0.1:${apiPort}` },
   });
   let browser;
   const errors = [];
@@ -35,7 +35,7 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
         await serialHttp(async () => { const response = await route.fetch(); await route.fulfill({ response }); });
       });
       const now = new Date().toISOString();
-      const user = { id: actor.user.userId, username: actor.user.username, email: actor.user.companyEmail,
+      const user = { id: actor.user.userAccountId, username: actor.user.username, email: actor.user.companyEmail,
         fullName: actor.user.fullName, department: actor.department, roles: [actor.role], permissions: actor.permissions, mustChangePassword: false };
       const session = { user, accessToken: actor.token, accessTokenExpiresAt: new Date(Date.now() + 3600000).toISOString(),
         signedInAt: now, idleExpiresAt: new Date(Date.now() + 1800000).toISOString(), expiresAt: new Date(Date.now() + 3600000).toISOString(), previousLogin: null };
@@ -73,6 +73,46 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
       }, { path: inboxPaths[step], count });
       return count;
     }
+    const inboxResponse = await call('/approvals/inbox?step=sales&done=false', actors.manager.token);
+    const sourceRow = inboxResponse.body.find(row => row.code === submitted.code);
+    assert.equal(sourceRow.submittedByName, actors.sales.user.fullName);
+    assert(Number.isFinite(Date.parse(sourceRow.updatedAt)));
+    const listPage = await pageFor(actors.manager);
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' }).format(new Date());
+    const widenedInbox = Array.from({ length: 12 }, (_, i) => ({
+      ...sourceRow,
+      id: `paging-id-${i + 1}`,
+      code: `TRANG-${i + 1}`,
+      title: 'Hồ sơ kiểm tra phân trang',
+      updatedAt: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+      startDate: i === 0 ? today : i === 1 ? '2000-01-01' : '2099-01-01',
+      endDate: i === 0 ? today : i === 1 ? '2000-12-31' : '2099-12-31',
+    }));
+    await listPage.route('**/api/v1/approvals/inbox?*', route => route.fulfill({ json: widenedInbox }));
+    await listPage.goto(`${origin}${inboxPaths.sales}`);
+    const footer = listPage.getByRole('navigation', { name: 'Phân trang' });
+    const visibleCodes = () => listPage.locator('.approval-inbox .contract-list__code').allTextContents();
+    await footer.getByText('Hiển thị 1–10 trên 12 hồ sơ', { exact: true }).waitFor();
+    assert.equal((await visibleCodes())[0], 'TRANG-12');
+    await footer.getByRole('button', { name: 'Trang sau', exact: true }).click();
+    await footer.getByText('Hiển thị 11–12 trên 12 hồ sơ', { exact: true }).waitFor();
+    assert.deepEqual(await visibleCodes(), ['TRANG-2', 'TRANG-1']);
+    await listPage.getByLabel('Sắp xếp').selectOption('updated-asc');
+    await footer.getByText('Hiển thị 1–10 trên 12 hồ sơ', { exact: true }).waitFor();
+    assert.equal((await visibleCodes())[0], 'TRANG-1');
+    await listPage.getByLabel('Hiệu lực').selectOption('within');
+    await listPage.getByRole('link', { name: 'TRANG-1', exact: true }).waitFor();
+    assert.deepEqual(await visibleCodes(), ['TRANG-1'], 'Same-day start and end are inclusive in Vietnam');
+    await listPage.getByLabel('Hiệu lực').selectOption('expired');
+    await listPage.getByRole('link', { name: 'TRANG-2', exact: true }).waitFor();
+    assert.deepEqual(await visibleCodes(), ['TRANG-2']);
+    await listPage.getByLabel('Hiệu lực').selectOption('upcoming');
+    await footer.getByText('Hiển thị 1–10 trên 10 hồ sơ', { exact: true }).waitFor();
+    await listPage.getByRole('button', { name: 'Xóa bộ lọc', exact: true }).click();
+    await footer.getByText('Hiển thị 1–10 trên 12 hồ sơ', { exact: true }).waitFor();
+    await listPage.screenshot({ path: join(screenshotRoot, '00-sales-inbox-filters.png'), fullPage: true });
+    await listPage.unrouteAll({ behavior: 'wait' });
+    await listPage.close();
     // HTML section aria-label is a landmark region; the same selectors exercise the actual detail component.
     await detail(manager, submitted);
     await checkInboxBadge(manager, 'sales', actors.manager);
@@ -106,7 +146,7 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     await legalHead.goto(`${origin}/phe-duyet/phan-cong`);
     const assignmentRow = legalHead.getByRole('row').filter({ hasText: submitted.title });
     await assignmentRow.getByRole('button', { name: 'Phân công', exact: true }).click();
-    await legalHead.getByRole('alertdialog').getByLabel('Người duyệt').selectOption(actors.legalReviewer.user.userId);
+    await legalHead.getByRole('alertdialog').getByLabel('Người duyệt').selectOption(actors.legalReviewer.user.userAccountId);
     await legalHead.getByRole('alertdialog').getByRole('button', { name: 'Phân công', exact: true }).click();
     await legalHead.getByText('Đã phân công', { exact: true }).waitFor();
     await legalHead.waitForLoadState('networkidle');
@@ -114,11 +154,11 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     assert.equal(await legalHead.getByRole('button', { name: 'Đổi người', exact: true }).count(), 0);
     const assigned = await call(`/approvals/contracts/${submitted.id}?step=sales`, actors.manager.token);
     const again = await call(`/approvals/contracts/${submitted.id}/assignment`, actors.legal.token, 'POST', {
-      roundId: assigned.body.roundId, stepId: assigned.body.steps[1].id, viewedVersion: assigned.body.version, assigneeId: actors.legal.user.userId,
+      roundId: assigned.body.roundId, stepId: assigned.body.steps[1].id, viewedVersion: assigned.body.version, assigneeId: actors.legal.user.userAccountId,
     });
     assert.equal(again.status, 409, 'Even the department head cannot reassign a pending step');
     const premature = await call(`/approvals/contracts/${submitted.id}/assignment`, actors.board.token, 'POST', {
-      roundId: assigned.body.roundId, stepId: assigned.body.steps[2].id, viewedVersion: assigned.body.version, assigneeId: actors.board.user.userId,
+      roundId: assigned.body.roundId, stepId: assigned.body.steps[2].id, viewedVersion: assigned.body.version, assigneeId: actors.board.user.userAccountId,
     });
     assert.equal(premature.status, 409, 'The director cannot assign before legal approval');
     const legal = await pageFor(actors.legalReviewer);
@@ -137,12 +177,27 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     await legal.evaluate(() => window.dispatchEvent(new Event('focus')));
     await checkInboxBadge(legal, 'legal', actors.legalReviewer);
     const row = legal.getByRole('row').filter({ hasText: submitted.title });
+    await legal.getByRole('searchbox', { name: 'Tìm hồ sơ' }).fill('khong-co-ho-so-nay');
+    await legal.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
+    await legal.getByText('Không tìm thấy hồ sơ phù hợp', { exact: true }).waitFor();
+    await legal.getByRole('searchbox', { name: 'Tìm hồ sơ' }).fill('kiem thu ui phe duyet');
+    await legal.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
+    await row.waitFor();
+    await legal.screenshot({ path: join(screenshotRoot, '00-legal-inbox.png'), fullPage: true });
     await row.getByRole('link', { name: 'Rà soát', exact: true }).click();
     await legal.getByRole('button', { name: 'Tiếp nhận rà soát', exact: true }).click();
     await legal.getByLabel('Kết luận rà soát pháp lý').waitFor();
     await legal.getByRole('button', { name: 'Yêu cầu phối hợp', exact: true }).click();
-    await legal.getByRole('alertdialog').getByLabel('Nội dung cần xác minh / tài liệu liên quan').waitFor();
-    await legal.getByRole('alertdialog').getByRole('button', { name: 'Hủy', exact: true }).click();
+    const coordination = legal.getByRole('alertdialog', { name: 'Yêu cầu phối hợp xác minh' });
+    await coordination.getByLabel('Nội dung cần xác minh').fill('Xác nhận điều khoản thương mại.');
+    const sendCoordination = coordination.getByRole('button', { name: 'Gửi yêu cầu phối hợp', exact: true });
+    assert.equal(await sendCoordination.isEnabled(), false);
+    await coordination.getByLabel('Hạn phản hồi').fill('31/02/2030');
+    assert.equal(await sendCoordination.isEnabled(), false);
+    await coordination.getByLabel('Hạn phản hồi').fill('31/01/2030');
+    await coordination.getByRole('checkbox', { name: 'approval.pdf', exact: true }).check();
+    assert.equal(await sendCoordination.isEnabled(), true);
+    await coordination.getByRole('button', { name: 'Hủy', exact: true }).click();
     assert.equal(new URL(legal.url()).pathname, `/hop-dong/${submitted.code}`, 'Inbox actions must enter the same human-readable contract detail route');
     await legal.screenshot({ path: join(screenshotRoot, '03-legal-review.png'), fullPage: true });
     await legal.getByLabel('Kết luận rà soát pháp lý').fill('Đạt yêu cầu pháp lý; đã rà soát các điều khoản.');

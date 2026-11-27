@@ -14,7 +14,8 @@ namespace QTKD.Api.Controllers.Customers;
 [Route("api/v1/customers")]
 [Authorize(Policy = "customers.view")]
 [TypeFilter(typeof(CustomerPersistenceExceptionFilter))]
-public sealed class CustomersController(CustomerService service, ICurrentActor currentActor, IIdentityService identity) : ControllerBase
+public sealed class CustomersController(CustomerService service, ICurrentActor currentActor, IIdentityService identity,
+    QTKD.Application.Features.Prices.PriceVersionService prices) : ControllerBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly string[] CreateFields = ["name", "taxCode", "address", "representative", "contactName", "contactTitle", "phone", "email", "customerGroup", "serviceGroups"];
@@ -55,11 +56,78 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
 
     [HttpPost, RequireCsrf, Authorize(Policy = "customers.create")]
     public async Task<CreateCustomerResult> Create(JsonElement body, CancellationToken ct) =>
-        await service.Create(await Actor(ct), Session, Key, Parse<CreateCustomerRequest>(body, ["draft"], CreateFields), ct);
+        await service.Create(await Actor(ct), Session, Key, Parse<CreateCustomerRequest>(body, ["draft", "draftCode", "draftVersion"], CreateFields), ct);
+
+    [HttpGet("draft"), Authorize(Policy = "customers.create")]
+    public async Task<object> CurrentDraft(CancellationToken ct) => new { draft = await service.CurrentDraft(await Actor(ct), ct) };
+
+    [HttpPut("draft"), RequireCsrf, Authorize(Policy = "customers.create")]
+    public async Task<CustomerDraftSaved> AutosaveDraft(JsonElement body, CancellationToken ct) =>
+        await service.AutosaveDraft(await Actor(ct), Session, Parse<AutosaveCustomerRequest>(body, ["code", "baseVersion", "draft"], CreateFields), ct);
+
+    [HttpDelete("draft/{code}"), RequireCsrf, Authorize(Policy = "customers.create")]
+    public async Task<IActionResult> DiscardDraft(string code, CancellationToken ct)
+    {
+        await service.DiscardDraft(await Actor(ct), Session, code, ct);
+        return NoContent();
+    }
+
+    [HttpGet("{code}/edit-drafts")]
+    public async Task<JsonElement> EditDrafts(string code, CancellationToken ct) => await service.EditDrafts(await Actor(ct), code, ct);
+
+    [HttpPut("{code}/edit-drafts/{form}"), RequireCsrf]
+    public async Task<IActionResult> SaveEditDraft(string code, string form, SaveEditDraftRequest body, CancellationToken ct)
+    {
+        await service.SaveEditDraft(await Actor(ct), Session, code, form, body, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("{code}/edit-drafts/{form}"), RequireCsrf]
+    public async Task<IActionResult> DiscardEditDraft(string code, string form, CancellationToken ct)
+    {
+        await service.DiscardEditDraft(await Actor(ct), Session, code, form, ct);
+        return NoContent();
+    }
 
     [HttpPatch("{code}"), RequireCsrf, Authorize(Policy = "customers.update")]
     public async Task<UpdateCustomerResult> Update(string code, JsonElement body, CancellationToken ct) =>
         await service.Update(await Actor(ct), Session, code, Key, Parse<UpdateCustomerRequest>(body, ["baseVersion", "draft", "reason"], UpdateFields), ct);
+
+    [HttpGet("{code}/contacts")]
+    public async Task<QTKD.Domain.Customers.ContactPerson[]> Contacts(string code, CancellationToken ct) =>
+        await service.CurrentContacts(await Actor(ct), code, ct);
+
+    [HttpGet("{code}/edit-context")]
+    public async Task<CustomerEditContext> EditContext(string code, CancellationToken ct, bool taxOnly = false, bool contactsOnly = false) =>
+        await service.EditContext(await Actor(ct), Session, code, taxOnly, contactsOnly, ct);
+
+    [HttpGet("{code}/receipts/{operation}")]
+    public async Task<object> Receipt(string code, string operation, CancellationToken ct) =>
+        new { result = await service.DirectoryReceipt(await Actor(ct), Session, code, operation, Key, ct) };
+
+    [HttpPost("{code}/tax-code"), RequireCsrf, Authorize(Policy = "customers.change-tax")]
+    public async Task<DirectoryResult> Tax(string code, TaxChangeRequest body, CancellationToken ct) =>
+        await service.ChangeTax(await Actor(ct), Session, code, Key, body, ct);
+
+    [HttpPost("{code}/contacts"), RequireCsrf, Authorize(Policy = "customers.update")]
+    public async Task<DirectoryResult> AddPerson(string code, PersonRequest body, CancellationToken ct) =>
+        await service.SavePerson(await Actor(ct), Session, code, null, Key, body, ct);
+
+    [HttpPut("{code}/contacts/{id:guid}"), RequireCsrf, Authorize(Policy = "customers.update")]
+    public async Task<DirectoryResult> EditPerson(string code, Guid id, PersonRequest body, CancellationToken ct) =>
+        await service.SavePerson(await Actor(ct), Session, code, id, Key, body, ct);
+
+    [HttpPost("{code}/contacts/{id:guid}/remove"), RequireCsrf, Authorize(Policy = "customers.update")]
+    public async Task<DirectoryResult> RemovePerson(string code, Guid id, RemovePersonRequest body, CancellationToken ct) =>
+        await service.RemovePerson(await Actor(ct), Session, code, id, Key, body, ct);
+
+    [HttpPost("{code}/contacts/primary"), RequireCsrf, Authorize(Policy = "customers.update")]
+    public async Task<DirectoryResult> Primary(string code, PrimaryRequest body, CancellationToken ct) =>
+        await service.ChoosePrimary(await Actor(ct), Session, code, Key, body, ct);
+
+    [HttpGet("{code}/coordination")]
+    public async Task<QTKD.Domain.Customers.CustomerCoordination[]> Coordination(string code, CancellationToken ct) =>
+        await service.CustomerCoordination(await Actor(ct), code, ct);
 
     [HttpGet("{code}/status-permissions")]
     public async Task<CustomerStatusPermissions> Permissions(string code, CancellationToken ct) => await service.GetStatusPermissions(await Actor(ct), code, ct);
@@ -84,13 +152,14 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
             ["baseVersion", "reasonGroup", "reason", "evidence", "plan", "coordinationNote", "reviewToken"], []), ct);
 
     [HttpGet("{code}/records/{group}")]
-    public async Task<object> Records(string code, string group, CancellationToken ct)
+    public async Task<object> Records(string code, string group, [FromServices] IContractRepository contracts, CancellationToken ct)
     {
         var actor = await Actor(ct);
         await service.Get(actor, code, ct);
-        if (group == "priceLists") throw new BusinessException("SOURCE_UNAVAILABLE", 503);
+        if (group == "priceLists") return await prices.List(actor, code, ct);
         var permission = group switch { "contracts" => "contracts.view", "payments" => "payments.view", _ => throw new BusinessException("NOT_FOUND", 404) };
         if (!await identity.HasPermission(actor, permission, ct)) throw new BusinessException("FORBIDDEN", 403);
+        if (group == "contracts") return await contracts.CustomerContractsAsync(await currentActor.Get(ct), code, ct);
         throw new BusinessException("SOURCE_UNAVAILABLE", 503);
     }
 }

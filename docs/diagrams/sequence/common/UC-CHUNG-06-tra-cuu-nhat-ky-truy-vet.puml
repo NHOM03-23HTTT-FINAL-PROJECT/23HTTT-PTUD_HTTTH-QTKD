@@ -1,0 +1,168 @@
+@startuml UC-CHUNG-06-tra-cuu-nhat-ky-truy-vet
+' UC-CHUNG-06 – Tra cứu nhật ký truy vết
+' Luồng web: /quan-tri/nhat-ky (AuditLogPage + AuditDetailDialog); mở từ hồ sơ thì có sẵn mã đối tượng.
+' Nguồn: docs/specs/common/UC-CHUNG-06.md
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam TitleFontSize 16
+skinparam ArrowColor #32536C
+skinparam ActorBackgroundColor #E7F0F7
+skinparam ActorBorderColor #32536C
+skinparam BoundaryBackgroundColor #E7F0F7
+skinparam BoundaryBorderColor #32536C
+skinparam ControlBackgroundColor #E7F0F7
+skinparam ControlBorderColor #32536C
+skinparam DatabaseBackgroundColor #E7F0F7
+skinparam DatabaseBorderColor #32536C
+skinparam SequenceLifeLineBorderColor #32536C
+skinparam SequenceLifeLineBackgroundColor #D6E8F7
+skinparam SequenceGroupBorderColor #32536C
+skinparam SequenceGroupHeaderFontStyle bold
+
+title <b>UC-CHUNG-06 · Tra cứu nhật ký truy vết</b>
+hide footbox
+autonumber "<b>[000]"
+
+actor "Quản trị hệ thống" as User
+boundary "Giao diện nhật ký truy vết" as UI
+control "Dịch vụ nhật ký truy vết" as Svc
+database "Cơ sở dữ liệu" as Db
+
+activate User
+User -> UI: Chọn "Nhật ký truy vết" trong menu quản trị,\nhoặc "Xem nhật ký" trên chi tiết một hồ sơ
+activate UI
+UI -> UI: Lập bộ lọc mặc định; điền sẵn mã đối tượng nếu mở từ hồ sơ
+UI -> Svc: Yêu cầu danh mục bộ lọc và kết quả tra cứu mặc định bằng phiên đang dùng
+activate Svc
+Svc -> Db: Kiểm tra tài khoản và quyền xem nhật ký truy vết
+activate Db
+Db --> Svc: Thông tin người dùng và quyền
+deactivate Db
+
+break Không có quyền xem nhật ký
+  Svc --> UI: Từ chối truy cập
+  UI --> User: Báo "Bạn không có quyền xem nhật ký truy vết"
+end
+
+Svc -> Db: Đọc người thực hiện, loại đối tượng và hành động có trong nhật ký
+activate Db
+Db --> Svc: Danh mục bộ lọc
+deactivate Db
+Svc --> UI: Lựa chọn cho bộ lọc
+Svc -> Svc: Áp 7 ngày gần nhất khi không nhập ngày\n(bỏ giới hạn khi có mã đối tượng)
+Svc -> Db: Truy vấn nhật ký theo điều kiện, mới nhất trước, phân trang
+activate Db
+
+break Không thể truy vấn
+  Db --> Svc: Lỗi truy xuất
+  Svc --> UI: Không tải được nhật ký
+  UI --> User: Báo "Không tải được nhật ký" kèm nút "Tải lại"
+end
+
+Db --> Svc: Trang nhật ký và tổng số dòng
+deactivate Db
+Svc -> Db: Ghi nhận việc tra cứu (người tra cứu, thời điểm, điều kiện lọc, IP)
+activate Db
+deactivate Db
+Svc --> UI: Kết quả tra cứu
+deactivate Svc
+alt Không có nhật ký phù hợp
+  UI --> User: Báo "Không có nhật ký phù hợp với điều kiện tìm kiếm"
+else Có nhật ký phù hợp
+  UI --> User: Hiển thị bộ lọc và danh sách: thời điểm, người thực hiện, hành động,\nloại và mã đối tượng, trạng thái trước và sau, địa chỉ IP
+end
+deactivate UI
+
+opt Tìm với điều kiện mới hoặc đặt lại bộ lọc
+  alt Tìm theo điều kiện mới
+    User -> UI: Nhập thời gian, người thực hiện, loại đối tượng,\nmã đối tượng, hành động rồi chọn "Tìm"
+    activate UI
+    UI -> UI: Kiểm tra điều kiện lọc
+    break Điều kiện lọc không hợp lệ
+      UI --> User: Chỉ rõ lỗi tại trường lọc (ngày sai, kết thúc trước bắt đầu,\nvượt 366 ngày, mã sai định dạng), không truy vấn
+    end
+  else Đặt lại bộ lọc
+    User -> UI: Chọn "Đặt lại"
+    UI -> UI: Trả bộ lọc về mặc định (7 ngày gần nhất)
+  end
+  UI -> Svc: Yêu cầu tra cứu với điều kiện mới, từ trang đầu
+  activate Svc
+  Svc -> Svc: Kiểm tra lại quyền và điều kiện lọc
+
+  break Điều kiện lọc bị từ chối
+    Svc --> UI: Điều kiện không hợp lệ kèm trường lỗi
+    UI --> User: Chỉ rõ lỗi tại trường lọc
+  end
+
+  Svc -> Db: Truy vấn nhật ký theo điều kiện, mới nhất trước, phân trang
+  activate Db
+
+  break Không thể truy vấn
+    Db --> Svc: Lỗi truy xuất
+    Svc --> UI: Tra cứu thất bại
+    UI --> User: Báo "Không tải được nhật ký" kèm nút "Tải lại"
+  end
+
+  Db --> Svc: Trang nhật ký và tổng số dòng
+  deactivate Db
+  Svc -> Db: Ghi nhận việc tra cứu
+  activate Db
+  deactivate Db
+  Svc --> UI: Kết quả tra cứu mới
+  deactivate Svc
+  alt Không có nhật ký phù hợp
+    UI --> User: Báo "Không có nhật ký phù hợp với điều kiện tìm kiếm", cho sửa điều kiện
+  else Có nhật ký phù hợp
+    UI --> User: Hiển thị danh sách và bộ lọc đang áp dụng
+  end
+  deactivate UI
+end
+
+opt Xem chi tiết một dòng nhật ký
+  User -> UI: Chọn "Chi tiết" tại một dòng
+  activate UI
+  UI -> Svc: Yêu cầu chi tiết dòng nhật ký
+  activate Svc
+  Svc -> Db: Kiểm tra quyền và đọc dòng nhật ký
+  activate Db
+
+  alt Không đọc được chi tiết
+    Db --> Svc: Không tìm thấy hoặc lỗi truy xuất
+    deactivate Db
+    Svc --> UI: Không tải được chi tiết
+    deactivate Svc
+    UI --> User: Báo "Không tải được chi tiết", cho mở lại dòng nhật ký
+  else Đọc thành công
+    activate Svc
+    activate Db
+    Db --> Svc: Dòng nhật ký kèm giá trị trước và sau
+    deactivate Db
+    Svc -> Db: Ghi nhận việc xem chi tiết
+    activate Db
+    deactivate Db
+    Svc --> UI: Chi tiết nhật ký
+    deactivate Svc
+    UI --> User: Hiển thị giá trị trước và sau của từng trường thay đổi,\nghi chú hoặc lý do kèm theo
+  end
+
+  opt Mở đối tượng liên quan
+    User -> UI: Chọn mã đối tượng
+    alt Có quyền xem loại đối tượng
+      UI --> User: Chuyển sang chi tiết đối tượng\n(màn hình đối tượng kiểm tra hồ sơ còn tồn tại)
+    else Không có quyền xem
+      UI --> User: Chỉ hiển thị mã đối tượng, không mở
+    end
+  end
+
+  User -> UI: Chọn "Đóng"
+  UI --> User: Đóng chi tiết, giữ danh sách và bộ lọc
+  deactivate UI
+  deactivate User
+end
+
+note over UI, Db
+  Không có thao tác sửa hoặc xóa nhật ký. Mọi yêu cầu thay đổi
+  gửi tới dịch vụ đều bị từ chối và được ghi vào nhật ký.
+end note
+
+@enduml

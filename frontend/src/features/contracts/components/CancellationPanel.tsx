@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Button } from '@/components/button/Button';
 import { TextAreaField } from '@/components/form/TextAreaField';
+import { SelectField } from '@/components/form/SelectField';
+import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { formatDateTime } from '@/utils/format';
-import { serverContractsApi } from '../api/serverContractsApi';
+import { contractsApi } from '../api/contractsApi';
 import { ContractActionError, type Contract, type ContractCancellationRequest } from '../types/contract';
 
 const LABELS = {
@@ -18,9 +21,13 @@ const LABELS = {
 
 export function CancellationPanel({
   contract,
+  actionTarget,
+  noticeTarget,
   onChange,
 }: {
   contract: Contract;
+  actionTarget: HTMLDivElement | null;
+  noticeTarget?: HTMLDivElement | null;
   onChange: (next: Contract) => void;
 }) {
   const { user } = useAuth();
@@ -64,14 +71,14 @@ export function CancellationPanel({
     );
   }
 
+  const pendingNotice = pending && (
+    <Alert tone="warning" title="Hồ sơ có đề nghị hủy đang chờ quyết định">
+      Trạng thái hồ sơ chỉ đổi sau quyết định hủy cuối cùng.
+    </Alert>
+  );
   return (
-    <section className="contract-card contract-section">
-      <div className="page-header">
-        <div>
-          <h2>Đề nghị hủy hồ sơ chưa ký</h2>
-          <p>Hủy sau khi đã trình phải được người có thẩm quyền quyết định.</p>
-        </div>
-        {mayRequest && (
+    <>
+        {mayRequest && actionTarget && createPortal(
           <Button
             variant="secondary"
             onClick={() => {
@@ -80,16 +87,11 @@ export function CancellationPanel({
             }}
           >
             Đề nghị hủy
-          </Button>
+          </Button>, actionTarget
         )}
-      </div>
-      {pending && (
-        <Alert tone="warning" title="Hồ sơ có đề nghị hủy đang chờ quyết định">
-          Nội dung và tệp đính kèm được giữ nguyên trong thời gian xem xét. Trạng thái hợp đồng chỉ đổi sau
-          quyết định hủy cuối cùng.
-        </Alert>
-      )}
-      {!requests.length && <p>Chưa có đề nghị hủy.</p>}
+      {noticeTarget ? createPortal(pendingNotice, noticeTarget) : pendingNotice}
+      {requests.length > 0 && <section className="document-lifecycle__history" aria-label="Đề nghị hủy hồ sơ chưa ký">
+      <h2>Đề nghị hủy hồ sơ chưa ký</h2>
       {requests.map((r) => {
         const assigned =
           user.permissions.has('approvals.approve') &&
@@ -97,12 +99,13 @@ export function CancellationPanel({
             ? r.salesAssigneeId === user.id
             : r.status === 'pending-board' && r.boardAssigneeId === user.id);
         return (
-          <article key={r.id} className="side-card">
-            <h3>{LABELS[r.status]}</h3>
+          <article key={r.id} className="document-lifecycle__entry">
+            <div><StatusBadge label={LABELS[r.status]} tone={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'warning'} />
+              <time dateTime={r.requestedAt}>{formatDateTime(r.requestedAt)}</time></div>
             <p>Bên đề nghị: {r.party === 'company' ? 'Công ty ABC' : 'Khách hàng'}</p>
             <p>{r.reason}</p>
             <p>
-              {r.requestedByName} · {formatDateTime(r.requestedAt)}
+              Người gửi: {r.requestedByName}
             </p>
             <p>
               Trưởng phòng: {r.salesAssigneeName}
@@ -121,7 +124,7 @@ export function CancellationPanel({
             {(r.status === 'approved' || r.status === 'rejected') && (
               <p>
                 {r.notificationStatus === 'Sent'
-                  ? 'Thông báo kết quả đã được tiếp nhận để gửi.'
+                  ? 'Đã gửi thông báo kết quả cho khách hàng.'
                   : r.notificationStatus === 'Failed'
                     ? 'Chưa gửi được thông báo kết quả cho khách hàng. Liên hệ bộ phận phụ trách.'
                     : 'Thông báo kết quả cho khách hàng đang chờ gửi.'}
@@ -140,6 +143,7 @@ export function CancellationPanel({
           </article>
         );
       })}
+      </section>}
       {modal && (
         <CancellationDialog
           key={typeof modal === 'string' ? 'new' : modal.id}
@@ -155,7 +159,7 @@ export function CancellationPanel({
           }}
         />
       )}
-    </section>
+    </>
   );
 }
 
@@ -190,12 +194,12 @@ function CancellationDialog({
     try {
       const next =
         request === 'new'
-          ? await serverContractsApi.requestCancellation(
+          ? await contractsApi.requestCancellation(
               contract.code,
               { baseVersion: contract.version, party, reason },
               requestKey.current,
             )
-          : await serverContractsApi.decideCancellation(
+          : await contractsApi.decideCancellation(
               contract.code,
               request.id,
               { baseVersion: request.version, approve, reason },
@@ -211,7 +215,9 @@ function CancellationDialog({
   return (
     <Dialog
       title={request === 'new' ? 'Gửi đề nghị hủy hồ sơ' : 'Quyết định đề nghị hủy'}
-      width={560}
+      width={620}
+      icon="file"
+      tone="info"
       initialFocus="first"
       onClose={busy ? () => undefined : onClose}
       actions={
@@ -225,32 +231,23 @@ function CancellationDialog({
         </>
       }
     >
-      <div className="dialog__body contract-dialog-form">
-        <p>
-          {contract.code} · {contract.title}
-        </p>
+      <div className="contract-dialog-form">
+        <dl className="document-lifecycle__summary">
+          <div><dt>Mã hồ sơ</dt><dd>{contract.code}</dd></div>
+          <div><dt>Tên hồ sơ</dt><dd>{contract.title}</dd></div>
+          <div><dt>Khách hàng</dt><dd>{contract.customerName}</dd></div>
+          <div><dt>Người phụ trách</dt><dd>{contract.ownerName}</dd></div>
+        </dl>
         {request === 'new' ? (
-          <label>
-            Bên đề nghị
-            <select value={party} disabled={busy} onChange={(e) => setParty(e.target.value)}>
-              <option value="company">Công ty ABC</option>
-              <option value="customer">Khách hàng</option>
-            </select>
-          </label>
+          <SelectField label="Bên đề nghị" required value={party} disabled={busy} placeholder="Chọn bên đề nghị"
+            onChange={value => { if (value) setParty(value); }}
+            options={[{ value: 'company', label: 'Công ty ABC' }, { value: 'customer', label: 'Khách hàng' }]} />
         ) : (
           <>
             <p>Lý do đề nghị: {request.reason}</p>
-            <label>
-              Quyết định
-              <select
-                value={approve ? 'approve' : 'reject'}
-                disabled={busy}
-                onChange={(e) => setApprove(e.target.value === 'approve')}
-              >
-                <option value="approve">Chấp thuận</option>
-                <option value="reject">Không chấp thuận</option>
-              </select>
-            </label>
+            <SelectField label="Quyết định" required value={approve ? 'approve' : 'reject'} disabled={busy} placeholder="Chọn quyết định"
+              onChange={value => { if (value) { setApprove(value === 'approve'); setInvalid(''); } }}
+              options={[{ value: 'approve', label: 'Chấp thuận' }, { value: 'reject', label: 'Không chấp thuận' }]} />
           </>
         )}
         <TextAreaField

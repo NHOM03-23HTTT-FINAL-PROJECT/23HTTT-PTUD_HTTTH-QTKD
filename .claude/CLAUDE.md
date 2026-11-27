@@ -42,6 +42,12 @@ When your changes create orphans:
 
 The test: Every changed line should trace directly to the user's request.
 
+## Comments
+
+- Comment or add a `<summary>` only where the code is not self-explanatory; keep it to one short line.
+- No spec/use-case references in code, comments, or test names (`SYS-CTR-07`, `US-CTR-13`, `A5`, `E4.3`, `AC-01`...).
+- Don't restate business rules in comments; the specs in `docs/specs` are the source.
+
 ## 4. Goal-Driven Execution
 
 **Define success criteria. Loop until verified.**

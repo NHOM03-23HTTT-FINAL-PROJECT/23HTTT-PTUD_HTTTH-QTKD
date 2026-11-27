@@ -1,4 +1,3 @@
-import { BACKEND_ENABLED as CONTRACTS_API_ENABLED } from '@/features/contracts/config/backend';
 import { useState } from 'react';
 import { createBrowserRouter, RouterProvider, Route, Routes, Navigate } from 'react-router-dom';
 import { ACCOUNT_NAV, WORKSPACE_NAV } from '@/constants/navigation';
@@ -36,6 +35,16 @@ import { AuditLogPage } from '@/features/audit-logs/pages/AuditLogPage';
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
 import { NotificationOpenPage } from '@/features/notifications/pages/NotificationOpenPage';
 import { NotificationsPage } from '@/features/notifications/pages/NotificationsPage';
+import { PriceListCreatePage } from '@/features/pricing/pages/PriceListCreatePage';
+import { PriceListListPage } from '@/features/pricing/pages/PriceListListPage';
+import { PriceListDetailPage } from '@/features/pricing/pages/PriceListDetailPage';
+import { OutputAreaSourcePage } from '@/features/outputs/pages/OutputAreaSourcePage';
+import { OutputDetailPage } from '@/features/outputs/pages/OutputDetailPage';
+import { OutputEditPage } from '@/features/outputs/pages/OutputEditPage';
+import { OutputEntryPage } from '@/features/outputs/pages/OutputEntryPage';
+import { OutputListPage } from '@/features/outputs/pages/OutputListPage';
+import { OutputPeriodPage } from '@/features/outputs/pages/OutputPeriodPage';
+import { OutputPeriodsPage } from '@/features/outputs/pages/OutputPeriodsPage';
 import { MainLayout } from '@/layouts/MainLayout';
 import { PublicOnly, RequireAuth } from './guards';
 import { BusinessRoute } from './BusinessRoute';
@@ -43,7 +52,7 @@ import { NavPlaceholderPage, NotFoundPage, RecordPlaceholderPage } from './Place
 
 /** Đường dẫn trong menu đã có màn hình thật, không dùng trang giữ chỗ. */
 const IMPLEMENTED_PATHS = new Set<string>([
-  '/phe-duyet/phoi-hop',
+  ROUTES.coordinationInbox,
   ROUTES.auditLogs,
   ROUTES.changePassword,
   ROUTES.customers,
@@ -54,6 +63,8 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.areaHierarchy,
   ROUTES.areaChangeParent,
   ROUTES.areaAssignStaff,
+  ROUTES.priceLists,
+  ROUTES.priceListCreate,
   ROUTES.contractCreate,
   ROUTES.contracts,
   ROUTES.contractRevision,
@@ -94,14 +105,25 @@ export function AppRoutes() {
         <Route element={<RequireAuth />}>
           <Route path={ROUTES.forcedPasswordChange} element={<ForcedPasswordChangePage />} />
           <Route element={<MainLayout />}>
-            <Route path={ROUTES.signingInbox} element={<BusinessRoute permission="contracts.view" apiReady={CONTRACTS_API_ENABLED} label="Hồ sơ chờ ký"><SigningInboxPage /></BusinessRoute>} />
-            <Route path="/hop-dong/:parentCode/phu-luc/tao-moi" element={<BusinessRoute permission="contracts.create" apiReady={CONTRACTS_API_ENABLED} label="Tạo phụ lục"><AppendixCreatePage /></BusinessRoute>} />
-            <Route path="/phu-luc/:code" element={<BusinessRoute permission="contracts.view" apiReady={CONTRACTS_API_ENABLED} label="Chi tiết phụ lục"><AppendixDetailPage /></BusinessRoute>} />
-            <Route path="/phu-luc/:code/chinh-sua" element={<BusinessRoute permission="contracts.create" apiReady={CONTRACTS_API_ENABLED} label="Chỉnh sửa phụ lục"><AppendixEditPage /></BusinessRoute>} />
-            <Route path="/phu-luc/:code/gui-ky" element={<BusinessRoute permission="contracts.create" apiReady={CONTRACTS_API_ENABLED} label="Gửi ký phụ lục"><SigningCreatePage kind="appendix" /></BusinessRoute>} />
-            <Route path="/hop-dong/:code/gui-ky" element={<BusinessRoute permission="contracts.create" apiReady={CONTRACTS_API_ENABLED} label="Gửi ký hợp đồng"><SigningCreatePage /></BusinessRoute>} />
-            <Route path="/phu-luc/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady={CONTRACTS_API_ENABLED} label="Theo dõi ký phụ lục"><SigningProgressPage kind="appendix" /></BusinessRoute>} />
-            <Route path="/hop-dong/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady={CONTRACTS_API_ENABLED} label="Theo dõi ký hợp đồng"><SigningProgressPage /></BusinessRoute>} />
+            <Route path={ROUTES.signingInbox} element={<BusinessRoute permission="contracts.view" apiReady label="Hồ sơ chờ ký"><SigningInboxPage /></BusinessRoute>} />
+            <Route path="/hop-dong/:parentCode/phu-luc/tao-moi" element={<BusinessRoute permission="contracts.create" apiReady label="Tạo phụ lục"><AppendixCreatePage /></BusinessRoute>} />
+            <Route path="/phu-luc/:code" element={<BusinessRoute permission="contracts.view" apiReady label="Chi tiết phụ lục"><AppendixDetailPage /></BusinessRoute>} />
+            <Route path="/phu-luc/:code/chinh-sua" element={<BusinessRoute permission="contracts.create" apiReady label="Chỉnh sửa phụ lục"><AppendixEditPage /></BusinessRoute>} />
+            <Route path="/phu-luc/:code/gui-ky" element={<BusinessRoute permission="contracts.create" apiReady label="Gửi ký phụ lục"><SigningCreatePage kind="appendix" /></BusinessRoute>} />
+            <Route path="/hop-dong/:code/gui-ky" element={<BusinessRoute permission="contracts.create" apiReady label="Gửi ký hợp đồng"><SigningCreatePage /></BusinessRoute>} />
+            <Route path="/phu-luc/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady label="Theo dõi ký phụ lục"><SigningProgressPage kind="appendix" /></BusinessRoute>} />
+            <Route path="/hop-dong/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady label="Theo dõi ký hợp đồng"><SigningProgressPage /></BusinessRoute>} />
+            <Route path={ROUTES.priceLists} element={<BusinessRoute permission="contracts.view" apiReady label="Danh sách bảng giá"><PriceListListPage /></BusinessRoute>} />
+            <Route path={ROUTES.priceListCreate} element={<BusinessRoute permission="contracts.create" apiReady label="Lập bảng giá"><PriceListCreatePage /></BusinessRoute>} />
+            <Route path="/bang-gia/:code" element={<BusinessRoute permission="contracts.view" apiReady label="Chi tiết bảng giá"><PriceListDetailPage /></BusinessRoute>} />
+            <Route path={ROUTES.outputs} element={<BusinessRoute permission="outputs.view" apiReady label="Tra cứu sản lượng"><OutputListPage /></BusinessRoute>} />
+            <Route path={ROUTES.outputCreate} element={<BusinessRoute permission="outputs.create" apiReady label="Ghi nhận sản lượng"><OutputEntryPage /></BusinessRoute>} />
+            <Route path={ROUTES.outputSources} element={<BusinessRoute permission="outputs.create" apiReady label="Tiếp nhận dữ liệu khu vực"><OutputAreaSourcePage /></BusinessRoute>} />
+            <Route path={ROUTES.outputPeriods} element={<BusinessRoute permission="outputs.view" apiReady label="Kỳ sản lượng"><OutputPeriodsPage /></BusinessRoute>} />
+            <Route path={ROUTES.outputReviewQueue} element={<BusinessRoute permission="outputs.lock" apiReady label="Kỳ chờ xem xét"><OutputPeriodsPage /></BusinessRoute>} />
+            <Route path="/san-luong/ky/:id" element={<BusinessRoute permission="outputs.view" apiReady label="Chi tiết kỳ sản lượng"><OutputPeriodPage /></BusinessRoute>} />
+            <Route path="/san-luong/:id" element={<BusinessRoute permission="outputs.view" apiReady label="Chi tiết sản lượng"><OutputDetailPage /></BusinessRoute>} />
+            <Route path="/san-luong/:id/dieu-chinh" element={<BusinessRoute permission="outputs.adjust" apiReady label="Điều chỉnh sản lượng"><OutputEditPage /></BusinessRoute>} />
             <Route path={ROUTES.dashboard} element={<DashboardPage />} />
             <Route path={ROUTES.changePassword} element={<ChangePasswordPage />} />
             {/* UC-CHUNG-05: mọi người dùng nội bộ đã đăng nhập; BE chỉ trả thông báo của chính họ. */}
@@ -135,7 +157,7 @@ export function AppRoutes() {
             <Route
               path="/khach-hang/:code/chinh-sua"
               element={
-                <BusinessRoute permission="customers.update" label="Chỉnh sửa khách hàng" apiReady>
+                <BusinessRoute permission="customers.view" label="Chỉnh sửa khách hàng" apiReady>
                   <CustomerEditPage />
                 </BusinessRoute>
               }
@@ -219,7 +241,7 @@ export function AppRoutes() {
             <Route
               path={ROUTES.contractCreate}
               element={
-                <BusinessRoute permission="contracts.create" label="Tạo hợp đồng" apiReady={CONTRACTS_API_ENABLED}>
+                <BusinessRoute permission="contracts.create" label="Tạo hợp đồng" apiReady>
                   <ContractCreatePage />
                 </BusinessRoute>
               }
@@ -227,7 +249,7 @@ export function AppRoutes() {
             <Route
               path={ROUTES.contracts}
               element={
-                <BusinessRoute permission="contracts.view" label="Danh sách hợp đồng" apiReady={CONTRACTS_API_ENABLED}>
+                <BusinessRoute permission="contracts.view" label="Danh sách hợp đồng" apiReady>
                   <ContractListPage key="all" />
                 </BusinessRoute>
               }
@@ -235,7 +257,7 @@ export function AppRoutes() {
             <Route
               path={ROUTES.contractRevision}
               element={
-                <BusinessRoute permission="contracts.create" label="Hợp đồng cần chỉnh sửa" apiReady={CONTRACTS_API_ENABLED}>
+                <BusinessRoute permission="contracts.create" label="Hợp đồng cần chỉnh sửa" apiReady>
                   <ContractListPage key="revision" variant="revision" />
                 </BusinessRoute>
               }
@@ -243,7 +265,7 @@ export function AppRoutes() {
             <Route
               path="/hop-dong/:code"
               element={
-                <BusinessRoute permission="contracts.view" label="Hồ sơ hợp đồng" apiReady={CONTRACTS_API_ENABLED}>
+                <BusinessRoute permission="contracts.view" label="Hồ sơ hợp đồng" apiReady>
                   <ContractDetailPage />
                 </BusinessRoute>
               }
@@ -251,7 +273,7 @@ export function AppRoutes() {
             <Route
               path="/hop-dong/:code/chinh-sua"
               element={
-                <BusinessRoute permission="contracts.create" label="Chỉnh sửa hợp đồng" apiReady={CONTRACTS_API_ENABLED}>
+                <BusinessRoute permission="contracts.create" label="Chỉnh sửa hợp đồng" apiReady>
                   <ContractEditPage />
                 </BusinessRoute>
               }
@@ -259,7 +281,7 @@ export function AppRoutes() {
             <Route
               path="/hop-dong/:code/tien-do"
               element={
-                <BusinessRoute permission="contracts.view" label="Tiến độ và lịch sử phê duyệt" apiReady={CONTRACTS_API_ENABLED}>
+                <BusinessRoute permission="contracts.view" label="Tiến độ và lịch sử phê duyệt" apiReady>
                   <ContractProgressPage />
                 </BusinessRoute>
               }
@@ -299,7 +321,7 @@ export function AppRoutes() {
             <Route
               path={ROUTES.approvalTracking}
               element={
-                <BusinessRoute permission="approvals.track" label="Theo dõi tiến độ" apiReady={CONTRACTS_API_ENABLED}>
+                <BusinessRoute permission="approvals.track" label="Theo dõi tiến độ" apiReady>
                   <ContractListPage key="tracking" variant="tracking" />
                 </BusinessRoute>
               }
@@ -313,7 +335,7 @@ export function AppRoutes() {
               }
             />
             <Route path="/phe-duyet/ho-so/:id" element={<ContractReviewPage />} />
-            <Route path="/phe-duyet/phoi-hop" element={<BusinessRoute apiReady label="Phối hợp phòng ban"><CoordinationInboxPage /></BusinessRoute>} />
+            <Route path={ROUTES.coordinationInbox} element={<BusinessRoute apiReady label="Phối hợp phòng ban"><CoordinationInboxPage /></BusinessRoute>} />
             <Route
               path={ROUTES.auditLogs}
               element={

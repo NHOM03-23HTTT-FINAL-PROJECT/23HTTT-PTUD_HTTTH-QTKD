@@ -5,7 +5,7 @@ using QTKD.Application.Features.Notifications;
 using QTKD.Domain.Notifications;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Repositories;
-using Contract = QTKD.Infrastructure.Persistence.Schema.Contract;
+using Contract = QTKD.Domain.Entities.Contract;
 using Xunit;
 
 namespace QTKD.IntegrationTests;

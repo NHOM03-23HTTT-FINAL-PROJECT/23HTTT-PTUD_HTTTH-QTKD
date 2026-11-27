@@ -1,5 +1,5 @@
 {
-  "comment": "Synthetic demo fixture (port of DB/prisma/seed-data.ts, 2026-11-04). Column names are database names. password_hash is replaced at seed time.",
+  "comment": "Synthetic demo fixture. Column names are database names. password_hash is replaced at seed time.",
   "passwordHashPlaceholder": "__SEED_PASSWORD_HASH__",
   "ids": {
     "sales": "00000000-0000-4000-8000-0000000003e9",
@@ -50,145 +50,182 @@
     "assignLegalRound": "00000000-0000-4000-8000-000000005dc5",
     "assignBoardRound": "00000000-0000-4000-8000-000000005dc6",
     "contractFile": "00000000-0000-4000-8000-000000001b59",
-    "paymentFile": "00000000-0000-4000-8000-000000001b5a"
+    "paymentFile": "00000000-0000-4000-8000-000000001b5a",
+    "salesStaff2": "00000000-0000-4000-8000-0000000007dc",
+    "suspendDemoCustomer": "00000000-0000-4000-8000-000000001f43",
+    "reactivateDemoCustomer": "00000000-0000-4000-8000-000000001f44",
+    "peerCustomer": "00000000-0000-4000-8000-000000001f45",
+    "suspendDemoContract": "00000000-0000-4000-8000-0000000036b8"
   },
   "tables": {
     "role_definition": [
       {
-        "code": "SalesStaff",
+        "role": "SalesStaff",
         "name": "Nhân viên Kinh doanh",
         "department_code": "KD"
       },
       {
-        "code": "SalesManager",
+        "role": "SalesManager",
         "name": "Trưởng phòng Kinh doanh",
         "department_code": "KD"
       },
       {
-        "code": "OperationsStaff",
+        "role": "OperationsStaff",
         "name": "Nhân viên Khai thác",
         "department_code": "KT"
       },
       {
-        "code": "OperationsManager",
+        "role": "OperationsManager",
         "name": "Trưởng phòng Khai thác",
         "department_code": "KT"
       },
       {
-        "code": "Accountant",
+        "role": "Accountant",
         "name": "Nhân viên Kế toán",
         "department_code": "KTOAN"
       },
       {
-        "code": "LegalStaff",
+        "role": "LegalStaff",
         "name": "Nhân viên Pháp chế",
         "department_code": "PC"
       },
       {
-        "code": "LegalManager",
+        "role": "LegalManager",
         "name": "Trưởng phòng Pháp chế",
         "department_code": "PC"
       },
       {
-        "code": "BoardMember",
+        "role": "BoardMember",
         "name": "Ban Giám đốc",
         "department_code": "BGD"
       },
       {
-        "code": "BoardChair",
+        "role": "BoardChair",
         "name": "Tổng Giám đốc",
         "department_code": "BGD"
       },
       {
-        "code": "SystemAdmin",
+        "role": "SystemAdmin",
         "name": "Quản trị hệ thống",
         "department_code": "QTHT"
       }
     ],
     "permission": [
       {
-        "code": "approvals.approve",
+        "permission_code": "approvals.approve",
         "name": "approvals.approve"
       },
       {
-        "code": "approvals.assign",
+        "permission_code": "approvals.assign",
         "name": "approvals.assign"
       },
       {
-        "code": "approvals.review-legal",
+        "permission_code": "approvals.review-legal",
         "name": "approvals.review-legal"
       },
       {
-        "code": "approvals.track",
+        "permission_code": "approvals.track",
         "name": "approvals.track"
       },
       {
-        "code": "areas.create",
+        "permission_code": "areas.create",
         "name": "areas.create"
       },
       {
-        "code": "areas.manage",
+        "permission_code": "areas.manage",
         "name": "areas.manage"
       },
       {
-        "code": "areas.update",
+        "permission_code": "areas.update",
         "name": "areas.update"
       },
       {
-        "code": "areas.view",
+        "permission_code": "areas.view",
         "name": "areas.view"
       },
       {
-        "code": "audit.view",
+        "permission_code": "audit.view",
         "name": "audit.view"
       },
       {
-        "code": "catalogs.manage",
+        "permission_code": "catalogs.manage",
         "name": "catalogs.manage"
       },
       {
-        "code": "contracts.create",
+        "permission_code": "outputs.adjust",
+        "name": "outputs.adjust"
+      },
+      {
+        "permission_code": "outputs.create",
+        "name": "outputs.create"
+      },
+      {
+        "permission_code": "outputs.lock",
+        "name": "outputs.lock"
+      },
+      {
+        "permission_code": "outputs.submit",
+        "name": "outputs.submit"
+      },
+      {
+        "permission_code": "outputs.view",
+        "name": "outputs.view"
+      },
+      {
+        "permission_code": "contracts.create",
         "name": "contracts.create"
       },
       {
-        "code": "contracts.view",
+        "permission_code": "contracts.view",
         "name": "contracts.view"
       },
       {
-        "code": "customers.change-status",
+        "permission_code": "customers.change-status",
         "name": "customers.change-status"
       },
       {
-        "code": "customers.create",
+        "permission_code": "customers.create",
         "name": "customers.create"
       },
       {
-        "code": "customers.update",
+        "permission_code": "customers.update",
         "name": "customers.update"
       },
       {
-        "code": "customers.view",
+        "permission_code": "customers.view",
         "name": "customers.view"
       },
       {
-        "code": "departments.manage",
+        "permission_code": "departments.manage",
         "name": "departments.manage"
       },
       {
-        "code": "payments.view",
+        "permission_code": "payments.view",
         "name": "payments.view"
       },
       {
-        "code": "roles.manage",
+        "permission_code": "roles.manage",
         "name": "roles.manage"
       },
       {
-        "code": "users.manage",
+        "permission_code": "users.manage",
         "name": "users.manage"
       },
       {
-        "code": "workflows.manage",
+        "permission_code": "workflows.manage",
         "name": "workflows.manage"
+      },
+      {
+        "permission_code": "customers.change-tax",
+        "name": "Thay đổi mã số thuế khách hàng"
+      },
+      {
+        "permission_code": "prices.view",
+        "name": "Xem bảng giá"
+      },
+      {
+        "permission_code": "prices.manage",
+        "name": "Quản lý phiên bản bảng giá"
       }
     ],
     "role_permission": [
@@ -258,11 +295,23 @@
       },
       {
         "role": "OperationsStaff",
-        "permission_code": "areas.create"
+        "permission_code": "areas.update"
       },
       {
         "role": "OperationsStaff",
-        "permission_code": "areas.update"
+        "permission_code": "outputs.view"
+      },
+      {
+        "role": "OperationsStaff",
+        "permission_code": "outputs.create"
+      },
+      {
+        "role": "OperationsStaff",
+        "permission_code": "outputs.adjust"
+      },
+      {
+        "role": "OperationsStaff",
+        "permission_code": "outputs.submit"
       },
       {
         "role": "OperationsManager",
@@ -279,6 +328,30 @@
       {
         "role": "OperationsManager",
         "permission_code": "areas.manage"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "areas.view"
+      },
+      {
+        "role": "BoardMember",
+        "permission_code": "areas.view"
+      },
+      {
+        "role": "BoardChair",
+        "permission_code": "areas.view"
+      },
+      {
+        "role": "OperationsManager",
+        "permission_code": "outputs.view"
+      },
+      {
+        "role": "OperationsManager",
+        "permission_code": "outputs.lock"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "outputs.view"
       },
       {
         "role": "LegalStaff",
@@ -359,6 +432,22 @@
       {
         "role": "SystemAdmin",
         "permission_code": "catalogs.manage"
+      },
+      {
+        "role": "SalesStaff",
+        "permission_code": "prices.view"
+      },
+      {
+        "role": "SalesStaff",
+        "permission_code": "prices.manage"
+      },
+      {
+        "role": "SalesManager",
+        "permission_code": "prices.view"
+      },
+      {
+        "role": "SalesManager",
+        "permission_code": "prices.manage"
       }
     ],
     "department": [
@@ -401,7 +490,7 @@
     ],
     "user_account": [
       {
-        "user_id": "00000000-0000-4000-8000-0000000007d1",
+        "user_account_id": "00000000-0000-4000-8000-0000000007d1",
         "username": "demo.sales",
         "full_name": "Nguyễn An Demo",
         "department_id": "00000000-0000-4000-8000-0000000003e9",
@@ -414,7 +503,20 @@
         "can_sign": false
       },
       {
-        "user_id": "00000000-0000-4000-8000-0000000007d2",
+        "user_account_id": "00000000-0000-4000-8000-0000000007dc",
+        "username": "demo.sales.2",
+        "full_name": "Phan Bảo Demo",
+        "department_id": "00000000-0000-4000-8000-0000000003e9",
+        "role": "SalesStaff",
+        "company_email": "demo.sales.2@example.invalid",
+        "password_hash": "__SEED_PASSWORD_HASH__",
+        "status": "Active",
+        "failed_login_count": 0,
+        "must_change_password": true,
+        "can_sign": false
+      },
+      {
+        "user_account_id": "00000000-0000-4000-8000-0000000007d2",
         "username": "demo.sales.manager",
         "full_name": "Trần Bình Demo",
         "department_id": "00000000-0000-4000-8000-0000000003e9",
@@ -427,7 +529,7 @@
         "can_sign": false
       },
       {
-        "user_id": "00000000-0000-4000-8000-0000000007d3",
+        "user_account_id": "00000000-0000-4000-8000-0000000007d3",
         "username": "demo.operations",
         "full_name": "Lê Cường Demo",
         "department_id": "00000000-0000-4000-8000-0000000003ea",
@@ -440,7 +542,7 @@
         "can_sign": false
       },
       {
-        "user_id": "00000000-0000-4000-8000-0000000007d4",
+        "user_account_id": "00000000-0000-4000-8000-0000000007d4",
         "username": "demo.operations.manager",
         "full_name": "Phạm Dung Demo",
         "department_id": "00000000-0000-4000-8000-0000000003ea",
@@ -453,7 +555,7 @@
         "can_sign": false
       },
       {
-        "user_id": "00000000-0000-4000-8000-0000000007d5",
+        "user_account_id": "00000000-0000-4000-8000-0000000007d5",
         "username": "demo.accountant",
         "full_name": "Võ Hạnh Demo",
         "department_id": "00000000-0000-4000-8000-0000000003eb",
@@ -466,7 +568,7 @@
         "can_sign": false
       },
       {
-        "user_id": "00000000-0000-4000-8000-0000000007d6",
+        "user_account_id": "00000000-0000-4000-8000-0000000007d6",
         "username": "demo.accountant.reviewer",
         "full_name": "Đỗ Khang Demo",
         "department_id": "00000000-0000-4000-8000-0000000003eb",
@@ -479,7 +581,7 @@
         "can_sign": false
       },
       {
-        "user_id": "00000000-0000-4000-8000-0000000007d7",
+        "user_account_id": "00000000-0000-4000-8000-0000000007d7",
         "username": "demo.legal",
         "full_name": "Bùi Lan Demo",
         "department_id": "00000000-0000-4000-8000-0000000003ec",
@@ -492,7 +594,7 @@
         "can_sign": false
       },
       {
-        "user_id": "00000000-0000-4000-8000-0000000007d8",
+        "user_account_id": "00000000-0000-4000-8000-0000000007d8",
         "username": "demo.board",
         "full_name": "Hoàng Minh Demo",
         "department_id": "00000000-0000-4000-8000-0000000003ed",
@@ -505,7 +607,7 @@
         "can_sign": true
       },
       {
-        "user_id": "00000000-0000-4000-8000-0000000007da",
+        "user_account_id": "00000000-0000-4000-8000-0000000007da",
         "username": "demo.legal.manager",
         "full_name": "Đinh Quang Demo",
         "department_id": "00000000-0000-4000-8000-0000000003ec",
@@ -518,7 +620,7 @@
         "can_sign": false
       },
       {
-        "user_id": "00000000-0000-4000-8000-0000000007db",
+        "user_account_id": "00000000-0000-4000-8000-0000000007db",
         "username": "demo.board.chair",
         "full_name": "Lý Tâm Demo",
         "department_id": "00000000-0000-4000-8000-0000000003ed",
@@ -531,7 +633,7 @@
         "can_sign": true
       },
       {
-        "user_id": "00000000-0000-4000-8000-0000000007d9",
+        "user_account_id": "00000000-0000-4000-8000-0000000007d9",
         "username": "demo.admin",
         "full_name": "Đặng Nam Demo",
         "department_id": "00000000-0000-4000-8000-0000000003ee",
@@ -546,8 +648,8 @@
     ],
     "login_session": [
       {
-        "session_id": "00000000-0000-4000-8000-000000000bb9",
-        "user_id": "00000000-0000-4000-8000-0000000007d1",
+        "login_session_id": "00000000-0000-4000-8000-000000000bb9",
+        "user_account_id": "00000000-0000-4000-8000-0000000007d1",
         "refresh_token_hash": "cfc89b1a61ae6d67ad1719654d4e3059d9790fd3125f3de42a04063a743fbfef",
         "logout_token_hash": "ff1ba798c10194fcab588e5417669e0d6b7814b6da9560aa854b57cdb01cded5",
         "created_at": "2026-10-01T02:00:00.000Z",
@@ -560,8 +662,8 @@
     ],
     "password_otp": [
       {
-        "otp_id": "00000000-0000-4000-8000-000000000fa1",
-        "user_id": "00000000-0000-4000-8000-0000000007d1",
+        "password_otp_id": "00000000-0000-4000-8000-000000000fa1",
+        "user_account_id": "00000000-0000-4000-8000-0000000007d1",
         "otp_hash": "65673d26f16e23eb8f2816def511a38f6aa80743ed3c1e8be8e16c21b728b5d4",
         "sent_at": "2026-10-01T02:00:00.000Z",
         "expires_at": "2026-10-01T02:05:00.000Z",
@@ -583,7 +685,7 @@
     ],
     "audit_log": [
       {
-        "log_id": "00000000-0000-4000-8000-000000001771",
+        "audit_log_id": "00000000-0000-4000-8000-000000001771",
         "entity_type": "demo_seed",
         "entity_id": "00000000-0000-4000-8000-0000000036b1",
         "action": "ImportDemoFixture",
@@ -605,7 +707,7 @@
       {
         "attachment_id": "00000000-0000-4000-8000-000000001b5a",
         "record_type": "PaymentStatement",
-        "statement_id": "00000000-0000-4000-8000-000000004e21",
+        "payment_statement_id": "00000000-0000-4000-8000-000000004e21",
         "file_name": "DEMO-payment-placeholder.pdf",
         "file_path": "demo-placeholder/payments/statement.pdf",
         "uploaded_by": "00000000-0000-4000-8000-0000000007d5",
@@ -647,19 +749,70 @@
         "phone": "0900000002",
         "status": "Suspended",
         "account_manager_id": "00000000-0000-4000-8000-0000000007d1",
-        "version": 2
-      }
-    ],
-    "customer_status_decision": [
+        "version": 2,
+        "status_decision_id": "00000000-0000-4000-8000-000000002329",
+        "status_decision_type": "Suspend",
+        "status_reason": "Tạm ngưng để kiểm tra kịch bản demo.",
+        "status_basis": "Dữ liệu giả lập",
+        "status_follow_up_plan": "Tiếp tục đối soát nghĩa vụ cũ nếu có.",
+        "status_confirmed_by": "00000000-0000-4000-8000-0000000007d2",
+        "status_decided_at": "2026-11-01T02:00:00.000Z"
+      },
       {
-        "decision_id": "00000000-0000-4000-8000-000000002329",
-        "customer_id": "00000000-0000-4000-8000-000000001f42",
-        "decision_type": "Suspend",
-        "reason": "Tạm ngưng để kiểm tra kịch bản demo.",
-        "basis": "Dữ liệu giả lập",
-        "follow_up_plan": "Tiếp tục đối soát nghĩa vụ cũ nếu có.",
-        "confirmed_by": "00000000-0000-4000-8000-0000000007d2",
-        "decided_at": "2026-11-01T02:00:00.000Z"
+        "customer_id": "00000000-0000-4000-8000-000000001f43",
+        "customer_name": "Công ty Vận tải Bình Minh Demo",
+        "tax_code": "0000000003",
+        "address": "Địa chỉ giả lập, Bà Rịa - Vũng Tàu",
+        "legal_representative": "Đại Diện Demo",
+        "contact_name": "Liên Hệ Demo",
+        "contact_title": "Điều phối",
+        "phone": "0900000003",
+        "email": "contact3@example.invalid",
+        "customer_group": "Doanh nghiệp logistics",
+        "status": "Active",
+        "account_manager_id": "00000000-0000-4000-8000-0000000007d1",
+        "version": 1
+      },
+      {
+        "customer_id": "00000000-0000-4000-8000-000000001f44",
+        "customer_name": "Công ty Xuất nhập khẩu Sao Mai Demo",
+        "tax_code": "0000000004",
+        "address": "Địa chỉ giả lập, Bà Rịa - Vũng Tàu",
+        "legal_representative": "Đại Diện Demo",
+        "contact_name": "Liên Hệ Demo",
+        "contact_title": "Điều phối",
+        "phone": "0900000004",
+        "email": "contact4@example.invalid",
+        "customer_group": "Doanh nghiệp logistics",
+        "status": "Suspended",
+        "account_manager_id": "00000000-0000-4000-8000-0000000007dc",
+        "version": 2,
+        "status_decision_id": "00000000-0000-4000-8000-00000000232a",
+        "status_decision_type": "Suspend",
+        "status_reason": "Công nợ phí lưu bãi quá hạn 60 ngày (dữ liệu demo).",
+        "status_basis": "Kế toán báo công nợ quá hạn",
+        "status_confirmed_by": "00000000-0000-4000-8000-0000000007d2",
+        "status_decided_at": "2026-11-10T02:00:00.000Z",
+        "status_review_metadata": {
+          "reasonGroup": "CONG_NO",
+          "plan": [],
+          "coordinationNote": "Kế toán theo dõi thu hồi công nợ."
+        }
+      },
+      {
+        "customer_id": "00000000-0000-4000-8000-000000001f45",
+        "customer_name": "Công ty Thương mại Hải Đăng Demo",
+        "tax_code": "0000000005",
+        "address": "Địa chỉ giả lập, Bà Rịa - Vũng Tàu",
+        "legal_representative": "Đại Diện Demo",
+        "contact_name": "Liên Hệ Demo",
+        "contact_title": "Điều phối",
+        "phone": "0900000005",
+        "email": "contact5@example.invalid",
+        "customer_group": "Doanh nghiệp logistics",
+        "status": "Active",
+        "account_manager_id": "00000000-0000-4000-8000-0000000007dc",
+        "version": 1
       }
     ],
     "area": [
@@ -753,9 +906,9 @@
     ],
     "area_assignment": [
       {
-        "assignment_id": "00000000-0000-4000-8000-0000000032c9",
+        "area_assignment_id": "00000000-0000-4000-8000-0000000032c9",
         "area_id": "00000000-0000-4000-8000-000000002713",
-        "user_id": "00000000-0000-4000-8000-0000000007d3",
+        "user_account_id": "00000000-0000-4000-8000-0000000007d3",
         "from_date": "2026-10-01T02:00:00.000Z"
       }
     ],
@@ -949,25 +1102,52 @@
         "document_type": "Contract",
         "title": "Chờ Tổng Giám đốc phân công Demo",
         "status": "UnderReview"
+      },
+      {
+        "owning_department_id": "00000000-0000-4000-8000-0000000003e9",
+        "customer_snapshot": {
+          "name": "Công ty Vận tải Bình Minh Demo",
+          "taxCode": "0000000003",
+          "address": "Địa chỉ giả lập, Bà Rịa - Vũng Tàu",
+          "representative": "Đại Diện Demo",
+          "contactName": "Liên Hệ Demo",
+          "email": "contact3@example.invalid",
+          "phone": "0900000003"
+        },
+        "customer_id": "00000000-0000-4000-8000-000000001f43",
+        "contract_type": "Dịch vụ logistics",
+        "start_date": "2026-10-01",
+        "end_date": "2027-09-30",
+        "contract_value": "100000000.00",
+        "payment_terms": "Thanh toán trong 30 ngày (dữ liệu demo).",
+        "content": "Nội dung giả lập phục vụ kiểm tra dữ liệu; không phải hợp đồng thực tế.",
+        "owner_id": "00000000-0000-4000-8000-0000000007d1",
+        "version": 1,
+        "created_at": "2026-10-01T02:00:00.000Z",
+        "updated_at": "2026-10-01T02:00:00.000Z",
+        "contract_id": "00000000-0000-4000-8000-0000000036b8",
+        "document_type": "Contract",
+        "title": "Hợp đồng lưu bãi Bình Minh Demo",
+        "status": "Active"
       }
     ],
     "contract_item": [
       {
-        "item_id": "00000000-0000-4000-8000-000000003a99",
+        "contract_item_id": "00000000-0000-4000-8000-000000003a99",
         "contract_id": "00000000-0000-4000-8000-0000000036b1",
         "service_id": "00000000-0000-4000-8000-000000002af9",
         "area_id": "00000000-0000-4000-8000-000000002713",
         "area_name_snapshot": "Block 01 Demo"
       },
       {
-        "item_id": "00000000-0000-4000-8000-000000003a9a",
+        "contract_item_id": "00000000-0000-4000-8000-000000003a9a",
         "contract_id": "00000000-0000-4000-8000-0000000036b1",
         "service_id": "00000000-0000-4000-8000-000000002afa",
         "area_id": "00000000-0000-4000-8000-000000002713",
         "area_name_snapshot": "Block 01 Demo"
       },
       {
-        "item_id": "00000000-0000-4000-8000-000000003a9b",
+        "contract_item_id": "00000000-0000-4000-8000-000000003a9b",
         "contract_id": "00000000-0000-4000-8000-0000000036b2",
         "service_id": "00000000-0000-4000-8000-000000002af9",
         "area_id": "00000000-0000-4000-8000-000000002713",
@@ -982,21 +1162,28 @@
         "effective_from": "2026-10-01",
         "effective_to": "2027-09-30",
         "status": "Effective",
-        "created_by": "00000000-0000-4000-8000-0000000007d1"
+        "created_by": "00000000-0000-4000-8000-0000000007d1",
+        "owner_id": "00000000-0000-4000-8000-0000000007d1",
+        "approved_at": "2026-09-25T09:00:00.000Z",
+        "applied_at": "2026-10-01T00:00:00.000Z",
+        "applied_from": "2026-10-01",
+        "applied_to": "2027-09-30"
       }
     ],
     "price_list_line": [
       {
-        "line_id": "00000000-0000-4000-8000-000000004269",
+        "price_list_line_id": "00000000-0000-4000-8000-000000004269",
         "price_list_id": "00000000-0000-4000-8000-000000003e81",
+        "contract_item_id": "00000000-0000-4000-8000-000000003a99",
         "service_id": "00000000-0000-4000-8000-000000002af9",
         "area_id": "00000000-0000-4000-8000-000000002713",
         "unit_price": "100000.00",
         "unit": "TEU"
       },
       {
-        "line_id": "00000000-0000-4000-8000-00000000426a",
+        "price_list_line_id": "00000000-0000-4000-8000-00000000426a",
         "price_list_id": "00000000-0000-4000-8000-000000003e81",
+        "contract_item_id": "00000000-0000-4000-8000-000000003a9a",
         "service_id": "00000000-0000-4000-8000-000000002afa",
         "area_id": "00000000-0000-4000-8000-000000002713",
         "unit_price": "20000.00",
@@ -1031,7 +1218,7 @@
     ],
     "payment_statement": [
       {
-        "statement_id": "00000000-0000-4000-8000-000000004e21",
+        "payment_statement_id": "00000000-0000-4000-8000-000000004e21",
         "contract_id": "00000000-0000-4000-8000-0000000036b1",
         "billing_period": "2026-10",
         "price_list_id": "00000000-0000-4000-8000-000000003e81",
@@ -1052,8 +1239,8 @@
     ],
     "payment_statement_line": [
       {
-        "line_id": "00000000-0000-4000-8000-000000005209",
-        "statement_id": "00000000-0000-4000-8000-000000004e21",
+        "payment_statement_line_id": "00000000-0000-4000-8000-000000005209",
+        "payment_statement_id": "00000000-0000-4000-8000-000000004e21",
         "price_list_line_id": "00000000-0000-4000-8000-000000004269",
         "volume_line_id": "00000000-0000-4000-8000-000000004a39",
         "quantity": "10.0000",
@@ -1062,8 +1249,8 @@
         "is_mandatory": true
       },
       {
-        "line_id": "00000000-0000-4000-8000-00000000520a",
-        "statement_id": "00000000-0000-4000-8000-000000004e21",
+        "payment_statement_line_id": "00000000-0000-4000-8000-00000000520a",
+        "payment_statement_id": "00000000-0000-4000-8000-000000004e21",
         "price_list_line_id": "00000000-0000-4000-8000-00000000426a",
         "volume_line_id": "00000000-0000-4000-8000-000000004a3a",
         "quantity": "30.0000",
@@ -1075,7 +1262,7 @@
     "reconciliation": [
       {
         "reconciliation_id": "00000000-0000-4000-8000-0000000055f1",
-        "statement_id": "00000000-0000-4000-8000-000000004e21",
+        "payment_statement_id": "00000000-0000-4000-8000-000000004e21",
         "volume_confirmed_by": "00000000-0000-4000-8000-0000000007d3",
         "volume_confirmed_at": "2026-11-01T02:10:00.000Z",
         "price_confirmed_at": "2026-11-01T02:15:00.000Z",
@@ -1088,10 +1275,10 @@
     ],
     "change_request": [
       {
-        "request_id": "00000000-0000-4000-8000-0000000059d9",
+        "change_request_id": "00000000-0000-4000-8000-0000000059d9",
         "request_type": "Revision",
         "record_type": "PaymentStatement",
-        "statement_id": "00000000-0000-4000-8000-000000004e21",
+        "payment_statement_id": "00000000-0000-4000-8000-000000004e21",
         "reason": "Đề nghị điều chỉnh dữ liệu demo; chưa có hiệu lực thay thế.",
         "status": "Pending",
         "requested_by": "00000000-0000-4000-8000-0000000007d5",
@@ -1100,7 +1287,7 @@
     ],
     "approval_round": [
       {
-        "round_id": "00000000-0000-4000-8000-000000005dc1",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc1",
         "record_type": "Contract",
         "contract_id": "00000000-0000-4000-8000-0000000036b1",
         "record_version": 1,
@@ -1145,7 +1332,7 @@
         }
       },
       {
-        "round_id": "00000000-0000-4000-8000-000000005dc2",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc2",
         "record_type": "Contract",
         "contract_id": "00000000-0000-4000-8000-0000000036b2",
         "record_version": 1,
@@ -1182,9 +1369,9 @@
         }
       },
       {
-        "round_id": "00000000-0000-4000-8000-000000005dc3",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc3",
         "record_type": "PaymentStatement",
-        "statement_id": "00000000-0000-4000-8000-000000004e21",
+        "payment_statement_id": "00000000-0000-4000-8000-000000004e21",
         "record_version": 1,
         "round_no": 1,
         "submitted_by": "00000000-0000-4000-8000-0000000007d5",
@@ -1241,7 +1428,7 @@
         }
       },
       {
-        "round_id": "00000000-0000-4000-8000-000000005dc4",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc4",
         "record_type": "Contract",
         "contract_id": "00000000-0000-4000-8000-0000000036b5",
         "record_version": 1,
@@ -1270,7 +1457,7 @@
         }
       },
       {
-        "round_id": "00000000-0000-4000-8000-000000005dc5",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc5",
         "record_type": "Contract",
         "contract_id": "00000000-0000-4000-8000-0000000036b6",
         "record_version": 1,
@@ -1299,7 +1486,7 @@
         }
       },
       {
-        "round_id": "00000000-0000-4000-8000-000000005dc6",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc6",
         "record_type": "Contract",
         "contract_id": "00000000-0000-4000-8000-0000000036b7",
         "record_version": 1,
@@ -1330,8 +1517,8 @@
     ],
     "approval_step": [
       {
-        "step_id": "00000000-0000-4000-8000-0000000061a9",
-        "round_id": "00000000-0000-4000-8000-000000005dc1",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061a9",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc1",
         "step_name": "Rà soát kinh doanh",
         "step_order": 1,
         "assignee_id": "00000000-0000-4000-8000-0000000007d2",
@@ -1344,8 +1531,8 @@
         "decided_at": "2026-10-01T02:00:00.000Z"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061aa",
-        "round_id": "00000000-0000-4000-8000-000000005dc1",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061aa",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc1",
         "step_name": "Rà soát pháp lý",
         "step_order": 2,
         "assignee_id": "00000000-0000-4000-8000-0000000007d7",
@@ -1359,8 +1546,8 @@
         "legal_conclusion": "Đạt yêu cầu pháp lý (demo)."
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061ab",
-        "round_id": "00000000-0000-4000-8000-000000005dc1",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061ab",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc1",
         "step_name": "Phê duyệt",
         "step_order": 3,
         "assignee_id": "00000000-0000-4000-8000-0000000007d8",
@@ -1373,8 +1560,8 @@
         "decided_at": "2026-10-01T04:00:00.000Z"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061ac",
-        "round_id": "00000000-0000-4000-8000-000000005dc2",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061ac",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc2",
         "step_name": "Rà soát kinh doanh",
         "step_order": 1,
         "assignee_id": "00000000-0000-4000-8000-0000000007d2",
@@ -1382,24 +1569,24 @@
         "assigned_at": "2026-11-01T02:00:00.000Z"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061ad",
-        "round_id": "00000000-0000-4000-8000-000000005dc2",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061ad",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc2",
         "step_name": "Rà soát pháp lý",
         "step_order": 2,
         "assignee_id": "00000000-0000-4000-8000-0000000007d7",
         "step_status": "NotStarted"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061ae",
-        "round_id": "00000000-0000-4000-8000-000000005dc2",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061ae",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc2",
         "step_name": "Phê duyệt",
         "step_order": 3,
         "assignee_id": "00000000-0000-4000-8000-0000000007d8",
         "step_status": "NotStarted"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061af",
-        "round_id": "00000000-0000-4000-8000-000000005dc3",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061af",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc3",
         "step_name": "Duyệt kế toán",
         "step_order": 1,
         "assignee_id": "00000000-0000-4000-8000-0000000007d6",
@@ -1412,8 +1599,8 @@
         "decided_at": "2026-11-01T03:00:00.000Z"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061b0",
-        "round_id": "00000000-0000-4000-8000-000000005dc3",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061b0",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc3",
         "step_name": "Phê duyệt",
         "step_order": 2,
         "assignee_id": "00000000-0000-4000-8000-0000000007d8",
@@ -1426,29 +1613,29 @@
         "decided_at": "2026-11-01T04:00:00.000Z"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061b1",
-        "round_id": "00000000-0000-4000-8000-000000005dc4",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061b1",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc4",
         "step_name": "Rà soát kinh doanh",
         "step_order": 1,
         "step_status": "NotStarted"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061b2",
-        "round_id": "00000000-0000-4000-8000-000000005dc4",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061b2",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc4",
         "step_name": "Rà soát pháp lý",
         "step_order": 2,
         "step_status": "NotStarted"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061b3",
-        "round_id": "00000000-0000-4000-8000-000000005dc4",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061b3",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc4",
         "step_name": "Phê duyệt",
         "step_order": 3,
         "step_status": "NotStarted"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061b4",
-        "round_id": "00000000-0000-4000-8000-000000005dc5",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061b4",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc5",
         "step_name": "Rà soát kinh doanh",
         "step_order": 1,
         "assignee_id": "00000000-0000-4000-8000-0000000007d2",
@@ -1461,22 +1648,22 @@
         "decided_at": "2026-11-01T04:00:00.000Z"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061b5",
-        "round_id": "00000000-0000-4000-8000-000000005dc5",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061b5",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc5",
         "step_name": "Rà soát pháp lý",
         "step_order": 2,
         "step_status": "NotStarted"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061b6",
-        "round_id": "00000000-0000-4000-8000-000000005dc5",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061b6",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc5",
         "step_name": "Phê duyệt",
         "step_order": 3,
         "step_status": "NotStarted"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061b7",
-        "round_id": "00000000-0000-4000-8000-000000005dc6",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061b7",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc6",
         "step_name": "Rà soát kinh doanh",
         "step_order": 1,
         "assignee_id": "00000000-0000-4000-8000-0000000007d2",
@@ -1489,8 +1676,8 @@
         "decided_at": "2026-11-01T04:00:00.000Z"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061b8",
-        "round_id": "00000000-0000-4000-8000-000000005dc6",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061b8",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc6",
         "step_name": "Rà soát pháp lý",
         "step_order": 2,
         "assignee_id": "00000000-0000-4000-8000-0000000007d7",
@@ -1499,8 +1686,8 @@
         "step_status": "Reviewing"
       },
       {
-        "step_id": "00000000-0000-4000-8000-0000000061b9",
-        "round_id": "00000000-0000-4000-8000-000000005dc6",
+        "approval_step_id": "00000000-0000-4000-8000-0000000061b9",
+        "approval_round_id": "00000000-0000-4000-8000-000000005dc6",
         "step_name": "Phê duyệt",
         "step_order": 3,
         "step_status": "NotStarted"
@@ -1526,7 +1713,7 @@
       {
         "signing_session_id": "00000000-0000-4000-8000-000000006592",
         "record_type": "PaymentStatement",
-        "statement_id": "00000000-0000-4000-8000-000000004e21",
+        "payment_statement_id": "00000000-0000-4000-8000-000000004e21",
         "provider_session_id": "DEMO-PAYMENT-SIGN-1",
         "status": "Succeeded",
         "company_signer_id": "00000000-0000-4000-8000-0000000007d8",

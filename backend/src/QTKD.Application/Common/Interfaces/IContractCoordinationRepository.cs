@@ -9,5 +9,5 @@ public interface IContractCoordinationRepository
     Task AssertReviewerAsync(ReviewActor actor, CancellationToken ct);
     Task AssertResponderAsync(Guid actorId, string department, CancellationToken ct);
     Task<bool> DepartmentExistsAsync(string department, CancellationToken ct);
-    Task AppendAsync(Guid actorId, ReviewCoordination value, bool isReply, CancellationToken ct);
+    Task AppendAsync(Guid actorId, ReviewCoordination value, Guid? replyRecipientId, CancellationToken ct);
 }

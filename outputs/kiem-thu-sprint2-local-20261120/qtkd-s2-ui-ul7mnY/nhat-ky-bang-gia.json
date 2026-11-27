@@ -1,0 +1,272 @@
+[
+  {
+    "price_list_code": "BG-000004",
+    "content_version": 1,
+    "purpose": "PriceListDraft",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:37.026Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000003",
+    "content_version": 1,
+    "purpose": "PriceListExpired",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:41.412Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000004",
+    "content_version": 2,
+    "purpose": "PriceListDraft",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:40.084Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000004",
+    "content_version": 2,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Failed",
+    "sent_at": null,
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000004",
+    "content_version": 2,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:42.341Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000004",
+    "content_version": 2,
+    "purpose": "PriceListEffective",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:43.362Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000004",
+    "content_version": 2,
+    "purpose": "PriceListOfficial",
+    "party": "accounting",
+    "channel": "Internal",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:42.667Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000006",
+    "content_version": 1,
+    "purpose": "PriceListDraft",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:48.136Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000006",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "accounting",
+    "channel": "Internal",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:48.500Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000006",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:48.527Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000012",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:49.250Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000012",
+    "content_version": 1,
+    "purpose": "PriceListExpired",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:51.330Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000012",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "accounting",
+    "channel": "Internal",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:49.298Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000014",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:51.572Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000014",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "accounting",
+    "channel": "Internal",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:51.600Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000013",
+    "content_version": 1,
+    "purpose": "PriceListEffective",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:53.333Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000013",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "accounting",
+    "channel": "Internal",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:51.675Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000013",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:51.692Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000013",
+    "content_version": 1,
+    "purpose": "PriceListSuperseded",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:55.321Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000014",
+    "content_version": 1,
+    "purpose": "PriceListEffective",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:55.326Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000015",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:55.524Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000015",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "accounting",
+    "channel": "Internal",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:55.549Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000015",
+    "content_version": 1,
+    "purpose": "PriceListEffective",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:57.321Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000016",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:55.587Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000016",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "accounting",
+    "channel": "Internal",
+    "state": "Failed",
+    "sent_at": null,
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000016",
+    "content_version": 1,
+    "purpose": "PriceListEffective",
+    "party": "customer",
+    "channel": "Email",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:57.328Z",
+    "attempts": 1
+  },
+  {
+    "price_list_code": "BG-000016",
+    "content_version": 1,
+    "purpose": "PriceListOfficial",
+    "party": "accounting",
+    "channel": "Internal",
+    "state": "Sent",
+    "sent_at": "2026-11-20T14:45:55.638Z",
+    "attempts": 1
+  }
+]

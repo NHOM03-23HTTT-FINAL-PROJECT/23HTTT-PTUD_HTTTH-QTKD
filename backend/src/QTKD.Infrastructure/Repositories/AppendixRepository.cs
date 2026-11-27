@@ -6,7 +6,8 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
 using QTKD.Domain.Contracts;
 using QTKD.Infrastructure.Persistence;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using Area = QTKD.Domain.Entities.Area;
 using Service = QTKD.Domain.Entities.Service;
 using AreaService = QTKD.Domain.Entities.AreaService;
@@ -19,8 +20,20 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
     IAppendixEffectivity effectivity) : IAppendixRepository
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
-    private IQueryable<Contract> Scoped(Actor actor) =>
-        ContractReadScope.Query(db, actor).Where(c => c.DocumentType == ContractDocumentType.Appendix);
+    private IQueryable<Contract> Scoped(Actor actor)
+    {
+        var source = db.Contracts.AsNoTracking().Where(c => c.DocumentType == ContractDocumentType.Appendix);
+        return actor.Role switch
+        {
+            "SalesStaff" => source.Where(c => c.OwnerId == actor.Id),
+            "SalesManager" when actor.ManagedDepartmentId is Guid department => source.Where(c => c.OwningDepartmentId == department),
+            // Assignment on one appendix also grants reading its sibling appendices.
+            "LegalStaff" or "LegalManager" or "BoardMember" or "BoardChair" => source.Where(c => db.Contracts.Any(a => a.DocumentType == ContractDocumentType.Appendix
+                && a.ParentContractId == c.ParentContractId && db.Set<ApprovalRound>().Any(r => r.ContractId == a.ContractId
+                    && db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id)))),
+            _ => source.Where(c => false)
+        };
+    }
 
     public Task<ContractRecord?> ParentAsync(Actor actor, string code, bool forUpdate, CancellationToken ct) =>
         forUpdate ? management.LockAsync(actor, code, ct) : contracts.FindAsync(actor, code, ct);
@@ -32,8 +45,8 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
         // Parent first is the common ordering for every operation that reserves an amendment interval.
         if (forUpdate)
         {
-            await db.Contracts.FromSqlInterpolated($"SELECT * FROM qtkd.contract WHERE contract_id = {row.ParentContractId} FOR UPDATE").AsNoTracking().ToListAsync(ct);
-            await db.Contracts.FromSqlInterpolated($"SELECT * FROM qtkd.contract WHERE contract_id = {row.ContractId} FOR UPDATE").AsNoTracking().ToListAsync(ct);
+            await db.Contracts.Where(c => c.ContractId == row.ParentContractId).Select(c => c.ContractId).ForUpdate().ToListAsync(ct);
+            await db.Contracts.Where(c => c.ContractId == row.ContractId).Select(c => c.ContractId).ForUpdate().ToListAsync(ct);
             row = await Scoped(actor).SingleOrDefaultAsync(c => c.ContractCode == code, ct);
             if (row == null) return null;
         }
@@ -63,7 +76,7 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
                                select new ApprovalStepRecord(s.StepId, s.StepOrder, s.StepName, s.AssigneeId, a == null ? null : a.FullName,
                                    a == null ? null : a.Role.ToString(), s.AssignedAt, s.AcceptedAt, s.StepStatus.ToString(), s.Decision == null ? null : s.Decision.ToString(), d == null ? null : d.FullName, s.DecidedAt, s.Comment)).ToListAsync(ct);
             var log = await ApprovalLogOf(row.ContractId, r.RoundId, steps.Select(s => s.Id).ToHashSet(), ct);
-            approval.Add(new(r.RoundId, r.RoundNo, r.SubmittedBy, submittedBy, r.SubmittedAt, r.RecordVersion, r.RecordSnapshot, r.EndedAt, r.Result.ToString(), steps, log));
+            approval.Add(new(r.RoundId, r.RoundNo, r.SubmittedBy, submittedBy, r.SubmittedAt, r.RecordVersion, r.RecordSnapshot, r.EndedAt, r.Result.ToString(), steps, log, r.EndReason));
         }
         var history = await (from a in db.Set<AuditLog>().AsNoTracking().Where(a => a.EntityType == "Contract" && a.EntityId == row.ContractId)
                              from u in db.Set<UserAccount>().Where(u => u.UserId == a.ActorId).DefaultIfEmpty()
@@ -195,7 +208,7 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
     {
         try
         {
-            var number = await db.Database.SqlQueryRaw<long>("SELECT nextval('qtkd.appendix_code_seq') AS \"Value\"").SingleAsync(ct);
+            var number = await db.NextValueAsync("appendix_code_seq", ct);
             return "PL-" + number.ToString("D6", CultureInfo.InvariantCulture);
         }
         catch (Npgsql.PostgresException error) when (error.SqlState == "2200H")
@@ -203,28 +216,37 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
             throw new BusinessException("APPENDIX_CODE_EXHAUSTED", 409);
         }
     }
+    public async Task CheckResubmissionAsync(Guid appendixId, AppendixDraft draft, CancellationToken ct)
+    {
+        var current = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == appendixId, ct);
+        var running = await db.Contracts.Where(c => c.ParentContractId == current.ParentContractId && c.ContractId != appendixId &&
+            (c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview)).Select(c => c.ContractCode).FirstOrDefaultAsync(ct);
+        if (running != null) throw new BusinessException("APPENDIX_REVIEW_RUNNING", 409, new { appendixCode = running });
+        if (!await db.Set<Customer>().AnyAsync(c => c.CustomerId == current.CustomerId && c.Status == ActiveStatus.Active, ct))
+            throw new BusinessException("CUSTOMER_SUSPENDED");
+        await ValidateCatalog(draft, ct);
+    }
+
     private async Task ValidateCatalog(AppendixDraft draft, CancellationToken ct)
     {
+        var inactive = new List<string>();
         foreach (var change in draft.ServiceChanges.OrderBy(c => c.ServiceCode, StringComparer.Ordinal).ThenBy(c => c.AreaCode, StringComparer.Ordinal))
         {
-            var service = await db.Set<Service>().FromSqlInterpolated($"SELECT * FROM qtkd.service WHERE service_code = {change.ServiceCode} FOR SHARE").AsNoTracking().SingleOrDefaultAsync(ct);
+            var service = (await db.Set<Service>().AsNoTracking().Where(s => s.ServiceCode == change.ServiceCode).ForShare().ToListAsync(ct)).SingleOrDefault();
             if (service == null) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ không tồn tại." } });
             // Existing pairs are validated against the contract's service timeline by AppendixEffectivity.
             // Removing a historical pair must remain possible if its catalog area/link was retired.
             if (change.Operation == "remove") continue;
             if (service.RequiresArea && string.IsNullOrWhiteSpace(change.AreaCode)) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ yêu cầu khu vực thực hiện." } });
             if (change.AreaCode == null) continue;
-            var chain = await db.Set<Area>().FromSqlInterpolated($"""
-                WITH RECURSIVE chain AS (
-                    SELECT area_id, parent_area_id FROM qtkd.area WHERE area_code = {change.AreaCode}
-                    UNION SELECT a.area_id, a.parent_area_id FROM qtkd.area a JOIN chain x ON a.area_id=x.parent_area_id
-                ) SELECT a.* FROM qtkd.area a JOIN chain x USING(area_id) ORDER BY a.area_id FOR SHARE OF a
-                """).AsNoTracking().ToListAsync(ct);
+            var chain = await AreaChains.LockAsync(db, change.AreaCode, ct);
             var area = chain.SingleOrDefault(a => a.AreaCode == change.AreaCode);
-            if (area == null || chain.Any(a => a.Status != AreaStatus.Active)) throw new BusinessException("AREA_INACTIVE", 409);
-            var link = await db.Set<AreaService>().FromSqlInterpolated($"SELECT * FROM qtkd.area_service WHERE service_id={service.ServiceId} AND area_id={area.AreaId} FOR SHARE").AsNoTracking().SingleOrDefaultAsync(ct);
+            if (area == null || chain.Any(a => a.Status != AreaStatus.Active)) { inactive.Add($"{service.ServiceName} · {change.AreaCode}"); continue; }
+            var link = (await db.Set<AreaService>().AsNoTracking().Where(l => l.ServiceId == service.ServiceId && l.AreaId == area.AreaId)
+                .ForShare().ToListAsync(ct)).SingleOrDefault();
             if (link == null) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ không khả dụng tại khu vực đã chọn." } });
         }
+        if (inactive.Count > 0) throw new BusinessException("AREA_INACTIVE", 409, new { items = inactive });
     }
     public async Task CancelAsync(Guid id, Actor actor, string reason, CancellationToken ct)
     {

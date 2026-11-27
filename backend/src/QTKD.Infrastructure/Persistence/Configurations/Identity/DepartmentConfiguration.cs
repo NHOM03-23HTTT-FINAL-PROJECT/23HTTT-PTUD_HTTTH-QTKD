@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Identity;
 
-/// <summary>qtkd.department. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.department. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class DepartmentConfiguration : IEntityTypeConfiguration<Department>
 {
     public void Configure(EntityTypeBuilder<Department> b)

@@ -11,16 +11,19 @@ import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { fromDraftValues, toDraftValues } from '../api/areaDraftApi';
 import { areasApi } from '../api/areasApi';
 import { AreaCoordinatePickerModal } from '../components/AreaCoordinatePickerModal';
+import { AreaDraftStatus } from '../components/AreaDraftStatus';
 import { HIERARCHY_RULES, HierarchyChain, type ChainNode } from '../components/HierarchyChain';
 import { ParentAreaField } from '../components/ParentAreaField';
 import { ParentAreaPicker } from '../components/ParentAreaPicker';
+import { useAreaAutosave } from '../hooks/useAreaAutosave';
 import { useCreateAreaForm, type CreateAreaAlert } from '../hooks/useCreateAreaForm';
 import type { Area, AreaTypeCode } from '../types/area';
 import { AREA_TYPES } from '../utils/areaFormat';
 import { ancestryOf, levelUnder, pathUnder, PENDING_AREA_CODE } from '../utils/areaHierarchy';
-import { AREA_CODE_MAX_LENGTH, AREA_NAME_MAX_LENGTH } from '../utils/areaValidation';
+import { AREA_CODE_MAX_LENGTH, AREA_NAME_MAX_LENGTH, EMPTY_AREA_DRAFT } from '../utils/areaValidation';
 import type { AreaDetailState } from './AreaDetailPage';
 import './Areas.css';
 
@@ -57,14 +60,32 @@ export function AreaCreatePage() {
     });
   }, []);
 
+  const [address, setAddress] = useState('');
   const form = useCreateAreaForm({
     onCreated: ({ area, replayed }) => {
+      autosave.finish();
       const state: AreaDetailState = { created: true, replayed };
       navigate(ROUTES.areaDetail(area.code), { replace: true, state });
     },
     onSessionEnded: endSession,
   });
   const { values, errors, submitting } = form;
+  const draftValues = useMemo(() => toDraftValues(values, address), [values, address]);
+  const autosave = useAreaAutosave({
+    code: null,
+    values: draftValues,
+    dirty: form.dirty || address !== '',
+    onRestore: (draft) => {
+      form.restore(fromDraftValues(draft.values, EMPTY_AREA_DRAFT));
+      setAddress(draft.values.address ?? '');
+      if (draft.values.parentCode) setHierarchyTouched(true);
+    },
+    onDiscard: () => {
+      form.restore(EMPTY_AREA_DRAFT);
+      setAddress('');
+      setHierarchyTouched(false);
+    },
+  });
   useUnsavedChanges(form.dirty ? `Tạo khu vực – ${values.name.trim() || 'chưa nhập tên'}` : null);
 
   const parent = useMemo(() => tree.find((a) => a.code === values.parentCode) ?? null, [tree, values.parentCode]);
@@ -140,6 +161,7 @@ export function AreaCreatePage() {
         </div>
       </div>
 
+      <AreaDraftStatus autosave={autosave} />
       {form.alert ? (
         <CreateAreaAlertBanner
           alert={form.alert}
@@ -363,7 +385,7 @@ export function AreaCreatePage() {
           }
         >
           <p className="dialog__body">
-            Thông tin đã nhập sẽ không được lưu. Hệ thống không tạo hồ sơ khu vực và{' '}
+            Hệ thống không tạo hồ sơ khu vực. Bản nháp đã tự lưu vẫn được giữ để tiếp tục lần sau và{' '}
             {leaveTarget === ROUTES.areas || leaveTarget === ROUTES.areaLookup ? 'quay lại tra cứu khu vực.' : 'mở hồ sơ khu vực đã chọn.'}
           </p>
         </Dialog>
@@ -375,7 +397,10 @@ export function AreaCreatePage() {
         initialCoordinates={values.gps}
         parentCoordinates={parent?.gps}
         parentName={parent?.name}
-        onConfirm={(coords) => form.setField('gps', coords)}
+        onConfirm={(coords, pinned) => {
+          form.setField('gps', coords);
+          setAddress(pinned ?? '');
+        }}
       />
     </>
   );

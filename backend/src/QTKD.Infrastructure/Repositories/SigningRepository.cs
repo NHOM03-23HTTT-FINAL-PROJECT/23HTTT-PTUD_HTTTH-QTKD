@@ -7,7 +7,8 @@ using QTKD.Domain.Contracts;
 using QTKD.Domain.Signatures;
 using QTKD.Domain.Notifications;
 using QTKD.Infrastructure.Persistence;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
 using UserAccount = QTKD.Domain.Identity.UserAccount;
 
@@ -71,8 +72,8 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         return result;
     }
 
-    private Task Lock(Guid id, CancellationToken ct) => db.Contracts.FromSqlInterpolated($"SELECT * FROM qtkd.contract WHERE contract_id={id} FOR UPDATE")
-        .AsNoTracking().ToListAsync(ct);
+    private Task Lock(Guid id, CancellationToken ct) =>
+        db.Contracts.Where(c => c.ContractId == id).Select(c => c.ContractId).ForUpdate().ToListAsync(ct);
 
     private async Task RequireLive(Contract document, CancellationToken ct)
     {
@@ -194,7 +195,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
                select document.ContractCode).SingleOrDefaultAsync(ct);
 
     public Task<string?> CompanyMailBodyAsync(Guid sessionId, CancellationToken ct) =>
-        db.Set<SigningMail>().AsNoTracking().Where(mail => mail.SigningSessionId == sessionId && mail.Party == "company")
+        db.Set<MailOutbox>().AsNoTracking().Where(mail => mail.SigningSessionId == sessionId && mail.Party == "company")
             .Select(mail => (string?)mail.Body).SingleOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<SigningSessionData>> SessionsAsync(Guid documentId, CancellationToken ct)
@@ -215,7 +216,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         if (session is null) return null;
         var evidence = await db.Set<SigningEvidence>().AsNoTracking().SingleOrDefaultAsync(e => e.SigningSessionId == sessionId, ct);
         if (evidence is null) return null; // Historical/demo sessions do not expose bearer signing pages.
-        var deliveries = await db.Set<SigningMail>().AsNoTracking().Where(m => m.SigningSessionId == sessionId)
+        var deliveries = await db.Set<MailOutbox>().AsNoTracking().Where(m => m.SigningSessionId == sessionId)
             .OrderBy(m => m.Party).Select(m => new SigningMailData(m.Party, m.State, m.Attempts, m.SentAt)).ToListAsync(ct);
         return new(new(sessionId, session.Status.ToString(), session.CompanySignerId, evidence.CompanySignerName,
             session.CustomerSignerName, session.CustomerSignerEmail, session.SentAt, session.CustomerSignedAt, session.CompanySignedAt,
@@ -233,7 +234,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
     }
 
     public async Task CreateAsync(SigningDocument d, Actor actor, Guid id, StartSigningRequest request,
-        SigningCandidate company, SigningEvidence evidence, SigningMail customerMail, SigningMail companyMail, CancellationToken ct)
+        SigningCandidate company, SigningEvidence evidence, MailOutbox customerMail, MailOutbox companyMail, CancellationToken ct)
     {
         await effectivity.ValidateSigningAsync(d.Id, ct);
         // Older sessions without evidence have no usable link and do not appear in the progress page.
@@ -251,7 +252,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         if (obsolete.Count > 0)
         {
             var obsoleteIds = obsolete.Select(s => s.SigningSessionId).ToArray();
-            await db.Set<SigningMail>().Where(m => obsoleteIds.Contains(m.SigningSessionId) && m.State != "Sent")
+            await db.Set<MailOutbox>().Where(m => m.SigningSessionId != null && obsoleteIds.Contains(m.SigningSessionId.Value) && m.State != "Sent")
                 .ExecuteUpdateAsync(setters => setters.SetProperty(m => m.State, "Cancelled"), ct);
             await db.SaveChangesAsync(ct);
         }
@@ -285,7 +286,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         {
             session.CustomerSignedAt = now;
             evidence.CustomerCanvas = canvas;
-            var mail = await db.Set<SigningMail>().SingleAsync(m => m.SigningSessionId == session.SigningSessionId && m.Party == "company", ct);
+            var mail = await db.Set<MailOutbox>().SingleAsync(m => m.SigningSessionId == session.SigningSessionId && m.Party == "company", ct);
             mail.State = "Pending";
             mail.NextAttemptAt = now;
             session.Status = SigningStatus.Signing;
@@ -327,7 +328,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         var document = await db.Contracts.SingleAsync(c => c.ContractId == d.Id, ct);
         document.Status = ContractStatus.Approved;
         document.UpdatedAt = now;
-        foreach (var mail in await db.Set<SigningMail>().Where(m => m.SigningSessionId == session.SigningSessionId && m.State != "Sent").ToListAsync(ct))
+        foreach (var mail in await db.Set<MailOutbox>().Where(m => m.SigningSessionId == session.SigningSessionId && m.State != "Sent").ToListAsync(ct))
             mail.State = "Cancelled";
         Audit(d.Id, actor.Id, "SIGNING_CANCELLED", new { sessionId = session.SigningSessionId, reason });
         await db.SaveChangesAsync(ct);
@@ -335,7 +336,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
 
     public async Task RetryAsync(SigningSessionRecord session, CancellationToken ct)
     {
-        foreach (var mail in await db.Set<SigningMail>().Where(m => m.SigningSessionId == session.Summary.Id && m.State == "Failed").ToListAsync(ct))
+        foreach (var mail in await db.Set<MailOutbox>().Where(m => m.SigningSessionId == session.Summary.Id && m.State == "Failed").ToListAsync(ct))
         {
             mail.State = "Pending";
             mail.Attempts = 0;
@@ -345,19 +346,19 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
     }
 
     public async Task<IReadOnlyList<Guid>> DueMailAsync(DateTime now, CancellationToken ct) =>
-        await db.Set<SigningMail>().AsNoTracking().Where(m => (m.State == "Pending" || m.State == "Failed") && m.Attempts < 5 && m.NextAttemptAt <= now)
+        await db.Set<MailOutbox>().AsNoTracking().Where(m => m.Purpose == "SigningInvitation" && (m.State == "Pending" || m.State == "Failed") && m.Attempts < 5 && m.NextAttemptAt <= now)
             .OrderBy(m => m.NextAttemptAt).Select(m => m.Id).Take(10).ToListAsync(ct);
 
     public async Task DeliverAsync(Guid mailId, Func<string, string, CancellationToken, Task> send, DateTime now, CancellationToken ct)
     {
-        var initial = await (from mail in db.Set<SigningMail>().AsNoTracking()
+        var initial = await (from mail in db.Set<MailOutbox>().AsNoTracking()
                              join session in db.Set<SigningSession>().AsNoTracking() on mail.SigningSessionId equals session.SigningSessionId
                              join c in db.Contracts.AsNoTracking() on session.ContractId equals c.ContractId
                              where mail.Id == mailId select new { c.ContractCode }).SingleOrDefaultAsync(ct);
         if (initial is null) return;
         await LockedAsync<object?>(null, initial.ContractCode, async document =>
         {
-            var mail = await db.Set<SigningMail>().SingleAsync(m => m.Id == mailId, ct);
+            var mail = await db.Set<MailOutbox>().SingleAsync(m => m.Id == mailId, ct);
             if (mail.State is not ("Pending" or "Failed") || mail.Attempts >= 5 || mail.NextAttemptAt > now) return null;
             var session = await db.Set<SigningSession>().SingleAsync(s => s.SigningSessionId == mail.SigningSessionId, ct);
             var evidenceIsCurrent = session.Status is SigningStatus.PendingSend or SigningStatus.Signing &&

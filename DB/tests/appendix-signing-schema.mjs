@@ -28,7 +28,7 @@ try {
   const detail = { contract_id: appendix, created_by: source.owner_id, adjustment_types: ['terms'], effective_from: '2026-11-01',
     service_changes: [], terms_before: 'Trước', terms_after: 'Sau', reason: 'Kiểm tra' };
   await insert('contract_appendix_detail', detail);
-  const protectedTables = await db.query("SELECT tablename FROM pg_tables WHERE schemaname='qtkd' AND rowsecurity AND tablename IN ('contract_appendix_detail','signing_evidence','signing_mail')");
+  const protectedTables = await db.query("SELECT tablename FROM pg_tables WHERE schemaname='qtkd' AND rowsecurity AND tablename IN ('contract_appendix_detail','signing_evidence','mail_outbox')");
   assert.equal(protectedTables.rows.length, 3); checks++;
   await assert.rejects(() => db.query('UPDATE qtkd.contract SET content=$1 WHERE contract_id=$2', ['Rewritten', parent]), /only change/); checks++;
   await assert.rejects(() => insert('contract', { ...source, contract_id: randomUUID(), document_type: 'Appendix', parent_contract_id: appendix }), /original contract/); checks++;

@@ -11,6 +11,9 @@ export type ContractServiceItem = {
   requiresArea: boolean;
   areaCode: string;
   areaActive?: boolean;
+  /** Tên khu vực và thời điểm bắt đầu đợt tạm ngưng đang có hiệu lực (chỉ có khi khu vực tạm ngưng). */
+  areaName?: string | null;
+  areaSuspendedAt?: string | null;
 };
 
 /** Dữ liệu người dùng nhập trong SYS-CTR-01; giá trị hợp đồng giữ dạng chuỗi để báo lỗi đúng dữ liệu gốc. */
@@ -48,7 +51,7 @@ export type ContractStatus =
   | 'cancelled';
 
 /** Bộ lọc tổng hợp chỉ dùng khi tra danh sách; không phải trạng thái lưu của hợp đồng. */
-export type ContractStatusFilter = ContractStatus | 'in-progress' | 'needs-action' | 'later-step';
+export type ContractStatusFilter = ContractStatus | 'in-progress' | 'needs-action' | 'later-step' | 'expiring';
 
 /** Tuyến duyệt hợp đồng: Trưởng phòng Kinh doanh → Pháp chế → Ban Giám đốc. */
 export type ApprovalStepKey = 'sales' | 'legal' | 'board';
@@ -134,6 +137,7 @@ export type ApprovalRound = {
   submittedAt: string;
   contractVersion: number;
   result: ApprovalRoundResult;
+  endReason?: string | null;
   endedAt?: string;
   steps: ApprovalStep[];
   log: ApprovalLogEntry[];

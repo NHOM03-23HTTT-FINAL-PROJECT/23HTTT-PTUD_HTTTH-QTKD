@@ -4,7 +4,8 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Audit;
 using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using QTKD.Infrastructure.Repositories;
 using Xunit;
 
@@ -83,7 +84,7 @@ public sealed class AuditLogRepositorySqliteTests : IDisposable
     public async Task Entity_code_resolves_for_contracts_and_areas_and_is_null_once_the_entity_is_gone()
     {
         var area = Guid.NewGuid();
-        db.Set<QTKD.Infrastructure.Persistence.Schema.Contract>().Add(new() { ContractId = contract, ContractCode = "HD-000001", Title = "HĐ" });
+        db.Set<QTKD.Domain.Entities.Contract>().Add(new() { ContractId = contract, ContractCode = "HD-000001", Title = "HĐ" });
         db.Set<QTKD.Domain.Entities.Area>().Add(new() { AreaId = area, AreaCode = "KV-01", AreaName = "Khu A", AreaType = "Area", HierarchyPath = "/KV-01" });
         db.SaveChanges();
         db.ChangeTracker.Clear();

@@ -1,20 +1,18 @@
 # FE: React + TypeScript + Vite
 
-## Cập nhật Identity ngày 02/11/2026
+## Kết nối dữ liệu
 
-TASK-022/023 đã có adapter HTTP cho đăng nhập/phiên/đăng xuất/đổi mật khẩu tối thiểu. Mặc định `VITE_AUTH_MODE=api`, Vite proxy `/api` tới `https://localhost:7156`. Chỉ dùng chế độ này khi BE và migration Identity sẵn sàng. Cookie Secure cần localhost được trình duyệt tin cậy hoặc HTTPS local.
+Frontend chỉ gọi Backend API (đã bỏ dữ liệu mẫu và chế độ mock, 18/11/2026). Vite proxy `/api` tới `https://localhost:7156`; cần BE và migration sẵn sàng. Cookie Secure cần localhost được trình duyệt tin cậy hoặc HTTPS local. Nhận `frontend/.env.local` qua kênh bảo mật của nhóm; hướng dẫn chạy FE/BE ở [README gốc](../README.md).
 
-Nhận frontend/.env.local qua kênh bảo mật của nhóm; hướng dẫn chạy FE/BE sau khi pull ở [README gốc](../README.md). Để xem các màn nghiệp vụ prototype, đặt `VITE_AUTH_MODE=mock` rồi khởi động lại Vite. Trong API mode, BusinessRoute chặn 26 route Khách hàng/Khu vực/Hợp đồng/Phê duyệt/Workflow chưa có API sau kiểm tra permission, hiển thị chưa sẵn sàng và giữ phiên. Tài khoản DB không dùng với auth mock. Dashboard vẫn là dữ liệu minh họa, chưa phải số liệu DB thật.
+Một tài khoản luôn có đúng một role; role không có permission vẫn đăng nhập. Permissions lấy từ BE, 403 không làm logout. Không lưu access/refresh token vào Web Storage; chỉ lưu metadata phiên và cờ đã đăng xuất cục bộ. `BusinessRoute` chặn các route chưa có API sau khi kiểm tra permission, hiển thị chưa sẵn sàng và giữ phiên. Các tab Bảng giá/Bảng thanh toán của hồ sơ khách hàng báo "nguồn chưa sẵn sàng" cho tới khi các phân hệ này có API.
 
-Một tài khoản luôn có đúng một role. Hai mock thiếu role đã bỏ; role không có permission vẫn đăng nhập. HTTP mode lấy permissions từ BE, 403 không làm logout. Không lưu access/refresh token vào Web Storage; chỉ lưu metadata phiên và cờ đã đăng xuất cục bộ. OTP recovery chỉ hiển thị trong mock mode.
-
-Sau `npm ci`, chạy `npm run typecheck`, `npm run build`, `npm run test:auth` (15 tests HTTP/session/route SSR). Chỉ hai test file auth-client.test.mjs và session-store.test.mjs chạy độc lập không cần npm dependencies bằng Node native TypeScript; business-routes.test.mjs cần React/TypeScript trong node_modules. Hợp đồng và trạng thái nghiệm thu xem [plan](../docs/specs/identity/TASK-022-023-PLAN.md).
+Sau `npm ci`, chạy `npm run typecheck`, `npm run build`, `npm run test:auth` (HTTP/session/route SSR). Chỉ hai test file auth-client.test.mjs và session-store.test.mjs chạy độc lập không cần npm dependencies bằng Node native TypeScript; business-routes.test.mjs cần React/TypeScript trong node_modules. Hợp đồng và trạng thái nghiệm thu xem [plan](../docs/specs/identity/TASK-022-023-PLAN.md).
 
 Khung thư mục theo TASK-031, 032. Bản đồ module chung xem tại [docs/architecture/STRUCTURE.md](../docs/architecture/STRUCTURE.md).
 
-## Prototype hiện có
+## Màn hình hiện có
 
-Phần hướng dẫn prototype dưới đây áp dụng cho **VITE_AUTH_MODE=mock**. Prototype tương tác theo Figma "PTUD ERP – App shell & Dashboard theo vai trò", page **04 · Dùng chung (CHUNG)**. Chế độ này không gọi API/BE/DB: dữ liệu mẫu nằm trong `src/mocks/`, trạng thái giả lập lưu ở localStorage key `qtkd.mock.v1`.
+Giao diện theo Figma "PTUD ERP – App shell & Dashboard theo vai trò", page **04 · Dùng chung (CHUNG)**. Mọi dữ liệu đến từ BE; các mô tả hành vi dưới đây là hành vi giao diện, không còn nói tới dữ liệu mẫu.
 
 Phiên bản dùng cho prototype: React 18.3.1, React Router 6.28.0, Vite 5.4.11, TypeScript 5.6.3 (đã chạy với Node.js 24). Đây là lựa chọn khi dựng prototype, nhóm vẫn cần chốt phiên bản chính thức.
 
@@ -104,7 +102,7 @@ Page **02 · Khách hàng (CUS)** trên Figma. Đăng nhập `an.nv` (Nhân viê
 | 01.6 Bấm Lưu nhiều lần (A6.2) | Nút khóa khi đang lưu; mỗi biểu mẫu gửi kèm một Idempotency-Key nên server chỉ xử lý một lần |
 | 01.7 Tạo thành công | Lưu dữ liệu hợp lệ → mã tăng dần từ `KH-000312`, chuyển sang trang hồ sơ `/khach-hang/:ma` kèm thông báo và lịch sử tạo |
 
-Phiên hết hạn hoặc bị thu hồi khi bấm "Lưu" (A2) dùng chung luồng đăng xuất của UC-CHUNG-03. Khách hàng mẫu nằm ở `src/mocks/seed/customers.ts`, khách tạo mới lưu cùng localStorage key `qtkd.mock.v1`. Danh mục nhóm khách hàng/nhóm dịch vụ trong seed chỉ là dữ liệu mẫu, danh mục thật thuộc TASK-034.
+Phiên hết hạn hoặc bị thu hồi khi bấm "Lưu" (A2) dùng chung luồng đăng xuất của UC-CHUNG-03. Danh mục nhóm khách hàng/nhóm dịch vụ lấy từ BE (`/customers/form-options`).
 
 Sau khi lưu, hệ thống chuyển sang trang hồ sơ (UC-CUS-06).
 
@@ -146,7 +144,6 @@ Chỉ Trưởng phòng Kinh doanh (`hong.lt`, quyền `customers.change-status`)
 | 04.5 Kích hoạt lại thành công | Hồ sơ hiển thị quyết định, hồ sơ đã hết hiệu lực/đã hủy giữ nguyên trạng thái, thông báo các bộ phận |
 | 04.6 Không tải được thông tin tạm ngưng (A2.1) | `KH-000258`: lần mở đầu lỗi, "Tải lại" thì xem được |
 
-Khách hàng tạm ngưng trong prototype (không có xác nhận mẫu) có điều kiện ứng với nhóm lý do là "Chưa đạt": công nợ → công nợ, vi phạm/tranh chấp → tranh chấp, vận hành → vận hành; nhóm khác không chặn. Danh sách hồ sơ bị ảnh hưởng, hướng xử lý và quy tắc này chỉ là dữ liệu mẫu (`src/mocks/seed/customerStatus.ts`), cần đối chiếu đặc tả khi có BE.
 
 ### UC-CUS-05 · Tìm khách hàng
 
@@ -160,11 +157,9 @@ Sidebar → "Danh sách khách hàng" (`/khach-hang`). Từ khóa, trạng thái
 | 05.4 Lỗi tải dữ liệu (A4.2) | Từ khóa `0318`: lần tìm đầu lỗi, "Thử lại" thì có kết quả |
 | Tham số không hợp lệ (A4.1) | `/khach-hang?so-dong=1000&trang=abc`: báo điều kiện cần sửa, không chạy truy vấn |
 
-Prototype chưa giới hạn phạm vi khách hàng theo người tra cứu vì đặc tả chưa có quy tắc phân công (`isInScope` trong `src/mocks/customersServer.ts`).
-
 ### UC-CUS-06 · Xem thông tin và hồ sơ khách hàng
 
-Trang hồ sơ `/khach-hang/:ma` có các tab Tổng quan / Hợp đồng / Bảng giá / Bảng thanh toán / Lịch sử (tab lưu trên URL `?tab=hop-dong`). Ba nhóm hồ sơ liên quan tải riêng, số trên tab chỉ đếm hồ sơ trong phạm vi quyền. Dữ liệu mẫu đầy đủ ở `KH-000198` (CTCP Cảng Sao Biển), xem `src/mocks/seed/customerRecords.ts`.
+Trang hồ sơ `/khach-hang/:ma` có các tab Tổng quan / Hợp đồng / Bảng giá / Bảng thanh toán / Lịch sử (tab lưu trên URL `?tab=hop-dong`). Ba nhóm hồ sơ liên quan tải riêng, số trên tab chỉ đếm hồ sơ trong phạm vi quyền. Tab Hợp đồng đọc từ BE (`/customers/{mã}/records/contracts`, theo phạm vi hợp đồng của người xem); Bảng giá và Bảng thanh toán báo nguồn chưa sẵn sàng.
 
 | Frame Figma | Cách xem |
 | --- | --- |
@@ -180,10 +175,6 @@ Trang hồ sơ `/khach-hang/:ma` có các tab Tổng quan / Hợp đồng / Bả
 | 06.10 Không thể mở hồ sơ (A2 / A8.3) | `/khach-hang/KH-999999` |
 
 Số trên tab Bảng giá đếm theo mã bảng giá (KH-000198 có 3 mã), frame Figma ghi 1 – cần nhóm chốt cách đếm. "Mở chi tiết hợp đồng" dẫn tới trang giữ chỗ của phân hệ Hợp đồng.
-
-### Tài khoản mẫu
-
-Mọi tài khoản mẫu dùng mật khẩu kiểm thử `Abc@12345` (trừ `linh.pt` dùng mật khẩu tạm `TamThoi@2026`, và tài khoản đã đổi/đặt lại mật khẩu); có thể đăng nhập bằng tên đăng nhập hoặc email (`an.nv@abc.vn`). Danh sách đầy đủ ở `src/mocks/seed/users.ts`. Xóa key `qtkd.mock.v1` trong localStorage để khôi phục dữ liệu mẫu ban đầu (gồm cả mật khẩu đã đặt lại).
 
 "Thông tin cá nhân", "Đổi mật khẩu" và "Đăng xuất" nằm trong menu tài khoản khi bấm avatar trên Topbar (frame 03.0); Sidebar chỉ còn menu nghiệp vụ. Các mục menu thuộc UC khác (hợp đồng, khu vực, phê duyệt, quản trị, thông tin cá nhân) hiện là trang giữ chỗ.
 

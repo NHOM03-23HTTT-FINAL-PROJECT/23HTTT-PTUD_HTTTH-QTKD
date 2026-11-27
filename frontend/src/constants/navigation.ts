@@ -1,6 +1,6 @@
 import type { IconName } from '@/components/icon/Icon';
 import type { Permission, WorkspaceKey } from './roles';
-import { describeRecord } from './routes';
+import { describeRecord, ROUTES } from './routes';
 
 export type NavItem = {
   label: string;
@@ -59,6 +59,16 @@ const AREA_LOOKUP: NavItem = {
   module: 'Khu vực (ARE)',
 };
 
+const OUTPUT_LIST: NavItem = {
+  label: 'Danh sách sản lượng', path: ROUTES.outputs, icon: 'list',
+  permission: 'outputs.view', module: 'Sản lượng (OUT)',
+};
+
+export const COORDINATION_INBOX: NavItem = {
+  label: 'Yêu cầu phối hợp phòng ban', path: ROUTES.coordinationInbox, icon: 'users',
+  module: 'Phối hợp phòng ban',
+};
+
 /** Sidebar theo vai trò, lấy theo các màn 05.x trên page Dùng chung (CHUNG). */
 export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
   'kinh-doanh': [
@@ -76,6 +86,13 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         { label: 'Tạo hợp đồng', path: '/hop-dong/tao-moi', icon: 'file-plus', permission: 'contracts.create', module: 'Hợp đồng (CTR)' },
         { label: 'Cần chỉnh sửa', path: '/hop-dong/can-chinh-sua', icon: 'edit', permission: 'contracts.create', badge: 1, module: 'Hợp đồng (CTR)' },
         { label: 'Hồ sơ chờ tôi duyệt', path: '/phe-duyet/cho-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'sales', module: 'Phê duyệt (APR)' },
+      ],
+    },
+    {
+      title: 'BẢNG GIÁ',
+      items: [
+        { label: 'Danh sách bảng giá', path: '/bang-gia', icon: 'file', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
+        { label: 'Lập bảng giá', path: '/bang-gia/lap-moi', icon: 'file-plus', permission: 'contracts.create', module: 'Bảng giá (PRC)' },
       ],
     },
     { title: 'PHÊ DUYỆT', items: [APPROVAL_ASSIGNMENTS, TRACK_PROGRESS, APPROVAL_HISTORY] },
@@ -97,8 +114,18 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         { label: 'Phân công nhân sự', path: '/khu-vuc/phan-cong-nhan-su', icon: 'users', permission: 'areas.manage', module: 'Khu vực (ARE)' },
       ],
     },
+    {
+      title: 'SẢN LƯỢNG',
+      items: [
+        OUTPUT_LIST,
+        { ...OUTPUT_LIST, label: 'Ghi nhận sản lượng', path: ROUTES.outputCreate, icon: 'file-plus', permission: 'outputs.create' },
+        { ...OUTPUT_LIST, label: 'Tiếp nhận dữ liệu khu vực', path: ROUTES.outputSources, icon: 'inbox', permission: 'outputs.create' },
+        { ...OUTPUT_LIST, label: 'Chuẩn bị khóa kỳ', path: ROUTES.outputPeriods, icon: 'lock', permission: 'outputs.submit' },
+        { ...OUTPUT_LIST, label: 'Kỳ chờ xem xét', path: ROUTES.outputReviewQueue, icon: 'inbox', permission: 'outputs.lock' },
+      ],
+    },
   ],
-  'ke-toan': [],
+  'ke-toan': [{ title: 'SẢN LƯỢNG', items: [OUTPUT_LIST] }],
   'phap-che': [
     {
       title: 'RÀ SOÁT PHÁP LÝ',
@@ -115,6 +142,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       title: 'PHÊ DUYỆT',
       items: [
         { label: 'Hồ sơ chờ phê duyệt', path: '/phe-duyet/cho-phe-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'board', module: 'Phê duyệt (APR)' },
+        { label: 'Bảng giá cần xử lý', path: '/bang-gia', icon: 'file', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
         APPROVAL_ASSIGNMENTS,
         APPROVAL_HISTORY,
       ],
@@ -151,7 +179,6 @@ export const WORKSPACE_SEARCH_PLACEHOLDER: Record<WorkspaceKey, string> = {
 
 /** Màn hình dùng chung cho mọi vai trò (không cần quyền nghiệp vụ). */
 export const ACCOUNT_NAV = {
-  coordination: { label: 'Yêu cầu phối hợp phòng ban', path: '/phe-duyet/phoi-hop', icon: 'users', module: 'Phối hợp rà soát hợp đồng' },
   profile: { label: 'Thông tin cá nhân', path: '/tai-khoan/thong-tin', icon: 'user', module: 'Tài khoản cá nhân' },
   changePassword: { label: 'Đổi mật khẩu', path: '/doi-mat-khau', icon: 'lock', module: 'UC-CHUNG-04 · Đổi mật khẩu' },
   contactAdmin: { label: 'Liên hệ Quản trị hệ thống', path: '/lien-he-quan-tri', icon: 'mail', module: 'Hỗ trợ người dùng' },
@@ -170,6 +197,7 @@ export function describePath(path: string, workspace?: WorkspaceKey): string {
  * Ưu tiên menu của phân hệ hiện tại vì cùng một đường dẫn có thể mang nhãn khác nhau.
  */
 export function findNavItem(pathname: string, workspace?: WorkspaceKey): NavItem | undefined {
+  if (pathname === COORDINATION_INBOX.path) return COORDINATION_INBOX;
   const shared = Object.values(ACCOUNT_NAV).find((item) => item.path === pathname);
   if (shared) return shared;
   const ordered = workspace

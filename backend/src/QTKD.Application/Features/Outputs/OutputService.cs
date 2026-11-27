@@ -1,0 +1,331 @@
+using System.Globalization;
+using System.Text.Json;
+using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Contracts;
+using QTKD.Domain.Contracts;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
+
+namespace QTKD.Application.Features.Outputs;
+
+public sealed class OutputService(IOutputRepository repository, IContractFileStorage storage, IAuditLogRepository audit, TimeProvider clock)
+{
+    private const string Document = "Document";
+    private const string Confirmed = "Confirmed";
+    private const string Exception = "Exception";
+    private static readonly HashSet<string> FileTypes = new(StringComparer.OrdinalIgnoreCase)
+        { ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png" };
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    public Task<OutputOptions> Options(Actor actor, CancellationToken ct) => repository.Options(actor, Now, ct);
+    public Task<OutputListItem> Get(Actor actor, Guid id, CancellationToken ct) => repository.Get(actor, id, Now, ct);
+    public Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, CancellationToken ct) => repository.Periods(actor, Now, ct);
+    public Task<OutputPeriodDetail> Period(Actor actor, Guid id, CancellationToken ct) => repository.Period(actor, id, Now, ct);
+
+    public async Task<object> List(Actor actor, OutputFilter filter, CancellationToken ct)
+    {
+        if (filter.Page is < 1 or > 100_000 || filter.From > filter.To || filter.From?.Year is < 1900 ||
+            filter.To?.Year is < 1900 or > 9998 || filter.Status is not (null or "Locked" or "Open"))
+            throw new BusinessException("OUTPUT_INVALID", 422);
+        var (items, total) = await repository.List(actor, filter, Now, ct);
+        return new { items, total };
+    }
+
+    public async Task<(string Name, Stream Content)> Download(Actor actor, Guid line, Guid id, CancellationToken ct)
+    {
+        var file = await repository.File(actor, line, id, Now, ct);
+        return (file.Name, storage.Open(file));
+    }
+
+    public async Task<IReadOnlyList<OutputCheck>> Check(Actor actor, OutputEntry entry, IReadOnlyList<OutputUpload?> uploads, CancellationToken ct)
+    {
+        var now = Now;
+        var (contract, billing, lines) = await Entry(actor, entry, now, ct);
+        if (await repository.IsLocked(contract.ContractId, billing, ct)) throw new BusinessException("OUTPUT_LOCKED");
+        return (await ValidateBatch(actor, contract, billing, lines, uploads, now, ct)).Select(x => x.Check).ToArray();
+    }
+
+    public async Task<IReadOnlyList<OutputListItem>> Create(Actor actor, OutputEntry entry, IReadOnlyList<OutputUpload?> uploads, CancellationToken ct)
+    {
+        var now = Now;
+        var (contract, billing, lines) = await Entry(actor, entry, now, ct);
+        var checks = await ValidateBatch(actor, contract, billing, lines, uploads, now, ct);
+        RequireBatch(checks, entry.AcceptExceptions);
+        var staged = new List<StagedContractFile>();
+        var keep = false;
+        try
+        {
+            foreach (var upload in uploads) staged.Add(await Stage(upload!, ct));
+            return await repository.Write<IReadOnlyList<OutputListItem>>(async () =>
+            {
+                var period = await repository.LockForEntry(contract.ContractId, billing, ct);
+                Open(period);
+                now = Now;
+                contract = await repository.InputContract(actor, contract.ContractId, now, ct);
+                var current = await ValidateBatch(actor, contract, billing, lines, uploads, now, ct);
+                RequireBatch(current, entry.AcceptExceptions);
+                var ids = new List<Guid>();
+                for (var index = 0; index < lines.Length; index++)
+                {
+                    var id = Guid.NewGuid();
+                    var input = lines[index];
+                    var item = new VolumeLine
+                    {
+                        VolumeLineId = id, VolumePeriodId = period.VolumePeriodId, RecordCode = $"SL-{billing[..4]}-{id:N}",
+                        SourceKind = Document, SourceKey = SourceKey(input.SourceKey), RecordedBy = actor.Id, RecordedAt = now, Version = 1,
+                    };
+                    Apply(item, input, current[index].Validation!.Area, current[index].Check.Exception, actor, now);
+                    var file = File(id, actor, staged[index], now);
+                    repository.AddLine(new(item, file, Version(item, file, actor, now)));
+                    ids.Add(id);
+                }
+                InvalidateReview(period);
+                if (current.Any(x => x.Check.Exception != null))
+                    await repository.Notify(period, actor, "exception", null,
+                        $"Kỳ sản lượng {billing} · {contract.ContractCode} có chứng từ ngoại lệ chờ xử lý.", false, now, ct);
+                await repository.Save(ct);
+                await audit.AppendAsync(new AuditEntry(actor.Id, "OUTPUT_RECORDED", "VolumePeriod", period.VolumePeriodId,
+                    new { lineIds = ids, period.Revision, exceptions = current.Count(x => x.Check.Exception != null) }, null), ct);
+                var items = new List<OutputListItem>();
+                foreach (var id in ids) items.Add(await repository.Get(actor, id, now, ct));
+                // Keep file contents if the database commits but the caller loses the response.
+                keep = true;
+                return items;
+            }, ct);
+        }
+        finally
+        {
+            if (!keep) foreach (var file in staged) storage.Discard(file);
+        }
+    }
+
+    public async Task<OutputListItem> Adjust(Actor actor, Guid id, OutputAdjustment request, OutputUpload? upload, CancellationToken ct)
+    {
+        Staff(actor);
+        var reason = Reason(request.Reason);
+        var now = Now;
+        var view = await repository.Get(actor, id, now, ct);
+        if (view.PeriodStatus == "Locked") throw new BusinessException("OUTPUT_LOCKED");
+        if (view.Version is null || view.Version != request.Version) throw new BusinessException("OUTPUT_STALE");
+        if (!ValidFile(upload)) throw new BusinessException("INVALID_FILE", 422);
+        var input = new OutputDraft(request.ServiceId, request.AreaId, request.Quantity, request.Unit, request.PerformedAt, view.SourceKey);
+        var staged = await Stage(upload!, ct);
+        var keep = false;
+        try
+        {
+            return await repository.Write(async () =>
+            {
+                var period = await repository.LockPeriod(view.PeriodId, ct);
+                Open(period);
+                now = Now;
+                var line = await repository.Edit(actor, id, now, ct);
+                if (line.Version is null || line.Version != request.Version) throw new BusinessException("OUTPUT_STALE");
+                var contract = await repository.InputContract(actor, period.ContractId, now, ct);
+                var (check, facts) = await Validate(actor, contract, period.BillingPeriod, input, now, 0, ct);
+                if (check.Error is not null) throw new BusinessException(check.Error, 422);
+                var before = Snapshot(line);
+                var changedAreaSource = line.SourceKind == "Area" && (line.ServiceId != input.ServiceId || line.AreaId != input.AreaId ||
+                    line.Quantity != input.Quantity || line.Unit != input.Unit?.Trim() || line.PerformedAt != input.PerformedAt.UtcDateTime);
+                Apply(line, input, facts!.Area, changedAreaSource ? "OUTPUT_SOURCE_RECHECK" : check.Exception, actor, now);
+                line.Version++;
+                var file = File(id, actor, staged, now);
+                repository.AddAdjustment(file, Version(line, file, actor, now, before, reason));
+                InvalidateReview(period);
+                await repository.Save(ct);
+                await audit.AppendAsync(new AuditEntry(actor.Id, "OUTPUT_ADJUSTED", "VolumeLine", id,
+                    new { line.Version, period.Revision, reason }, null), ct);
+                var result = await repository.Get(actor, id, now, ct);
+                keep = true;
+                return result;
+            }, ct);
+        }
+        finally { if (!keep) storage.Discard(staged); }
+    }
+
+    public async Task<OutputPeriodDetail> Review(Actor actor, Guid id, OutputReview request, string action, CancellationToken ct)
+    {
+        if (action == "submit") Staff(actor);
+        else if (actor.Role != nameof(UserRole.OperationsManager) || actor.ManagedDepartmentId != actor.DepartmentId)
+            throw new BusinessException("FORBIDDEN", 403);
+        var reason = action == "return" ? Reason(request.Reason) : null;
+        await repository.Period(actor, id, Now, ct);
+        return await repository.Write(async () =>
+        {
+            var period = await repository.LockPeriod(id, ct);
+            Open(period);
+            if (period.Revision != request.Revision) throw new BusinessException("OUTPUT_STALE");
+            var now = Now;
+            var current = await repository.Period(actor, id, now, ct);
+            if (action != "submit" && (period.Status != VolumeStatus.Confirmed || period.SubmittedRevision != period.Revision))
+                throw new BusinessException("OUTPUT_STALE");
+            if (action != "return" && (current.Blockers.Count != 0 || current.Lines.Count == 0))
+                throw new BusinessException("OUTPUT_BLOCKED", 409, new { blockers = current.Blockers });
+            var submitter = period.SubmittedBy;
+            switch (action)
+            {
+                case "submit":
+                    if (period.Status != VolumeStatus.Draft) throw new BusinessException("OUTPUT_STALE");
+                    period.SubmittedBy = actor.Id;
+                    period.SubmittedAt = now;
+                    period.SubmittedRevision = period.Revision;
+                    period.Status = VolumeStatus.Confirmed;
+                    period.ReturnReason = null;
+                    break;
+                case "return":
+                    InvalidateReview(period);
+                    period.ReturnReason = reason;
+                    break;
+                case "lock":
+                    var snapshot = new VolumePeriodVersion
+                    {
+                        VolumePeriodVersionId = Guid.NewGuid(), VolumePeriodId = id, Revision = period.Revision,
+                        LockedAt = now, LockedBy = actor.Id, Snapshot = JsonSerializer.Serialize(new
+                        {
+                            periodId = id, period.ContractId, period.BillingPeriod, period.Revision, current.Lines, current.Groups, current.Warnings,
+                        }, JsonOptions),
+                    };
+                    repository.AddSnapshot(snapshot);
+                    period.Status = VolumeStatus.Locked;
+                    period.LockedBy = actor.Id;
+                    period.LockedAt = now;
+                    break;
+                default: throw new ArgumentOutOfRangeException(nameof(action));
+            }
+            var title = $"Kỳ sản lượng {period.BillingPeriod} · {current.Period.ContractCode}";
+            var missingPrice = current.Warnings.Count > 0;
+            var text = action switch
+            {
+                "submit" => $"{title} chờ xem xét khóa kỳ.",
+                "return" => $"{title} cần hoàn thiện. Lý do: {reason}",
+                _ => $"{title} đã khóa." + (missingPrice ? " Còn dịch vụ thiếu bảng giá Effective." : ""),
+            };
+            await repository.Notify(period, actor, action, submitter, text, missingPrice, now, ct);
+            await repository.Save(ct);
+            await audit.AppendAsync(new AuditEntry(actor.Id, $"OUTPUT_PERIOD_{action.ToUpperInvariant()}", "VolumePeriod", id,
+                new { period.Revision, status = period.Status.ToString(), reason, current.Warnings }, null), ct);
+            return await repository.Period(actor, id, now, ct);
+        }, ct);
+    }
+
+    private static void Staff(Actor actor)
+    {
+        if (actor.Role != nameof(UserRole.OperationsStaff)) throw new BusinessException("FORBIDDEN", 403);
+    }
+
+    private async Task<(Contract Contract, string Billing, OutputDraft[] Lines)> Entry(Actor actor, OutputEntry entry, DateTime now, CancellationToken ct)
+    {
+        Staff(actor);
+        if (entry.Lines is not { Length: > 0 and <= 20 } || entry.Lines.Any(line => line is null) ||
+            entry.BillingPeriod is not { Length: 7 } billing ||
+            !DateOnly.TryParseExact(billing + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            throw new BusinessException("OUTPUT_INVALID", 422);
+        return (await repository.InputContract(actor, entry.ContractId, now, ct), billing, entry.Lines);
+    }
+
+    private async Task<List<(OutputCheck Check, OutputValidation? Validation)>> ValidateBatch(Actor actor, Contract contract, string billing,
+        OutputDraft[] lines, IReadOnlyList<OutputUpload?> uploads, DateTime now, CancellationToken ct)
+    {
+        if (lines.Length != uploads.Count) throw new BusinessException("OUTPUT_INVALID", 422);
+        var results = new List<(OutputCheck, OutputValidation?)>();
+        var seen = new HashSet<string>();
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var line = lines[index];
+            var key = SourceKey(line.SourceKey);
+            if (key.Length is < 1 or > 120 || key.Any(char.IsControl))
+                results.Add((new(index, "OUTPUT_INVALID", null, false), null));
+            else if (!ValidFile(uploads[index]))
+                results.Add((new(index, "INVALID_FILE", null, false), null));
+            else if (!seen.Add(key) || await repository.SourceExists(Document, key, ct))
+                results.Add((new(index, "OUTPUT_DUPLICATE", null, false), null));
+            else
+                results.Add(await Validate(actor, contract, billing, line, now, index, ct));
+        }
+        return results;
+    }
+
+    private async Task<(OutputCheck Check, OutputValidation? Validation)> Validate(Actor actor, Contract contract, string billing,
+        OutputDraft line, DateTime now, int index, CancellationToken ct)
+    {
+        if (line.ServiceId == Guid.Empty || line.Unit?.Trim().Length is not (> 0 and <= 50) ||
+            line.Quantity is not (>= 0 and <= 999999999999999.9999m) || decimal.Round(line.Quantity.Value, 4) != line.Quantity.Value ||
+            line.PerformedAt.Year is < 1900 or > 9998)
+            return (new(index, "OUTPUT_INVALID", null, false), null);
+        var date = DateOnly.FromDateTime(line.PerformedAt.UtcDateTime.AddHours(7));
+        if (date.ToString("yyyy-MM", CultureInfo.InvariantCulture) != billing)
+            return (new(index, "OUTPUT_INVALID", null, false), null);
+        var facts = await repository.Validate(actor, contract, line with { Unit = line.Unit!.Trim() }, date, now, ct);
+        if (facts.Service is null || (facts.Service.RequiresArea && line.AreaId is null))
+            return (new(index, "OUTPUT_INVALID", null, false), null);
+        var exception = !facts.InTerm ? "OUTPUT_OUTSIDE_TERM"
+            : !facts.AreaPermitted ? "OUTPUT_AREA_UNAVAILABLE"
+            : !facts.Offered ? "OUTPUT_OUTSIDE_SERVICE" : null;
+        return (new(index, null, exception, exception is null && !facts.HasPrice), facts);
+    }
+
+    private static void RequireBatch(IEnumerable<(OutputCheck Check, OutputValidation? Validation)> result, bool exceptions)
+    {
+        var check = result.Select(x => x.Check).FirstOrDefault(c => c.Error != null || (c.Exception != null && !exceptions));
+        if (check != null)
+        {
+            var code = check.Error ?? check.Exception!;
+            throw new BusinessException(code, code == "OUTPUT_DUPLICATE" ? 409 : 422, new { line = check.Index + 1 });
+        }
+    }
+
+    private static void Apply(VolumeLine line, OutputDraft input, Area? area, string? issue, Actor actor, DateTime now)
+    {
+        line.ServiceId = input.ServiceId;
+        line.AreaId = input.AreaId;
+        line.AreaCodeSnapshot = area?.AreaCode;
+        line.AreaNameSnapshot = area?.AreaName;
+        line.Quantity = input.Quantity!.Value;
+        line.Unit = input.Unit!.Trim();
+        line.PerformedAt = input.PerformedAt.UtcDateTime;
+        line.ExceptionCode = issue;
+        line.ConfirmationStatus = issue is null ? Confirmed : Exception;
+        line.ConfirmedAt = issue is null ? now : null;
+        line.ConfirmedBy = issue is null ? actor.Id : null;
+    }
+
+    private static void Open(VolumePeriod period)
+    {
+        if (period.Status == VolumeStatus.Locked) throw new BusinessException("OUTPUT_LOCKED");
+    }
+
+    private static void InvalidateReview(VolumePeriod period)
+    {
+        period.Revision++;
+        period.Status = VolumeStatus.Draft;
+        period.SubmittedRevision = null;
+        period.SubmittedBy = null;
+        period.SubmittedAt = null;
+    }
+
+    private static string SourceKey(string? key) => (key ?? "").Trim().ToUpperInvariant();
+    private static string Reason(string? value) => value?.Trim() is { Length: > 0 and <= 1000 } reason
+        ? reason : throw new BusinessException("OUTPUT_INVALID", 422);
+    private static string FileName(string value) => Path.GetFileName(value.Replace('\\', '/'));
+    private static bool ValidFile(OutputUpload? upload) => upload is { Length: > 0 and <= 20 * 1024 * 1024 }
+        && FileName(upload.Name) is { Length: > 0 and <= 255 } name && !name.Any(char.IsControl) && FileTypes.Contains(Path.GetExtension(name));
+    private Task<StagedContractFile> Stage(OutputUpload upload, CancellationToken ct) =>
+        storage.StageAsync(upload.Content, FileName(upload.Name), upload.Length, ct);
+    private static Attachment File(Guid line, Actor actor, StagedContractFile file, DateTime now) => new()
+    {
+        AttachmentId = Guid.NewGuid(), RecordType = DocumentRecordType.VolumeLine, VolumeLineId = line,
+        FileName = file.Name, FilePath = file.StorageKey, FileSize = file.Size,
+        ContentType = "application/octet-stream", UploadedBy = actor.Id, UploadedAt = now,
+    };
+    private static string Snapshot(VolumeLine line) => JsonSerializer.Serialize(new
+    {
+        line.ServiceId, line.AreaId, line.AreaCodeSnapshot, line.AreaNameSnapshot, line.Quantity, line.Unit, line.PerformedAt,
+        line.ConfirmationStatus, line.ConfirmedBy, line.ConfirmedAt, line.ExceptionCode,
+    }, JsonOptions);
+    private static VolumeLineVersion Version(VolumeLine line, Attachment file, Actor actor, DateTime now, string? before = null, string? reason = null) => new()
+    {
+        VolumeLineId = line.VolumeLineId, Version = line.Version!.Value, BeforeData = before, AfterData = Snapshot(line),
+        AttachmentId = file.AttachmentId, Reason = reason, ChangedBy = actor.Id, ChangedAt = now,
+    };
+}

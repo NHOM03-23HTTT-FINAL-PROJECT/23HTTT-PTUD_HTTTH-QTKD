@@ -50,7 +50,7 @@ try {
   const cancelledSession = await contract(); await session(cancelledSession, { status: 'Cancelled' });
   const expiredDocument = await contract({ end_date: '2021-01-01' }); await session(expiredDocument);
   const cancellation = await contract(); await session(cancellation);
-  await insert('contract_cancellation_request', { request_id: randomUUID(), contract_id: cancellation,
+  await insert('contract_cancellation_request', { contract_cancellation_request_id: randomUUID(), contract_id: cancellation,
     requested_by: source.owner_id, party: 'company', reason: 'QA pending cancellation', original_status: 'Approved',
     contract_version: 1, sales_assignee_id: fixture.ids.salesManager, board_assignee_id: fixture.ids.boardMember, status: 'pending-sales' });
   const child = await contract({ document_type: 'Appendix', parent_contract_id: pending, status: 'Draft' });

@@ -6,7 +6,6 @@ import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { SelectField } from '@/components/form/SelectField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { ApiError } from '@/lib/http/client';
 import { formatDateTime, formatMoney } from '@/utils/format';
 import { approvalApi, type AssignmentCandidate, type AssignmentItem, type ReviewDocument, type ReviewStep } from '../api/approvalApi';
@@ -60,7 +59,6 @@ export function ApprovalAssignmentPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (IS_MOCK_AUTH) return;
     let active = true;
     setLoadError(null);
     approvalApi.assignments()
@@ -80,7 +78,7 @@ export function ApprovalAssignmentPage() {
   const columns: Column<AssignmentItem>[] = [
     {
       key: 'contract', header: 'Hồ sơ',
-      render: ({ document }) => <span className="contract-list__stack"><strong>{document.title}</strong><small>{document.customerName} · lập bởi {document.ownerName} · {formatMoney(document.value)}</small></span>,
+      render: ({ document }) => <span className="contract-list__stack"><strong>{document.title}{document.documentType === 'appendix' && <> <StatusBadge label="Phụ lục" tone="info" /></>}</strong><small>{document.customerName} · lập bởi {document.ownerName} · {formatMoney(document.value)}</small></span>,
     },
     { key: 'submitted', header: 'Trình lúc', width: 150, render: ({ document }) => <span className="contract-list__stack"><span>{formatDateTime(document.submittedAt)}</span><small>Lượt {document.roundNo}</small></span> },
     {
@@ -115,23 +113,19 @@ export function ApprovalAssignmentPage() {
           <p>Chỉ hồ sơ đã đến bước của bộ phận bạn và đang chờ phân công. Mỗi bước được giao một lần, có thể tự nhận; người được giao không thay đổi.</p>
         </div>
       </div>
-
-      {IS_MOCK_AUTH && <Alert tone="info" title="Chỉ hoạt động khi kết nối hệ thống">Phân công người duyệt đọc và ghi dữ liệu thật. Chạy với VITE_AUTH_MODE=api để sử dụng; prototype mock tự giao người duyệt mặc định.</Alert>}
       {notice && <Alert tone="success" title="Đã phân công">{notice}</Alert>}
 
-      {!IS_MOCK_AUTH && (
-        <section className="contract-results">
-          <div className="contract-results__header">
-            <h2>{items ? `${rows.length} hồ sơ` : 'Đang tải…'}</h2>
-            <Button variant="secondary" onClick={() => setRetry(n => n + 1)}>Tải lại</Button>
-          </div>
-          {loadError && <div className="contract-results__message"><Alert tone="danger" title={loadError} action={<button type="button" className="alert__link" onClick={() => setRetry((n) => n + 1)}>Tải lại</button>}>Chỉ trưởng bộ phận phụ trách bước duyệt mới thấy hồ sơ tại đây.</Alert></div>}
-          {items && !loadError && rows.length === 0 && (
-            <div className="contract-results__message"><Alert tone="info" title="Không có hồ sơ cần phân công">Hồ sơ chưa đến lượt, đã có người được giao hoặc lượt duyệt đã kết thúc.</Alert></div>
-          )}
-          {items && !loadError && rows.length > 0 && <DataTable columns={columns} rows={rows} rowKey={(item) => item.document.id} />}
-        </section>
-      )}
+      <section className="contract-results">
+        <div className="contract-results__header">
+          <h2>{items ? `${rows.length} hồ sơ` : 'Đang tải…'}</h2>
+          <Button variant="secondary" onClick={() => setRetry(n => n + 1)}>Tải lại</Button>
+        </div>
+        {loadError && <div className="contract-results__message"><Alert tone="danger" title={loadError} action={<button type="button" className="alert__link" onClick={() => setRetry((n) => n + 1)}>Tải lại</button>}>Chỉ trưởng bộ phận phụ trách bước duyệt mới thấy hồ sơ tại đây.</Alert></div>}
+        {items && !loadError && rows.length === 0 && (
+          <div className="contract-results__message"><Alert tone="info" title="Không có hồ sơ cần phân công">Hồ sơ chưa đến lượt, đã có người được giao hoặc lượt duyệt đã kết thúc.</Alert></div>
+        )}
+        {items && !loadError && rows.length > 0 && <DataTable columns={columns} rows={rows} rowKey={(item) => item.document.id} />}
+      </section>
 
       {target && (
         <AssignDialog

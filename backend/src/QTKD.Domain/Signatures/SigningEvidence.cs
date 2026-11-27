@@ -16,17 +16,3 @@ public sealed class SigningEvidence
     public DateTime ExpiresAt { get; set; }
     public DateTime CreatedAt { get; set; }
 }
-
-public sealed class SigningMail
-{
-    public Guid Id { get; set; }
-    public Guid SigningSessionId { get; set; }
-    public string Party { get; set; } = "customer";
-    public string Recipient { get; set; } = "";
-    // Needed to deliver after a process restart. Never return or log this bearer URL.
-    public string Body { get; set; } = "";
-    public string State { get; set; } = "Pending";
-    public int Attempts { get; set; }
-    public DateTime NextAttemptAt { get; set; }
-    public DateTime? SentAt { get; set; }
-}

@@ -10,20 +10,37 @@ Phải dừng API cũ trong lúc áp migration, triển khai API mới sau khi s
 
 ## Cập nhật 04/11/2026: EF Core sở hữu schema
 
-Từ ngày này, **EF Core quản lý migration của toàn bộ schema `qtkd`** và Prisma đã bị gỡ khỏi repo. Schema giữ nguyên: 32 bảng, gồm 26 bảng dictionary, 3 bảng Identity và 3 bảng vận hành hợp đồng (`contract_cancellation_request`, `contract_delivery`, `idempotency_request`), cùng 20 enum, CHECK, trigger, RLS và dữ liệu quyền ban đầu. Code hợp đồng/phê duyệt vẫn dùng SQL thô. Notifications dùng EF Core LINQ.
+Từ ngày này, **EF Core quản lý migration của toàn bộ schema `qtkd`**. Schema giữ nguyên: 32 bảng, gồm 26 bảng dictionary, 3 bảng Identity và 3 bảng vận hành hợp đồng (`contract_cancellation_request`, `contract_delivery`, `idempotency_request`), cùng 20 enum, CHECK, trigger, RLS và dữ liệu quyền ban đầu. Mọi repository truy cập DB bằng EF Core LINQ (xem mục khóa dòng bên dưới).
 
 | Nội dung | Vị trí |
 | --- | --- |
 | DbContext sở hữu migration | `backend/src/QTKD.Infrastructure/Persistence/QtkdDbContext.cs` (`IdentityDbContext` chỉ map một phần cho Identity, không sinh migration) |
-| Model bảng | `Persistence/Schema/` (entity, enum) và `Persistence/Configurations/<Module>/` |
+| Model bảng | Entity/enum ở `backend/src/QTKD.Domain/Entities` và `QTKD.Domain/Enums`; mapping ở `Persistence/Configurations/<Module>/` |
 | Migration | `Persistence/Migrations/`; SQL viết tay ở `Persistence/Migrations/Sql/` |
-| Bảng lịch sử | `qtkd."__EFMigrationsHistory"` (`qtkd._prisma_migrations` giữ lại làm lịch sử) |
-| Công cụ DB | `backend/src/QTKD.DbTool` (connection-check, status, adopt, migrate, seed) |
+| Bảng lịch sử | `qtkd.ef_migrations_history` |
+| Công cụ DB | `backend/src/QTKD.DbTool` (connection-check, status, check, migrate, seed) |
 | Fixture demo | `Persistence/Seed/demo-seed.json` (chuyển nguyên từ `seed-data.ts`) |
 
-**9 migration đầu** (`2026110x000x00_Prisma*`) là bản sao 1:1 của 9 migration Prisma cũ. Mỗi migration chạy đúng file SQL gốc, chỉ bỏ dòng `BEGIN;`/`COMMIT;` vì EF tự bọc transaction. `PrismaManagerRoles` chạy ngoài transaction vì giá trị enum mới phải commit trước khi dùng. Migration `*_EfHistoryRls` là migration EF đầu tiên: bật RLS cho bảng lịch sử EF, và snapshot của nó chứa model đầy đủ, nên các migration sau sinh tự động bằng `dotnet ef migrations add`.
+**9 migration đầu** (`2026110x000x00_Baseline*`) dựng schema gốc. Mỗi migration chạy đúng một file SQL trong `Migrations/Sql`, chỉ bỏ dòng `BEGIN;`/`COMMIT;` vì EF tự bọc transaction. `BaselineManagerRoles` chạy ngoài transaction vì giá trị enum mới phải commit trước khi dùng. Migration `*_EfHistoryRls` là migration EF đầu tiên: bật RLS cho bảng lịch sử EF, và snapshot của nó chứa model đầy đủ, nên các migration sau sinh tự động bằng `dotnet ef migrations add`.
 
 Model EF mô tả bảng, cột, kiểu, default, PK/FK, index thường, sequence và enum. **CHECK, trigger, function, RLS, index biểu thức/partial** chỉ có trong SQL. Muốn đổi những phần này thì thêm `migrationBuilder.Sql(...)`, hoặc thêm file vào `Migrations/Sql` rồi gọi `MigrationSql.Run`. EF không biểu diễn được `ON UPDATE` của FK. FK cũ giữ nguyên `ON UPDATE RESTRICT/CASCADE` trong DB; FK mới sẽ là `NO ACTION`.
+
+## Quy ước đặt tên (18/11/2026)
+
+Migration `20261118063942_RenameKeysToConvention` đổi tên cho đồng bộ, không đổi dữ liệu:
+
+- Khóa chính đại diện là `<bảng>_id` (ví dụ `approval_round_id`, `audit_log_id`, `user_account_id`, `mail_outbox_id`); khóa ngoại trỏ tới nó dùng cùng tên (`approval_step.approval_round_id`, `*.payment_statement_id`, `login_session.user_account_id`...). Khóa ngoại mang vai trò giữ tên vai trò (`owner_id`, `created_by`, `original_statement_id`...).
+- Khóa tự nhiên: `permission.permission_code`, `role_definition.role` (cùng tên với `user_account.role`, `role_permission.role`).
+- `customer.customer_updated_at` → `customer.updated_at`, như `contract.updated_at`.
+- Constraint/index: `<bảng>_pkey`, `<bảng>_<cột>_fkey`, `<bảng>_<cột>_key` (unique), `<bảng>_<cột>_idx`; bỏ các tên kiểu EF `PK_`/`FK_`/`IX_` và hậu tố `_fk`.
+- Bảng lịch sử EF: `qtkd.ef_migrations_history`. DB đã có `__EFMigrationsHistory` phải đổi tên bảng này **trước** khi chạy `migrate` (Supabase dùng chung đã đổi ngày 18/11/2026):
+
+```sql
+ALTER TABLE qtkd."__EFMigrationsHistory" RENAME TO ef_migrations_history;
+ALTER TABLE qtkd.ef_migrations_history RENAME CONSTRAINT "PK___EFMigrationsHistory" TO "PK_ef_migrations_history";
+```
+
+Tên thuộc tính C# của entity không đổi (ví dụ `ApprovalRound.RoundId` map sang `approval_round_id`); JSON của API giữ nguyên.
 
 ## Kiểm tra offline
 
@@ -38,7 +55,7 @@ npm run check
 
 - `npm test`: catalog quyền trong fixture khớp FE (`frontend/src/constants/roles.ts`), BE (`IdentityPolicies.cs`) và SQL grants.
 - `npm run test:ef-parity`: dựng 2 PostgreSQL bằng PGlite (WASM). Một DB chạy các file SQL migration, một DB chạy DDL sinh từ model EF (`dotnet ef dbcontext script`). Sau đó so bảng, cột, PK/FK, index, sequence và enum. Phần chỉ có ở SQL phải nằm trong danh sách cho phép trong test.
-- `npm run test:dbtool`: chạy `QTKD.DbTool` thật trên PGlite. Kịch bản 1 là DB trống: `migrate`, `seed` 2 lần (lần 2 không đổi gì, không reset mật khẩu), `status`. Kịch bản 2 là DB kiểu Prisma: `migrate` bị chặn, `adopt` 2 lần, rồi `migrate` chỉ chạy migration EF.
+- `npm run test:dbtool`: chạy `QTKD.DbTool` thật trên PGlite. Kịch bản 1 là DB trống: `migrate`, `seed` 2 lần (lần 2 không đổi gì, không reset mật khẩu), `status`.
 
 Thêm các lệnh sau:
 
@@ -56,20 +73,9 @@ Nếu kết nối lỗi, chạy `npm run connection:check` (chỉ `SELECT 1`, kh
 2. Dùng DB/.env nhận riêng từ nhóm, hoặc copy `.env.example`. Giữ `schema=qtkd` và `sslmode=verify-full`; URL-encode ký tự đặc biệt trong mật khẩu. Nếu `sslrootcert` là đường dẫn tương đối, nó được tính từ thư mục chứa `.env`, ví dụ `sslrootcert=./.env.supabase-ca.crt`. `SEED_PASSWORD` chỉ cần khi seed: tối thiểu 12 ký tự, tối đa 72 byte UTF-8.
 3. Thành viên chỉ dùng DB chung thì chỉ chạy `npm run connection:check` và `npm run migrate:status`. Các lệnh ghi dưới đây dành cho người phụ trách DB.
 
-**DB chung hiện có (do Prisma dựng), chỉ làm một lần:**
+**DB mới hoặc DB chung:** `npm run migrate:deploy`, rồi `npm run seed` nếu cần dữ liệu demo.
 
-```powershell
-npm run migrate:status   # báo "DB do Prisma dựng, chưa adopt"
-npm run migrate:adopt    # kiểm tra đủ 9 dòng _prisma_migrations, ghi 9 id EF; không chạy DDL
-npm run migrate:deploy   # chỉ chạy migration EF mới (EfHistoryRls)
-npm run migrate:status   # 10 applied, 0 pending
-```
-
-`adopt` từ chối nếu `_prisma_migrations` thiếu một migration trong baseline, có migration lạ, hoặc có migration đã rollback. `migrate` từ chối DB Prisma chưa adopt, để không chạy lại DDL baseline.
-
-**DB mới:** `npm run migrate:deploy`, rồi `npm run seed` nếu cần dữ liệu demo.
-
-Các lệnh trên **kết nối và ghi lên Supabase thật**. Công cụ từ chối host local, URL mẫu và Transaction pooler. Riêng tùy chọn `--disposable-local` cho phép `127.0.0.1`, và chỉ dùng cho test PGlite. `.env` đã được Git ignore. Không commit password, service key hoặc connection string. Không dùng `dotnet ef database update` lên DB chung vì lệnh này bỏ qua bước kiểm tra adopt. Không chạy lại SQL thủ công.
+Các lệnh trên **kết nối và ghi lên Supabase thật**. Công cụ từ chối host local, URL mẫu và Transaction pooler. Riêng tùy chọn `--disposable-local` cho phép `127.0.0.1`, và chỉ dùng cho test PGlite. `.env` đã được Git ignore. Không commit password, service key hoặc connection string. Không dùng `dotnet ef database update` lên DB chung ; luôn dùng `QTKD.DbTool`. Không chạy lại SQL thủ công.
 
 Sau khi migrate/seed, dùng [scripts/verify-supabase.sql](scripts/verify-supabase.sql) để kiểm tra đọc.
 
@@ -81,18 +87,15 @@ Sau baseline của main, migration EF `20261105104547_CustomerFlow` bổ sung b�
 `customer_profile_data`, `customer_operation`, `customer_status_outbox`, `customer_status_delegation`
 và ba cột `customer_updated_at`, `flow_revision`, `review_metadata` vào hai bảng customer/decision.
 Model/configuration, Designer và snapshot đã được cập nhật; CHECK/trigger/RLS nằm trong SQL của migration EF.
-Không dùng ba migration Prisma khách hàng cũ. Số bảng ứng dụng là 36; sau migrate đầy đủ là 11 applied, 0 pending.
+Số bảng ứng dụng là 36; sau migrate đầy đủ là 11 applied, 0 pending.
 
 Migration không gán metadata tạo giả cho khách cũ; bảng vận hành mới không cần fixture giả.
 Lịch sử Suspend được giữ để đọc/kích hoạt lại. SYS-CUS-03 được bổ sung lại ngày 06/11/2026,
 dùng các bảng/cột/enum hiện có; lần bổ sung này không tạo migration hoặc sửa schema Supabase.
 Down của migration mới từ chối xóa lịch sử; thay đổi tiếp bằng migration tiến.
-Kết quả DB trống, nâng cấp từ main có dữ liệu, adopt, RLS và test nghiệp vụ ở
+Kết quả DB trống, nâng cấp từ main có dữ liệu, RLS và test nghiệp vụ ở
 [báo cáo khách hàng](../docs/testing/test-cases/customers-main-ef.md).
 Chỉ đã áp trên DB thử nghiệm riêng, chưa áp lên Supabase dùng chung.
-
-Nếu một DB từng chạy các migration Prisma customer ngoài chín migration baseline, guard adopt vẫn từ chối;
-cần đối chiếu riêng, không tự thêm lịch sử EF hoặc chạy DDL lần nữa.
 
 Chạy trong `backend/`:
 
@@ -102,14 +105,13 @@ dotnet ef migrations add <Ten> -p src/QTKD.Infrastructure -s src/QTKD.Infrastruc
 
 Sửa entity/configuration trước, rồi review file sinh ra. Thêm SQL cho CHECK/trigger/RLS nếu cần. Bảng mới phải bật RLS và thu hồi quyền `anon`/`authenticated` như các bảng khác. Sau đó chạy `npm run check` trong `DB/`.
 
-Các module duyệt/hợp đồng ghi DB bằng SQL thô. Đổi tên cột/enum thì phải sửa cả những chỗ đó.
+Repository chỉ dùng EF Core LINQ. Khóa dòng PostgreSQL viết bằng `.ForUpdate()` / `.ForShare()` (`Persistence/RowLocks.cs`): interceptor nối `FOR UPDATE`/`FOR SHARE` vào câu SELECT; bảng chỉ dùng để lọc đặt trong `Any()` để không bị khóa. Advisory lock dùng `Database.AdvisoryLockAsync`, sequence dùng `QtkdDbContext.NextValueAsync`. Bộ seed của `QTKD.DbTool` vẫn chèn bằng SQL vì đọc fixture JSON theo tên bảng.
 
 ## File
 
 | File | Vai trò |
 | --- | --- |
 | `data-dictionary/source-columns.json` | Bảng/cột/FK trích từ tài liệu nguồn; `DatabaseToolingTests` đối chiếu với model EF |
-| `data-dictionary/baseline.prisma` | Bản schema gốc từ dictionary, chỉ để tham chiếu (không chạy) |
 | `data-dictionary/DECISIONS.md` | Quyết định kiểu dữ liệu, ràng buộc, chuyển sang EF Core |
 | `scripts/verify-supabase.sql` | Truy vấn đọc để kiểm tra sau migrate/seed |
 | `scripts/bcrypt-interop.mjs` | Cầu nối bcryptjs cho test Identity của backend |

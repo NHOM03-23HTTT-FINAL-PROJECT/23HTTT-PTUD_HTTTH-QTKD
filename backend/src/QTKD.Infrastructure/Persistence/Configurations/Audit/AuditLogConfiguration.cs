@@ -6,18 +6,19 @@ using UserStatus = QTKD.Domain.Identity.UserStatus;
 using SessionEndReason = QTKD.Domain.Identity.SessionEndReason;
 using RecordType = QTKD.Domain.Notifications.RecordType;
 using SendStatus = QTKD.Domain.Notifications.SendStatus;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Audit;
 
-/// <summary>qtkd.audit_log. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.audit_log. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
 {
     public void Configure(EntityTypeBuilder<AuditLog> b)
     {
         b.ToTable("audit_log");
         b.HasKey(x => x.LogId).HasName("audit_log_pkey");
-        b.Property(x => x.LogId).HasColumnName("log_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.LogId).HasColumnName("audit_log_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.EntityType).HasColumnName("entity_type").HasColumnType("character varying(100)");
         b.Property(x => x.EntityId).HasColumnName("entity_id").HasColumnType("uuid");
         b.Property(x => x.Action).HasColumnName("action").HasColumnType("character varying(100)");

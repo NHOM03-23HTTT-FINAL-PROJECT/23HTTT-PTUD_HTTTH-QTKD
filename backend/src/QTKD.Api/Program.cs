@@ -127,21 +127,26 @@ builder.Services.AddRateLimiter(options =>
 });
 var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins(allowedOrigins)
-    .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE").WithHeaders("Content-Type", "Authorization", "X-QTKD-CSRF", "Idempotency-Key").AllowCredentials()));
+    .WithExposedHeaders("X-QTKD-Handover").WithMethods("GET", "POST", "PUT", "PATCH", "DELETE").WithHeaders("Content-Type", "Authorization", "X-QTKD-CSRF", "Idempotency-Key").AllowCredentials()));
 
+builder.Services.AddDataProtection();
 builder.Services.AddControllers().AddJsonOptions(options =>
 {
     options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
 });
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = 21 * 1024 * 1024);
-builder.Services.AddSingleton(sp => NpgsqlDataSource.Create(
-    sp.GetRequiredService<IConfiguration>().GetConnectionString("Identity")!));
-builder.Services.AddSingleton<PgDatabase>();
 builder.Services.AddScoped<ICurrentActor, CurrentActor>();
 builder.Services.AddScoped<IContractFileStorage>(_ => new ContractFileStorage(
     Path.GetFullPath(builder.Configuration["Storage:Root"] ?? Path.Combine(builder.Environment.ContentRootPath, ".data", "uploads"))));
 builder.Services.AddScoped<ContractService>();
+builder.Services.AddScoped<ContractWithdrawalService>();
 builder.Services.AddScoped<AppendixService>();
+builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceListService>();
+builder.Services.AddScoped<IOutputRepository, OutputRepository>();
+builder.Services.AddScoped<QTKD.Application.Features.Outputs.OutputService>();
+builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceConfirmationService>();
+builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceApprovalService>();
+builder.Services.AddSingleton<QTKD.Application.Common.Interfaces.IPriceMailSender, QTKD.Infrastructure.Signatures.PriceMailSender>();
 builder.Services.AddScoped<EffectiveContractService>();
 builder.Services.AddScoped<SigningService>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Signing").Get<SigningOptions>() ?? new SigningOptions());
@@ -160,13 +165,23 @@ if (!builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<SigningMailWorker>();
     builder.Services.AddHostedService<ContractLifecycleWorker>();
+    builder.Services.AddHostedService<QTKD.Infrastructure.Contracts.ContractDeliveryWorker>();
 }
 builder.Services.AddQtkdPersistence(
     sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Identity") ?? throw new InvalidOperationException("ConnectionStrings:Identity is required."),
     enumNames);
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesDashboardService>();
+builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesManagerDashboardService>();
+builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsStaffDashboardService>();
+builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsManagerDashboardService>();
 builder.Services.AddScoped<ICustomerStatusSource, PostgresCustomerStatusSource>();
 builder.Services.AddScoped<CustomerService>();
+builder.Services.AddScoped<QTKD.Application.Features.Prices.PriceVersionService>();
+builder.Services.AddScoped<QTKD.Application.Features.Prices.IPriceRepository, QTKD.Infrastructure.Repositories.PriceRepository>();
+builder.Services.AddOptions<QTKD.Infrastructure.Pricing.PriceEffectivityOptions>().BindConfiguration("Pricing:Effectivity");
+if (builder.Configuration.GetValue("Pricing:Effectivity:Enabled", !builder.Environment.IsEnvironment("Testing")))
+    builder.Services.AddHostedService<QTKD.Infrastructure.Pricing.PriceEffectivityWorker>();
 builder.Services.AddOptions<NotificationDeliveryOptions>().BindConfiguration("Notifications:Delivery")
     .Validate(o => o.BatchSize is >= 1 and <= 1000 && o.PollSeconds is >= 1 and <= 300,
         "Notification delivery batch size or polling interval is invalid.").ValidateOnStart();
@@ -184,7 +199,7 @@ app.Use(async (context, next) =>
     catch (BusinessException error)
     {
         context.Response.StatusCode = error.Status;
-        var body = System.Text.Json.JsonSerializer.SerializeToNode(error.Details ?? new { }, PgDatabase.Json)!.AsObject();
+        var body = System.Text.Json.JsonSerializer.SerializeToNode(error.Details ?? new { }, System.Text.Json.JsonSerializerOptions.Web)!.AsObject();
         body["code"] = error.Code;
         await context.Response.WriteAsJsonAsync(body);
     }

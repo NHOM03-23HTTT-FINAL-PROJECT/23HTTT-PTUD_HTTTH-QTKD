@@ -4,14 +4,14 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Identity;
 
-/// <summary>qtkd.user_account. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.user_account. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAccount>
 {
     public void Configure(EntityTypeBuilder<UserAccount> b)
     {
         b.ToTable("user_account");
         b.HasKey(x => x.UserId).HasName("user_account_pkey");
-        b.Property(x => x.UserId).HasColumnName("user_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.UserId).HasColumnName("user_account_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.Username).HasColumnName("username").HasColumnType("character varying(100)");
         b.Property(x => x.CompanyEmail).HasColumnName("company_email").HasColumnType("character varying(254)");
         b.Property(x => x.PasswordHash).HasColumnName("password_hash").HasColumnType("text");

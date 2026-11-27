@@ -2,15 +2,18 @@ using Microsoft.EntityFrameworkCore;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Identity;
+using QTKD.Domain.Notifications;
 using QTKD.Infrastructure.Persistence;
-using AuditLog = QTKD.Infrastructure.Persistence.Schema.AuditLog;
-using Contract = QTKD.Infrastructure.Persistence.Schema.Contract;
-using ContractItem = QTKD.Infrastructure.Persistence.Schema.ContractItem;
-using Customer = QTKD.Infrastructure.Persistence.Schema.Customer;
-using PriceList = QTKD.Infrastructure.Persistence.Schema.PriceList;
-using PriceListLine = QTKD.Infrastructure.Persistence.Schema.PriceListLine;
-using PriceListStatus = QTKD.Infrastructure.Persistence.Schema.PriceListStatus;
-using VolumeLine = QTKD.Infrastructure.Persistence.Schema.VolumeLine;
+using AuditLog = QTKD.Domain.Entities.AuditLog;
+using Contract = QTKD.Domain.Entities.Contract;
+using ContractDocumentType = QTKD.Domain.Enums.ContractDocumentType;
+using ContractStatus = QTKD.Domain.Enums.ContractStatus;
+using ContractItem = QTKD.Domain.Entities.ContractItem;
+using Customer = QTKD.Domain.Entities.Customer;
+using PriceList = QTKD.Domain.Entities.PriceList;
+using PriceListLine = QTKD.Domain.Entities.PriceListLine;
+using PriceListStatus = QTKD.Domain.Enums.PriceListStatus;
+using VolumeLine = QTKD.Domain.Entities.VolumeLine;
 
 namespace QTKD.Infrastructure.Repositories;
 
@@ -31,6 +34,16 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
         if (query.ParentAreaId is { } parentId) areas = areas.Where(a => a.ParentAreaId == parentId);
         if (query.ParentCode is { } parentCode)
             areas = areas.Where(a => a.ParentArea != null && a.ParentArea.AreaCode.ToLower() == parentCode);
+        if (query.AreaIds is { } ids) areas = areas.Where(a => ids.Contains(a.AreaId));
+        if (query.Contract is { } contract)
+            areas = areas.Where(a => db.Set<ContractItem>().Any(i => i.AreaId == a.AreaId
+                && db.Set<Contract>().Any(c => c.ContractId == i.ContractId
+                    && (c.ContractCode.ToLower().Contains(contract) || c.Title.ToLower().Contains(contract)))));
+        if (query.Customer is { } customer)
+            areas = areas.Where(a => db.Set<ContractItem>().Any(i => i.AreaId == a.AreaId
+                && db.Set<Contract>().Any(c => c.ContractId == i.ContractId
+                    && db.Set<Customer>().Any(k => k.CustomerId == c.CustomerId && (k.CustomerCode.ToLower().Contains(customer)
+                        || k.CustomerName.ToLower().Contains(customer) || k.TaxCode.Contains(customer))))));
 
         var total = await areas.CountAsync(ct);
         var items = await areas.OrderBy(a => a.Level).ThenBy(a => a.AreaCode)
@@ -146,7 +159,7 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
         var ids = lines.Select(l => l.PriceListId).Distinct().ToList();
 
         var lists = await (from p in db.Set<PriceList>().AsNoTracking()
-                           where ids.Contains(p.PriceListId)
+                           where ids.Contains(p.PriceListId) && p.EffectiveFrom != null && p.EffectiveTo != null
                            join c in db.Set<Contract>().AsNoTracking() on p.ContractId equals c.ContractId into contracts
                            from c in contracts.DefaultIfEmpty()
                            join cu in db.Set<Customer>().AsNoTracking() on c.CustomerId equals cu.CustomerId into customers
@@ -162,7 +175,7 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
         return lists.Select(p =>
         {
             var names = lines.Where(l => l.PriceListId == p.PriceListId && l.Name != null).Select(l => l.Name).ToList();
-            return new AreaPriceListRecord(p.PriceListId, p.Version, p.EffectiveFrom, p.EffectiveTo, p.Effective, p.Title,
+            return new AreaPriceListRecord(p.PriceListId, p.Version, p.EffectiveFrom!.Value, p.EffectiveTo!.Value, p.Effective, p.Title,
                 p.Customer, names.Count == 0 ? null : string.Join(", ", names));
         }).ToList();
     }
@@ -175,4 +188,64 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
                orderby c.StartDate descending
                select new AreaContractRecord(c.Title, cu == null ? null : cu.CustomerName, c.StartDate, c.EndDate))
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<AffectedContractItem>> AffectedContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
+    {
+        var rows = await (from i in db.Set<ContractItem>().AsNoTracking()
+                          where i.AreaId != null && areaIds.Contains(i.AreaId.Value)
+                          join c in db.Set<Contract>().AsNoTracking() on i.ContractId equals c.ContractId
+                          where (c.Status == ContractStatus.Approved || c.Status == ContractStatus.Signed || c.Status == ContractStatus.Active)
+                              && c.DocumentType == ContractDocumentType.Contract
+                          join s in db.Services.AsNoTracking() on i.ServiceId equals s.ServiceId
+                          join a in db.Areas.AsNoTracking() on i.AreaId equals a.AreaId
+                          join o in db.UserAccounts.AsNoTracking() on c.OwnerId equals o.UserId
+                          orderby c.ContractCode, s.ServiceName, a.AreaCode
+                          select new
+                          {
+                              c.ContractId, c.ContractCode, c.OwnerId, OwnerStatus = o.Status,
+                              DepartmentId = c.OwningDepartmentId ?? o.DepartmentId, s.ServiceName, a.AreaCode,
+                          })
+            .ToListAsync(ct);
+
+        // The active Sales Manager of each owning department receives the notice when the owner left.
+        var departments = rows.Select(r => r.DepartmentId).Distinct().ToList();
+        var managers = await (from d in db.Departments.AsNoTracking()
+                              where departments.Contains(d.DepartmentId)
+                              join m in db.UserAccounts.AsNoTracking() on d.ManagerId equals m.UserId
+                              where m.Role == UserRole.SalesManager && m.Status == UserStatus.Active
+                              select new { d.DepartmentId, m.UserId })
+            .ToDictionaryAsync(x => x.DepartmentId, x => x.UserId, ct);
+
+        return rows.Select(r => new AffectedContractItem(r.ContractId, r.ContractCode, r.OwnerId,
+                r.OwnerStatus == UserStatus.Active, managers.TryGetValue(r.DepartmentId, out var manager) ? manager : null,
+                r.ServiceName, r.AreaCode))
+            .ToList();
+    }
+
+    public void AddNotification(Guid recipientId, RecordType recordType, Guid recordId, string content, string sourceEventKey) =>
+        db.Notifications.Add(new Notification
+        {
+            NotificationId = Guid.NewGuid(), RecipientId = recipientId, RecordType = recordType, RecordId = recordId,
+            Content = content, SourceEventKey = sourceEventKey, SendStatus = SendStatus.Pending, IsRead = false,
+        });
+
+    public async Task<IReadOnlyList<Guid>> AssignedAreaIdsAsync(Guid userId, DateTime now, CancellationToken ct) =>
+        await db.AreaAssignments.AsNoTracking()
+            .Where(a => a.UserId == userId && a.FromDate <= now && (a.ToDate == null || a.ToDate > now))
+            .Select(a => a.AreaId).Distinct().ToListAsync(ct);
+
+    public Task<Area?> FindDraftAsync(Guid ownerId, CancellationToken ct) =>
+        db.Areas.IgnoreQueryFilters().Include(a => a.ParentArea)
+            .FirstOrDefaultAsync(a => a.IsDraft && a.DraftOwnerId == ownerId, ct);
+
+    public void Remove(Area draft) => db.Areas.Remove(draft);
+
+    public Task<string?> EditDraftAsync(Guid areaId, Guid userId, CancellationToken ct) =>
+        db.Database.SqlQuery<string?>($"SELECT (edit_drafts -> {userId.ToString()})::text AS \"Value\" FROM qtkd.area WHERE area_id = {areaId}")
+            .FirstOrDefaultAsync(ct);
+
+    public Task SaveEditDraftAsync(Guid areaId, Guid userId, string? json, CancellationToken ct) => json is null
+        ? db.Database.ExecuteSqlInterpolatedAsync($"UPDATE qtkd.area SET edit_drafts = edit_drafts - {userId.ToString()} WHERE area_id = {areaId}", ct)
+        : db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE qtkd.area SET edit_drafts = jsonb_set(edit_drafts, ARRAY[{userId.ToString()}], CAST({json} AS jsonb)) WHERE area_id = {areaId}", ct);
 }

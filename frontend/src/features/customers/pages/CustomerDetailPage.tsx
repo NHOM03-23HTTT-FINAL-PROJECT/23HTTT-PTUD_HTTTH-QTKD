@@ -1,12 +1,13 @@
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import { formatDate, formatDateTime, initials, todayIso } from '@/utils/format';
+import { formatDate, formatDateTime, todayIso } from '@/utils/format';
+import { CurrentContactSummary } from '../components/CustomerDirectory';
+import { priceStatusLabel } from '@/features/pricing/PriceVersionsPanel';
 import { customerStatusApi } from '../api/customerStatusApi';
 import { ContractsTab, PaymentsTab, PriceListsTab } from '../components/CustomerRecordTabs';
 import {
@@ -28,9 +29,10 @@ import { useCustomerCatalogs } from '../hooks/useCustomerCatalogs';
 import { useCustomerStatusPermissions } from '../hooks/useCustomerStatusPermissions';
 import type { Customer, CustomerField, CustomerHistoryEntry, CustomerStatus, EditableCustomerField } from '../types/customer';
 import type { CustomerRecordGroup } from '../types/customerRecords';
-import { CUSTOMER_FIELD_LABELS } from '../utils/customerChanges';
+import { CUSTOMER_FIELD_LABELS, CUSTOMER_HISTORY_LABELS } from '../utils/customerChanges';
 import { contractStatusAt, priceApplies } from '../utils/customerRecords';
 import './CustomerPages.css';
+import { CustomerCoordinationCard } from '../components/CustomerCoordinationPanels';
 import './CustomerStatus.css';
 import './CustomerList.css';
 import './CustomerRecords.css';
@@ -117,7 +119,7 @@ function CannotOpenProfile() {
 function CustomerProfile({ customer }: { customer: Customer }) {
   const location = useLocation();
   const { can, user } = useAuth();
-  const canEdit = can('customers.update') && (IS_MOCK_AUTH || user?.roles.includes('TP_KD') || customer.ownerId === user?.id);
+  const canEdit = (can('customers.update') || can('customers.change-tax')) && (user?.roles.includes('TP_KD') || customer.ownerId === user?.id);
   const statusPermissions = useCustomerStatusPermissions(customer.code);
   const [searchParams, setSearchParams] = useSearchParams();
   const state = location.state as CustomerDetailState | null;
@@ -221,7 +223,7 @@ function CustomerProfile({ customer }: { customer: Customer }) {
 function groupCount(state: CustomerRecordsState, group: CustomerRecordGroup): number | undefined {
   const groupState = state[group];
   if (groupState.status !== 'ok') return undefined;
-  if (group === 'priceLists') return new Set(state.priceLists.status === 'ok' ? state.priceLists.data.map((v) => v.code) : []).size;
+  if (group === 'priceLists') return new Set(state.priceLists.status === 'ok' ? state.priceLists.data.map((v) => v.chainId ?? v.code) : []).size;
   return groupState.data.length;
 }
 
@@ -304,7 +306,7 @@ type OverviewProps = {
 /** 06.1 · Tổng quan: nhận diện, đầu mối liên hệ, trạng thái hợp tác, hồ sơ liên quan, thông tin tạo/cập nhật. */
 function OverviewTab({ customer, catalogs, state, records, onRetry, onOpenTab }: OverviewProps) {
   const { can, user } = useAuth();
-  const canEdit = can('customers.update') && (IS_MOCK_AUTH || user?.roles.includes('TP_KD') || customer.ownerId === user?.id);
+  const canEdit = can('customers.update') && (user?.roles.includes('TP_KD') || customer.ownerId === user?.id);
   const recentlyChanged = new Set<CustomerField>(state?.updated ? state.changedFields ?? [] : []);
   const badge = CUSTOMER_STATUS_BADGE[customer.status];
   const last = customer.history[customer.history.length - 1];
@@ -344,20 +346,7 @@ function OverviewTab({ customer, catalogs, state, records, onRetry, onOpenTab }:
               </Link>
             )}
           </div>
-          <div className="contact-row">
-            <span className="contact-row__avatar">{initials(customer.contactName || customer.name)}</span>
-            <span className="contact-row__who">
-              <span className="contact-row__name">
-                {customer.contactName || 'Chưa có người liên hệ chính'}
-                {customer.contactName && <span className="recent-tag">Liên hệ chính</span>}
-              </span>
-              <span className="contact-row__title">{customer.contactTitle || 'Phương thức liên hệ chung của doanh nghiệp'}</span>
-            </span>
-            <span className="contact-row__channels">
-              {customer.phone && <span>{customer.phone}</span>}
-              {customer.email && <a href={`mailto:${customer.email}`}>{customer.email}</a>}
-            </span>
-          </div>
+          <CurrentContactSummary customer={customer} />
         </section>
 
         <StatusDecisionCards customer={customer} />
@@ -374,6 +363,7 @@ function OverviewTab({ customer, catalogs, state, records, onRetry, onOpenTab }:
       </div>
 
       <aside className="customer-layout__side">
+        <CustomerCoordinationCard code={customer.code} version={customer.version} />
         <section className="side-card">
           <h2 className="side-card__title">Trạng thái hợp tác</h2>
           <div className="side-card__item">
@@ -439,6 +429,8 @@ function summarize(records: CustomerRecordsState, group: CustomerRecordGroup): s
   if (group === 'priceLists' && records.priceLists.status === 'ok') {
     const current = records.priceLists.data.find((v) => priceApplies(v, today));
     if (current) return `${current.code} · phiên bản ${current.version} hiện hành từ ${formatDate(current.from)}`;
+    const latest = records.priceLists.data[0];
+    if (latest?.status) return `${latest.code} · phiên bản ${latest.version} · ${priceStatusLabel(latest.status)}`;
     const pending = records.priceLists.data.find((v) => v.state === 'pending');
     return pending ? `${pending.code} dự thảo đang chờ duyệt` : 'Chưa có bảng giá hiện hành';
   }
@@ -530,7 +522,7 @@ function HistoryItem({ entry, latest, catalogs }: { entry: CustomerHistoryEntry;
         <div className="history-timeline__detail">
           {entry.changes?.map((change) => (
             <p key={change.field}>
-              {CUSTOMER_FIELD_LABELS[change.field]}:{' '}
+              {CUSTOMER_HISTORY_LABELS[change.field]}:{' '}
               {change.field === 'serviceGroups'
                 ? formatChangeAfter(change, catalogs)
                 : `${formatChangeBefore(change, catalogs)} → ${formatChangeAfter(change, catalogs)}`}

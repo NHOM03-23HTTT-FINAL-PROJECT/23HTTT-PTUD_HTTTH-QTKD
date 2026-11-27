@@ -28,8 +28,6 @@ import {
 } from '../utils/contractValidation';
 import type { ContractDetailState } from './ContractDetailPage';
 import './Contracts.css';
-import { BACKEND_ENABLED } from '@/features/contracts/config/backend';
-import { serverContractsApi } from '../api/serverContractsApi';
 
 const FORM_ID = 'edit-contract-form';
 
@@ -67,7 +65,7 @@ export function ContractEditPage() {
     let active = true;
     setLoad({ kind: 'loading' });
     contractsApi
-      .getDetail({ userId: user.id, signedInAt: user.signedInAt, code, retry: retry > 0 })
+      .getDetail({ code })
       .then((contract) => active && setLoad({ kind: 'ok', contract }))
       .catch((error) => {
         if (!active) return;
@@ -395,12 +393,8 @@ function EditForm({
               Thêm hoặc xóa tệp được ghi nhận ngay và liên kết với {contract.code}.
             </p>
             <FileUploadField
-              multiple={!BACKEND_ENABLED}
-              onDownload={
-                BACKEND_ENABLED
-                  ? (file) => serverContractsApi.download(contract.code, file.id!, file.name)
-                  : undefined
-              }
+              multiple={false}
+              onDownload={(file) => contractsApi.download(contract.code, file.id!, file.name)}
               label="Tệp hợp đồng"
               files={attachments}
               disabled={uploading || saving}

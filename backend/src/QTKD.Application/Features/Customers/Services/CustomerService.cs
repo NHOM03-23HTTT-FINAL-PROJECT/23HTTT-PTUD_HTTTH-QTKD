@@ -28,9 +28,9 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         return actor;
     }
     private async Task<CustomerRecord> Find(CustomerActor actor, string code, CancellationToken ct, bool locked = false) =>
-        await repository.Find(actor.DepartmentId, Code(code), locked, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        await repository.Find(actor, Code(code), locked, ct) ?? throw new BusinessException("NOT_FOUND", 404);
     private async Task<CustomerRecord> Find(CustomerActor actor, Guid id, CancellationToken ct) =>
-        await repository.Find(actor.DepartmentId, id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        await repository.Find(actor, id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
     private static void MayEdit(CustomerActor actor, CustomerRecord row)
     {
         if (actor.Role != UserRole.SalesManager && row.OwnerId != actor.Id) throw new BusinessException("FORBIDDEN", 403);
@@ -87,10 +87,35 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
                 changes.Add(new(field, oldValue ?? JsonSerializer.SerializeToElement<object?>(null),
                     newValue ?? JsonSerializer.SerializeToElement<object?>(null)));
             }
-        return new(record.Action == "CUSTOMER_CREATED" ? "Tạo hồ sơ khách hàng" : "Cập nhật thông tin",
+        string Value(JsonElement? value, string key) => value is { ValueKind: JsonValueKind.Object } obj &&
+            obj.TryGetProperty(key, out var element) ? element.GetString() ?? "" : "";
+        string note = record.Note ?? "";
+        if (record.Action == "CUSTOMER_TAX_CHANGED")
+        {
+            changes.Add(new("taxCode", Value(before, "taxCode"), Value(after, "taxCode")));
+            note += " · Căn cứ đối chiếu: " + Value(after, "basis");
+        }
+        if (record.Action == "CONTACT_PRIMARY")
+            changes.Add(new("contactName", Value(before, "primary"), Value(after, "primary")));
+        if (record.Action is "CONTACT_ADDED" or "CONTACT_EDITED" or "CONTACT_REMOVED")
+        {
+            var oldPerson = before is { } b1 && b1.TryGetProperty("person", out var p1) ? p1 : (JsonElement?)null;
+            var newPerson = after.TryGetProperty("person", out var p2) ? p2 : (JsonElement?)null;
+            foreach (var (key, field) in new[] { ("name","personName"), ("title","contactTitle"), ("role","workRole"), ("email","email"), ("phone","phone") })
+                if (Value(oldPerson, key) != Value(newPerson, key))
+                    changes.Add(new(field, Value(oldPerson, key), Value(newPerson, key)));
+        }
+        var label = record.Action switch
+        {
+            "CUSTOMER_CREATED" => "Tạo hồ sơ khách hàng", "CUSTOMER_TAX_CHANGED" => "Thay đổi mã số thuế",
+            "CONTACT_ADDED" => "Thêm người liên hệ", "CONTACT_EDITED" => "Sửa người liên hệ",
+            "CONTACT_REMOVED" => "Loại người liên hệ", "CONTACT_PRIMARY" => "Đặt người liên hệ chính",
+            _ => "Cập nhật thông tin"
+        };
+        return new(label,
             record.ActorName ?? "Không rõ", record.ActedAt, after.GetProperty("version").GetInt32(),
             before is { } b && b.TryGetProperty("version", out var version) ? version.GetInt32() : null,
-            record.Note, changes.Count == 0 ? null : changes.ToArray());
+            note, changes.Count == 0 ? null : changes.ToArray());
     }
     private static string Fold(string value) => new string(value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD)
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
@@ -106,18 +131,18 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
             throw new BusinessException("INVALID_QUERY", 400);
         var actor = await Actor(actorId, ct);
         await using var tx = await repository.Begin(ct, repeatableRead: true);
-        var result = await repository.Search(actor.DepartmentId, Fold(keyword ?? ""), status!, sort!, page, size, ct);
+        var result = await repository.Search(actor, Fold(keyword ?? ""), status!, sort!, page, size, ct);
         await tx.Commit(ct);
         return new(result.Items.Select(r => new CustomerListItem(r.Code, r.Name, r.Address, r.TaxCode, Status(r.Status), r.UpdatedAt)).ToArray(),
             result.Total, page, size);
     }
 
-    /// <summary>UC-CHUNG-07 A2: latest suspend/reactivate decisions of customers in the actor's department, one query.</summary>
+    /// <summary>UC-CHUNG-07 A2: latest suspend/reactivate decisions of customers visible to the actor, one query.</summary>
     public async Task<CustomerRecentDecisionResult> RecentStatusDecisions(Guid actorId, int size, CancellationToken ct)
     {
         if (size is < 1 or > 20) throw new BusinessException("INVALID_QUERY", 400);
         var actor = await Actor(actorId, ct);
-        var rows = await repository.RecentDecisions(actor.DepartmentId, size, ct);
+        var rows = await repository.RecentDecisions(actor, size, ct);
         return new(rows.Select(r => new CustomerRecentDecisionView(r.CustomerCode, r.CustomerName, r.Type, r.Reason, r.By, r.At)).ToArray());
     }
 
@@ -134,7 +159,10 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
             await Find(actor, replay.Customer.Code, ct);
             await tx.Commit(ct); return replay with { Replayed = true };
         }
-        var inserted = await repository.Insert(actor, Values(Validate(request.Draft)), ct);
+        var values = Values(Validate(request.Draft));
+        var inserted = request.DraftCode is { } draftCode
+            ? await repository.CompleteDraft(actor, Code(draftCode), request.DraftVersion ?? 0, values, ct)
+            : await repository.Insert(actor, values, ct);
         if (inserted.Id is not { } id)
         {
             var duplicate = inserted.Duplicate;
@@ -161,7 +189,12 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         if (request.BaseVersion != row.Version)
             throw new BusinessException("CONFLICT", 409, new { latest = await View(row, ct) });
         var reason = RequiredReason(request.Reason);
-        var d = Validate(request.Draft, row.TaxCode, row.Group);
+        var draft = request.Draft;
+        var needsPersonChannel = string.IsNullOrWhiteSpace(draft?.Phone) && string.IsNullOrWhiteSpace(draft?.Email);
+        var d = Validate(draft, row.TaxCode, row.Group, needsPersonChannel &&
+            (await repository.Contacts(row.Id, ct)).Any(c => c.Phone != "" || c.Email != ""));
+        if (row.ContactName != d.ContactName || row.ContactTitle != d.ContactTitle)
+            throw new BusinessException("CONTACT_DIRECTORY_REQUIRED", 400);
         var changes = new List<CustomerChange>();
         void Change(string field, string before, string after) { if (before != after) changes.Add(new(field, before, after)); }
         Change("name", row.Name, d.Name!); Change("address", row.Address, d.Address!); Change("representative", row.Representative, d.Representative!);
@@ -170,6 +203,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         if (!row.Services.SequenceEqual(d.ServiceGroups!)) changes.Add(new("serviceGroups", row.Services, d.ServiceGroups!));
         if (changes.Count == 0) throw new BusinessException("NO_CHANGES", 400);
         await repository.Update(row.Id, Values(d), ct);
+        await repository.ClearEditDraft(row.Id, actorId, "edit", ct);
         var updated = await Find(actor, row.Id, ct);
         await Audit(actorId, "CUSTOMER_UPDATED", row, updated, reason, ct);
         var response = new UpdateCustomerResult(await View(updated, ct), changes.Select(c => c.Field).ToArray(), false);

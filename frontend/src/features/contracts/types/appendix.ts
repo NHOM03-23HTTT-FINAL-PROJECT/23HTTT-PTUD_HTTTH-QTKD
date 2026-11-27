@@ -1,3 +1,4 @@
+import type { ApprovalRound } from './contract';
 export type DocumentStatus = 'draft' | 'submitted' | 'under-review' | 'revision-requested' | 'rejected' | 'approved' | 'signing' | 'signed' | 'active' | 'expired' | 'cancelled';
 export type AdjustmentType = 'extension' | 'services' | 'terms' | 'other';
 export type AppendixServiceChange = { serviceCode: string; areaCode: string | null; operation: 'add' | 'remove' };
@@ -18,10 +19,11 @@ export type AppendixDetail = Omit<AppendixListItem, 'endDate' | 'parentCode'> & 
   originalEndDate: string | null; newContractEndDate: string | null; reason: string; serviceChanges: AppendixServiceChange[];
   termsBefore: string | null; termsAfter: string | null; otherName: string | null; otherBefore: string | null; otherAfter: string | null;
   attachments: AppendixAttachment[];
+  rounds: ApprovalRound[];
   approvalProgress: { no: number; result: string; submittedAt: string; endedAt: string | null; currentStep: { label: string; assigneeName: string | null; assignedAt: string | null } | null }[] | null;
   revisionRequest: { stepLabel: string; byName: string; at: string | null; reason: string | null } | null;
   cancellation: { byName: string | null; at: string; reason: string | null } | null;
-  availableActions: { edit: boolean; cancel: boolean; sendSigning: boolean };
+  availableActions: { edit: boolean; cancel: boolean; sendSigning: boolean; submit?: boolean; resubmitWithdrawn?: boolean };
 };
 export type AppendixFormOptions = {
   parent: AppendixParent; currentEffectiveEndDate: string; adjustmentTypes: { code: AdjustmentType; name: string }[];

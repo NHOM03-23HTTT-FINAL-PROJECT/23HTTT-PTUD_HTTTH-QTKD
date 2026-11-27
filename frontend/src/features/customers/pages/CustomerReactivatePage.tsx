@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { useSession, useUnsavedChanges } from '@/app/providers/SessionProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
-import { Dialog } from '@/components/feedback/Dialog';
-import { useToast } from '@/components/feedback/Toast';
-import { FileUploadField } from '@/components/file-upload/FileUploadField';
-import { InputField } from '@/components/form/InputField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
@@ -21,10 +16,8 @@ import { DecisionItem, StatusHistoryCard } from '../components/CustomerStatusPan
 import type { Customer } from '../types/customer';
 import {
   StatusChangeError,
-  type AttachedFile,
   type ReactivationCheck,
   type ReactivationContext,
-  type ReactivationException,
 } from '../types/customerStatus';
 import type { CustomerDetailState } from './CustomerDetailPage';
 import './CustomerPages.css';
@@ -40,7 +33,7 @@ const CHECK_VIEW: Record<ReactivationCheck['status'], { icon: IconName; tone: st
   met: { icon: 'check', tone: 'success', badge: 'Đạt', badgeTone: 'success' },
   unmet: { icon: 'x-circle', tone: 'danger', badge: 'Chưa đạt', badgeTone: 'danger' },
   exception: { icon: 'alert', tone: 'warning', badge: 'Ngoại lệ', badgeTone: 'warning' },
-  unknown: { icon: 'info', tone: 'neutral', badge: 'Chưa xác minh', badgeTone: 'neutral' },
+  unknown: { icon: 'info', tone: 'neutral', badge: 'Cần căn cứ', badgeTone: 'neutral' },
 };
 
 type ServerAlert = 'notification-unavailable' | 'save-failed' | 'network' | 'conflict' | 'forbidden' | 'conditions';
@@ -93,23 +86,20 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { endSession } = useSession();
-  const { showToast } = useToast();
 
   const [context, setContext] = useState<ReactivationContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailedAt, setLoadFailedAt] = useState<string | null>(null);
   const [sourcesIncomplete, setSourcesIncomplete] = useState(false);
   const [reason, setReason] = useState('');
-  const [evidence, setEvidence] = useState<AttachedFile[]>([]);
-  const [exception, setException] = useState<ReactivationException | null>(null);
-  const [exceptionOpen, setExceptionOpen] = useState(false);
+  const [basis, setBasis] = useState('');
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [serverAlert, setServerAlert] = useState<ServerAlert | null>(null);
   const inFlight = useRef(false);
   const idempotencyKey = useRef(newIdempotencyKey());
 
-  useUnsavedChanges(reason.trim() || evidence.length || exception ? `Kích hoạt lại khách hàng – ${customer.code}` : null);
+  useUnsavedChanges(reason.trim() || basis.trim() ? `Kích hoạt lại khách hàng – ${customer.code}` : null);
 
   const load = useCallback(
     async (retry: boolean) => {
@@ -144,13 +134,13 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
   const unknown = checks.some((c) => c.status === 'unknown');
   const verifiedException = checks.some((c) => c.status === 'exception');
   const debtUnmet = unmet.some((c) => c.id === 'debt');
-  const blocked = unmet.length > 0 || (!IS_MOCK_AUTH && Boolean(context) && context?.canReactivate !== true);
+  const blocked = unmet.length > 0 || (Boolean(context) && context?.canReactivate !== true);
   const canConfirm = Boolean(context) && !loadFailedAt && !blocked && !loading;
 
   const errors = {
     reason: attempted && !reason.trim() ? 'Vui lòng nhập lý do kích hoạt lại.' : undefined,
-    evidence: attempted && (IS_MOCK_AUTH ? evidence.length === 0 : !context?.verifiedBasis)
-      ? 'Chưa có căn cứ được xác minh để tiếp tục hợp tác.' : undefined,
+    evidence: attempted && !basis.trim() && !context?.verifiedBasis
+      ? 'Vui lòng nhập căn cứ xác nhận đủ điều kiện tiếp tục hợp tác.' : undefined,
   };
   const backToDetail = () => navigate(ROUTES.customerDetail(customer.code));
 
@@ -158,7 +148,7 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
     if (inFlight.current || !user || !canConfirm) return;
     setAttempted(true);
     // A5: thiếu lý do hoặc căn cứ bắt buộc.
-    if (!reason.trim() || (IS_MOCK_AUTH ? evidence.length === 0 : !context?.verifiedBasis)) return;
+    if (!reason.trim() || (!basis.trim() && !context?.verifiedBasis)) return;
     inFlight.current = true;
     setSubmitting(true);
     setServerAlert(null);
@@ -170,8 +160,8 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
         code: customer.code,
         baseVersion: customer.version,
         reason,
-        evidence,
-        exception: exception ?? undefined,
+        basis,
+        evidence: [],
       });
       const state: CustomerDetailState = { reactivated: true, replayed };
       navigate(ROUTES.customerDetail(customer.code), { replace: true, state });
@@ -190,13 +180,6 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
       inFlight.current = false;
       setSubmitting(false);
     }
-  }
-
-  function requestEvidence() {
-    showToast({
-      title: 'Đã gửi yêu cầu bổ sung căn cứ',
-      description: `Phòng ${debtUnmet ? 'Kế toán' : 'phụ trách'} nhận yêu cầu xác nhận điều kiện kích hoạt lại ${customer.code}.`,
-    });
   }
 
   const suspension = context?.suspension ?? customer.suspension;
@@ -258,11 +241,6 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
         <Alert
           tone="warning"
           title={unknown ? 'Chưa đủ dữ liệu xác minh' : 'Chưa thể kích hoạt lại'}
-          action={IS_MOCK_AUTH ? (
-            <button type="button" className="alert__link" onClick={requestEvidence}>
-              Yêu cầu bổ sung căn cứ
-            </button>
-          ) : undefined}
         >
           {unknown ? 'Chưa xác minh được điều kiện bắt buộc từ bộ phận liên quan. Khách hàng vẫn Tạm ngưng.' : debtUnmet
             ? 'Nguyên nhân tạm ngưng là công nợ nhưng chưa có xác nhận xử lý hợp lệ. Bổ sung xác nhận của Kế toán hoặc quyết định chấp thuận ngoại lệ; khách hàng giữ Tạm ngưng.'
@@ -330,15 +308,6 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
                       <span className="check-list__text">
                         <span className="check-list__label">{check.label}</span>
                         <span className="check-list__detail">{check.detail}</span>
-                        {/* A4.3: chỉ nghĩa vụ công nợ được chấp thuận ngoại lệ; vận hành/tranh chấp phải được xử lý (A4.2). */}
-                        {check.id === 'debt' && check.status !== 'met' && IS_MOCK_AUTH && (
-                          <>
-                            <button type="button" className="link-button" onClick={() => setExceptionOpen(true)}>
-                              {exception ? 'Sửa thông tin ngoại lệ' : 'Ghi nhận quyết định ngoại lệ'}
-                            </button>
-                            {exception && <span className="check-list__detail">Thông tin đã nhập chưa xác minh được quyết định phê duyệt.</span>}
-                          </>
-                        )}
                       </span>
                       <StatusBadge label={view.badge} tone={view.badgeTone} />
                     </li>
@@ -362,14 +331,16 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
               disabled={submitting}
               onChange={(e) => setReason(e.target.value)}
             />
-            {IS_MOCK_AUTH ? <FileUploadField
+            <TextAreaField
               label="Căn cứ xác nhận đủ điều kiện"
-              required
-              files={evidence}
+              required={!context?.verifiedBasis}
+              placeholder="Ví dụ: Kế toán xác nhận đã thu đủ công nợ theo biên bản đối chiếu ngày …"
+              value={basis}
               error={errors.evidence}
               disabled={submitting}
-              onChange={setEvidence}
-            /> : <p>{context?.verifiedBasis ? `Căn cứ đã xác minh: ${context.verifiedBasis}` : 'Chưa có căn cứ được xác minh.'}</p>}
+              onChange={(e) => setBasis(e.target.value)}
+            />
+            {context?.verifiedBasis && <p>Căn cứ đã xác minh: {context.verifiedBasis}</p>}
           </section>
         </div>
 
@@ -386,88 +357,12 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
         </aside>
       </div>
 
-      {exceptionOpen && (
-        <ExceptionDialog
-          initial={exception}
-          onClose={() => setExceptionOpen(false)}
-          onSave={(value) => {
-            setException(value);
-            setExceptionOpen(false);
-            setServerAlert(null);
-          }}
-        />
-      )}
     </>
   );
 }
 
 function reasonGroupLabel(code: string) {
   return customerStatusApi.getSuspensionReasonGroups().find((g) => g.code === code)?.label ?? code;
-}
-
-/** Ghi nhận quyết định chấp thuận ngoại lệ cho nghĩa vụ công nợ (A4.3 – frame 04.3). */
-function ExceptionDialog({
-  initial,
-  onClose,
-  onSave,
-}: {
-  initial: ReactivationException | null;
-  onClose: () => void;
-  onSave: (value: ReactivationException | null) => void;
-}) {
-  const [decisionNo, setDecisionNo] = useState(initial?.decisionNo ?? '');
-  const [content, setContent] = useState(initial?.content ?? '');
-  const [attempted, setAttempted] = useState(false);
-
-  function save() {
-    setAttempted(true);
-    if (!decisionNo.trim() || !content.trim()) return;
-    onSave({ decisionNo: decisionNo.trim(), content: content.trim() });
-  }
-
-  return (
-    <Dialog
-      title="Ghi nhận quyết định ngoại lệ"
-      icon="alert"
-      width={520}
-      initialFocus="first"
-      onClose={onClose}
-      actions={
-        <>
-          {initial && (
-            <Button variant="secondary" onClick={() => onSave(null)}>
-              Bỏ ngoại lệ
-            </Button>
-          )}
-          <Button variant="secondary" onClick={onClose}>
-            Hủy
-          </Button>
-          <Button onClick={save}>Ghi nhận</Button>
-        </>
-      }
-    >
-      <p className="dialog__body">
-        Chỉ dùng khi khách hàng chưa hoàn thành nghĩa vụ công nợ nhưng có quyết định chấp thuận tiếp tục hợp tác của cấp có thẩm
-        quyền. Tải văn bản quyết định ở mục căn cứ.
-      </p>
-      <InputField
-        label="Số quyết định / văn bản"
-        required
-        placeholder="VD: QĐ-BGĐ-2026-018"
-        value={decisionNo}
-        error={attempted && !decisionNo.trim() ? 'Vui lòng nhập số quyết định.' : undefined}
-        onChange={(e) => setDecisionNo(e.target.value)}
-      />
-      <TextAreaField
-        label="Nội dung chấp thuận"
-        required
-        placeholder="VD: chấp thuận tiếp tục hợp tác, trả nợ theo lộ trình 3 tháng"
-        value={content}
-        error={attempted && !content.trim() ? 'Vui lòng nhập nội dung chấp thuận.' : undefined}
-        onChange={(e) => setContent(e.target.value)}
-      />
-    </Dialog>
-  );
 }
 
 type AlertBannerProps = { kind: ServerAlert; retrying: boolean; onRetry: () => void; onReload: () => void };

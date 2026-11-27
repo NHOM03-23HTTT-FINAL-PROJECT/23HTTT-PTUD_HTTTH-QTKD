@@ -24,9 +24,9 @@ internal static class AppendixSigningSnapshot
             b.Property<string>("OtherAfter").HasColumnType("text").HasColumnName("other_after");
             b.Property<string>("Reason").IsRequired().HasColumnType("text").HasColumnName("reason");
             b.HasKey("ContractId"); b.ToTable("contract_appendix_detail", "qtkd");
-            b.HasOne("QTKD.Infrastructure.Persistence.Schema.Contract", null).WithOne()
+            b.HasOne("QTKD.Domain.Entities.Contract", null).WithOne()
                 .HasForeignKey("QTKD.Domain.Contracts.AppendixDetails", "ContractId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-            b.HasOne("QTKD.Infrastructure.Persistence.Schema.UserAccount", null).WithMany()
+            b.HasOne("QTKD.Domain.Entities.UserAccount", null).WithMany()
                 .HasForeignKey("CreatedBy").OnDelete(DeleteBehavior.Restrict).IsRequired();
         });
         model.Entity("QTKD.Domain.Signatures.SigningEvidence", b =>
@@ -46,7 +46,7 @@ internal static class AppendixSigningSnapshot
             b.HasKey("SigningSessionId");
             b.HasIndex("CustomerTokenHash").IsUnique(); b.HasIndex("CompanyTokenHash").IsUnique();
             b.ToTable("signing_evidence", "qtkd");
-            b.HasOne("QTKD.Infrastructure.Persistence.Schema.SigningSession", null).WithOne()
+            b.HasOne("QTKD.Domain.Entities.SigningSession", null).WithOne()
                 .HasForeignKey("QTKD.Domain.Signatures.SigningEvidence", "SigningSessionId").OnDelete(DeleteBehavior.Restrict).IsRequired();
         });
         model.Entity("QTKD.Domain.Signatures.SigningMail", b =>
@@ -62,7 +62,7 @@ internal static class AppendixSigningSnapshot
             b.Property<DateTime?>("SentAt").HasColumnType("timestamp with time zone").HasColumnName("sent_at");
             b.HasKey("Id"); b.HasIndex("SigningSessionId", "Party").IsUnique(); b.HasIndex("State", "NextAttemptAt");
             b.ToTable("signing_mail", "qtkd");
-            b.HasOne("QTKD.Infrastructure.Persistence.Schema.SigningSession", null).WithMany()
+            b.HasOne("QTKD.Domain.Entities.SigningSession", null).WithMany()
                 .HasForeignKey("SigningSessionId").OnDelete(DeleteBehavior.Restrict).IsRequired();
         });
     }

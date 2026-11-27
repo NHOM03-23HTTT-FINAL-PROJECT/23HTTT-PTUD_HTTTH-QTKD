@@ -14,8 +14,6 @@ import {
   STEP_STATE_BADGE,
 } from '../utils/contractStatus';
 import { ContractSection, CustomerSnapshot, Summary } from './ContractFormParts';
-import { BACKEND_ENABLED } from '@/features/contracts/config/backend';
-import { serverContractsApi } from '../api/serverContractsApi';
 import { useEffect, useState } from 'react';
 import { Alert } from '@/components/feedback/Alert';
 import { appendicesApi } from '../api/appendicesApi';
@@ -29,8 +27,7 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
   const customer =
     contract.customerSnapshot ??
     contractsApi.getFormOptions().customers.find((item) => item.code === contract.customerCode);
-  const activeAreas = new Set(contractsApi.getFormOptions().areas.map((area) => area.code));
-  const showEffective = BACKEND_ENABLED && ['signed', 'active', 'expired'].includes(contract.status);
+  const showEffective = ['signed', 'active', 'expired'].includes(contract.status);
   const [effective, setEffective] = useState<EffectiveLoad | null>(null);
   const [effectiveRetry, setEffectiveRetry] = useState(0);
   const effectiveKey = `${contract.code}:${contract.version}:${contract.status}:${effectiveRetry}`;
@@ -110,7 +107,7 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
                   <Icon name="map-pin" size={14} />
                   {item.areaCode || 'Chưa chọn khu vực'}
                   {item.areaCode &&
-                    (BACKEND_ENABLED ? item.areaActive === false : !activeAreas.has(item.areaCode)) && (
+                    item.areaActive === false && (
                       <StatusBadge label="Tạm ngưng" tone="warning" />
                     )}
                 </span>
@@ -173,13 +170,13 @@ export function AttachmentList({ contract }: { contract: Contract }) {
           {contract.attachments.map((file) => (
             <li key={file.name} className="file-list__item">
               <Icon name="file" className="file-list__icon" />
-              {BACKEND_ENABLED && file.id ? (
+              {file.id ? (
                 <button
                   type="button"
                   className="contract-link"
                   onClick={() => {
                     setFailed(false);
-                    void serverContractsApi
+                    void contractsApi
                       .download(contract.code, file.id!, file.name)
                       .catch(() => setFailed(true));
                   }}

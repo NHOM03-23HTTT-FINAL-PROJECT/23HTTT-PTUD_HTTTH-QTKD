@@ -47,6 +47,10 @@
   cursor: default;
 }
 
+.pagination__arrow--previous .icon { transform: rotate(90deg); }
+.pagination__arrow--next .icon { transform: rotate(-90deg); }
+.pagination__arrow:disabled { opacity: 0.45; }
+
 .pagination__page:focus-visible,
 .pagination__size:focus-visible {
   outline: 2px solid var(--accent);

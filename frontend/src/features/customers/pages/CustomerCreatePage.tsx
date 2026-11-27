@@ -11,7 +11,10 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { FormSection } from '../components/FormSection';
 import { CustomerNavigationGuard } from '../components/CustomerNavigationGuard';
+import { AutosaveNote } from '../components/AutosaveNote';
 import { useCreateCustomerForm, type CreateCustomerAlert } from '../hooks/useCreateCustomerForm';
+import { useCustomerCreateDraft } from '../hooks/useCustomerCreateDraft';
+import { formatDateTime } from '@/utils/format';
 import { useCustomerCatalogs } from '../hooks/useCustomerCatalogs';
 import type { CustomerDraft } from '../types/customer';
 import type { CustomerDetailState } from './CustomerDetailPage';
@@ -77,6 +80,8 @@ export function CustomerCreatePage() {
     onSessionEnded: endSession,
   });
   const { values, errors, submitting } = form;
+  const draft = useCustomerCreateDraft(values, form.dirty, submitting, form.replaceValues);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   useUnsavedChanges(form.dirty ? `Tạo khách hàng – ${values.name.trim() || 'chưa nhập tên'}` : null);
 
   if (!user) return null;
@@ -84,7 +89,7 @@ export function CustomerCreatePage() {
   if (catalogsFailed) return <Alert tone="danger" title="Không tải được danh mục khách hàng">Vui lòng tải lại trang để thử lại.</Alert>;
 
   async function save() {
-    const outcome = await form.submit();
+    const outcome = await form.submit(await draft.flush());
     if (outcome === 'invalid' || outcome === 'rejected') {
       // Đưa con trỏ tới trường lỗi đầu tiên sau khi lỗi được hiển thị.
       window.requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
@@ -137,6 +142,7 @@ export function CustomerCreatePage() {
           <p>Trường có dấu * là bắt buộc. Cần ít nhất một phương thức liên hệ: điện thoại hoặc email.</p>
         </div>
         <div className="page-header__actions">
+          <AutosaveNote status={draft.status} savedAt={draft.savedAt} />
           <Button variant="secondary" disabled={submitting} onClick={() => requestLeave(ROUTES.customers)}>
             Hủy
           </Button>
@@ -146,6 +152,23 @@ export function CustomerCreatePage() {
         </div>
       </div>
 
+      {draft.restoredAt && draft.status !== 'conflict' && (
+        <Alert
+          tone="info"
+          title={`Đã khôi phục bản nháp lưu lúc ${formatDateTime(draft.restoredAt)}`}
+          action={<button type="button" className="autosave-link" disabled={submitting} onClick={() => setConfirmDiscard(true)}>Bỏ bản nháp</button>}
+        />
+      )}
+      {draft.status === 'conflict' && (
+        <Alert
+          tone="warning"
+          title="Bản nháp này đã được cập nhật ở nơi khác"
+          action={<>
+            <button type="button" className="autosave-link" onClick={() => void draft.useLatest()}>Dùng bản mới nhất</button>{' · '}
+            <button type="button" className="autosave-link" onClick={() => void draft.keepMine()}>Giữ bản của tôi</button>
+          </>}
+        />
+      )}
       {form.alert && (
         <CreateCustomerAlertBanner
           alert={form.alert}
@@ -247,8 +270,25 @@ export function CustomerCreatePage() {
           }
         >
           <p className="dialog__body">
-            Thông tin đã nhập sẽ không được lưu. Hệ thống không tạo hồ sơ khách hàng và không ghi lịch sử tạo.
+            Thông tin đã nhập được giữ trong bản nháp của bạn; mở lại Tạo khách hàng để tiếp tục. Hệ thống chưa tạo hồ sơ khách
+            hàng và không ghi lịch sử tạo.
           </p>
+        </Dialog>
+      )}
+      {confirmDiscard && (
+        <Dialog
+          title="Bỏ bản nháp?"
+          width={440}
+          initialFocus="first"
+          onClose={() => setConfirmDiscard(false)}
+          actions={
+            <>
+              <Button variant="secondary" onClick={() => setConfirmDiscard(false)}>Giữ bản nháp</Button>
+              <Button variant="danger" onClick={() => { setConfirmDiscard(false); void draft.discard(); }}>Bỏ bản nháp</Button>
+            </>
+          }
+        >
+          <p className="dialog__body">Các thông tin đã lưu nháp sẽ bị xóa và biểu mẫu trở về trống.</p>
         </Dialog>
       )}
     </>

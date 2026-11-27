@@ -1,7 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using QTKD.Domain.Contracts;
 using QTKD.Infrastructure.Persistence;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Repositories;
 

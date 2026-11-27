@@ -1,0 +1,87 @@
+[
+  {
+    "sequence": 1,
+    "at": "2026-11-21T04:59:40.689Z",
+    "to": [
+      "minh.hienhanh@example.invalid"
+    ],
+    "reply": "250 accepted",
+    "attachment": true,
+    "document": {
+      "file": "BG-000003_v1.docx",
+      "bytes": 2816,
+      "zipSignature": "504b0304",
+      "sha256": "d74adf1886f8b1ca6ecbafcc4ee9081757a33531820ef1d6c6de3d27865dbf2b"
+    }
+  },
+  {
+    "sequence": 2,
+    "at": "2026-11-21T04:59:44.986Z",
+    "to": [
+      "minh.hienhanh@example.invalid"
+    ],
+    "reply": "250 accepted",
+    "attachment": true,
+    "document": {
+      "file": "BG-000004.docx",
+      "bytes": 2466,
+      "zipSignature": "504b0304",
+      "sha256": "df3454796f5d2d2e0f5dd95f04f6adcc59b3e98171da78ea4e4a24c59fa3361f"
+    }
+  },
+  {
+    "sequence": 3,
+    "at": "2026-11-21T04:59:46.813Z",
+    "to": [
+      "minh.hienhanh@example.invalid"
+    ],
+    "reply": "250 accepted",
+    "attachment": false,
+    "document": null
+  },
+  {
+    "sequence": 4,
+    "at": "2026-11-21T04:59:47.767Z",
+    "to": [
+      "minh.hienhanh@example.invalid"
+    ],
+    "reply": "connection closed before 250",
+    "attachment": true,
+    "document": {
+      "file": "BG-000005.docx",
+      "bytes": 2466,
+      "zipSignature": "504b0304",
+      "sha256": "748a4bf0ecfdd65c2c15b4f383a6b30441080f43d00f3bfc8ab8796c0c7eaf5d"
+    }
+  },
+  {
+    "sequence": 5,
+    "at": "2026-11-21T04:59:48.526Z",
+    "to": [
+      "minh.hienhanh@example.invalid"
+    ],
+    "reply": "250 accepted",
+    "attachment": true,
+    "document": {
+      "file": "BG-000006.docx",
+      "bytes": 2466,
+      "zipSignature": "504b0304",
+      "sha256": "c0d175a52841982134a31ce893d07f7bd9d9a8e70e3519e86479e3f137a4fa5a"
+    }
+  },
+  {
+    "sequence": 6,
+    "at": "2026-11-21T04:59:49.881Z",
+    "to": [
+      "hopchung@example.invalid"
+    ],
+    "reply": "250 accepted",
+    "attachment": true,
+    "document": {
+      "file": "BG-000007_v1.docx",
+      "bytes": 2817,
+      "zipSignature": "504b0304",
+      "sha256": "18db48669e981cbcebab4601deb952139f6639ba968140ddae58db27aad04914"
+    }
+  }
+]

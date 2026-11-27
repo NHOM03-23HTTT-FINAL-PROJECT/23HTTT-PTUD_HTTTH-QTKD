@@ -29,7 +29,7 @@ public class AreasController : ControllerBase
     [Authorize(Policy = "areas.view")]
     [ProducesResponseType(typeof(PagedResult<AreaDto>), StatusCodes.Status200OK)]
     public async Task<PagedResult<AreaDto>> SearchAreas([FromQuery] AreaFilterQuery query, CancellationToken ct) =>
-        await _service.SearchAreasAsync(query, ct);
+        await _service.SearchAreasAsync(await _actor.Get(ct), query, ct);
 
     /// <summary>
     /// Lấy toàn bộ cây sơ đồ phân cấp khu vực (phục vụ màn hình Tree View của TASK-043).
@@ -38,7 +38,7 @@ public class AreasController : ControllerBase
     [Authorize(Policy = "areas.view")]
     [ProducesResponseType(typeof(List<AreaNodeDto>), StatusCodes.Status200OK)]
     public async Task<List<AreaNodeDto>> GetTree(CancellationToken ct) =>
-        await _service.GetAreaTreeAsync(ct);
+        await _service.GetAreaTreeAsync(await _actor.Get(ct), ct);
 
     /// <summary>
     /// API lookup danh sách khu vực Active gọn nhẹ phục vụ module Hợp đồng và chọn khu vực (TASK-042).
@@ -65,7 +65,48 @@ public class AreasController : ControllerBase
     [Authorize(Policy = "areas.view")]
     [ProducesResponseType(typeof(AreaDashboardDto), StatusCodes.Status200OK)]
     public async Task<AreaDashboardDto> GetDashboard(CancellationToken ct) =>
-        await _service.GetDashboardAsync(ct);
+        await _service.GetDashboardAsync(await _actor.Get(ct), ct);
+
+    /// <summary>Bản nháp tự lưu của khu vực người dùng đang tạo; null khi chưa có.</summary>
+    [HttpGet("draft")]
+    [Authorize(Policy = "areas.create")]
+    public async Task<object> GetDraft(CancellationToken ct) => new { draft = await _service.GetDraftAsync(await _actor.Get(ct), ct) };
+
+    [HttpPut("draft")]
+    [Authorize(Policy = "areas.create")]
+    [RequireCsrf]
+    public async Task<AreaDraftSavedDto> SaveDraft([FromBody] SaveAreaDraftDto dto, CancellationToken ct) =>
+        await _service.SaveDraftAsync(await _actor.Get(ct), dto, ct);
+
+    [HttpDelete("draft")]
+    [Authorize(Policy = "areas.create")]
+    [RequireCsrf]
+    public async Task<IActionResult> DiscardDraft(CancellationToken ct)
+    {
+        await _service.DiscardDraftAsync(await _actor.Get(ct), ct);
+        return NoContent();
+    }
+
+    /// <summary>Các thay đổi chưa lưu của người dùng trên khu vực; null khi chưa có.</summary>
+    [HttpGet("{idOrCode}/draft")]
+    [Authorize(Policy = "areas.update")]
+    public async Task<object> GetEditDraft(string idOrCode, CancellationToken ct) =>
+        new { draft = await _service.GetEditDraftAsync(await _actor.Get(ct), idOrCode, ct) };
+
+    [HttpPut("{idOrCode}/draft")]
+    [Authorize(Policy = "areas.update")]
+    [RequireCsrf]
+    public async Task<AreaDraftSavedDto> SaveEditDraft(string idOrCode, [FromBody] SaveAreaDraftDto dto, CancellationToken ct) =>
+        await _service.SaveEditDraftAsync(await _actor.Get(ct), idOrCode, dto, ct);
+
+    [HttpDelete("{idOrCode}/draft")]
+    [Authorize(Policy = "areas.update")]
+    [RequireCsrf]
+    public async Task<IActionResult> DiscardEditDraft(string idOrCode, CancellationToken ct)
+    {
+        await _service.DiscardEditDraftAsync(await _actor.Get(ct), idOrCode, ct);
+        return NoContent();
+    }
 
     /// <summary>
     /// Xem chi tiết thông tin một khu vực theo mã hoặc ID (UC-ARE-13, TASK-042).
@@ -75,7 +116,7 @@ public class AreasController : ControllerBase
     [ProducesResponseType(typeof(AreaDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<AreaDto> GetByIdOrCode(string idOrCode, CancellationToken ct) =>
-        await _service.GetByIdOrCodeAsync(idOrCode, ct);
+        await _service.GetByIdOrCodeAsync(await _actor.Get(ct), idOrCode, ct);
 
     /// <summary>
     /// Tạo mới một khu vực khai thác, kiểm tra tối đa 3 cấp và chặn vòng lặp (UC-ARE-01, TASK-041).
@@ -176,7 +217,7 @@ public class AreasController : ControllerBase
     [ProducesResponseType(typeof(AreaReferencesDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<AreaReferencesDto> GetReferences(string idOrCode, CancellationToken ct) =>
-        await _service.GetReferencesAsync(idOrCode, ct);
+        await _service.GetReferencesAsync(await _actor.Get(ct), idOrCode, ct);
 
     /// <summary>
     /// Danh sách bảng giá áp dụng tại khu vực (UC-ARE-13 tab Bảng giá).
@@ -185,7 +226,7 @@ public class AreasController : ControllerBase
     [Authorize(Policy = "areas.view")]
     [ProducesResponseType(typeof(List<AreaPriceListDto>), StatusCodes.Status200OK)]
     public async Task<List<AreaPriceListDto>> GetPriceLists(string idOrCode, CancellationToken ct) =>
-        await _service.GetPriceListsAsync(idOrCode, ct);
+        await _service.GetPriceListsAsync(await _actor.Get(ct), idOrCode, ct);
 
     /// <summary>
     /// Danh sách hợp đồng và sản lượng tại khu vực (UC-ARE-13 tab Hợp đồng & Sản lượng).
@@ -194,5 +235,5 @@ public class AreasController : ControllerBase
     [Authorize(Policy = "areas.view")]
     [ProducesResponseType(typeof(AreaContractsDto), StatusCodes.Status200OK)]
     public async Task<AreaContractsDto> GetContracts(string idOrCode, CancellationToken ct) =>
-        await _service.GetContractsAsync(idOrCode, ct);
+        await _service.GetContractsAsync(await _actor.Get(ct), idOrCode, ct);
 }

@@ -107,6 +107,7 @@ export type SuspendCustomerRequest = StatusRequestBase & {
 
 export type ReactivateCustomerRequest = StatusRequestBase & {
   reason: string;
+  basis: string;
   evidence: AttachedFile[];
   exception?: ReactivationException;
 };

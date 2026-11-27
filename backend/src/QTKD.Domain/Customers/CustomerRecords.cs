@@ -10,6 +10,14 @@ public sealed record CustomerRecord(Guid Id, string Name, string TaxCode, string
     DateTime? UpdatedAt, string Code, string? LegacyInterestedServices);
 public sealed record CustomerValues(string Name, string TaxCode, string Address, string Representative,
     string ContactName, string ContactTitle, string Phone, string Email, string Group, string[] Services);
+/// <summary>What a customer draft holds: anything missing or malformed is null or empty.</summary>
+public sealed record CustomerDraftValues(string Name, string? TaxCode, string? Address, string? Representative,
+    string ContactName, string ContactTitle, string Phone, string Email, string? Group, string[] Services);
+public sealed record CustomerDraftRecord(string Code, int Version, DateTime? SavedAt, CustomerDraftValues Values);
+/// <summary>A request that one department handles its part after a suspension, and that department's reply.</summary>
+public sealed record CustomerCoordination(Guid Id, Guid CustomerId, string CustomerCode, string CustomerName, Guid DecisionId,
+    string Department, string Content, string RequestedBy, DateTime RequestedAt,
+    string? Reply = null, string? RepliedBy = null, DateTime? RepliedAt = null);
 public sealed record CustomerReceipt(Guid CustomerId, string Hash, string Response);
 public sealed record CustomerAuditEntry(Guid ActorId, Guid EntityId, string EntityType, string Action,
     string? StatusBefore, string? StatusAfter, string? ValueBefore, string? ValueAfter, string? Note);

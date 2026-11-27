@@ -5,7 +5,6 @@ import { ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { ROUTES } from '@/constants/routes';
 import { useNotifications } from '@/features/notifications/hooks/useNotifications';
-import { getDashboardBase } from '@/mocks/seed/dashboards';
 import { DashboardHeader, PendingTasksCard, StatGrid } from '../components/DashboardCards';
 import {
   AccountingWorkspace,
@@ -24,7 +23,16 @@ import {
   type AreaDashboardNode,
 } from '@/features/areas/api/areasApi';
 import { formatDateTime } from '@/utils/format';
-import type { AreaRow, AreaTreeNode, OperationsManagerDashboardData, OperationsStaffDashboardData } from '../types/dashboard';
+import type { AreaRow, AreaTreeNode, DashboardBase, OperationsManagerDashboardData, OperationsStaffDashboardData } from '../types/dashboard';
+
+/** Phần tĩnh của trang làm việc khi vai trò chưa có dữ liệu nghiệp vụ riêng (hoặc dữ liệu đang tải). */
+const EMPTY_BASE: DashboardBase = { greeting: '', actions: {}, pending: { items: [], unread: 0 }, stats: [] };
+const ACCOUNTING_BASE: DashboardBase = {
+  greeting: 'Tài khoản đã sẵn sàng. Chức năng Kế toán sẽ hiển thị khi được cấp quyền.',
+  actions: {},
+  pending: { items: [], emptyText: 'Chưa có hồ sơ chờ xử lý – chức năng Bảng thanh toán, đối soát mở ở sprint sau.', unread: 0 },
+  stats: [],
+};
 
 /** State gửi kèm khi bị chuyển về trang làm việc vì không có quyền với trang đã yêu cầu (01.9). */
 export type ForbiddenRedirectState = { forbidden?: string };
@@ -113,7 +121,6 @@ export function DashboardPage() {
   const { user } = useAuth();
   const location = useLocation();
   const [opsData, setOpsData] = useState<AreaDashboardDto | null>(() => cachedOpsData || areasApi.getCachedDashboard());
-  const [opsLoading, setOpsLoading] = useState(() => !opsData);
   const [opsError, setOpsError] = useState(false);
   const [opsRetry, setOpsRetry] = useState(0);
   const { unread, setPanelOpen } = useNotifications();
@@ -124,7 +131,6 @@ export function DashboardPage() {
     if (workspace === 'khai-thac') {
       let active = true;
       setOpsError(false);
-      if (!cachedOpsData) setOpsLoading(true);
       areasApi.fetchDashboardAsync().then((res) => {
         if (!active) return;
         if (res) {
@@ -133,7 +139,6 @@ export function DashboardPage() {
         } else {
           setOpsError(true);
         }
-        setOpsLoading(false);
       });
       return () => {
         active = false;
@@ -143,7 +148,7 @@ export function DashboardPage() {
 
   if (!user || !workspace) return null;
 
-  const base = getDashboardBase(workspace);
+  const base = workspace === 'ke-toan' ? ACCOUNTING_BASE : EMPTY_BASE;
   const forbidden = (location.state as ForbiddenRedirectState | null)?.forbidden;
   const operations = opsData ? operationsStaffData(opsData) : null;
   const operationsManager = opsData ? operationsManagerData(opsData) : null;
@@ -153,8 +158,6 @@ export function DashboardPage() {
       <SalesStaffWorkspace
         user={user}
         forbidden={forbidden}
-        unread={unread}
-        onOpenNotifications={() => setPanelOpen(true)}
       />
     );
   }
@@ -173,12 +176,9 @@ export function DashboardPage() {
       <OperationsStaffWorkspace
         user={user}
         forbidden={forbidden}
-        unread={unread}
-        onOpenNotifications={() => setPanelOpen(true)}
-        data={operations}
-        loading={opsLoading}
-        error={opsError}
-        onRetry={() => setOpsRetry((value) => value + 1)}
+        areas={operations}
+        areasError={opsError}
+        onRetryAreas={() => setOpsRetry((value) => value + 1)}
       />
     );
   }
@@ -188,12 +188,9 @@ export function DashboardPage() {
       <OperationsManagerWorkspace
         user={user}
         forbidden={forbidden}
-        unread={unread}
-        onOpenNotifications={() => setPanelOpen(true)}
-        data={operationsManager}
-        loading={opsLoading}
-        error={opsError}
-        onRetry={() => setOpsRetry((value) => value + 1)}
+        areas={operationsManager}
+        areasError={opsError}
+        onRetryAreas={() => setOpsRetry((value) => value + 1)}
       />
     );
   }
@@ -269,7 +266,6 @@ export function DashboardPage() {
     ? {
         items: [
           { count: opsData.incompleteCount, label: 'khu vực cần cập nhật thông số' },
-          { count: 1, label: 'kỳ sản lượng 10/2026 chờ khóa' },
           { count: opsData.suspendedCount, label: 'đề xuất tạm ngưng chờ xác nhận' },
         ],
         unread: opsData.incompleteCount > 0 ? 1 : 0,

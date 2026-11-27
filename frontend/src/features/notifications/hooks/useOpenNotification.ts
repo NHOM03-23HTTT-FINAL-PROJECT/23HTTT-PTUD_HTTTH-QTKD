@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
-import { IS_MOCK_AUTH } from '@/features/auth/api/authApi';
 import { ApiError } from '@/lib/http/client';
 import { notificationsApi } from '../api/notificationsApi';
 import type { NotificationItem } from '../types/notification';
@@ -42,7 +41,7 @@ export function useOpenNotification() {
       }
     }
 
-    const target = notificationTarget(current, user, IS_MOCK_AUTH);
+    const target = notificationTarget(current, user);
     if (!target) return { kind: 'inline', item: current };
     if (target.verify) {
       try {

@@ -5,7 +5,8 @@ public sealed record CustomerDraft(
     string? ContactName, string? ContactTitle, string? Phone, string? Email,
     string? CustomerGroup, string[]? ServiceGroups);
 
-public sealed record CreateCustomerRequest(CustomerDraft? Draft);
+/// <summary>With a draft code, the autosaved Draft customer is completed instead of inserting a new one.</summary>
+public sealed record CreateCustomerRequest(CustomerDraft? Draft, string? DraftCode = null, int? DraftVersion = null);
 public sealed record UpdateCustomerRequest(int BaseVersion, CustomerDraft? Draft, string? Reason);
 public sealed record CustomerChange(string Field, object Before, object After);
 public sealed record CustomerHistory(string Action, string By, DateTime At, int Version,
@@ -35,7 +36,8 @@ public sealed record SuspensionReview(SuspensionImpact[] Items, string[] FailedK
 public sealed record SuspendCustomerRequest(int BaseVersion, string? ReasonGroup, string? Reason, StatusEvidence[]? Evidence,
     StatusPlanItem[]? Plan, string? CoordinationNote, string? ReviewToken);
 public sealed record StatusException(string? DecisionNo, string? Content);
-public sealed record ReactivateCustomerRequest(int BaseVersion, string? Reason, StatusEvidence[]? Evidence, StatusException? Exception);
+public sealed record ReactivateCustomerRequest(int BaseVersion, string? Reason, StatusEvidence[]? Evidence, StatusException? Exception,
+    string? Basis = null);
 public sealed record ReactivationCheck(string Id, string Label, string Status, string Detail);
 public sealed record SuspensionContext(string ReasonGroup, string Reason, StatusEvidence[] Evidence, string DecidedBy,
     string DecidedByTitle, DateTime At, SuspensionPlanItem[] Plan, string CoordinationNote, object[] Notices);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { CurrentUser } from '@/app/providers/AuthProvider';
 import { useUnsavedChanges } from '@/app/providers/SessionProvider';
@@ -10,19 +10,30 @@ import { ROUTES } from '@/constants/routes';
 import { ApiError } from '@/lib/http/client';
 import { formatDateTime } from '@/utils/format';
 import { approvalApi, type ReviewDocument, type ReviewRequest } from '../api/approvalApi';
-import type { ApprovalDecision, Contract } from '../types/contract';
-import { approvalError, approvalPermission, approvalStepFor, approvalView } from '../utils/approvalReview';
+import type { ApprovalDecision } from '../types/contract';
+import { approvalError, approvalPermission, approvalStepFor, approvalView, type ApprovalRecord } from '../utils/approvalReview';
 import { latestRound, STEP_LABELS } from '../utils/contractStatus';
 import { LegalCoordinationPanel } from '../pages/LegalCoordinationPanel';
+import { AppendixReviewComparison } from './AppendixReviewComparison';
+import '@/components/feedback/ReviewDecision.css';
 
 const DECISIONS: ApprovalDecision[] = ['approve', 'revision', 'reject'];
+const DECISION_HINT: Record<ApprovalDecision, string> = {
+  approve: 'Ghi nhận kết quả và tiếp tục quy trình.',
+  revision: 'Trả hồ sơ để người phụ trách chỉnh sửa.',
+  reject: 'Kết thúc lượt duyệt hiện tại.',
+};
 const label = (decision: ApprovalDecision, step: string) => decision === 'revision' ? 'Yêu cầu chỉnh sửa'
   : decision === 'reject' ? 'Từ chối' : step === 'board' ? 'Phê duyệt' : step === 'legal' ? 'Chấp thuận và trình Ban Giám đốc' : 'Chấp thuận';
 
-/** One real workflow panel embedded in the canonical contract detail page (SYS-CTR-07/08/09). */
-export function ContractApprovalPanel({ contract, user, onRefresh }: {
-  contract: Contract; user: CurrentUser; onRefresh: () => Promise<void>;
+/** Review panel shared by the contract and appendix detail pages. */
+export function ContractApprovalPanel({ contract, user, onRefresh, children }: {
+  contract: ApprovalRecord;
+  user: CurrentUser;
+  onRefresh: () => Promise<void>;
+  children: (slots: { reviewAction?: ReactNode; reviewNotice?: ReactNode; reviewCard?: ReactNode }) => ReactNode;
 }) {
+  const choiceName = useId();
   const step = approvalStepFor(user);
   const round = latestRound(contract);
   const assigned = Boolean(step && user.permissions.has(approvalPermission(step))
@@ -74,10 +85,12 @@ export function ContractApprovalPanel({ contract, user, onRefresh }: {
     return () => { abort.abort(); clearTimeout(timer); };
   }, [notificationPending, contract.id, step, assigned, target, busy]);
   const view = approvalView(contract, user, doc);
-  if (!step) return null;
+  if (!step) return children({});
   const own = doc?.steps.find(s => s.key === step && s.assigneeId === user.id);
   const disabled = busy || loading;
   const actionDisabled = disabled || blocked;
+  const appendixMissing = doc?.documentType === 'appendix' && !doc.appendix;
+  const decisionBlocked = appendixMissing && (step === 'sales' || decision === 'approve');
   async function refresh() {
     if (inFlight.current) return;
     setLoading(true); setError('');
@@ -107,7 +120,7 @@ export function ContractApprovalPanel({ contract, user, onRefresh }: {
         : decision === 'revision' ? 'Đã yêu cầu chỉnh sửa. Lượt duyệt dừng lại; hồ sơ phải được trình lại từ Trưởng phòng Kinh doanh.'
         : decision === 'reject' ? 'Đã từ chối hồ sơ và kết thúc lượt duyệt.'
         : step === 'legal' ? 'Đã chấp thuận và trình hồ sơ lên Ban Giám đốc. Kết luận Pháp chế đã được lưu; bước Phê duyệt chờ Giám đốc phân công nếu chưa có người nhận.'
-        : step === 'board' ? 'Phê duyệt thành công. Hợp đồng chuyển sang Đã duyệt; phiên bản được duyệt bị khóa chỉnh sửa.'
+        : step === 'board' ? 'Phê duyệt thành công. Hồ sơ chuyển sang Đã duyệt; phiên bản được duyệt bị khóa chỉnh sửa.'
         : 'Đã chấp thuận tại Trưởng phòng Kinh doanh. Hồ sơ tiếp tục ở bước Pháp chế; nếu chưa có người nhận thì cần phân công.';
       setNotice(saved);
       try { await onRefresh(); } catch { setNotice(`${saved} Chưa tải lại được phần chi tiết; hãy tải lại hồ sơ để kiểm tra trạng thái mới nhất.`); }
@@ -118,41 +131,67 @@ export function ContractApprovalPanel({ contract, user, onRefresh }: {
       if (e instanceof ApiError && e.status === 409) setDoc(null);
     } finally { inFlight.current = false; setBusy(false); }
   }
-  return <section className="review-panel" aria-label={`Rà soát ${STEP_LABELS[step]}`} aria-busy={disabled}>
-    <div className="review-panel__head"><div><h2>{step === 'board' ? 'Phê duyệt' : 'Rà soát'} · {STEP_LABELS[step]}</h2>
-      <p>{round ? `Lượt ${round.no} · Phiên bản đang xem ${contract.version} · Bản đã trình ${round.contractVersion}` : 'Chưa có lượt duyệt'}</p></div>
-      <Button variant="secondary" disabled={disabled} onClick={() => void refresh()}>Tải lại hồ sơ</Button></div>
-    {error && <Alert tone="danger" title="Chưa hoàn tất thao tác">{error}</Alert>}
+  const reviewTitle = step === 'board' ? 'Quyết định phê duyệt' : step === 'legal' ? 'Kết luận rà soát pháp lý' : 'Quyết định rà soát';
+  const reviewAction = doc && view.kind === 'accept'
+    ? <Button disabled={actionDisabled} onClick={() => void act('accept')}>Tiếp nhận rà soát</Button>
+    : null;
+  const reloadButton = <Button variant="secondary" disabled={disabled} onClick={() => void refresh()}>Tải lại hồ sơ</Button>;
+  const reviewNotice = <>
+    {error && <Alert tone="danger" title="Chưa hoàn tất thao tác" action={reloadButton}>{error}</Alert>}
     {notice && <Alert tone="success" title="Kết quả xử lý">{notice}</Alert>}
-    {loading ? <p role="status">Đang kiểm tra lượt duyệt và phân công…</p> : <p className="review-panel__text">{view.message}</p>}
+    {loading && !notice && <p className="review-panel__text" role="status">Đang kiểm tra lượt duyệt và phân công…</p>}
+    {!loading && !error && round?.result === 'in-progress' && <Alert
+      tone={view.kind === 'stale' ? 'warning' : 'info'}
+      title={view.kind === 'accept' ? 'Hồ sơ chờ bạn tiếp nhận' : view.kind === 'decide' ? 'Đang xử lý hồ sơ được giao' : STEP_LABELS[step]}
+      action={view.kind === 'stale' ? reloadButton : !assigned && user.permissions.has('approvals.assign')
+        ? <Link className="contract-link" to={ROUTES.approvalAssignments}>Mở Phân công người duyệt</Link> : undefined}>
+      {view.message}
+    </Alert>}
     {assigned && !contract.id && <Alert tone="warning" title="Chưa tải đủ thông tin xử lý">Hồ sơ chưa có định danh phục vụ phê duyệt. Hãy tải lại sau khi cập nhật API.</Alert>}
-    {!assigned && round?.result === 'in-progress' && user.permissions.has('approvals.assign') &&
-      <Link className="contract-link" to={ROUTES.approvalAssignments}>Mở Phân công người duyệt</Link>}
-    {doc && doc.pendingTask && <Alert tone="warning" title="Có phần việc chờ xử lý">{doc.pendingTask}</Alert>}
-    {doc && doc.pendingTask?.toLowerCase().includes('thông báo') &&
-      <div className="review-panel__actions"><Button variant="secondary" disabled={actionDisabled} onClick={() => void act('retry')}>Gửi lại thông báo</Button></div>}
-    {doc && view.kind === 'accept' && <div className="review-panel__actions"><Button disabled={actionDisabled} onClick={() => void act('accept')}>Tiếp nhận rà soát</Button></div>}
+    {doc?.pendingTask && <Alert tone="warning" title="Có phần việc chờ xử lý" action={notificationPending
+      ? <Button variant="secondary" disabled={actionDisabled} onClick={() => void act('retry')}>Gửi lại thông báo</Button> : undefined}>
+      {doc.pendingTask}
+    </Alert>}
+    {appendixMissing && <Alert tone="warning" title="Chưa tải được hợp đồng gốc">{step === 'sales'
+      ? 'Chưa thể ghi nhận quyết định cho đến khi xem được hợp đồng gốc và nội dung điều chỉnh của phụ lục.'
+      : 'Chưa thể chấp thuận khi chưa đối chiếu được với hợp đồng gốc; vẫn có thể yêu cầu chỉnh sửa hoặc từ chối.'}</Alert>}
+    {doc?.appendix && <AppendixReviewComparison appendix={doc.appendix} showRelated={step !== 'sales'} />}
+  </>;
+  const reviewCard = doc && (view.kind === 'decide' || (step === 'legal' && view.kind !== 'accept')) ? <section
+    className="review-panel" aria-label={`Rà soát ${STEP_LABELS[step]}`} aria-busy={disabled}>
     {doc && view.kind === 'decide' && <>
-      {doc.steps.some(s => s.order < (own?.order ?? 0)) && <div className="review-panel__previous">{doc.steps.filter(s => s.order < (own?.order ?? 0)).map(s =>
-        <div key={s.id}><strong>{STEP_LABELS[s.key]} · {s.assigneeName}</strong><span>{s.comment ?? 'Đã chấp thuận'}{s.decidedAt ? ` · ${formatDateTime(s.decidedAt)}` : ''}</span></div>)}</div>}
-      <div className="review-panel__decisions" role="radiogroup" aria-label="Quyết định rà soát">{DECISIONS.map(d =>
-        <button key={d} type="button" role="radio" aria-checked={decision === d} disabled={disabled}
+      <div className="review-panel__head"><div><h2>{reviewTitle}</h2><p>Lượt {round?.no} · Bản trình {round?.contractVersion}</p></div></div>
+      {doc.steps.some(s => s.order < (own?.order ?? 0)) && <details className="review-panel__previous">
+        <summary>Kết quả các bước trước</summary>
+        {doc.steps.filter(s => s.order < (own?.order ?? 0)).map(s =>
+          <div key={s.id}><strong>{STEP_LABELS[s.key]} · {s.assigneeName}</strong><span>{s.comment ?? 'Đã chấp thuận'}{s.decidedAt ? ` · ${formatDateTime(s.decidedAt)}` : ''}</span></div>)}
+      </details>}
+      <div className="review-panel__decisions" role="radiogroup" aria-label="Chọn quyết định">{DECISIONS.map(d =>
+        <label key={d}
           className={`review-option review-option--${d}${decision === d ? ' review-option--selected' : ''}`}
-          onClick={() => { setDecision(d); setCommentError(''); }}><span className="contract-radio" />{label(d, step)}</button>)}</div>
+        >
+          <input type="radio" name={choiceName} checked={decision === d} disabled={disabled}
+            aria-label={label(d, step)} onChange={() => { setDecision(d); setCommentError(''); }} />
+          <span><strong>{label(d, step)}</strong><small>{DECISION_HINT[d]}</small></span>
+        </label>)}</div>
       <TextAreaField label={decision === 'approve' ? step === 'legal' ? 'Kết luận rà soát pháp lý' : step === 'board' ? 'Ý kiến phê duyệt' : 'Ý kiến rà soát'
         : decision === 'revision' ? 'Nội dung cần chỉnh sửa và lý do' : 'Lý do từ chối'} required maxLength={4000} value={comment} error={commentError} disabled={disabled}
+        hint={doc.appendix && step === 'legal' && decision === 'approve' ? 'Ghi rõ kết quả đối chiếu với hợp đồng gốc và các phụ lục liên quan, kể cả phụ lục chồng lấn thời gian áp dụng.' : undefined}
         onChange={e => { setComment(e.target.value); setCommentError(''); }} />
-      <div className="review-panel__actions"><Button variant={decision === 'reject' ? 'danger' : 'primary'} disabled={actionDisabled} onClick={() => {
+      <div className="review-panel__actions"><Button block variant={decision === 'reject' ? 'danger' : 'primary'} disabled={actionDisabled || decisionBlocked} onClick={() => {
         if (!comment.trim()) { setCommentError('Nhập ý kiến/kết luận hoặc lý do bắt buộc.'); return; } setConfirm(true);
       }}>{label(decision, step)}</Button></div>
     </>}
     {doc && step === 'legal' && <LegalCoordinationPanel key={doc.roundId} document={doc} editable={view.kind === 'decide' && !actionDisabled} />}
-    {confirm && <Dialog title={`${label(decision, step)} hợp đồng?`} tone={decision === 'reject' ? 'danger' : 'info'} icon={decision === 'reject' ? 'alert' : 'info'} width={520}
+  </section> : null;
+  return <>
+    {children({ reviewAction, reviewNotice, reviewCard })}
+    {confirm && <Dialog title={`${label(decision, step)} hồ sơ?`} tone={decision === 'reject' ? 'danger' : 'info'} icon={decision === 'reject' ? 'alert' : 'info'} width={520}
       initialFocus="first" onClose={() => { if (!busy) setConfirm(false); }} actions={<><Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>Quay lại</Button>
         <Button variant={decision === 'reject' ? 'danger' : 'primary'} disabled={busy} onClick={() => void act('decide')}>{busy ? 'Đang ghi nhận…' : 'Xác nhận quyết định'}</Button></>}>
       <div className="dialog__body"><p>{contract.code} · Lượt {round?.no} · Phiên bản {contract.version}</p><p className="approval-confirm-comment">{comment.trim()}</p>
-        <p>{decision === 'approve' ? step === 'board' ? 'Quyết định hợp lệ tại bước cuối sẽ chuyển hợp đồng sang Đã duyệt.' : step === 'legal' ? 'Lưu kết luận và trình hồ sơ lên Ban Giám đốc trong cùng lần xác nhận. Hồ sơ vẫn Đang rà soát cho đến khi người được giao tại Ban Giám đốc phê duyệt.' : 'Kết quả được lưu trên đúng lượt và phiên bản đang rà soát.'
+        <p>{decision === 'approve' ? step === 'board' ? 'Quyết định hợp lệ tại bước cuối sẽ chuyển hồ sơ sang Đã duyệt.' : step === 'legal' ? 'Lưu kết luận và trình hồ sơ lên Ban Giám đốc trong cùng lần xác nhận. Hồ sơ vẫn Đang rà soát cho đến khi người được giao tại Ban Giám đốc phê duyệt.' : 'Kết quả được lưu trên đúng lượt và phiên bản đang rà soát.'
           : decision === 'revision' ? 'Lượt hiện tại dừng lại. Hồ sơ sau chỉnh sửa phải được trình lại từ Trưởng phòng Kinh doanh.' : 'Lượt duyệt kết thúc và hồ sơ không chuyển sang bước tiếp theo.'}</p></div>
     </Dialog>}
-  </section>;
+  </>;
 }

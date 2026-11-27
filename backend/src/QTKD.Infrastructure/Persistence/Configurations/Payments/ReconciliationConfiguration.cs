@@ -6,11 +6,12 @@ using UserStatus = QTKD.Domain.Identity.UserStatus;
 using SessionEndReason = QTKD.Domain.Identity.SessionEndReason;
 using RecordType = QTKD.Domain.Notifications.RecordType;
 using SendStatus = QTKD.Domain.Notifications.SendStatus;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Payments;
 
-/// <summary>qtkd.reconciliation. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.reconciliation. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class ReconciliationConfiguration : IEntityTypeConfiguration<Reconciliation>
 {
     public void Configure(EntityTypeBuilder<Reconciliation> b)
@@ -18,7 +19,7 @@ public sealed class ReconciliationConfiguration : IEntityTypeConfiguration<Recon
         b.ToTable("reconciliation");
         b.HasKey(x => x.ReconciliationId).HasName("reconciliation_pkey");
         b.Property(x => x.ReconciliationId).HasColumnName("reconciliation_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
-        b.Property(x => x.StatementId).HasColumnName("statement_id").HasColumnType("uuid");
+        b.Property(x => x.StatementId).HasColumnName("payment_statement_id").HasColumnType("uuid");
         b.Property(x => x.VolumeConfirmedBy).HasColumnName("volume_confirmed_by").HasColumnType("uuid");
         b.Property(x => x.VolumeConfirmedAt).HasColumnName("volume_confirmed_at").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.DiscrepancyNote).HasColumnName("discrepancy_note").HasColumnType("text");
@@ -29,11 +30,11 @@ public sealed class ReconciliationConfiguration : IEntityTypeConfiguration<Recon
         b.Property(x => x.CompletedAt).HasColumnName("completed_at").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.PriceConfirmedAt).HasColumnName("price_confirmed_at").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.PriceMismatchNote).HasColumnName("price_mismatch_note").HasColumnType("text");
-        b.HasIndex(x => x.StatementId).IsUnique().HasDatabaseName("reconciliation_statement_id_key");
+        b.HasIndex(x => x.StatementId).IsUnique().HasDatabaseName("reconciliation_payment_statement_id_key");
         b.HasIndex(x => x.VolumeConfirmedBy).HasDatabaseName("reconciliation_volume_confirmed_by_idx");
         b.HasIndex(x => x.ReconciledBy).HasDatabaseName("reconciliation_reconciled_by_idx");
         b.HasOne<PaymentStatement>().WithMany().HasForeignKey(x => x.StatementId)
-            .HasConstraintName("reconciliation_statement_id_fkey").OnDelete(DeleteBehavior.Restrict);
+            .HasConstraintName("reconciliation_payment_statement_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.VolumeConfirmedBy)
             .HasConstraintName("reconciliation_volume_confirmed_by_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.ReconciledBy)

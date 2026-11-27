@@ -5,13 +5,14 @@ using UserStatus = QTKD.Domain.Identity.UserStatus;
 using SessionEndReason = QTKD.Domain.Identity.SessionEndReason;
 using RecordType = QTKD.Domain.Notifications.RecordType;
 using SendStatus = QTKD.Domain.Notifications.SendStatus;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using Area = QTKD.Domain.Entities.Area;
 using ActiveStatus = QTKD.Domain.Enums.ActiveStatus;
 
 namespace QTKD.Infrastructure.Persistence.Configurations.Areas;
 
-/// <summary>qtkd.area. Names follow the original Prisma DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
+/// <summary>qtkd.area. Names follow the original DDL; CHECKs, triggers and expression indexes live in migration SQL.</summary>
 public sealed class AreaConfiguration : IEntityTypeConfiguration<Area>
 {
     public void Configure(EntityTypeBuilder<Area> b)
@@ -29,14 +30,16 @@ public sealed class AreaConfiguration : IEntityTypeConfiguration<Area>
         b.Property(x => x.AreaM2).HasColumnName("area_m2").HasColumnType("numeric(19,4)");
         b.Property(x => x.Capacity).HasColumnName("capacity").HasColumnType("numeric(19,4)");
         b.Property(x => x.TechnicalDescription).HasColumnName("technical_description").HasColumnType("text");
-        // Use the single EF provider enum for qtkd.active_status. Mapping two CLR enums to that
-        // PostgreSQL name makes Npgsql fail while comparing migration snapshots.
         b.Property(x => x.Status).HasColumnName("status").HasColumnType("qtkd.active_status")
-            .HasConversion(value => (QTKD.Infrastructure.Persistence.Schema.ActiveStatus)(int)value,
-                value => (ActiveStatus)(int)value)
             .HasDefaultValue(ActiveStatus.Active);
         b.Property(x => x.RowVersion).HasColumnName("row_version").HasDefaultValue(1);
-        b.HasIndex(x => x.AreaCode).IsUnique().HasDatabaseName("area_area_code_key");
+        b.Property(x => x.IsDraft).HasColumnName("is_draft");
+        b.Property(x => x.DraftOwnerId).HasColumnName("draft_owner_id").HasColumnType("uuid");
+        b.Property(x => x.DraftSavedAt).HasColumnName("draft_saved_at").HasColumnType("timestamp with time zone");
+        b.Property(x => x.DraftAddress).HasColumnName("draft_address").HasColumnType("text");
+        b.HasIndex(x => x.AreaCode).IsUnique().HasDatabaseName("area_area_code_key").HasFilter("NOT is_draft");
+        // An area being created is its author's draft: every query works on created areas unless it asks otherwise.
+        b.HasQueryFilter(x => !x.IsDraft);
         b.HasIndex(x => x.ParentAreaId).HasDatabaseName("area_parent_area_id_idx");
         b.HasOne(x => x.ParentArea).WithMany(p => p.SubAreas).HasForeignKey(x => x.ParentAreaId)
             .HasConstraintName("area_parent_area_id_fkey").OnDelete(DeleteBehavior.Restrict);

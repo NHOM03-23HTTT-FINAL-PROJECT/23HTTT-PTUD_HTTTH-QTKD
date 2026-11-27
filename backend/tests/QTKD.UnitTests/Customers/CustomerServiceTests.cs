@@ -19,11 +19,19 @@ public sealed class CustomerServiceTests
         public readonly TestTransaction Transaction = new();
         public readonly List<string> Calls = [];
         public CustomerAuditRecord[] HistoryRows = [];
+        public string? DecisionBasis;
+        public CustomerDraftValues? DraftValues;
+        public IReadOnlyDictionary<string, string>? Messages;
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             var name = method!.Name; Calls.Add(name);
+            if (name == nameof(ICustomerRepository.AddDecision)) { DecisionBasis = (string?)args![4]; return Task.FromResult(Guid.NewGuid()); }
+            if (name == nameof(ICustomerRepository.SaveDraft)) { DraftValues = (CustomerDraftValues)args![3]!; return Task.FromResult(("KH-000009", 1)); }
+            if (name == nameof(ICustomerRepository.AddStatusNotifications))
+            { Messages = (IReadOnlyDictionary<string, string>)args![1]!; return Task.CompletedTask; }
             return name switch
             {
+                nameof(ICustomerRepository.SetStatus) or nameof(ICustomerRepository.Audit) or nameof(ICustomerRepository.SaveReceipt) => Task.CompletedTask,
                 nameof(ICustomerRepository.Begin) => Task.FromResult<ICustomerTransaction>(Transaction),
                 nameof(ICustomerRepository.AuthorizeMutation) or nameof(ICustomerRepository.Actor) => Task.FromResult<CustomerActor?>(Actor),
                 nameof(ICustomerRepository.SessionValid) or nameof(ICustomerRepository.HasPermission) => Task.FromResult(true),
@@ -49,10 +57,17 @@ public sealed class CustomerServiceTests
         public Task<ReactivationSourceResult> Reactivation(Guid customerId, Guid actorId, string? reasonGroup, StatusException? exception, CancellationToken ct) =>
             Task.FromResult(new ReactivationSourceResult(false, false, ["authoritative_confirmation"], [], null));
     }
-    private static (CustomerService Service, RepositoryDouble Repo) Fixture()
+    private sealed class ReadySource : ICustomerStatusSource
+    {
+        public Task<SuspensionSourceResult> Suspension(Guid customerId, Guid actorId, bool forConfirmation, CancellationToken ct) =>
+            Task.FromResult(new SuspensionSourceResult(true, [], [], [], "ready", ["Kinh doanh"]));
+        public Task<ReactivationSourceResult> Reactivation(Guid customerId, Guid actorId, string? reasonGroup, StatusException? exception, CancellationToken ct) =>
+            Task.FromResult(new ReactivationSourceResult(true, true, [], [new("debt", "Công nợ", "unknown", "Cần căn cứ của Kế toán")], null, ["Kế toán"]));
+    }
+    private static (CustomerService Service, RepositoryDouble Repo) Fixture(ICustomerStatusSource? source = null)
     {
         var repository = DispatchProxy.Create<ICustomerRepository, RepositoryDouble>();
-        return (new(repository, new MissingSource()), (RepositoryDouble)repository);
+        return (new(repository, source ?? new MissingSource()), (RepositoryDouble)repository);
     }
     private static UpdateCustomerRequest Edit(int version) => new(version,
         new CustomerDraft("Tên mới", null, "Địa chỉ", "Đại diện", "", "", "0900000000", "", "", []), "Cập nhật");
@@ -89,6 +104,49 @@ public sealed class CustomerServiceTests
         Assert.DoesNotContain(nameof(ICustomerRepository.Update), repo.Calls);
         Assert.False(repo.Transaction.Committed);
     }
+    [Fact]
+    public async Task Customer_draft_keeps_what_was_typed_and_stores_malformed_values_empty()
+    {
+        var (service, repo) = Fixture();
+        var saved = await service.AutosaveDraft(repo.Actor.Id, Guid.NewGuid(), new(null, null,
+            new CustomerDraft(" Công ty A ", "12ab", null, new string('x', 201), "Chị B", "", "09-12", "a@b.vn", "KHONG_CO", ["LUU_KHO", "LUU_KHO", "SAI"])), default);
+        Assert.Equal(("KH-000009", 1), (saved.Code, saved.Version));
+        var v = repo.DraftValues!;
+        Assert.Equal(("Công ty A", null, null, null), (v.Name, v.TaxCode, v.Address, v.Representative));
+        Assert.Equal(("Chị B", "", "a@b.vn", null), (v.ContactName, v.Phone, v.Email, v.Group));
+        Assert.Equal(["LUU_KHO"], v.Services);
+        Assert.True(repo.Transaction.Committed);
+    }
+
+    [Fact]
+    public async Task An_empty_create_form_does_not_start_a_draft()
+    {
+        var (service, repo) = Fixture();
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.AutosaveDraft(repo.Actor.Id, Guid.NewGuid(),
+            new(null, null, new CustomerDraft(" ", "", "", "", "", "", "", "", "", [])), default));
+        Assert.Equal("VALIDATION", error.Code);
+        Assert.DoesNotContain(nameof(ICustomerRepository.SaveDraft), repo.Calls);
+    }
+
+    [Fact]
+    public async Task Reactivation_requires_the_managers_basis_and_tells_each_department_what_was_decided()
+    {
+        var (service, repo) = Fixture(new ReadySource()); repo.Actor = repo.Actor with { Role = UserRole.SalesManager };
+        var missing = await Assert.ThrowsAsync<BusinessException>(() => service.Reactivate(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code,
+            "no-basis", new(4, "Tiếp tục hợp tác", [], null), default));
+        Assert.Equal((400, "VALIDATION"), (missing.Status, missing.Code));
+        Assert.DoesNotContain(nameof(ICustomerRepository.SetStatus), repo.Calls);
+
+        const string basis = "Kế toán xác nhận đã thu đủ công nợ";
+        await service.Reactivate(repo.Actor.Id, Guid.NewGuid(), repo.Row.Code, "with-basis",
+            new(4, "Tiếp tục hợp tác", [], null, basis), default);
+        Assert.Equal(basis, repo.DecisionBasis);
+        Assert.Equal(new HashSet<string> { "Kinh doanh", "Kế toán" }, repo.Messages!.Keys.ToHashSet());
+        Assert.All(repo.Messages.Values, m => Assert.Contains(repo.Row.Code, m));
+        Assert.All(repo.Messages.Values, m => Assert.Contains(basis, m));
+        Assert.True(repo.Transaction.Committed);
+    }
+
     [Fact]
     public async Task Missing_authoritative_source_never_writes_state_decision_or_history()
     {
@@ -128,5 +186,25 @@ public sealed class CustomerServiceTests
         Assert.Equal("Tên cũ", Assert.IsType<JsonElement>(change.Before).GetString());
         Assert.Equal("Tên mới", Assert.IsType<JsonElement>(change.After).GetString());
         Assert.Equal((3, 4, "Đổi tên"), (history.FromVersion, history.Version, history.Reason));
+    }
+
+    [Theory]
+    [InlineData("CONTACT_ADDED", "{}", """{"person":{"name":"Hà"}}""", "personName", "", "Hà")]
+    [InlineData("CONTACT_EDITED", """{"person":{"name":"Hà"}}""", """{"person":{"name":"Thu Hà"}}""", "personName", "Hà", "Thu Hà")]
+    [InlineData("CONTACT_REMOVED", """{"person":{"name":"Thu Hà"}}""", "{}", "personName", "Thu Hà", "")]
+    [InlineData("CONTACT_PRIMARY", """{"primary":"Lan"}""", """{"primary":"Thu Hà"}""", "contactName", "Lan", "Thu Hà")]
+    public async Task History_distinguishes_a_persons_name_from_assignment_of_the_primary_contact(
+        string action, string before, string after, string field, string oldName, string newName)
+    {
+        var (service, repo) = Fixture();
+        var previous = System.Text.Json.Nodes.JsonNode.Parse(before)!.AsObject();
+        var next = System.Text.Json.Nodes.JsonNode.Parse(after)!.AsObject();
+        previous["version"] = 3;
+        next["version"] = 4;
+        repo.HistoryRows = [new(action, "Nhân viên", DateTime.UtcNow, previous.ToJsonString(), next.ToJsonString(), null)];
+
+        var history = Assert.Single((await service.Get(repo.Actor.Id, repo.Row.Code, default)).History);
+        var change = Assert.Single(history.Changes!);
+        Assert.Equal((field, oldName, newName), (change.Field, Assert.IsType<string>(change.Before), Assert.IsType<string>(change.After)));
     }
 }

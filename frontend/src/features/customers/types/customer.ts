@@ -24,6 +24,7 @@ export type CustomerDraft = {
 };
 
 export type CustomerField = keyof CustomerDraft;
+export type CustomerHistoryField = CustomerField | 'personName' | 'workRole';
 
 export type CustomerFieldErrors = Partial<Record<CustomerField, string>>;
 
@@ -38,7 +39,7 @@ export type CustomerHistoryEntry = {
   /** Lý do hoặc căn cứ được lưu cùng lịch sử. */
   reason?: string;
   /** Trường thay đổi cùng giá trị trước/sau (UC-CUS-02). */
-  changes?: CustomerChange[];
+  changes?: CustomerChange<CustomerHistoryField>[];
   /** Idempotency-Key của yêu cầu tạo ra mục lịch sử, để trả lại đúng kết quả khi thử lại. */
   requestId?: string;
   /** Chuyển trạng thái hợp tác (UC-CUS-03 / UC-CUS-04). */
@@ -50,8 +51,8 @@ export type EditableCustomerField = Exclude<CustomerField, 'taxCode'>;
 
 export type EditableCustomerDraft = Omit<CustomerDraft, 'taxCode'>;
 
-export type CustomerChange = {
-  field: EditableCustomerField;
+export type CustomerChange<Field extends CustomerHistoryField = EditableCustomerField> = {
+  field: Field;
   before: string | string[];
   after: string | string[];
 };
@@ -83,6 +84,8 @@ export type CreateCustomerRequest = {
   /** Giữ nguyên qua các lần thử lại của cùng một biểu mẫu để không tạo hồ sơ trùng (A6.2 / A6.4). */
   idempotencyKey: string;
   draft: CustomerDraft;
+  /** Bản nháp tự lưu sẽ được hoàn tất thay vì tạo hồ sơ mới. */
+  saved?: { code: string; version: number } | null;
 };
 
 export type CreateCustomerResult = {

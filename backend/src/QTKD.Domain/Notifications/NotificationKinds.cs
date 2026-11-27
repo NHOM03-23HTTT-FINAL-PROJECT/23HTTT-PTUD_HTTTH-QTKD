@@ -21,11 +21,21 @@ public static partial class NotificationKinds
 
     public static string SigningAssignedMessage(string code, string title) => $"Bạn được chọn ký hồ sơ {code}: {title}. Hồ sơ đã vào hàng chờ ký của bạn; khách hàng ký trước.";
     public static string SigningReadyMessage(string code, string title) => $"Hồ sơ sẵn sàng để bạn ký: {code}: {title}. Khách hàng đã ký; vui lòng mở hàng chờ ký để hoàn tất.";
+    public const string CoordinationRequested = "CoordinationRequested";
+    public const string CoordinationReplied = "CoordinationReplied";
+    public const string AreaStatusChanged = "AreaStatusChanged";
 
+    private const string CoordinationRequestPrefix = "Bạn có yêu cầu phối hợp cho hồ sơ ";
+    private const string CoordinationReplyPrefix = "Bạn có phản hồi phối hợp cho hồ sơ ";
+
+    public static string AreaSuspended(string area, string since) => $"Khu vực {area} đã tạm ngưng từ {since}.";
+    public static string AreaReopened(string area, string since) => $"Khu vực {area} đã mở lại hoạt động từ {since}.";
     public static string Assigned(string stepLabel, string title) => $"Bạn được phân công {stepLabel} hồ sơ {title}.";
     public static string AssignmentRequired(string stepLabel, string title) => $"Cần phân công {stepLabel} hồ sơ {title}.";
     public static string Revoked(string stepLabel, string title) => $"Bạn không còn được phân công {stepLabel} hồ sơ {title}.";
     public static string Decision(string title, string status, string? comment) => $"Hồ sơ {title}: {status}. {comment}";
+    public static string CoordinationRequest(string code) => $"{CoordinationRequestPrefix}{code}.";
+    public static string CoordinationReply(string code) => $"{CoordinationReplyPrefix}{code}.";
 
     /// <summary>Kind of a stored content. Unknown text (e.g. seed or older messages) is General.</summary>
     public static string Of(string content)
@@ -35,6 +45,9 @@ public static partial class NotificationKinds
         if (content.StartsWith("Cần phân công ", StringComparison.Ordinal)) return ReviewAssignmentRequired;
         if (content.StartsWith("Bạn không còn được phân công ", StringComparison.Ordinal)) return AssignmentRevoked;
         if (content.StartsWith("Bạn được phân công ", StringComparison.Ordinal)) return ReviewAssigned;
+        if (content.StartsWith(CoordinationRequestPrefix, StringComparison.Ordinal)) return CoordinationRequested;
+        if (content.StartsWith(CoordinationReplyPrefix, StringComparison.Ordinal)) return CoordinationReplied;
+        if (content.StartsWith("Khu vực ", StringComparison.Ordinal)) return AreaStatusChanged;
         var decision = DecisionPattern().Match(content);
         if (!decision.Success) return General;
         return decision.Groups[1].Value switch

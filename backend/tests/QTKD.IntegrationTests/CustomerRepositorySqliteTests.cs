@@ -3,8 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using QTKD.Application.Features.Identity;
 using QTKD.Domain.Identity;
+using QTKD.Domain.Customers;
 using QTKD.Infrastructure.Persistence;
-using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using QTKD.Infrastructure.Repositories;
 using UserRole = QTKD.Domain.Identity.UserRole;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
@@ -41,6 +43,8 @@ public sealed class CustomerRepositorySqliteTests : IDisposable
             TaxCode = number.ToString("D10"), Address = "Địa chỉ", LegalRepresentative = "Người thử", AccountManagerId = owner, Status = status, Version = 1 };
         db.Add(c); db.SaveChanges(); db.ChangeTracker.Clear(); return c;
     }
+    private CustomerActor Manager => new(own, department, UserRole.SalesManager, "Trưởng phòng");
+    private CustomerActor Staff => new(own, department, UserRole.SalesStaff, "Nhân viên");
     private CustomerRepository Repository() => new(db, new Monitor());
     public void Dispose() { db.Dispose(); connection.Dispose(); }
 
@@ -65,13 +69,39 @@ public sealed class CustomerRepositorySqliteTests : IDisposable
     }
 
     [Fact]
-    public async Task Scope_includes_a_peer_but_hides_other_departments_and_preserves_unknown_legacy_metadata()
+    public async Task Manager_sees_the_department_but_hides_other_departments_and_preserves_unknown_legacy_metadata()
     {
         var visible = Add(1, peer, "Đồng nghiệp"); var hidden = Add(2, outside, "Ngoài phòng");
-        var record = await Repository().Find(department, visible.CustomerCode, false, default);
+        var record = await Repository().Find(Manager, visible.CustomerCode, false, default);
         Assert.NotNull(record); Assert.Null(record.CreatedAt); Assert.Null(record.CreatedBy); Assert.Empty(record.Services);
-        Assert.Null(await Repository().Find(department, hidden.CustomerCode, false, default));
-        Assert.Null(await Repository().Find(department, hidden.CustomerId, default));
+        Assert.Null(await Repository().Find(Manager, hidden.CustomerCode, false, default));
+        Assert.Null(await Repository().Find(Manager, hidden.CustomerId, default));
+    }
+
+    [Fact]
+    public async Task A_draft_is_hidden_from_every_query_and_only_its_creator_can_restore_it()
+    {
+        var saved = Add(6, own, "Khách đã lưu");
+        db.Add(new Customer { CustomerId = Guid.NewGuid(), CustomerCode = "KH-000007", CustomerName = "Đang nhập", TaxCode = null!,
+            Address = null!, LegalRepresentative = null!, AccountManagerId = own, CreatedBy = own, IsDraft = true, Version = 1 });
+        db.SaveChanges(); db.ChangeTracker.Clear();
+        Assert.Equal([saved.CustomerCode], (await Repository().Search(Manager, "", "all", "code-asc", 1, 8, default)).Items.Select(c => c.Code));
+        Assert.Null(await Repository().Find(Manager, "KH-000007", false, default));
+        Assert.Equal(1, await db.Set<Customer>().CountAsync());
+        var draft = await Repository().FindDraft(own, default);
+        Assert.Equal(("KH-000007", "Đang nhập", null), (draft!.Code, draft.Values.Name, draft.Values.TaxCode));
+        Assert.Null(await Repository().FindDraft(peer, default));
+    }
+
+    [Fact]
+    public async Task Staff_sees_only_customers_they_manage()
+    {
+        var mine = Add(4, own, "Khách của tôi"); var peers = Add(5, peer, "Khách đồng nghiệp");
+        Assert.NotNull(await Repository().Find(Staff, mine.CustomerCode, false, default));
+        Assert.Null(await Repository().Find(Staff, peers.CustomerCode, false, default));
+        Assert.Null(await Repository().Find(Staff, peers.CustomerId, default));
+        Assert.Equal([mine.CustomerCode], (await Repository().Search(Staff, "", "all", "code-asc", 1, 8, default)).Items.Select(c => c.Code));
+        Assert.Equal(2, (await Repository().Search(Manager, "", "all", "code-asc", 1, 8, default)).Total);
     }
     [Fact]
     public async Task Profile_fields_are_read_from_customer_and_edit_keeps_creation_metadata_and_legacy_services()
@@ -85,7 +115,7 @@ public sealed class CustomerRepositorySqliteTests : IDisposable
         var repository = Repository();
         await repository.Update(customer.CustomerId, new("Tên cập nhật", customer.TaxCode, "Địa chỉ", "Người thử",
             "", "", "0900000000", "", "", ["WAREHOUSE"]), default);
-        var result = await repository.Find(department, customer.CustomerCode, false, default);
+        var result = await repository.Find(Manager, customer.CustomerCode, false, default);
         Assert.Equal(created, result!.CreatedAt); Assert.Equal("Người thử", result.CreatedBy);
         Assert.Equal(["WAREHOUSE"], result.Services); Assert.Equal("Dịch vụ cũ chưa chuẩn hóa", result.LegacyInterestedServices);
         stored = await db.Set<Customer>().SingleAsync(c => c.CustomerId == customer.CustomerId);
@@ -117,19 +147,19 @@ public sealed class CustomerRepositorySqliteTests : IDisposable
         // SQLite LOWER is ASCII-only; PG's Unicode case folding is exercised
         // separately with "Ánh Dương" in customer-flow-postgres.mjs.
         Add(1, own, "Công ty ánh dương"); Add(2, outside, "Công ty ánh dương ngoài phòng");
-        var result = await Repository().Search(department, "anh duong", "all", "name-asc", 1, 8, default);
+        var result = await Repository().Search(Manager, "anh duong", "all", "name-asc", 1, 8, default);
         Assert.Equal(1, result.Total); Assert.Equal("KH-000001", Assert.Single(result.Items).Code);
-        Assert.Empty((await Repository().Search(department, "' OR 1=1 --", "all", "code-asc", 1, 8, default)).Items);
+        Assert.Empty((await Repository().Search(Manager, "' OR 1=1 --", "all", "code-asc", 1, 8, default)).Items);
     }
     [Fact]
     public async Task Filtering_and_paging_are_stable_and_do_not_drop_or_repeat_customer_rows()
     {
         for (var i = 1; i <= 10; i++) Add(i, own, "Khách " + i);
         Add(11, peer, "Tạm ngưng", ActiveStatus.Suspended); Add(12, outside, "Ngoài phòng");
-        var first = await Repository().Search(department, "", "active", "code-asc", 1, 8, default);
-        var second = await Repository().Search(department, "", "active", "code-asc", 2, 8, default);
+        var first = await Repository().Search(Manager, "", "active", "code-asc", 1, 8, default);
+        var second = await Repository().Search(Manager, "", "active", "code-asc", 2, 8, default);
         Assert.Equal((10, 10, 8, 2), (first.Total, second.Total, first.Items.Length, second.Items.Length));
         Assert.Equal(Enumerable.Range(1, 10).Select(i => "KH-" + i.ToString("D6")), first.Items.Concat(second.Items).Select(i => i.Code));
-        Assert.Equal("KH-000011", Assert.Single((await Repository().Search(department, "", "suspended", "code-asc", 1, 8, default)).Items).Code);
+        Assert.Equal("KH-000011", Assert.Single((await Repository().Search(Manager, "", "suspended", "code-asc", 1, 8, default)).Items).Code);
     }
 }

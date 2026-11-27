@@ -1,15 +1,17 @@
+import { Icon } from '@/components/icon/Icon';
 import './Pagination.css';
 
 type PaginationProps = {
   page: number;
   total: number;
   size: number;
-  sizes: readonly number[];
+  sizes?: readonly number[];
+  arrows?: boolean;
   /** Đơn vị trong dòng tóm tắt, ví dụ "khách hàng" hoặc "kết quả". */
   unit: string;
   disabled?: boolean;
   onPageChange: (page: number) => void;
-  onSizeChange: (size: number) => void;
+  onSizeChange?: (size: number) => void;
 };
 
 /** Trang đầu, trang cuối và các trang quanh trang hiện tại; khoảng trống thay bằng "…" (frame 05.1). */
@@ -24,7 +26,7 @@ function pageItems(page: number, pages: number): (number | 'gap')[] {
   return items;
 }
 
-export function Pagination({ page, total, size, sizes, unit, disabled, onPageChange, onSizeChange }: PaginationProps) {
+export function Pagination({ page, total, size, sizes, arrows, unit, disabled, onPageChange, onSizeChange }: PaginationProps) {
   const pages = Math.max(1, Math.ceil(total / size));
   const from = total === 0 ? 0 : (page - 1) * size + 1;
   const to = Math.min(total, page * size);
@@ -35,6 +37,10 @@ export function Pagination({ page, total, size, sizes, unit, disabled, onPageCha
         Hiển thị {from}–{to} trên {total} {unit}
       </p>
       <div className="pagination__pages">
+        {arrows && <button type="button" className="pagination__page pagination__arrow pagination__arrow--previous"
+          aria-label="Trang trước" disabled={disabled || page === 1} onClick={() => onPageChange(page - 1)}>
+          <Icon name="chevron" size={14} />
+        </button>}
         {pageItems(page, pages).map((item, index) =>
           item === 'gap' ? (
             <span key={`gap-${index}`} className="pagination__page pagination__page--gap" aria-hidden>
@@ -54,7 +60,11 @@ export function Pagination({ page, total, size, sizes, unit, disabled, onPageCha
             </button>
           ),
         )}
-        {sizes.length > 1 && (
+        {arrows && <button type="button" className="pagination__page pagination__arrow pagination__arrow--next"
+          aria-label="Trang sau" disabled={disabled || page === pages} onClick={() => onPageChange(page + 1)}>
+          <Icon name="chevron" size={14} />
+        </button>}
+        {sizes && sizes.length > 1 && onSizeChange && (
           <select
             className="pagination__size"
             aria-label="Số dòng mỗi trang"
