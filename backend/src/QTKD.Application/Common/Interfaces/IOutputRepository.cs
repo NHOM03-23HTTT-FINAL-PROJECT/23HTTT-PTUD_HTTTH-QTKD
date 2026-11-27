@@ -14,6 +14,7 @@ public interface IOutputRepository
     Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, CancellationToken ct);
     Task<OutputPeriodDetail> Period(Actor actor, Guid id, DateTime now, CancellationToken ct);
     Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct);
+    Task<DateTime?> SigningCompletedAt(Contract contract, CancellationToken ct);
     Task<OutputValidation> Validate(Actor actor, Contract contract, OutputDraft line, DateOnly date, DateTime now, CancellationToken ct);
     Task<bool> SourceExists(string kind, string key, CancellationToken ct);
     Task<bool> IsLocked(Guid contractId, string period, CancellationToken ct);

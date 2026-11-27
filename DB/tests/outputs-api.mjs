@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, readdir, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -15,6 +15,11 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const infrastructure = join(root, 'backend/src/QTKD.Infrastructure/Persistence');
 const migrations = join(infrastructure, 'Migrations/Sql');
 const { ids, tables } = JSON.parse(await readFile(join(infrastructure, 'Seed/demo-seed.json'), 'utf8'));
+const signing = {
+  ...tables.signing_session.find(session => session.contract_id === ids.contract),
+  customer_signed_at: '2026-11-06T02:15:00Z', company_signed_at: '2026-11-06T02:30:00Z',
+  result_at: '2026-11-06T02:31:00Z',
+};
 const nativePort = process.env.QTKD_OUTPUTS_POSTGRES_PORT;
 if (nativePort && (!/^\d{4,5}$/.test(nativePort) || Number(nativePort) > 65535))
   throw new Error('QTKD_OUTPUTS_POSTGRES_PORT must be a loopback test server port.');
@@ -48,6 +53,12 @@ function freePort() {
   });
 }
 
+async function insertFixture(table, row) {
+  const columns = Object.keys(row).map(name => `"${name}"`).join(', ');
+  await db.query(`INSERT INTO qtkd."${table}" (${columns})
+    SELECT ${columns} FROM jsonb_populate_record(NULL::qtkd."${table}", $1::jsonb)`, [JSON.stringify(row)]);
+}
+
 async function seed() {
   const passwordHash = await hash(password, 12);
   for (const table of ['department', 'user_account', 'service', 'area', 'customer', 'contract',
@@ -59,13 +70,14 @@ async function seed() {
         row.password_hash = passwordHash;
         row.must_change_password = false;
       }
-      const columns = Object.keys(row).map(name => `"${name}"`).join(', ');
-      await db.query(`INSERT INTO qtkd."${table}" (${columns})
-        SELECT ${columns} FROM jsonb_populate_record(NULL::qtkd."${table}", $1::jsonb)`, [JSON.stringify(row)]);
+      await insertFixture(table, row);
     }
   }
   for (const department of tables.department)
     if (department.manager_id) await db.query('UPDATE qtkd.department SET manager_id=$1 WHERE department_id=$2', [department.manager_id, department.department_id]);
+  const signedFile = tables.attachment.find(file => file.attachment_id === signing.signed_file_id);
+  await insertFixture('attachment', { ...signedFile, uploaded_at: signing.company_signed_at });
+  await insertFixture('signing_session', signing);
 }
 
 function entry(sourceKey, patch = {}) {
@@ -117,7 +129,7 @@ async function browserFlow(port, apiPort) {
     await page.getByLabel('Kỳ ghi nhận *').fill('2027-01');
     await page.getByRole('combobox', { name: /^Loại dịch vụ/ }).selectOption(ids.lifting);
     await page.getByLabel('Số lượng *').fill('11');
-    await page.getByLabel('Thời điểm thực hiện *').fill('2027-01-06T09:30');
+    await page.getByLabel('Thời điểm thực hiện *').fill('2027-01-06T09:30:37');
     await page.getByRole('combobox', { name: 'Khu vực', exact: true }).selectOption(ids.block);
     await page.getByLabel('Mã dòng chứng từ *').fill('BROWSER-OUT-01');
     await page.getByLabel('Đính kèm chứng từ *').setInputFiles({
@@ -129,6 +141,7 @@ async function browserFlow(port, apiPort) {
     await page.getByRole('button', { name: 'Xác nhận ghi nhận' }).click();
     await page.getByRole('heading', { name: 'Chi tiết sản lượng' }).waitFor();
     await page.getByRole('link', { name: 'Điều chỉnh', exact: true }).click();
+    assert.equal(await page.getByLabel('Thời điểm thực hiện *').inputValue(), '2027-01-06T09:30:37');
     await page.getByLabel('Số lượng *').fill('13');
     await page.getByLabel('Lý do điều chỉnh *').fill('Đối chiếu lại phiếu');
     await page.getByLabel('Đính kèm căn cứ *').setInputFiles({
@@ -174,10 +187,43 @@ try {
   await seed();
   // Apply OUT migrations after an existing locked period has already been written.
   const legacyRows = (await db.query('SELECT volume_line_id, volume_period_id, service_id, area_id, quantity FROM qtkd.volume_line ORDER BY volume_line_id')).rows;
-  for (const file of files.filter(name => name.includes('_Output')))
+  const retireExceptions = '20261127100200_OutputRejectExceptions.sql';
+  for (const file of files.filter(name => name.includes('_Output') && name !== retireExceptions))
     await db.exec(await readFile(join(migrations, file), 'utf8'));
   assert.deepEqual((await db.query('SELECT volume_line_id, volume_period_id, service_id, area_id, quantity FROM qtkd.volume_line ORDER BY volume_line_id')).rows, legacyRows);
   assert.equal((await db.query('SELECT status FROM qtkd.volume_period WHERE volume_period_id=$1', [ids.volume])).rows[0].status, 'Locked');
+
+  const legacyPeriod = randomUUID();
+  const legacyIssue = randomUUID();
+  const legacyFile = randomUUID();
+  const legacyIssueData = {
+    volume_line_id: legacyIssue, volume_period_id: legacyPeriod, service_id: ids.lifting, area_id: ids.block,
+    area_code_snapshot: 'BLOCK', area_name_snapshot: 'Legacy block', quantity: 24, unit: 'TEU', version: 1,
+    record_code: 'SL-LEGACY-ISSUE', recorded_by: ids.operationsStaff, recorded_at: '2027-03-06T02:30:00Z',
+    performed_at: '2027-03-06T02:30:00Z', source_kind: 'Document', source_key: 'LEGACY-ISSUE',
+  };
+  await insertFixture('volume_period', { volume_period_id: legacyPeriod, contract_id: ids.contract, billing_period: '2027-03' });
+  await insertFixture('volume_line', { ...legacyIssueData, confirmation_status: 'Exception', exception_code: 'OUTPUT_OUTSIDE_SERVICE' });
+  await insertFixture('attachment', {
+    attachment_id: legacyFile, record_type: 'VolumeLine', volume_line_id: legacyIssue, file_name: 'legacy.pdf',
+    file_path: 'legacy.pdf', uploaded_by: ids.operationsStaff,
+  });
+  const issueSnapshot = { quantity: 24, unit: 'TEU', confirmationStatus: 'Exception', exceptionCode: 'OUTPUT_OUTSIDE_SERVICE' };
+  await insertFixture('volume_line_version', {
+    volume_line_id: legacyIssue, version: 1, after_data: issueSnapshot, changed_by: ids.operationsStaff, attachment_id: legacyFile,
+    changed_at: legacyIssueData.recorded_at,
+  });
+  await db.exec(await readFile(join(migrations, retireExceptions), 'utf8'));
+  assert.deepEqual((await db.query('SELECT confirmation_status, quantity::int, version FROM qtkd.volume_line WHERE volume_line_id=$1', [legacyIssue])).rows,
+    [{ confirmation_status: null, quantity: 24, version: 1 }]);
+  assert.equal((await db.query('SELECT attachment_id FROM qtkd.attachment WHERE volume_line_id=$1', [legacyIssue])).rows[0].attachment_id, legacyFile);
+  assert.deepEqual((await db.query('SELECT after_data FROM qtkd.volume_line_version WHERE volume_line_id=$1', [legacyIssue])).rows[0].after_data, issueSnapshot);
+  assert.equal((await db.query("SELECT value_before->>'exceptionCode' AS reason FROM qtkd.audit_log WHERE entity_id=$1 AND action='OUTPUT_EXCEPTION_RETIRED'", [legacyIssue])).rows[0].reason, 'OUTPUT_OUTSIDE_SERVICE');
+  await assert.rejects(db.query('SELECT exception_code FROM qtkd.volume_line'), /does not exist/);
+  await assert.rejects(db.query("UPDATE qtkd.volume_line SET confirmation_status='Exception' WHERE volume_line_id=$1", [legacyIssue]), /volume_line_confirm/);
+  await assert.rejects(insertFixture('volume_line', {
+    ...legacyIssueData, volume_line_id: randomUUID(), record_code: 'SL-NO-CONFIRMATION', source_key: 'NO-CONFIRMATION',
+  }), /volume_line_confirmed_on_write/);
 
   const apiPort = await freePort();
   const browserPort = playwright ? await freePort() : null;
@@ -229,9 +275,38 @@ try {
   const data = { contractId: ids.contract, billingPeriod: '2026-11', lines: [entry('PC-Test-1 / 01')] };
   assert.equal((await request(rootPath + '/options', staff, 200)).contracts.some(c => c.id === ids.contract), true);
   const check = await request(rootPath + '/check', staff, 200, payload(data));
-  assert.deepEqual(check.lines, [{ index: 0, error: null, exception: null, missingPrice: true }]);
+  assert.deepEqual(check.lines, [{ index: 0, error: null, missingPrice: true }]);
   const wrongArea = { ...data, lines: [entry('NO-AREA-ACCESS', { areaId: ids.warehouse })] };
   await request(rootPath + '/check', staff, 403, payload(wrongArea));
+
+  const unsigned = { ...data, contractId: ids.submittedContract, acceptExceptions: true, lines: [entry('UNSIGNED')] };
+  const unsignedCheck = await request(rootPath + '/check', staff, 200, payload(unsigned));
+  assert.deepEqual(unsignedCheck.lines, [{ index: 0, error: 'OUTPUT_CONTRACT_NOT_SIGNED', missingPrice: false }]);
+  assert.equal((await request(rootPath, staff, 422, payload(unsigned))).code, 'OUTPUT_CONTRACT_NOT_SIGNED');
+  await db.query("UPDATE qtkd.contract SET status='Signing' WHERE contract_id=$1", [ids.submittedContract]);
+  await insertFixture('signing_session', {
+    ...signing, signing_session_id: randomUUID(), provider_session_id: randomUUID(), contract_id: ids.submittedContract,
+    status: 'Signing', company_signed_at: null, signed_file_id: null, result_at: null,
+  });
+  assert.equal((await request(rootPath, staff, 422, payload(unsigned))).code, 'OUTPUT_CONTRACT_NOT_SIGNED');
+  await db.query("UPDATE qtkd.contract SET status='Active' WHERE contract_id=$1", [ids.submittedContract]);
+  assert.equal((await request(rootPath, staff, 422, payload(unsigned))).code, 'OUTPUT_SIGNING_EVIDENCE_MISSING');
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM qtkd.volume_period WHERE contract_id=$1', [ids.submittedContract])).rows[0].count, 0);
+
+  const beforeSigning = { performedAt: '2026-11-06T09:29:59+07:00' };
+  const mixed = { ...data, acceptExceptions: true, lines: [entry('REJECTED-BATCH-VALID'), entry('REJECTED-BATCH-EARLY', beforeSigning)] };
+  const beforeFiles = await readdir(documents);
+  const mixedCheck = await request(rootPath + '/check', staff, 200, payload(mixed, 2));
+  assert.deepEqual(mixedCheck.lines, [
+    { index: 0, error: null, missingPrice: true },
+    { index: 1, error: 'OUTPUT_BEFORE_CONTRACT_SIGNING', missingPrice: false },
+  ]);
+  const rejected = await request(rootPath, staff, 422, payload(mixed, 2));
+  assert.equal(rejected.code, 'OUTPUT_BEFORE_CONTRACT_SIGNING');
+  assert.equal(rejected.line, 2);
+  assert.equal((await db.query("SELECT count(*)::int AS count FROM qtkd.volume_line WHERE source_key LIKE 'REJECTED-BATCH-%'")).rows[0].count, 0);
+  assert.deepEqual(await readdir(documents), beforeFiles);
+
   const batch = { ...data, lines: [entry('PC-Test-1 / 01'), entry('PC-Test-1 / 02')] };
   const created = (await request(rootPath, staff, 201, payload(batch, 2))).items;
   assert.equal(created.length, 2);
@@ -250,6 +325,13 @@ try {
   assert.equal(original.warnings.length, 1);
   const firstReview = await request(periodPath + '/submit', staff, 200, { revision: original.period.revision });
   const fields = { ...entry(''), version: line.version, quantity: 26, reason: 'Đối chiếu lại chứng từ' };
+  const beforeAdjustFiles = (await readdir(documents)).sort();
+  const earlyAdjust = await request(rootPath + '/' + line.id + '/adjust', staff, 422, payload({ ...fields, ...beforeSigning }));
+  assert.equal(earlyAdjust.code, 'OUTPUT_BEFORE_CONTRACT_SIGNING');
+  const unadjusted = await request(rootPath + '/' + line.id, staff, 200);
+  assert.equal(unadjusted.version, line.version);
+  assert.equal(unadjusted.files.length, 1);
+  assert.deepEqual((await readdir(documents)).sort(), beforeAdjustFiles);
   const adjusted = await request(rootPath + '/' + line.id + '/adjust', staff, 200, payload(fields));
   assert.equal(adjusted.version, 2);
   assert.equal(adjusted.files.length, 2);
@@ -272,13 +354,22 @@ try {
   await assert.rejects(db.query('UPDATE qtkd.volume_line SET quantity=0 WHERE volume_line_id=$1', [line.id]), /Locked output line/);
   await assert.rejects(db.query('DELETE FROM qtkd.volume_line_version WHERE volume_line_id=$1', [line.id]), /append-only/);
 
-  const outside = { contractId: ids.submittedContract, billingPeriod: data.billingPeriod, lines: [entry('EXCEPTION-1')] };
-  const blockedCheck = await request(rootPath + '/check', staff, 200, payload(outside));
-  assert.equal(blockedCheck.lines[0].exception, 'OUTPUT_OUTSIDE_TERM');
-  const exception = (await request(rootPath, staff, 201, payload({ ...outside, acceptExceptions: true }))).items[0];
-  const blocked = await request(rootPath + '/periods/' + exception.periodId, staff, 200);
-  assert.equal(blocked.blockers[0], exception.id);
-  await request(rootPath + '/periods/' + exception.periodId + '/submit', staff, 409, { revision: blocked.period.revision });
+  const outside = { ...data, billingPeriod: '2027-10', lines: [entry('REJECTED-OUTSIDE-TERM', { performedAt: '2027-10-01T09:30:00+07:00' })] };
+  const rejectFiles = (await readdir(documents)).sort();
+  assert.deepEqual((await request(rootPath + '/check', staff, 200, payload(outside))).lines,
+    [{ index: 0, error: 'OUTPUT_OUTSIDE_TERM', missingPrice: false }]);
+  assert.equal((await request(rootPath, staff, 422, payload({ ...outside, acceptExceptions: true }))).code, 'OUTPUT_OUTSIDE_TERM');
+  assert.equal((await db.query("SELECT count(*)::int AS count FROM qtkd.volume_period WHERE contract_id=$1 AND billing_period='2027-10'", [ids.contract])).rows[0].count, 0);
+  assert.deepEqual((await readdir(documents)).sort(), rejectFiles);
+  const legacyPeriodPath = rootPath + '/periods/' + legacyPeriod;
+  const blocked = await request(legacyPeriodPath, staff, 200);
+  assert.deepEqual(blocked.blockers, [legacyIssue]);
+  await request(legacyPeriodPath + '/submit', staff, 409, { revision: blocked.period.revision });
+  const correction = { ...entry('', { performedAt: '2027-03-06T09:30:00+07:00' }), version: 1, reason: 'Đối soát dòng cũ' };
+  const repaired = await request(rootPath + '/' + legacyIssue + '/adjust', staff, 200, payload(correction));
+  assert.equal(repaired.status, 'Confirmed');
+  assert.equal(repaired.version, 2);
+  assert.deepEqual((await request(legacyPeriodPath, staff, 200)).blockers, []);
   await request(rootPath + '/area-sources', staff, 503);
   assert.equal((await db.query("SELECT count(*)::int AS count FROM qtkd.notification WHERE record_type='VolumePeriod' AND record_id=$1", [line.periodId])).rows[0].count, 7);
 
@@ -307,7 +398,7 @@ try {
   }
   if (browserPort) await browserFlow(browserPort, apiPort);
 
-  console.log('PASS OUT upgrade, multi-line capture, scope checks, deduplication, document download, versions, review, return, locking and exceptions.');
+  console.log('PASS OUT upgrade, multi-line capture, scope checks, deduplication, document download, versions, review, return, locking and rejection of invalid outputs.');
 } catch (error) {
   console.error(logs.slice(-14_000));
   throw error;

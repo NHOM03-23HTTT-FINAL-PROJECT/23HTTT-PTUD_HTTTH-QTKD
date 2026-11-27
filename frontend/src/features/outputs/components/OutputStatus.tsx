@@ -8,6 +8,5 @@ export function PeriodBadge({ status }: { status: string }) {
 
 export function LineBadge({ status }: { status: string | null }) {
   if (status === 'Confirmed') return <StatusBadge label="Đã xác nhận" tone="success" />;
-  if (status === 'Exception') return <StatusBadge label="Ngoại lệ chờ xử lý" tone="warning" />;
-  return <StatusBadge label={status ? 'Chờ xác nhận' : 'Dữ liệu cũ'} tone="neutral" />;
+  return <StatusBadge label="Chưa xác nhận" tone="neutral" />;
 }

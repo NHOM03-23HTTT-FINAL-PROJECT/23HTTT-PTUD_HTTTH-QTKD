@@ -28,7 +28,6 @@ export function OutputEntryPage() {
   const contracts = options.result?.contracts ?? [];
   const customers = [...new Map(contracts.map(x => [x.customerId, { id: x.customerId, label: x.customer }])).values()];
   const lines = () => rows.map(row => ({ ...toDraft(row), file: row.file, sourceKey: row.sourceKey }));
-  const exceptions = check?.lines.some(line => line.exception);
   const failed = check?.lines.some(line => line.error);
   const setRow = (id: string, patch: Partial<DraftRow>) => {
     setRows(current => current.map(row => row.id === id ? { ...row, ...patch } : row));
@@ -44,7 +43,7 @@ export function OutputEntryPage() {
   async function save() {
     setBusy(true); setError('');
     try {
-      const result = await outputsApi.create(contract, period, lines(), Boolean(exceptions));
+      const result = await outputsApi.create(contract, period, lines());
       navigate(result.items.length === 1 ? ROUTES.outputDetail(result.items[0].id) : ROUTES.outputs);
     } catch (failure) { setError(outputError(failure)); }
     finally { setBusy(false); }
@@ -78,9 +77,9 @@ export function OutputEntryPage() {
     </form>
     {check && <Panel title="Rà soát trước khi xác nhận">
       {check.lines.some(line => line.missingPrice) && <Notice tone="warning">Thiếu bảng giá Effective ở một số dòng. Bạn vẫn có thể ghi nhận các dòng hợp lệ.</Notice>}
-      <ul className="out-checklist">{check.lines.map(line => <li key={line.index}><strong>Dòng {line.index + 1}</strong> · {line.error || line.exception
-        ? outputMessage(line.error ?? line.exception!) : 'Đủ điều kiện ghi nhận'}</li>)}</ul>
-      <div className="out-actions out-actions--right"><Button disabled={busy || failed} onClick={save}>{exceptions ? 'Ghi nhận và lưu ngoại lệ' : 'Xác nhận ghi nhận'}</Button></div>
+      <ul className="out-checklist">{check.lines.map(line => <li key={line.index}><strong>Dòng {line.index + 1}</strong> · {line.error
+        ? outputMessage(line.error) : 'Đủ điều kiện ghi nhận'}</li>)}</ul>
+      <div className="out-actions out-actions--right"><Button disabled={busy || failed} onClick={save}>Xác nhận ghi nhận</Button></div>
     </Panel>}
   </div>;
 }

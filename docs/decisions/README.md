@@ -10,6 +10,11 @@ Mỗi quyết định ghi một file `NNNN-ten-quyet-dinh.md` gồm: bối cản
 
 Accepted là trạng thái quyết định. Trạng thái code/test nằm trong [plan](../specs/identity/TASK-022-023-PLAN.md). Với Identity: .NET 10, Identity Core/custom store, JWT và Prisma quản lý migration đã chốt; không nằm trong danh sách cần chọn lại. Application hiện dùng interface dịch vụ IIdentityService. Bản tổng hợp tác động kỹ thuật: [changelog](../specs/identity/CHANGELOG.md).
 
+## Sản lượng (OUT)
+
+- [0004 — Điều kiện ghi nhận và bộ lọc sản lượng](0004-output-recording-and-filtering.md) ghi quyết định ngày 27/11/2026 về dịch vụ phát sinh trước khi hợp đồng ký đủ, đề xuất nhập bù và kế hoạch triển khai.
+- [0005 — Đối soát sai lệch sau xác nhận sản lượng](0005-output-reconciliation-hold.md) ghi quyết định dùng yêu cầu đối soát trên dòng để chặn trình và khóa kỳ.
+
 ## Cần chốt
 
 Lấy từ [context/PROJECT.md](../../context/PROJECT.md) và bộ khung thư mục:

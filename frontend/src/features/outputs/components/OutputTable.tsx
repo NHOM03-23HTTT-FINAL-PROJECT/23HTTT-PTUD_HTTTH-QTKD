@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ROUTES } from '@/constants/routes';
 import type { OutputLine } from '../types/output';
-import { outputMessage } from '../utils/outputErrors';
 import { formatPeriod, outputDate, outputQuantity } from '../utils/outputFormat';
 import { LineBadge, PeriodBadge } from './OutputStatus';
 
@@ -15,7 +14,7 @@ export function OutputTable({ lines, showAdjustment = false }: { lines: OutputLi
       <td>{outputDate(line.performedAt)}</td>
       <td>{line.sourceKind === 'Area' ? 'Dữ liệu khu vực' : line.sourceKind ? 'Chứng từ vận hành' : '—'}<small>{line.sourceKey}</small></td>
       {showAdjustment && <td>{line.adjustments[0] ? <AdjustmentSummary change={line.adjustments[0]} /> : '—'}</td>}
-      <td><LineBadge status={line.status} />{line.exceptionCode && <small>{outputMessage(line.exceptionCode)}</small>}</td>
+      <td><LineBadge status={line.status} /></td>
       <td><PeriodBadge status={line.periodStatus} /></td>
       <td><Link to={ROUTES.outputDetail(line.id)} aria-label={`Xem ${line.code ?? 'bản ghi'}`}>Xem</Link></td>
     </tr>)}</tbody>

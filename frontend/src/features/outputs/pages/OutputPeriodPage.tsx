@@ -10,7 +10,7 @@ import { PeriodBadge } from '../components/OutputStatus';
 import { OutputTable } from '../components/OutputTable';
 import { useOutputRequest } from '../hooks/useOutputRequest';
 import type { PeriodDetail } from '../types/output';
-import { outputError, outputMessage } from '../utils/outputErrors';
+import { outputError } from '../utils/outputErrors';
 import { formatPeriod, outputDate, outputQuantity } from '../utils/outputFormat';
 
 export function OutputPeriodPage() {
@@ -66,7 +66,7 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
     {blockers.length > 0 && period.status !== 'Locked' && <Notice tone="danger">
       {lines.length ? `Còn ${blockers.length} dòng chưa đủ điều kiện khóa kỳ.` : 'Kỳ chưa có bản ghi sản lượng.'}
       <ul>{lines.filter(line => blockers.includes(line.id)).map(line => <li key={line.id}>
-        <Link to={ROUTES.outputDetail(line.id)}>{line.code ?? line.service}</Link> · {line.exceptionCode ? outputMessage(line.exceptionCode) : 'Thiếu chứng từ hoặc xác nhận'}
+        <Link to={ROUTES.outputDetail(line.id)}>{line.code ?? line.service}</Link> · {line.status === 'Confirmed' ? 'Thiếu chứng từ' : 'Chưa xác nhận'}
       </li>)}</ul>
     </Notice>}
     <Panel title="Sản lượng đủ điều kiện khóa">

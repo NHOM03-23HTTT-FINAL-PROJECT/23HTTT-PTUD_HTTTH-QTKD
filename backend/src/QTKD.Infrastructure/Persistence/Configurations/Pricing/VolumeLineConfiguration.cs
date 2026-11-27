@@ -33,7 +33,6 @@ public sealed class VolumeLineConfiguration : IEntityTypeConfiguration<VolumeLin
         b.Property(x => x.ConfirmationStatus).HasColumnName("confirmation_status").HasMaxLength(20);
         b.Property(x => x.ConfirmedBy).HasColumnName("confirmed_by");
         b.Property(x => x.ConfirmedAt).HasColumnName("confirmed_at");
-        b.Property(x => x.ExceptionCode).HasColumnName("exception_code").HasMaxLength(80);
         b.Property(x => x.Version).HasColumnName("version").IsConcurrencyToken();
         b.Property(x => x.AreaCodeSnapshot).HasColumnName("area_code_snapshot");
         b.Property(x => x.AreaNameSnapshot).HasColumnName("area_name_snapshot");

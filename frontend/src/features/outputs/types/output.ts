@@ -35,7 +35,6 @@ export type OutputLine = Omit<OutputDraft, 'unit' | 'performedAt'> & {
   sourceKind: string | null;
   sourceKey: string | null;
   status: string | null;
-  exceptionCode: string | null;
   recordedBy: string | null;
   recordedAt: string | null;
   version: number | null;

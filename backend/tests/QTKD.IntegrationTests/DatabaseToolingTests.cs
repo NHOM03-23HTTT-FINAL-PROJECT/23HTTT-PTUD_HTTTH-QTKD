@@ -207,7 +207,7 @@ public sealed class DatabaseToolingTests
             ["login_session"] = ["last_activity_at", "logout_token_hash", "remember", "revocation_reason"],
             ["attachment"] = ["content_type", "file_size", "volume_line_id"],
             ["volume_line"] = ["area_code_snapshot", "area_name_snapshot", "confirmation_status", "confirmed_at", "confirmed_by",
-                "exception_code", "performed_at", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
+                "performed_at", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
             ["volume_period"] = ["return_reason", "revision", "submitted_at", "submitted_by", "submitted_revision"],
             ["customer"] = ["created_at", "created_by", "customer_code", "edit_drafts", "flow_revision", "is_draft", "profile_updated_at", "service_groups", "status_basis",
                 "status_confirmed_by", "status_decided_at", "status_decision_id", "status_decision_type", "status_follow_up_plan",

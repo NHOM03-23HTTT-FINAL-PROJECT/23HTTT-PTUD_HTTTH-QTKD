@@ -8,7 +8,6 @@ import { Facts, Notice, OutputHeader, Panel, RequestState } from '../components/
 import { LineBadge, PeriodBadge } from '../components/OutputStatus';
 import { AdjustmentSummary } from '../components/OutputTable';
 import { useOutputRequest } from '../hooks/useOutputRequest';
-import { outputMessage } from '../utils/outputErrors';
 import { formatPeriod, outputDate, outputQuantity } from '../utils/outputFormat';
 
 export function OutputDetailPage() {
@@ -32,7 +31,7 @@ export function OutputDetailPage() {
           ['Kỳ ghi nhận', formatPeriod(line.billingPeriod)], ['Tình trạng kỳ', <PeriodBadge status={line.periodStatus} />],
         ]} /></Panel>
         {line.periodStatus !== 'Locked' && <Notice>Số liệu kỳ chưa khóa. Số liệu còn có thể thay đổi sau đối soát và điều chỉnh.</Notice>}
-        {line.exceptionCode && <Notice tone="warning">{outputMessage(line.exceptionCode)}</Notice>}
+        {line.status === null && line.version !== null && <Notice tone="warning">Bản ghi cũ chưa được xác nhận. Cần đối chiếu chứng từ và điều chỉnh hợp lệ trước khi trình khóa kỳ.</Notice>}
         {line.adjustments.length > 0 && <Panel title="Điều chỉnh đã thực hiện">
           <ul className="out-checklist">{line.adjustments.map(change => <li key={change.version}>
             <AdjustmentSummary change={change} /><p>{change.reason} · {outputDate(change.changedAt)}</p>
