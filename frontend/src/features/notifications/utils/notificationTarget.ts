@@ -17,6 +17,8 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   ReviewRequired: 'Hồ sơ cần xử lý',
   ApprovalResult: 'Kết quả duyệt',
   RevisionRequested: 'Yêu cầu chỉnh sửa',
+  CoordinationRequested: 'Yêu cầu phối hợp phòng ban',
+  CoordinationReplied: 'Phản hồi phối hợp phòng ban',
   AreaStatusChanged: 'Khu vực thay đổi trạng thái',
 };
 
@@ -54,7 +56,7 @@ export function notificationTarget(
   if (item.recordType === 'Customer') {
     const code = item.recordTitle;
     // Phòng ban khác không xem hồ sơ khách hàng: mở hộp yêu cầu phối hợp để phản hồi.
-    if (!user.permissions.has('customers.view')) return { path: '/phe-duyet/phoi-hop' };
+    if (!user.permissions.has('customers.view')) return { path: ROUTES.coordinationInbox };
     if (!code || !/^KH-[0-9]{6,19}$/.test(code)) return null;
     return { path: ROUTES.customerDetail(code), verify: async () => {
       const customer = await customersApi.getCustomer(code);
@@ -78,6 +80,12 @@ export function notificationTarget(
     return user.permissions.has('contracts.view') && item.recordCode ? { path: ROUTES.contractDetail(item.recordCode) } : null;
   }
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
+  if (item.kind === 'CoordinationRequested') return { path: ROUTES.coordinationInbox };
+  if (item.kind === 'CoordinationReplied') {
+    return user.permissions.has('approvals.review-legal')
+      ? { path: approvalReviewPath(item.recordId, 'legal'), verify: () => approvalApi.read(item.recordId, 'legal') }
+      : null;
+  }
   if (item.kind === 'ReviewAssignmentRequired') return user.permissions.has('approvals.assign') ? { path: ROUTES.approvalAssignments } : null;
   const step = approvalStep(user);
   if (!step) return null;

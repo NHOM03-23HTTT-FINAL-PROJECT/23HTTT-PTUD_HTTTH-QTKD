@@ -116,7 +116,7 @@ public sealed class ContractApprovalRepository(
             .ToLookup(t => t.Task.RoundId);
         var attachments = (await db.Set<Attachment>().AsNoTracking()
                 .Where(a => a.ContractId != null && contractIds.Contains(a.ContractId.Value))
-                .Select(a => new { ContractId = a.ContractId!.Value, Item = new ReviewAttachment(a.FileName, a.FilePath) }).ToListAsync(ct))
+                .Select(a => new { ContractId = a.ContractId!.Value, Item = new ReviewAttachment(a.FileName, a.FilePath, a.AttachmentId) }).ToListAsync(ct))
             .ToLookup(a => a.ContractId, a => a.Item);
         var notificationPending = (await db.Notifications.AsNoTracking()
                 .Where(n => n.RecordType == RecordType.Contract && contractIds.Contains(n.RecordId)
@@ -174,7 +174,7 @@ public sealed class ContractApprovalRepository(
             {
                 round.Result == ApprovalResult.Running && steps.Any(s => s.State == "unassigned")
                     ? "Bước hiện tại đang chờ trưởng bộ phận phân công." : null,
-                notificationPending.Contains(id) ? "Thông báo đang chờ gửi; kết quả duyệt đã được lưu." : null
+                notificationPending.Contains(id) ? "Thông báo đang chờ gửi." : null
             }.Where(part => part is not null));
             var contractRecord = source.Contract;
             byId[id] = new(new ReviewDocument(id, contractRecord.Title, source.CustomerName, source.FullName, source.Code,

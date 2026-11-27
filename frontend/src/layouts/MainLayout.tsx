@@ -2,7 +2,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth, type CurrentUser } from '@/app/providers/AuthProvider';
 import { SessionProvider } from '@/app/providers/SessionProvider';
 import { Icon } from '@/components/icon/Icon';
-import { WORKSPACE_NAV, WORKSPACE_SEARCH_PLACEHOLDER, type NavItem } from '@/constants/navigation';
+import { COORDINATION_INBOX, WORKSPACE_NAV, WORKSPACE_SEARCH_PLACEHOLDER, type NavItem } from '@/constants/navigation';
 import { ROUTES } from '@/constants/routes';
 import { NotificationBell } from '@/features/notifications/components/NotificationBell';
 import { NotificationsProvider } from '@/features/notifications/hooks/useNotifications';
@@ -85,6 +85,7 @@ function Sidebar({ user }: { user: CurrentUser }) {
     <nav className="sidebar" aria-label="Điều hướng chính">
       <p className="sidebar__group">TỔNG QUAN</p>
       <SidebarLink item={{ label: 'Bảng điều khiển', path: ROUTES.dashboard, icon: 'grid', module: '' }} />
+      <SidebarLink item={COORDINATION_INBOX} />
 
       {groups.map((group) => (
         <div key={group.title} className="sidebar__section">

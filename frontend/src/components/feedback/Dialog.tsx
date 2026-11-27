@@ -5,6 +5,9 @@ import './Dialog.css';
 
 type DialogProps = {
   title: string;
+  description?: string;
+  className?: string;
+  hideCloseButton?: boolean;
   /** Bỏ trống khi frame không có biểu tượng tròn (ví dụ 01.5 Rời biểu mẫu tạo khách hàng). */
   icon?: IconName;
   tone?: 'warning' | 'danger' | 'info';
@@ -22,6 +25,9 @@ type DialogProps = {
  */
 export function Dialog({
   title,
+  description,
+  className,
+  hideCloseButton = false,
   icon,
   tone = 'warning',
   width = 460,
@@ -32,6 +38,7 @@ export function Dialog({
 }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const descriptionId = `${titleId}-description`;
   // Giữ onClose mới nhất mà không chạy lại effect (tránh đặt lại focus mỗi lần render, ví dụ khi đếm ngược).
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -74,19 +81,21 @@ export function Dialog({
   return createPortal(
     <div className="dialog-layer" data-accent={accent}>
       <div className="dialog-overlay" onClick={onClose} />
-      <div ref={panelRef} className="dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId} style={{ width }}>
+      <div ref={panelRef} className={className ? `dialog ${className}` : 'dialog'} role="alertdialog" aria-modal="true"
+        aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} style={{ width }}>
         <div className="dialog__header">
           {icon && (
             <span className={`dialog__icon dialog__icon--${tone}`}>
               <Icon name={icon} />
             </span>
           )}
-          <h2 id={titleId} className="dialog__title">
-            {title}
-          </h2>
-          <button type="button" className="dialog__close" onClick={onClose} aria-label="Đóng">
+          <div className="dialog__heading">
+            <h2 id={titleId} className="dialog__title">{title}</h2>
+            {description && <p id={descriptionId} className="dialog__description">{description}</p>}
+          </div>
+          {!hideCloseButton && <button type="button" className="dialog__close" onClick={onClose} aria-label="Đóng">
             <Icon name="x" />
-          </button>
+          </button>}
         </div>
         {children}
         <div className="dialog__actions">{actions}</div>

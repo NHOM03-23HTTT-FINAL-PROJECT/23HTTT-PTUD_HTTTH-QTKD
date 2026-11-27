@@ -51,7 +51,7 @@ import { NavPlaceholderPage, NotFoundPage, RecordPlaceholderPage } from './Place
 
 /** Đường dẫn trong menu đã có màn hình thật, không dùng trang giữ chỗ. */
 const IMPLEMENTED_PATHS = new Set<string>([
-  '/phe-duyet/phoi-hop',
+  ROUTES.coordinationInbox,
   ROUTES.auditLogs,
   ROUTES.changePassword,
   ROUTES.customers,
@@ -332,7 +332,7 @@ export function AppRoutes() {
               }
             />
             <Route path="/phe-duyet/ho-so/:id" element={<ContractReviewPage />} />
-            <Route path="/phe-duyet/phoi-hop" element={<BusinessRoute apiReady label="Phối hợp phòng ban"><CoordinationInboxPage /></BusinessRoute>} />
+            <Route path={ROUTES.coordinationInbox} element={<BusinessRoute apiReady label="Phối hợp phòng ban"><CoordinationInboxPage /></BusinessRoute>} />
             <Route
               path={ROUTES.auditLogs}
               element={

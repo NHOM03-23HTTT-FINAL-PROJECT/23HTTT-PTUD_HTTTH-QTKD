@@ -85,7 +85,8 @@ public sealed class ApprovalPostgresRollbackTests
                 {
                     var current = (await store.Read(id, ct))!;
                     var expected = WorkflowEngineTests.Command(current, "legal", "approve").Expected;
-                    var asked = await coordination.Request(users[2], id, new(expected, "KT", "Verify operational terms"), ct);
+                    var dueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(3);
+                    var asked = await coordination.Request(users[2], id, new(expected, "KT", "Verify operational terms", dueDate), ct);
                     Assert.Single(await coordination.List(users[4], null, ct), item => item.DocumentId == id);
                     Assert.DoesNotContain(await coordination.List(users[3], null, ct), item => item.DocumentId == id);
                     var forbidden = await Assert.ThrowsAsync<ReviewFailure>(() => coordination.Reply(users[2], id, asked.Id, "Wrong department", ct));

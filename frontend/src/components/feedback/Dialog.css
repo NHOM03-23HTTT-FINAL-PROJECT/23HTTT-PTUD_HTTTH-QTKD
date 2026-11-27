@@ -53,11 +53,20 @@
   color: var(--status-info);
 }
 
-.dialog__title {
+.dialog__heading {
   flex: 1;
   min-width: 0;
+}
+
+.dialog__title {
   font-size: 18px;
   font-weight: 600;
+}
+
+.dialog__description {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 
 .dialog__close {
