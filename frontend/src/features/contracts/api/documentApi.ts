@@ -14,9 +14,12 @@ export async function documentRequest<T>(path: string, init: RequestInit = {}): 
 export function queryString(query: object): string {
   return new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '' && value != null).map(([key, value]) => [key, String(value)])).toString();
 }
-export async function downloadDocumentFile(kind: 'contract' | 'appendix', code: string, id: string, name: string): Promise<void> {
+export function downloadDocumentFile(kind: 'contract' | 'appendix', code: string, id: string, name: string): Promise<void> {
+  return downloadFile(`/${kind === 'appendix' ? 'appendices' : 'contracts'}/${encodeURIComponent(code)}/attachments/${encodeURIComponent(id)}`, name);
+}
+export async function downloadFile(path: string, name: string): Promise<void> {
   try {
-    const response = await fetch(`/api/v1/${kind === 'appendix' ? 'appendices' : 'contracts'}/${encodeURIComponent(code)}/attachments/${encodeURIComponent(id)}`, {
+    const response = await fetch(`/api/v1${path}`, {
       headers: { Authorization: `Bearer ${(await getContractAccessToken()) ?? ''}` },
     });
     if (!response.ok) {

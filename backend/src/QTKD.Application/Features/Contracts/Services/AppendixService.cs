@@ -19,7 +19,7 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
     public async Task<JsonObject> Get(Actor actor, string code, CancellationToken ct)
     {
         var current = await Find(actor, code, false, ct);
-        var live = (current.Parent.Status is "Approved" or "Signed" or "Active") &&
+        var live = (current.Parent.Status is "Approved" or "Signing" or "Signed" or "Active") &&
             await effectivity.EffectiveEndAsync(current.Parent.Id, ContractCalendar.Today(time), ct) >= ContractCalendar.Today(time) &&
             !await contracts.HasPendingCancellationAsync(current.Parent.Id, ct);
         var resolved = await Resolve(current, ct);
@@ -29,7 +29,7 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
     public async Task<JsonObject> List(Actor actor, AppendixQuery query, CancellationToken ct)
     {
         View(actor);
-        string[] statuses = ["draft", "submitted", "under-review", "revision-requested", "rejected", "approved", "signed", "active", "expired", "cancelled"];
+        string[] statuses = ["draft", "submitted", "under-review", "revision-requested", "rejected", "approved", "signing", "signed", "active", "expired", "cancelled"];
         if (query.Page is < 1 or > 100000 || query.Size is < 1 or > 100 || query.Keyword?.Length > 200 || !string.IsNullOrEmpty(query.Status) && !statuses.Contains(query.Status) || query.EffectiveFrom > query.EffectiveTo || query.AreaCode?.Length > 80)
             throw new BusinessException("VALIDATION", 422);
         var rows = await repository.ListAsync(actor, query, ct);
@@ -66,10 +66,8 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
             var parent = await repository.ParentAsync(actor, parentCode, true, ct) ?? throw new BusinessException("NOT_FOUND", 404);
             RequireParentStatus(parent.Status);
             ContractRules.RequireVersion(parent.Version, request.BaseVersion);
-            await effectivity.RequireLiveParentAsync(parent.Id, ct);
             await NoCancellation(parent.Id, ct);
-            await effectivity.ValidateDraftAsync(parent.Id, null, request.Draft, ct);
-            var end = await effectivity.EffectiveEndAsync(parent.Id, DateOnly.ParseExact(request.Draft.EffectiveFrom, "yyyy-MM-dd"), ct);
+            var end = await effectivity.ValidateDraftAsync(parent.Id, null, request.Draft, ct);
             var code = await repository.SaveAsync(actor, parent, null, request.Draft, end, ct);
             return await Changed(actor, code, null, "APPENDIX_CREATED", null, ct);
         }, ct);
@@ -81,8 +79,7 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
         {
             var current = await Editable(actor, code, request.Version, ct);
             var parent = await repository.ParentAsync(actor, current.Parent.Code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
-            await effectivity.ValidateDraftAsync(parent.Id, current.Document.Id, request.Draft, ct);
-            var end = await effectivity.EffectiveEndAsync(parent.Id, DateOnly.ParseExact(request.Draft.EffectiveFrom, "yyyy-MM-dd"), ct);
+            var end = await effectivity.ValidateDraftAsync(parent.Id, current.Document.Id, request.Draft, ct);
             await repository.SaveAsync(actor, parent, current, request.Draft, end, ct);
             return await Changed(actor, code, current, "APPENDIX_UPDATED", null, ct);
         }, ct);
@@ -116,13 +113,12 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
     }
     private static void RequireParentStatus(string status)
     {
-        if (status is not ("Approved" or "Signed" or "Active")) throw new BusinessException("PARENT_STATUS", 409);
+        if (status is not ("Approved" or "Signing" or "Signed" or "Active")) throw new BusinessException("PARENT_STATUS", 409);
     }
     private async Task<AppendixDocument> Resolve(AppendixDocument current, CancellationToken ct)
     {
-        var parentEnd = await effectivity.EffectiveEndAsync(current.Parent.Id, ContractCalendar.Today(time), ct);
-        var plannedEnd = current.Details.NewContractEndDate is DateOnly extension && extension > parentEnd ? extension : parentEnd;
-        var end = current.Details.ApplicableUntil ?? plannedEnd;
+        var end = await effectivity.ResolveAppendixEndAsync(current.Parent.Id, current.Document.Status,
+            current.Details.EffectiveFrom, current.Details.ApplicableUntil, ct);
         return current with { Document = current.Document with { EndDate = end } };
     }
     private async Task<JsonObject> Write(Actor actor, string operation, string key, object payload, Func<Task<JsonObject>> action, CancellationToken ct)

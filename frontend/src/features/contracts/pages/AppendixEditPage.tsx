@@ -60,7 +60,7 @@ function EditForm({ initial, options, reload }: { initial: AppendixDetail; optio
   const form = useAppendixDraftForm(original.current);
   const [record, setRecord] = useState(initial);
   const [saving, setSaving] = useState(false);
-  const [serviceOptions, setServiceOptions] = useState<AppendixServiceOptionsState>({ at: null, loading: true, error: null, baseline: null, fieldError: null });
+  const [serviceOptions, setServiceOptions] = useState<AppendixServiceOptionsState>({ at: null, loading: true, error: null, baseline: null });
   const [attachmentsBusy, setAttachmentsBusy] = useState(false);
   const [failure, setFailure] = useState<{ message: string; conflict: boolean } | null>(null);
   const [leave, setLeave] = useState<'cancel' | 'reload' | null>(null);

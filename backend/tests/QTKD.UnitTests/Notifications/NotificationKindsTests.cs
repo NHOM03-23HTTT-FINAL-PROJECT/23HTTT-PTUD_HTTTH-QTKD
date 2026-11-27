@@ -24,6 +24,8 @@ public sealed class NotificationKindsTests
         { NotificationKinds.Decision("HĐ A", "approved", "Đồng ý"), NotificationKinds.ApprovalResult },
         { NotificationKinds.Decision("HĐ A", "rejected", "Sai giá"), NotificationKinds.ApprovalResult },
         { NotificationKinds.Decision("HĐ A", "revision-requested", "Sửa điều 3"), NotificationKinds.RevisionRequested },
+        { NotificationKinds.SigningAssignedMessage("HD-000001", "HĐ A"), NotificationKinds.SigningAssigned },
+        { NotificationKinds.SigningReadyMessage("PL-000001", "Phụ lục A"), NotificationKinds.SigningReady },
     };
 
     [Theory]
@@ -37,6 +39,8 @@ public sealed class NotificationKindsTests
         { NotificationKinds.Decision("HĐ A", "rejected", "Sai giá: approved. x"), NotificationKinds.ApprovalResult },
         { NotificationKinds.Decision("HĐ A", "under-review", "Bạn được phân công lại"), NotificationKinds.ReviewRequired },
         { NotificationKinds.Decision("HĐ A\nB", "revision-requested", null), NotificationKinds.RevisionRequested },
+        { NotificationKinds.SigningAssignedMessage("HD-000001", "Hồ sơ sẵn sàng để bạn ký: HĐ A: approved. "), NotificationKinds.SigningAssigned },
+        { NotificationKinds.SigningReadyMessage("PL-000001", "Bạn được chọn ký hồ sơ HĐ A"), NotificationKinds.SigningReady },
     };
 
     [Theory]

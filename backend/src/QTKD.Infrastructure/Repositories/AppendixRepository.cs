@@ -16,20 +16,11 @@ using UserAccount = QTKD.Domain.Identity.UserAccount;
 namespace QTKD.Infrastructure.Repositories;
 
 public sealed class AppendixRepository(QtkdDbContext db, IContractRepository contracts, IContractManagementRepository management,
-    IAppendixEffectivity effectivity, TimeProvider clock) : IAppendixRepository
+    IAppendixEffectivity effectivity) : IAppendixRepository
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
-    private IQueryable<Contract> Scoped(Actor actor)
-    {
-        var source = db.Contracts.AsNoTracking().Where(c => c.DocumentType == ContractDocumentType.Appendix);
-        return actor.Role switch
-        {
-            "SalesStaff" => source.Where(c => c.OwnerId == actor.Id),
-            "SalesManager" when actor.ManagedDepartmentId is Guid department => source.Where(c => c.OwningDepartmentId == department),
-            "LegalStaff" or "LegalManager" or "BoardMember" or "BoardChair" => source.Where(c => db.Set<ApprovalRound>().Any(r => r.ContractId == c.ContractId && db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id))),
-            _ => source.Where(c => false)
-        };
-    }
+    private IQueryable<Contract> Scoped(Actor actor) =>
+        ContractReadScope.Query(db, actor).Where(c => c.DocumentType == ContractDocumentType.Appendix);
 
     public Task<ContractRecord?> ParentAsync(Actor actor, string code, bool forUpdate, CancellationToken ct) =>
         forUpdate ? management.LockAsync(actor, code, ct) : contracts.FindAsync(actor, code, ct);
@@ -140,16 +131,15 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
         if (query.EffectiveFrom is not DateOnly from) return source;
         var dates = await (from c in source
                            join d in db.Set<AppendixDetails>().AsNoTracking() on c.ContractId equals d.ContractId
-                           select new { c.ContractId, c.ParentContractId, d.ApplicableUntil, d.NewContractEndDate }).ToListAsync(ct);
-        var ends = new Dictionary<Guid, DateOnly>();
+                           select new { c.ContractId, c.ParentContractId, c.Status, d.EffectiveFrom, d.ApplicableUntil }).ToListAsync(ct);
+        var ends = new Dictionary<(Guid ParentId, ContractStatus Status, DateOnly From, DateOnly? Until), DateOnly>();
         var included = new List<Guid>();
         foreach (var row in dates)
         {
-            var parent = row.ParentContractId!.Value;
-            if (!ends.TryGetValue(parent, out var end))
-                ends[parent] = end = await effectivity.EffectiveEndAsync(parent, ContractCalendar.Today(clock), ct);
-            var planned = row.NewContractEndDate is DateOnly extension && extension > end ? extension : end;
-            if ((row.ApplicableUntil ?? planned) >= from) included.Add(row.ContractId);
+            var key = (ParentId: row.ParentContractId!.Value, row.Status, From: row.EffectiveFrom, Until: row.ApplicableUntil);
+            if (!ends.TryGetValue(key, out var end))
+                ends[key] = end = await effectivity.ResolveAppendixEndAsync(key.ParentId, row.Status.ToString(), key.From, key.Until, ct);
+            if (end >= from) included.Add(row.ContractId);
         }
         return source.Where(c => included.Contains(c.ContractId));
     }

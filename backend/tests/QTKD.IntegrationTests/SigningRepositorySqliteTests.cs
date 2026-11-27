@@ -1,0 +1,246 @@
+using System.Data.Common;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Signatures;
+using QTKD.Domain.Contracts;
+using QTKD.Domain.Notifications;
+using QTKD.Domain.Signatures;
+using QTKD.Infrastructure.Persistence;
+using QTKD.Infrastructure.Persistence.Schema;
+using QTKD.Infrastructure.Repositories;
+using UserAccount = QTKD.Domain.Identity.UserAccount;
+using UserRole = QTKD.Domain.Identity.UserRole;
+using UserStatus = QTKD.Domain.Identity.UserStatus;
+using Xunit;
+
+namespace QTKD.IntegrationTests;
+
+// Exercise real EF filtering and transactional writes. PostgreSQL row locks and enum DDL are not proved by SQLite.
+public sealed class SigningRepositorySqliteTests : IDisposable
+{
+    private readonly SqliteConnection connection = new("Data Source=:memory:;Foreign Keys=False");
+    private readonly ReadCommands commands = new();
+    private readonly QtkdDbContext db;
+    private readonly DateTime now = new(2026, 11, 27, 5, 0, 0, DateTimeKind.Utc);
+    private readonly Guid signer = Guid.NewGuid(), other = Guid.NewGuid(), owner = Guid.NewGuid(), customer = Guid.NewGuid(), department = Guid.NewGuid();
+    private readonly TimeProvider clock;
+    private SigningRepository Repository => new(db, new AppendixEffectivity(db, clock), clock);
+    private Actor Signer => new(signer, "BoardMember", department, "Selected signer");
+
+    public SigningRepositorySqliteTests()
+    {
+        clock = new FixedClock(now);
+        connection.Open();
+        db = new(new DbContextOptionsBuilder<QtkdDbContext>().UseSqlite(connection).AddInterceptors(commands).Options);
+        db.Database.EnsureCreated();
+        foreach (var (id, name, role) in new[] { (signer, "Selected signer", UserRole.BoardMember), (other, "Other signer", UserRole.BoardChair), (owner, "Request owner", UserRole.SalesStaff) })
+            db.Add(new UserAccount { UserId = id, Username = id.ToString(), FullName = name, CompanyEmail = $"{id:N}@example.test", PasswordHash = "test-only", DepartmentId = department, Role = role, Status = UserStatus.Active, MustChangePassword = false, CanSign = id != owner });
+        db.Add(new Customer { CustomerId = customer, CustomerCode = "KH-1", CustomerName = "Logistics customer", TaxCode = "0123456789", Address = "Address", LegalRepresentative = "Customer", AccountManagerId = owner });
+        db.SaveChanges();
+        db.Database.ExecuteSqlRaw("UPDATE user_account SET must_change_password = 0");
+    }
+
+    private Contract Document(string code, ContractStatus status = ContractStatus.Signing) => new()
+    {
+        ContractId = Guid.NewGuid(), ContractCode = code, Title = "Title " + code, DocumentType = ContractDocumentType.Contract,
+        CustomerId = customer, OwnerId = owner, OwningDepartmentId = department, Status = status, Version = 4,
+        StartDate = new(2026, 1, 1), EndDate = new(2027, 12, 31), CustomerSnapshot = "{}", CreatedAt = now, UpdatedAt = now
+    };
+
+    private async Task<(Contract Document, SigningSession Session, SigningEvidence Evidence)> Add(string code, Guid? assignee = null,
+        SigningStatus status = SigningStatus.Signing, bool customerSigned = false, bool expired = false, bool ended = false, int version = 4)
+    {
+        var document = Document(code);
+        if (ended) document.EndDate = new(2026, 1, 2);
+        var session = new SigningSession { SigningSessionId = Guid.NewGuid(), ContractId = document.ContractId, RecordType = DocumentRecordType.Contract,
+            ProviderSessionId = Guid.NewGuid().ToString(), CompanySignerId = assignee ?? signer, SentBy = owner, SentAt = now, Status = status,
+            CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test", CustomerSignedAt = customerSigned ? now : null };
+        var evidence = new SigningEvidence { SigningSessionId = session.SigningSessionId, DocumentVersion = version, Snapshot = "{}",
+            ExpiresAt = expired ? now.AddMinutes(-1) : now.AddDays(1), CreatedAt = now, CompanySignerName = "Signer", CompanySignerEmail = "s@example.test",
+            CustomerTokenHash = Guid.NewGuid().ToString("N"), CompanyTokenHash = Guid.NewGuid().ToString("N") };
+        db.AddRange(document, session, evidence);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        return (document, session, evidence);
+    }
+
+    [Fact]
+    public async Task Inbox_filters_assignee_closed_expired_ended_and_version_changed_before_paging()
+    {
+        var pending = await Add("HD-WAIT");
+        await Add("HD-READY", customerSigned: true);
+        await Add("HD-OTHER", assignee: other);
+        await Add("HD-CANCEL", status: SigningStatus.Cancelled);
+        await Add("HD-DONE", status: SigningStatus.Succeeded);
+        await Add("HD-FAILED", status: SigningStatus.Failed);
+        await Add("HD-EXPIRED", expired: true);
+        await Add("HD-ENDED", ended: true);
+        await Add("HD-CHANGED", version: 3);
+        var page = await Repository.InboxAsync(Signer, new() { Size = 1 }, now, default);
+        Assert.Equal(2, page.Total);
+        Assert.Single(page.Items);
+        var all = await Repository.InboxAsync(Signer, new(), now, default);
+        Assert.False(all.Items.Single(i => i.Code == "HD-WAIT").CanSign);
+        Assert.True(all.Items.Single(i => i.Code == "HD-READY").CanSign);
+        Assert.All(all.Items, i => Assert.Equal("signing", i.Status));
+        var filtered = await Repository.InboxAsync(Signer, new() { Keyword = "READY" }, now, default);
+        Assert.Equal("HD-READY", Assert.Single(filtered.Items).Code);
+        Assert.Null(await Repository.AssignedCodeAsync(other, pending.Session.SigningSessionId, default));
+        var user = await db.Set<UserAccount>().SingleAsync(u => u.UserId == signer);
+        user.CanSign = false;
+        await db.SaveChangesAsync();
+        Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<BusinessException>(() => Repository.InboxAsync(Signer, new(), now, default))).Code);
+    }
+
+    [Fact]
+    public async Task Inbox_reads_signed_extension_timelines_in_one_batch_and_ignores_invalid_appendices()
+    {
+        var (extended, _, _) = await Add("HD-EXTENDED", ended: true);
+        var (draftExtension, _, _) = await Add("HD-UNSIGNED-EXTENSION", ended: true);
+        var (cancelling, _, _) = await Add("HD-CANCELLING");
+        var (activeAppendix, _, _) = await Add("PL-LIVE");
+        var (expiredAppendix, _, _) = await Add("PL-EXPIRED");
+        var (incompleteAppendix, _, _) = await Add("PL-INCOMPLETE");
+        var (blockedAppendix, _, _) = await Add("PL-CANCELLING-PARENT");
+
+        void SetParent(Contract child, Contract parent)
+        {
+            child.DocumentType = ContractDocumentType.Appendix;
+            child.ParentContractId = parent.ContractId;
+        }
+
+        void AddExtension(Contract parent, ContractStatus status)
+        {
+            var extension = Document($"PL-EXT-{parent.ContractCode}", status);
+            SetParent(extension, parent);
+            db.AddRange(extension, new AppendixDetails
+            {
+                ContractId = extension.ContractId, CreatedBy = owner, EffectiveFrom = parent.EndDate,
+                OriginalEndDate = parent.EndDate, NewContractEndDate = new(2027, 1, 1)
+            });
+        }
+
+        AddExtension(extended, ContractStatus.Signed);
+        AddExtension(draftExtension, ContractStatus.Draft);
+        foreach (var appendix in new[] { activeAppendix, expiredAppendix, incompleteAppendix, blockedAppendix })
+        {
+            SetParent(appendix, appendix == blockedAppendix ? cancelling : extended);
+            db.Update(appendix);
+        }
+        foreach (var appendix in new[] { activeAppendix, expiredAppendix, blockedAppendix })
+            db.Add(new AppendixDetails
+            {
+                ContractId = appendix.ContractId, CreatedBy = owner, EffectiveFrom = new(2026, 1, 1),
+                ApplicableUntil = appendix == expiredAppendix ? new DateOnly(2026, 11, 26) : null
+            });
+        db.Add(new ContractCancellationRequest
+        {
+            RequestId = Guid.NewGuid(), ContractId = cancelling.ContractId, Status = "pending-board",
+            OriginalStatus = ContractStatus.Approved, RequestedBy = owner, SalesAssigneeId = signer
+        });
+        await db.SaveChangesAsync();
+        commands.Reads.Clear();
+
+        var page = await Repository.InboxAsync(Signer, new(), now, default);
+
+        Assert.Equal(2, page.Total);
+        Assert.Equal(new[] { "HD-EXTENDED", "PL-LIVE" }, page.Items.Select(row => row.Code).Order());
+        Assert.InRange(commands.Reads.Count, 1, 6);
+        Assert.DoesNotContain(commands.Reads, sql => sql.Contains("customer_canvas", StringComparison.OrdinalIgnoreCase) ||
+            sql.Contains("company_canvas", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Session_creation_sets_signing_and_replaces_unsupported_legacy_session_if_present(bool withLegacySession)
+    {
+        var document = Document("HD-CREATE", ContractStatus.Approved);
+        var legacyId = Guid.NewGuid();
+        db.Add(document);
+        if (withLegacySession)
+            db.Add(new SigningSession
+            {
+                SigningSessionId = legacyId, ContractId = document.ContractId, RecordType = DocumentRecordType.Contract,
+                Status = SigningStatus.Signing, CompanySignerId = signer, SentBy = owner, SentAt = now.AddDays(-1)
+            });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var id = Guid.NewGuid();
+        var descriptor = new SigningDocument(document.ContractId, document.ContractCode, document.Title, "Approved", 4, owner, null, "{}");
+        var evidence = new SigningEvidence { SigningSessionId = id, DocumentVersion = 4, Snapshot = "{}", ExpiresAt = now.AddDays(1), CreatedAt = now };
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await Repository.CreateAsync(descriptor, new(owner, "SalesStaff", department, "Owner"), id,
+            new() { BaseVersion = 4, CompanySignerId = signer, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test", CustomerSignerTitle = "Director" },
+            new(signer, "Selected signer", "s@example.test"), evidence,
+            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "customer", State = "Pending", NextAttemptAt = now },
+            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "company", State = "Blocked", NextAttemptAt = now }, default);
+        var persisted = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ContractId);
+        Assert.Equal(ContractStatus.Signing, persisted.Status);
+        Assert.Equal(4, persisted.Version);
+        if (withLegacySession)
+        {
+            var legacy = await db.Set<SigningSession>().SingleAsync(s => s.SigningSessionId == legacyId);
+            Assert.Equal(SigningStatus.Cancelled, legacy.Status);
+            Assert.Equal(now, legacy.ResultAt);
+            Assert.Equal(id, (await db.Set<SigningSession>().SingleAsync(s => s.Status == SigningStatus.PendingSend)).SigningSessionId);
+            Assert.Equal(4, (await db.Set<SigningEvidence>().SingleAsync(e => e.SigningSessionId == id)).DocumentVersion);
+        }
+        var notification = await db.Notifications.SingleAsync();
+        Assert.Equal((signer, SendStatus.Pending, NotificationKinds.SigningAssigned), (notification.RecipientId, notification.SendStatus, NotificationKinds.Of(notification.Content)));
+        Assert.DoesNotContain(await db.Notifications.ToListAsync(), n => n.RecipientId == other || n.RecipientId == owner);
+        var session = (await Repository.SessionAsync(document.ContractId, id, default))!;
+        await Repository.SignAsync(descriptor with { Status = "Signing" }, session, "customer", "canvas", null, now, default);
+        Assert.Equal("Pending", (await db.Set<SigningMail>().SingleAsync(m => m.Party == "company")).State);
+        Assert.Equal(2, await db.Notifications.CountAsync());
+        Assert.Contains(await db.Notifications.ToListAsync(), n => n.RecipientId == signer && NotificationKinds.Of(n.Content) == NotificationKinds.SigningReady);
+        await Repository.CancelAsync(descriptor with { Status = "Signing" }, session, new(owner, "SalesStaff", department, "Owner"), "Cancelled", now, default);
+        Assert.Equal(ContractStatus.Approved, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ContractId)).Status);
+        Assert.Equal(4, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ContractId)).Version);
+        await tx.CommitAsync();
+    }
+
+    [Theory]
+    [InlineData(ContractStatus.Signing, "signing")]
+    [InlineData(ContractStatus.Signed, "signed")]
+    [InlineData(ContractStatus.Active, "active")]
+    [InlineData(ContractStatus.Expired, "expired")]
+    public async Task Completed_approval_history_keeps_current_signing_lifecycle_status(ContractStatus status, string expected)
+    {
+        var document = Document("HD-HISTORY", status);
+        db.Add(new QTKD.Domain.Identity.Department { DepartmentId = department, Code = "KD", DepartmentName = "Sales" });
+        db.Add(document);
+        db.Add(new ApprovalRound
+        {
+            RoundId = Guid.NewGuid(), ContractId = document.ContractId, RecordType = DocumentRecordType.Contract,
+            RecordVersion = document.Version, RoundNo = 1, SubmittedBy = owner, SubmittedAt = now,
+            Result = ApprovalResult.Completed, RecordSnapshot = "{\"workflow\":{\"stages\":[\"SalesManager\",\"LegalStaff\",\"BoardMember\"]}}"
+        });
+        await db.SaveChangesAsync();
+        // Read does not publish notifications; use the real projection without a delivery transport.
+        var history = await new ContractApprovalRepository(db, null!).Read(document.ContractId, default);
+        Assert.NotNull(history);
+        Assert.Equal(expected, history.Status);
+    }
+
+    public void Dispose() { db.Dispose(); connection.Dispose(); }
+
+    private sealed class ReadCommands : DbCommandInterceptor
+    {
+        public List<string> Reads { get; } = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Reads.Add(command.CommandText);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    private sealed class FixedClock(DateTime now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(now);
+    }
+}

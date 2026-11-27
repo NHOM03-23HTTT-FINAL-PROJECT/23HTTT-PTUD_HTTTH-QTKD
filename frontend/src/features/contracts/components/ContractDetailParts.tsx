@@ -16,7 +16,13 @@ import {
 import { ContractSection, CustomerSnapshot, Summary } from './ContractFormParts';
 import { BACKEND_ENABLED } from '@/features/contracts/config/backend';
 import { serverContractsApi } from '../api/serverContractsApi';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Alert } from '@/components/feedback/Alert';
+import { appendicesApi } from '../api/appendicesApi';
+import type { EffectiveContract } from '../types/appendix';
+import { documentErrorMessage } from '../utils/documentPresentation';
+
+type EffectiveLoad = { key: string; data: EffectiveContract } | { key: string; error: unknown };
 
 /** Nội dung hồ sơ chỉ xem (06.1): khách hàng, thông tin chung, hạng mục kèm khu vực, nội dung. */
 export function ContractInfoSections({ contract }: { contract: Contract }) {
@@ -24,6 +30,19 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
     contract.customerSnapshot ??
     contractsApi.getFormOptions().customers.find((item) => item.code === contract.customerCode);
   const activeAreas = new Set(contractsApi.getFormOptions().areas.map((area) => area.code));
+  const showEffective = BACKEND_ENABLED && ['signed', 'active', 'expired'].includes(contract.status);
+  const [effective, setEffective] = useState<EffectiveLoad | null>(null);
+  const [effectiveRetry, setEffectiveRetry] = useState(0);
+  const effectiveKey = `${contract.code}:${contract.version}:${contract.status}:${effectiveRetry}`;
+  useEffect(() => {
+    if (!showEffective) return;
+    const controller = new AbortController();
+    appendicesApi.effective(contract.code, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setEffective({ key: effectiveKey, data }); })
+      .catch(error => { if (!controller.signal.aborted) setEffective({ key: effectiveKey, error }); });
+    return () => controller.abort();
+  }, [showEffective, contract.code, effectiveKey]);
+  const current = effective?.key === effectiveKey ? effective : null;
   return (
     <div className="contract-card">
       <ContractSection title="Khách hàng">
@@ -37,7 +56,7 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
         <dl className="contract-summary">
           <Summary label="Loại hợp đồng" value={contract.contractType} />
           <Summary
-            label="Hiệu lực"
+            label={showEffective ? 'Thời hạn gốc' : 'Hiệu lực'}
             value={`${formatDate(contract.effectiveFrom)} – ${formatDate(contract.effectiveTo)}`}
           />
           <Summary label="Giá trị" value={formatMoney(contract.value)} />
@@ -45,7 +64,38 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
         </dl>
       </ContractSection>
       <hr className="contract-divider" />
-      <ContractSection title="Phạm vi dịch vụ & khu vực thực hiện">
+      {showEffective && <>
+        <ContractSection title="Nội dung đang áp dụng" description="Theo hợp đồng và các phụ lục có hiệu lực hôm nay.">
+          {!current ? <p className="contract-loading" role="status">Đang tải nội dung áp dụng…</p>
+            : 'error' in current ? <Alert tone="danger" title="Chưa tải được nội dung áp dụng" action={<Button variant="ghost" onClick={() => setEffectiveRetry(n => n + 1)}>Thử lại</Button>}>{documentErrorMessage(current.error)}</Alert>
+            : !current.data.isEffective ? <p className="side-card__subtitle">Hợp đồng hiện không có hiệu lực.</p>
+            : <>
+              <dl className="contract-summary">
+                <Summary label="Thời hạn đang áp dụng" value={`${formatDate(contract.effectiveFrom)} – ${formatDate(current.data.effectiveEnd)}`} />
+                <Summary label="Phụ lục đang áp dụng" value={current.data.applicableAppendices.map(appendix => appendix.code).join(', ') || 'Không có'} />
+              </dl>
+              {current.data.services.length ? <div className="contract-detail-services" role="group" aria-label="Dịch vụ và khu vực đang áp dụng">
+                {current.data.services.map(service => (
+                  <div key={JSON.stringify([service.serviceCode, service.areaCode])} className="contract-detail-services__row">
+                    <span><strong>{service.serviceName}</strong><span>{service.serviceCode} · {service.unit}</span></span>
+                    <span className="contract-detail-services__area">
+                      {service.areaCode ? <><Icon name="map-pin" size={14} />{service.areaName ? `${service.areaCode} · ${service.areaName}` : service.areaCode}</> : 'Không gắn mặt bằng'}
+                    </span>
+                  </div>
+                ))}
+              </div> : <p className="side-card__subtitle">Không có dịch vụ đang áp dụng.</p>}
+              {current.data.applicableAppendices.filter(appendix => appendix.termsAfter || appendix.otherAfter).map(appendix => (
+                <div key={appendix.id} className="contract-content-readonly">
+                  <strong>{appendix.code}</strong>
+                  {appendix.termsAfter && <p>Điều khoản theo phụ lục{'\n'}{appendix.termsAfter}</p>}
+                  {appendix.otherAfter && <p>{appendix.otherName || 'Nội dung điều chỉnh khác'}{'\n'}{appendix.otherAfter}</p>}
+                </div>
+              ))}
+            </>}
+        </ContractSection>
+        <hr className="contract-divider" />
+      </>}
+      <ContractSection title={showEffective ? 'Dịch vụ và khu vực theo hợp đồng gốc' : 'Phạm vi dịch vụ & khu vực thực hiện'}>
         <div className="contract-detail-services">
           {contract.services.map((item) => (
             <div key={item.id} className="contract-detail-services__row">
@@ -72,7 +122,7 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
         </div>
       </ContractSection>
       <hr className="contract-divider" />
-      <ContractSection title="Nội dung hợp đồng">
+      <ContractSection title={showEffective ? 'Nội dung hợp đồng gốc' : 'Nội dung hợp đồng'}>
         <div className="contract-content-readonly">{contract.content}</div>
       </ContractSection>
     </div>

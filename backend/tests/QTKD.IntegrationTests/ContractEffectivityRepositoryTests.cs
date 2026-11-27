@@ -92,6 +92,12 @@ public sealed class ContractEffectivityRepositoryTests : IDisposable
     private static AppendixServiceChange Change(string service, string operation) =>
         new() { ServiceCode = service, AreaCode = "PORT-A", Operation = operation };
 
+    private static AppendixDraft TermsDraft(string from, string? until = null) => new()
+    {
+        Title = "Terms", EffectiveFrom = from, ApplicableUntil = until, Reason = "Add terms",
+        AdjustmentTypes = ["terms"], TermsAfter = "Additional terms"
+    };
+
     [Fact]
     public async Task Effective_projection_restores_original_service_after_temporary_removal_and_keeps_other_active_additions()
     {
@@ -234,6 +240,75 @@ public sealed class ContractEffectivityRepositoryTests : IDisposable
 
         Assert.Equal("APPENDIX_HAS_DEPENDENTS", (await Assert.ThrowsAsync<BusinessException>(() =>
             Effectivity.ValidateRemovalAsync(first, default))).Code);
+    }
+
+    [Theory]
+    [InlineData("2027-01-15", null)]
+    [InlineData("2026-11-20", "2027-02-15")]
+    public async Task Draft_can_reserve_future_dates_but_signing_requires_a_signed_extension(string from, string? until)
+    {
+        var extensionId = await Appendix("PL-extension", ContractStatus.Draft, from: "2026-12-01",
+            previous: "2026-12-31", next: "2027-03-31");
+
+        var planned = await Effectivity.ValidateDraftAsync(parent, null, TermsDraft(from, until), default);
+        Assert.Equal(Day(until ?? "2027-03-31"), planned);
+        Assert.Equal(Day("2026-12-31"), await Effectivity.EffectiveEndAsync(parent, Day("2027-01-15"), default));
+
+        var appendixId = await Appendix("PL-terms", ContractStatus.Approved, from: from, until: until);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Effectivity.ValidateSigningAsync(appendixId, default));
+        Assert.Equal("APPENDIX_DATES_OUTSIDE_CONTRACT", error.Code);
+
+        var extension = await db.Contracts.SingleAsync(c => c.ContractId == extensionId);
+        extension.Status = ContractStatus.Signed;
+        await db.SaveChangesAsync();
+        await Effectivity.ValidateSigningAsync(appendixId, default);
+    }
+
+    [Fact]
+    public async Task Candidate_extension_can_cover_its_own_window_when_signed_predecessor_exists()
+    {
+        await Appendix("PL-first", previous: "2026-12-31", next: "2027-03-31");
+        var extension = await Appendix("PL-next", ContractStatus.Signing, from: "2027-01-15", until: "2027-06-30",
+            previous: "2027-03-31", next: "2027-06-30");
+
+        await Effectivity.ValidateSigningAsync(extension, default);
+        Assert.Equal(Day("2027-03-31"), await Effectivity.EffectiveEndAsync(parent, Day("2027-01-15"), default));
+    }
+
+    [Fact]
+    public async Task Draft_extension_cannot_be_removed_or_shortened_below_dependent_terms_dates()
+    {
+        var extension = await Appendix("PL-extension", ContractStatus.Draft, previous: "2026-12-31", next: "2027-03-31");
+        await Appendix("PL-terms", ContractStatus.Draft, from: "2027-02-01", until: "2027-02-15");
+        var shorter = new AppendixDraft
+        {
+            Title = "Shorten extension", EffectiveFrom = "2026-11-01", Reason = "Change dates",
+            AdjustmentTypes = ["extension"], ExtensionBaseEndDate = "2026-12-31", NewContractEndDate = "2027-01-31"
+        };
+
+        Assert.Equal("APPENDIX_HAS_DEPENDENTS", (await Assert.ThrowsAsync<BusinessException>(() =>
+            Effectivity.ValidateRemovalAsync(extension, default))).Code);
+        Assert.Equal("APPENDIX_HAS_DEPENDENTS", (await Assert.ThrowsAsync<BusinessException>(() =>
+            Effectivity.ValidateDraftAsync(parent, extension, shorter, default))).Code);
+    }
+
+    [Fact]
+    public async Task Direct_draft_write_can_remove_pair_from_signed_appendix_but_never_from_draft_only()
+    {
+        var source = await Appendix("PL-add", ContractStatus.Draft, changes: [Change("TRANSPORT", "add")]);
+        var removal = new AppendixDraft
+        {
+            Title = "Remove service", Reason = "Stop service", EffectiveFrom = "2026-11-15",
+            AdjustmentTypes = ["services"], ServiceChanges = [Change("TRANSPORT", "remove")]
+        };
+
+        Assert.Equal("SERVICE_CHANGE_CONFLICT", (await Assert.ThrowsAsync<BusinessException>(() =>
+            Effectivity.ValidateDraftAsync(parent, null, removal, default))).Code);
+
+        var addition = await db.Contracts.SingleAsync(c => c.ContractId == source);
+        addition.Status = ContractStatus.Signed;
+        await db.SaveChangesAsync();
+        Assert.Equal(Day("2026-12-31"), await Effectivity.ValidateDraftAsync(parent, null, removal, default));
     }
 
     [Fact]

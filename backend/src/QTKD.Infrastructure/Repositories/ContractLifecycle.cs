@@ -41,7 +41,7 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
 
     private void Transition(Contract document, DateOnly from, DateOnly end, DateOnly today, bool canActivate = true)
     {
-        if (document.Status is not (ContractStatus.Approved or ContractStatus.Signed or ContractStatus.Active)) return;
+        if (document.Status is not (ContractStatus.Approved or ContractStatus.Signing or ContractStatus.Signed or ContractStatus.Active)) return;
         var next = today > end ? ContractStatus.Expired : canActivate && document.Status == ContractStatus.Signed && from <= today ? ContractStatus.Active : document.Status;
         if (next == document.Status) return;
         db.Add(new AuditLog

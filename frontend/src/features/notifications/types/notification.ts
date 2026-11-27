@@ -1,6 +1,8 @@
 /** Loại thông báo do BE suy ra từ nội dung; chỉ dùng làm nhãn hiển thị. */
 export type NotificationKind =
   | 'General'
+  | 'SigningAssigned'
+  | 'SigningReady'
   | 'ReviewAssigned'
   | 'ReviewAssignmentRequired'
   | 'AssignmentRevoked'

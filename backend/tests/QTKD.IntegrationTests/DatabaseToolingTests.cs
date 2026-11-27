@@ -228,6 +228,24 @@ public sealed class DatabaseToolingTests
     }
 
     [Fact]
+    public void Signing_enum_commits_before_legacy_session_backfill_uses_the_new_value()
+    {
+        using var db = new QtkdDbContext(QtkdPersistence.Options("Host=offline.invalid"));
+        var assembly = db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsAssembly>();
+        const string enumId = "20261127001750_ContractSigningStatus";
+        const string backfillId = "20261127001850_BackfillContractSigningStatus";
+        var enumMigration = assembly.CreateMigration(assembly.Migrations[enumId], db.Database.ProviderName!);
+        var backfillMigration = assembly.CreateMigration(assembly.Migrations[backfillId], db.Database.ProviderName!);
+        var enumSql = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(Assert.Single(enumMigration.UpOperations));
+        var backfillSql = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(Assert.Single(backfillMigration.UpOperations));
+        Assert.True(enumSql.SuppressTransaction);
+        Assert.False(backfillSql.SuppressTransaction);
+        Assert.Contains("ADD VALUE IF NOT EXISTS 'Signing'", enumSql.Sql);
+        Assert.Contains("SET status='Signing'", backfillSql.Sql);
+        Assert.True(StringComparer.Ordinal.Compare(enumId, backfillId) < 0);
+    }
+
+    [Fact]
     public void Migration_sql_resources_are_complete_ordered_and_without_their_own_transactions()
     {
         var names = MigrationSql.Names();

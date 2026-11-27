@@ -9,6 +9,8 @@ import type { NotificationItem, NotificationKind, NotificationRecordType } from 
 
 export const KIND_LABELS: Record<NotificationKind, string> = {
   General: 'Thông báo chung',
+  SigningAssigned: 'Được giao ký',
+  SigningReady: 'Hồ sơ sẵn sàng ký',
   ReviewAssigned: 'Được phân công',
   ReviewAssignmentRequired: 'Hồ sơ chờ phân công',
   AssignmentRevoked: 'Thay đổi phân công',
@@ -57,6 +59,7 @@ export function notificationTarget(
     } };
   }
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
+  if (item.kind === 'SigningAssigned' || item.kind === 'SigningReady') return user.permissions.has('contracts.view') ? { path: ROUTES.signingInbox } : null;
   if (item.kind === 'ReviewAssignmentRequired') return user.permissions.has('approvals.assign') ? { path: ROUTES.approvalAssignments } : null;
   if (mock) return user.permissions.has('contracts.view') ? { path: ROUTES.contractDetail(item.recordId) } : null;
   const step = approvalStep(user);

@@ -10,7 +10,7 @@ public interface IAppendixRepository
     Task<ContractRecord?> ParentAsync(Actor actor, string code, bool forUpdate, CancellationToken ct);
     Task<IReadOnlyList<AppendixDocument>> ListAsync(Actor actor, AppendixQuery query, CancellationToken ct);
     Task<int> CountAsync(Actor actor, AppendixQuery query, CancellationToken ct);
-    Task<string> SaveAsync(Actor actor, ContractRecord parent, AppendixDocument? current, AppendixDraft draft, DateOnly originalEnd, CancellationToken ct);
+    Task<string> SaveAsync(Actor actor, ContractRecord parent, AppendixDocument? current, AppendixDraft draft, DateOnly resolvedEnd, CancellationToken ct);
     Task CancelAsync(Guid id, Actor actor, string reason, CancellationToken ct);
     Task<JsonObject> OptionsAsync(CancellationToken ct);
 }

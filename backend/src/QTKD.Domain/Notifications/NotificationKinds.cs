@@ -16,6 +16,11 @@ public static partial class NotificationKinds
     public const string ReviewRequired = "ReviewRequired";
     public const string ApprovalResult = "ApprovalResult";
     public const string RevisionRequested = "RevisionRequested";
+    public const string SigningAssigned = "SigningAssigned";
+    public const string SigningReady = "SigningReady";
+
+    public static string SigningAssignedMessage(string code, string title) => $"Bạn được chọn ký hồ sơ {code}: {title}. Hồ sơ đã vào hàng chờ ký của bạn; khách hàng ký trước.";
+    public static string SigningReadyMessage(string code, string title) => $"Hồ sơ sẵn sàng để bạn ký: {code}: {title}. Khách hàng đã ký; vui lòng mở hàng chờ ký để hoàn tất.";
 
     public static string Assigned(string stepLabel, string title) => $"Bạn được phân công {stepLabel} hồ sơ {title}.";
     public static string AssignmentRequired(string stepLabel, string title) => $"Cần phân công {stepLabel} hồ sơ {title}.";
@@ -25,6 +30,8 @@ public static partial class NotificationKinds
     /// <summary>Kind of a stored content. Unknown text (e.g. seed or older messages) is General.</summary>
     public static string Of(string content)
     {
+        if (content.StartsWith("Bạn được chọn ký hồ sơ ", StringComparison.Ordinal)) return SigningAssigned;
+        if (content.StartsWith("Hồ sơ sẵn sàng để bạn ký: ", StringComparison.Ordinal)) return SigningReady;
         if (content.StartsWith("Cần phân công ", StringComparison.Ordinal)) return ReviewAssignmentRequired;
         if (content.StartsWith("Bạn không còn được phân công ", StringComparison.Ordinal)) return AssignmentRevoked;
         if (content.StartsWith("Bạn được phân công ", StringComparison.Ordinal)) return ReviewAssigned;

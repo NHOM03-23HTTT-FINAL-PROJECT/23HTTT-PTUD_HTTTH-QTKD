@@ -5,6 +5,7 @@ using QTKD.Application.Features.Contracts;
 using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Signatures;
+using QTKD.Domain.Notifications;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Persistence.Schema;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
@@ -23,10 +24,14 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         if (initial.ParentContractId is Guid parentId) await Lock(parentId, ct);
         await Lock(initial.ContractId, ct);
         var document = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == initial.ContractId, ct);
+        var mayViewDocument = false;
         if (actor is not null)
         {
             await AssertActor(actor, ct);
-            if (!await Scoped(actor).AnyAsync(c => c.ContractId == document.ContractId, ct))
+            mayViewDocument = await ContractReadScope.Query(db, actor).AnyAsync(c => c.ContractId == document.ContractId, ct);
+            if (!mayViewDocument && (!actor.CanViewContracts ||
+                !await db.Set<SigningSession>().AnyAsync(s => s.ContractId == document.ContractId && s.CompanySignerId == actor.Id, ct) ||
+                await SignerAsync(actor.Id, ct) is null))
                 throw new BusinessException("NOT_FOUND", 404);
         }
         if (requireLive) await RequireLive(document, ct);
@@ -52,14 +57,16 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         DateOnly? resolvedApplicableUntil = null;
         if (evidence is not null && document.ParentContractId is Guid originalId)
         {
-            var parentEnd = await effectivity.EffectiveEndAsync(originalId, ContractCalendar.Today(clock), ct);
+            var today = ContractCalendar.Today(clock);
+            var effectiveAt = evidence.EffectiveFrom > today ? evidence.EffectiveFrom : today;
+            var parentEnd = await effectivity.EffectiveEndAsync(originalId, effectiveAt, ct);
             var plannedEnd = evidence.NewContractEndDate is DateOnly extension && extension > parentEnd ? extension : parentEnd;
             resolvedApplicableUntil = evidence.ApplicableUntil ?? plannedEnd;
         }
         var snapshot = JsonSerializer.Serialize(new { document, parentCode, appendix = evidence, resolvedApplicableUntil,
             services = items, adjustmentServices, attachments, customerContact });
         var result = await action(new SigningDocument(document.ContractId, document.ContractCode, document.Title,
-            document.Status.ToString(), document.Version, document.OwnerId, document.ParentContractId, snapshot));
+            document.Status.ToString(), document.Version, document.OwnerId, document.ParentContractId, snapshot, mayViewDocument));
         await tx.CommitAsync(ct);
         return result;
     }
@@ -83,13 +90,6 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             throw new BusinessException("FORBIDDEN", 403);
     }
 
-    private IQueryable<Contract> Scoped(Actor a) => db.Contracts.AsNoTracking().Where(c =>
-        (a.Role == "SalesStaff" && c.OwnerId == a.Id) ||
-        (a.Role == "SalesManager" && a.ManagedDepartmentId != null && c.OwningDepartmentId == a.ManagedDepartmentId) ||
-        ((a.Role == "LegalStaff" || a.Role == "LegalManager" || a.Role == "BoardMember" || a.Role == "BoardChair") &&
-            (db.Set<ApprovalRound>().Any(r => r.ContractId == c.ContractId && db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.AssigneeId == a.Id)) ||
-             db.Set<SigningSession>().Any(s => s.ContractId == c.ContractId && s.CompanySignerId == a.Id))));
-
     public async Task<IReadOnlyList<SigningCandidate>> CandidatesAsync(CancellationToken ct) =>
         await db.Set<UserAccount>().AsNoTracking().Where(u => u.Status == UserStatus.Active && !u.MustChangePassword && u.CanSign)
             .OrderBy(u => u.FullName).Select(u => new SigningCandidate(u.UserId, u.FullName, u.CompanyEmail)).ToListAsync(ct);
@@ -97,6 +97,105 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
     public Task<SigningCandidate?> SignerAsync(Guid id, CancellationToken ct) => db.Set<UserAccount>().AsNoTracking()
         .Where(u => u.UserId == id && u.Status == UserStatus.Active && !u.MustChangePassword && u.CanSign)
         .Select(u => new SigningCandidate(u.UserId, u.FullName, u.CompanyEmail)).SingleOrDefaultAsync(ct);
+
+    public async Task<Guid?> DefaultSignerAsync(Guid documentId, CancellationToken ct)
+    {
+        var round = await db.Set<ApprovalRound>().AsNoTracking().Where(r => r.ContractId == documentId)
+            .OrderByDescending(r => r.RoundNo).Select(r => new { r.RoundId, r.Result }).FirstOrDefaultAsync(ct);
+        if (round?.Result != ApprovalResult.Completed) return null;
+        return await (from step in db.Set<ApprovalStep>().AsNoTracking()
+                      join user in db.Set<UserAccount>().AsNoTracking() on step.DecidedBy equals (Guid?)user.UserId
+                      where step.RoundId == round.RoundId && step.Decision == ApprovalDecision.Approve &&
+                          (user.Role == QTKD.Domain.Identity.UserRole.BoardMember || user.Role == QTKD.Domain.Identity.UserRole.BoardChair)
+                      orderby step.StepOrder descending
+                      select step.DecidedBy).FirstOrDefaultAsync(ct);
+    }
+
+    public Task<FileMetadata?> SignedFileAsync(Guid documentId, Guid fileId, CancellationToken ct) =>
+        db.Set<Attachment>().AsNoTracking().Where(f => f.ContractId == documentId && f.AttachmentId == fileId)
+            .Select(f => new FileMetadata(f.AttachmentId, f.FileName, f.FileSize, f.ContentType, f.FilePath))
+            .SingleOrDefaultAsync(ct);
+
+    public async Task<SigningInboxPage> InboxAsync(Actor actor, SigningInboxQuery query, DateTime now, CancellationToken ct)
+    {
+        await AssertActor(actor, ct);
+        if (await SignerAsync(actor.Id, ct) is null) throw new BusinessException("FORBIDDEN", 403);
+        var keyword = query.Keyword?.Trim() ?? "";
+        var today = ContractCalendar.Today(clock);
+        var pendingCancellations = db.Set<ContractCancellationRequest>().AsNoTracking()
+            .Where(r => r.Status == "pending-sales" || r.Status == "pending-board");
+        var candidates =
+            from session in db.Set<SigningSession>().AsNoTracking()
+            join evidence in db.Set<SigningEvidence>().AsNoTracking() on session.SigningSessionId equals evidence.SigningSessionId
+            join document in db.Contracts.AsNoTracking() on session.ContractId equals document.ContractId
+            join parent in db.Contracts.AsNoTracking() on (document.ParentContractId ?? document.ContractId) equals parent.ContractId
+            join customer in db.Set<Customer>().AsNoTracking() on document.CustomerId equals customer.CustomerId
+            join requester in db.Set<UserAccount>().AsNoTracking() on session.SentBy equals requester.UserId
+            join appendix in db.Set<AppendixDetails>().AsNoTracking() on document.ContractId equals appendix.ContractId into appendices
+            from appendix in appendices.DefaultIfEmpty()
+            where session.CompanySignerId == actor.Id && session.CompanySignedAt == null &&
+                (session.Status == SigningStatus.PendingSend || session.Status == SigningStatus.Signing) &&
+                evidence.ExpiresAt > now && evidence.DocumentVersion == document.Version && document.Status == ContractStatus.Signing &&
+                parent.DocumentType == ContractDocumentType.Contract && parent.Status != ContractStatus.Cancelled && parent.Status != ContractStatus.Expired &&
+                (document.DocumentType == ContractDocumentType.Contract ||
+                 (document.DocumentType == ContractDocumentType.Appendix && appendix != null &&
+                  (appendix.ApplicableUntil == null || appendix.ApplicableUntil >= today))) &&
+                !pendingCancellations.Any(r => r.ContractId == document.ContractId || r.ContractId == parent.ContractId) &&
+                (keyword == "" || document.ContractCode.Contains(keyword) || document.Title.Contains(keyword) || customer.CustomerName.Contains(keyword))
+            select new
+            {
+                session.SigningSessionId, SessionStatus = session.Status, session.SentAt, session.CustomerSignedAt,
+                evidence.ExpiresAt, document.ContractCode, document.Title, document.DocumentType,
+                customer.CustomerName, RequestedByName = requester.FullName,
+                ParentId = parent.ContractId, ParentEnd = parent.EndDate
+            };
+
+        // Do not paginate over entries whose original contract can no longer be signed.
+        // Only parents past their original end need a signed extension timeline.
+        var overdueParents = await candidates.Where(row => row.ParentEnd < today)
+            .Select(row => new { row.ParentId, row.ParentEnd }).Distinct().ToListAsync(ct);
+        var liveExtendedParents = await LiveExtendedParentsAsync(overdueParents.Select(row => (row.ParentId, row.ParentEnd)).ToArray(), today, ct);
+        var live = liveExtendedParents.Length == 0
+            ? candidates.Where(row => row.ParentEnd >= today)
+            : candidates.Where(row => row.ParentEnd >= today || liveExtendedParents.Contains(row.ParentId));
+        var total = await live.CountAsync(ct);
+        var rows = await live.OrderByDescending(row => row.SentAt).ThenBy(row => row.SigningSessionId)
+            .Skip((query.Page - 1) * query.Size).Take(query.Size).ToListAsync(ct);
+        var items = rows.Select(row => new SigningInboxItem(
+            row.SigningSessionId, row.ContractCode, row.Title,
+            row.DocumentType == ContractDocumentType.Appendix ? "appendix" : "contract", "signing", row.SessionStatus.ToString(),
+            row.CustomerName, row.RequestedByName, row.SentAt, row.ExpiresAt, row.CustomerSignedAt, row.CustomerSignedAt is not null)).ToArray();
+        return new(items, total, query.Page, query.Size);
+    }
+
+    private async Task<Guid[]> LiveExtendedParentsAsync((Guid Id, DateOnly End)[] parents, DateOnly today, CancellationToken ct)
+    {
+        if (parents.Length == 0) return [];
+        var parentIds = parents.Select(parent => parent.Id).ToArray();
+        var extensions = await AppendixEffectivityQuery.Read(db)
+            .Where(row => row.Contract.ParentContractId.HasValue && parentIds.Contains(row.Contract.ParentContractId.Value) &&
+                row.Details.NewContractEndDate.HasValue && row.Details.EffectiveFrom <= today && row.Signed)
+            .Select(row => new
+            {
+                ParentId = row.Contract.ParentContractId!.Value, row.Contract.ContractId, row.Contract.ContractCode,
+                row.Details.EffectiveFrom, row.Details.ApplicableUntil, row.Details.OriginalEndDate, row.Details.NewContractEndDate
+            }).ToListAsync(ct);
+        var byParent = extensions.ToLookup(row => row.ParentId, row => new AppendixEffect(
+            row.ContractId, row.ContractCode, "Signed", row.EffectiveFrom, row.ApplicableUntil,
+            row.OriginalEndDate, row.NewContractEndDate, [], HasSignature: true));
+        return parents.Where(parent => ContractEffectivity.End(parent.End, byParent[parent.Id], today) >= today)
+            .Select(parent => parent.Id).ToArray();
+    }
+
+    public async Task<string?> AssignedCodeAsync(Guid signerId, Guid sessionId, CancellationToken ct) =>
+        await (from session in db.Set<SigningSession>().AsNoTracking()
+               join document in db.Contracts.AsNoTracking() on session.ContractId equals document.ContractId
+               where session.SigningSessionId == sessionId && session.CompanySignerId == signerId
+               select document.ContractCode).SingleOrDefaultAsync(ct);
+
+    public Task<string?> CompanyMailBodyAsync(Guid sessionId, CancellationToken ct) =>
+        db.Set<SigningMail>().AsNoTracking().Where(mail => mail.SigningSessionId == sessionId && mail.Party == "company")
+            .Select(mail => (string?)mail.Body).SingleOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<SigningSessionData>> SessionsAsync(Guid documentId, CancellationToken ct)
     {
@@ -137,6 +236,25 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         SigningCandidate company, SigningEvidence evidence, SigningMail customerMail, SigningMail companyMail, CancellationToken ct)
     {
         await effectivity.ValidateSigningAsync(d.Id, ct);
+        // Older sessions without evidence have no usable link and do not appear in the progress page.
+        // Replace them only as part of the owner's new request under the document lock.
+        var obsolete = await db.Set<SigningSession>().Where(s => s.ContractId == d.Id &&
+            (s.Status == SigningStatus.PendingSend || s.Status == SigningStatus.Signing) &&
+            !db.Set<SigningEvidence>().Any(e => e.SigningSessionId == s.SigningSessionId)).ToListAsync(ct);
+        foreach (var session in obsolete)
+        {
+            session.Status = SigningStatus.Cancelled;
+            session.Reason = "Phiên ký cũ thiếu dữ liệu ký và đã được thay thế.";
+            session.ResultAt = evidence.CreatedAt;
+            Audit(d.Id, actor.Id, "SIGNING_CANCELLED", new { sessionId = session.SigningSessionId, reason = session.Reason });
+        }
+        if (obsolete.Count > 0)
+        {
+            var obsoleteIds = obsolete.Select(s => s.SigningSessionId).ToArray();
+            await db.Set<SigningMail>().Where(m => obsoleteIds.Contains(m.SigningSessionId) && m.State != "Sent")
+                .ExecuteUpdateAsync(setters => setters.SetProperty(m => m.State, "Cancelled"), ct);
+            await db.SaveChangesAsync(ct);
+        }
         if (await db.Set<SigningSession>().AnyAsync(s => s.ContractId == d.Id &&
             (s.Status == SigningStatus.PendingSend || s.Status == SigningStatus.Signing || s.Status == SigningStatus.Succeeded), ct))
             throw new BusinessException("SIGNING_ALREADY_EXISTS");
@@ -149,6 +267,10 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         });
         db.Add(evidence);
         db.AddRange(customerMail, companyMail);
+        var document = await db.Contracts.SingleAsync(c => c.ContractId == d.Id, ct);
+        document.Status = ContractStatus.Signing;
+        document.UpdatedAt = evidence.CreatedAt;
+        await Notify(d.Id, id, company.Id, "assigned", NotificationKinds.SigningAssignedMessage(d.Code, d.Title), evidence.CreatedAt, ct);
         Audit(d.Id, actor.Id, "SIGNING_REQUESTED", new { sessionId = id, evidence.DocumentVersion });
         await db.SaveChangesAsync(ct);
     }
@@ -167,6 +289,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             mail.State = "Pending";
             mail.NextAttemptAt = now;
             session.Status = SigningStatus.Signing;
+            await Notify(d.Id, session.SigningSessionId, session.CompanySignerId, "ready", NotificationKinds.SigningReadyMessage(d.Code, d.Title), now, ct);
         }
         else
         {
@@ -186,6 +309,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             session.ResultAt = now;
             var contract = await db.Contracts.SingleAsync(c => c.ContractId == d.Id, ct);
             contract.Status = ContractStatus.Signed;
+            contract.UpdatedAt = now;
             Audit(d.Id, session.CompanySignerId, "SIGNING_COMPLETED", new { sessionId = session.SigningSessionId, signedFileId = fileId, artifact.Fingerprint });
         }
         // Customer signature is a bearer interaction: do not falsely attribute it to an internal user.
@@ -200,6 +324,9 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         session.Status = SigningStatus.Cancelled;
         session.Reason = reason;
         session.ResultAt = now;
+        var document = await db.Contracts.SingleAsync(c => c.ContractId == d.Id, ct);
+        document.Status = ContractStatus.Approved;
+        document.UpdatedAt = now;
         foreach (var mail in await db.Set<SigningMail>().Where(m => m.SigningSessionId == session.SigningSessionId && m.State != "Sent").ToListAsync(ct))
             mail.State = "Cancelled";
         Audit(d.Id, actor.Id, "SIGNING_CANCELLED", new { sessionId = session.SigningSessionId, reason });
@@ -233,8 +360,10 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             var mail = await db.Set<SigningMail>().SingleAsync(m => m.Id == mailId, ct);
             if (mail.State is not ("Pending" or "Failed") || mail.Attempts >= 5 || mail.NextAttemptAt > now) return null;
             var session = await db.Set<SigningSession>().SingleAsync(s => s.SigningSessionId == mail.SigningSessionId, ct);
-            var evidence = await db.Set<SigningEvidence>().SingleAsync(s => s.SigningSessionId == mail.SigningSessionId, ct);
-            if (session.Status is not (SigningStatus.PendingSend or SigningStatus.Signing) || evidence.ExpiresAt <= now || document.Status != "Approved")
+            var evidenceIsCurrent = session.Status is SigningStatus.PendingSend or SigningStatus.Signing &&
+                document.Status == "Signing" && await db.Set<SigningEvidence>().AnyAsync(e =>
+                    e.SigningSessionId == mail.SigningSessionId && e.ExpiresAt > now && e.DocumentVersion == document.Version, ct);
+            if (!evidenceIsCurrent)
             {
                 mail.State = "Cancelled";
                 await db.SaveChangesAsync(ct);
@@ -275,4 +404,16 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         EntityType = "ContractSigning", EntityId = documentId, ActorId = actorId, Action = action,
         ActedAt = clock.GetUtcNow().UtcDateTime, ValueAfter = JsonSerializer.Serialize(value)
     });
+
+    private async Task Notify(Guid documentId, Guid sessionId, Guid recipient, string stage, string content, DateTime now, CancellationToken ct)
+    {
+        var source = $"signing:{sessionId:D}:{stage}";
+        if (await db.Notifications.AnyAsync(n => n.SourceEventKey == source && n.RecipientId == recipient, ct)) return;
+        db.Notifications.Add(new Notification
+        {
+            NotificationId = Guid.NewGuid(), RecipientId = recipient, RecordType = RecordType.Contract,
+            RecordId = documentId, Content = content, IsRead = false, SendStatus = SendStatus.Pending,
+            SourceEventKey = source, CreatedAt = now
+        });
+    }
 }

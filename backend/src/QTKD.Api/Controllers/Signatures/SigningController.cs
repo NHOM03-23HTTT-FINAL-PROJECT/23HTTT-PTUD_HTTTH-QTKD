@@ -16,6 +16,19 @@ public sealed class SigningController(SigningService service, ICurrentActor acto
     [HttpGet]
     public async Task<IReadOnlyList<SigningSummary>> List(string code, CancellationToken ct) => await service.List(await actor.Get(ct), code, ct);
 
+    [HttpGet("progress")]
+    public async Task<SigningProgress> Progress(string code, CancellationToken ct) =>
+        await service.Progress(await actor.Get(ct), code, ct);
+
+    [HttpGet("{id:guid}/signed-file")]
+    public async Task<IActionResult> SignedFile(string code, Guid id, CancellationToken ct)
+    {
+        var (file, content) = await service.DownloadSigned(await actor.Get(ct), code, id, ct);
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(content, "application/octet-stream", file.Name);
+    }
+
     [HttpGet("company-signers")]
     [Authorize(Policy = "contracts.create")]
     public async Task<IReadOnlyList<SigningCandidate>> Candidates(string code, CancellationToken ct) => await service.Candidates(await actor.Get(ct), code, ct);

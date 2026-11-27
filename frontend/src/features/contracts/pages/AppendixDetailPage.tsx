@@ -67,7 +67,7 @@ export function AppendixDetailPage() {
         {editable && <ButtonLink to={ROUTES.appendixEdit(code)} variant="secondary">Chỉnh sửa</ButtonLink>}
         {allowed && appendix.availableActions.cancel && appendix.status === 'draft' && <Button variant="secondary" disabled={attachmentsBusy} onClick={() => setCancelOpen(true)}>Hủy phụ lục</Button>}
         {allowed && appendix.availableActions.sendSigning && <ButtonLink to={ROUTES.signing(code, 'appendix')}>Gửi ký</ButtonLink>}
-        {user.permissions.has('contracts.view') && ['approved', 'signed', 'active', 'expired'].includes(appendix.status) && <ButtonLink to={ROUTES.signingProgress(code, 'appendix')} variant="secondary">Quá trình ký kết</ButtonLink>}
+        {user.permissions.has('contracts.view') && ['approved', 'signing', 'signed', 'active', 'expired'].includes(appendix.status) && <ButtonLink to={ROUTES.signingProgress(code, 'appendix')} variant="secondary">Quá trình ký kết</ButtonLink>}
       </div>
     </div>
     {(notice || arrival?.created || arrival?.updated) && <Alert tone="success" title={notice || (arrival?.created ? 'Tạo phụ lục thành công' : 'Cập nhật phụ lục thành công')}>{notice ? 'Lý do, người hủy và thời điểm hủy đã được ghi nhận.' : `Đã lưu hồ sơ ${appendix.code}.${arrival?.replayed ? ' Đây là kết quả yêu cầu đã được xử lý trước đó.' : ''}`}</Alert>}

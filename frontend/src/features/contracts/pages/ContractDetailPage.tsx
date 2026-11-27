@@ -261,7 +261,7 @@ export function ContractDetailPage() {
           </p>
         </div>
         <div className="page-header__actions">
-          {BACKEND_ENABLED && isOwner && user.permissions.has('contracts.create') && ['approved', 'signed', 'active'].includes(contract.status) && (
+          {BACKEND_ENABLED && isOwner && user.permissions.has('contracts.create') && ['approved', 'signing', 'signed', 'active'].includes(contract.status) && (
             <ButtonLink to={ROUTES.appendixCreate(code)} variant="secondary">+ Tạo phụ lục</ButtonLink>
           )}
           {BACKEND_ENABLED && isOwner && user.permissions.has('contracts.create') && contract.status === 'approved' && (

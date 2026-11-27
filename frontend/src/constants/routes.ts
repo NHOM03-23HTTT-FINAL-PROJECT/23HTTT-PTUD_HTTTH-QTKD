@@ -33,6 +33,7 @@ export const ROUTES = {
   approvalLegal: '/phe-duyet/cho-ra-soat',
   approvalLegalDone: '/phe-duyet/da-ra-soat',
   approvalBoard: '/phe-duyet/cho-phe-duyet',
+  signingInbox: '/hop-dong/cho-ky',
   approvalTracking: '/phe-duyet/tien-do',
   approvalAssignments: '/phe-duyet/phan-cong',
   paymentDetail: (code: string) => `/bang-thanh-toan/${code}`,

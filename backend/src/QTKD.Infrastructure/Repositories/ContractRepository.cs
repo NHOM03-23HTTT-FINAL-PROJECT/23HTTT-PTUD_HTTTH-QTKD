@@ -290,20 +290,7 @@ public partial class ContractRepository(QtkdDbContext db, TimeProvider? clock = 
 
     // All scope checks happen before any other filter. A role alone never grants board/legal access.
     private IQueryable<Contract> Scoped(Actor actor, ContractDocumentType type = ContractDocumentType.Contract)
-    {
-        var contracts = db.Contracts.AsNoTracking().Where(c => c.DocumentType == type);
-        var me = actor.Id;
-        return actor.Role switch
-        {
-            "SalesStaff" => contracts.Where(c => c.OwnerId == me),
-            "SalesManager" when actor.ManagedDepartmentId is Guid department => contracts.Where(c => c.OwningDepartmentId == department),
-            "LegalStaff" or "LegalManager" or "BoardMember" or "BoardChair" => contracts.Where(c =>
-                db.Set<ApprovalRound>().Any(r => r.ContractId == c.ContractId &&
-                    db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.AssigneeId == me)) ||
-                db.Set<ContractCancellationRequest>().Any(r => r.ContractId == c.ContractId && (r.SalesAssigneeId == me || r.BoardAssigneeId == me))),
-            _ => contracts.Where(c => false)
-        };
-    }
+        => ContractReadScope.Query(db, actor).Where(c => c.DocumentType == type);
 
     private async Task<IReadOnlyList<ApprovalRoundRecord>> RoundsOf(Guid contractId, CancellationToken ct)
     {

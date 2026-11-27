@@ -1,79 +1,221 @@
+using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 
 namespace QTKD.Application.Features.Signatures;
 
+/// <summary>Renders the pinned signing snapshot as a Vietnamese contract/appendix document.</summary>
 public static class SigningDocumentHtml
 {
-    public static string RenderSnapshot(string snapshot)
+    private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
+
+    /// <summary>Shared print-like styles for the signing page and the signed evidence file.</summary>
+    public const string Styles = """
+.doc{font-family:'Times New Roman',Times,serif;font-size:17px;line-height:1.6;color:#111827;background:#fff;padding:48px 56px;border:1px solid #e2e8f0;box-shadow:0 1px 3px rgba(15,23,42,.08)}
+.doc p{margin:4px 0;color:inherit}.doc .nation{text-align:center;font-weight:700;margin:0}.doc .motto{text-align:center;font-weight:700;margin:0}
+.doc .motto span{border-bottom:1px solid currentColor;padding-bottom:2px}.doc .doc-title{text-align:center;font-size:22px;font-weight:700;margin:28px 0 4px;text-transform:uppercase}
+.doc .doc-sub{text-align:center;font-style:italic;margin:0}.doc .doc-no{text-align:center;margin:0 0 20px}.doc .intro{font-style:italic;margin:16px 0}
+.doc h3{font-size:17px;margin:20px 0 6px;font-weight:700}.doc .party{margin:12px 0}.doc .party-name{font-weight:700;text-transform:uppercase}
+.doc table{width:100%;border-collapse:collapse;margin:8px 0;font-size:16px}.doc th,.doc td{border:1px solid #475569;padding:6px 8px;text-align:left;vertical-align:top}
+.doc th{background:#f1f5f9;text-align:center}.doc td.c{text-align:center}.doc .terms{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;margin:4px 0}
+.doc .muted{color:#64748b;font-style:italic}.doc .sign-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:36px;text-align:center}
+.doc .sign-grid .role{font-weight:700;text-transform:uppercase;margin:0}.doc .sign-grid .hint{font-style:italic;margin:0 0 8px}
+.doc .sign-slot{min-height:110px;display:flex;align-items:center;justify-content:center}.doc .sign-slot img{max-width:100%;max-height:120px}
+.doc .sign-grid .signer{font-weight:700;margin:0}
+@media(max-width:600px){.doc{padding:20px 16px;font-size:16px}.doc .sign-grid{grid-template-columns:1fr}}
+""";
+
+    public static string RenderSnapshot(string snapshot) => Render(snapshot, null, null);
+
+    /// <summary>Renders the document; optional signature HTML is placed in each party's signing block.</summary>
+    public static string Render(string snapshot, string? companySignature, string? customerSignature)
     {
-        static string E(string value) => WebUtility.HtmlEncode(value);
         using var json = JsonDocument.Parse(snapshot);
         var root = json.RootElement;
-        var html = new System.Text.StringBuilder();
-        void Field(JsonElement element, string property, string label)
+        var html = new StringBuilder();
+        var document = Obj(root, "document");
+        var appendix = Obj(root, "appendix");
+        var isAppendix = appendix is not null;
+        var parties = Obj(root, "signingParties");
+        var company = parties is { } p1 ? Obj(p1, "company") : null;
+        var identity = company is { } c1 ? Obj(c1, "identity") : null;
+        var signer = parties is { } p2 ? Obj(p2, "customer") : null;
+        var customer = ParseCustomer(document);
+
+        html.Append("<article class=\"doc\">");
+        html.Append("<p class=\"nation\">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p><p class=\"motto\"><span>Độc lập - Tự do - Hạnh phúc</span></p>");
+        html.Append($"<p class=\"doc-title\">{(isAppendix ? "Phụ lục hợp đồng" : "Hợp đồng dịch vụ")}</p>");
+        var title = Text(document, "Title");
+        if (title != "") html.Append($"<p class=\"doc-sub\">{E(title)}</p>");
+        var code = Text(document, "ContractCode");
+        html.Append("<p class=\"doc-no\">");
+        if (code != "") html.Append($"Số: {E(code)}");
+        var parentCode = Text(root, "parentCode");
+        if (isAppendix && parentCode != "") html.Append($"<br>Kèm theo Hợp đồng số: {E(parentCode)}");
+        html.Append("</p>");
+        html.Append("<p class=\"intro\">Hôm nay, các bên gồm có:</p>");
+
+        // Bên A: doanh nghiệp cung cấp dịch vụ.
+        html.Append("<div class=\"party\"><p><strong>BÊN A (BÊN CUNG CẤP DỊCH VỤ):</strong> <span class=\"party-name\">")
+            .Append(E(Or(Text(identity, "Name"), "—"))).Append("</span></p>");
+        Line(html, "Mã số thuế", Text(identity, "TaxCode"));
+        Line(html, "Địa chỉ", Text(identity, "Address"));
+        Line(html, "Email", Text(identity, "Email"));
+        Line(html, "Người đại diện", Text(company, "name"));
+        Line(html, "Email nhận liên kết ký", Text(company, "email"));
+        html.Append("</div>");
+
+        // Bên B: khách hàng.
+        html.Append("<div class=\"party\"><p><strong>BÊN B (KHÁCH HÀNG):</strong> <span class=\"party-name\">")
+            .Append(E(Or(Text(customer, "name", "Name"), "—"))).Append("</span></p>");
+        Line(html, "Mã số thuế", Text(customer, "taxCode", "TaxCode"));
+        Line(html, "Địa chỉ", Text(customer, "address", "Address"));
+        Line(html, "Điện thoại", Text(customer, "phone", "Phone"));
+        var representative = Text(signer, "name");
+        var representativeTitle = Text(signer, "title");
+        Line(html, "Người đại diện", representative == "" ? "" : representative + (representativeTitle == "" ? "" : $" — Chức vụ: {representativeTitle}"));
+        Line(html, "Email nhận liên kết ký", Text(signer, "email"));
+        html.Append("</div>");
+
+        html.Append(isAppendix
+            ? "<p class=\"intro\">Hai bên thống nhất ký kết phụ lục này để điều chỉnh hợp đồng nêu trên với các nội dung sau:</p>"
+            : "<p class=\"intro\">Hai bên thống nhất ký kết hợp đồng với các điều khoản sau:</p>");
+
+        var article = 0;
+        string Article(string name) => $"<h3>Điều {++article}. {E(name)}</h3>";
+        if (isAppendix) RenderAppendix(html, root, appendix!.Value, Article);
+        else RenderContract(html, root, document, Article);
+
+        if (root.TryGetProperty("attachments", out var attachments) && attachments.ValueKind == JsonValueKind.Array && attachments.GetArrayLength() > 0)
         {
-            if (element.TryGetProperty(property, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) && !string.IsNullOrWhiteSpace(value.ToString()))
-                html.Append($"<p><strong>{E(label)}:</strong> {E(value.ToString())}</p>");
-        }
-        if (root.TryGetProperty("document", out var document))
-        {
-            Field(root, "parentCode", "Hợp đồng gốc");
-            Field(document, "StartDate", "Từ ngày");
-            if (root.TryGetProperty("resolvedApplicableUntil", out var resolvedEnd) && resolvedEnd.ValueKind != JsonValueKind.Null)
-                Field(root, "resolvedApplicableUntil", "Đến ngày");
-            else Field(document, "EndDate", "Đến ngày");
-            Field(document, "ContractValue", "Giá trị"); Field(document, "PaymentTerms", "Điều khoản thanh toán");
-            if (!root.TryGetProperty("appendix", out var appendixContent) || appendixContent.ValueKind != JsonValueKind.Object)
-                if (document.TryGetProperty("Content", out var content)) html.Append($"<h2>Nội dung</h2><pre>{E(content.ToString())}</pre>");
-        }
-        if (root.TryGetProperty("appendix", out var appendix) && appendix.ValueKind == JsonValueKind.Object)
-        {
-            Field(appendix, "Reason", "Lý do lập phụ lục"); Field(appendix, "EffectiveFrom", "Ngày hiệu lực");
-            Field(appendix, "ApplicableUntil", "Áp dụng đến ngày"); Field(appendix, "NewContractEndDate", "Thời hạn hợp đồng mới");
-            Field(appendix, "TermsBefore", "Điều khoản trước điều chỉnh"); Field(appendix, "TermsAfter", "Điều khoản sau điều chỉnh");
-            Field(appendix, "OtherName", "Nội dung điều chỉnh khác"); Field(appendix, "OtherBefore", "Trước điều chỉnh"); Field(appendix, "OtherAfter", "Sau điều chỉnh");
-        }
-        if (root.TryGetProperty("signingParties", out var parties))
-        {
-            if (parties.TryGetProperty("customer", out var customer))
-            {
-                html.Append("<h2>Đại diện khách hàng</h2>");
-                Field(customer, "name", "Họ tên"); Field(customer, "title", "Chức vụ"); Field(customer, "email", "Email nhận liên kết ký");
-            }
-            if (parties.TryGetProperty("company", out var company))
-            {
-                html.Append("<h2>Đại diện doanh nghiệp</h2>");
-                Field(company, "name", "Họ tên"); Field(company, "email", "Email nhận liên kết ký");
-                if (company.TryGetProperty("identity", out var identity))
-                {
-                    Field(identity, "Name", "Doanh nghiệp"); Field(identity, "TaxCode", "Mã số thuế");
-                    Field(identity, "Address", "Địa chỉ"); Field(identity, "Email", "Email doanh nghiệp");
-                }
-            }
-        }
-        foreach (var property in new[] { "services", "adjustmentServices" })
-        {
-            if (property == "services" && root.TryGetProperty("appendix", out var appendixDocument) && appendixDocument.ValueKind == JsonValueKind.Object) continue;
-            if (!root.TryGetProperty(property, out var items) || items.ValueKind != JsonValueKind.Array || items.GetArrayLength() == 0) continue;
-            html.Append("<h2>Dịch vụ và khu vực</h2><ul>");
-            foreach (var item in items.EnumerateArray())
-            {
-                html.Append("<li>");
-                if (item.TryGetProperty("Operation", out var operation)) html.Append(operation.GetString() == "remove" ? "Loại bỏ: " : "Bổ sung: ");
-                if (item.TryGetProperty("ServiceName", out var name)) html.Append(E(name.ToString()));
-                if (item.TryGetProperty("AreaNameSnapshot", out var area) || item.TryGetProperty("AreaName", out area)) html.Append(" · " + E(area.ToString()));
-                html.Append("</li>");
-            }
-            html.Append("</ul>");
-        }
-        if (root.TryGetProperty("attachments", out var attachments) && attachments.GetArrayLength() > 0)
-        {
-            html.Append("<h2>Tài liệu đính kèm được ghi nhận</h2><ul>");
+            html.Append(Article("Tài liệu đính kèm"));
+            html.Append("<p>Các tài liệu sau là bộ phận không tách rời của văn bản này:</p><ul>");
             foreach (var attachment in attachments.EnumerateArray())
-                html.Append($"<li>{E(attachment.GetProperty("FileName").ToString())}</li>");
+                html.Append($"<li>{E(Text(attachment, "FileName"))}</li>");
             html.Append("</ul>");
         }
+        html.Append(Article("Điều khoản thi hành"));
+        html.Append(isAppendix
+            ? "<p>Phụ lục này là bộ phận không tách rời của hợp đồng nêu trên. Các nội dung khác của hợp đồng không được điều chỉnh tại phụ lục này giữ nguyên hiệu lực.</p>"
+            : "<p>Hợp đồng có hiệu lực kể từ thời điểm hai bên hoàn tất ký kết theo thời hạn nêu tại văn bản này.</p>");
+        html.Append("<p class=\"muted\">Văn bản được ký mô phỏng trên bảng trắng; không phải chữ ký số có chứng thư.</p>");
+
+        html.Append("<div class=\"sign-grid\">");
+        SignBlock(html, "Đại diện Bên A", Text(company, "name"), companySignature);
+        SignBlock(html, "Đại diện Bên B", representative, customerSignature);
+        html.Append("</div></article>");
         return html.ToString();
     }
+
+    private static void RenderContract(StringBuilder html, JsonElement root, JsonElement? document, Func<string, string> article)
+    {
+        if (root.TryGetProperty("services", out var services) && services.ValueKind == JsonValueKind.Array && services.GetArrayLength() > 0)
+        {
+            html.Append(article("Phạm vi dịch vụ"));
+            html.Append("<p>Bên A cung cấp cho Bên B các dịch vụ sau:</p><table><thead><tr><th>STT</th><th>Mã dịch vụ</th><th>Tên dịch vụ</th><th>Đơn vị tính</th><th>Khu vực</th></tr></thead><tbody>");
+            var no = 0;
+            foreach (var item in services.EnumerateArray())
+                html.Append($"<tr><td class=\"c\">{++no}</td><td>{E(Text(item, "ServiceCode"))}</td><td>{E(Text(item, "ServiceName"))}</td><td class=\"c\">{E(Text(item, "Unit"))}</td><td>{E(Text(item, "AreaNameSnapshot", "AreaName"))}</td></tr>");
+            html.Append("</tbody></table>");
+        }
+        html.Append(article("Thời hạn hợp đồng"));
+        var end = root.TryGetProperty("resolvedApplicableUntil", out var resolved) && resolved.ValueKind != JsonValueKind.Null
+            ? Text(root, "resolvedApplicableUntil") : Text(document, "EndDate");
+        html.Append($"<p>Từ ngày <strong>{E(Date(Text(document, "StartDate")))}</strong> đến ngày <strong>{E(Date(end))}</strong>.</p>");
+        html.Append(article("Giá trị hợp đồng và thanh toán"));
+        Line(html, "Giá trị hợp đồng", Money(document));
+        var payment = Text(document, "PaymentTerms");
+        if (payment != "") html.Append($"<p>Điều khoản thanh toán:</p><div class=\"terms\">{E(payment)}</div>");
+        var content = Text(document, "Content");
+        if (content != "")
+        {
+            html.Append(article("Nội dung và điều khoản khác"));
+            html.Append($"<div class=\"terms\">{E(content)}</div>");
+        }
+    }
+
+    private static void RenderAppendix(StringBuilder html, JsonElement root, JsonElement appendix, Func<string, string> article)
+    {
+        var reason = Text(appendix, "Reason");
+        if (reason != "")
+        {
+            html.Append(article("Lý do lập phụ lục"));
+            html.Append($"<div class=\"terms\">{E(reason)}</div>");
+        }
+        html.Append(article("Nội dung điều chỉnh"));
+        var rows = new List<(string Name, string Before, string After)>();
+        var oldEnd = Text(appendix, "OriginalEndDate");
+        var newEnd = Text(appendix, "NewContractEndDate");
+        if (newEnd != "") rows.Add(("Thời hạn hợp đồng", oldEnd == "" ? "" : $"Đến ngày {Date(oldEnd)}", $"Đến ngày {Date(newEnd)}"));
+        var termsBefore = Text(appendix, "TermsBefore");
+        var termsAfter = Text(appendix, "TermsAfter");
+        if (termsBefore != "" || termsAfter != "") rows.Add(("Điều khoản", termsBefore, termsAfter));
+        var otherBefore = Text(appendix, "OtherBefore");
+        var otherAfter = Text(appendix, "OtherAfter");
+        if (otherBefore != "" || otherAfter != "") rows.Add((Or(Text(appendix, "OtherName"), "Nội dung khác"), otherBefore, otherAfter));
+        if (rows.Count > 0)
+        {
+            html.Append("<table><thead><tr><th>Nội dung</th><th>Trước điều chỉnh</th><th>Sau điều chỉnh</th></tr></thead><tbody>");
+            foreach (var row in rows)
+                html.Append($"<tr><td>{E(row.Name)}</td><td class=\"terms\">{E(row.Before)}</td><td class=\"terms\">{E(row.After)}</td></tr>");
+            html.Append("</tbody></table>");
+        }
+        if (root.TryGetProperty("adjustmentServices", out var changes) && changes.ValueKind == JsonValueKind.Array && changes.GetArrayLength() > 0)
+        {
+            html.Append("<p>Điều chỉnh dịch vụ và khu vực:</p><table><thead><tr><th>STT</th><th>Hình thức</th><th>Dịch vụ</th><th>Khu vực</th></tr></thead><tbody>");
+            var no = 0;
+            foreach (var item in changes.EnumerateArray())
+                html.Append($"<tr><td class=\"c\">{++no}</td><td>{(Text(item, "Operation") == "remove" ? "Loại bỏ" : "Bổ sung")}</td><td>{E(Text(item, "ServiceName"))}</td><td>{E(Text(item, "AreaName", "AreaNameSnapshot"))}</td></tr>");
+            html.Append("</tbody></table>");
+        }
+        if (rows.Count == 0 && changes.ValueKind != JsonValueKind.Array) html.Append("<p class=\"muted\">Không có nội dung điều chỉnh được ghi nhận.</p>");
+        html.Append(article("Hiệu lực của phụ lục"));
+        var until = root.TryGetProperty("resolvedApplicableUntil", out var resolved) && resolved.ValueKind != JsonValueKind.Null
+            ? Text(root, "resolvedApplicableUntil") : Text(appendix, "ApplicableUntil");
+        var from = Text(appendix, "EffectiveFrom");
+        html.Append($"<p>Phụ lục có hiệu lực từ ngày <strong>{E(Or(Date(from), "—"))}</strong>")
+            .Append(until == "" ? "." : $" đến ngày <strong>{E(Date(until))}</strong>.").Append("</p>");
+    }
+
+    private static void SignBlock(StringBuilder html, string role, string name, string? signature) =>
+        html.Append($"<div><p class=\"role\">{E(role)}</p><p class=\"hint\">(Ký và ghi rõ họ tên)</p><div class=\"sign-slot\">{signature ?? ""}</div><p class=\"signer\">{E(name)}</p></div>");
+
+    private static void Line(StringBuilder html, string label, string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) html.Append($"<p>{E(label)}: {E(value)}</p>");
+    }
+
+    private static JsonElement? ParseCustomer(JsonElement? document)
+    {
+        var raw = Text(document, "CustomerSnapshot");
+        if (raw == "") return null;
+        try { return JsonDocument.Parse(raw).RootElement.Clone(); }
+        catch (JsonException) { return null; }
+    }
+
+    private static JsonElement? Obj(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Object ? value : null;
+
+    private static string Text(JsonElement? element, params string[] properties)
+    {
+        if (element is not { ValueKind: JsonValueKind.Object } e) return "";
+        foreach (var property in properties)
+            if (e.TryGetProperty(property, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined or JsonValueKind.Object or JsonValueKind.Array))
+            {
+                var text = value.ToString().Trim();
+                if (text != "") return text;
+            }
+        return "";
+    }
+
+    private static string Money(JsonElement? document) =>
+        document is { } d && d.TryGetProperty("ContractValue", out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var amount)
+            ? amount.ToString("N0", Vi) + " đồng" : "";
+
+    private static string Date(string value) =>
+        DateOnly.TryParse(value.Length >= 10 ? value[..10] : value, CultureInfo.InvariantCulture, out var date) ? date.ToString("dd/MM/yyyy") : value;
+
+    private static string Or(string value, string fallback) => value == "" ? fallback : value;
+    private static string E(string value) => WebUtility.HtmlEncode(value);
 }

@@ -19,6 +19,7 @@ export const CONTRACT_STATUS_BADGE: Record<ContractStatus, { label: string; tone
   'revision-requested': { label: 'Yêu cầu chỉnh sửa', tone: 'warning' },
   rejected: { label: 'Bị từ chối', tone: 'danger' },
   approved: { label: 'Đã duyệt', tone: 'success' },
+  signing: { label: 'Đang ký', tone: 'info' },
   signed: { label: 'Đã ký', tone: 'info' },
   active: { label: 'Có hiệu lực', tone: 'success' },
   expired: { label: 'Hết hiệu lực', tone: 'neutral' },

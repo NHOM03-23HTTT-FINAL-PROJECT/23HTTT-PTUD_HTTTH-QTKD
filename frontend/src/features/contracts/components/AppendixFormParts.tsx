@@ -9,12 +9,12 @@ import { ContractSection } from './ContractFormParts';
 import type { AppendixDraft, AppendixFormOptions } from '../types/appendix';
 import { appendixExtensionBase, isAppendixDate, type AppendixErrors } from '../utils/appendixValidation';
 import { ADJUSTMENT_LABELS, documentErrorMessage } from '../utils/documentPresentation';
-import { buildAppendixServicePreview, getAppendixServiceChoices, validateAppendixServiceChanges, type AppendixServiceBaseline } from '../utils/appendixServiceChoices';
+import { buildAppendixServicePreview, getAppendixServiceChoices, type AppendixServiceBaseline } from '../utils/appendixServiceChoices';
 import { appendicesApi } from '../api/appendicesApi';
 import { formatDate, todayIso } from '@/utils/format';
 import './AppendixForm.css';
 
-export type AppendixServiceOptionsState = { at: string | null; loading: boolean; error: string | null; baseline: AppendixServiceBaseline | null; fieldError: string | null };
+export type AppendixServiceOptionsState = { at: string | null; loading: boolean; error: string | null; baseline: AppendixServiceBaseline | null };
 export type AppendixFormFieldsProps = {
   draft: AppendixDraft; original?: AppendixDraft; options: AppendixFormOptions; errors: AppendixErrors; disabled?: boolean; editingCode?: string;
   setField: <K extends keyof AppendixDraft>(field: K, value: AppendixDraft[K]) => void;
@@ -32,7 +32,6 @@ export function AppendixFormFields({ draft, original, options, errors, disabled,
   const baselineLoading = baselineLoad.key !== baselineKey || baselineLoad.loading;
   const baselineError = baselineLoad.key === baselineKey ? baselineLoad.error : null;
   const serviceContext = { effectiveFrom: baselineAt, applicableUntil: draft.applicableUntil, editingCode };
-  const serviceFieldError = baseline && hasServices ? validateAppendixServiceChanges(draft.serviceChanges, baseline, options, serviceContext) ?? null : null;
   useEffect(() => {
     if (!hasServices) return;
     const controller = new AbortController();
@@ -45,8 +44,8 @@ export function AppendixFormFields({ draft, original, options, errors, disabled,
     return () => controller.abort();
   }, [hasServices, baselineKey, baselineAt, options.parent.code, baselineRetry]);
   useEffect(() => {
-    onServiceOptionsStateChange?.({ at: baselineAt, loading: baselineLoading, error: baselineError, baseline, fieldError: serviceFieldError });
-  }, [onServiceOptionsStateChange, baselineAt, baselineLoading, baselineError, baseline, serviceFieldError]);
+    onServiceOptionsStateChange?.({ at: baselineAt, loading: baselineLoading, error: baselineError, baseline });
+  }, [onServiceOptionsStateChange, baselineAt, baselineLoading, baselineError, baseline]);
   function updateRow(index: number, patch: Partial<AppendixDraft['serviceChanges'][number]>) {
     setField('serviceChanges', draft.serviceChanges.map((row, i) => i === index ? { ...row, ...patch } : row));
   }
