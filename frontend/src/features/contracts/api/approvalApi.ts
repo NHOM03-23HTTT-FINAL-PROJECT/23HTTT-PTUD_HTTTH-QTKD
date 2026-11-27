@@ -15,7 +15,7 @@ export type ReviewDocument = {
   status: ContractStatus; version: number; roundId: string; roundNo: number; submittedVersion: number;
   roundResult: string; submittedAt: string; submittedByName?: string | null; updatedAt?: string | null;
   steps: ReviewStep[]; content: string; paymentTerm: string;
-  attachments: { name: string; url: string }[]; pendingTask?: string | null;
+  attachments: { id?: string | null; name: string; url: string }[]; pendingTask?: string | null;
   contractType: string; startDate: string | null; endDate: string | null;
   services: { name: string; area: string; unit: string }[] | null;
   documentType?: 'contract' | 'appendix';
@@ -34,8 +34,16 @@ export type ReviewAppendix = {
   termsBefore: string | null; termsAfter: string | null; otherName: string | null; otherBefore: string | null; otherAfter: string | null;
   reason: string; related: ReviewRelatedAppendix[];
 };
-export type ReviewCoordination = { id: string; documentId: string; roundId: string; department: string; content: string;
-  requestedBy: string; requestedAt: string; reply: string | null; repliedBy: string | null; repliedAt: string | null };
+export type ReviewCoordination = { id: string; documentId: string; documentCode: string; roundId: string; department: string; content: string;
+  requestedBy: string; requestedAt: string; reply: string | null; repliedBy: string | null; repliedAt: string | null;
+  responseDueDate?: string | null; relatedDocuments?: string[] | null };
+export type CoordinationDraft = {
+  department: string;
+  responseDueDate: string;
+  content: string;
+  attachmentIds: string[];
+  includeDocumentSection: boolean;
+};
 export type ReviewRequest = { roundId: string; stepId: string; viewedVersion: number; step: ApprovalStepKey };
 export type ReviewOutcome = { document: ReviewDocument; pendingTask?: string | null };
 
@@ -63,8 +71,8 @@ export const approvalApi = {
   retry: (id: string, step: ApprovalStepKey, key: string) => write<ReviewOutcome>(`${path(id)}/pending-task/retry?step=${step}`, {}, key),
   coordinations: (id: string) => apiRequest<ReviewCoordination[]>(`${path(id)}/coordination`),
   coordinationInbox: () => apiRequest<ReviewCoordination[]>('/approvals/coordination-inbox'),
-  coordinate: (id: string, expected: ReviewRequest, department: string, content: string, key: string) =>
-    write<ReviewCoordination>(`${path(id)}/coordination`, { expected, department, content }, key),
+  coordinate: (id: string, expected: ReviewRequest, draft: CoordinationDraft, key: string) =>
+    write<ReviewCoordination>(`${path(id)}/coordination`, { expected, ...draft }, key),
   reply: (id: string, coordination: string, reply: string, key: string) =>
     write<ReviewCoordination>(`${path(id)}/coordination/${encodeURIComponent(coordination)}/reply`, { reply }, key),
   // SYS-CTR-10 · Phân công người duyệt (quyền approvals.assign; BE kiểm tra trưởng bộ phận của bước).

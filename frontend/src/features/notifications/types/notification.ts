@@ -7,6 +7,8 @@ export type NotificationKind =
   | 'ReviewRequired'
   | 'ApprovalResult'
   | 'RevisionRequested'
+  | 'CoordinationRequested'
+  | 'CoordinationReplied'
   | 'AreaStatusChanged';
 
 export type NotificationRecordType =

@@ -64,6 +64,11 @@ const OUTPUT_LIST: NavItem = {
   permission: 'outputs.view', module: 'Sản lượng (OUT)',
 };
 
+export const COORDINATION_INBOX: NavItem = {
+  label: 'Yêu cầu phối hợp phòng ban', path: ROUTES.coordinationInbox, icon: 'users',
+  module: 'Phối hợp phòng ban',
+};
+
 /** Sidebar theo vai trò, lấy theo các màn 05.x trên page Dùng chung (CHUNG). */
 export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
   'kinh-doanh': [
@@ -174,7 +179,6 @@ export const WORKSPACE_SEARCH_PLACEHOLDER: Record<WorkspaceKey, string> = {
 
 /** Màn hình dùng chung cho mọi vai trò (không cần quyền nghiệp vụ). */
 export const ACCOUNT_NAV = {
-  coordination: { label: 'Yêu cầu phối hợp phòng ban', path: '/phe-duyet/phoi-hop', icon: 'users', module: 'Phối hợp rà soát hợp đồng' },
   profile: { label: 'Thông tin cá nhân', path: '/tai-khoan/thong-tin', icon: 'user', module: 'Tài khoản cá nhân' },
   changePassword: { label: 'Đổi mật khẩu', path: '/doi-mat-khau', icon: 'lock', module: 'UC-CHUNG-04 · Đổi mật khẩu' },
   contactAdmin: { label: 'Liên hệ Quản trị hệ thống', path: '/lien-he-quan-tri', icon: 'mail', module: 'Hỗ trợ người dùng' },
@@ -193,6 +197,7 @@ export function describePath(path: string, workspace?: WorkspaceKey): string {
  * Ưu tiên menu của phân hệ hiện tại vì cùng một đường dẫn có thể mang nhãn khác nhau.
  */
 export function findNavItem(pathname: string, workspace?: WorkspaceKey): NavItem | undefined {
+  if (pathname === COORDINATION_INBOX.path) return COORDINATION_INBOX;
   const shared = Object.values(ACCOUNT_NAV).find((item) => item.path === pathname);
   if (shared) return shared;
   const ordered = workspace

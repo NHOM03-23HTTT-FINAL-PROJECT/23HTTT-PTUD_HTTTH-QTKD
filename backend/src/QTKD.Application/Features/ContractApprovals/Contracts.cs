@@ -23,10 +23,12 @@ public sealed record ReviewServiceChange(string Operation, string Service, strin
 public sealed record ReviewRelatedAppendix(string Code, string Title, string Status, IReadOnlyList<string> AdjustmentTypes,
     DateOnly EffectiveFrom, DateOnly? AppliesUntil, bool Overlaps);
 public sealed record ReviewCoordination(Guid Id, Guid DocumentId, Guid RoundId, string Department, string Content,
-    string RequestedBy, DateTime RequestedAt, string? Reply = null, string? RepliedBy = null, DateTime? RepliedAt = null);
-public sealed record CoordinationRequest(ReviewRequest Expected, string Department, string Content);
+    string RequestedBy, DateTime RequestedAt, string? Reply = null, string? RepliedBy = null, DateTime? RepliedAt = null,
+    string DocumentCode = "", DateOnly? ResponseDueDate = null, IReadOnlyList<string>? RelatedDocuments = null);
+public sealed record CoordinationRequest(ReviewRequest Expected, string Department, string Content, DateOnly? ResponseDueDate,
+    IReadOnlyList<Guid>? AttachmentIds = null, bool IncludeDocumentSection = false);
 public sealed record CoordinationReply(string Reply);
-public sealed record ReviewAttachment(string Name, string Url);
+public sealed record ReviewAttachment(string Name, string Url, Guid? Id = null);
 public sealed record ReviewRequest(Guid RoundId, Guid StepId, int ViewedVersion, string Step);
 public sealed record DecisionRequest(Guid RoundId, Guid StepId, int ViewedVersion, string Step,
     string Decision, string Comment);

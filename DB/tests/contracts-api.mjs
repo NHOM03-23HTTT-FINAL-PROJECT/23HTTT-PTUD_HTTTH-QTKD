@@ -631,22 +631,75 @@ try {
   assert.equal((await call(`/approvals/contracts/${ready.id}/decisions`, legalStaff, 'POST', decisionRequest, randomUUID())).status, 409);
   assert.equal((await call(`/approvals/contracts/${ready.id}/accept`, legalStaff, 'POST', decisionRequest, randomUUID())).status, 200);
   const coordinationPath = `/approvals/contracts/${ready.id}/coordination`;
+  const attachmentId = randomUUID();
+  const attachmentName = 'Ban-ve-mat-bang.pdf';
+  await db.query(`INSERT INTO qtkd.attachment(attachment_id, record_type, contract_id, file_name, file_path, uploaded_by, file_size, content_type)
+    VALUES($1, 'Contract', $2, $3, 'fixture/coordination.pdf', $4, 1200, 'application/pdf')`,
+    [attachmentId, ready.id, attachmentName, ids.salesStaff]);
+  const coordinationDraft = { expected: decisionRequest, department: 'KD', content: 'Verify commercial terms' };
+  const responseDueDate = '2030-01-31';
+  assert.equal((await call(coordinationPath, legalStaff, 'POST', coordinationDraft)).status, 400);
+  assert.equal((await call(coordinationPath, legalStaff, 'POST', {
+    ...coordinationDraft, responseDueDate, attachmentIds: [randomUUID()],
+  })).status, 400);
   const coordination = await call(coordinationPath, legalStaff, 'POST', {
-    expected: decisionRequest, department: 'KD', content: 'Verify commercial terms',
+    ...coordinationDraft, responseDueDate, attachmentIds: [attachmentId], includeDocumentSection: true,
   });
   assert.equal(coordination.status, 200, JSON.stringify(coordination.body));
+  assert.equal(coordination.body.documentCode, ready.code);
+  const relatedDocuments = [attachmentName, 'Phạm vi dịch vụ & khu vực thực hiện'];
+  assert.equal(coordination.body.responseDueDate, responseDueDate);
+  assert.deepEqual(coordination.body.relatedDocuments, relatedDocuments);
+  const publishPath = `/approvals/contracts/${ready.id}/pending-task/retry?step=legal`;
+  const notificationsFor = async (token, kind) => {
+    const result = await call('/notifications?pageSize=100', token);
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    return result.body.items.filter(item => item.recordId === ready.id && item.kind === kind);
+  };
+  assert.equal((await notificationsFor(manager, 'CoordinationRequested')).length, 0);
+  assert.equal((await call(publishPath, legalStaff, 'POST', {}, randomUUID())).status, 200);
+  for (const recipient of [manager, sales]) {
+    const notices = await notificationsFor(recipient, 'CoordinationRequested');
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0].recordCode, ready.code);
+    assert.equal(notices[0].isRead, false);
+  }
+  assert.equal((await notificationsFor(board, 'CoordinationRequested')).length, 0);
   const replyPath = `${coordinationPath}/${coordination.body.id}/reply`;
   assert.equal((await call(replyPath, board, 'POST', { reply: 'Wrong department' })).status, 403);
   const response = await call(replyPath, manager, 'POST', { reply: 'Confirmed' });
   assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.equal(response.body.documentCode, ready.code);
   assert.equal((await call(replyPath, manager, 'POST', { reply: 'Duplicate' })).status, 409);
   const legalExchange = await call(coordinationPath, legalStaff);
   assert.equal(legalExchange.status, 200, JSON.stringify(legalExchange.body));
   assert.deepEqual(legalExchange.body.map(({ id, reply }) => ({ id, reply })), [{ id: coordination.body.id, reply: 'Confirmed' }]);
   const coordinationInbox = await call('/approvals/coordination-inbox', manager);
   assert.equal(coordinationInbox.status, 200, JSON.stringify(coordinationInbox.body));
-  assert(coordinationInbox.body.some(item => item.id === coordination.body.id && item.reply === 'Confirmed'));
-  pass('coordination controllers scope replies to the requested department and retain one reply per request');
+  const received = coordinationInbox.body.find(item => item.id === coordination.body.id);
+  assert.equal(received.documentCode, ready.code);
+  assert.equal(received.reply, 'Confirmed');
+  assert.equal(received.responseDueDate, responseDueDate);
+  assert.deepEqual(received.relatedDocuments, relatedDocuments);
+  for (let i = 0; i < 2; i++) assert.equal((await call(publishPath, legalStaff, 'POST', {}, randomUUID())).status, 200);
+  const replies = await notificationsFor(legalStaff, 'CoordinationReplied');
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].recordCode, ready.code);
+  assert.equal((await notificationsFor(legalHead, 'CoordinationReplied')).length, 0);
+
+  const legacyCoordinationId = randomUUID();
+  await db.query(`INSERT INTO qtkd.audit_log(entity_type,entity_id,actor_id,action,value_after)
+    VALUES('ContractCoordination',$1,$2,'coordination-request',$3::jsonb)`, [ready.id, ids.legalStaff, {
+    Id: legacyCoordinationId, DocumentId: ready.id, RoundId: ready.roundId, Department: 'KD',
+    Content: 'Legacy request', RequestedBy: 'Legal reviewer', RequestedAt: new Date().toISOString(),
+  }]);
+  const legacyCoordination = await call('/approvals/coordination-inbox', manager);
+  assert.equal(legacyCoordination.status, 200);
+  const legacyItem = legacyCoordination.body.find(item => item.id === legacyCoordinationId);
+  assert.equal(legacyItem.documentCode, ready.code);
+  assert.equal(legacyItem.responseDueDate, null);
+  assert.equal(legacyItem.relatedDocuments, null);
+  pass('coordination stores the required due date and scoped references, retains legacy requests, and delivers both notices');
   const idempotency = randomUUID();
   const approved = await call(`/approvals/contracts/${ready.id}/decisions`, legalStaff, 'POST', decisionRequest, idempotency);
   assert.equal(approved.status, 200, JSON.stringify(approved.body));

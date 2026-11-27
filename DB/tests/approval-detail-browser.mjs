@@ -188,8 +188,16 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     await legal.getByRole('button', { name: 'Tiếp nhận rà soát', exact: true }).click();
     await legal.getByLabel('Kết luận rà soát pháp lý').waitFor();
     await legal.getByRole('button', { name: 'Yêu cầu phối hợp', exact: true }).click();
-    await legal.getByRole('alertdialog').getByLabel('Nội dung cần xác minh / tài liệu liên quan').waitFor();
-    await legal.getByRole('alertdialog').getByRole('button', { name: 'Hủy', exact: true }).click();
+    const coordination = legal.getByRole('alertdialog', { name: 'Yêu cầu phối hợp xác minh' });
+    await coordination.getByLabel('Nội dung cần xác minh').fill('Xác nhận điều khoản thương mại.');
+    const sendCoordination = coordination.getByRole('button', { name: 'Gửi yêu cầu phối hợp', exact: true });
+    assert.equal(await sendCoordination.isEnabled(), false);
+    await coordination.getByLabel('Hạn phản hồi').fill('31/02/2030');
+    assert.equal(await sendCoordination.isEnabled(), false);
+    await coordination.getByLabel('Hạn phản hồi').fill('31/01/2030');
+    await coordination.getByRole('checkbox', { name: 'approval.pdf', exact: true }).check();
+    assert.equal(await sendCoordination.isEnabled(), true);
+    await coordination.getByRole('button', { name: 'Hủy', exact: true }).click();
     assert.equal(new URL(legal.url()).pathname, `/hop-dong/${submitted.code}`, 'Inbox actions must enter the same human-readable contract detail route');
     await legal.screenshot({ path: join(screenshotRoot, '03-legal-review.png'), fullPage: true });
     await legal.getByLabel('Kết luận rà soát pháp lý').fill('Đạt yêu cầu pháp lý; đã rà soát các điều khoản.');
