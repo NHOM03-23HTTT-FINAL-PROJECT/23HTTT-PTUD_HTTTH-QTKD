@@ -122,6 +122,31 @@ public sealed class SigningServiceTests
     }
 
     [Fact]
+    public async Task Only_customer_can_decline_with_reason_before_signing_and_replay_is_idempotent()
+    {
+        Assert.Equal("VALIDATION", (await Assert.ThrowsAsync<BusinessException>(() => Service().Decline(Token('A'), new() { Reason = "  " }, default))).Code);
+        Assert.Equal(403, (await Assert.ThrowsAsync<BusinessException>(() => Service().Decline(Token('B'), new() { Reason = "Sai giá" }, default))).Status);
+        Assert.Equal(0, repository.Declines);
+
+        var declined = await Service().Decline(Token('A'), new() { Reason = "Sai giá" }, default);
+        Assert.Equal(("Declined", "Approved", 1), (declined.Status, repository.Document.Status, repository.Declines));
+        Assert.Equal("Sai giá", repository.Session!.Summary.Reason);
+        Assert.False(declined.CanSign);
+
+        var replay = await Service().Decline(Token('A'), new() { Reason = "Khác" }, default);
+        Assert.Equal(("Declined", 1), (replay.Status, repository.Declines));
+        Assert.Equal("SIGNING_CLOSED", (await Assert.ThrowsAsync<BusinessException>(() => Service().Sign(Token('A'), Canvas(), default))).Code);
+    }
+
+    [Fact]
+    public async Task Customer_cannot_decline_after_signing()
+    {
+        await Service().Sign(Token('A'), Canvas(), default);
+        Assert.Equal("SIGNING_CLOSED", (await Assert.ThrowsAsync<BusinessException>(() => Service().Decline(Token('A'), new() { Reason = "Đổi ý" }, default))).Code);
+        Assert.Equal(0, repository.Declines);
+    }
+
+    [Fact]
     public async Task Company_cannot_sign_before_customer()
     {
         var error = await Assert.ThrowsAsync<BusinessException>(() => Service().Sign(Token('B'), Canvas(), default));
@@ -279,7 +304,7 @@ public sealed class SigningServiceTests
         public Guid? OtherEligible;
         public Guid? DefaultSigner;
         public FileMetadata? SignedFile;
-        public int Signs, Creates;
+        public int Signs, Creates, Declines;
         public FakeRepository()
         {
             var id = Guid.NewGuid();
@@ -320,6 +345,13 @@ public sealed class SigningServiceTests
         {
             Signs++;
             Session = s with { Summary = party == "company" ? s.Summary with { Status = "Succeeded", CompanySignedAt = now } : s.Summary with { CustomerSignedAt = now } };
+            return Task.CompletedTask;
+        }
+        public Task DeclineAsync(SigningDocument d, SigningSessionRecord s, string r, DateTime n, CancellationToken ct)
+        {
+            Declines++;
+            Document = Document with { Status = "Approved" };
+            Session = s with { Summary = s.Summary with { Status = "Declined", Reason = r, ResultAt = n } };
             return Task.CompletedTask;
         }
         public Task CancelAsync(SigningDocument d, SigningSessionRecord s, Actor a, string r, DateTime n, CancellationToken ct)

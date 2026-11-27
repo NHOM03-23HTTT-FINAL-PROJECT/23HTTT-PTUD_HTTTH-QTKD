@@ -1,4 +1,4 @@
-export type SigningStatus = 'PendingSend' | 'Signing' | 'Succeeded' | 'Failed' | 'Cancelled';
+export type SigningStatus = 'PendingSend' | 'Signing' | 'Succeeded' | 'Failed' | 'Cancelled' | 'Declined';
 export type SigningDelivery = { party: 'customer' | 'company'; state: 'Pending' | 'Blocked' | 'Sent' | 'Failed' | 'Cancelled'; attempts: number; sentAt: string | null };
 export type SigningSummary = {
   id: string; status: SigningStatus; companySignerId: string; companySignerName: string; customerSignerName: string;

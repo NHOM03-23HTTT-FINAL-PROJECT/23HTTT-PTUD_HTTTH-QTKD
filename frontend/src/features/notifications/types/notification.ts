@@ -3,6 +3,7 @@ export type NotificationKind =
   | 'General'
   | 'SigningAssigned'
   | 'SigningReady'
+  | 'SigningDeclined'
   | 'ReviewAssigned'
   | 'ReviewAssignmentRequired'
   | 'AssignmentRevoked'

@@ -254,6 +254,22 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
         }, ct);
     }
 
+    /// <summary>Only the customer may decline, before signing; the document returns to Approved for the owner.</summary>
+    public Task<PublicSigningView> Decline(string token, SigningReasonRequest request, CancellationToken ct)
+    {
+        var reason = SigningValidator.Reason(request.Reason);
+        return Public(token, async (document, session, party) =>
+        {
+            if (party != "customer") throw new BusinessException("FORBIDDEN", 403);
+            if (session.Summary.Status == "Declined") return View(document, session, party);
+            RequireSigning(document);
+            RequireOpen(session);
+            if (session.Summary.CustomerSignedAt is not null) throw new BusinessException("SIGNING_CLOSED");
+            await repository.DeclineAsync(document, session, reason, clock.GetUtcNow().UtcDateTime, ct);
+            return View(document, await Session(document, session.Summary.Id, ct), party);
+        }, ct);
+    }
+
     private async Task<T> Public<T>(string token, Func<SigningDocument, SigningSessionRecord, string, Task<T>> action, CancellationToken ct)
     {
         if (token.Length != 64 || token.Any(c => !Uri.IsHexDigit(c))) throw new BusinessException("SIGNING_LINK_INVALID", 404);

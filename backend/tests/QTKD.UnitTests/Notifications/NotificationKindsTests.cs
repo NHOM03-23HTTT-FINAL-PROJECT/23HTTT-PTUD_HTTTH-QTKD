@@ -26,6 +26,7 @@ public sealed class NotificationKindsTests
         { NotificationKinds.Decision("HĐ A", "revision-requested", "Sửa điều 3"), NotificationKinds.RevisionRequested },
         { NotificationKinds.SigningAssignedMessage("HD-000001", "HĐ A"), NotificationKinds.SigningAssigned },
         { NotificationKinds.SigningReadyMessage("PL-000001", "Phụ lục A"), NotificationKinds.SigningReady },
+        { NotificationKinds.SigningDeclinedMessage("HD-000001", "HĐ A", "Sai giá"), NotificationKinds.SigningDeclined },
     };
 
     [Theory]

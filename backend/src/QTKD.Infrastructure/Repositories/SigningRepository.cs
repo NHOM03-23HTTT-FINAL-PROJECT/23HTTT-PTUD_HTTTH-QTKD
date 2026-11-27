@@ -319,6 +319,23 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task DeclineAsync(SigningDocument d, SigningSessionRecord s, string reason, DateTime now, CancellationToken ct)
+    {
+        var session = await db.Set<SigningSession>().SingleAsync(x => x.SigningSessionId == s.Summary.Id, ct);
+        session.Status = SigningStatus.Declined;
+        session.Reason = reason;
+        session.ResultAt = now;
+        var document = await db.Contracts.SingleAsync(c => c.ContractId == d.Id, ct);
+        document.Status = ContractStatus.Approved;
+        document.UpdatedAt = now;
+        foreach (var mail in await db.Set<MailOutbox>().Where(m => m.SigningSessionId == session.SigningSessionId && m.State != "Sent").ToListAsync(ct))
+            mail.State = "Cancelled";
+        await Notify(d.Id, session.SigningSessionId, d.OwnerId, "declined", NotificationKinds.SigningDeclinedMessage(d.Code, d.Title, reason), now, ct);
+        // Customer actions are bearer-link interactions: never attribute them to an internal user.
+        Audit(d.Id, null, "CUSTOMER_DECLINED", new { sessionId = session.SigningSessionId, party = "customer", channel = "bearer-whiteboard", reason, declinedAt = now });
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task CancelAsync(SigningDocument d, SigningSessionRecord s, Actor actor, string reason, DateTime now, CancellationToken ct)
     {
         var session = await db.Set<SigningSession>().SingleAsync(x => x.SigningSessionId == s.Summary.Id, ct);

@@ -43,4 +43,4 @@ public enum ApprovalStepStatus { NotStarted, Pending, Reviewing, Completed, Skip
 public enum ApprovalDecision { Approve, RequestRevision, Reject }
 
 /// <summary>qtkd.signing_status</summary>
-public enum SigningStatus { Signing, Succeeded, Failed, Cancelled, PendingSend }
+public enum SigningStatus { Signing, Succeeded, Failed, Cancelled, PendingSend, Declined }

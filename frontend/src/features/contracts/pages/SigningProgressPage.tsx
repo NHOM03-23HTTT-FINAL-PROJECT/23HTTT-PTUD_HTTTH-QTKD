@@ -151,6 +151,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: 'contract' |
     {latest && open(latest) && (linkExpired
       ? <Alert tone="warning" title="Liên kết ký đã hết hạn">{canCancel ? 'Hủy phiên này để gửi yêu cầu ký mới.' : 'Liên hệ người phụ trách để gửi yêu cầu ký mới.'}</Alert>
       : <Alert tone="info" title={SIGNING_BADGES[latest.status].label}>Khách hàng ký trước. Doanh nghiệp ký sau khi khách hàng hoàn tất.</Alert>)}
+    {latest?.status === 'Declined' && <Alert tone="danger" title="Khách hàng đã từ chối ký">Lý do: {latest.reason}. Hồ sơ đã quay về trạng thái Đã duyệt; có thể điều chỉnh rồi gửi ký lại.</Alert>}
     <div className="contract-layout contract-detail-layout"><div className="contract-card">
       <ContractSection title="1. Thông tin hồ sơ" description="Chỉ đọc — thông tin hồ sơ được hệ thống trả về.">
         <dl className="contract-summary contract-customer-snapshot">
@@ -171,7 +172,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: 'contract' |
           <Button variant="ghost" disabled={downloading} onClick={() => void download(() => downloadDocumentFile(kind, code, file.id, file.name))}>{file.name}</Button>
         </div>) : <p className="side-card__subtitle">{preview ? 'Chưa có tệp đính kèm.' : 'Thông tin tài liệu chưa khả dụng. Mở chi tiết hồ sơ để xem tệp được cấp quyền.'}</p>}
       </ContractSection></>}
-      {sorted.length > 1 && <><hr className="contract-divider" /><ContractSection title="Các phiên ký trước">{sorted.slice(1).map(session => <div className="signing-progress__previous" key={session.id}><div className="signing-progress__session-heading"><strong>{session.id}</strong><StatusBadge {...SIGNING_BADGES[session.status]} /></div><p className="side-card__subtitle">Tạo yêu cầu {date(session.sentAt)}{session.resultAt ? ` · Kết quả ${date(session.resultAt)}` : ''}</p><PartyTable session={session} />{session.reason && <p>{session.reason}</p>}</div>)}</ContractSection></>}
+      {sorted.length > 1 && <><hr className="contract-divider" /><ContractSection title={`Các phiên ký trước (${sorted.length - 1})`} description="Mới nhất ở trên. Chọn một phiên để xem chi tiết hai bên ký."><PreviousSessions sessions={sorted.slice(1)} total={sorted.length} /></ContractSection></>}
     </div><aside className="contract-layout__side">
       <section className="side-card"><h2 className="side-card__title">Phiên ký</h2>{latest ? <>
         <div className="side-card__item"><span className="side-card__label">Mã phiên ký</span><span className="side-card__value signing-progress__id">{latest.id}</span></div>
@@ -188,6 +189,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: 'contract' |
 
 function partyBadge(session: SigningSummary, party: 'customer' | 'company'): { label: string; tone: BadgeTone } {
   if (party === 'customer' ? session.customerSignedAt : session.companySignedAt) return { label: 'Đã ký', tone: 'success' };
+  if (session.status === 'Declined') return party === 'customer' ? { label: 'Từ chối ký', tone: 'danger' } : { label: 'Không tiếp tục', tone: 'neutral' };
   if (session.status === 'Cancelled') return { label: 'Đã hủy', tone: 'neutral' };
   if (session.status === 'Failed') return { label: 'Chưa hoàn tất', tone: 'danger' };
   if (Date.parse(session.expiresAt) <= Date.now()) return { label: 'Hết hạn', tone: 'warning' };
@@ -199,6 +201,13 @@ function PartyTable({ session }: { session: SigningSummary }) {
     const delivery = session.deliveries.find(item => item.party === party);
     return <tr key={party}><th scope="row">{party === 'customer' ? 'Khách hàng' : 'Doanh nghiệp'}</th><td>{party === 'customer' ? session.customerSignerName : session.companySignerName}</td><td>{party === 'customer' && session.customerSignerEmail ? session.customerSignerEmail : '—'}</td><td><StatusBadge {...partyBadge(session, party)} /></td><td>{date(party === 'customer' ? session.customerSignedAt : session.companySignedAt)}</td><td>{delivery ? <>{DELIVERY_LABELS[delivery.state]}<small>{delivery.attempts} lần thử{delivery.sentAt ? ` · ${date(delivery.sentAt)}` : ''}</small></> : 'Chưa có thông tin'}</td></tr>;
   })}</tbody></table></div>;
+}
+/** Earlier sessions as one compact row each, newest first; numbered by attempt (1 = first request). */
+function PreviousSessions({ sessions, total }: { sessions: SigningSummary[]; total: number }) {
+  return <ol className="signing-progress__attempts">{sessions.map((session, index) => <li key={session.id}><details>
+    <summary><span className="signing-progress__attempt-no">Lần {total - 1 - index}</span><time dateTime={session.sentAt}>{date(session.sentAt)}</time><StatusBadge {...SIGNING_BADGES[session.status]} />{session.reason && <span className="signing-progress__attempt-reason" title={session.reason}>{session.reason}</span>}</summary>
+    <div className="signing-progress__attempt-body"><p className="side-card__subtitle">Mã phiên <span className="signing-progress__id">{session.id}</span>{session.resultAt ? ` · Kết quả ${date(session.resultAt)}` : ''}</p><PartyTable session={session} /></div>
+  </details></li>)}</ol>;
 }
 function SessionHistory({ session }: { session: SigningSummary }) {
   const entries: { at: string; label: string }[] = [{ at: session.sentAt, label: 'Tạo yêu cầu ký' }];

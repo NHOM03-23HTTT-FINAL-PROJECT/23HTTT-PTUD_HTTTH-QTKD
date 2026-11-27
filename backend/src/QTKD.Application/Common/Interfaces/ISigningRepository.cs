@@ -23,6 +23,7 @@ public interface ISigningRepository
         SigningCandidate company, SigningEvidence evidence, MailOutbox customerMail, MailOutbox companyMail, CancellationToken ct);
     Task SignAsync(SigningDocument document, SigningSessionRecord session, string party, string canvas,
         StagedContractFile? artifact, DateTime now, CancellationToken ct);
+    Task DeclineAsync(SigningDocument document, SigningSessionRecord session, string reason, DateTime now, CancellationToken ct);
     Task CancelAsync(SigningDocument document, SigningSessionRecord session, Actor actor, string reason, DateTime now, CancellationToken ct);
     Task RetryAsync(SigningSessionRecord session, CancellationToken ct);
     Task<IReadOnlyList<Guid>> DueMailAsync(DateTime now, CancellationToken ct);

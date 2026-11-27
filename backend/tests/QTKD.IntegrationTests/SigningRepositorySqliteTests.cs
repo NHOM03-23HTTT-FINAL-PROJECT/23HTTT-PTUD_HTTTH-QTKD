@@ -203,6 +203,39 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         await tx.CommitAsync();
     }
 
+    [Fact]
+    public async Task Customer_decline_returns_document_to_approved_cancels_mail_and_notifies_owner()
+    {
+        var document = Document("HD-DECLINE", ContractStatus.Approved);
+        db.Add(document);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var id = Guid.NewGuid();
+        var descriptor = new SigningDocument(document.ContractId, document.ContractCode, document.Title, "Approved", 4, owner, null, "{}");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await Repository.CreateAsync(descriptor, new(owner, "SalesStaff", department, "Owner"), id,
+            new() { BaseVersion = 4, CompanySignerId = signer, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test", CustomerSignerTitle = "Director" },
+            new(signer, "Selected signer", "s@example.test"),
+            new SigningEvidence { SigningSessionId = id, DocumentVersion = 4, Snapshot = "{}", ExpiresAt = now.AddDays(1), CreatedAt = now },
+            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "customer", State = "Sent", NextAttemptAt = now },
+            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "company", State = "Blocked", NextAttemptAt = now }, default);
+        var session = (await Repository.SessionAsync(document.ContractId, id, default))!;
+        await Repository.DeclineAsync(descriptor with { Status = "Signing" }, session, "Sai giá", now, default);
+
+        var stored = await db.Set<SigningSession>().AsNoTracking().SingleAsync(s => s.SigningSessionId == id);
+        Assert.Equal((SigningStatus.Declined, "Sai giá", (DateTime?)now), (stored.Status, stored.Reason, stored.ResultAt));
+        var contract = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ContractId);
+        Assert.Equal((ContractStatus.Approved, 4), (contract.Status, contract.Version));
+        Assert.Equal("Sent", (await db.Set<MailOutbox>().SingleAsync(m => m.Party == "customer")).State);
+        Assert.Equal("Cancelled", (await db.Set<MailOutbox>().SingleAsync(m => m.Party == "company")).State);
+        var notice = await db.Notifications.SingleAsync(n => n.RecipientId == owner);
+        Assert.Equal(NotificationKinds.SigningDeclined, NotificationKinds.Of(notice.Content));
+        Assert.Contains("Sai giá", notice.Content);
+        var audit = await db.Set<AuditLog>().SingleAsync(a => a.Action == "CUSTOMER_DECLINED");
+        Assert.Null(audit.ActorId);
+        await tx.CommitAsync();
+    }
+
     [Theory]
     [InlineData(ContractStatus.Signing, "signing")]
     [InlineData(ContractStatus.Signed, "signed")]

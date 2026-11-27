@@ -107,5 +107,18 @@ public sealed class PublicSigningController(SigningService service, SigningOptio
         return await service.Sign(token, request, ct);
     }
 
+    [HttpPost("decline")]
+    [RequestSizeLimit(16000)]
+    public async Task<PublicSigningView> Decline(string token, SigningReasonRequest request, CancellationToken ct)
+    {
+        Headers();
+        if (Request.Headers["X-QTKD-Signing"] != "1" ||
+            !Uri.TryCreate(options.PublicBaseUrl, UriKind.Absolute, out var expected) ||
+            !Uri.TryCreate(Request.Headers.Origin.ToString(), UriKind.Absolute, out var actual) ||
+            !string.Equals(expected.GetLeftPart(UriPartial.Authority), actual.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
+            return await Reject();
+        return await service.Decline(token, request, ct);
+    }
+
     private static Task<PublicSigningView> Reject() => throw new QTKD.Domain.Contracts.BusinessException("CSRF_REJECTED", 403);
 }

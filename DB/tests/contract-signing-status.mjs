@@ -78,5 +78,9 @@ try {
   }
   await db.exec(await readFile(new URL(backfill, sqlDir), 'utf8'));
   assert.equal((await db.query("SELECT count(*)::int AS count FROM qtkd.contract WHERE status='Signing'")).rows[0].count, 4); checks++;
+  const declinedTarget = await contract();
+  const declined = await session(declinedTarget, { status: 'Signing' });
+  await assert.rejects(db.query("UPDATE qtkd.signing_session SET status='Declined', reason=' ' WHERE signing_session_id=$1", [declined]), /signing_failure_reason/); checks++;
+  await db.query("UPDATE qtkd.signing_session SET status='Declined', reason='Sai giá' WHERE signing_session_id=$1", [declined]); checks++;
   console.log(`PASS ${checks} signing status/backfill SQL checks on disposable PGlite.`);
 } finally { await db.close(); }
