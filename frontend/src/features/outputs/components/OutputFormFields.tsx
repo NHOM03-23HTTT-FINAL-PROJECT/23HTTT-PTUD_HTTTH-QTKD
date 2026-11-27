@@ -17,7 +17,7 @@ export function LineFields({ fields, change, options }: {
       onChange={serviceId => change({ serviceId, unit: options?.services.find(item => item.id === serviceId)?.unit ?? '' })} />
     <label>Số lượng *<input type="number" min="0" max="999999999999999.9999" step="0.0001" required value={fields.quantity} onChange={e => change({ quantity: e.target.value })} /></label>
     <label>Đơn vị tính *<input required maxLength={50} value={fields.unit} onChange={e => change({ unit: e.target.value })} /></label>
-    <label>Thời điểm thực hiện *<input type="datetime-local" required value={fields.performedAt} onChange={e => change({ performedAt: e.target.value })} /></label>
+    <label>Thời điểm thực hiện *<input type="datetime-local" step="1" required value={fields.performedAt} onChange={e => change({ performedAt: e.target.value })} /></label>
     <ChoiceField label="Khu vực" value={fields.areaId} choices={options?.areas ?? []} all="Không gắn khu vực" onChange={areaId => change({ areaId })} />
   </div>;
 }

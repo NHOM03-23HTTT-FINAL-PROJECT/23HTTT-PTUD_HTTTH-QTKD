@@ -46,7 +46,7 @@ function Adjustment({ current, options, refresh }: { current: OutputLine; option
     if (!file || current.version === null) return;
     setBusy(true); setError('');
     try {
-      await outputsApi.adjust(current.id, toDraft(fields), current.version, reason.trim(), file);
+      await outputsApi.adjust(current.id, toDraft(fields, current.performedAt), current.version, reason.trim(), file);
       navigate(ROUTES.outputDetail(current.id));
     } catch (failure) {
       setReview(false); setError(outputError(failure));

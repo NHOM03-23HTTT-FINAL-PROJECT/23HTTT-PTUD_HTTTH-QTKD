@@ -11,8 +11,8 @@ function form(payload: unknown, files: (File | null)[]) {
   return data;
 }
 
-function entry(contractId: string, billingPeriod: string, lines: NewDraft[], acceptExceptions = false) {
-  return form({ contractId, billingPeriod, acceptExceptions, lines: lines.map(({ file, ...line }) => line) }, lines.map(line => line.file));
+function entry(contractId: string, billingPeriod: string, lines: NewDraft[]) {
+  return form({ contractId, billingPeriod, lines: lines.map(({ file, ...line }) => line) }, lines.map(line => line.file));
 }
 
 export const outputsApi = {
@@ -20,11 +20,11 @@ export const outputsApi = {
   list: (query: URLSearchParams) => api<{ items: OutputLine[]; total: number }>(`${base}?${query}`),
   get: (id: string) => api<OutputLine>(`${base}/${id}`),
   check: (contractId: string, period: string, lines: NewDraft[]) =>
-    api<{ lines: { index: number; error: string | null; exception: string | null; missingPrice: boolean }[] }>(`${base}/check`, {
+    api<{ lines: { index: number; error: string | null; missingPrice: boolean }[] }>(`${base}/check`, {
       method: 'POST', body: entry(contractId, period, lines),
     }),
-  create: (contractId: string, period: string, lines: NewDraft[], acceptExceptions: boolean) =>
-    api<{ items: OutputLine[] }>(base, { method: 'POST', body: entry(contractId, period, lines, acceptExceptions) }),
+  create: (contractId: string, period: string, lines: NewDraft[]) =>
+    api<{ items: OutputLine[] }>(base, { method: 'POST', body: entry(contractId, period, lines) }),
   adjust: (id: string, line: OutputDraft, version: number, reason: string, file: File) =>
     api<OutputLine>(`${base}/${id}/adjust`, { method: 'POST', body: form({ ...line, version, reason }, [file]) }),
   sources: () => api<Choice[]>(`${base}/area-sources`),

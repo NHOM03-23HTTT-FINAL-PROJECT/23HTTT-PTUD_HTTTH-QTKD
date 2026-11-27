@@ -9,6 +9,7 @@ using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 using QTKD.Domain.Identity;
 using QTKD.Domain.Notifications;
+using QTKD.Domain.Signatures;
 using QTKD.Infrastructure.Persistence;
 
 namespace QTKD.Infrastructure.Repositories;
@@ -91,7 +92,7 @@ public sealed class OutputRepository(QtkdDbContext db, AppendixEffectivity appen
         select new OutputListItem(l.VolumeLineId, l.RecordCode, p.VolumePeriodId, c.ContractCode, customer.CustomerName,
             p.BillingPeriod, p.Status.ToString(), service.ServiceId, service.ServiceName, l.AreaId,
             l.AreaCodeSnapshot ?? (area == null ? null : area.AreaCode), l.AreaNameSnapshot ?? (area == null ? null : area.AreaName),
-            l.Quantity, l.Unit, l.PerformedAt, l.SourceKind, l.SourceKey, l.ConfirmationStatus, l.ExceptionCode,
+             l.Quantity, l.Unit, l.PerformedAt, l.SourceKind, l.SourceKey, l.ConfirmationStatus,
             user == null ? null : user.FullName, l.RecordedAt, l.Version);
 
     public async Task<(IReadOnlyList<OutputListItem> Items, int Total)> List(Actor actor, OutputFilter filters, DateTime now, CancellationToken ct)
@@ -174,7 +175,7 @@ public sealed class OutputRepository(QtkdDbContext db, AppendixEffectivity appen
             ?? throw new BusinessException("NOT_FOUND", 404);
         var periodLines = await Views(ScopedLines(actor, now).Where(l => l.VolumePeriodId == id)).ToListAsync(ct);
         var lines = await WithDetails(periodLines.OrderBy(l => l.PerformedAt).ThenBy(l => l.Id).ToList(), ct);
-        var good = lines.Where(l => l.Status == "Confirmed" && l.ExceptionCode == null && l.Files.Count > 0).ToList();
+        var good = lines.Where(l => l.Status == "Confirmed" && l.Files.Count > 0).ToList();
         var contract = await AllPeriods.Where(p => p.VolumePeriodId == id).Select(p => p.ContractId).SingleAsync(ct);
         var warnings = new HashSet<string>();
         foreach (var line in good)
@@ -191,6 +192,15 @@ public sealed class OutputRepository(QtkdDbContext db, AppendixEffectivity appen
         await EligibleContracts(actor, now).SingleOrDefaultAsync(c => c.ContractId == id, ct)
         ?? throw new BusinessException("NOT_FOUND", 404);
 
+    public Task<DateTime?> SigningCompletedAt(Contract contract, CancellationToken ct) =>
+        db.Set<SigningSession>()
+            .Where(session => session.ContractId == contract.ContractId && session.Status == SigningStatus.Succeeded &&
+                session.CompanySignedAt != null && session.CustomerSignedAt != null &&
+                Attachments.Any(file => file.AttachmentId == session.SignedFileId && file.ContractId == contract.ContractId) &&
+                !db.Set<SigningEvidence>().Any(evidence => evidence.SigningSessionId == session.SigningSessionId &&
+                    evidence.DocumentVersion != contract.Version))
+            .MaxAsync(session => session.CompanySignedAt > session.CustomerSignedAt ? session.CompanySignedAt : session.CustomerSignedAt, ct);
+
     public async Task<OutputValidation> Validate(Actor actor, Contract contract, OutputDraft line, DateOnly date, DateTime now, CancellationToken ct)
     {
         var service = await db.Services.AsNoTracking().SingleOrDefaultAsync(s => s.ServiceId == line.ServiceId, ct);
@@ -205,11 +215,7 @@ public sealed class OutputRepository(QtkdDbContext db, AppendixEffectivity appen
         }
         var effects = await appendices.Effects(contract.ContractId, ct);
         var end = ContractEffectivity.End(contract.EndDate, effects, date);
-        var signed = contract.Status is ContractStatus.Active or ContractStatus.Signed ||
-            await db.Set<SigningSession>().AnyAsync(s => s.ContractId == contract.ContractId && s.Status == SigningStatus.Succeeded, ct)
-            || await db.Set<AuditLog>().AnyAsync(a => a.EntityId == contract.ContractId && a.Action == "CONTRACT_EXPIRED"
-                && (a.StatusBefore == "Signed" || a.StatusBefore == "Active"), ct);
-        var inTerm = signed && contract.Status != ContractStatus.Cancelled && date >= contract.StartDate && date <= end;
+        var inTerm = contract.Status != ContractStatus.Cancelled && date >= contract.StartDate && date <= end;
         var offered = false;
         if (service != null && inTerm)
         {
@@ -281,7 +287,6 @@ public sealed class OutputRepository(QtkdDbContext db, AppendixEffectivity appen
         var owners = db.Contracts.Where(c => c.ContractId == period.ContractId).Select(c => c.OwnerId);
         var targets = action switch
         {
-            "exception" => users.Where(u => managers.Contains(u.UserId) || owners.Contains(u.UserId)),
             "submit" => users.Where(u => managers.Contains(u.UserId) && u.Role == UserRole.OperationsManager &&
                 db.Grants.Any(g => g.Role == u.Role && g.PermissionCode == "outputs.lock")),
             "return" => users.Where(u => u.UserId == submitter),

@@ -19,7 +19,6 @@ public sealed class VolumeLine
     public string? ConfirmationStatus { get; set; }
     public Guid? ConfirmedBy { get; set; }
     public DateTime? ConfirmedAt { get; set; }
-    public string? ExceptionCode { get; set; }
     public int? Version { get; set; }
     public string? AreaCodeSnapshot { get; set; }
     public string? AreaNameSnapshot { get; set; }
