@@ -248,6 +248,8 @@ public sealed class ContractApprovalRepository(
     {
         ContractStatus.Submitted => "submitted", ContractStatus.UnderReview => "under-review",
         ContractStatus.RevisionRequested => "revision-requested", ContractStatus.Approved => "approved",
+        ContractStatus.Signing => "signing", ContractStatus.Signed => "signed",
+        ContractStatus.Active => "active", ContractStatus.Expired => "expired",
         ContractStatus.Rejected => "rejected", ContractStatus.Cancelled => "cancelled", _ => "draft"
     };
 

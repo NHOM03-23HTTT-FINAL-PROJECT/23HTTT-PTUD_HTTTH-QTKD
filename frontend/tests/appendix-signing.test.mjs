@@ -12,7 +12,8 @@ async function load(path, replacements = {}) {
 const http = moduleUrl('export const json = JSON.stringify;');
 const document = moduleUrl(`export async function documentRequest(path, init = {}) { globalThis.__documentCalls.push({path,init}); return globalThis.__documentReply; }
 export function queryString(q) { return new URLSearchParams(Object.entries(q).filter(([,v]) => v !== '' && v != null)).toString(); }
-export function downloadDocumentFile() {}`);
+export function downloadDocumentFile() {}
+export function downloadFile(path, name) { globalThis.__documentCalls.push({path,name}); }`);
 
 test('appendix options, detail and replayed writes keep one parent date model; writes preserve versions and keys', async () => {
   const { appendicesApi } = await load('api/appendicesApi', { './contractHttp': http, './documentApi': document });
@@ -51,6 +52,33 @@ test('both document kinds use real signing endpoint and never submit a client ac
     assert.deepEqual(JSON.parse(call.init.body), request);
     assert.equal(call.init.headers['Idempotency-Key'], 'stable-key');
   }
+});
+
+test('signing inbox uses authenticated scope and only requests private link for selected session', async () => {
+  const { signingApi } = await load('api/signingApi', { './contractHttp': http, './documentApi': document });
+  globalThis.__documentCalls = []; globalThis.__documentReply = { items: [], total: 0, page: 2, size: 10 };
+  const controller = new AbortController();
+  await signingApi.inbox({ page: 2, size: 10, keyword: 'HD/1 & PL' }, controller.signal);
+  const inbox = globalThis.__documentCalls[0];
+  const query = new URL(inbox.path, 'https://example.test').searchParams;
+  assert.equal(query.get('keyword'), 'HD/1 & PL');
+  assert.equal(query.get('page'), '2');
+  assert.equal(query.has('userId'), false);
+  assert.equal(inbox.init.signal, controller.signal);
+  await signingApi.signingLink('session/1', controller.signal);
+  assert.equal(globalThis.__documentCalls[1].path, '/signing-inbox/session%2F1/link');
+  assert.equal(globalThis.__documentCalls[1].init.signal, controller.signal);
+});
+
+test('selected signers read scoped progress and download by signing session', async () => {
+  const { signingApi } = await load('api/signingApi', { './contractHttp': http, './documentApi': document });
+  globalThis.__documentCalls = [];
+  globalThis.__documentReply = { title: 'Phụ lục', status: 'Signing', mayViewDocument: false, sessions: [] };
+  const controller = new AbortController();
+  assert.equal((await signingApi.progress('PL/1', controller.signal)).mayViewDocument, false);
+  assert.deepEqual(globalThis.__documentCalls[0], { path: '/contracts/PL%2F1/signing-sessions/progress', init: { signal: controller.signal } });
+  await signingApi.downloadSigned('PL/1', 'signing/1');
+  assert.equal(globalThis.__documentCalls[1].path, '/contracts/PL%2F1/signing-sessions/signing%2F1/signed-file');
 });
 
 test('service projection sends the selected appendix date and preserves cancellation', async () => {

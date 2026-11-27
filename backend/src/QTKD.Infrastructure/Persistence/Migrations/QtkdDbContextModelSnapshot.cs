@@ -31,7 +31,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "change_request_status", new[] { "Approved", "Pending", "Rejected" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "change_request_type", new[] { "Cancellation", "Revision", "Withdrawal" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "contract_document_type", new[] { "Appendix", "CancellationAgreement", "Contract", "TerminationRecord" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "contract_status", new[] { "Active", "Approved", "Cancelled", "Draft", "Expired", "Rejected", "RevisionRequested", "Signed", "Submitted", "UnderReview" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "contract_status", new[] { "Active", "Approved", "Cancelled", "Draft", "Expired", "Rejected", "RevisionRequested", "Signed", "Signing", "Submitted", "UnderReview" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "customer_decision_type", new[] { "Reactivate", "Suspend" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "customer_result", new[] { "Agreed", "Disagreed" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "document_record_type", new[] { "Contract", "PaymentStatement", "PriceList", "VolumeLine" });
@@ -40,7 +40,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "record_type", new[] { "Area", "Contract", "Customer", "PaymentStatement", "PriceList", "UserAccount", "VolumePeriod" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "send_status", new[] { "Failed", "Pending", "Sent" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "session_end_reason", new[] { "Expired", "Logout", "Revoked" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "signing_status", new[] { "Cancelled", "Failed", "PendingSend", "Signing", "Succeeded" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "signing_status", new[] { "Cancelled", "Declined", "Failed", "PendingSend", "Signing", "Succeeded" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "user_role", new[] { "Accountant", "BoardChair", "BoardMember", "LegalManager", "LegalStaff", "OperationsManager", "OperationsStaff", "SalesManager", "SalesStaff", "SystemAdmin" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "user_status", new[] { "Active", "Disabled", "TemporarilyLocked" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "volume_status", new[] { "Confirmed", "Draft", "Locked" });

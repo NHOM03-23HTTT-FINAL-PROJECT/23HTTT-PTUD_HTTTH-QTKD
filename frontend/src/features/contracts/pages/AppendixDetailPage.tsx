@@ -91,7 +91,7 @@ export function AppendixDetailPage() {
         {allowed && appendix.availableActions.resubmitWithdrawn && <Button disabled={attachmentsBusy} onClick={() => setResubmitOpen(true)}>Trình lại sau khi rút</Button>}
         {allowed && appendix.availableActions.cancel && appendix.status === 'draft' && <Button variant="secondary" disabled={attachmentsBusy} onClick={() => setCancelOpen(true)}>Hủy phụ lục</Button>}
         {allowed && appendix.availableActions.sendSigning && <ButtonLink to={ROUTES.signing(code, 'appendix')}>Gửi ký</ButtonLink>}
-        {user.permissions.has('contracts.view') && ['approved', 'signed', 'active', 'expired'].includes(appendix.status) && <ButtonLink to={ROUTES.signingProgress(code, 'appendix')} variant="secondary">Quá trình ký kết</ButtonLink>}
+        {user.permissions.has('contracts.view') && ['approved', 'signing', 'signed', 'active', 'expired'].includes(appendix.status) && <ButtonLink to={ROUTES.signingProgress(code, 'appendix')} variant="secondary">Quá trình ký kết</ButtonLink>}
       </div>
     </div>
     {(notice || arrival?.created || arrival?.updated) && <Alert tone="success" title={notice || (arrival?.created ? 'Tạo phụ lục thành công' : 'Cập nhật phụ lục thành công')}>{notice ? 'Kết quả và lịch sử xử lý đã được ghi nhận.' : `Đã lưu hồ sơ ${appendix.code}.${arrival?.replayed ? ' Đây là kết quả yêu cầu đã được xử lý trước đó.' : ''}`}</Alert>}

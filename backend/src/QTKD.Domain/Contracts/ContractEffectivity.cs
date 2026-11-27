@@ -18,14 +18,19 @@ public sealed record AppendixEffect(
 /// <summary>Original content stays immutable. All dates are inclusive business dates.</summary>
 public static class ContractEffectivity
 {
-    public static DateOnly End(DateOnly originalEnd, IEnumerable<AppendixEffect> appendices, DateOnly at)
+    public static DateOnly End(DateOnly originalEnd, IEnumerable<AppendixEffect> appendices, DateOnly at) =>
+        ExtensionEnd(originalEnd, appendices.Where(a => a.IsSigned), at);
+
+    public static DateOnly PlannedEnd(DateOnly originalEnd, IEnumerable<AppendixEffect> appendices, DateOnly at) =>
+        ExtensionEnd(originalEnd, appendices.Where(a => a.IsSigned || a.Reserves), at);
+
+    private static DateOnly ExtensionEnd(DateOnly originalEnd, IEnumerable<AppendixEffect> appendices, DateOnly at)
     {
         var end = originalEnd;
-        foreach (var a in appendices.Where(a => a.IsSigned && a.From <= at && a.NewEnd.HasValue)
+        foreach (var a in appendices.Where(a => a.From <= at && a.NewEnd.HasValue)
                      .OrderBy(a => a.ExtensionBaseEnd).ThenBy(a => a.NewEnd))
         {
-            // A reserved but unsigned extension never lengthens the real contract.
-            // Expired extensions retain their historical contribution to a continuous extension chain.
+            // Each extension must link to the prior reachable end without a gap.
             if (a.ExtensionBaseEnd == end && a.NewEnd > end &&
                 (a.Until is null || a.Until >= a.NewEnd)) end = a.NewEnd.Value;
         }

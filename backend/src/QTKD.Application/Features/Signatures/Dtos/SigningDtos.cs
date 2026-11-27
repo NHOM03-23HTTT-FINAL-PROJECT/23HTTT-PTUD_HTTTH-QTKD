@@ -17,7 +17,9 @@ public sealed class SigningCompanyIdentity
 
 public sealed record SigningCustomerContact(string Name, string Title, string Email);
 public sealed record SigningFormOptions(string Code, string Title, string Status, int Version, string Snapshot,
-    SigningCustomerContact CustomerSigner, IReadOnlyList<SigningCandidate> CompanySigners, SigningCompanyIdentity CompanyIdentity);
+    SigningCustomerContact CustomerSigner, IReadOnlyList<SigningCandidate> CompanySigners, SigningCompanyIdentity CompanyIdentity,
+    Guid? DefaultCompanySignerId);
+public sealed record SigningProgress(string Title, string Status, bool MayViewDocument, IReadOnlyList<SigningSummary> Sessions);
 
 public sealed class StartSigningRequest
 {
@@ -44,5 +46,16 @@ public sealed record SigningSummary(Guid Id, string Status, Guid CompanySignerId
     Guid? SignedFileId, IReadOnlyList<SigningMailState> Deliveries);
 public sealed record SigningMailState(string Party, string State, int Attempts, DateTime? SentAt);
 public sealed record SigningCandidate(Guid Id, string Name, string Email);
+public sealed class SigningInboxQuery
+{
+    public int Page { get; set; } = 1;
+    public int Size { get; set; } = 10;
+    public string? Keyword { get; set; }
+}
+public sealed record SigningInboxItem(Guid SessionId, string Code, string Title, string DocumentType,
+    string Status, string SessionStatus, string CustomerName, string RequestedByName, DateTime SentAt,
+    DateTime ExpiresAt, DateTime? CustomerSignedAt, bool CanSign);
+public sealed record SigningInboxPage(IReadOnlyList<SigningInboxItem> Items, int Total, int Page, int Size);
+public sealed record SigningInboxLink(string Url);
 public sealed record PublicSigningView(Guid SessionId, string Code, string Title, string Party,
     string SignerName, string Status, bool AlreadySigned, bool CanSign, string Snapshot, DateTime ExpiresAt);

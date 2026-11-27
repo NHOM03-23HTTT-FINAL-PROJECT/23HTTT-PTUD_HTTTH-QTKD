@@ -56,16 +56,17 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function page(script){
   const handlers=new Map(),requests=[],pending=[];let strokes=0;
   const ctx={beginPath(){},moveTo(){},lineTo(){},stroke(){strokes++}};
-  function element(id){return {id,disabled:id==='submit',dataset:{},style:{},textContent:'',attributes:{},
+  function element(id){return {id,disabled:id==='submit',hidden:id==='decline-panel',value:'',dataset:{},style:{},textContent:'',attributes:{},focus(){},
     addEventListener(type,fn){handlers.set(id+':'+type,fn)},setAttribute(name,value){this.attributes[name]=value}}}
   const canvas=Object.assign(element('canvas'),{width:1200,height:360,getContext:()=>ctx,
     getBoundingClientRect:()=>({left:0,top:0,width:600,height:180}),setPointerCapture(){},
     toDataURL:()=>`data:image/png;base64,marks-${strokes}`});
   const submit=element('submit'),message=element('message'),form=element('sign-form');
-  const elements={canvas,submit,message,'sign-form':form};
-  vm.runInNewContext(script,{document:{getElementById:id=>elements[id]},location:{pathname:'/api/v1/signing/public/token/'},
+  const toast=element('toast');const elements={canvas,submit,message,toast,'sign-form':form};
+  for(const id of ['decline','decline-panel','decline-reason','decline-confirm','decline-cancel'])elements[id]=element(id);
+  vm.runInNewContext(script,{setTimeout:()=>0,clearTimeout:()=>{},document:{getElementById:id=>elements[id]},location:{pathname:'/api/v1/signing/public/token/'},
     fetch:(url,init)=>{requests.push({url,...init});return new Promise(resolve=>pending.push(resolve))}});
-  return {canvas,submit,message,requests,get strokes(){return strokes},
+  return {canvas,submit,message,toast,elements,requests,get strokes(){return strokes},
     event(id,type,values={}){handlers.get(id+':'+type)?.({preventDefault(){},pointerId:1,clientX:30,clientY:40,...values})},
     respond(ok){assert.ok(pending.length);pending.shift()({ok,json:async()=>({code:ok?'OK':'SYSTEM_ERROR'})})}};
 }
@@ -93,17 +94,38 @@ for(const interaction of ['click','touch','drag','cancel','Space','ArrowLeft','A
   p.respond(false);await flush();await flush();
   assert.equal(p.submit.disabled,false);assert.equal(p.strokes,preserved,'failed save preserves canvas');
   assert.equal(p.message.dataset.error,'true');
+  assert.equal(p.submit.textContent,'Xác nhận ký');assert.equal(p.toast.dataset.tone,'error');assert.equal(p.toast.dataset.show,'true');
   p.event('sign-form','submit');await flush();assert.equal(p.requests.length,2);
   assert.equal(p.requests[1].body,p.requests[0].body,'retry keeps the same drawn content');
   p.respond(true);await flush();await flush();
   assert.equal(p.submit.disabled,true);assert.equal(p.canvas.attributes['aria-disabled'],'true');
+  assert.equal(p.submit.textContent,'✓ Đã ký');assert.equal(p.submit.dataset.state,'done');assert.equal(p.toast.dataset.tone,'ok');
   p.event('canvas','keydown',{code:'Space'});p.event('canvas','pointerdown');p.event('canvas','pointermove');
   p.event('canvas','pointerup');p.event('sign-form','submit');await flush();
   assert.equal(p.strokes,preserved,'success freezes the canvas');assert.equal(p.requests.length,2);
 }
+{
+  const p=page(scripts.active),panel=p.elements['decline-panel'],reason=p.elements['decline-reason'];
+  p.event('decline','click');assert.equal(panel.hidden,false,'decline opens the reason panel');
+  p.event('decline-confirm','click');await flush();
+  assert.equal(p.requests.length,0,'decline requires a reason');assert.equal(p.message.dataset.error,'true');
+  reason.value='  Sai giá  ';p.event('decline-confirm','click');p.event('decline-confirm','click');await flush();
+  assert.equal(p.requests.length,1,'pending decline must not duplicate requests');
+  assert.equal(p.requests[0].url,'/api/v1/signing/public/token/decline');assert.equal(p.requests[0].headers['X-QTKD-Signing'],'1');
+  assert.equal(JSON.parse(p.requests[0].body).reason,'Sai giá');
+  p.respond(false);await flush();await flush();
+  assert.equal(p.elements['decline-confirm'].disabled,false);assert.equal(p.toast.dataset.tone,'error');
+  p.event('decline-confirm','click');await flush();assert.equal(p.requests.length,2);
+  p.respond(true);await flush();await flush();
+  assert.equal(p.submit.textContent,'Đã từ chối ký');assert.equal(p.submit.dataset.state,'declined');
+  assert.equal(p.canvas.attributes['aria-disabled'],'true');assert.equal(p.elements.decline.hidden,true);
+  p.event('canvas','pointerdown');p.event('sign-form','submit');p.event('decline-confirm','click');await flush();
+  assert.equal(p.strokes,0,'declined page freezes the canvas');assert.equal(p.requests.length,2);
+}
 for(const script of [scripts.blocked,scripts.signed]){
   const p=page(script);p.event('canvas','pointerdown');p.event('canvas','pointermove');p.event('canvas','pointerup');
-  p.event('canvas','keydown',{code:'Space'});p.event('sign-form','submit');await flush();
+  p.event('canvas','keydown',{code:'Space'});p.event('sign-form','submit');
+  p.elements['decline-reason'].value='x';p.event('decline','click');p.event('decline-confirm','click');await flush();
   assert.equal(p.strokes,0);assert.equal(p.requests.length,0);assert.equal(p.submit.disabled,true);
 }
 console.log('passed');

@@ -50,11 +50,11 @@ function CreateForm({ options, owner, canCreate, breadcrumb, reload }: { options
   const request = useRef<{ payload: string; key: string } | null>(null);
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
-  const [serviceOptions, setServiceOptions] = useState<AppendixServiceOptionsState>({ at: null, loading: true, error: null, baseline: null, fieldError: null });
+  const [serviceOptions, setServiceOptions] = useState<AppendixServiceOptionsState>({ at: null, loading: true, error: null, baseline: null });
   const [failure, setFailure] = useState<{ message: string; conflict: boolean } | null>(null);
   const [leave, setLeave] = useState<'cancel' | 'reload' | null>(null);
   const destination = useRef<string | null>(null);
-  const parentAllowed = ['approved', 'signed', 'active'].includes(options.parent.status.toLowerCase());
+  const parentAllowed = ['approved', 'signing', 'signed', 'active'].includes(options.parent.status.toLowerCase());
   const disabled = saving || !canCreate || !parentAllowed;
   const serviceBlocked = form.draft.adjustmentTypes.includes('services') && (serviceOptions.at !== (form.draft.effectiveFrom || todayIso()) || serviceOptions.loading || !!serviceOptions.error || !serviceOptions.baseline);
   const back = () => navigate(destination.current ?? ROUTES.contractDetail(options.parent.code));

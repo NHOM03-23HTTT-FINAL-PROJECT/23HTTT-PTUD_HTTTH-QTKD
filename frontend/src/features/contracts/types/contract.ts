@@ -44,6 +44,7 @@ export type ContractStatus =
   | 'revision-requested'
   | 'rejected'
   | 'approved'
+  | 'signing'
   | 'signed'
   | 'active'
   | 'expired'

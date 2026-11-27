@@ -147,7 +147,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         APPROVAL_HISTORY,
       ],
     },
-    { title: 'HỢP ĐỒNG', items: [CONTRACT_LIST, TRACK_PROGRESS] },
+    { title: 'HỢP ĐỒNG', items: [CONTRACT_LIST, { label: 'Hồ sơ chờ ký', path: '/hop-dong/cho-ky', icon: 'file', permission: 'contracts.view', module: 'Hợp đồng (CTR)' }, TRACK_PROGRESS] },
   ],
   'quan-tri': [
     {

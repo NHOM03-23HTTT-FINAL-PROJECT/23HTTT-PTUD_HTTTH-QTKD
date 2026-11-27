@@ -16,6 +16,13 @@ public static partial class NotificationKinds
     public const string ReviewRequired = "ReviewRequired";
     public const string ApprovalResult = "ApprovalResult";
     public const string RevisionRequested = "RevisionRequested";
+    public const string SigningAssigned = "SigningAssigned";
+    public const string SigningReady = "SigningReady";
+    public const string SigningDeclined = "SigningDeclined";
+
+    public static string SigningAssignedMessage(string code, string title) => $"Bạn được chọn ký hồ sơ {code}: {title}. Hồ sơ đã vào hàng chờ ký của bạn; khách hàng ký trước.";
+    public static string SigningDeclinedMessage(string code, string title, string reason) => $"Khách hàng từ chối ký hồ sơ {code}: {title}. Lý do: {reason}";
+    public static string SigningReadyMessage(string code, string title) => $"Hồ sơ sẵn sàng để bạn ký: {code}: {title}. Khách hàng đã ký; vui lòng mở hàng chờ ký để hoàn tất.";
     public const string CoordinationRequested = "CoordinationRequested";
     public const string CoordinationReplied = "CoordinationReplied";
     public const string AreaStatusChanged = "AreaStatusChanged";
@@ -35,6 +42,9 @@ public static partial class NotificationKinds
     /// <summary>Kind of a stored content. Unknown text (e.g. seed or older messages) is General.</summary>
     public static string Of(string content)
     {
+        if (content.StartsWith("Bạn được chọn ký hồ sơ ", StringComparison.Ordinal)) return SigningAssigned;
+        if (content.StartsWith("Hồ sơ sẵn sàng để bạn ký: ", StringComparison.Ordinal)) return SigningReady;
+        if (content.StartsWith("Khách hàng từ chối ký hồ sơ ", StringComparison.Ordinal)) return SigningDeclined;
         if (content.StartsWith("Cần phân công ", StringComparison.Ordinal)) return ReviewAssignmentRequired;
         if (content.StartsWith("Bạn không còn được phân công ", StringComparison.Ordinal)) return AssignmentRevoked;
         if (content.StartsWith("Bạn được phân công ", StringComparison.Ordinal)) return ReviewAssigned;

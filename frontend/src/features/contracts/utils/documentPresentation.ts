@@ -12,6 +12,7 @@ export function documentBadge(status: string): { label: string; tone: BadgeTone 
 export const SIGNING_BADGES: Record<SigningStatus, { label: string; tone: BadgeTone }> = {
   PendingSend: { label: 'Chờ gửi ký', tone: 'warning' }, Signing: { label: 'Đang ký', tone: 'info' },
   Succeeded: { label: 'Ký thành công', tone: 'success' }, Failed: { label: 'Ký thất bại', tone: 'danger' }, Cancelled: { label: 'Hủy ký', tone: 'neutral' },
+  Declined: { label: 'Từ chối ký', tone: 'danger' },
 };
 const ERRORS: Record<string, string> = {
   NOT_OWNER: 'Chỉ người phụ trách hồ sơ mới được thực hiện thao tác này.', FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',

@@ -83,6 +83,24 @@ async function harness(mode) {
 }
 
 const api = await harness('api');
+
+test('signing decline notification opens the contract or appendix signing progress for viewers only', () => {
+  const viewer = { permissions: new Set(['contracts.view']) };
+  const item = { kind: 'SigningDeclined', recordType: 'Contract', recordId: 'document-uuid', recordTitle: 'Title', recordCode: 'HD-000001' };
+  assert.equal(api.notificationTarget(item, viewer, false)?.path, '/hop-dong/HD-000001/ky-ket');
+  assert.equal(api.notificationTarget({ ...item, recordCode: 'PL-000002' }, viewer, false)?.path, '/phu-luc/PL-000002/ky-ket');
+  assert.equal(api.notificationTarget(item, { permissions: new Set() }, false), null);
+  assert.equal(api.notificationTarget({ ...item, recordCode: null }, viewer, false), null);
+});
+
+test('signing notifications open assigned signing queue and still require contract view permission', () => {
+  for (const kind of ['SigningAssigned', 'SigningReady']) {
+    const item = { kind, recordType: 'Contract', recordId: 'document-uuid', recordTitle: 'Title' };
+    assert.equal(api.notificationTarget(item, { permissions: new Set(['contracts.view']) }, false)?.path, api.ROUTES.signingInbox);
+    assert.equal(api.notificationTarget(item, { permissions: new Set() }, false), null);
+  }
+});
+
 hooks.deregister();
 const user = {
   id: 'd14a4fc3-7a75-47a1-8093-dca852923864', username: 'synthetic-manager', fullName: 'Test Manager',
@@ -354,7 +372,9 @@ test('API mode opens password recovery and calls the real send, verify and reset
 
 test('approval adapter sends snapshot and idempotency key with bearer and never sends a client actor', async t => {
   const originalFetch = globalThis.fetch;
-  t.after(() => { globalThis.fetch = originalFetch; });
+  const previousWindow = globalThis.window;
+  globalThis.window = new EventTarget();
+  t.after(() => { globalThis.fetch = originalFetch; globalThis.window = previousWindow; });
   const calls = [];
   globalThis.fetch = async (path, init) => {
     if (path.endsWith('/auth/login')) return new Response(JSON.stringify(authResult), { status: 200 });

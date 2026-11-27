@@ -16,6 +16,19 @@ public sealed class SigningController(SigningService service, ICurrentActor acto
     [HttpGet]
     public async Task<IReadOnlyList<SigningSummary>> List(string code, CancellationToken ct) => await service.List(await actor.Get(ct), code, ct);
 
+    [HttpGet("progress")]
+    public async Task<SigningProgress> Progress(string code, CancellationToken ct) =>
+        await service.Progress(await actor.Get(ct), code, ct);
+
+    [HttpGet("{id:guid}/signed-file")]
+    public async Task<IActionResult> SignedFile(string code, Guid id, CancellationToken ct)
+    {
+        var (file, content) = await service.DownloadSigned(await actor.Get(ct), code, id, ct);
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(content, "application/octet-stream", file.Name);
+    }
+
     [HttpGet("company-signers")]
     [Authorize(Policy = "contracts.create")]
     public async Task<IReadOnlyList<SigningCandidate>> Candidates(string code, CancellationToken ct) => await service.Candidates(await actor.Get(ct), code, ct);
@@ -92,6 +105,19 @@ public sealed class PublicSigningController(SigningService service, SigningOptio
             !string.Equals(expected.GetLeftPart(UriPartial.Authority), actual.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
             return await Reject();
         return await service.Sign(token, request, ct);
+    }
+
+    [HttpPost("decline")]
+    [RequestSizeLimit(16000)]
+    public async Task<PublicSigningView> Decline(string token, SigningReasonRequest request, CancellationToken ct)
+    {
+        Headers();
+        if (Request.Headers["X-QTKD-Signing"] != "1" ||
+            !Uri.TryCreate(options.PublicBaseUrl, UriKind.Absolute, out var expected) ||
+            !Uri.TryCreate(Request.Headers.Origin.ToString(), UriKind.Absolute, out var actual) ||
+            !string.Equals(expected.GetLeftPart(UriPartial.Authority), actual.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
+            return await Reject();
+        return await service.Decline(token, request, ct);
     }
 
     private static Task<PublicSigningView> Reject() => throw new QTKD.Domain.Contracts.BusinessException("CSRF_REJECTED", 403);

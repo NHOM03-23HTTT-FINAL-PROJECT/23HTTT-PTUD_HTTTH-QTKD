@@ -249,7 +249,7 @@ export function ContractDetailPage() {
               </p>
             </div>
             <div className="page-header__actions">
-              {isOwner && user.permissions.has('contracts.create') && ['approved', 'signed', 'active'].includes(contract.status) && (
+              {isOwner && user.permissions.has('contracts.create') && ['approved', 'signing', 'signed', 'active'].includes(contract.status) && (
                 <ButtonLink to={ROUTES.appendixCreate(code)} variant="secondary">+ Tạo phụ lục</ButtonLink>
               )}
               {isOwner && user.permissions.has('contracts.create') && contract.status === 'approved' && (
@@ -327,7 +327,7 @@ export function ContractDetailPage() {
               </ul>
               Trạng thái và hiệu lực hợp đồng giữ nguyên. Vui lòng trao đổi với khách hàng và lập phụ lục chuyển địa điểm
               nếu cần.
-              {isOwner && user.permissions.has('contracts.create') && ['approved', 'signed', 'active'].includes(contract.status) && (
+              {isOwner && user.permissions.has('contracts.create') && ['approved', 'signing', 'signed', 'active'].includes(contract.status) && (
                 <div className="contract-suspended-areas__action">
                   <ButtonLink to={ROUTES.appendixCreate(code)} variant="secondary">Lập phụ lục chuyển địa điểm</ButtonLink>
                 </div>

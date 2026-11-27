@@ -16,18 +16,12 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
 
     internal async Task<List<AppendixEffect>> Effects(Guid parentId, CancellationToken ct)
     {
-        var rows = await (from c in db.Contracts.AsNoTracking()
-                          join d in db.Set<AppendixDetails>().AsNoTracking() on c.ContractId equals d.ContractId
-                          where c.ParentContractId == parentId && c.DocumentType == ContractDocumentType.Appendix
-                          select new { c, d, Signed = c.Status == ContractStatus.Signed || c.Status == ContractStatus.Active ||
-                              db.Set<SigningSession>().Any(s => s.ContractId == c.ContractId && s.Status == SigningStatus.Succeeded) ||
-                              db.Set<AuditLog>().Any(a => a.EntityId == c.ContractId && a.Action == "CONTRACT_EXPIRED" &&
-                                  (a.StatusBefore == "Signed" || a.StatusBefore == "Active")) }).ToListAsync(ct);
-        return rows.Select(r => new AppendixEffect(r.c.ContractId, r.c.ContractCode, r.c.Status.ToString(),
-            r.d.EffectiveFrom, r.d.ApplicableUntil, r.d.OriginalEndDate, r.d.NewContractEndDate,
-            (JsonSerializer.Deserialize<AppendixServiceChange[]>(r.d.ServiceChanges, Json) ?? [])
+        var rows = await AppendixEffectivityQuery.Read(db).Where(row => row.Contract.ParentContractId == parentId).ToListAsync(ct);
+        return rows.Select(r => new AppendixEffect(r.Contract.ContractId, r.Contract.ContractCode, r.Contract.Status.ToString(),
+            r.Details.EffectiveFrom, r.Details.ApplicableUntil, r.Details.OriginalEndDate, r.Details.NewContractEndDate,
+            (JsonSerializer.Deserialize<AppendixServiceChange[]>(r.Details.ServiceChanges, Json) ?? [])
                 .Select(s => new ServiceAdjustment(s.ServiceCode, s.AreaCode, s.Operation)).ToArray(),
-            r.d.TermsBefore, r.d.TermsAfter, r.d.OtherName, r.d.OtherBefore, r.d.OtherAfter, r.Signed)).ToList();
+            r.Details.TermsBefore, r.Details.TermsAfter, r.Details.OtherName, r.Details.OtherBefore, r.Details.OtherAfter, r.Signed)).ToList();
     }
 
     public async Task<DateOnly> EffectiveEndAsync(Guid parentId, DateOnly at, CancellationToken ct)
@@ -36,11 +30,28 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
         return ContractEffectivity.End(parent.EndDate, await Effects(parentId, ct), at);
     }
 
+    public async Task<DateOnly> ResolveAppendixEndAsync(Guid parentId, string status, DateOnly from, DateOnly? until, CancellationToken ct)
+    {
+        if (until is DateOnly explicitEnd) return explicitEnd;
+        var today = ContractCalendar.Today(clock);
+        var at = from > today ? from : today;
+        var parent = await Parent(parentId, ct);
+        var effects = await Effects(parentId, ct);
+        return status is "Draft" or "RevisionRequested" or "Submitted" or "UnderReview" or "Approved" or "Signing"
+            ? ContractEffectivity.PlannedEnd(parent.EndDate, effects, at)
+            : ContractEffectivity.End(parent.EndDate, effects, at);
+    }
+
     public async Task RequireLiveParentAsync(Guid parentId, CancellationToken ct)
     {
         var parent = await Parent(parentId, ct);
+        RequireLiveParent(parent, await Effects(parentId, ct), ContractCalendar.Today(clock));
+    }
+
+    private static void RequireLiveParent(Contract parent, IReadOnlyList<AppendixEffect> effects, DateOnly today)
+    {
         if (parent.Status is ContractStatus.Cancelled or ContractStatus.Expired ||
-            ContractCalendar.Today(clock) > await EffectiveEndAsync(parentId, ContractCalendar.Today(clock), ct))
+            today > ContractEffectivity.End(parent.EndDate, effects, today))
             throw new BusinessException("CONTRACT_LIFECYCLE_ENDED", 409);
     }
 
@@ -74,23 +85,26 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
         var effects = await Effects(parent.ContractId, ct);
         var current = effects.SingleOrDefault(a => a.Id == documentId)
             ?? throw new BusinessException("APPENDIX_DETAILS_UNAVAILABLE", 409);
-        var others = effects.Where(a => a.Id != documentId && a.IsSigned).ToList();
+        var others = effects.Where(a => a.Id != documentId && a.IsSigned).ToArray();
         if (current.NewEnd.HasValue && current.ExtensionBaseEnd != ContractEffectivity.End(parent.EndDate, others, current.From))
             throw new BusinessException("EXTENSION_BASE_NOT_SIGNED", 409);
-        var original = await (from i in db.Set<ContractItem>().AsNoTracking()
-                              join s in db.Services.AsNoTracking() on i.ServiceId equals s.ServiceId
-                              from a in db.Areas.AsNoTracking().Where(a => a.AreaId == i.AreaId).DefaultIfEmpty()
-                              where i.ContractId == parent.ContractId
-                              select new { s.ServiceCode, AreaCode = a == null ? null : a.AreaCode }).ToListAsync(ct);
-        ContractEffectivity.CheckServiceWindows(original.Select(s => new ServiceAdjustment(s.ServiceCode, s.AreaCode, "add").Key),
-            others, current with { Status = "Draft" }, ContractEffectivity.End(parent.EndDate, others, current.From));
+        ContractEffectivity.CheckExtension(parent.EndDate, others, current);
+        // Only this candidate and extensions already signed may cover the window to be signed.
+        // Previewing the candidate as signed lets its own extension contribute to its proposed dates.
+        var proposed = others.Append(current with { HasSignature = true }).ToArray();
+        if (!WindowCovered(parent, current, at => ContractEffectivity.End(parent.EndDate, proposed, at)))
+            throw new BusinessException("APPENDIX_DATES_OUTSIDE_CONTRACT", 409);
+        if (current.Services.Count > 0)
+            ContractEffectivity.CheckServiceWindows(await OriginalServiceKeys(parent.ContractId, ct),
+                others, current, ContractEffectivity.End(parent.EndDate, proposed, DateOnly.MaxValue));
     }
 
-    public async Task ValidateDraftAsync(Guid parentId, Guid? excludingAppendixId, AppendixDraft draft, CancellationToken ct)
+    public async Task<DateOnly> ValidateDraftAsync(Guid parentId, Guid? excludingAppendixId, AppendixDraft draft, CancellationToken ct)
     {
-        await RequireLiveParentAsync(parentId, ct);
         var parent = await Parent(parentId, ct);
-        var all = (await Effects(parentId, ct)).Where(a => a.Id != excludingAppendixId).ToList();
+        var effects = await Effects(parentId, ct);
+        RequireLiveParent(parent, effects, ContractCalendar.Today(clock));
+        var all = effects.Where(a => a.Id != excludingAppendixId).ToArray();
         var from = Parse(draft.EffectiveFrom);
         var until = string.IsNullOrEmpty(draft.ApplicableUntil) ? (DateOnly?)null : Parse(draft.ApplicableUntil);
         var extending = draft.AdjustmentTypes.Contains("extension");
@@ -99,34 +113,28 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
             extending ? Parse(draft.NewContractEndDate!) : null,
             draft.ServiceChanges.Select(s => new ServiceAdjustment(s.ServiceCode, s.AreaCode, s.Operation)).ToArray());
         ContractEffectivity.CheckExtension(parent.EndDate, all, candidate);
-        var reservedEnd = all.Where(a => a.Reserves && a.NewEnd.HasValue).Select(a => a.NewEnd!.Value)
-            .Append(parent.EndDate).Append(candidate.NewEnd ?? parent.EndDate).Max();
-        if (from < parent.StartDate || from > reservedEnd || until > reservedEnd)
+        var proposed = all.Append(candidate).ToArray();
+        DateOnly PlannedEnd(DateOnly at) => ContractEffectivity.PlannedEnd(parent.EndDate, proposed, at);
+        if (candidate.NewEnd is not null && candidate.ExtensionBaseEnd != ContractEffectivity.PlannedEnd(parent.EndDate, all, from))
+            throw new BusinessException("EXTENSION_BASE_CHANGED", 409);
+        if (!WindowCovered(parent, candidate, PlannedEnd))
             throw new BusinessException("APPENDIX_DATES_OUTSIDE_CONTRACT", 422);
 
-        var original = await (from i in db.Set<ContractItem>().AsNoTracking()
-                              join s in db.Services.AsNoTracking() on i.ServiceId equals s.ServiceId
-                              from a in db.Areas.AsNoTracking().Where(a => a.AreaId == i.AreaId).DefaultIfEmpty()
-                              where i.ContractId == parentId
-                              select new { s.ServiceCode, AreaCode = a == null ? null : a.AreaCode }).ToListAsync(ct);
-        // Changing an earlier reservation must not invalidate later service changes either.
-        var old = excludingAppendixId is Guid id ? (await Effects(parentId, ct)).SingleOrDefault(a => a.Id == id) : null;
-        if (old?.NewEnd is DateOnly oldEnd && oldEnd != candidate.NewEnd && all.Any(a => a.Reserves && a.ExtensionBaseEnd == oldEnd))
-            throw new BusinessException("APPENDIX_HAS_DEPENDENTS", 409);
-        var probe = candidate with { Services = candidate.Services };
-        ContractEffectivity.CheckServiceWindows(original.Select(s => new ServiceAdjustment(s.ServiceCode, s.AreaCode, "add").Key), all, probe, reservedEnd);
-        if (old is not null)
+        var old = effects.SingleOrDefault(a => a.Id == excludingAppendixId);
+        if (old?.NewEnd is not null)
+            CheckDateDependents(parent, effects, proposed, all, old);
+
+        var removedKeys = old?.Services.Where(c => !candidate.Services.Any(n => n.Key == c.Key)).Select(c => c.Key).ToHashSet() ?? [];
+        if (candidate.Services.Count > 0 || removedKeys.Count > 0)
         {
-            // Also validate keys removed from the edited appendix against dependent reservations.
-            var removedKeys = old.Services.Where(c => !candidate.Services.Any(n => n.Key == c.Key)).ToArray();
-            foreach (var key in removedKeys)
-            {
-                var dependents = all.Where(a => a.Services.Any(s => s.Key == key.Key)).ToList();
-                foreach (var dependent in dependents)
-                    ContractEffectivity.CheckServiceWindows(original.Select(s => new ServiceAdjustment(s.ServiceCode, s.AreaCode, "add").Key),
-                        all.Where(a => a.Id != dependent.Id).Append(candidate).ToList(), dependent, reservedEnd);
-            }
+            var original = await OriginalServiceKeys(parentId, ct);
+            await CheckCurrentServicePairs(parent, candidate, all, original, ct);
+            var reservedEnd = PlannedEnd(DateOnly.MaxValue);
+            ContractEffectivity.CheckServiceWindows(original, all, candidate, reservedEnd);
+            foreach (var dependent in all.Where(a => a.Reserves && a.Services.Any(s => removedKeys.Contains(s.Key))))
+                ContractEffectivity.CheckServiceWindows(original, proposed.Where(a => a.Id != dependent.Id).ToArray(), dependent, reservedEnd);
         }
+        return until ?? PlannedEnd(from);
     }
 
     public async Task ValidateRemovalAsync(Guid appendixId, CancellationToken ct)
@@ -134,19 +142,65 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
         var document = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == appendixId, ct);
         var effects = await Effects(document.ParentContractId!.Value, ct);
         var current = effects.Single(a => a.Id == appendixId);
-        var others = effects.Where(a => a.Id != appendixId).ToList();
-        if (current.NewEnd is DateOnly end && others.Any(a => a.Reserves && a.ExtensionBaseEnd == end))
-            throw new BusinessException("APPENDIX_HAS_DEPENDENTS", 409);
-        // Reuse the update checks, but remove all of this draft's effects before evaluating dependent reservations.
+        var others = effects.Where(a => a.Id != appendixId).ToArray();
+        var parent = await Parent(document.ParentContractId.Value, ct);
+        if (current.NewEnd is not null)
+            CheckDateDependents(parent, effects, others, others, current);
+
+        if (current.Services.Count == 0) return;
+        var original = await OriginalServiceKeys(parent.ContractId, ct);
+        var reservedEnd = ContractEffectivity.PlannedEnd(parent.EndDate, others, DateOnly.MaxValue);
+        foreach (var dependent in others.Where(a => a.Reserves && a.Services.Any(s => current.Services.Any(c => c.Key == s.Key))))
+            ContractEffectivity.CheckServiceWindows(original, others.Where(a => a.Id != dependent.Id).ToArray(), dependent, reservedEnd);
+    }
+
+    private static bool WindowCovered(Contract parent, AppendixEffect appendix, Func<DateOnly, DateOnly> parentEnd) =>
+        appendix.From >= parent.StartDate && appendix.From <= parentEnd(appendix.From) &&
+        (appendix.Until is not DateOnly until || until >= appendix.From && until <= parentEnd(until));
+
+    private static void CheckDateDependents(Contract parent, IReadOnlyList<AppendixEffect> before,
+        IReadOnlyList<AppendixEffect> after, IEnumerable<AppendixEffect> others, AppendixEffect old)
+    {
+        var oldEnd = old.NewEnd!.Value;
+        foreach (var dependent in others.Where(a => a.Reserves))
+        {
+            var chainBroken = dependent.ExtensionBaseEnd == oldEnd &&
+                ContractEffectivity.PlannedEnd(parent.EndDate, after.Where(a => a.Id != dependent.Id), dependent.From) != oldEnd;
+            var windowBroken = WindowCovered(parent, dependent, at => ContractEffectivity.PlannedEnd(parent.EndDate, before, at)) &&
+                !WindowCovered(parent, dependent, at => ContractEffectivity.PlannedEnd(parent.EndDate, after, at));
+            if (chainBroken || windowBroken)
+                throw new BusinessException("APPENDIX_HAS_DEPENDENTS", 409, new { appendixCode = dependent.Code });
+        }
+    }
+
+    private async Task CheckCurrentServicePairs(Contract parent, AppendixEffect candidate, IEnumerable<AppendixEffect> other,
+        IReadOnlyList<string> original, CancellationToken ct)
+    {
+        if (candidate.Services.Count == 0) return;
+        var signedEnd = ContractEffectivity.End(parent.EndDate, other, candidate.From);
+        var applicable = candidate.From <= signedEnd && await HasSignatureAsync(parent.ContractId, parent.Status.ToString(), ct)
+            ? ContractEffectivity.Applicable(other, candidate.From, signedEnd) : [];
+        var current = ContractEffectivity.Services(original, applicable);
+        foreach (var change in candidate.Services)
+            if ((change.Operation == "add") == current.Contains(change.Key))
+                throw new BusinessException("SERVICE_CHANGE_CONFLICT", 409,
+                    new { change.ServiceCode, change.AreaCode, date = candidate.From });
+    }
+
+    internal async Task<bool> HasSignatureAsync(Guid id, string status, CancellationToken ct) =>
+        status is "Signed" or "Active" || await db.Set<SigningSession>().AsNoTracking()
+            .AnyAsync(s => s.ContractId == id && s.Status == SigningStatus.Succeeded, ct) ||
+            await db.Set<AuditLog>().AsNoTracking().AnyAsync(a => a.EntityId == id && a.Action == "CONTRACT_EXPIRED" &&
+                (a.StatusBefore == "Signed" || a.StatusBefore == "Active"), ct);
+
+    private async Task<IReadOnlyList<string>> OriginalServiceKeys(Guid parentId, CancellationToken ct)
+    {
         var original = await (from i in db.Set<ContractItem>().AsNoTracking()
                               join s in db.Services.AsNoTracking() on i.ServiceId equals s.ServiceId
                               from a in db.Areas.AsNoTracking().Where(a => a.AreaId == i.AreaId).DefaultIfEmpty()
-                              where i.ContractId == document.ParentContractId
+                              where i.ContractId == parentId
                               select new { s.ServiceCode, AreaCode = a == null ? null : a.AreaCode }).ToListAsync(ct);
-        var parent = await Parent(document.ParentContractId.Value, ct);
-        foreach (var dependent in others.Where(a => a.Reserves && a.Services.Any(s => current.Services.Any(c => c.Key == s.Key))))
-            ContractEffectivity.CheckServiceWindows(original.Select(s => new ServiceAdjustment(s.ServiceCode, s.AreaCode, "add").Key),
-                others.Where(a => a.Id != dependent.Id).ToList(), dependent, parent.EndDate);
+        return original.Select(s => new ServiceAdjustment(s.ServiceCode, s.AreaCode, "add").Key).ToArray();
     }
 
     private static DateOnly Parse(string date) => DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture);

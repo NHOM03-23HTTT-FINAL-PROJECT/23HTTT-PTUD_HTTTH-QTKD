@@ -18,6 +18,7 @@
     "test:contracts": "node tests/contracts-api.mjs",
     "test:outputs": "node tests/outputs-api.mjs",
     "test:appendix-signing": "node tests/appendix-signing-schema.mjs",
+    "test:signing-status": "node tests/contract-signing-status.mjs",
     "test:price-list": "node tests/price-list-lifecycle.mjs",
     "test:sprint2-approvals": "dotnet build ../backend/src/QTKD.Api && node tests/sprint2-approvals-api.mjs",
     "test:appendix-code": "node tests/appendix-code-sequence.mjs",

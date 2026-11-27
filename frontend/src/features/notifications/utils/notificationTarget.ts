@@ -11,6 +11,9 @@ import type { NotificationItem, NotificationKind, NotificationRecordType } from 
 
 export const KIND_LABELS: Record<NotificationKind, string> = {
   General: 'Thông báo chung',
+  SigningAssigned: 'Được giao ký',
+  SigningReady: 'Hồ sơ sẵn sàng ký',
+  SigningDeclined: 'Khách hàng từ chối ký',
   ReviewAssigned: 'Được phân công',
   ReviewAssignmentRequired: 'Hồ sơ chờ phân công',
   AssignmentRevoked: 'Thay đổi phân công',
@@ -80,6 +83,10 @@ export function notificationTarget(
     return user.permissions.has('contracts.view') && item.recordCode ? { path: ROUTES.contractDetail(item.recordCode) } : null;
   }
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
+  if (item.kind === 'SigningAssigned' || item.kind === 'SigningReady') return user.permissions.has('contracts.view') ? { path: ROUTES.signingInbox } : null;
+  // Appendix codes are generated as PL-xxxxxx; everything else is a contract.
+  if (item.kind === 'SigningDeclined') return user.permissions.has('contracts.view') && item.recordCode
+    ? { path: ROUTES.signingProgress(item.recordCode, item.recordCode.startsWith('PL-') ? 'appendix' : 'contract') } : null;
   if (item.kind === 'CoordinationRequested') return { path: ROUTES.coordinationInbox };
   if (item.kind === 'CoordinationReplied') {
     return user.permissions.has('approvals.review-legal')

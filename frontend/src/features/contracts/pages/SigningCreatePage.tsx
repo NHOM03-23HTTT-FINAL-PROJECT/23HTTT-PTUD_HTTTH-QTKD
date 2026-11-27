@@ -72,7 +72,13 @@ export function SigningCreatePage({ kind = 'contract' }: { kind?: 'contract' | '
     setLoading(true); setLoadError(null); setOptions(null); setError(''); setErrors({}); setExisting(undefined); setConflict(false); setBlocked(false);
     void Promise.all([signingApi.formOptions(code, controller.signal), signingApi.list(code, controller.signal)]).then(([data, sessions]) => {
       if (controller.signal.aborted) return;
-      const initial: Inputs = { companySignerId: data.companySigners.length === 1 ? data.companySigners[0].id : '', customerSignerName: data.customerSigner.name, customerSignerTitle: data.customerSigner.title, customerSignerEmail: data.customerSigner.email };
+      const preferredSigner = data.companySigners.find(signer => signer.id === data.defaultCompanySignerId);
+      const initial: Inputs = {
+        companySignerId: preferredSigner?.id ?? (data.companySigners.length === 1 ? data.companySigners[0].id : ''),
+        customerSignerName: data.customerSigner.name,
+        customerSignerTitle: data.customerSigner.title,
+        customerSignerEmail: data.customerSigner.email,
+      };
       setOptions(data); setValues(initial); setBaseline(JSON.stringify(initial)); setExisting(activeSession(sessions));
     }).catch(error => { if (!controller.signal.aborted) setLoadError(error); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();

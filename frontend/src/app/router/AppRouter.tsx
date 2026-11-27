@@ -28,6 +28,7 @@ import { AppendixEditPage } from '@/features/contracts/pages/AppendixEditPage';
 import { AppendixDetailPage } from '@/features/contracts/pages/AppendixDetailPage';
 import { SigningCreatePage } from '@/features/contracts/pages/SigningCreatePage';
 import { SigningProgressPage } from '@/features/contracts/pages/SigningProgressPage';
+import { SigningInboxPage } from '@/features/contracts/pages/SigningInboxPage';
 import { ContractProgressPage } from '@/features/contracts/pages/ContractProgressPage';
 import { ApprovalAssignmentPage } from '@/features/contracts/pages/ApprovalAssignmentPage';
 import { AuditLogPage } from '@/features/audit-logs/pages/AuditLogPage';
@@ -71,6 +72,7 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.approvalLegal,
   ROUTES.approvalLegalDone,
   ROUTES.approvalBoard,
+  ROUTES.signingInbox,
   ROUTES.approvalTracking,
   ROUTES.approvalAssignments,
 ]);
@@ -103,6 +105,7 @@ export function AppRoutes() {
         <Route element={<RequireAuth />}>
           <Route path={ROUTES.forcedPasswordChange} element={<ForcedPasswordChangePage />} />
           <Route element={<MainLayout />}>
+            <Route path={ROUTES.signingInbox} element={<BusinessRoute permission="contracts.view" apiReady label="Hồ sơ chờ ký"><SigningInboxPage /></BusinessRoute>} />
             <Route path="/hop-dong/:parentCode/phu-luc/tao-moi" element={<BusinessRoute permission="contracts.create" apiReady label="Tạo phụ lục"><AppendixCreatePage /></BusinessRoute>} />
             <Route path="/phu-luc/:code" element={<BusinessRoute permission="contracts.view" apiReady label="Chi tiết phụ lục"><AppendixDetailPage /></BusinessRoute>} />
             <Route path="/phu-luc/:code/chinh-sua" element={<BusinessRoute permission="contracts.create" apiReady label="Chỉnh sửa phụ lục"><AppendixEditPage /></BusinessRoute>} />

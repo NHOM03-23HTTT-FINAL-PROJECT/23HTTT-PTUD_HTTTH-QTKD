@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Contracts;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Signatures;
 using QTKD.Domain.Entities;
@@ -14,16 +15,96 @@ namespace QTKD.Application.Features.Signatures;
 public sealed class SigningService(ISigningRepository repository, IContractFileStorage files,
     SigningOptions options, TimeProvider clock)
 {
+    public async Task<SigningInboxPage> Inbox(Actor actor, SigningInboxQuery query, CancellationToken ct)
+    {
+        if (query.Page is < 1 or > 100000 || query.Size is < 1 or > 100 || query.Keyword?.Length > 200)
+            throw new BusinessException("VALIDATION", 422);
+        await RequireInboxSigner(actor, ct);
+        return await repository.InboxAsync(actor, query, clock.GetUtcNow().UtcDateTime, ct);
+    }
+
+    public async Task<SigningInboxLink> InboxLink(Actor actor, Guid id, CancellationToken ct)
+    {
+        await RequireInboxSigner(actor, ct);
+        var code = await repository.AssignedCodeAsync(actor.Id, id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        return await repository.LockedAsync(actor, code, async document =>
+        {
+            // Recheck eligibility after locking; a CanSign grant can be revoked between requests.
+            await RequireInboxSigner(actor, ct);
+            var session = await Session(document, id, ct);
+            if (session.Summary.CompanySignerId != actor.Id) throw new BusinessException("NOT_FOUND", 404);
+            RequireSigning(document);
+            RequireOpen(session);
+            if (document.Version != session.Evidence.DocumentVersion) throw new BusinessException("VERSION_MISMATCH");
+            if (session.Summary.CustomerSignedAt is null) throw new BusinessException("CUSTOMER_SIGNATURE_REQUIRED");
+            if (session.Summary.CompanySignedAt is not null) throw new BusinessException("SIGNING_CLOSED");
+            var body = await repository.CompanyMailBodyAsync(id, ct) ?? throw new BusinessException("SIGNING_LINK_INVALID", 404);
+            return new SigningInboxLink(PinnedCompanyLink(body, session.Evidence.CompanyTokenHash));
+        }, ct, requireLive: true);
+    }
+
+    private async Task RequireInboxSigner(Actor actor, CancellationToken ct)
+    {
+        if (!actor.CanViewContracts || await repository.SignerAsync(actor.Id, ct) is null)
+            throw new BusinessException("FORBIDDEN", 403);
+    }
+
+    private string PinnedCompanyLink(string body, string expectedHash)
+    {
+        if (!Uri.TryCreate(options.PublicBaseUrl, UriKind.Absolute, out var configured) ||
+            configured.Scheme is not ("https" or "http") || configured.UserInfo.Length != 0)
+            throw new BusinessException("SIGNING_NOT_CONFIGURED", 503);
+        var prefix = options.PublicBaseUrl.TrimEnd('/') + "/api/v1/signing/public/";
+        foreach (var line in body.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!line.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            var token = line[prefix.Length..];
+            if (token.Length != 64 || token.Any(c => !Uri.IsHexDigit(c)) || Hash(token) != expectedHash) continue;
+            if (!Uri.TryCreate(line, UriKind.Absolute, out var link) || link.UserInfo.Length != 0 ||
+                !string.Equals(link.GetLeftPart(UriPartial.Authority), configured.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase)) continue;
+            return line;
+        }
+        throw new BusinessException("SIGNING_LINK_INVALID", 404);
+    }
+
     public Task<IReadOnlyList<SigningCandidate>> Candidates(Actor actor, string code, CancellationToken ct) =>
-        repository.LockedAsync(actor, code, _ => repository.CandidatesAsync(ct), ct);
+        repository.LockedAsync(actor, code, document =>
+        {
+            ContractRules.RequireOwner(actor, document.OwnerId);
+            return repository.CandidatesAsync(ct);
+        }, ct);
 
     public Task<IReadOnlyList<SigningSummary>> List(Actor actor, string code, CancellationToken ct) =>
-        repository.LockedAsync<IReadOnlyList<SigningSummary>>(actor, code, async d =>
-            (await repository.SessionsAsync(d.Id, ct)).Select(ToSummary).ToArray(), ct);
+        repository.LockedAsync(actor, code, d => VisibleSessions(actor, d, ct), ct);
+
+    public Task<SigningProgress> Progress(Actor actor, string code, CancellationToken ct) =>
+        repository.LockedAsync(actor, code, async document =>
+            new SigningProgress(document.Title, document.Status, document.MayViewDocument,
+                await VisibleSessions(actor, document, ct)), ct);
+
+    private async Task<IReadOnlyList<SigningSummary>> VisibleSessions(Actor actor, SigningDocument document, CancellationToken ct) =>
+        (await repository.SessionsAsync(document.Id, ct))
+            .Where(session => document.MayViewDocument || session.CompanySignerId == actor.Id)
+            .Select(ToSummary).ToArray();
+
+    public async Task<(FileMetadata File, Stream Content)> DownloadSigned(Actor actor, string code, Guid id, CancellationToken ct)
+    {
+        var file = await repository.LockedAsync(actor, code, async document =>
+        {
+            var session = (await Session(document, id, ct)).Summary;
+            if ((!document.MayViewDocument && session.CompanySignerId != actor.Id) ||
+                session.Status != "Succeeded" || session.SignedFileId is not Guid fileId)
+                throw new BusinessException("NOT_FOUND", 404);
+            return await repository.SignedFileAsync(document.Id, fileId, ct)
+                ?? throw new BusinessException("NOT_FOUND", 404);
+        }, ct);
+        return (file, files.Open(file));
+    }
 
     public Task<SigningFormOptions> FormOptions(Actor actor, string code, CancellationToken ct) =>
         repository.LockedAsync(actor, code, async document =>
         {
+            if (!document.MayViewDocument) throw new BusinessException("FORBIDDEN", 403);
             var snapshot = JsonNode.Parse(document.Snapshot)!.AsObject();
             var contact = snapshot["customerContact"];
             var customer = snapshot["document"]?["CustomerSnapshot"]?.GetValue<string>();
@@ -33,8 +114,11 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
                 Text(original?["representative"] ?? original?["Representative"] ?? contact?["Name"]),
                 Text(original?["contactTitle"] ?? original?["ContactTitle"] ?? contact?["Title"]),
                 Text(original?["email"] ?? original?["Email"] ?? contact?["Email"]));
+            var candidates = await repository.CandidatesAsync(ct);
+            var approver = await repository.DefaultSignerAsync(document.Id, ct);
             return new SigningFormOptions(document.Code, document.Title, document.Status, document.Version,
-                PublicSnapshot(document.Snapshot), defaults, await repository.CandidatesAsync(ct), options.CompanyIdentity);
+                PublicSnapshot(document.Snapshot), defaults, candidates, options.CompanyIdentity,
+                candidates.Any(signer => signer.Id == approver) ? approver : null);
         }, ct);
 
     public Task<SigningSummary> Start(Actor actor, string code, StartSigningRequest request, string key, CancellationToken ct)
@@ -103,7 +187,8 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
             ContractRules.RequireOwner(actor, document.OwnerId);
             var session = await Session(document, id, ct);
             if (session.Summary.Status == "Cancelled") return ToSummary(session.Summary);
-            RequireApproved(document);
+            if (document.Status is not ("Signing" or "Approved"))
+                throw new BusinessException("SIGNING_CLOSED", 409, new { status = document.Status });
             if (session.Summary.Status is not ("PendingSend" or "Signing")) throw new BusinessException("SIGNING_CLOSED");
             await repository.CancelAsync(document, session, actor, reason, clock.GetUtcNow().UtcDateTime, ct);
             return ToSummary((await Session(document, id, ct)).Summary);
@@ -114,7 +199,7 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
         repository.LockedAsync(actor, code, async document =>
         {
             ContractRules.RequireOwner(actor, document.OwnerId);
-            RequireApproved(document);
+            RequireSigning(document);
             var session = await Session(document, id, ct);
             RequireOpen(session);
             await repository.RetryAsync(session, ct);
@@ -128,7 +213,8 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
         var open = summary.Status is "PendingSend" or "Signing";
         return new PublicSigningView(summary.Id, document.Code, document.Title, party,
             party == "customer" ? summary.CustomerSignerName : summary.CompanySignerName, summary.Status, signed,
-            open && !signed && document.Status == "Approved" && (party == "customer" || summary.CustomerSignedAt is not null),
+            open && !signed && document.Status == "Signing" && document.Version == session.Evidence.DocumentVersion &&
+                (party == "customer" || summary.CustomerSignedAt is not null && await repository.SignerAsync(summary.CompanySignerId, ct) is not null),
             PublicSnapshot(session.Evidence.Snapshot), session.Evidence.ExpiresAt);
     }, ct);
 
@@ -139,7 +225,7 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
         {
             if ((party == "customer" ? session.Summary.CustomerSignedAt : session.Summary.CompanySignedAt) is not null)
                 return View(document, session, party);
-            RequireApproved(document);
+            RequireSigning(document);
             RequireOpen(session);
             if (document.Version != session.Evidence.DocumentVersion) throw new BusinessException("VERSION_MISMATCH");
             if (party == "company" && session.Summary.CustomerSignedAt is null)
@@ -168,6 +254,22 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
         }, ct);
     }
 
+    /// <summary>Only the customer may decline, before signing; the document returns to Approved for the owner.</summary>
+    public Task<PublicSigningView> Decline(string token, SigningReasonRequest request, CancellationToken ct)
+    {
+        var reason = SigningValidator.Reason(request.Reason);
+        return Public(token, async (document, session, party) =>
+        {
+            if (party != "customer") throw new BusinessException("FORBIDDEN", 403);
+            if (session.Summary.Status == "Declined") return View(document, session, party);
+            RequireSigning(document);
+            RequireOpen(session);
+            if (session.Summary.CustomerSignedAt is not null) throw new BusinessException("SIGNING_CLOSED");
+            await repository.DeclineAsync(document, session, reason, clock.GetUtcNow().UtcDateTime, ct);
+            return View(document, await Session(document, session.Summary.Id, ct), party);
+        }, ct);
+    }
+
     private async Task<T> Public<T>(string token, Func<SigningDocument, SigningSessionRecord, string, Task<T>> action, CancellationToken ct)
     {
         if (token.Length != 64 || token.Any(c => !Uri.IsHexDigit(c))) throw new BusinessException("SIGNING_LINK_INVALID", 404);
@@ -192,6 +294,10 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
     {
         if (d.Status != "Approved") throw new BusinessException("SIGNING_REQUIRES_APPROVED", 409, new { status = d.Status });
     }
+    private static void RequireSigning(SigningDocument d)
+    {
+        if (d.Status != "Signing") throw new BusinessException("SIGNING_CLOSED", 409, new { status = d.Status });
+    }
     private void RequireOpen(SigningSessionRecord session)
     {
         if (session.Summary.Status is not ("PendingSend" or "Signing")) throw new BusinessException("SIGNING_CLOSED");
@@ -214,10 +320,13 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
     private static string Artifact(SigningDocument document, SigningSessionRecord session, string companyCanvas, DateTime now)
     {
         static string E(string? value) => WebUtility.HtmlEncode(value ?? "");
+        static string Signature(string? canvas, string name, DateTime? at) =>
+            $"<div><img alt=\"Chữ ký {E(name)}\" src=\"{E(canvas)}\"><br><small>{at:O}</small></div>";
+        var body = SigningDocumentHtml.Render(session.Evidence.Snapshot,
+            Signature(companyCanvas, session.Summary.CompanySignerName, now),
+            Signature(session.Evidence.CustomerCanvas, session.Summary.CustomerSignerName, session.Summary.CustomerSignedAt));
         return $"<!doctype html><html lang=\"vi\"><meta charset=\"utf-8\"><title>{E(document.Code)} – Bằng chứng ký mô phỏng</title>" +
-            $"<h1>{E(document.Code)} – {E(document.Title)}</h1><p>Bằng chứng ký mô phỏng trên bảng trắng; không phải chữ ký số có chứng thư.</p>" +
-            $"<p>Phiên {session.Summary.Id}; phiên bản {session.Evidence.DocumentVersion}</p><h2>Nội dung đã gửi ký</h2>{SigningDocumentHtml.RenderSnapshot(session.Evidence.Snapshot)}" +
-            $"<h2>Khách hàng: {E(session.Summary.CustomerSignerName)}</h2><p>{session.Summary.CustomerSignedAt:O}</p><img alt=\"Chữ ký khách hàng\" src=\"{session.Evidence.CustomerCanvas}\">" +
-            $"<h2>Doanh nghiệp: {E(session.Summary.CompanySignerName)}</h2><p>{now:O}</p><img alt=\"Chữ ký doanh nghiệp\" src=\"{companyCanvas}\"></html>";
+            $"<style>body{{margin:0;padding:24px;background:#eef2f7}}.evidence{{max-width:880px;margin:0 auto 16px;font:14px/1.5 system-ui,sans-serif;color:#475569}}.doc{{max-width:880px;margin:0 auto}}{SigningDocumentHtml.Styles}</style>" +
+            $"<p class=\"evidence\">Bằng chứng ký mô phỏng trên bảng trắng; không phải chữ ký số có chứng thư. Phiên {session.Summary.Id}; phiên bản {session.Evidence.DocumentVersion}.</p>{body}</html>";
     }
 }

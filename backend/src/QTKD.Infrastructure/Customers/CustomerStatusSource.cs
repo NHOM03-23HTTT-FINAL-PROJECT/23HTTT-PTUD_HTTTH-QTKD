@@ -19,7 +19,7 @@ public sealed class PostgresCustomerStatusSource(ICustomerRepository repository,
         var items = new List<SuspensionImpact>();
         var failed = new HashSet<string>();
         var missing = new List<string>();
-        foreach (var c in snapshot.Contracts.Where(c => c.Status is "Active" or "Approved"))
+        foreach (var c in snapshot.Contracts.Where(c => c.Status is "Active" or "Approved" or "Signing"))
         {
             if (!c.Visible) { failed.Add("contract"); missing.Add("restricted_contracts"); continue; }
             items.Add(new("contract:" + c.Id, "contract", "Còn hiệu lực hoặc đã duyệt", c.Code, c.Code + " · " + c.Title,

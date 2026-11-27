@@ -15,10 +15,7 @@ public sealed class EffectiveContractRepository(QtkdDbContext db, IContractRepos
         var record = await contracts.FindAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var effects = await effectivity.Effects(record.Id, ct);
         var end = ContractEffectivity.End(record.EndDate, effects, at);
-        var signed = record.Status is "Signed" or "Active" || await db.Set<SigningSession>().AsNoTracking()
-            .AnyAsync(s => s.ContractId == record.Id && s.Status == SigningStatus.Succeeded, ct) ||
-            await db.Set<AuditLog>().AsNoTracking().AnyAsync(a => a.EntityId == record.Id && a.Action == "CONTRACT_EXPIRED" &&
-                (a.StatusBefore == "Signed" || a.StatusBefore == "Active"), ct);
+        var signed = await effectivity.HasSignatureAsync(record.Id, record.Status, ct);
         var effective = signed && record.Status != "Cancelled" && record.StartDate <= at && at <= end;
         var applicable = effective ? ContractEffectivity.Applicable(effects, at, end) : [];
         var original = await (from i in db.Set<ContractItem>().AsNoTracking()
