@@ -25,7 +25,11 @@ export function OutputEditPage() {
     {data && (data.periodStatus === 'Locked' || data.version === null
       ? <><OutputHeader title="Điều chỉnh sản lượng" actions={<ButtonLink to={ROUTES.outputDetail(id)} variant="secondary">Về chi tiết</ButtonLink>} />
         <Notice tone="warning">Bản ghi hiện chỉ có thể xem.</Notice></>
-      : <Adjustment key={data.id} current={data} options={options.result} refresh={line.retry} />)}
+      : data.areaSourceId
+        ? <><OutputHeader title="Điều chỉnh sản lượng từ khu vực" actions={<ButtonLink to={ROUTES.outputDetail(id)} variant="secondary">Về chi tiết</ButtonLink>} />
+          <Notice>Đối soát tại khu vực và tiếp nhận phiên bản đã được xác nhận lại để cập nhật dòng này.</Notice>
+          <div><ButtonLink to={`${ROUTES.outputSources}?source=${data.areaSourceId}`}>Kiểm tra phiên bản đã bàn giao</ButtonLink></div></>
+        : <Adjustment key={data.id} current={data} options={options.result} refresh={line.retry} />)}
   </div>;
 }
 

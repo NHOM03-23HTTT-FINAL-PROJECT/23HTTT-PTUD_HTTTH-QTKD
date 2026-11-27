@@ -14,8 +14,9 @@ const messages: Record<string, string> = {
   OUTPUT_OUTSIDE_TERM: 'Hợp đồng hoặc phụ lục ngoài hiệu lực tại thời điểm phát sinh.',
   OUTPUT_OUTSIDE_SERVICE: 'Dịch vụ hoặc khu vực nằm ngoài phạm vi hợp đồng.',
   OUTPUT_AREA_UNAVAILABLE: 'Khu vực chưa đủ điều kiện khai thác dịch vụ.',
-  OUTPUT_ARE05_UNAVAILABLE: 'Nguồn ARE-05 chưa khả dụng. Có thể ghi nhận từ chứng từ vận hành.',
-  OUTPUT_SOURCE_RECHECK: 'Nguồn khu vực cần được đối soát và xác nhận lại.',
+  OUTPUT_SOURCE_RECHECK: 'Hãy tiếp nhận phiên bản đã xác nhận lại từ khu vực để cập nhật dòng sản lượng.',
+  OUTPUT_SOURCE_REFERENCE_EXISTS: 'Mã dòng chứng từ đã được bàn giao cho hợp đồng tại khu vực này.',
+  OUTPUT_SOURCE_IDENTITY: 'Phiên bản xác nhận lại phải giữ hợp đồng, khu vực, kỳ và mã dòng chứng từ gốc.',
   INVALID_FILE: 'Chứng từ không hợp lệ. Chọn tệp PDF, Office hoặc ảnh tối đa 20 MB.',
   FILE_UNAVAILABLE: 'Không thể tải chứng từ này.',
 };

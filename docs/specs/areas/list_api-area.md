@@ -29,3 +29,15 @@ Nguồn: `frontend/src/features/areas/api/areasApi.ts` và `frontend/src/mocks/a
 ## Phụ thuộc module Sprint 2/3
 
 Nhóm `priceLists` phụ thuộc module Bảng giá. Nên giữ endpoint nhưng trả rỗng ở Sprint 1.
+
+## Bàn giao sản lượng khu vực cho OUT (UC-ARE-05)
+
+Các endpoint dưới đây nằm dưới `/api/v1/areas/{areaId}/output-sources`. Trưởng phòng Khai thác cần quyền `areas.manage`, `outputs.view` và quản lý phòng ban được phân công tại khu vực.
+
+| Method | Đường dẫn | Hành vi |
+|---|---|---|
+| GET | Gốc và `/options` | Tra cứu phiên bản nguồn mới nhất và hợp đồng/dịch vụ của khu vực. |
+| POST | Gốc và `/{sourceId}` | Bàn giao chứng từ đã ký hoặc một phiên bản xác nhận lại. Gửi multipart với `payload` và `file-0`. |
+| GET | `/{sourceId}/files/{revision}` | Tải chứng từ của phiên bản đã xác nhận. |
+
+Tiếp nhận và cập nhật dòng OUT theo [API Sản lượng](../outputs/list_api-output.md).

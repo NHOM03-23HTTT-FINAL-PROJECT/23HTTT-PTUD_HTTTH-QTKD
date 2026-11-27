@@ -35,7 +35,64 @@ public sealed class OutputsController(OutputService service, ICurrentActor actor
 
     [HttpGet("area-sources")]
     [Authorize(Policy = "outputs.create")]
-    public IActionResult AreaSources() => throw new BusinessException("OUTPUT_ARE05_UNAVAILABLE", 503);
+    public async Task<IReadOnlyList<AreaSourceItem>> AreaSources(CancellationToken ct) =>
+        await service.AreaSources(await actor.Get(ct), null, ct);
+
+    [HttpGet("area-sources/{id:guid}/files/{revision:int}")]
+    [Authorize(Policy = "outputs.create")]
+    public Task<IActionResult> DownloadSource(Guid id, int revision, CancellationToken ct) =>
+        DownloadAreaSource(null, id, revision, ct);
+
+    [HttpPost("area-sources/{id:guid}/receive")]
+    [Authorize(Policy = "outputs.create")]
+    [RequireCsrf]
+    public async Task<IActionResult> ReceiveSource(Guid id, AreaSourceReceipt request, CancellationToken ct)
+    {
+        var line = await service.ReceiveAreaSource(await actor.Get(ct), id, request, false, ct);
+        return CreatedAtAction(nameof(Get), new { id = line.Id }, line);
+    }
+
+    [HttpPost("area-sources/{id:guid}/revise")]
+    [Authorize(Policy = "outputs.adjust")]
+    [RequireCsrf]
+    public async Task<OutputListItem> ReviseSource(Guid id, AreaSourceReceipt request, CancellationToken ct) =>
+        await service.ReceiveAreaSource(await actor.Get(ct), id, request, true, ct);
+
+    [HttpGet("~/api/v1/areas/{areaId:guid}/output-sources")]
+    [Authorize(Policy = "areas.manage")]
+    public async Task<IReadOnlyList<AreaSourceItem>> AreaHandovers(Guid areaId, CancellationToken ct) =>
+        await service.AreaSources(await actor.Get(ct), areaId, ct);
+
+    [HttpGet("~/api/v1/areas/{areaId:guid}/output-sources/options")]
+    [Authorize(Policy = "areas.manage")]
+    public async Task<OutputOptions> AreaHandoverOptions(Guid areaId, CancellationToken ct) =>
+        await service.AreaHandoverOptions(await actor.Get(ct), areaId, ct);
+
+    [HttpGet("~/api/v1/areas/{areaId:guid}/output-sources/{id:guid}/files/{revision:int}")]
+    [Authorize(Policy = "areas.manage")]
+    public Task<IActionResult> DownloadHandover(Guid areaId, Guid id, int revision, CancellationToken ct) =>
+        DownloadAreaSource(areaId, id, revision, ct);
+
+    [HttpPost("~/api/v1/areas/{areaId:guid}/output-sources")]
+    [HttpPost("~/api/v1/areas/{areaId:guid}/output-sources/{id:guid}")]
+    [Authorize(Policy = "areas.manage")]
+    [RequireCsrf]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxRequest)]
+    public async Task<AreaSourceItem> HandOver(Guid areaId, Guid? id, CancellationToken ct)
+    {
+        var who = await actor.Get(ct);
+        var form = await Request.ReadFormAsync(ct);
+        var handover = Parse<AreaOutputHandover>(form);
+        return await WithFiles(form, 1, uploads => service.HandOverAreaSource(who, areaId, id, handover, uploads[0], ct));
+    }
+
+    private async Task<IActionResult> DownloadAreaSource(Guid? areaId, Guid id, int revision, CancellationToken ct)
+    {
+        var result = await service.AreaSourceFile(await actor.Get(ct), id, revision, areaId, ct);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(result.Content, "application/octet-stream", result.Name);
+    }
 
     [HttpPost("check")]
     [Authorize(Policy = "outputs.create")]

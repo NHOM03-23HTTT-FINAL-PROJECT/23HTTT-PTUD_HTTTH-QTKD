@@ -28,6 +28,8 @@ public sealed class VolumeLineConfiguration : IEntityTypeConfiguration<VolumeLin
         b.Property(x => x.PerformedAt).HasColumnName("performed_at");
         b.Property(x => x.SourceKind).HasColumnName("source_kind").HasMaxLength(20);
         b.Property(x => x.SourceKey).HasColumnName("source_key").HasMaxLength(120);
+        b.Property(x => x.AreaSourceId).HasColumnName("area_source_id");
+        b.Property(x => x.AreaSourceRevision).HasColumnName("area_source_revision");
         b.Property(x => x.RecordedBy).HasColumnName("recorded_by");
         b.Property(x => x.RecordedAt).HasColumnName("recorded_at");
         b.Property(x => x.ConfirmationStatus).HasColumnName("confirmation_status").HasMaxLength(20);
@@ -38,6 +40,9 @@ public sealed class VolumeLineConfiguration : IEntityTypeConfiguration<VolumeLin
         b.Property(x => x.AreaNameSnapshot).HasColumnName("area_name_snapshot");
         b.HasIndex(x => x.RecordCode).IsUnique().HasDatabaseName("volume_line_record_code_key");
         b.HasIndex(x => new { x.SourceKind, x.SourceKey }).IsUnique().HasDatabaseName("volume_line_source_key");
+        b.HasIndex(x => x.AreaSourceId).IsUnique().HasDatabaseName("volume_line_area_source_key");
+        b.HasOne<AreaOutputSource>().WithMany().HasForeignKey(x => new { x.AreaSourceId, x.AreaSourceRevision })
+            .HasConstraintName("volume_line_area_source_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => x.RecordedBy).HasDatabaseName("volume_line_recorded_by_idx");
         b.HasIndex(x => x.ConfirmedBy).HasDatabaseName("volume_line_confirmed_by_idx");
         b.HasIndex(x => x.PerformedAt).HasDatabaseName("volume_line_performed_at_idx");

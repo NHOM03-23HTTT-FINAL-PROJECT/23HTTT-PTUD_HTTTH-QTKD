@@ -14,6 +14,16 @@ export type OutputDraft = {
 };
 
 export type Evidence = { id: string; name: string; size: number; uploadedAt: string };
+export type AreaSource = OutputDraft & {
+  id: string; revision: number; reference: string; contractId: string; contractCode: string;
+  customer: string; billingPeriod: string; areaId: string; areaCode: string; areaName: string;
+  service: string; confirmedBy: string; confirmedAt: string; evidenceName: string;
+  outputId: string | null; outputVersion: number | null; receivedRevision: number | null; locked: boolean;
+};
+export type AreaHandover = Omit<OutputDraft, 'areaId'> & {
+  contractId: string; reference: string; areaCode: string; areaName: string;
+  confirmed: boolean; revision?: number; reason?: string;
+};
 export type OutputAdjustment = {
   version: number; reason: string; changedBy: string; changedAt: string; attachmentId: string;
   previousQuantity: number; previousUnit: string; quantity: number; unit: string;
@@ -34,6 +44,8 @@ export type OutputLine = Omit<OutputDraft, 'unit' | 'performedAt'> & {
   areaName: string | null;
   sourceKind: string | null;
   sourceKey: string | null;
+  areaSourceId: string | null;
+  areaSourceRevision: number | null;
   status: string | null;
   recordedBy: string | null;
   recordedAt: string | null;

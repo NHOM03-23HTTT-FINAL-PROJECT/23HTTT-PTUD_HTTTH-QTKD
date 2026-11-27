@@ -14,6 +14,8 @@ public sealed class VolumeLine
     public DateTime? PerformedAt { get; set; }
     public string? SourceKind { get; set; }
     public string? SourceKey { get; set; }
+    public Guid? AreaSourceId { get; set; }
+    public int? AreaSourceRevision { get; set; }
     public Guid? RecordedBy { get; set; }
     public DateTime? RecordedAt { get; set; }
     public string? ConfirmationStatus { get; set; }

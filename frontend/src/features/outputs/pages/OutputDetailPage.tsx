@@ -42,7 +42,7 @@ export function OutputDetailPage() {
       <div className="out-stack">
         <Panel title="Nguồn và chứng từ">
           <p>{line.sourceKind === 'Area' ? 'Dữ liệu khu vực' : line.sourceKind ? 'Chứng từ vận hành' : 'Nguồn chưa được lưu trong dữ liệu cũ'}</p>
-          {line.sourceKey && <p>{line.sourceKey}</p>}
+          {line.sourceKey && <p>{line.sourceKey}{line.areaSourceRevision && ` · Phiên bản nguồn ${line.areaSourceRevision}`}</p>}
           <EvidenceList line={line.id} files={line.files} />
         </Panel>
         <Panel title="Thông tin ghi nhận"><Facts values={[

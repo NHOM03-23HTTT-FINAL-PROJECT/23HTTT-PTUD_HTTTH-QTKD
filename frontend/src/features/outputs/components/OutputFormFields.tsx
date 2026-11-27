@@ -9,8 +9,8 @@ export function ChoiceField({ label, value, choices, onChange, all = 'Chọn', r
     placeholder={all} required={required} nativeRequired={required} onChange={onChange} />;
 }
 
-export function LineFields({ fields, change, options }: {
-  fields: OutputFields; change: (next: Partial<OutputFields>) => void; options?: OutputOptions;
+export function LineFields({ fields, change, options, fixedArea = false }: {
+  fields: OutputFields; change: (next: Partial<OutputFields>) => void; options?: OutputOptions; fixedArea?: boolean;
 }) {
   return <div className="out-line-fields">
     <ChoiceField label="Loại dịch vụ" value={fields.serviceId} choices={options?.services ?? []} required
@@ -18,6 +18,6 @@ export function LineFields({ fields, change, options }: {
     <label>Số lượng *<input type="number" min="0" max="999999999999999.9999" step="0.0001" required value={fields.quantity} onChange={e => change({ quantity: e.target.value })} /></label>
     <label>Đơn vị tính *<input required maxLength={50} value={fields.unit} onChange={e => change({ unit: e.target.value })} /></label>
     <label>Thời điểm thực hiện *<input type="datetime-local" step="1" required value={fields.performedAt} onChange={e => change({ performedAt: e.target.value })} /></label>
-    <ChoiceField label="Khu vực" value={fields.areaId} choices={options?.areas ?? []} all="Không gắn khu vực" onChange={areaId => change({ areaId })} />
+    {!fixedArea && <ChoiceField label="Khu vực" value={fields.areaId} choices={options?.areas ?? []} all="Không gắn khu vực" onChange={areaId => change({ areaId })} />}
   </div>;
 }

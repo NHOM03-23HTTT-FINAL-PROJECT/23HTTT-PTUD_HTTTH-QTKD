@@ -12,7 +12,10 @@ Module triển khai US-OUT-01 đến US-OUT-07 và US-OUT-13. Thiết kế giao 
 | `GET /periods`, `GET /periods/{id}` | `outputs.view` | Danh sách kỳ và chi tiết tổng hợp. Kỳ tổng hợp chỉ hiện khi toàn bộ dòng thuộc phạm vi xem. |
 | `POST /periods/{id}/submit` | `outputs.submit` | Chuyển revision hiện tại cho Trưởng phòng Khai thác. |
 | `POST /periods/{id}/return`, `POST /periods/{id}/lock` | `outputs.lock` | Trả về kèm lý do hoặc khóa revision đã trình. API xác minh người dùng đang quản lý đúng phòng ban. |
-| `GET /area-sources` | `outputs.create` | Trả về `503 OUTPUT_ARE05_UNAVAILABLE` cho đến khi có nguồn ARE-05 đã xác nhận. |
+| `GET /area-sources` | `outputs.create` | Phiên bản ARE-05 mới nhất đã bàn giao, thuộc khu vực được phân công, kỳ chưa khóa và chưa tiếp nhận phiên bản đó. |
+| `GET /area-sources/{id}/files/{revision}` | `outputs.create` | Tải chứng từ xác nhận của phiên bản nguồn trong phạm vi phụ trách. |
+| `POST /area-sources/{id}/receive` | `outputs.create` | Nhận `revision` và tạo một dòng OUT từ phiên bản nguồn. |
+| `POST /area-sources/{id}/revise` | `outputs.adjust` | Nhận `revision` và `outputVersion` để cập nhật dòng OUT hiện có bằng bản nguồn xác nhận lại. |
 
 Theo [ADR 0004](../../decisions/0004-output-recording-and-filtering.md), API chặn ghi nhận và điều chỉnh khi hợp đồng chưa ký đủ, thiếu căn cứ xác minh mốc ký hoặc dịch vụ phát sinh trước lúc hai bên ký đủ. Hợp đồng ngoài hiệu lực, dịch vụ ngoài phạm vi và khu vực chưa đủ điều kiện cũng bị từ chối ghi. `/check` trả mã trong `error` theo từng dòng, còn yêu cầu ghi bị từ chối trả HTTP 422. Trùng nguồn vẫn trả HTTP 409.
 
@@ -24,6 +27,8 @@ Kỳ sản lượng là một hợp đồng trong tháng `YYYY-MM`. Thời đi�
 
 Mã và tên khu vực được lưu cùng bản ghi khi ghi nhận hoặc điều chỉnh. Các lần đổi tên hoặc mã trước lần ghi nhận đầu tiên hiện chưa thể truy hồi vì lịch sử Khu vực thiếu giá trị trước/sau.
 
-Nguồn ARE-05 cần cung cấp ID dòng ổn định, thông tin khu vực, dịch vụ, số lượng, đơn vị, thời điểm phát sinh, bằng chứng và kết quả xác nhận. Màn tiếp nhận dùng trạng thái lỗi nguồn trong Figma cho tới khi có API nguồn.
+Tại tab **Hợp đồng & Sản lượng** của khu vực, Trưởng phòng Khai thác bàn giao dòng đã đối soát bằng chứng từ có chữ ký. Xác nhận ghi nhận người thực hiện, thời điểm và mã/tên khu vực tại thời điểm phát sinh theo chứng từ. Bản xác nhận lại dùng cùng dòng nguồn, khu vực, hợp đồng và kỳ, đồng thời yêu cầu lý do và chứng từ phiên bản mới.
+
+Màn **Tiếp nhận dữ liệu khu vực** dùng lại chứng từ và xác nhận của ARE-05. OUT xác định kỳ từ thời điểm phát sinh theo giờ Việt Nam, kiểm tra mốc ký, hiệu lực, phạm vi và khóa kỳ, rồi lưu liên kết ID và phiên bản nguồn trên dòng. Mỗi nguồn chỉ tạo một dòng OUT. Khi ARE-05 bàn giao phiên bản mới cho dòng đã tiếp nhận, số liệu cũ vẫn truy vết được và kỳ chờ tiếp nhận phiên bản mới trước khi trình khóa.
 
 Kiểm tra bằng `npm run test:outputs --prefix DB` sau khi build API. Test mặc định dùng PostgreSQL WASM tách biệt. Với PostgreSQL cục bộ dành riêng cho test, đặt `QTKD_OUTPUTS_POSTGRES_PORT` để kiểm tra ghi đồng thời với khóa. Có thể đặt `QTKD_PLAYWRIGHT_MODULE` và `QTKD_BROWSER_EXECUTABLE` để chạy luồng qua trình duyệt.
