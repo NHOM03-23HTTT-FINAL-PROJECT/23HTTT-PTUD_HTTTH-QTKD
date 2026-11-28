@@ -159,6 +159,13 @@ public partial class ContractService
             {
                 var key = StepKey(s);
                 var legal = key == "legal";
+                // Client view: the step that ended the round is "stopped", steps never reached are "skipped".
+                var state = s.Status == "Completed" && s.Decision is "Reject" or "RequestRevision"
+                    ? "stopped"
+                    : ApprovalStageState.Project(s.Status, s.AssigneeId is not null,
+                        r.Steps.Where(previous => previous.Order < s.Order).All(previous => previous.Status == "Completed" && previous.Decision == "Approve"),
+                        r.Result == "Running");
+                if (state == "stopped" && s.Decision is null) state = "skipped";
                 return new JsonObject
                 {
                     ["id"] = s.Id.ToString(),
@@ -168,9 +175,7 @@ public partial class ContractService
                     ["assigneeName"] = s.AssigneeName,
                     ["assignedAt"] = Time(s.AssignedAt),
                     ["acceptedAt"] = Time(s.AcceptedAt),
-                    ["state"] = ApprovalStageState.Project(s.Status, s.AssigneeId is not null,
-                        r.Steps.Where(previous => previous.Order < s.Order).All(previous => previous.Status == "Completed" && previous.Decision == "Approve"),
-                        r.Result == "Running"),
+                    ["state"] = state,
                     ["decision"] = s.Decision switch
                     {
                         "Approve" => "approve",

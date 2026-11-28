@@ -231,7 +231,7 @@ export function ProgressSummaryCard({ contract }: { contract: Contract }) {
 
 function stepMeta(step: ApprovalStep): string {
   if (step.state === 'done' || step.state === 'stopped')
-    return `${step.decidedByName} · ${step.decidedAt ? formatDateTime(step.decidedAt) : ''}`;
+    return [step.decidedByName, step.decidedAt && formatDateTime(step.decidedAt)].filter(Boolean).join(' · ');
   if (step.state === 'unassigned') return 'Chưa có người được giao';
   if (step.state === 'reviewing')
     return `${step.assigneeName} đang giữ${step.acceptedAt ? ` · tiếp nhận ${formatDateTime(step.acceptedAt)}` : ''}`;

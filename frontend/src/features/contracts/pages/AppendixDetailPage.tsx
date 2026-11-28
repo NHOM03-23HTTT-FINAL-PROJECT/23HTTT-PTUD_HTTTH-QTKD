@@ -13,7 +13,7 @@ import { ApiError } from '../api/contractHttp';
 import { AppendixAttachments } from '../components/AppendixAttachments';
 import { ContractApprovalPanel } from '../components/ContractApprovalPanel';
 import { DocumentLifecyclePanel } from '../components/DocumentLifecyclePanel';
-import { ContractUnavailable } from '../components/ContractDetailParts';
+import { ContractUnavailable, StepTimeline } from '../components/ContractDetailParts';
 import { ContractSection, Summary } from '../components/ContractFormParts';
 import type { AppendixDetail } from '../types/appendix';
 import type { SubmitCheck } from '../types/contract';
@@ -63,7 +63,7 @@ export function AppendixDetailPage() {
   const allowed = user.id === appendix.ownerId && user.permissions.has('contracts.create');
   const editable = allowed && appendix.availableActions.edit;
   const badge = documentBadge(appendix.status);
-  const round = appendix.approvalProgress?.[appendix.approvalProgress.length - 1];
+  const round = appendix.rounds[appendix.rounds.length - 1];
   const currentTarget = target.current;
   function update(next: AppendixDetail) { if (target.current === currentTarget) setLoad({ kind: 'ok', appendix: next }); }
   // Reload so the page shows the latest status after a rejected submission.
@@ -146,7 +146,7 @@ export function AppendixDetailPage() {
         <AppendixAttachments key={`${code}|${user.id}`} appendix={appendix} editable={editable} disabled={cancelOpen} onChange={update} onBusyChange={setAttachmentsBusy} />
         <section className="side-card"><h2 className="side-card__title">Tiến độ phê duyệt</h2>
           {!round ? <p className="side-card__subtitle">Chưa gửi trình duyệt.</p> : <><p className="side-card__subtitle">Lượt {round.no} · trình {formatDateTime(round.submittedAt)}</p>
-            {round.currentStep ? <><strong>{round.currentStep.label}</strong><p className="side-card__subtitle">{round.currentStep.assigneeName || 'Chưa có người được giao'}</p></> : <StatusBadge {...badge} />}</>}
+            <StepTimeline round={round} compact /></>}
         </section>
       </aside>
     </div>

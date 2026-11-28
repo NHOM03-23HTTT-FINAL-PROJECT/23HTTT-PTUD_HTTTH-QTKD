@@ -216,6 +216,10 @@ public sealed class ContractSubmissionServiceTests
         Assert.Equal("Ổn", log[2]!["note"]!.GetValue<string>());
         Assert.Equal(3, log[5]!["version"]!.GetValue<int>());
 
+        var ended = detail["rounds"]![0]!["steps"]!.AsArray();
+        Assert.Equal(["done", "stopped", "skipped"], ended.Select(s => s!["state"]!.GetValue<string>()));
+        Assert.Equal(("revision", "NV PC"), (ended[1]!["decision"]!.GetValue<string>(), ended[1]!["decidedByName"]!.GetValue<string>()));
+
         var resubmit = detail["rounds"]![1]!["log"]!.AsArray();
         Assert.Equal(("submit", "revision-requested"), (resubmit.Single()!["action"]!.GetValue<string>(), resubmit[0]!["from"]!.GetValue<string>()));
     }

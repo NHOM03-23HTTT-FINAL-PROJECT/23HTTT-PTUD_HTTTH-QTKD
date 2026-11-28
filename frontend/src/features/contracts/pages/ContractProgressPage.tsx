@@ -22,10 +22,8 @@ type LogFilter = { step: ApprovalStepKey | ''; action: ApprovalAction | ''; acto
 
 const EMPTY_FILTER: LogFilter = { step: '', action: '', actor: '' };
 
-/** Mở từ danh sách "Theo dõi tiến độ" (A10): backTo là URL danh sách, kèm bộ lọc, để "Đóng" quay về. */
 export type ContractProgressState = { backTo?: string };
 
-/** SYS-CTR-11 · Theo dõi tiến độ và lịch sử phê duyệt – chỉ xem, không thay đổi dữ liệu hồ sơ. */
 export function ContractProgressPage() {
   const { code = '' } = useParams();
   const backTo = (useLocation().state as ContractProgressState | null)?.backTo;
@@ -59,7 +57,6 @@ export function ContractProgressPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, retry, user?.id]);
 
-  // E4: phát hiện tiến độ đổi trong lúc xem; không ghép dữ liệu cũ và mới, chỉ mời tải lại.
   const changed = useMemo(() => {
     if (load.kind !== 'ok') return false;
     const latest = contractsApi.getContract(code);
