@@ -1,5 +1,9 @@
 # Database QTKD trên Supabase
 
+## Thay đổi schema mới
+
+Xem [DB changelog](CHANGELOG.md) để biết các bảng/cột, ràng buộc và lưu ý tích hợp mới. Bản ghi ngày **28/11/2026** mô tả nguồn bàn giao sản lượng `area_output_source`, hai cột liên kết trên `volume_line`, việc bỏ `exception_code`/trạng thái `Exception` và hai migration OUT liên quan. Changelog không xác nhận trạng thái đã áp dụng trên DB dùng chung; kiểm tra bằng `npm run migrate:status` theo hướng dẫn bên dưới.
+
 ## Customer consolidation — 08/11/2026
 
 Migration EF mới `20261108152946_CustomerStorageConsolidation` chuyển 4 bảng phụ customer về storage dùng chung: profile vào `customer`, receipt vào `idempotency_request`, yêu cầu thông báo vào `notification`, lịch sử quyền cá nhân/queue vào `audit_log`. Sau nâng cấp còn 32 bảng ứng dụng; riêng nghiệp vụ customer còn `customer` và `customer_status_decision`. Các mô tả CustomerFlow bên dưới là lịch sử trước lần gộp này.

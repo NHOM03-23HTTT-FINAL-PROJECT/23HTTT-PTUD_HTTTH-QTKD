@@ -14,7 +14,7 @@ using QTKD.Infrastructure.Persistence;
 
 namespace QTKD.Infrastructure.Repositories;
 
-public sealed class OutputRepository(QtkdDbContext db, AppendixEffectivity appendices) : IOutputRepository
+public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivity appendices) : IOutputRepository
 {
     private IQueryable<VolumePeriod> AllPeriods => db.Set<VolumePeriod>().AsNoTracking();
     private IQueryable<VolumeLine> AllLines => db.Set<VolumeLine>().AsNoTracking();
@@ -93,27 +93,21 @@ public sealed class OutputRepository(QtkdDbContext db, AppendixEffectivity appen
             p.BillingPeriod, p.Status.ToString(), service.ServiceId, service.ServiceName, l.AreaId,
             l.AreaCodeSnapshot ?? (area == null ? null : area.AreaCode), l.AreaNameSnapshot ?? (area == null ? null : area.AreaName),
              l.Quantity, l.Unit, l.PerformedAt, l.SourceKind, l.SourceKey, l.ConfirmationStatus,
-            user == null ? null : user.FullName, l.RecordedAt, l.Version);
+            user == null ? null : user.FullName, l.RecordedAt, l.Version, l.AreaSourceId, l.AreaSourceRevision)
+        {
+            ContractId = c.ContractId,
+            LockedRevision = p.Status == VolumeStatus.Locked
+                ? db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == p.VolumePeriodId).Max(v => (int?)v.Revision)
+                : null,
+        };
 
     public async Task<(IReadOnlyList<OutputListItem> Items, int Total)> List(Actor actor, OutputFilter filters, DateTime now, CancellationToken ct)
     {
-        var lines = ScopedLines(actor, now);
-        if (filters.CustomerId is Guid customer) lines = lines.Where(l => AllPeriods.Any(p =>
-            p.VolumePeriodId == l.VolumePeriodId && db.Contracts.Any(c => c.ContractId == p.ContractId && c.CustomerId == customer)));
-        if (filters.ContractId is Guid contract) lines = lines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && p.ContractId == contract));
-        if (filters.ServiceId is Guid service) lines = lines.Where(l => l.ServiceId == service);
-        if (filters.AreaId is Guid area) lines = lines.Where(l => l.AreaId == area);
-        if (filters.From is DateOnly from) lines = lines.Where(l => l.PerformedAt >= LocalMidnight(from));
-        if (filters.To is DateOnly to) lines = lines.Where(l => l.PerformedAt < LocalMidnight(to.AddDays(1)));
-        if (filters.Status is "Locked" or "Open")
-        {
-            var locked = filters.Status == "Locked";
-            lines = lines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && (p.Status == VolumeStatus.Locked) == locked));
-        }
+        var lines = FilterLines(ScopedLines(actor, now), filters);
         var total = await lines.CountAsync(ct);
         var items = await Views(lines.OrderByDescending(l => l.PerformedAt).ThenBy(l => l.VolumeLineId)
             .Skip((filters.Page - 1) * 20).Take(20)).ToListAsync(ct);
-        return (items.OrderByDescending(l => l.PerformedAt).ThenBy(l => l.Id).ToArray(), total);
+        return (await WithDetails(items.OrderByDescending(l => l.PerformedAt).ThenBy(l => l.Id).ToList(), ct), total);
     }
 
     public async Task<OutputListItem> Get(Actor actor, Guid lineId, DateTime now, CancellationToken ct)
@@ -175,7 +169,10 @@ public sealed class OutputRepository(QtkdDbContext db, AppendixEffectivity appen
             ?? throw new BusinessException("NOT_FOUND", 404);
         var periodLines = await Views(ScopedLines(actor, now).Where(l => l.VolumePeriodId == id)).ToListAsync(ct);
         var lines = await WithDetails(periodLines.OrderBy(l => l.PerformedAt).ThenBy(l => l.Id).ToList(), ct);
-        var good = lines.Where(l => l.Status == "Confirmed" && l.Files.Count > 0).ToList();
+        var pendingRevisions = period.Status == "Locked" ? [] : await AllLines.Where(l => l.VolumePeriodId == id &&
+            AreaSourceVersions.Any(s => s.SourceId == l.AreaSourceId && s.Revision > l.AreaSourceRevision))
+            .Select(l => l.VolumeLineId).ToListAsync(ct);
+        var good = lines.Where(l => l.Status == "Confirmed" && l.Files.Count > 0 && !pendingRevisions.Contains(l.Id)).ToList();
         var contract = await AllPeriods.Where(p => p.VolumePeriodId == id).Select(p => p.ContractId).SingleAsync(ct);
         var warnings = new HashSet<string>();
         foreach (var line in good)
@@ -274,6 +271,8 @@ public sealed class OutputRepository(QtkdDbContext db, AppendixEffectivity appen
         catch (DbUpdateConcurrencyException) { throw new BusinessException("OUTPUT_STALE"); }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { ConstraintName: "volume_line_source_key" })
         { throw new BusinessException("OUTPUT_DUPLICATE"); }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { ConstraintName: "area_output_source_reference_key" })
+        { throw new BusinessException("OUTPUT_SOURCE_REFERENCE_EXISTS"); }
     }
 
     public void AddLine(OutputChange change) { db.Add(change.Line); AddAdjustment(change.File, change.Version); }

@@ -9,9 +9,10 @@ using QTKD.Domain.Identity;
 
 namespace QTKD.Application.Features.Outputs;
 
-public sealed class OutputService(IOutputRepository repository, IContractFileStorage storage, IAuditLogRepository audit, TimeProvider clock)
+public sealed partial class OutputService(IOutputRepository repository, IContractFileStorage storage, IAuditLogRepository audit, TimeProvider clock)
 {
     private const string Document = "Document";
+    private const string AreaSource = "Area";
     private const string Confirmed = "Confirmed";
     private static readonly HashSet<string> FileTypes = new(StringComparer.OrdinalIgnoreCase)
         { ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png" };
@@ -19,17 +20,34 @@ public sealed class OutputService(IOutputRepository repository, IContractFileSto
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     public Task<OutputOptions> Options(Actor actor, CancellationToken ct) => repository.Options(actor, Now, ct);
+    public Task<OutputFilterOptions> FilterOptions(Actor actor, OutputFilter filter, CancellationToken ct)
+    {
+        ValidateFilter(filter);
+        return repository.FilterOptions(actor, filter, Now, ct);
+    }
+    public Task<OutputInputOptions> InputOptions(Actor actor, OutputInputQuery query, Guid? lineId, CancellationToken ct)
+    {
+        Staff(actor);
+        if (query.PerformedAt is { } at && (at.Year is < 1900 or > 9998 || at.UtcDateTime.Year is < 1900 or > 9998))
+            throw new BusinessException("OUTPUT_INVALID", 422);
+        return repository.InputOptions(actor, query, lineId, Now, ct);
+    }
     public Task<OutputListItem> Get(Actor actor, Guid id, CancellationToken ct) => repository.Get(actor, id, Now, ct);
     public Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, CancellationToken ct) => repository.Periods(actor, Now, ct);
     public Task<OutputPeriodDetail> Period(Actor actor, Guid id, CancellationToken ct) => repository.Period(actor, id, Now, ct);
 
     public async Task<object> List(Actor actor, OutputFilter filter, CancellationToken ct)
     {
-        if (filter.Page is < 1 or > 100_000 || filter.From > filter.To || filter.From?.Year is < 1900 ||
-            filter.To?.Year is < 1900 or > 9998 || filter.Status is not (null or "Locked" or "Open"))
-            throw new BusinessException("OUTPUT_INVALID", 422);
+        ValidateFilter(filter);
         var (items, total) = await repository.List(actor, filter, Now, ct);
         return new { items, total };
+    }
+
+    private static void ValidateFilter(OutputFilter filter)
+    {
+        if (filter.Page is < 1 or > 100_000 || filter.From > filter.To || filter.From?.Year is < 1900 or > 9998 ||
+            filter.To?.Year is < 1900 or > 9998 || filter.Status is not (null or "Locked" or "Open"))
+            throw new BusinessException("OUTPUT_INVALID", 422);
     }
 
     public async Task<(string Name, Stream Content)> Download(Actor actor, Guid line, Guid id, CancellationToken ct)
@@ -122,7 +140,7 @@ public sealed class OutputService(IOutputRepository repository, IContractFileSto
                 var signedAt = await repository.SigningCompletedAt(contract, ct);
                 var (check, facts) = await Validate(actor, contract, period.BillingPeriod, input, signedAt, now, 0, ct);
                 if (check.Error is not null) throw new BusinessException(check.Error, 422);
-                var needsSourceRecheck = line.SourceKind == "Area" && (line.ConfirmationStatus != Confirmed ||
+                var needsSourceRecheck = line.SourceKind == AreaSource && (line.AreaSourceId.HasValue || line.ConfirmationStatus != Confirmed ||
                     line.ServiceId != input.ServiceId || line.AreaId != input.AreaId || line.Quantity != input.Quantity ||
                     line.Unit != input.Unit?.Trim() || line.PerformedAt != input.PerformedAt.UtcDateTime);
                 if (needsSourceRecheck) throw new BusinessException("OUTPUT_SOURCE_RECHECK", 422);
@@ -324,7 +342,7 @@ public sealed class OutputService(IOutputRepository repository, IContractFileSto
     private static string Snapshot(VolumeLine line) => JsonSerializer.Serialize(new
     {
         line.ServiceId, line.AreaId, line.AreaCodeSnapshot, line.AreaNameSnapshot, line.Quantity, line.Unit, line.PerformedAt,
-        line.ConfirmationStatus, line.ConfirmedBy, line.ConfirmedAt,
+        line.ConfirmationStatus, line.ConfirmedBy, line.ConfirmedAt, line.AreaSourceId, line.AreaSourceRevision,
     }, JsonOptions);
     private static VolumeLineVersion Version(VolumeLine line, Attachment file, Actor actor, DateTime now, string? before = null, string? reason = null) => new()
     {

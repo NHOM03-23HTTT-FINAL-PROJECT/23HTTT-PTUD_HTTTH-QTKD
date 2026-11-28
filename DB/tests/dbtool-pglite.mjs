@@ -103,12 +103,12 @@ try {
     assert.match(r.out, new RegExp(`${migrationCount} applied, 0 pending`));
     r = await run(port, 'check');
     assert.equal(r.code, 0, r.out);
-    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 39);
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 40);
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('customer_profile_data','customer_operation','customer_status_outbox','customer_status_delegation')"), 0);
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('contract_appendix_detail','signing_evidence','mail_outbox') AND rowsecurity"), 3, 'appendix and signing tables exist with RLS enabled');
     for (const role of ['anon', 'authenticated'])
       for (const table of ['customer', 'notification', 'idempotency_request', 'contract_appendix_detail', 'signing_evidence', 'mail_outbox',
-        'volume_line_version', 'volume_period_version']) {
+        'area_output_source', 'volume_line_version', 'volume_period_version']) {
         const result = await db.query('SELECT has_table_privilege($1, $2, $3) AS allowed', [role, 'qtkd.' + table, 'SELECT,INSERT,UPDATE,DELETE']);
         assert.equal(result.rows[0].allowed, false, role + ' must not have direct access to ' + table);
       }

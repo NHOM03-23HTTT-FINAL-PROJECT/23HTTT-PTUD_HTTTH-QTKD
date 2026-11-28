@@ -8,6 +8,8 @@ namespace QTKD.Application.Common.Interfaces;
 public interface IOutputRepository
 {
     Task<OutputOptions> Options(Actor actor, DateTime now, CancellationToken ct);
+    Task<OutputFilterOptions> FilterOptions(Actor actor, OutputFilter filter, DateTime now, CancellationToken ct);
+    Task<OutputInputOptions> InputOptions(Actor actor, OutputInputQuery query, Guid? lineId, DateTime now, CancellationToken ct);
     Task<(IReadOnlyList<OutputListItem> Items, int Total)> List(Actor actor, OutputFilter filters, DateTime now, CancellationToken ct);
     Task<OutputListItem> Get(Actor actor, Guid lineId, DateTime now, CancellationToken ct);
     Task<FileMetadata> File(Actor actor, Guid lineId, Guid fileId, DateTime now, CancellationToken ct);
@@ -17,6 +19,14 @@ public interface IOutputRepository
     Task<DateTime?> SigningCompletedAt(Contract contract, CancellationToken ct);
     Task<OutputValidation> Validate(Actor actor, Contract contract, OutputDraft line, DateOnly date, DateTime now, CancellationToken ct);
     Task<bool> SourceExists(string kind, string key, CancellationToken ct);
+    Task<OutputOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct);
+    Task<IReadOnlyList<AreaSourceItem>> AreaSources(Actor actor, Guid? areaId, DateTime now, CancellationToken ct);
+    Task<AreaOutputSource> LockAreaSource(Actor actor, Guid id, Guid? areaId, DateTime now, CancellationToken ct);
+    Task<AreaOutputSource> AreaSourceEvidence(Actor actor, Guid id, int revision, Guid? areaId, DateTime now, CancellationToken ct);
+    Task<Contract> AreaHandoverContract(Actor actor, Guid areaId, Guid contractId, DateTime now, CancellationToken ct);
+    Task<VolumeLine?> ReceivedAreaSource(Guid sourceId, CancellationToken ct);
+    Task<VolumePeriod?> LockExistingPeriod(Guid contractId, string period, CancellationToken ct);
+    void AddAreaSource(AreaOutputSource source);
     Task<bool> IsLocked(Guid contractId, string period, CancellationToken ct);
     Task<VolumePeriod> LockForEntry(Guid contractId, string period, CancellationToken ct);
     Task<VolumePeriod> LockPeriod(Guid id, CancellationToken ct);

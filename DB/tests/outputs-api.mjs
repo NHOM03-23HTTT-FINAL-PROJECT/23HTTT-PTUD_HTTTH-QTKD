@@ -10,6 +10,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { hash } from 'bcryptjs';
 import pg from 'pg';
+import { verifyOutputFilters } from './outputs-filters.mjs';
+import { captureOutputUi, verifyOutputsUi } from './outputs-ui.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const infrastructure = join(root, 'backend/src/QTKD.Infrastructure/Persistence');
@@ -92,7 +94,7 @@ function payload(data, fileCount = 1) {
   return form;
 }
 
-async function browserFlow(port, apiPort) {
+async function browserFlow(port, apiPort, fixtures) {
   const { chromium } = await import(pathToFileURL(playwright).href);
   const vite = spawn(process.execPath, [join(root, 'frontend/node_modules/vite/bin/vite.js'),
     '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
@@ -113,9 +115,20 @@ async function browserFlow(port, apiPort) {
     }
     browser = await chromium.launch({ executablePath: process.env.QTKD_BROWSER_EXECUTABLE, headless: true });
     async function open(id, path) {
-      const page = await browser.newPage({ viewport: { width: 1440, height: 930 } });
+      const page = await browser.newPage({ viewport: { width: 1440, height: 1080 }, locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh' });
       page.setDefaultTimeout(15_000);
       page.on('pageerror', error => pageErrors.push(error.message));
+      page.on('response', async response => {
+        if (response.url().includes('/api/v1/outputs') && !response.ok()) {
+          const body = await response.text().catch(() => 'unavailable');
+          console.error('UI output request failed:', response.status(), new URL(response.url()).pathname + new URL(response.url()).search, body);
+          let trace;
+          try { trace = JSON.parse(body).traceId; } catch { return; }
+          if (trace) for (const line of logs.split('\n').filter(line => line.includes(trace) && line.includes('"LogLevel":"Error"'))) {
+            try { console.error('UI API diagnostic:', JSON.parse(line).Exception?.split('\n').slice(0, 14).join('\n')); } catch { /* partial log line */ }
+          }
+        }
+      });
       await page.goto(url + path);
       await page.locator('input[name=username]').fill(tables.user_account.find(user => user.user_account_id === id).username);
       await page.locator('input[name=password]').fill(password);
@@ -127,26 +140,32 @@ async function browserFlow(port, apiPort) {
     await page.getByRole('combobox', { name: /^Khách hàng/ }).selectOption(ids.customer);
     await page.getByRole('combobox', { name: /^Hợp đồng/ }).selectOption(ids.contract);
     await page.getByLabel('Kỳ ghi nhận *').fill('2027-01');
+    await page.getByLabel('Thời điểm phát sinh (UTC+7) *').fill('2027-01-06T09:30:37');
     await page.getByRole('combobox', { name: /^Loại dịch vụ/ }).selectOption(ids.lifting);
     await page.getByLabel('Số lượng *').fill('11');
-    await page.getByLabel('Thời điểm thực hiện *').fill('2027-01-06T09:30:37');
-    await page.getByRole('combobox', { name: 'Khu vực', exact: true }).selectOption(ids.block);
+    await page.getByRole('combobox', { name: /^Khu vực/ }).selectOption(ids.block);
     await page.getByLabel('Mã dòng chứng từ *').fill('BROWSER-OUT-01');
     await page.getByLabel('Đính kèm chứng từ *').setInputFiles({
       name: 'browser.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nBrowser test'),
     });
-    if (process.env.QTKD_OUTPUTS_SCREENSHOT_DIR)
-      await page.screenshot({ path: join(process.env.QTKD_OUTPUTS_SCREENSHOT_DIR, 'outputs-entry.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Xem', exact: true }).click();
+    await page.getByRole('alertdialog').waitFor();
+    await page.getByRole('button', { name: 'Đóng', exact: true }).last().click();
+    await page.getByText('Đăng nhập thành công', { exact: true }).waitFor({ state: 'hidden', timeout: 10000 });
+    await captureOutputUi(page, 'outputs-entry');
     await page.getByRole('button', { name: 'Kiểm tra dữ liệu' }).click();
     await page.getByRole('button', { name: 'Xác nhận ghi nhận' }).click();
     await page.getByRole('heading', { name: 'Chi tiết sản lượng' }).waitFor();
     await page.getByRole('link', { name: 'Điều chỉnh', exact: true }).click();
-    assert.equal(await page.getByLabel('Thời điểm thực hiện *').inputValue(), '2027-01-06T09:30:37');
+    assert.equal(await page.getByLabel('Thời điểm phát sinh (UTC+7) *').inputValue(), '2027-01-06T09:30:37');
     await page.getByLabel('Số lượng *').fill('13');
     await page.getByLabel('Lý do điều chỉnh *').fill('Đối chiếu lại phiếu');
     await page.getByLabel('Đính kèm căn cứ *').setInputFiles({
       name: 'correction.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nBrowser correction'),
     });
+    await page.getByRole('button', { name: 'Rà soát điều chỉnh', exact: true }).waitFor({ state: 'visible' });
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Rà soát điều chỉnh' && !b.disabled));
+    await captureOutputUi(page, 'outputs-adjustment');
     await page.getByRole('button', { name: 'Rà soát điều chỉnh' }).click();
     await page.getByRole('button', { name: 'Lưu điều chỉnh' }).click();
     await page.getByRole('heading', { name: 'Điều chỉnh đã thực hiện' }).waitFor();
@@ -168,6 +187,7 @@ async function browserFlow(port, apiPort) {
       accounting.waitForEvent('download'), accounting.getByRole('button', { name: 'Tải xuống' }).first().click(),
     ]);
     assert(download.suggestedFilename().endsWith('.pdf'));
+    await verifyOutputsUi({ page, manager, url, fixtures, ids });
     assert.deepEqual(pageErrors, []);
     console.log('PASS browser: real login, Figma-based entry, adjustment, submit, manager lock and accountant download.');
   } finally {
@@ -188,7 +208,8 @@ try {
   // Apply OUT migrations after an existing locked period has already been written.
   const legacyRows = (await db.query('SELECT volume_line_id, volume_period_id, service_id, area_id, quantity FROM qtkd.volume_line ORDER BY volume_line_id')).rows;
   const retireExceptions = '20261127100200_OutputRejectExceptions.sql';
-  for (const file of files.filter(name => name.includes('_Output') && name !== retireExceptions))
+  const areaSourcesMigration = '20261127103000_OutputAreaSources.sql';
+  for (const file of files.filter(name => name.includes('_Output') && name < retireExceptions))
     await db.exec(await readFile(join(migrations, file), 'utf8'));
   assert.deepEqual((await db.query('SELECT volume_line_id, volume_period_id, service_id, area_id, quantity FROM qtkd.volume_line ORDER BY volume_line_id')).rows, legacyRows);
   assert.equal((await db.query('SELECT status FROM qtkd.volume_period WHERE volume_period_id=$1', [ids.volume])).rows[0].status, 'Locked');
@@ -224,16 +245,17 @@ try {
   await assert.rejects(insertFixture('volume_line', {
     ...legacyIssueData, volume_line_id: randomUUID(), record_code: 'SL-NO-CONFIRMATION', source_key: 'NO-CONFIRMATION',
   }), /volume_line_confirmed_on_write/);
+  await db.exec(await readFile(join(migrations, areaSourcesMigration), 'utf8'));
 
   const apiPort = await freePort();
   const browserPort = playwright ? await freePort() : null;
   const origin = browserPort ? `http://127.0.0.1:${browserPort}` : 'http://localhost:5173';
   const dbPort = nativePort ? Number(nativePort) : await freePort();
   if (!nativePort) {
-    socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: dbPort, maxConnections: 4 });
+    socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: dbPort, maxConnections: 32 });
     await socket.start();
   }
-  api = spawn('dotnet', [join(root, 'backend/src/QTKD.Api/bin/Debug/net10.0/QTKD.Api.dll'), '--urls', `http://127.0.0.1:${apiPort}`], {
+  api = spawn('dotnet', [process.env.QTKD_OUTPUTS_API_DLL ?? join(root, 'backend/src/QTKD.Api/bin/Debug/net10.0/QTKD.Api.dll'), '--urls', `http://127.0.0.1:${apiPort}`], {
     cwd: join(root, 'backend/src/QTKD.Api'), windowsHide: true,
     env: {
       ...process.env, ASPNETCORE_ENVIRONMENT: 'Testing', Notifications__Delivery__Enabled: 'false',
@@ -370,7 +392,84 @@ try {
   assert.equal(repaired.status, 'Confirmed');
   assert.equal(repaired.version, 2);
   assert.deepEqual((await request(legacyPeriodPath, staff, 200)).blockers, []);
-  await request(rootPath + '/area-sources', staff, 503);
+  const sourcePath = rootPath + '/area-sources';
+  const handoverPath = `/areas/${ids.block}/output-sources`;
+  assert.deepEqual(await request(sourcePath, staff, 200), []);
+  assert((await request(handoverPath + '/options', manager, 200)).contracts.some(c => c.id === ids.contract));
+  const handover = {
+    ...entry('', { performedAt: '2027-03-06T09:30:00+07:00', quantity: 100 }),
+    contractId: ids.contract, reference: 'ARE Agreement 01', areaCode: 'BLOCK-OLD', areaName: 'Legacy block',
+    confirmed: true,
+  };
+  await request(handoverPath, staff, 403, payload(handover));
+  await request(handoverPath, manager, 422, payload({ ...handover, confirmed: false }));
+  await request(handoverPath, manager, 422, payload(handover, 0));
+  assert.deepEqual(await request(sourcePath, staff, 200), []);
+  const handedOver = await request(handoverPath, manager, 200, payload(handover));
+  assert.equal(handedOver.revision, 1);
+  assert.equal(handedOver.billingPeriod, '2027-03');
+  assert.equal(handedOver.outputId, null);
+  assert.equal((await request(handoverPath, manager, 409, payload(handover))).code, 'OUTPUT_SOURCE_REFERENCE_EXISTS');
+  const source = `${sourcePath}/${handedOver.id}`;
+  assert.deepEqual((await request(sourcePath, staff, 200)).map(x => x.id), [handedOver.id]);
+  assert.match(await request(source + '/files/1', staff, 200), /Disposable test evidence/);
+  await request(source + '/files/1', sales, 403);
+  await request(`/areas/${ids.warehouse}/output-sources/${handedOver.id}/files/1`, manager, 404);
+  await request(source + '/receive', manager, 403, { revision: 1 });
+  const filesBeforeReceipt = (await readdir(documents)).sort();
+  let receipt;
+  if (nativePort) {
+    const receipts = await Promise.all(Array.from({ length: 2 }, () =>
+      request(source + '/receive', staff, [201, 409], { revision: 1 })));
+    receipt = receipts.find(item => item.id);
+    assert.equal(receipts.filter(item => item.id).length, 1);
+    assert.equal(receipts.find(item => !item.id).code, 'OUTPUT_DUPLICATE');
+  } else {
+    receipt = await request(source + '/receive', staff, 201, { revision: 1 });
+  }
+  assert.deepEqual((await readdir(documents)).sort(), filesBeforeReceipt);
+  assert.equal(receipt.sourceKind, 'Area');
+  assert.equal(receipt.areaSourceId, handedOver.id);
+  assert.equal(receipt.areaSourceRevision, 1);
+  assert.equal(receipt.areaCode, handover.areaCode);
+  assert.equal(receipt.areaName, handover.areaName);
+  assert.equal(receipt.quantity, 100);
+  assert.equal(receipt.periodId, legacyPeriod);
+  assert.equal(receipt.files.length, 1);
+  assert.match(await request(`${rootPath}/${receipt.id}/files/${receipt.files[0].id}`, staff, 200), /Disposable test evidence/);
+  assert.equal((await request(source + '/receive', staff, 409, { revision: 1 })).code, 'OUTPUT_DUPLICATE');
+  assert.deepEqual(await request(sourcePath, staff, 200), []);
+  assert.equal((await request(`${rootPath}/${receipt.id}/adjust`, staff, 422,
+    payload({ ...handover, version: 1, reason: 'Sửa trực tiếp' }))).code, 'OUTPUT_SOURCE_RECHECK');
+
+  const beforeHandoverReview = await request(legacyPeriodPath, staff, 200);
+  const forReview = await request(legacyPeriodPath + '/submit', staff, 200, { revision: beforeHandoverReview.period.revision });
+  const revision = { ...handover, revision: 1, quantity: 95, reason: 'Đối soát lại phiếu kiểm đếm' };
+  const revisionPath = `${handoverPath}/${handedOver.id}`;
+  const confirmedAgain = await request(revisionPath, manager, 200, payload(revision));
+  assert.equal(confirmedAgain.revision, 2);
+  assert.equal(confirmedAgain.outputId, receipt.id);
+  assert.equal((await request(revisionPath, manager, 409, payload(revision))).code, 'OUTPUT_STALE');
+  const needsReceipt = await request(legacyPeriodPath, staff, 200);
+  assert.deepEqual(needsReceipt.blockers, [receipt.id]);
+  assert.equal(needsReceipt.lines.find(x => x.id === receipt.id).quantity, 100);
+  assert.equal((await request(legacyPeriodPath + '/lock', manager, 409, { revision: forReview.period.revision })).code, 'OUTPUT_STALE');
+  assert.equal((await request(legacyPeriodPath + '/submit', staff, 409, { revision: needsReceipt.period.revision })).code, 'OUTPUT_BLOCKED');
+  assert.equal((await request(source + '/revise', staff, 409, { revision: 1, outputVersion: 1 })).code, 'OUTPUT_STALE');
+  const revised = await request(source + '/revise', staff, 200, { revision: 2, outputVersion: 1 });
+  assert.equal(revised.id, receipt.id);
+  assert.equal(revised.areaSourceRevision, 2);
+  assert.equal(revised.quantity, 95);
+  assert.equal(revised.version, 2);
+  assert.equal(revised.files.length, 2);
+  assert.equal(revised.adjustments[0].previousQuantity, 100);
+  const reviewAreaPeriod = await request(legacyPeriodPath, staff, 200);
+  assert.deepEqual(reviewAreaPeriod.blockers, []);
+  await request(legacyPeriodPath + '/submit', staff, 200, { revision: reviewAreaPeriod.period.revision });
+  await request(legacyPeriodPath + '/lock', manager, 200, { revision: reviewAreaPeriod.period.revision });
+  assert.equal((await request(revisionPath, manager, 409, payload({ ...revision, revision: 2 }))).code, 'OUTPUT_LOCKED');
+  await assert.rejects(db.query('UPDATE qtkd.area_output_source SET quantity=0 WHERE source_id=$1', [handedOver.id]), /append-only/);
+  console.log('PASS ARE-05 signed handover, scope, receipt, source evidence, revision and period locking.');
   assert.equal((await db.query("SELECT count(*)::int AS count FROM qtkd.notification WHERE record_type='VolumePeriod' AND record_id=$1", [line.periodId])).rows[0].count, 7);
 
   if (nativePort) {
@@ -396,11 +495,13 @@ try {
     }
     console.log('PASS PostgreSQL concurrent recording versus locking.');
   }
-  if (browserPort) await browserFlow(browserPort, apiPort);
+  const filterFixtures = await verifyOutputFilters({ db, ids, tables, signing, insertFixture, request, payload, entry, staff, manager, accountant, sales, password });
+  if (browserPort) await browserFlow(browserPort, apiPort, filterFixtures);
 
   console.log('PASS OUT upgrade, multi-line capture, scope checks, deduplication, document download, versions, review, return, locking and rejection of invalid outputs.');
 } catch (error) {
-  console.error(logs.slice(-14_000));
+  console.error(error);
+  if (process.env.QTKD_OUTPUTS_DEBUG) console.error(logs.slice(-14_000));
   throw error;
 } finally {
   if (api && api.exitCode === null) {

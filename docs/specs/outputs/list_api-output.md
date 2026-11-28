@@ -5,14 +5,20 @@ Module triển khai US-OUT-01 đến US-OUT-07 và US-OUT-13. Thiết kế giao 
 | Phương thức và đường dẫn dưới `/api/v1/outputs` | Quyền | Nội dung |
 | --- | --- | --- |
 | `GET /` | `outputs.view` | Danh sách 20 dòng/trang. Bộ lọc gồm `customerId`, `contractId`, `serviceId`, `areaId`, `from`, `to`, `status` và `page`. |
-| `GET /options` | `outputs.view` | Hợp đồng, dịch vụ và khu vực trong phạm vi tra cứu hoặc ghi nhận. |
+| `GET /options` | `outputs.view` | API danh mục cũ được giữ để tương thích; UI OUT mới dùng các endpoint lựa chọn riêng bên dưới. |
+| `GET /filter-options` | `outputs.view` | Khách hàng, hợp đồng, dịch vụ, khu vực và các trạng thái khóa có dữ liệu trong phạm vi xem; nhận bộ lọc như danh sách. |
+| `GET /entry-options` | `outputs.create` | Hợp đồng có căn cứ ký đủ; nhận `contractId`, `performedAt` để trả các cặp dịch vụ/khu vực hợp lệ tại thời điểm phát sinh. |
+| `GET /{id}/entry-options` | `outputs.adjust` | Lựa chọn điều chỉnh theo hợp đồng/kỳ của dòng được phép xem; kiểm tra lại thời điểm, phạm vi và khóa kỳ. |
 | `GET /{id}`, `GET /{id}/files/{file}` | `outputs.view` | Chi tiết, điều chỉnh và tải chứng từ. API kiểm tra lại phạm vi của bản ghi. |
 | `POST /check`, `POST /` | `outputs.create` | Kiểm tra từng dòng và chỉ ghi nhận khi cả lô hợp lệ. |
 | `POST /{id}/adjust` | `outputs.adjust` | Lưu phiên bản mới với `version` hiện hành, `reason` và chứng từ điều chỉnh. |
 | `GET /periods`, `GET /periods/{id}` | `outputs.view` | Danh sách kỳ và chi tiết tổng hợp. Kỳ tổng hợp chỉ hiện khi toàn bộ dòng thuộc phạm vi xem. |
 | `POST /periods/{id}/submit` | `outputs.submit` | Chuyển revision hiện tại cho Trưởng phòng Khai thác. |
 | `POST /periods/{id}/return`, `POST /periods/{id}/lock` | `outputs.lock` | Trả về kèm lý do hoặc khóa revision đã trình. API xác minh người dùng đang quản lý đúng phòng ban. |
-| `GET /area-sources` | `outputs.create` | Trả về `503 OUTPUT_ARE05_UNAVAILABLE` cho đến khi có nguồn ARE-05 đã xác nhận. |
+| `GET /area-sources` | `outputs.create` | Phiên bản ARE-05 mới nhất đã bàn giao, thuộc khu vực được phân công, kỳ chưa khóa và chưa tiếp nhận phiên bản đó. |
+| `GET /area-sources/{id}/files/{revision}` | `outputs.create` | Tải chứng từ xác nhận của phiên bản nguồn trong phạm vi phụ trách. |
+| `POST /area-sources/{id}/receive` | `outputs.create` | Nhận `revision` và tạo một dòng OUT từ phiên bản nguồn. |
+| `POST /area-sources/{id}/revise` | `outputs.adjust` | Nhận `revision` và `outputVersion` để cập nhật dòng OUT hiện có bằng bản nguồn xác nhận lại. |
 
 Theo [ADR 0004](../../decisions/0004-output-recording-and-filtering.md), API chặn ghi nhận và điều chỉnh khi hợp đồng chưa ký đủ, thiếu căn cứ xác minh mốc ký hoặc dịch vụ phát sinh trước lúc hai bên ký đủ. Hợp đồng ngoài hiệu lực, dịch vụ ngoài phạm vi và khu vực chưa đủ điều kiện cũng bị từ chối ghi. `/check` trả mã trong `error` theo từng dòng, còn yêu cầu ghi bị từ chối trả HTTP 422. Trùng nguồn vẫn trả HTTP 409.
 
@@ -24,6 +30,20 @@ Kỳ sản lượng là một hợp đồng trong tháng `YYYY-MM`. Thời đi�
 
 Mã và tên khu vực được lưu cùng bản ghi khi ghi nhận hoặc điều chỉnh. Các lần đổi tên hoặc mã trước lần ghi nhận đầu tiên hiện chưa thể truy hồi vì lịch sử Khu vực thiếu giá trị trước/sau.
 
-Nguồn ARE-05 cần cung cấp ID dòng ổn định, thông tin khu vực, dịch vụ, số lượng, đơn vị, thời điểm phát sinh, bằng chứng và kết quả xác nhận. Màn tiếp nhận dùng trạng thái lỗi nguồn trong Figma cho tới khi có API nguồn.
+Tại tab **Hợp đồng & Sản lượng** của khu vực, Trưởng phòng Khai thác bàn giao dòng đã đối soát bằng chứng từ có chữ ký. Xác nhận ghi nhận người thực hiện, thời điểm và mã/tên khu vực tại thời điểm phát sinh theo chứng từ. Bản xác nhận lại dùng cùng dòng nguồn, khu vực, hợp đồng và kỳ, đồng thời yêu cầu lý do và chứng từ phiên bản mới.
+
+Màn **Tiếp nhận dữ liệu khu vực** dùng lại chứng từ và xác nhận của ARE-05. OUT xác định kỳ từ thời điểm phát sinh theo giờ Việt Nam, kiểm tra mốc ký, hiệu lực, phạm vi và khóa kỳ, rồi lưu liên kết ID và phiên bản nguồn trên dòng. Mỗi nguồn chỉ tạo một dòng OUT. Khi ARE-05 bàn giao phiên bản mới cho dòng đã tiếp nhận, số liệu cũ vẫn truy vết được và kỳ chờ tiếp nhận phiên bản mới trước khi trình khóa.
 
 Kiểm tra bằng `npm run test:outputs --prefix DB` sau khi build API. Test mặc định dùng PostgreSQL WASM tách biệt. Với PostgreSQL cục bộ dành riêng cho test, đặt `QTKD_OUTPUTS_POSTGRES_PORT` để kiểm tra ghi đồng thời với khóa. Có thể đặt `QTKD_PLAYWRIGHT_MODULE` và `QTKD_BROWSER_EXECUTABLE` để chạy luồng qua trình duyệt.
+
+## Bộ lọc và UI đồng bộ Figma ngày 28/11/2026
+
+Tra cứu của Nhân viên và Trưởng phòng Khai thác dùng cùng UI, khác dữ liệu và thao tác theo quyền. Các lựa chọn được tính trước phân trang: khoảng ngày phát sinh UTC+7 → khách hàng/hợp đồng → dịch vụ → khu vực → trạng thái khóa. `Open` gồm mọi kỳ chưa khóa, kể cả kỳ đã chuyển xem xét; trạng thái workflow chi tiết vẫn được giữ tại màn kỳ. Kế toán chỉ nhận lựa chọn từ dòng thuộc kỳ đã khóa.
+
+Đổi dropdown cập nhật điều kiện nháp và danh sách phụ thuộc. Chọn hợp đồng xác định khách hàng; lựa chọn hết phù hợp được bỏ sau phản hồi thành công, kèm thông báo. Lỗi tải không xóa lựa chọn. Bấm **Tra cứu** áp dụng toàn bộ, về trang 1 và cập nhật URL. Chip thể hiện điều kiện đã áp dụng; bỏ chip hoặc xóa bộ lọc áp dụng ngay và về trang 1. Khi quay lại từ chi tiết, URL khôi phục điều kiện và trang. Danh sách trả thêm `contractId`, `lockedRevision`, chứng từ và lịch sử của tối đa 20 dòng để hiển thị tên tệp thật. Ghi chú phiên bản chốt chỉ hiện khi toàn bộ kết quả cùng một kỳ đã khóa có phiên bản lưu.
+
+Lựa chọn nhập liệu trả `pairs` với `serviceId`/`areaId` (có thể null với dịch vụ không yêu cầu khu vực), `signedAt`, `locked`, và mã `error` khi ngữ cảnh chưa hợp lệ. Form chỉ dùng dịch vụ/khu vực từ các cặp này; đổi hợp đồng hoặc thời điểm hủy kết quả kiểm tra cũ và kiểm tra lại lựa chọn. Ngày giờ gửi có offset `+07:00`; không suy ra từ múi giờ máy người dùng. Đơn vị tính có gợi ý từ dịch vụ và tiếp tục cho nhập theo quy tắc hiện có. `/check`, tạo, điều chỉnh và tiếp nhận nguồn vẫn kiểm tra lại ở backend, kể cả khi phạm vi/khóa kỳ thay đổi sau khi tải lựa chọn.
+
+Nút **Xem** mở PDF/ảnh bằng URL Blob được thu hồi khi đóng; định dạng Office có thể tải xuống để mở bằng ứng dụng phù hợp. Nút tải chứng từ cũ vẫn hoạt động. Dữ liệu ARE-05 có phiên bản nguồn tiếp tục được xác nhận lại tại khu vực và tiếp nhận lại; UI điều chỉnh không cho sửa trực tiếp dòng này.
+
+Kiểm thử lựa chọn/API nằm trong `DB/tests/outputs-filters.mjs`, được gọi bởi suite Outputs. Kiểm thử UI nằm trong `DB/tests/outputs-ui.mjs`, bao gồm draft/apply, chip, phản hồi cũ, phân trang, URL/quay lại, responsive và hai role. Có thể đặt `QTKD_OUTPUTS_API_DLL` để dùng bản build tách biệt, `QTKD_OUTPUTS_SCREENSHOT_DIR` để lưu ảnh đối chiếu và `QTKD_OUTPUTS_DEBUG=1` để xuất log API khi lỗi.

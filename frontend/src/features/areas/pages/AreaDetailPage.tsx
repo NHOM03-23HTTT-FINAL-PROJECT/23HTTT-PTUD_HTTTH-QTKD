@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { formatDateTime, todayIso } from '@/utils/format';
 import { areasApi } from '../api/areasApi';
+import { AreaOutputHandovers } from '../components/AreaOutputHandovers';
 import {
   AreaMap,
   ChildrenTab,
@@ -438,6 +439,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       )}
       {tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
       {tab === 'hop-dong' && <ContractsTab area={area} state={records.state.contracts} onRetry={() => records.retry('contracts')} />}
+      {tab === 'hop-dong' && canManage && <AreaOutputHandovers area={area} />}
       {tab === 'lich-su' && <HistoryTab area={area} />}
 
       {changingParent && (

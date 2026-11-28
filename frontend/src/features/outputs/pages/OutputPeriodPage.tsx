@@ -31,6 +31,7 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
   const [error, setError] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<number>();
   const { period, lines, groups, blockers, warnings } = data;
+  const hasMultipleGroups = groups.length > 1;
   const review = period.status === 'Confirmed';
   const manager = user?.permissions.has('outputs.lock');
   const canSubmit = user?.permissions.has('outputs.submit') && period.status === 'Draft';
@@ -43,7 +44,7 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
     } catch (failure) { setError(outputError(failure)); setAction(undefined); }
     finally { setBusy(false); }
   }
-  const group = selectedGroup === undefined ? undefined : groups[selectedGroup];
+  const group = hasMultipleGroups && selectedGroup !== undefined ? groups[selectedGroup] : undefined;
   const displayed = group ? lines.filter(line => line.serviceId === group.serviceId && line.areaId === group.areaId && line.unit === group.unit) : lines;
   return <>
     <OutputHeader title={period.status === 'Locked' ? 'Kỳ sản lượng đã khóa' : manager ? 'Xem xét khóa kỳ' : 'Chuẩn bị khóa kỳ'}
@@ -65,16 +66,22 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
     {warnings.length > 0 && <Notice tone="warning"><strong>Thiếu bảng giá Effective</strong><p>{warnings.join(', ')}. Sản lượng hợp lệ vẫn có thể được khóa.</p></Notice>}
     {blockers.length > 0 && period.status !== 'Locked' && <Notice tone="danger">
       {lines.length ? `Còn ${blockers.length} dòng chưa đủ điều kiện khóa kỳ.` : 'Kỳ chưa có bản ghi sản lượng.'}
-      <ul>{lines.filter(line => blockers.includes(line.id)).map(line => <li key={line.id}>
-        <Link to={ROUTES.outputDetail(line.id)}>{line.code ?? line.service}</Link> · {line.status === 'Confirmed' ? 'Thiếu chứng từ' : 'Chưa xác nhận'}
-      </li>)}</ul>
+      <ul>{lines.filter(line => blockers.includes(line.id)).map(line => {
+        const waitingForArea = line.areaSourceId && line.status === 'Confirmed' && line.files.length > 0;
+        return <li key={line.id}>
+          <Link to={ROUTES.outputDetail(line.id)}>{line.code ?? line.service}</Link>
+          {' · '}{waitingForArea ? 'Chờ tiếp nhận bản xác nhận lại từ khu vực' : line.status === 'Confirmed' ? 'Thiếu chứng từ' : 'Chưa xác nhận'}
+          {waitingForArea && user?.permissions.has('outputs.adjust') && user.permissions.has('outputs.create') &&
+            <> · <Link to={`${ROUTES.outputSources}?source=${line.areaSourceId}`}>Xem phiên bản đã bàn giao</Link></>}
+        </li>;
+      })}</ul>
     </Notice>}
     <Panel title="Sản lượng đủ điều kiện khóa">
       {groups.length ? <div className="out-table-wrap"><table className="out-table">
-        <thead><tr><th>Loại dịch vụ</th><th>Khu vực</th><th>Số bản ghi</th><th>Số lượng</th><th>Đơn vị tính</th><th>Thao tác</th></tr></thead>
+        <thead><tr><th>Loại dịch vụ</th><th>Khu vực</th><th>Số bản ghi</th><th>Số lượng</th><th>Đơn vị tính</th>{hasMultipleGroups && <th>Thao tác</th>}</tr></thead>
         <tbody>{groups.map((item, index) => <tr key={`${item.serviceId}:${item.areaId}:${item.areaName}:${item.unit}`}>
           <td>{item.service}</td><td>{item.areaName ?? '—'}</td><td>{item.count}</td><td>{outputQuantity(item.quantity, null)}</td><td>{item.unit}</td>
-          <td><Button variant="ghost" onClick={() => setSelectedGroup(index)}>Xem chi tiết</Button></td>
+          {hasMultipleGroups && <td><Button variant="ghost" onClick={() => setSelectedGroup(index)}>Xem chi tiết</Button></td>}
         </tr>)}</tbody>
       </table></div> : <p>Chưa có dòng đủ dữ liệu để tổng hợp.</p>}
     </Panel>

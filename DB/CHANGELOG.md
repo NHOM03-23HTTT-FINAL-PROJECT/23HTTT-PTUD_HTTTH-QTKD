@@ -1,0 +1,123 @@
+# Thay đổi database QTKD
+
+Tài liệu bàn giao các thay đổi schema cho thành viên tích hợp API, báo cáo và dữ liệu. Nguồn chuẩn là migration EF Core trong `backend/src/QTKD.Infrastructure/Persistence/Migrations`; tài liệu này không thay thế migration.
+
+## 28/11/2026 — Tiếp nhận sản lượng từ khu vực và bỏ ngoại lệ OUT
+
+Phạm vi: bàn giao ARE-05 → tiếp nhận OUT → xác nhận lại nguồn → trình và khóa kỳ; kèm thay đổi từ commit `7570540` về từ chối ghi nhận không hợp lệ. Hai migration bên dưới mang mốc ngày 27/11/2026; ngày trên là ngày ghi chú bàn giao.
+
+| Thứ tự | Migration | Thay đổi chính |
+| --- | --- | --- |
+| 1 | [`20261127100200_OutputRejectExceptions`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261127100200_OutputRejectExceptions.cs) · [SQL](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261127100200_OutputRejectExceptions.sql) | Bỏ `volume_line.exception_code`, ngừng lưu trạng thái xác nhận `Exception`, bổ sung ràng buộc xác nhận và khóa kỳ. |
+| 2 | [`20261127103000_OutputAreaSources`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261127103000_OutputAreaSources.cs) · [SQL](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261127103000_OutputAreaSources.sql) | Thêm bảng nguồn bàn giao có phiên bản và liên kết từ dòng OUT; chặn khóa khi chưa nhận bản nguồn mới. |
+
+Đây là thay đổi schema trong source. Ghi chú này **không xác nhận hai migration đã được áp trên DB dùng chung**; kiểm tra lịch sử của đúng môi trường trước khi tích hợp.
+
+### 1. Bảng mới `qtkd.area_output_source`
+
+Mỗi hàng là **một phiên bản xác nhận của một dòng nguồn khu vực**. Khóa chính ghép `(source_id, revision)`; cùng `source_id` có thể có nhiều hàng lịch sử. Các cột không có giá trị mặc định trong DDL này.
+
+| Cột | Kiểu PostgreSQL | Cho NULL | Ý nghĩa |
+| --- | --- | --- | --- |
+| `source_id` | `uuid` | Không | ID ổn định của dòng nguồn, dùng lại khi xác nhận lại. |
+| `revision` | `integer` | Không | Phiên bản nguồn, bắt đầu từ 1; bản sau phải có bản liền trước. |
+| `reference` | `varchar(120)` | Không | Mã dòng chứng từ; API chuẩn hóa trim và chữ hoa. |
+| `contract_id` | `uuid` | Không | FK → `qtkd.contract.contract_id`. |
+| `billing_period` | `varchar(7)` | Không | Kỳ `YYYY-MM`, khớp tháng thực hiện dịch vụ theo giờ Việt Nam. |
+| `area_id` | `uuid` | Không | FK → `qtkd.area.area_id`. |
+| `area_code` | `varchar(50)` | Không | Mã khu vực tại lúc phát sinh theo chứng từ, lưu cùng phiên bản nguồn. |
+| `area_name` | `varchar(200)` | Không | Tên khu vực tại lúc phát sinh theo chứng từ. |
+| `service_id` | `uuid` | Không | FK → `qtkd.service.service_id`. |
+| `quantity` | `numeric(19,4)` | Không | Sản lượng, không âm; tối đa 4 chữ số thập phân. |
+| `unit` | `varchar(50)` | Không | Đơn vị tính của số liệu xác nhận. |
+| `performed_at` | `timestamptz` | Không | Thời điểm thực hiện dịch vụ; không phải thời điểm nhập dữ liệu. |
+| `confirmed_by` | `uuid` | Không | FK → `qtkd.user_account.user_account_id`; người xác nhận nguồn. |
+| `confirmed_at` | `timestamptz` | Không | Thời điểm xác nhận phiên bản nguồn. |
+| `evidence_name` | `varchar(255)` | Không | Tên tệp chứng từ có chữ ký. |
+| `evidence_key` | `varchar(32)` | Không | Khóa lưu tệp gồm đúng 32 ký tự hex thường; không phải nội dung tệp hoặc URL công khai. |
+| `evidence_size` | `bigint` | Không | Kích thước tệp theo byte, từ 1 đến 20.971.520 (20 MiB). |
+| `reason` | `varchar(1000)` | Có điều kiện | Bản v1 bắt buộc NULL; từ v2 bắt buộc có lý do không rỗng. |
+
+Ràng buộc, index và bảo vệ dữ liệu:
+
+- `area_output_source_reference_key`: unique `(area_id, contract_id, reference)` **chỉ với `revision = 1`**. Không tạo hai nguồn độc lập cùng mã chứng từ trong cùng khu vực/hợp đồng; bản xác nhận lại dùng cùng nguồn. Kỳ không nằm trong khóa unique này.
+- `area_output_source_valid`: kiểm tra phiên bản/lý do, chuỗi bắt buộc không rỗng, sản lượng không âm, kỳ khớp `performed_at AT TIME ZONE 'Asia/Ho_Chi_Minh'`, định dạng khóa tệp và giới hạn kích thước tệp.
+- `area_output_source_append_only`: chặn `UPDATE`, `DELETE`, `TRUNCATE`. Xác nhận lại bằng cách **INSERT phiên bản mới**, không sửa hàng cũ.
+- `guard_area_output_handover`: khi thêm bản sau, phải có bản liền trước giữ nguyên `source_id`, `contract_id`, `area_id`, `billing_period`, `reference`. Chặn bàn giao nếu kỳ hợp đồng tương ứng đã `Locked`.
+- Bốn FK trên bảng dùng `ON DELETE RESTRICT` để giữ tham chiếu lịch sử.
+- Bật RLS; thu hồi toàn bộ quyền trực tiếp của `anon` và `authenticated` nếu các role này tồn tại. Luồng ứng dụng đi qua API kiểm tra quyền và phạm vi khu vực.
+
+### 2. Hai cột mới trên `qtkd.volume_line`
+
+| Cột | Kiểu | Cho NULL | Ý nghĩa |
+| --- | --- | --- | --- |
+| `area_source_id` | `uuid` | Có | Dòng nguồn khu vực đã được tiếp nhận. |
+| `area_source_revision` | `integer` | Có | Phiên bản nguồn mà dòng OUT hiện đang sử dụng. |
+
+- `volume_line_area_source_fkey`: FK ghép `(area_source_id, area_source_revision)` → `area_output_source(source_id, revision)`, `ON DELETE RESTRICT`.
+- `volume_line_area_source_key`: unique `area_source_id`, bảo đảm **một nguồn chỉ gắn với một dòng OUT**. Nhiều dòng có giá trị NULL vẫn được phép.
+- `volume_line_area_source_match`: hai cột phải cùng NULL hoặc cùng có giá trị. Nếu có liên kết thì `source_kind = 'Area'` và `source_key = upper(area_source_id::text)`.
+- Hai cột không có default; migration không backfill liên kết cho dòng cũ. Các dòng nhập tay và nguồn `Area` cũ chưa có liên kết vẫn giữ hai giá trị NULL; không suy ra mọi dòng `source_kind = 'Area'` đều đã liên kết bảng mới.
+
+### 3. Cách đọc dữ liệu và các trường hiện có chịu tác động
+
+| Dữ liệu | Cách hiểu sau thay đổi |
+| --- | --- |
+| `area_output_source.revision` | Phiên bản nguồn ARE-05. Chọn bản lớn nhất theo **từng `source_id`** khi cần danh sách nguồn hiện hành; không cộng tất cả phiên bản lịch sử. |
+| `volume_line.area_source_revision` | Bản nguồn đã nhận. Join bằng **cả hai cột FK** để lấy đúng chứng từ và số liệu nguồn của dòng OUT. |
+| `volume_line.version` | Phiên bản của dòng OUT, độc lập với phiên bản nguồn. Tiếp nhận lần đầu tạo v1; cập nhật bản nguồn mới tăng version trên chính dòng OUT cũ. |
+| `volume_period.revision` | Phiên bản tổng hợp của kỳ, độc lập với hai giá trị trên. Đây là cột đã có, không phải cột mới. |
+| `volume_line.confirmed_by`, `confirmed_at` | Khi tiếp nhận nguồn, dùng người/thời điểm xác nhận tại ARE-05; `recorded_by`, `recorded_at` lưu người/thời điểm ghi nhận vào OUT. |
+| `volume_line.area_code_snapshot`, `area_name_snapshot` | Khi tiếp nhận, dùng mã/tên lưu trên phiên bản nguồn; không thay bằng tên hiện tại trong danh mục khu vực. |
+| `attachment`, `volume_line_version` | Dùng lại các bảng hiện có để liên kết chứng từ, lưu trước/sau, lý do và người cập nhật OUT. Không có bảng chứng từ hoặc bảng lịch sử OUT mới trong migration này. |
+| `volume_period_version` | Tiếp tục lưu snapshot khi khóa kỳ. Không thay schema trong hai migration này. |
+
+Không có cột trạng thái “Chờ tiếp nhận/Đã tiếp nhận” trên `area_output_source`. Trạng thái được suy ra từ dòng OUT liên kết và phiên bản đã nhận:
+
+- Chưa có dòng OUT liên kết: nguồn chưa được tiếp nhận.
+- Phiên bản nguồn mới nhất lớn hơn `volume_line.area_source_revision`: còn bản xác nhận lại cần nhận.
+- Phiên bản đã nhận bằng bản nguồn mới nhất: đã tiếp nhận bản hiện hành.
+
+Ví dụ: nguồn v1 = 15 TEU đã nhận vào OUT v1. Trưởng phòng thêm nguồn v2 = 12 TEU thì OUT vẫn giữ 15 TEU cho đến khi nhân viên tiếp nhận v2. Sau đó **cùng ID dòng OUT** thành 12 TEU, OUT v2; bản nguồn v1 và lịch sử 15 → 12 vẫn được giữ.
+
+Khi bàn giao bản mới cho nguồn đã tiếp nhận, application tăng revision kỳ, đưa kỳ về `Draft` và xóa thông tin lần trình (`submitted_revision`, `submitted_by`, `submitted_at`). Dòng còn chờ bản nguồn mới bị loại khỏi tổng hợp đủ điều kiện và chặn trình/khóa toàn kỳ. Đây là hành vi application trên các cột đã có.
+
+DB bổ sung constraint trigger `require_current_area_output_source` trên `volume_period`: khi chuyển sang `Locked`, kiểm tra ở cuối giao dịch và từ chối nếu dòng OUT đang liên kết bản nguồn cũ. Trigger này không tạo cột mới và không thay thế kiểm tra quyền tại API.
+
+### 4. Thay đổi từ commit trước: bỏ ngoại lệ sản lượng
+
+Migration `OutputRejectExceptions` thay đổi `qtkd.volume_line` như sau:
+
+- **Xóa cột `exception_code`**. Các query, DTO hoặc báo cáo đọc trực tiếp cột này cần cập nhật.
+- `confirmation_status` chỉ còn `Confirmed` hoặc NULL theo ràng buộc mới; `Exception` không còn là giá trị được phép. Đây là cột chuỗi, **không phải thay đổi PostgreSQL enum**.
+- Trước khi xóa cột, ghi audit `OUTPUT_EXCEPTION_RETIRED` cho dòng có trạng thái `Exception` hoặc có `exception_code`. `value_before` giữ `exceptionCode`, `version`, `periodId`; `status_before` giữ trạng thái cũ.
+- Dòng đang `Exception` được đặt `confirmation_status`, `confirmed_by`, `confirmed_at` về NULL. Giữ dòng sản lượng, số lượng, chứng từ và lịch sử; không tự coi dữ liệu này đã được đối soát hợp lệ.
+- Thêm CHECK `volume_line_confirmation`: ba trường xác nhận cùng NULL, hoặc trạng thái `Confirmed` có đủ người và thời điểm xác nhận.
+- Thêm CHECK `volume_line_confirmed_on_write` với **`NOT VALID`**: giữ được dòng cũ chưa xác nhận, nhưng lần INSERT/UPDATE tiếp theo phải đáp ứng điều kiện xác nhận nếu có `record_code`. Không tự `VALIDATE CONSTRAINT` trước khi xử lý hết dữ liệu cũ liên quan.
+- Thay CHECK `volume_line_record_metadata` và hàm `require_output_lock_snapshot()`: khóa kỳ cần đúng revision đã trình, snapshot khóa, có dòng sản lượng, các dòng đã xác nhận và có phiên bản/chứng từ tương ứng.
+
+Không bổ sung bảng yêu cầu đối soát trong hai migration này. [ADR 0005](../docs/decisions/0005-output-reconciliation-hold.md) hiện ghi nhận quyết định thiết kế, không phải schema đã triển khai.
+
+### 5. Hướng dẫn đồng bộ cho nhóm
+
+Chạy từ thư mục `DB/`, dùng cấu hình kết nối riêng đã được nhóm cấp:
+
+```powershell
+npm run connection:check
+npm run migrate:status
+```
+
+Hai lệnh trên chỉ kiểm tra kết nối/trạng thái. Đối chiếu hai migration trong mục đầu với `qtkd.ef_migrations_history`; API không tự migrate khi khởi động.
+
+Người phụ trách DB áp dụng migration đã review bằng công cụ chuẩn:
+
+```powershell
+npm run migrate:deploy
+npm run migrate:status
+```
+
+`migrate:deploy` ghi lên DB cấu hình và áp **toàn bộ migration còn pending**, không chỉ hai migration OUT. Phối hợp dừng API phiên bản cũ trước khi đổi schema, đặc biệt vì cột `exception_code` bị xóa; chạy API tương thích sau khi schema sẵn sàng. Không chạy SQL migration thủ công, không reset/seed lại DB chung chỉ để nhận tính năng này.
+
+Cả hai migration đều **không hỗ trợ `Down`** để bảo toàn lịch sử. Nếu cần sửa schema hoặc dữ liệu sau nâng cấp, dùng migration tiến đã được review; không rollback bằng cách drop bảng/cột lịch sử.
+
+Sau nâng cấp, kiểm tra bảng mới, hai cột liên kết, FK/index/trigger và trạng thái migration; kiểm tra dữ liệu cũ chưa xác nhận trước khi trình kỳ. Kiểm thử hồi quy ở môi trường riêng theo [đặc tả API OUT](../docs/specs/outputs/list_api-output.md), gồm `npm run test:outputs` sau khi build API. Xem thêm [hướng dẫn DB](README.md) và [ADR 0004](../docs/decisions/0004-output-recording-and-filtering.md).

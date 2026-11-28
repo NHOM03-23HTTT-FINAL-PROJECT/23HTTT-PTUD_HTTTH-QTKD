@@ -433,6 +433,106 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("area_assignment", "qtkd");
                 });
 
+            modelBuilder.Entity("QTKD.Domain.Entities.AreaOutputSource", b =>
+                {
+                    b.Property<string>("AreaCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("area_code");
+
+                    b.Property<Guid>("AreaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("area_id");
+
+                    b.Property<string>("AreaName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("area_name");
+
+                    b.Property<string>("BillingPeriod")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("billing_period");
+
+                    b.Property<DateTime>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid>("ConfirmedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_id");
+
+                    b.Property<string>("EvidenceKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("evidence_key");
+
+                    b.Property<string>("EvidenceName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("evidence_name");
+
+                    b.Property<long>("EvidenceSize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("evidence_size");
+
+                    b.Property<DateTime>("PerformedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("performed_at");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("reference");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("ServiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("service_id");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("unit");
+
+                    b.HasKey("SourceId", "Revision")
+                        .HasName("area_output_source_pkey");
+
+                    b.HasIndex("AreaId", "ContractId", "Reference")
+                        .IsUnique()
+                        .HasDatabaseName("area_output_source_reference_key")
+                        .HasFilter("revision = 1");
+
+                    b.ToTable("area_output_source", "qtkd");
+                });
+
             modelBuilder.Entity("QTKD.Domain.Entities.AreaService", b =>
                 {
                     b.Property<Guid>("AreaId")
@@ -2106,6 +2206,14 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("area_name_snapshot");
 
+                    b.Property<Guid?>("AreaSourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("area_source_id");
+
+                    b.Property<int?>("AreaSourceRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("area_source_revision");
+
                     b.Property<string>("ConfirmationStatus")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -2173,6 +2281,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AreaId")
                         .HasDatabaseName("volume_line_area_id_idx");
+
+                    b.HasIndex("AreaSourceId")
+                        .IsUnique()
+                        .HasDatabaseName("volume_line_area_source_key");
 
                     b.HasIndex("ConfirmedBy")
                         .HasDatabaseName("volume_line_confirmed_by_idx");
@@ -2920,6 +3032,37 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.Navigation("Area");
                 });
 
+            modelBuilder.Entity("QTKD.Domain.Entities.AreaOutputSource", b =>
+                {
+                    b.HasOne("QTKD.Domain.Entities.Area", null)
+                        .WithMany()
+                        .HasForeignKey("AreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("area_output_source_area_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
+                        .WithMany()
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("area_output_source_contract_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.Service", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("area_output_source_service_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("area_output_source_confirmed_by_fkey");
+                });
+
             modelBuilder.Entity("QTKD.Domain.Entities.AreaService", b =>
                 {
                     b.HasOne("QTKD.Domain.Entities.Area", "Area")
@@ -3403,6 +3546,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("QTKD.Domain.Entities.VolumeLine", b =>
                 {
+                    b.HasOne("QTKD.Domain.Entities.AreaOutputSource", null)
+                        .WithMany()
+                        .HasForeignKey("AreaSourceId", "AreaSourceRevision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("volume_line_area_source_fkey");
+
                     b.HasOne("QTKD.Domain.Entities.Area", null)
                         .WithMany()
                         .HasForeignKey("AreaId")
