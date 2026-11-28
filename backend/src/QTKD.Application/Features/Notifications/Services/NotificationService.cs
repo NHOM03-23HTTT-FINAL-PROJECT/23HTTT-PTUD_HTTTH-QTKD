@@ -29,6 +29,6 @@ public sealed class NotificationService(INotificationRepository repository)
     {
         var n = record.Entity;
         return new NotificationItem(n.NotificationId, NotificationKinds.Of(n.Content), n.RecordType.ToString(), n.RecordId,
-            record.RecordTitle, n.Content, n.IsRead, n.CreatedAt, record.RecordCode);
+            record.RecordTitle, NotificationKinds.Display(n.Content), n.IsRead, n.CreatedAt, record.RecordCode);
     }
 }

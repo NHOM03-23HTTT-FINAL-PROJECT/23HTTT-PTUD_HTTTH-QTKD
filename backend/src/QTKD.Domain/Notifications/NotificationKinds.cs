@@ -61,6 +61,42 @@ public static partial class NotificationKinds
         };
     }
 
+    private static readonly Dictionary<string, string> StatusPhrases = new(StringComparer.Ordinal)
+    {
+        ["draft"] = "đã chuyển về bản nháp",
+        ["submitted"] = "đã được trình duyệt",
+        ["under-review"] = "đang chờ rà soát",
+        ["revision-requested"] = "đã bị yêu cầu chỉnh sửa",
+        ["rejected"] = "đã bị từ chối",
+        ["approved"] = "đã được phê duyệt",
+        ["cancelled"] = "đã bị hủy",
+        ["signing"] = "đang trong quá trình ký",
+        ["signed"] = "đã được ký",
+        ["active"] = "đã có hiệu lực",
+        ["expired"] = "đã hết hiệu lực",
+        ["effective"] = "đã có hiệu lực",
+        ["superseded"] = "đã được thay thế",
+    };
+
+    /// <summary>Readable text of a stored content; decision messages are reworded, others are returned as is.</summary>
+    public static string Display(string content)
+    {
+        if (Of(content) is not (General or ReviewRequired or ApprovalResult or RevisionRequested)) return content;
+        var match = StoredDecisionPattern().Match(content);
+        if (!match.Success) return content;
+        var status = PascalBoundary().Replace(match.Groups[3].Value, "-$1").ToLowerInvariant();
+        var phrase = StatusPhrases.GetValueOrDefault(status, "đã được cập nhật trạng thái");
+        var reason = match.Groups[4].Value.Trim();
+        var text = $"{match.Groups[1].Value} \"{match.Groups[2].Value}\" {phrase}.";
+        return reason.Length == 0 ? text : $"{text} Lý do: {reason}";
+    }
+
     [GeneratedRegex(@"^Hồ sơ .*?: (under-review|approved|rejected|revision-requested)\. ", RegexOptions.Singleline)]
     private static partial Regex DecisionPattern();
+
+    [GeneratedRegex(@"^(Hồ sơ|Bảng giá) (.+?): ([A-Za-z-]+)\.(?: (.*))?$", RegexOptions.Singleline)]
+    private static partial Regex StoredDecisionPattern();
+
+    [GeneratedRegex(@"(?<=[a-z])([A-Z])")]
+    private static partial Regex PascalBoundary();
 }
