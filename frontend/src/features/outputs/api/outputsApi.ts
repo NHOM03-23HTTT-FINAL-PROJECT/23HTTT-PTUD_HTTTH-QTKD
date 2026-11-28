@@ -1,5 +1,5 @@
 import { api, ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
-import type { AreaHandover, AreaSource, Evidence, OutputDraft, OutputLine, OutputOptions, OutputPeriod, PeriodDetail } from '../types/output';
+import type { AreaHandover, AreaSource, Evidence, OutputDraft, OutputLine, OutputOptions, OutputPeriod, PeriodDetail, OutputFilterOptions, OutputInputOptions } from '../types/output';
 
 type NewDraft = OutputDraft & { sourceKey: string; file: File | null };
 const base = '/outputs';
@@ -17,11 +17,15 @@ function entry(contractId: string, billingPeriod: string, lines: NewDraft[]) {
   return form({ contractId, billingPeriod, lines: lines.map(({ file, ...line }) => line) }, lines.map(line => line.file));
 }
 
-async function download(path: string, name: string) {
+async function fileBlob(path: string) {
   const token = await getContractAccessToken();
   const response = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${token}` } });
   if (!response.ok) throw new ApiError((await response.json().catch(() => ({}))).code ?? 'FILE_UNAVAILABLE', response.status);
-  const href = URL.createObjectURL(await response.blob());
+  return response.blob();
+}
+
+async function download(path: string, name: string) {
+  const href = URL.createObjectURL(await fileBlob(path));
   const link = document.createElement('a');
   link.href = href;
   link.download = name;
@@ -31,7 +35,14 @@ async function download(path: string, name: string) {
 
 export const outputsApi = {
   options: () => api<OutputOptions>(`${base}/options`),
-  list: (query: URLSearchParams) => api<{ items: OutputLine[]; total: number }>(`${base}?${query}`),
+  filterOptions: (query: URLSearchParams, signal?: AbortSignal) => api<OutputFilterOptions>(`${base}/filter-options?${query}`, { signal }),
+  inputOptions: (contractId = '', performedAt = '', lineId = '', signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (contractId) query.set('contractId', contractId);
+    if (performedAt) query.set('performedAt', performedAt);
+    return api<OutputInputOptions>(`${base}${lineId ? `/${lineId}` : ''}/entry-options?${query}`, { signal });
+  },
+  list: (query: URLSearchParams, signal?: AbortSignal) => api<{ items: OutputLine[]; total: number }>(`${base}?${query}`, { signal }),
   get: (id: string) => api<OutputLine>(`${base}/${id}`),
   check: (contractId: string, period: string, lines: NewDraft[]) =>
     api<{ lines: { index: number; error: string | null; missingPrice: boolean }[] }>(`${base}/check`, {
@@ -57,4 +68,5 @@ export const outputsApi = {
   transition: (period: OutputPeriod, action: 'submit' | 'return' | 'lock', reason?: string) =>
     api<PeriodDetail>(`${base}/periods/${period.id}/${action}`, { method: 'POST', body: json({ revision: period.revision, reason }) }),
   download: (line: string, evidence: Evidence) => download(`${base}/${line}/files/${evidence.id}`, evidence.name),
+  preview: (line: string, evidence: Evidence) => fileBlob(`${base}/${line}/files/${evidence.id}`),
 };

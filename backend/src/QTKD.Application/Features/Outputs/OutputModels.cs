@@ -15,9 +15,16 @@ public sealed record AreaSourceItem(Guid Id, int Revision, string Reference, Gui
     Guid? OutputId, int? OutputVersion, int? ReceivedRevision, bool Locked);
 public sealed record OutputFilter(Guid? CustomerId, Guid? ContractId, Guid? ServiceId, Guid? AreaId, DateOnly? From, DateOnly? To, string? Status, int Page = 1);
 public sealed record OutputUpload(Stream Content, string Name, long Length);
-public sealed record OutputChoice(Guid Id, string Label, string? Unit = null);
-public sealed record OutputContract(Guid Id, string Code, Guid CustomerId, string Customer);
+public sealed record OutputChoice(Guid Id, string Label, string? Unit = null, bool RequiresArea = false);
+public sealed record OutputContract(Guid Id, string Code, Guid CustomerId, string Customer, DateTime? SignedAt = null);
 public sealed record OutputOptions(IReadOnlyList<OutputContract> Contracts, IReadOnlyList<OutputChoice> Services, IReadOnlyList<OutputChoice> Areas);
+public sealed record OutputFilterOptions(IReadOnlyList<OutputChoice> Customers, IReadOnlyList<OutputContract> Contracts,
+    IReadOnlyList<OutputChoice> Services, IReadOnlyList<OutputChoice> Areas, IReadOnlyList<string> Statuses);
+public sealed record OutputInputQuery(Guid? ContractId, DateTimeOffset? PerformedAt);
+public sealed record OutputServiceArea(Guid ServiceId, Guid? AreaId);
+public sealed record OutputInputOptions(IReadOnlyList<OutputContract> Contracts, IReadOnlyList<OutputChoice> Services,
+    IReadOnlyList<OutputChoice> Areas, IReadOnlyList<OutputServiceArea> Pairs, Guid? ContractId, DateTime? SignedAt,
+    bool Locked, string? Error);
 public sealed record OutputCheck(int Index, string? Error, bool MissingPrice);
 public sealed record OutputFile(Guid Id, string Name, long Size, DateTime UploadedAt);
 public sealed record OutputHistory(int Version, string Reason, string ChangedBy, DateTime ChangedAt, Guid AttachmentId,
@@ -27,6 +34,8 @@ public sealed record OutputListItem(Guid Id, string? Code, Guid PeriodId, string
     string? Unit, DateTime? PerformedAt, string? SourceKind, string? SourceKey, string? Status,
     string? RecordedBy, DateTime? RecordedAt, int? Version, Guid? AreaSourceId, int? AreaSourceRevision)
 {
+    public Guid ContractId { get; init; }
+    public int? LockedRevision { get; init; }
     public IReadOnlyList<OutputFile> Files { get; init; } = [];
     public IReadOnlyList<OutputHistory> Adjustments { get; init; } = [];
 }

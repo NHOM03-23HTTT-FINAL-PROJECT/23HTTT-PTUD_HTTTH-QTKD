@@ -19,6 +19,20 @@ public sealed class OutputsController(OutputService service, ICurrentActor actor
     [HttpGet("options")]
     public async Task<OutputOptions> Options(CancellationToken ct) => await service.Options(await actor.Get(ct), ct);
 
+    [HttpGet("filter-options")]
+    public async Task<OutputFilterOptions> FilterOptions([FromQuery] OutputFilter filter, CancellationToken ct) =>
+        await service.FilterOptions(await actor.Get(ct), filter, ct);
+
+    [HttpGet("entry-options")]
+    [Authorize(Policy = "outputs.create")]
+    public async Task<OutputInputOptions> EntryOptions([FromQuery] OutputInputQuery query, CancellationToken ct) =>
+        await service.InputOptions(await actor.Get(ct), query, null, ct);
+
+    [HttpGet("{id:guid}/entry-options")]
+    [Authorize(Policy = "outputs.adjust")]
+    public async Task<OutputInputOptions> AdjustmentOptions(Guid id, [FromQuery] OutputInputQuery query, CancellationToken ct) =>
+        await service.InputOptions(await actor.Get(ct), query, id, ct);
+
     [HttpGet]
     public async Task<object> List([FromQuery] OutputFilter filter, CancellationToken ct) => await service.List(await actor.Get(ct), filter, ct);
 

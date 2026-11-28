@@ -8,6 +8,8 @@ namespace QTKD.Application.Common.Interfaces;
 public interface IOutputRepository
 {
     Task<OutputOptions> Options(Actor actor, DateTime now, CancellationToken ct);
+    Task<OutputFilterOptions> FilterOptions(Actor actor, OutputFilter filter, DateTime now, CancellationToken ct);
+    Task<OutputInputOptions> InputOptions(Actor actor, OutputInputQuery query, Guid? lineId, DateTime now, CancellationToken ct);
     Task<(IReadOnlyList<OutputListItem> Items, int Total)> List(Actor actor, OutputFilter filters, DateTime now, CancellationToken ct);
     Task<OutputListItem> Get(Actor actor, Guid lineId, DateTime now, CancellationToken ct);
     Task<FileMetadata> File(Actor actor, Guid lineId, Guid fileId, DateTime now, CancellationToken ct);

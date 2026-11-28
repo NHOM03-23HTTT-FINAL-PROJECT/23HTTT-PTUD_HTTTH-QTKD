@@ -10,6 +10,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { hash } from 'bcryptjs';
 import pg from 'pg';
+import { verifyOutputFilters } from './outputs-filters.mjs';
+import { captureOutputUi, verifyOutputsUi } from './outputs-ui.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const infrastructure = join(root, 'backend/src/QTKD.Infrastructure/Persistence');
@@ -92,7 +94,7 @@ function payload(data, fileCount = 1) {
   return form;
 }
 
-async function browserFlow(port, apiPort) {
+async function browserFlow(port, apiPort, fixtures) {
   const { chromium } = await import(pathToFileURL(playwright).href);
   const vite = spawn(process.execPath, [join(root, 'frontend/node_modules/vite/bin/vite.js'),
     '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
@@ -113,9 +115,20 @@ async function browserFlow(port, apiPort) {
     }
     browser = await chromium.launch({ executablePath: process.env.QTKD_BROWSER_EXECUTABLE, headless: true });
     async function open(id, path) {
-      const page = await browser.newPage({ viewport: { width: 1440, height: 930 } });
+      const page = await browser.newPage({ viewport: { width: 1440, height: 1080 }, locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh' });
       page.setDefaultTimeout(15_000);
       page.on('pageerror', error => pageErrors.push(error.message));
+      page.on('response', async response => {
+        if (response.url().includes('/api/v1/outputs') && !response.ok()) {
+          const body = await response.text().catch(() => 'unavailable');
+          console.error('UI output request failed:', response.status(), new URL(response.url()).pathname + new URL(response.url()).search, body);
+          let trace;
+          try { trace = JSON.parse(body).traceId; } catch { return; }
+          if (trace) for (const line of logs.split('\n').filter(line => line.includes(trace) && line.includes('"LogLevel":"Error"'))) {
+            try { console.error('UI API diagnostic:', JSON.parse(line).Exception?.split('\n').slice(0, 14).join('\n')); } catch { /* partial log line */ }
+          }
+        }
+      });
       await page.goto(url + path);
       await page.locator('input[name=username]').fill(tables.user_account.find(user => user.user_account_id === id).username);
       await page.locator('input[name=password]').fill(password);
@@ -127,26 +140,32 @@ async function browserFlow(port, apiPort) {
     await page.getByRole('combobox', { name: /^Khách hàng/ }).selectOption(ids.customer);
     await page.getByRole('combobox', { name: /^Hợp đồng/ }).selectOption(ids.contract);
     await page.getByLabel('Kỳ ghi nhận *').fill('2027-01');
+    await page.getByLabel('Thời điểm phát sinh (UTC+7) *').fill('2027-01-06T09:30:37');
     await page.getByRole('combobox', { name: /^Loại dịch vụ/ }).selectOption(ids.lifting);
     await page.getByLabel('Số lượng *').fill('11');
-    await page.getByLabel('Thời điểm thực hiện *').fill('2027-01-06T09:30:37');
-    await page.getByRole('combobox', { name: 'Khu vực', exact: true }).selectOption(ids.block);
+    await page.getByRole('combobox', { name: /^Khu vực/ }).selectOption(ids.block);
     await page.getByLabel('Mã dòng chứng từ *').fill('BROWSER-OUT-01');
     await page.getByLabel('Đính kèm chứng từ *').setInputFiles({
       name: 'browser.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nBrowser test'),
     });
-    if (process.env.QTKD_OUTPUTS_SCREENSHOT_DIR)
-      await page.screenshot({ path: join(process.env.QTKD_OUTPUTS_SCREENSHOT_DIR, 'outputs-entry.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Xem', exact: true }).click();
+    await page.getByRole('alertdialog').waitFor();
+    await page.getByRole('button', { name: 'Đóng', exact: true }).last().click();
+    await page.getByText('Đăng nhập thành công', { exact: true }).waitFor({ state: 'hidden', timeout: 10000 });
+    await captureOutputUi(page, 'outputs-entry');
     await page.getByRole('button', { name: 'Kiểm tra dữ liệu' }).click();
     await page.getByRole('button', { name: 'Xác nhận ghi nhận' }).click();
     await page.getByRole('heading', { name: 'Chi tiết sản lượng' }).waitFor();
     await page.getByRole('link', { name: 'Điều chỉnh', exact: true }).click();
-    assert.equal(await page.getByLabel('Thời điểm thực hiện *').inputValue(), '2027-01-06T09:30:37');
+    assert.equal(await page.getByLabel('Thời điểm phát sinh (UTC+7) *').inputValue(), '2027-01-06T09:30:37');
     await page.getByLabel('Số lượng *').fill('13');
     await page.getByLabel('Lý do điều chỉnh *').fill('Đối chiếu lại phiếu');
     await page.getByLabel('Đính kèm căn cứ *').setInputFiles({
       name: 'correction.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nBrowser correction'),
     });
+    await page.getByRole('button', { name: 'Rà soát điều chỉnh', exact: true }).waitFor({ state: 'visible' });
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Rà soát điều chỉnh' && !b.disabled));
+    await captureOutputUi(page, 'outputs-adjustment');
     await page.getByRole('button', { name: 'Rà soát điều chỉnh' }).click();
     await page.getByRole('button', { name: 'Lưu điều chỉnh' }).click();
     await page.getByRole('heading', { name: 'Điều chỉnh đã thực hiện' }).waitFor();
@@ -168,6 +187,7 @@ async function browserFlow(port, apiPort) {
       accounting.waitForEvent('download'), accounting.getByRole('button', { name: 'Tải xuống' }).first().click(),
     ]);
     assert(download.suggestedFilename().endsWith('.pdf'));
+    await verifyOutputsUi({ page, manager, url, fixtures, ids });
     assert.deepEqual(pageErrors, []);
     console.log('PASS browser: real login, Figma-based entry, adjustment, submit, manager lock and accountant download.');
   } finally {
@@ -232,10 +252,10 @@ try {
   const origin = browserPort ? `http://127.0.0.1:${browserPort}` : 'http://localhost:5173';
   const dbPort = nativePort ? Number(nativePort) : await freePort();
   if (!nativePort) {
-    socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: dbPort, maxConnections: 4 });
+    socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: dbPort, maxConnections: 32 });
     await socket.start();
   }
-  api = spawn('dotnet', [join(root, 'backend/src/QTKD.Api/bin/Debug/net10.0/QTKD.Api.dll'), '--urls', `http://127.0.0.1:${apiPort}`], {
+  api = spawn('dotnet', [process.env.QTKD_OUTPUTS_API_DLL ?? join(root, 'backend/src/QTKD.Api/bin/Debug/net10.0/QTKD.Api.dll'), '--urls', `http://127.0.0.1:${apiPort}`], {
     cwd: join(root, 'backend/src/QTKD.Api'), windowsHide: true,
     env: {
       ...process.env, ASPNETCORE_ENVIRONMENT: 'Testing', Notifications__Delivery__Enabled: 'false',
@@ -475,11 +495,13 @@ try {
     }
     console.log('PASS PostgreSQL concurrent recording versus locking.');
   }
-  if (browserPort) await browserFlow(browserPort, apiPort);
+  const filterFixtures = await verifyOutputFilters({ db, ids, tables, signing, insertFixture, request, payload, entry, staff, manager, accountant, sales, password });
+  if (browserPort) await browserFlow(browserPort, apiPort, filterFixtures);
 
   console.log('PASS OUT upgrade, multi-line capture, scope checks, deduplication, document download, versions, review, return, locking and rejection of invalid outputs.');
 } catch (error) {
-  console.error(logs.slice(-14_000));
+  console.error(error);
+  if (process.env.QTKD_OUTPUTS_DEBUG) console.error(logs.slice(-14_000));
   throw error;
 } finally {
   if (api && api.exitCode === null) {

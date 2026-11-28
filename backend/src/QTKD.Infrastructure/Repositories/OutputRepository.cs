@@ -93,27 +93,21 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
             p.BillingPeriod, p.Status.ToString(), service.ServiceId, service.ServiceName, l.AreaId,
             l.AreaCodeSnapshot ?? (area == null ? null : area.AreaCode), l.AreaNameSnapshot ?? (area == null ? null : area.AreaName),
              l.Quantity, l.Unit, l.PerformedAt, l.SourceKind, l.SourceKey, l.ConfirmationStatus,
-            user == null ? null : user.FullName, l.RecordedAt, l.Version, l.AreaSourceId, l.AreaSourceRevision);
+            user == null ? null : user.FullName, l.RecordedAt, l.Version, l.AreaSourceId, l.AreaSourceRevision)
+        {
+            ContractId = c.ContractId,
+            LockedRevision = p.Status == VolumeStatus.Locked
+                ? db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == p.VolumePeriodId).Max(v => (int?)v.Revision)
+                : null,
+        };
 
     public async Task<(IReadOnlyList<OutputListItem> Items, int Total)> List(Actor actor, OutputFilter filters, DateTime now, CancellationToken ct)
     {
-        var lines = ScopedLines(actor, now);
-        if (filters.CustomerId is Guid customer) lines = lines.Where(l => AllPeriods.Any(p =>
-            p.VolumePeriodId == l.VolumePeriodId && db.Contracts.Any(c => c.ContractId == p.ContractId && c.CustomerId == customer)));
-        if (filters.ContractId is Guid contract) lines = lines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && p.ContractId == contract));
-        if (filters.ServiceId is Guid service) lines = lines.Where(l => l.ServiceId == service);
-        if (filters.AreaId is Guid area) lines = lines.Where(l => l.AreaId == area);
-        if (filters.From is DateOnly from) lines = lines.Where(l => l.PerformedAt >= LocalMidnight(from));
-        if (filters.To is DateOnly to) lines = lines.Where(l => l.PerformedAt < LocalMidnight(to.AddDays(1)));
-        if (filters.Status is "Locked" or "Open")
-        {
-            var locked = filters.Status == "Locked";
-            lines = lines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && (p.Status == VolumeStatus.Locked) == locked));
-        }
+        var lines = FilterLines(ScopedLines(actor, now), filters);
         var total = await lines.CountAsync(ct);
         var items = await Views(lines.OrderByDescending(l => l.PerformedAt).ThenBy(l => l.VolumeLineId)
             .Skip((filters.Page - 1) * 20).Take(20)).ToListAsync(ct);
-        return (items.OrderByDescending(l => l.PerformedAt).ThenBy(l => l.Id).ToArray(), total);
+        return (await WithDetails(items.OrderByDescending(l => l.PerformedAt).ThenBy(l => l.Id).ToList(), ct), total);
     }
 
     public async Task<OutputListItem> Get(Actor actor, Guid lineId, DateTime now, CancellationToken ct)

@@ -1,8 +1,15 @@
-export type Choice = { id: string; label: string; unit?: string };
+export type Choice = { id: string; label: string; unit?: string; requiresArea?: boolean };
 export type OutputOptions = {
-  contracts: { id: string; code: string; customerId: string; customer: string }[];
+  contracts: { id: string; code: string; customerId: string; customer: string; signedAt?: string | null }[];
   services: Choice[];
   areas: Choice[];
+};
+
+export type OutputFilters = { customerId: string; contractId: string; serviceId: string; areaId: string; from: string; to: string; status: string };
+export type OutputFilterOptions = OutputOptions & { customers: Choice[]; statuses: string[] };
+export type OutputInputOptions = OutputOptions & {
+  pairs: { serviceId: string; areaId: string | null }[];
+  contractId: string | null; signedAt: string | null; locked: boolean; error: string | null;
 };
 
 export type OutputDraft = {
@@ -33,6 +40,8 @@ export type OutputLine = Omit<OutputDraft, 'unit' | 'performedAt'> & {
   id: string;
   code: string | null;
   periodId: string;
+  contractId: string;
+  lockedRevision: number | null;
   contractCode: string;
   customer: string;
   billingPeriod: string;
