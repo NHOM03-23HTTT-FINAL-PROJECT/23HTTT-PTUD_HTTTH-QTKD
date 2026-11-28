@@ -1,7 +1,5 @@
 # QTKD — Quản trị kinh doanh logistics
 
-Ứng dụng quản lý nghiệp vụ logistics theo kế hoạch Sprint 1. Nhánh TASK-022/023 bổ sung Identity: đăng nhập/đăng xuất, phiên, tài khoản, phòng ban, vai trò và quyền. Các module nghiệp vụ khác hiện chủ yếu là FE prototype; chưa nghiệm thu toàn bộ Sprint 1.
-
 ## Công nghệ và vị trí source
 
 | Phần | Công nghệ / thư mục |
