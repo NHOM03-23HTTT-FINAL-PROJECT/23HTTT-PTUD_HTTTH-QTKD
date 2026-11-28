@@ -31,6 +31,7 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
   const [error, setError] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<number>();
   const { period, lines, groups, blockers, warnings } = data;
+  const hasMultipleGroups = groups.length > 1;
   const review = period.status === 'Confirmed';
   const manager = user?.permissions.has('outputs.lock');
   const canSubmit = user?.permissions.has('outputs.submit') && period.status === 'Draft';
@@ -43,7 +44,7 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
     } catch (failure) { setError(outputError(failure)); setAction(undefined); }
     finally { setBusy(false); }
   }
-  const group = selectedGroup === undefined ? undefined : groups[selectedGroup];
+  const group = hasMultipleGroups && selectedGroup !== undefined ? groups[selectedGroup] : undefined;
   const displayed = group ? lines.filter(line => line.serviceId === group.serviceId && line.areaId === group.areaId && line.unit === group.unit) : lines;
   return <>
     <OutputHeader title={period.status === 'Locked' ? 'Kỳ sản lượng đã khóa' : manager ? 'Xem xét khóa kỳ' : 'Chuẩn bị khóa kỳ'}
@@ -77,10 +78,10 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
     </Notice>}
     <Panel title="Sản lượng đủ điều kiện khóa">
       {groups.length ? <div className="out-table-wrap"><table className="out-table">
-        <thead><tr><th>Loại dịch vụ</th><th>Khu vực</th><th>Số bản ghi</th><th>Số lượng</th><th>Đơn vị tính</th><th>Thao tác</th></tr></thead>
+        <thead><tr><th>Loại dịch vụ</th><th>Khu vực</th><th>Số bản ghi</th><th>Số lượng</th><th>Đơn vị tính</th>{hasMultipleGroups && <th>Thao tác</th>}</tr></thead>
         <tbody>{groups.map((item, index) => <tr key={`${item.serviceId}:${item.areaId}:${item.areaName}:${item.unit}`}>
           <td>{item.service}</td><td>{item.areaName ?? '—'}</td><td>{item.count}</td><td>{outputQuantity(item.quantity, null)}</td><td>{item.unit}</td>
-          <td><Button variant="ghost" onClick={() => setSelectedGroup(index)}>Xem chi tiết</Button></td>
+          {hasMultipleGroups && <td><Button variant="ghost" onClick={() => setSelectedGroup(index)}>Xem chi tiết</Button></td>}
         </tr>)}</tbody>
       </table></div> : <p>Chưa có dòng đủ dữ liệu để tổng hợp.</p>}
     </Panel>
