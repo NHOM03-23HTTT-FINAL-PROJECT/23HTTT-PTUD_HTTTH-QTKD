@@ -55,4 +55,46 @@ public sealed class NotificationKindsTests
     [InlineData("hồ sơ HĐ A: approved. ")]
     [InlineData("Hồ sơ HĐ A: approved.")]
     public void Unknown_content_is_general(string content) => Assert.Equal(NotificationKinds.General, NotificationKinds.Of(content));
+
+    [Theory]
+    [InlineData("rejected", "không thích", "Hồ sơ \"Hợp đồng dịch vụ logistics\" đã bị từ chối. Lý do: không thích")]
+    [InlineData("approved", null, "Hồ sơ \"Hợp đồng dịch vụ logistics\" đã được phê duyệt.")]
+    [InlineData("revision-requested", "  ", "Hồ sơ \"Hợp đồng dịch vụ logistics\" đã bị yêu cầu chỉnh sửa.")]
+    [InlineData("under-review", "Ổn", "Hồ sơ \"Hợp đồng dịch vụ logistics\" đang chờ rà soát. Lý do: Ổn")]
+    [InlineData("cancelled", null, "Hồ sơ \"Hợp đồng dịch vụ logistics\" đã bị hủy.")]
+    [InlineData("on-hold", "x", "Hồ sơ \"Hợp đồng dịch vụ logistics\" đã được cập nhật trạng thái. Lý do: x")]
+    public void Decision_displays_in_vietnamese(string status, string? comment, string expected) =>
+        Assert.Equal(expected, NotificationKinds.Display(NotificationKinds.Decision("Hợp đồng dịch vụ logistics", status, comment)));
+
+    [Fact]
+    public void Every_contract_status_has_a_phrase()
+    {
+        foreach (var status in Enum.GetNames<QTKD.Domain.Enums.ContractStatus>())
+        {
+            var kebab = string.Concat(status.Select((c, i) => i > 0 && char.IsUpper(c) ? "-" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
+            Assert.DoesNotContain("cập nhật trạng thái", NotificationKinds.Display(NotificationKinds.Decision("HĐ A", kebab, null)));
+        }
+    }
+
+    [Theory]
+    [InlineData("Bảng giá BG-000001: Approved. Đồng ý", "Bảng giá \"BG-000001\" đã được phê duyệt. Lý do: Đồng ý")]
+    [InlineData("Bảng giá BG-000001: RevisionRequested. ", "Bảng giá \"BG-000001\" đã bị yêu cầu chỉnh sửa.")]
+    [InlineData("Bảng giá BG-000001: Rejected. Sai giá", "Bảng giá \"BG-000001\" đã bị từ chối. Lý do: Sai giá")]
+    public void Price_list_decision_displays_in_vietnamese(string content, string expected) =>
+        Assert.Equal(expected, NotificationKinds.Display(content));
+
+    [Fact]
+    public void Every_price_list_status_has_a_phrase()
+    {
+        foreach (var status in Enum.GetNames<QTKD.Domain.Enums.PriceListStatus>())
+            Assert.DoesNotContain("cập nhật trạng thái", NotificationKinds.Display($"Bảng giá BG-1: {status}. "));
+    }
+
+    [Fact]
+    public void Display_leaves_other_messages_unchanged()
+    {
+        var content = NotificationKinds.SigningReadyMessage("PL-000001", "Phụ lục A");
+        Assert.Equal(content, NotificationKinds.Display(content));
+        Assert.Equal("Hồ sơ HD-1 đã hủy. Dừng rà soát và phê duyệt.", NotificationKinds.Display("Hồ sơ HD-1 đã hủy. Dừng rà soát và phê duyệt."));
+    }
 }
