@@ -13,15 +13,8 @@ import { ApiError } from '@/lib/http/client';
 import { formatDateTime } from '@/utils/format';
 import type { ActivityItem, StatItem } from '../types/dashboard';
 import { adminDashboardApi, type AdminDepartment, type AdminUser } from '../api/adminDashboardApi';
-import { ActionQueueCard, ActivityCard, DashboardHeader, PanelCard, QuickLinksCard, type QueueTab, StatGrid, TableCard, WorkflowCard } from './DashboardCards';
+import { ActionQueueCard, ActivityCard, DashboardHeader, PanelCard, type QueueTab, StatGrid, TableCard, WorkflowCard } from './DashboardCards';
 import { CodeLink, LOADING, LoadState, Stack } from './workspaceShared';
-
-const ADMIN_QUICK_LINKS = [
-  { label: 'Tài khoản người dùng', icon: 'users' as const, to: '/quan-tri/tai-khoan' },
-  { label: 'Vai trò và phân quyền', icon: 'shield' as const, to: '/quan-tri/vai-tro' },
-  { label: 'Nhật ký hệ thống', icon: 'activity' as const, to: ROUTES.auditLogs },
-  { label: 'Danh mục dùng chung', icon: 'list' as const, to: '/quan-tri/danh-muc' },
-];
 
 const USER_STATUS_BADGE: Record<string, { label: string; tone: 'success' | 'warning' | 'neutral' }> = {
   Active: { label: 'Hoạt động', tone: 'success' },
@@ -200,7 +193,6 @@ export function AdminWorkspace({ user, forbidden }: { user: CurrentUser; forbidd
           </TableCard>
         </div>
         <div className="dash-main__side">
-          <QuickLinksCard links={ADMIN_QUICK_LINKS} />
           <WorkflowCard
             title="Quy trình phê duyệt Hợp đồng"
             version="Trưởng phòng hiện tại của từng bước"

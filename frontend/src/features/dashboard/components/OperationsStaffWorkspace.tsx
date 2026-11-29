@@ -4,18 +4,10 @@ import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { ROUTES } from '@/constants/routes';
 import { PeriodBadge } from '@/features/outputs/components/OutputStatus';
 import { operationsDashboardApi, type OperationsStaffDashboard } from '../api/operationsDashboardApi';
-import type { OperationsStaffDashboardData, QuickLink, StatItem } from '../types/dashboard';
-import { AreaTreeCard, DashboardHeader, PanelCard, QuickLinksCard, StatGrid, TableCard } from './DashboardCards';
+import type { OperationsStaffDashboardData, StatItem } from '../types/dashboard';
+import { AreaTreeCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
 import { AREA_COLUMNS, MISSING_INFO_AREAS_PATH } from './OperationsWorkspaces';
 import { FirstTaskCard, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
-
-const QUICK_LINKS: QuickLink[] = [
-  { label: 'Ghi nhận sản lượng', icon: 'activity', to: ROUTES.outputCreate },
-  { label: 'Sản lượng theo khu vực', icon: 'list', to: ROUTES.outputs },
-  { label: 'Tra cứu khu vực', icon: 'map-pin', to: ROUTES.areaLookup },
-  { label: 'Sơ đồ phân cấp', icon: 'layers', to: ROUTES.areaHierarchy },
-  { label: 'Tạo khu vực', icon: 'file-plus', to: ROUTES.areaCreate },
-];
 
 type OutputRow = OperationsStaffDashboard['outputs'][number];
 
@@ -111,7 +103,6 @@ export function OperationsStaffWorkspace({ user, forbidden, areas, areasError, o
           ) : (
             <PanelCard title="Sơ đồ phân cấp mặt bằng"><AreaBlockMessage error={areasError} onRetry={onRetryAreas} /></PanelCard>
           )}
-          <QuickLinksCard links={QUICK_LINKS} />
         </div>
       </div>
     </>

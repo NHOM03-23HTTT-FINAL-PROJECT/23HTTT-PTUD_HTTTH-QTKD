@@ -254,15 +254,6 @@ test('permission rejection takes precedence over unavailable content and preserv
   assert.ok(!api.renderProbe(user).includes('business-screen-mounted'));
 });
 
-test('sales manager dashboard exposes only A2 quick links', () => {
-  assert.deepEqual(
-    api.SALES_MANAGER_QUICK_LINKS.map(link => link.label),
-    ['Danh sách khách hàng', 'Danh sách hợp đồng', 'Theo dõi tiến độ', 'Tra cứu khu vực'],
-  );
-  assert.ok(!api.SALES_MANAGER_QUICK_LINKS.some(link =>
-    ['Tạo hợp đồng', 'Tạo khách hàng', 'Phân công người duyệt'].includes(link.label)));
-});
-
 test('operations sidebar shows A4 actions only to an area manager', () => {
   const groups = api.WORKSPACE_NAV['khai-thac'];
   const visibleTo = permissions => groups
@@ -281,19 +272,7 @@ test('operations sidebar shows A4 actions only to an area manager', () => {
   assert.deepEqual(managerGroups.map(group => group.title), ['KHU VỰC', 'QUẢN LÝ KHU VỰC']);
 });
 
-test('legal staff dashboard exposes the A6 quick links', () => {
-  assert.deepEqual(
-    api.LEGAL_STAFF_QUICK_LINKS.map(link => link.label),
-    ['Chờ rà soát pháp lý', 'Đã rà soát', 'Danh sách hợp đồng', 'Theo dõi tiến độ'],
-  );
-});
-
-test('legal manager dashboard adds the A7 assignment workspace and manager quick link', () => {
-  assert.deepEqual(
-    api.LEGAL_MANAGER_QUICK_LINKS.map(link => link.label),
-    ['Phân công người duyệt', 'Chờ rà soát pháp lý', 'Đã rà soát', 'Danh sách hợp đồng', 'Theo dõi tiến độ'],
-  );
-
+test('legal sidebar guards the assignment page with its permission', () => {
   const legalItems = api.WORKSPACE_NAV['phap-che'].flatMap(group => group.items);
   const assignment = legalItems.find(item => item.label === 'Phân công người duyệt');
   assert.equal(assignment.permission, 'approvals.assign');
