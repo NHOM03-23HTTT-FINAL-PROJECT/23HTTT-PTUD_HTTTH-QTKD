@@ -67,7 +67,7 @@ export function useCreateCustomerForm({ onCreated, onSessionEnded }: Options) {
     alert = isOnlyMissingContact(clientErrors) ? { kind: 'no-contact' } : { kind: 'invalid', count: clientErrorCount };
   }
 
-  async function submit(saved?: { code: string; version: number } | null): Promise<SubmitOutcome> {
+  async function submit(): Promise<SubmitOutcome> {
     if (inFlight.current || !user) return 'busy';
     setAttempted(true);
     if (Object.keys(validateCustomerDraft(values)).length > 0) return 'invalid';
@@ -81,7 +81,6 @@ export function useCreateCustomerForm({ onCreated, onSessionEnded }: Options) {
         signedInAt: user.signedInAt,
         idempotencyKey: idempotencyKey.current,
         draft: values,
-        saved,
       });
       onCreated(result);
       return 'created';

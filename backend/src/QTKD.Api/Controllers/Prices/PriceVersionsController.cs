@@ -25,21 +25,6 @@ public sealed class PriceVersionsController(PriceVersionService prices, ICurrent
     public async Task<PriceView> Create(string code, RevisionRequest request, CancellationToken ct) =>
         await prices.Save((await currentActor.Get(ct)).Id, Session, await prices.IdOf(code, ct), request, false, ct);
 
-    [HttpGet("revision-draft")]
-    public async Task<object> RevisionDraft(string code, CancellationToken ct) =>
-        new { draft = await prices.Draft((await currentActor.Get(ct)).Id, Session, await prices.IdOf(code, ct), ct) };
-
-    [HttpPut("revision-draft"), RequireCsrf]
-    public async Task<RevisionDraftSaved> SaveRevisionDraft(string code, RevisionDraftRequest request, CancellationToken ct) =>
-        await prices.SaveDraft((await currentActor.Get(ct)).Id, Session, await prices.IdOf(code, ct), request, ct);
-
-    [HttpDelete("revision-draft"), RequireCsrf]
-    public async Task<IActionResult> DiscardRevisionDraft(string code, CancellationToken ct)
-    {
-        await prices.DiscardDraft((await currentActor.Get(ct)).Id, Session, await prices.IdOf(code, ct), ct);
-        return NoContent();
-    }
-
     [HttpPut("revision"), RequireCsrf]
     public async Task<PriceView> Update(string code, RevisionRequest request, CancellationToken ct) =>
         await prices.Save((await currentActor.Get(ct)).Id, Session, await prices.IdOf(code, ct), request, true, ct);

@@ -13,7 +13,7 @@ type Props = {
 };
 
 let counter = 0;
-export const lineKey = () => `line-${++counter}`;
+export const lineKey = () => `line-${Date.now()}-${++counter}`;
 
 /** Dòng giá của một dịch vụ/khu vực thuộc hợp đồng; số tiền để trống để nhân viên nhập. */
 export function newLine(item: PriceContractItem | undefined, units: string[]): PriceLineDraft {

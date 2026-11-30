@@ -7,11 +7,13 @@ using System.Text.RegularExpressions;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Customers;
 using QTKD.Domain.Identity;
+using QTKD.Application.Features.Drafts;
 using static QTKD.Application.Features.Customers.CustomerValidator;
 
 namespace QTKD.Application.Features.Customers;
 
-public sealed partial class CustomerService(ICustomerRepository repository, ICustomerStatusSource statusSource)
+public sealed partial class CustomerService(ICustomerRepository repository, ICustomerStatusSource statusSource,
+    IDocumentDraftRepository? drafts = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static string Hash(object value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, Json)));
@@ -31,6 +33,18 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         await repository.Find(actor, Code(code), locked, ct) ?? throw new BusinessException("NOT_FOUND", 404);
     private async Task<CustomerRecord> Find(CustomerActor actor, Guid id, CancellationToken ct) =>
         await repository.Find(actor, id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+    /// <summary>Version of a customer the actor may edit, for keeping a draft of one of its edit forms.</summary>
+    public async Task<int> EditDraftVersion(Guid actorId, string code, CancellationToken ct)
+    {
+        var actor = await Actor(actorId, ct);
+        var row = await Find(actor, Code(code), ct);
+        MayEdit(actor, row);
+        return row.Version;
+    }
+
+    private Task DeleteDraft(Guid actorId, string formKey, CancellationToken ct) =>
+        drafts?.DeleteAsync(actorId, formKey, ct) ?? Task.CompletedTask;
+
     private static void MayEdit(CustomerActor actor, CustomerRecord row)
     {
         if (actor.Role != UserRole.SalesManager && row.OwnerId != actor.Id) throw new BusinessException("FORBIDDEN", 403);
@@ -159,10 +173,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
             await Find(actor, replay.Customer.Code, ct);
             await tx.Commit(ct); return replay with { Replayed = true };
         }
-        var values = Values(Validate(request.Draft));
-        var inserted = request.DraftCode is { } draftCode
-            ? await repository.CompleteDraft(actor, Code(draftCode), request.DraftVersion ?? 0, values, ct)
-            : await repository.Insert(actor, values, ct);
+        var inserted = await repository.Insert(actor, Values(Validate(request.Draft)), ct);
         if (inserted.Id is not { } id)
         {
             var duplicate = inserted.Duplicate;
@@ -171,6 +182,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         }
         var row = await Find(actor, id, ct);
         await Audit(actorId, "CUSTOMER_CREATED", null, row, null, ct);
+        await DeleteDraft(actorId, DraftKeys.CustomerNew, ct);
         var response = new CreateCustomerResult(await View(row, ct), false);
         await Receipt(actorId, "create", key, hash, id, response, ct);
         await tx.Commit(ct); return response;
@@ -203,7 +215,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         if (!row.Services.SequenceEqual(d.ServiceGroups!)) changes.Add(new("serviceGroups", row.Services, d.ServiceGroups!));
         if (changes.Count == 0) throw new BusinessException("NO_CHANGES", 400);
         await repository.Update(row.Id, Values(d), ct);
-        await repository.ClearEditDraft(row.Id, actorId, "edit", ct);
+        await DeleteDraft(actorId, DraftKeys.EditCustomer(row.Code, "edit"), ct);
         var updated = await Find(actor, row.Id, ct);
         await Audit(actorId, "CUSTOMER_UPDATED", row, updated, reason, ct);
         var response = new UpdateCustomerResult(await View(updated, ct), changes.Select(c => c.Field).ToArray(), false);

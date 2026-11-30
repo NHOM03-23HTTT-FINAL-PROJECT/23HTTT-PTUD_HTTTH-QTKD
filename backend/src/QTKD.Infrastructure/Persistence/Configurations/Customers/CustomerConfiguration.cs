@@ -21,12 +21,9 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         b.Property(x => x.CustomerCode).HasColumnName("customer_code").HasColumnType("character varying(50)").HasDefaultValueSql("('KH-'::text || lpad((nextval('qtkd.customer_code_seq'::regclass))::text, 6, '0'::text))");
         b.Property(x => x.CustomerId).HasColumnName("customer_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.CustomerName).HasColumnName("customer_name").HasColumnType("character varying(250)");
-        b.Property(x => x.TaxCode).HasColumnName("tax_code").HasColumnType("character varying(13)").IsRequired(false);
-        b.Property(x => x.Address).HasColumnName("address").HasColumnType("text").IsRequired(false);
-        b.Property(x => x.LegalRepresentative).HasColumnName("legal_representative").HasColumnType("character varying(200)").IsRequired(false);
-        b.Property(x => x.IsDraft).HasColumnName("is_draft").HasDefaultValue(false);
-        b.Property(x => x.EditDrafts).HasColumnName("edit_drafts").HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
-        b.HasQueryFilter(x => !x.IsDraft);
+        b.Property(x => x.TaxCode).HasColumnName("tax_code").HasColumnType("character varying(13)");
+        b.Property(x => x.Address).HasColumnName("address").HasColumnType("text");
+        b.Property(x => x.LegalRepresentative).HasColumnName("legal_representative").HasColumnType("character varying(200)");
         b.Property(x => x.ContactName).HasColumnName("contact_name").HasColumnType("character varying(200)");
         b.Property(x => x.ContactTitle).HasColumnName("contact_title").HasColumnType("character varying(150)");
         b.Property(x => x.Phone).HasColumnName("phone").HasColumnType("character varying(30)");
@@ -54,7 +51,7 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         b.HasIndex(x => x.StatusDecisionId).IsUnique().HasDatabaseName("customer_status_decision_id_key");
         b.HasIndex(x => x.StatusConfirmedBy).HasDatabaseName("customer_status_confirmed_by_idx");
         b.HasIndex(x => x.StatusDecidedAt).HasDatabaseName("customer_status_decided_at_idx");
-        b.HasIndex(x => x.TaxCode).IsUnique().HasFilter("NOT is_draft").HasDatabaseName("customer_tax_code_key");
+        b.HasIndex(x => x.TaxCode).IsUnique().HasDatabaseName("customer_tax_code_key");
         b.HasIndex(x => x.AccountManagerId).HasDatabaseName("customer_account_manager_id_idx");
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.AccountManagerId)
             .HasConstraintName("customer_account_manager_id_fkey").OnDelete(DeleteBehavior.Restrict);

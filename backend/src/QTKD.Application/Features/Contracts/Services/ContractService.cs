@@ -14,11 +14,15 @@ public partial class ContractService
 
     private readonly IContractFileStorage? _files;
 
-    public ContractService(IContractManagementRepository management, IContractRepository contracts, IContractFileStorage? files = null)
+    private readonly IDocumentDraftRepository? _drafts;
+
+    public ContractService(IContractManagementRepository management, IContractRepository contracts, IContractFileStorage? files = null,
+        IDocumentDraftRepository? drafts = null)
     {
         _management = management;
         _contracts = contracts;
         _files = files;
+        _drafts = drafts;
     }
 
     /// <summary>SYS-CTR-04 bước 3–5: kiểm tra hồ sơ trước khi hiển thị hộp thoại xác nhận.</summary>

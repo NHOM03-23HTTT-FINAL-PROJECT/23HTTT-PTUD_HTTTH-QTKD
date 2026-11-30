@@ -1,12 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Drafts;
 using QTKD.Domain.Contracts;
 
 namespace QTKD.Application.Features.Contracts;
 
 public sealed class AppendixService(IAppendixRepository repository, IContractRepository contracts,
-    IAppendixEffectivity effectivity, IContractManagementRepository management, IContractFileStorage files, TimeProvider time)
+    IAppendixEffectivity effectivity, IContractManagementRepository management, IContractFileStorage files, TimeProvider time,
+    IDocumentDraftRepository? drafts = null)
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
     private static JsonObject Object(object data) => JsonSerializer.SerializeToNode(data, Web)!.AsObject();
@@ -69,6 +71,7 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
             await NoCancellation(parent.Id, ct);
             var end = await effectivity.ValidateDraftAsync(parent.Id, null, request.Draft, ct);
             var code = await repository.SaveAsync(actor, parent, null, request.Draft, end, ct);
+            if (drafts is not null) await drafts.DeleteAsync(actor.Id, DraftKeys.NewAppendix(parentCode), ct);
             return await Changed(actor, code, null, "APPENDIX_CREATED", null, ct);
         }, ct);
     }
@@ -81,6 +84,7 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
             var parent = await repository.ParentAsync(actor, current.Parent.Code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
             var end = await effectivity.ValidateDraftAsync(parent.Id, current.Document.Id, request.Draft, ct);
             await repository.SaveAsync(actor, parent, current, request.Draft, end, ct);
+            if (drafts is not null) await drafts.DeleteAsync(actor.Id, DraftKeys.EditAppendix(code), ct);
             return await Changed(actor, code, current, "APPENDIX_UPDATED", null, ct);
         }, ct);
     }

@@ -124,14 +124,13 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
         if (d.Contract.Status is not (ContractStatus.Approved or ContractStatus.Signed or ContractStatus.Active)) throw new BusinessException("CONTRACT_STATUS");
         var end = await effectivity.EffectiveEndAsync(d.Contract.ContractId, ContractCalendar.Today(clock), ct);
         _ = await repository.BasisAsync(d, ct);
-        if (d.List.EffectiveFrom is not { } effectiveFrom || d.List.EffectiveTo is not { } effectiveTo
-            || effectiveFrom > effectiveTo || effectiveFrom < d.Contract.StartDate || effectiveTo > end)
+        if (d.List.EffectiveFrom > d.List.EffectiveTo || d.List.EffectiveFrom < d.Contract.StartDate || d.List.EffectiveTo > end)
             throw new BusinessException("PRICE_DATES_INVALID");
         var items = await prices.ContractItemsAsync(d.Contract.ContractId, ct);
-        if (d.Lines.Count == 0 || d.Lines.Any(l => l.UnitPrice is not > 0 || l.TaxRate is < 0 or > 100 || string.IsNullOrWhiteSpace(l.Unit) ||
+        if (d.Lines.Count == 0 || d.Lines.Any(l => l.UnitPrice <= 0 || l.TaxRate is < 0 or > 100 || string.IsNullOrWhiteSpace(l.Unit) ||
             !items.Any(i => i.ItemId == l.ContractItemId && i.ServiceId == l.ServiceId && i.AreaId == l.AreaId && (!i.RequiresArea || i.AreaActive))))
             throw new BusinessException("PRICE_LINES_INVALID");
-        if (d.List.ParentPriceListId is Guid parent && await repository.HasBilledFromAsync(parent, effectiveFrom, ct)) throw new BusinessException("PRICE_VERSION_DATE_INVALID");
+        if (d.List.ParentPriceListId is Guid parent && await repository.HasBilledFromAsync(parent, d.List.EffectiveFrom, ct)) throw new BusinessException("PRICE_VERSION_DATE_INVALID");
         var conflicts = await repository.ConflictingAsync(d, ct);
         if (conflicts.Count > 0) throw new BusinessException("PRICE_OVERLAP", 409, new { conflicts });
     }

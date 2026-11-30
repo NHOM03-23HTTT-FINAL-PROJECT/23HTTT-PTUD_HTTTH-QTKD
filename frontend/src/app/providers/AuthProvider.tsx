@@ -5,6 +5,7 @@ import { DEPARTMENTS, ROLES, type Department, type Permission, type Role } from 
 import { clearApiAuth } from '@/lib/http/client';
 import { sessionStore } from '@/lib/auth/session';
 import { signOutNotice, type SignOutReason } from '@/lib/auth/signOutNotice';
+import { clearLocalDrafts } from '@/lib/drafts/localDraft';
 
 export type CurrentUser = Omit<AuthUser, 'permissions'> & {
   primaryRole: Role;
@@ -56,6 +57,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const result = await authApi.login(request);
     const resolved = buildCurrentUser(result.user, result.signedInAt);
     sessionStore.save({ userId: result.user.id, signedInAt: result.signedInAt, lastActiveAt: Date.now() }, request.remember);
+    // Bản nháp tạm của tài khoản khác trên trình duyệt này không được dùng.
+    clearLocalDrafts(resolved.id);
     signOutNotice.clear(); setUser(resolved); return result;
   }, []);
   const logout = useCallback(() => { clearApiAuth(); sessionStore.clear(); setUser(null); }, []);

@@ -84,8 +84,6 @@ export type CreateCustomerRequest = {
   /** Giữ nguyên qua các lần thử lại của cùng một biểu mẫu để không tạo hồ sơ trùng (A6.2 / A6.4). */
   idempotencyKey: string;
   draft: CustomerDraft;
-  /** Bản nháp tự lưu sẽ được hoàn tất thay vì tạo hồ sơ mới. */
-  saved?: { code: string; version: number } | null;
 };
 
 export type CreateCustomerResult = {

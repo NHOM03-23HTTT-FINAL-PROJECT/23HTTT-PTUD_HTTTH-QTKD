@@ -196,12 +196,11 @@ public sealed class DatabaseToolingTests
         var tables = source["tables"]!.AsObject().ToDictionary(t => t.Key, t => t.Value!.AsArray().Select(c => c!.GetValue<string>()).ToList());
         var entities = Model.GetEntityTypes().ToDictionary(e => e.GetTableName()!);
         Assert.Equal(231, tables.Values.Sum(c => c.Count));
-        Assert.Equal(["area_output_source", "contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "customer_contact", "idempotency_request", "mail_outbox", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence",
+        Assert.Equal(["area_output_source", "contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "customer_contact", "document_draft", "idempotency_request", "mail_outbox", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence",
             "volume_line_version", "volume_period_version"],
             entities.Keys.Where(t => !tables.ContainsKey(t)).Order().ToArray());
         var additions = new Dictionary<string, string[]>
         {
-            ["area"] = ["draft_address", "draft_owner_id", "draft_saved_at", "is_draft"],
             ["department"] = ["code"],
             ["user_account"] = ["password_changed_at"],
             ["login_session"] = ["last_activity_at", "logout_token_hash", "remember", "revocation_reason"],
@@ -209,7 +208,7 @@ public sealed class DatabaseToolingTests
             ["volume_line"] = ["area_code_snapshot", "area_name_snapshot", "area_source_id", "area_source_revision", "confirmation_status", "confirmed_at", "confirmed_by",
                 "performed_at", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
             ["volume_period"] = ["return_reason", "revision", "submitted_at", "submitted_by", "submitted_revision"],
-            ["customer"] = ["created_at", "created_by", "customer_code", "edit_drafts", "flow_revision", "is_draft", "profile_updated_at", "service_groups", "status_basis",
+            ["customer"] = ["created_at", "created_by", "customer_code", "flow_revision", "profile_updated_at", "service_groups", "status_basis",
                 "status_confirmed_by", "status_decided_at", "status_decision_id", "status_decision_type", "status_follow_up_plan",
                 "status_reason", "status_review_metadata", "updated_at"],
             ["notification"] = ["source_event_key"],

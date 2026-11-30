@@ -3,14 +3,17 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth, type CurrentUser } from '@/app/providers/AuthProvider';
 import { useSession, useUnsavedChanges } from '@/app/providers/SessionProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
+import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { FileUploadField, type UploadedFile } from '@/features/contracts/components/ContractFileUpload';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { useFormDraft } from '@/hooks/useFormDraft';
 import { formatDateTime } from '@/utils/format';
 import { contractsApi } from '../api/contractsApi';
+import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 import { ContractUnavailable, RecordNotice } from '../components/ContractDetailParts';
 import { ContractFormFields } from '../components/ContractFormParts';
 import { useContractDraftForm } from '../hooks/useContractDraftForm';
@@ -160,6 +163,12 @@ export function ContractEditPage() {
   );
 }
 
+/** Các giá trị đã nhập của bản nháp không còn áp được, để người dùng sao chép. */
+function contractDraftSummary(values: ContractDraft): string {
+  return [values.title, values.effectiveFrom && values.effectiveTo && `${values.effectiveFrom} – ${values.effectiveTo}`,
+    values.value, values.paymentTerm].filter(Boolean).join(' · ') || 'không có';
+}
+
 function EditBlocked({ title, body, code }: { title: string; body: string; code: string }) {
   return (
     <div className="contract-card contract-not-found">
@@ -225,6 +234,18 @@ function EditForm({
   const [leaveOpen, setLeaveOpen] = useState(false);
   const inFlight = useRef(false);
   const dirty = JSON.stringify(values) !== JSON.stringify(initial.current);
+  const versionRef = useRef(baseVersion);
+  versionRef.current = baseVersion;
+  const [formStore] = useState(() =>
+    draftStore<ContractDraft>(draftKeys.editContract(contract.code), () => versionRef.current));
+  const draft = useFormDraft({
+    store: formStore,
+    value: values,
+    dirty,
+    enabled: !saving,
+    onRestore: form.setValues,
+    onReset: () => form.setValues(initial.current),
+  });
   useUnsavedChanges(dirty ? `Chỉnh sửa ${contract.code}` : null);
   const badge = CONTRACT_STATUS_BADGE[contract.status];
 
@@ -244,6 +265,7 @@ function EditForm({
     inFlight.current = true;
     setSaving(true);
     try {
+      await draft.flush();
       await contractsApi.update({
         userId: user.id,
         signedInAt: user.signedInAt,
@@ -252,6 +274,7 @@ function EditForm({
         draft: values,
       });
       const state: ContractDetailState = { updated: true };
+      draft.done();
       navigate(ROUTES.contractDetail(contract.code), { replace: true, state });
     } catch (error) {
       if (!(error instanceof ContractActionError)) setAlert({ kind: 'network' });
@@ -336,6 +359,7 @@ function EditForm({
           </p>
         </div>
         <div className="page-header__actions">
+          <DraftNote draft={draft} />
           <Button variant="secondary" disabled={saving} onClick={cancel}>
             Hủy
           </Button>
@@ -345,6 +369,7 @@ function EditForm({
         </div>
       </div>
 
+      <DraftBanner draft={draft} disabled={saving} staleSummary={draft.stale && contractDraftSummary(draft.stale.values)} />
       <RecordNotice contract={contract} />
       {alert && (
         <EditAlertBanner alert={alert} saving={saving} onRetry={() => void save()} onReload={onReload} />
@@ -424,8 +449,8 @@ function EditForm({
           }
         >
           <p className="dialog__body">
-            Các thay đổi trên biểu mẫu sẽ bị bỏ và hệ thống trở về chế độ xem chi tiết. Nội dung hợp đồng đã
-            lưu không thay đổi.
+            Các thay đổi chưa lưu được giữ trong bản nháp của bạn; mở lại Chỉnh sửa để tiếp tục. Nội dung hợp đồng
+            đã lưu không thay đổi.
           </p>
         </Dialog>
       )}

@@ -316,26 +316,6 @@ public sealed partial class CustomerReactivationPostgresTests
         (await client.GetFromJsonAsync<JsonElement>(path + "/suspension-review")).GetProperty("reviewToken").GetString()!;
 
     [LocalCustomerPostgresFact]
-    public async Task Customer_price_lists_leave_out_a_draft_that_is_still_being_autosaved()
-    {
-        await using var f = await Fixture.Create(); using var staff = await f.Client("staff");
-        var code = await f.Customer(suspended: false); var path = "/api/v1/customers/" + code;
-        await f.Execute("""
-            INSERT INTO qtkd.contract(customer_id,title,contract_type,start_date,end_date,contract_value,payment_terms,content,status,owner_id,owning_department_id)
-            SELECT c.customer_id,'Autosave fixture','Logistics','2026-01-01','2027-01-01',1000,'30 ngày','Nội dung','Approved',u.user_account_id,u.department_id
-            FROM qtkd.customer c JOIN qtkd.user_account u ON u.user_account_id=@owner WHERE c.customer_code=@code
-            """, ("code", code), ("owner", f.Users["staff"]));
-        await using var find = new NpgsqlCommand("SELECT k.contract_code FROM qtkd.contract k JOIN qtkd.customer c USING(customer_id) WHERE c.customer_code=@code", f.Db);
-        find.Parameters.AddWithValue("code", code);
-        var contract = (string)(await find.ExecuteScalarAsync())!;
-        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/contracts/{contract}/price-list-draft")
-            { Content = JsonContent.Create(new { code = (string?)null, baseVersion = (int?)null, effectiveFrom = "2026-02-01", effectiveTo = "", lines = Array.Empty<object>() }) };
-        Assert.Equal(HttpStatusCode.OK, (await staff.SendAsync(request)).StatusCode);
-        Assert.Equal(1, await f.Count("SELECT count(*) FROM qtkd.price_list p JOIN qtkd.contract k USING(contract_id) WHERE k.owner_id=@id AND p.status='Draft' AND p.effective_to IS NULL", f.Users["staff"]));
-        Assert.Empty((await staff.GetFromJsonAsync<JsonElement>(path + "/records/priceLists")).EnumerateArray());
-    }
-
-    [LocalCustomerPostgresFact]
     public async Task Debt_suspension_asks_accounting_and_reactivation_waits_for_its_reply()
     {
         await using var f = await Fixture.Create(productionSource: true);

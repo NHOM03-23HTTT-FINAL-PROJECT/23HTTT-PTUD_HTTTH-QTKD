@@ -11,14 +11,15 @@ import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import { fromDraftValues, toDraftValues } from '../api/areaDraftApi';
+import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
+import { useFormDraft } from '@/hooks/useFormDraft';
+import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
+import { areaDraftSummary, fromDraftValues, toDraftValues, type AreaDraftValues } from '../api/areaDraftApi';
 import { areasApi } from '../api/areasApi';
 import { AreaCoordinatePickerModal } from '../components/AreaCoordinatePickerModal';
-import { AreaDraftStatus } from '../components/AreaDraftStatus';
 import { HIERARCHY_RULES, HierarchyChain, type ChainNode } from '../components/HierarchyChain';
 import { ParentAreaField } from '../components/ParentAreaField';
 import { ParentAreaPicker } from '../components/ParentAreaPicker';
-import { useAreaAutosave } from '../hooks/useAreaAutosave';
 import { useCreateAreaForm, type CreateAreaAlert } from '../hooks/useCreateAreaForm';
 import type { Area, AreaTypeCode } from '../types/area';
 import { AREA_TYPES } from '../utils/areaFormat';
@@ -63,7 +64,7 @@ export function AreaCreatePage() {
   const [address, setAddress] = useState('');
   const form = useCreateAreaForm({
     onCreated: ({ area, replayed }) => {
-      autosave.finish();
+      draft.done();
       const state: AreaDetailState = { created: true, replayed };
       navigate(ROUTES.areaDetail(area.code), { replace: true, state });
     },
@@ -71,16 +72,18 @@ export function AreaCreatePage() {
   });
   const { values, errors, submitting } = form;
   const draftValues = useMemo(() => toDraftValues(values, address), [values, address]);
-  const autosave = useAreaAutosave({
-    code: null,
-    values: draftValues,
+  const [formStore] = useState(() => draftStore<AreaDraftValues>(draftKeys.newArea));
+  const draft = useFormDraft({
+    store: formStore,
+    value: draftValues,
     dirty: form.dirty || address !== '',
-    onRestore: (draft) => {
-      form.restore(fromDraftValues(draft.values, EMPTY_AREA_DRAFT));
-      setAddress(draft.values.address ?? '');
-      if (draft.values.parentCode) setHierarchyTouched(true);
+    enabled: !submitting,
+    onRestore: (restored) => {
+      form.restore(fromDraftValues(restored, EMPTY_AREA_DRAFT));
+      setAddress(restored.address ?? '');
+      if (restored.parentCode) setHierarchyTouched(true);
     },
-    onDiscard: () => {
+    onReset: () => {
       form.restore(EMPTY_AREA_DRAFT);
       setAddress('');
       setHierarchyTouched(false);
@@ -152,6 +155,7 @@ export function AreaCreatePage() {
           <p>Trường có dấu * là bắt buộc. Để trống Mã khu vực để hệ thống tự cấp mã.</p>
         </div>
         <div className="page-header__actions">
+          <DraftNote draft={draft} />
           <Button variant="secondary" disabled={submitting} onClick={() => requestLeave(ROUTES.areaLookup)}>
             Hủy
           </Button>
@@ -161,7 +165,7 @@ export function AreaCreatePage() {
         </div>
       </div>
 
-      <AreaDraftStatus autosave={autosave} />
+      <DraftBanner draft={draft} disabled={submitting} staleSummary={draft.stale && areaDraftSummary(draft.stale.values)} />
       {form.alert ? (
         <CreateAreaAlertBanner
           alert={form.alert}

@@ -38,41 +38,6 @@ public sealed class PriceListServiceTests
         await Assert.ThrowsAsync<BusinessException>(() => service.Create(Staff, "HD-1", request, default));
 
     [Fact]
-    public async Task Autosave_keeps_missing_period_and_prices_empty()
-    {
-        var (service, repo) = Make();
-        var request = new AutosavePriceList
-        {
-            EffectiveFrom = "2026-03-01", EffectiveTo = "",
-            Lines = [new() { ServiceId = ServiceA, Unit = "", UnitPrice = 0, TaxRate = 8 }, new() { ServiceId = Guid.NewGuid() }]
-        };
-        await service.Autosave(Staff, "HD-1", request, default);
-        var saved = repo.Working!.Value;
-        Assert.Null(saved.Code);
-        Assert.Equal(new DateOnly(2026, 3, 1), saved.From);
-        Assert.Null(saved.To);
-        var line = Assert.Single(saved.Lines);
-        Assert.Null(line.Unit);
-        Assert.Null(line.UnitPrice);
-    }
-
-    [Fact]
-    public async Task Autosave_drops_an_end_date_before_the_start_date()
-    {
-        var (service, repo) = Make();
-        await service.Autosave(Staff, "HD-1", new AutosavePriceList { EffectiveFrom = "2026-06-01", EffectiveTo = "2026-03-01" }, default);
-        Assert.Null(repo.Working!.Value.To);
-    }
-
-    [Fact]
-    public async Task Autosave_still_requires_an_eligible_contract()
-    {
-        var (service, _) = Make(Contract(suspended: true));
-        var error = await Assert.ThrowsAsync<BusinessException>(() => service.Autosave(Staff, "HD-1", new AutosavePriceList(), default));
-        Assert.Equal("CUSTOMER_SUSPENDED", error.Code);
-    }
-
-    [Fact]
     public async Task Valid_request_saves_a_draft()
     {
         var (service, repo) = Make();
@@ -223,6 +188,18 @@ public sealed class PriceListServiceTests
         var (service, repo) = MakeEdit(editing);
         repo.Sends.Add(new PriceListSend(Guid.NewGuid(), editing.Id, "Email", "a@b.vn", "s", "", 3, null, DateTime.UtcNow, "NV"));
         Assert.True(await service.Update(Staff, "BG-000001", Edit(), default));
+    }
+
+    [Fact]
+    public async Task Edit_draft_is_kept_only_for_the_owner_of_an_unapproved_list()
+    {
+        Assert.Equal(3, await MakeEdit(Editable()).Service.EditDraftVersion(Staff, "BG-000001", default));
+
+        var other = await Assert.ThrowsAsync<BusinessException>(() =>
+            MakeEdit(Editable(owner: Guid.NewGuid())).Service.EditDraftVersion(Staff, "BG-000001", default));
+        Assert.Equal(403, other.Status);
+        await Assert.ThrowsAsync<BusinessException>(() =>
+            MakeEdit(Editable(PriceListStatus.Approved)).Service.EditDraftVersion(Staff, "BG-000001", default));
     }
 
     [Fact]
@@ -421,14 +398,6 @@ public sealed class PriceListServiceTests
             Saved = lines;
             return "BG-000001";
         }
-        public (string? Code, DateOnly? From, DateOnly? To, IReadOnlyList<WorkingPriceLine> Lines)? Working { get; private set; }
-        public Task<(string Code, int Version)> SaveWorkingDraftAsync(Actor actor, Guid contractId, string? code, int? baseVersion, DateOnly? from, DateOnly? to, IReadOnlyList<WorkingPriceLine> lines, CancellationToken ct)
-        {
-            Working = (code, from, to, lines);
-            return Task.FromResult((code ?? "BG-000002", (baseVersion ?? 0) + 1));
-        }
-        public Task<PriceListView?> FindIncompleteDraftAsync(Actor actor, CancellationToken ct) => Task.FromResult(Editing);
-        public Task DeleteDraftAsync(Actor actor, string code, CancellationToken ct) => Task.CompletedTask;
         public Task<IReadOnlyList<PriceListView>> ListAsync(Actor actor, CancellationToken ct) => throw new NotSupportedException();
         public Task<CustomerContact> CustomerContactAsync(string customerCode, CancellationToken ct) => throw new NotSupportedException();
         public Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> priceListIds, CancellationToken ct) => Task.FromResult(new PriceActivity(Sends, []));

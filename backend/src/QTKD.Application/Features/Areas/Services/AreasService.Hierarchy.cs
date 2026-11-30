@@ -1,5 +1,6 @@
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Areas.Dtos;
+using QTKD.Application.Features.Drafts;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
@@ -52,10 +53,8 @@ public sealed partial class AreasService
             RowVersion = 1,
         };
         repository.Add(area);
-        // The author's autosaved draft ends with the area it was for.
-        if (await repository.FindDraftAsync(actor.Id, ct) is { } draft) repository.Remove(draft);
         await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Created, null, nameof(ActiveStatus.Active),
-            $"Tạo mới khu vực {code} - {name}"), ct);
+            $"Tạo mới khu vực {code} - {name}"), ct, DiscardDraft(actor, DraftKeys.AreaNew, ct));
 
         return await WithHistory(area, ct);
     }
@@ -63,6 +62,7 @@ public sealed partial class AreasService
     public async Task<AreaDto> UpdateAreaAsync(Actor actor, string? ip, string idOrCode, UpdateAreaDto dto, CancellationToken ct)
     {
         var area = await FindVisible(actor, idOrCode, ct);
+        var draftKey = DraftKeys.EditArea(area.AreaCode);
         await CheckVersion(area, dto.RowVersion, ct);
         AreaValidator.Technical(dto.AreaName, dto.AreaType, dto.AreaM2, dto.Capacity);
         if (string.IsNullOrWhiteSpace(dto.Reason))
@@ -104,8 +104,8 @@ public sealed partial class AreasService
         area.Capacity = dto.Capacity;
         area.TechnicalDescription = dto.TechnicalDescription;
         area.RowVersion++;
-        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Updated, null, null, dto.Reason.Trim()), ct);
-        await repository.SaveEditDraftAsync(area.AreaId, actor.Id, null, ct);
+        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Updated, null, null, dto.Reason.Trim()), ct,
+            DiscardDraft(actor, draftKey, ct));
 
         return await WithHistory(area, ct);
     }

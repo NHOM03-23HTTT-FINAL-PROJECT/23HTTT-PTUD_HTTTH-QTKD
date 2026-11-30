@@ -11,13 +11,17 @@ import { Notice } from './OutputLayout';
 
 const fileTypes = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png';
 
-export function EvidenceInput({ label, file, change }: { label: string; file?: File | null; change: (file?: File) => void }) {
+/** missingName: tệp đã chọn trước khi khôi phục bản nháp; bản nháp chỉ giữ tên nên phải chọn lại. */
+export function EvidenceInput({ label, file, change, missingName }: {
+  label: string; file?: File | null; change: (file?: File) => void; missingName?: string;
+}) {
   const id = useId();
   const [preview, setPreview] = useState(false);
   return <><div className="out-upload">
     {file && <div className="out-evidence">
       <Icon name="file" /><div><strong>{file.name}</strong><small>{formatFileSize(file.size)}</small></div><Button variant="ghost" onClick={() => setPreview(true)}>Xem</Button>
     </div>}
+    {!file && missingName && <small role="status">Cần chọn lại tệp: {missingName}</small>}
     <div className="out-file-control">
       <input id={id} className="visually-hidden" type="file" accept={fileTypes} required onChange={event => change(event.target.files?.[0])} />
       <label htmlFor={id} className="btn btn--secondary">{label}</label>

@@ -23,13 +23,6 @@ public interface IPriceListRepository
     /// <summary>Runs <paramref name="validate"/> under a per-contract lock, then saves the Draft in the same transaction.</summary>
     Task<string> CreateDraftAsync(Actor actor, Guid contractId, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines,
         Func<Task> validate, CancellationToken ct);
-    /// <summary>Creates (code null) or overwrites the owner's Draft with content that may be incomplete; returns its code and content version.</summary>
-    Task<(string Code, int Version)> SaveWorkingDraftAsync(Actor actor, Guid contractId, string? code, int? baseVersion, DateOnly? from, DateOnly? to,
-        IReadOnlyList<WorkingPriceLine> lines, CancellationToken ct);
-    /// <summary>The actor's most recently updated Draft that lacks a period, lines, or any unit or price.</summary>
-    Task<PriceListView?> FindIncompleteDraftAsync(Actor actor, CancellationToken ct);
-    /// <summary>Deletes a Draft of the actor that was never sent, reviewed or answered.</summary>
-    Task DeleteDraftAsync(Actor actor, string code, CancellationToken ct);
     /// <summary>
     /// Under the per-contract and per-list locks: checks the list is still editable at <paramref name="baseVersion"/>, runs
     /// <paramref name="validate"/>, replaces the period and lines, bumps the content version and logs before/after with the reason.

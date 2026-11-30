@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError } from '@/lib/http/client';
 
 export type AutosaveStatus = 'idle' | 'saving' | 'saved' | 'retrying' | 'conflict';
+export type AutosaveSaveOptions = { keepalive: boolean; force: boolean };
 
 const DELAY_MS = 2000;
+const PERIOD_MS = 30000;
 const RETRY_MS = [5000, 15000, 30000, 60000];
+const CONFLICT_CODES = new Set(['DRAFT_CHANGED', 'DRAFT_CONFLICT']);
+
+/** Có hai lớp ApiError (định danh và hợp đồng) nên đọc mã lỗi theo thuộc tính. */
+function errorCode(error: unknown): string | null {
+  return error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : null;
+}
 
 type Options<T> = {
   value: T;
   /** Chỉ lưu khi biểu mẫu đã có nội dung người dùng nhập. */
   enabled: boolean;
-  save: (value: T, keepalive: boolean) => Promise<void>;
+  save: (value: T, options: AutosaveSaveOptions) => Promise<void>;
 };
 
-/** Lưu nháp lên máy chủ 2 giây sau lần thay đổi cuối và khi rời tab; lỗi mạng thì tự thử lại. */
+/** Lưu nháp lên máy chủ 2 giây sau lần thay đổi cuối, mỗi 30 giây khi còn thay đổi và khi rời tab/trang; lỗi mạng thì tự thử lại. */
 export function useAutosave<T>({ value, enabled, save }: Options<T>) {
   const [status, setStatus] = useState<AutosaveStatus>('idle');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -25,7 +32,7 @@ export function useAutosave<T>({ value, enabled, save }: Options<T>) {
   const conflicted = useRef(false);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
-  const run = useCallback((keepalive = false): Promise<void> => {
+  const run = useCallback((keepalive = false, force = false): Promise<void> => {
     window.clearTimeout(timer.current);
     // Chụp biểu mẫu tại lúc gọi: đóng hộp thoại ngay sau đó vẫn lưu đúng nội dung vừa nhập.
     const snapshot = latest.current;
@@ -34,12 +41,12 @@ export function useAutosave<T>({ value, enabled, save }: Options<T>) {
       pending.current = false;
       setStatus('saving');
       try {
-        await snapshot.save(snapshot.value, keepalive);
+        await snapshot.save(snapshot.value, { keepalive, force });
         failures.current = 0;
         setSavedAt(new Date());
         setStatus('saved');
       } catch (error) {
-        if (error instanceof ApiError && error.code === 'DRAFT_CHANGED') {
+        if (CONFLICT_CODES.has(errorCode(error) ?? '')) {
           conflicted.current = true;
           setStatus('conflict');
           return;
@@ -63,12 +70,18 @@ export function useAutosave<T>({ value, enabled, save }: Options<T>) {
   }, [key, enabled, run]);
 
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === 'hidden') void run(true); };
-    document.addEventListener('visibilitychange', onHide);
+    const flushPending = () => { if (pending.current) void run(true); };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flushPending(); };
+    // Gõ liên tục làm lần lưu sau 2 giây bị dời mãi: vẫn lưu ít nhất mỗi 30 giây.
+    const interval = window.setInterval(() => { if (pending.current) void run(); }, PERIOD_MS);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushPending);
     return () => {
-      document.removeEventListener('visibilitychange', onHide);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushPending);
       // Rời trang trong lúc chờ 2 giây vẫn gửi nốt phần chưa lưu.
-      if (pending.current) void run(true);
+      flushPending();
     };
   }, [run]);
 
@@ -85,7 +98,9 @@ export function useAutosave<T>({ value, enabled, save }: Options<T>) {
     status,
     savedAt,
     /** Lưu ngay phần chưa lưu và chờ xong. */
-    flush: () => run(),
+    flush: useCallback(() => run(), [run]),
+    /** Chờ lần lưu đang chạy (nếu có) kết thúc. */
+    settled: useCallback(() => queue.current, []),
     /** Đánh dấu nội dung vừa khôi phục là đã lưu, chưa cần gửi lại. */
     markRestored: useCallback((at: Date | null) => {
       pending.current = false;
@@ -96,7 +111,7 @@ export function useAutosave<T>({ value, enabled, save }: Options<T>) {
     resume: useCallback(() => {
       conflicted.current = false;
       pending.current = true;
-      return run();
+      return run(false, true);
     }, [run]),
     reset,
   };

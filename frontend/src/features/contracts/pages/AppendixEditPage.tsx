@@ -2,12 +2,15 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 're
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
+import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { useFormDraft } from '@/hooks/useFormDraft';
 import { formatDate, formatDateTime, todayIso } from '@/utils/format';
 import { appendicesApi } from '../api/appendicesApi';
+import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 import { ApiError } from '../api/contractHttp';
 import { AppendixAttachments } from '../components/AppendixAttachments';
 import { AppendixFormFields, type AppendixServiceOptionsState } from '../components/AppendixFormParts';
@@ -68,6 +71,17 @@ function EditForm({ initial, options, reload }: { initial: AppendixDetail; optio
   const request = useRef<{ payload: string; key: string } | null>(null);
   const inFlight = useRef(false);
   const destination = useRef(ROUTES.appendixDetail(record.code));
+  const versionRef = useRef(record.version);
+  versionRef.current = record.version;
+  const [formStore] = useState(() => draftStore<AppendixDraft>(draftKeys.editAppendix(initial.code), () => versionRef.current));
+  const autosave = useFormDraft({
+    store: formStore,
+    value: form.draft,
+    dirty: form.dirty,
+    enabled: !saving,
+    onRestore: form.setDraft,
+    onReset: () => form.setDraft(original.current),
+  });
   const changedKeys = (Object.keys(form.draft) as (keyof AppendixDraft)[]).filter(key => JSON.stringify(form.draft[key]) !== JSON.stringify(original.current[key]));
   const badge = documentBadge(record.status);
   const disabled = saving || attachmentsBusy || !record.availableActions.edit;
@@ -92,7 +106,9 @@ function EditForm({ initial, options, reload }: { initial: AppendixDetail; optio
     if (!request.current || request.current.payload !== payload) request.current = { payload, key: crypto.randomUUID() };
     inFlight.current = true; setSaving(true);
     try {
+      await autosave.flush();
       const result = await appendicesApi.update(record.code, record.version, draft, request.current.key);
+      autosave.done();
       form.reset(form.draft);
       navigate(ROUTES.appendixDetail(result.appendix.code), { replace: true, state: { updated: true, replayed: result.replayed } });
     } catch (error) {
@@ -103,7 +119,10 @@ function EditForm({ initial, options, reload }: { initial: AppendixDetail; optio
   }
   return <>
     <nav className="breadcrumb" aria-label="Đường dẫn" onClick={guardLink}><Link to={ROUTES.contracts}>Hợp đồng</Link><span className="breadcrumb__separator">/</span><Link to={ROUTES.contractDetail(record.parent.code)}>{record.parent.code}</Link><span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">Chỉnh sửa {record.code}</span></nav>
-    <div className="page-header"><div className="page-header__title"><h1>Chỉnh sửa phụ lục <StatusBadge {...badge} /></h1><p>{record.code} · Phiên bản {record.version} · Trường có dấu * là bắt buộc. Mã, loại hồ sơ, người phụ trách, trạng thái và hợp đồng gốc chỉ đọc.</p></div><div className="page-header__actions"><Button variant="secondary" disabled={saving || attachmentsBusy} onClick={() => leaveTo(ROUTES.appendixDetail(record.code))}>Hủy</Button><Button type="submit" form={FORM_ID} disabled={disabled || serviceBlocked || !form.dirty}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button></div></div>
+    <div className="page-header"><div className="page-header__title"><h1>Chỉnh sửa phụ lục <StatusBadge {...badge} /></h1><p>{record.code} · Phiên bản {record.version} · Trường có dấu * là bắt buộc. Mã, loại hồ sơ, người phụ trách, trạng thái và hợp đồng gốc chỉ đọc.</p></div><div className="page-header__actions"><DraftNote draft={autosave} /><Button variant="secondary" disabled={saving || attachmentsBusy} onClick={() => leaveTo(ROUTES.appendixDetail(record.code))}>Hủy</Button><Button type="submit" form={FORM_ID} disabled={disabled || serviceBlocked || !form.dirty}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button></div></div>
+    <DraftBanner draft={autosave} disabled={saving} staleSummary={autosave.stale && ((Object.keys(FIELD_LABELS) as (keyof AppendixDraft)[])
+      .filter(key => JSON.stringify(autosave.stale!.values[key]) !== JSON.stringify(original.current[key]))
+      .map(key => `${FIELD_LABELS[key]}: ${present(autosave.stale!.values[key], key)}`).join(' · ') || 'không có thay đổi.')} />
     {record.revisionRequest && <Alert tone="warning" title="Yêu cầu chỉnh sửa">{record.revisionRequest.reason || 'Kiểm tra yêu cầu chỉnh sửa của người duyệt.'}</Alert>}
     {!record.availableActions.edit && <Alert tone="warning" title="Phụ lục không còn cho phép chỉnh sửa">Trạng thái hoặc quyền đã thay đổi. Nội dung đang nhập được giữ lại.</Alert>}
     {failure && <Alert tone="danger" title="Chưa thể lưu thay đổi" action={failure.conflict ? <button type="button" className="alert__link" disabled={disabled} onClick={() => form.dirty ? setLeave('reload') : reload()}>Tải lại dữ liệu mới nhất</button> : <button type="button" className="alert__link" disabled={disabled} onClick={() => void save()}>Thử lại</button>}>{failure.message} Nội dung đã nhập được giữ nguyên.</Alert>}
@@ -113,7 +132,7 @@ function EditForm({ initial, options, reload }: { initial: AppendixDetail; optio
       <AppendixAttachments appendix={record} editable={record.availableActions.edit} disabled={saving} onBusyChange={setAttachmentsBusy} onChange={next => setRecord(current => ({ ...current, version: next.version, updatedAt: next.updatedAt, attachments: next.attachments, availableActions: next.availableActions }))} />
       <section className="side-card"><h2 className="side-card__title">Kiểm tra khi lưu</h2><ul className="side-card__notes"><li>Quyền chỉnh sửa, phạm vi phụ trách và trạng thái hiện tại.</li><li>Dữ liệu hợp lệ theo từng loại điều chỉnh.</li><li>Kiểm tra xung đột hiệu lực, gia hạn và dịch vụ giữa các phụ lục.</li></ul></section></aside>
     </div>
-    {leave && <Dialog title={leave === 'reload' ? 'Tải lại dữ liệu phụ lục?' : 'Rời biểu mẫu chỉnh sửa?'} width={480} initialFocus="first" onClose={() => setLeave(null)} actions={<><Button variant="secondary" onClick={() => setLeave(null)}>Tiếp tục chỉnh sửa</Button><Button variant="danger" onClick={() => leave === 'reload' ? reload() : navigate(destination.current)}>{leave === 'reload' ? 'Bỏ thay đổi và tải lại' : 'Bỏ thay đổi'}</Button></>}><p className="dialog__body">Thay đổi nội dung chưa được lưu sẽ bị bỏ. Các thay đổi tệp đã lưu được giữ lại.</p></Dialog>}
+    {leave && <Dialog title={leave === 'reload' ? 'Tải lại dữ liệu phụ lục?' : 'Rời biểu mẫu chỉnh sửa?'} width={480} initialFocus="first" onClose={() => setLeave(null)} actions={<><Button variant="secondary" onClick={() => setLeave(null)}>Tiếp tục chỉnh sửa</Button><Button variant="danger" onClick={() => leave === 'reload' ? void autosave.discard().then(reload) : navigate(destination.current)}>{leave === 'reload' ? 'Bỏ thay đổi và tải lại' : 'Rời biểu mẫu'}</Button></>}><p className="dialog__body">{leave === 'reload' ? 'Thay đổi nội dung chưa được lưu sẽ bị bỏ. Các thay đổi tệp đã lưu được giữ lại.' : 'Các thay đổi chưa lưu được giữ trong bản nháp của bạn; mở lại Chỉnh sửa để tiếp tục. Các thay đổi tệp đã lưu được giữ lại.'}</p></Dialog>}
   </>;
 }
 const FIELD_LABELS: Record<keyof AppendixDraft, string> = { title: 'Tên phụ lục', adjustmentTypes: 'Loại điều chỉnh', effectiveFrom: 'Ngày bắt đầu hiệu lực', applicableUntil: 'Ngày kết thúc áp dụng', reason: 'Lý do lập phụ lục', extensionBaseEndDate: 'Mốc gia hạn', newContractEndDate: 'Ngày kết thúc mới', serviceChanges: 'Dịch vụ và khu vực', termsBefore: 'Điều khoản trước điều chỉnh', termsAfter: 'Điều khoản sau điều chỉnh', otherName: 'Tên nội dung khác', otherBefore: 'Nội dung khác trước điều chỉnh', otherAfter: 'Nội dung khác sau điều chỉnh' };

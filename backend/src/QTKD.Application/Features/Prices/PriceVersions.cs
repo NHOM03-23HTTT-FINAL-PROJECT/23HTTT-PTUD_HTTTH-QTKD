@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Drafts;
 using QTKD.Application.Features.Customers;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Customers;
@@ -25,13 +26,6 @@ public sealed record DateBasis(DateOnly SourceStart, DateOnly ContractStart, Dat
 public sealed record PriceRate(Guid ServiceId, Guid? AreaId,
     [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] decimal Price);
 public sealed record RevisionRequest(string? ContentKey, string? Reason, DateOnly From, DateOnly To, Guid? AppendixId, PriceRate[]? Rates);
-public sealed record DraftRate(Guid ServiceId, Guid? AreaId, string? Price);
-/// <summary>An autosaved new version: every field may be missing until "Lưu dự thảo" completes it.</summary>
-public sealed record RevisionDraftRequest(string? ContentKey, string? Reason, string? From, string? To, Guid? AppendixId, DraftRate[]? Rates);
-public sealed record RevisionDraftValues(string? Reason, DateOnly? From, DateOnly? To, Guid? AppendixId, (Guid ServiceId, Guid? AreaId, decimal? Price)[] Rates);
-public sealed record RevisionDraftSaved(string Code, string ContentKey);
-public sealed record RevisionDraftView(string Code, string ContentKey, string? Reason, DateOnly? From, DateOnly? To, Guid? AppendixId,
-    DraftRate[] Rates, DateTime? SavedAt);
 public sealed record AppendixOption(Guid Id, string Code, string Title);
 public sealed record RevisionContext(PriceView Source, PriceView? Working, DateBasis Basis, AppendixOption[] Appendices);
 public sealed record AccountingRequest(string? Period, Guid ServiceId, string? Reason, string? Basis);
@@ -49,9 +43,6 @@ public interface IPriceRepository
     Task<AppendixOption[]> Appendices(Guid contract, CancellationToken ct);
     Task<DateBasis> Basis(Guid source, DateOnly? proposed, Guid? appendix, bool writing, CancellationToken ct);
     Task<Guid> SaveRevision(PriceRow source, PriceRow? working, RevisionRequest request, Guid actor, CancellationToken ct);
-    Task<Guid> SaveRevisionDraft(PriceRow source, PriceRow? working, RevisionDraftValues values, Guid actor, CancellationToken ct);
-    Task<RevisionDraftView> RevisionDraft(PriceRow working, CancellationToken ct);
-    Task DeleteRevisionDraft(PriceRow working, CancellationToken ct);
     Task SelectRecipient(PriceRow row, Guid person, CancellationToken ct);
     Task ToAccounting(PriceRow row, AccountingRequest request, Guid actor, string key, CancellationToken ct);
     Task<OfficialDispatch> PrepareDispatch(PriceRow row, Actor actor, string party, string contentKey, string? message, CancellationToken ct);
@@ -60,7 +51,7 @@ public interface IPriceRepository
     Task ProcessDue(CancellationToken ct);
 }
 
-public sealed class PriceVersionService(IPriceRepository prices, ICustomerRepository customers)
+public sealed class PriceVersionService(IPriceRepository prices, ICustomerRepository customers, IDocumentDraftRepository? drafts = null)
 {
     private static bool Eligible(PriceRow p) => p.Status is "Approved" or "Effective";
     private static bool Open(PriceRow p) => p.SourceId.HasValue && p.Status is "Draft" or "RevisionRequested" or "Submitted" or "UnderReview" or "Rejected";
@@ -138,7 +129,7 @@ public sealed class PriceVersionService(IPriceRepository prices, ICustomerReposi
         await using var tx = await customers.Begin(ct);
         var selected = await Authorized(actor, session, id, ct);
         var (source, working) = await Resolve(actor, selected, ct);
-        if (!update && working is not null && !Autosaved(working))
+        if (!update && working is not null)
         {
             var existing = await prices.View(working, true, ct);
             await tx.Commit(ct);
@@ -161,55 +152,20 @@ public sealed class PriceVersionService(IPriceRepository prices, ICustomerReposi
         if (request.From < basis.Earliest || request.To > basis.ContractEnd || request.To < request.From)
             throw new BusinessException("PRICE_DATE_OUTSIDE_RANGE", 409, new { basis });
         var savedId = await prices.SaveRevision(source, working, request, actor, ct);
+        if (!update && drafts is not null) await drafts.DeleteAsync(actor, DraftKeys.ReviseFrom(selected.Code), ct);
         var result = await prices.View((await prices.Find(savedId, ct))!, true, ct);
         await tx.Commit(ct);
         return result;
     }
 
-    // A completed version always has a reason; a Draft without one is still being autosaved from the dialog.
-    private static bool Autosaved(PriceRow p) => p.SourceId.HasValue && p.Status == "Draft" && p.Reason is null;
-
-    public async Task<RevisionDraftSaved> SaveDraft(Guid actor, Guid session, Guid id, RevisionDraftRequest request, CancellationToken ct)
+    /// <summary>Version of the price list a new version would be drafted from; the actor must be allowed to revise it.</summary>
+    public async Task<int> RevisionDraftVersion(Guid actor, Guid session, string code, CancellationToken ct)
     {
         await using var tx = await customers.Begin(ct);
-        var (source, working) = await Resolve(actor, await Authorized(actor, session, id, ct), ct);
-        if (working is null && !Eligible(source)) throw new BusinessException("PRICE_SOURCE_INELIGIBLE", 409);
-        if (working is not null && !Autosaved(working)) throw new BusinessException("PRICE_NOT_EDITABLE", 409);
-        if (working is not null && request.ContentKey != (await prices.View(working, true, ct)).ContentKey)
-            throw new BusinessException("DRAFT_CHANGED", 409);
-        static DateOnly? Date(string? s) => DateOnly.TryParseExact(s, "yyyy-MM-dd", out var d) ? d : null;
-        static decimal? Price(string? s) => decimal.TryParse(s?.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Number,
-            System.Globalization.CultureInfo.InvariantCulture, out var p) && p >= 0 && p <= 99999999999999999.99m && decimal.Round(p, 2) == p ? p : null;
-        var reason = request.Reason?.Trim() is { Length: > 0 and <= 5000 } r ? r : null;
-        var (from, to) = (Date(request.From), Date(request.To));
-        if (from > to) to = null;
-        var appendix = request.AppendixId is Guid a && (await prices.Appendices(source.ContractId, ct)).Any(x => x.Id == a) ? a : (Guid?)null;
-        var rates = (await prices.View(source, true, ct)).Items.Select(i => (i.ServiceId, i.AreaId,
-            Price(request.Rates?.FirstOrDefault(x => x.ServiceId == i.ServiceId && x.AreaId == i.AreaId)?.Price))).ToArray();
-        var savedId = await prices.SaveRevisionDraft(source, working, new(reason, from, to, appendix, rates), actor, ct);
-        var saved = (await prices.Find(savedId, ct))!;
-        var result = new RevisionDraftSaved(saved.Code, (await prices.View(saved, true, ct)).ContentKey);
+        var (source, working) = await Resolve(actor, await Authorized(actor, session, await IdOf(code, ct), ct), ct);
+        if (working is not null || !Eligible(source)) throw new BusinessException("PRICE_NOT_EDITABLE", 409);
         await tx.Commit(ct);
-        return result;
-    }
-
-    /// <summary>The autosaved version of this chain, for restoring the dialog; null when there is none.</summary>
-    public async Task<RevisionDraftView?> Draft(Guid actor, Guid session, Guid id, CancellationToken ct)
-    {
-        await using var tx = await customers.Begin(ct);
-        var (_, working) = await Resolve(actor, await Authorized(actor, session, id, ct), ct);
-        var result = working is not null && Autosaved(working) ? await prices.RevisionDraft(working, ct) : null;
-        await tx.Commit(ct);
-        return result;
-    }
-
-    public async Task DiscardDraft(Guid actor, Guid session, Guid id, CancellationToken ct)
-    {
-        await using var tx = await customers.Begin(ct);
-        var (_, working) = await Resolve(actor, await Authorized(actor, session, id, ct), ct);
-        if (working is null || !Autosaved(working)) throw new BusinessException("NOT_FOUND", 404);
-        await prices.DeleteRevisionDraft(working, ct);
-        await tx.Commit(ct);
+        return source.Version;
     }
 
     public async Task Recipient(Guid actor, Guid session, Guid id, Guid person, CancellationToken ct)

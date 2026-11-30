@@ -12,7 +12,7 @@ namespace QTKD.Application.Features.Areas;
 /// applies the hierarchy rules (unique code, unique name per parent, max 3 levels, no cycle, row version) and records
 /// every write in the audit log in the same save as the change.
 /// </summary>
-public sealed partial class AreasService(IAreaRepository repository, TimeProvider clock)
+public sealed partial class AreasService(IAreaRepository repository, TimeProvider clock, IDocumentDraftRepository? drafts = null)
 {
     private const int MaxLevel = 3;
 
@@ -81,6 +81,13 @@ public sealed partial class AreasService(IAreaRepository repository, TimeProvide
         await repository.FindAsync(idOrCode, ct) ?? throw NotFound($"Không tìm thấy khu vực với mã hoặc ID '{idOrCode}'.");
 
     /// <summary>Operations staff only reach the areas they are assigned to and the sub-areas below them.</summary>
+    private Func<Task>? DiscardDraft(Actor actor, string formKey, CancellationToken ct) =>
+        drafts is null ? null : () => drafts.DeleteAsync(actor.Id, formKey, ct);
+
+    /// <summary>Version of an area the actor can see, for keeping a draft of its edit form.</summary>
+    public async Task<int> EditDraftVersionAsync(Actor actor, string code, CancellationToken ct) =>
+        (await FindVisible(actor, code, ct)).RowVersion;
+
     private async Task<Area> FindVisible(Actor actor, string idOrCode, CancellationToken ct)
     {
         var area = await Find(idOrCode, ct);

@@ -5,8 +5,7 @@ public sealed record CustomerDraft(
     string? ContactName, string? ContactTitle, string? Phone, string? Email,
     string? CustomerGroup, string[]? ServiceGroups);
 
-/// <summary>With a draft code, the autosaved Draft customer is completed instead of inserting a new one.</summary>
-public sealed record CreateCustomerRequest(CustomerDraft? Draft, string? DraftCode = null, int? DraftVersion = null);
+public sealed record CreateCustomerRequest(CustomerDraft? Draft);
 public sealed record UpdateCustomerRequest(int BaseVersion, CustomerDraft? Draft, string? Reason);
 public sealed record CustomerChange(string Field, object Before, object After);
 public sealed record CustomerHistory(string Action, string By, DateTime At, int Version,

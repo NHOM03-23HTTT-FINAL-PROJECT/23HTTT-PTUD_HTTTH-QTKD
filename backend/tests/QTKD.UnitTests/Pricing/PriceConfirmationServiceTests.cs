@@ -213,8 +213,5 @@ public sealed class PriceConfirmationServiceTests
         public Task UpdateDraftAsync(Actor actor, Guid priceListId, int baseVersion, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines, string reason, Func<Task> validate, CancellationToken ct) => throw new NotSupportedException();
         public Task<(DateOnly Earliest, DateOnly End)?> VersionDateRangeAsync(Guid parentId, DateOnly from, Guid? appendixId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> CancelAsync(Actor actor, Guid priceListId, int baseVersion, string reason, CancellationToken ct) => throw new NotSupportedException();
-        public Task<(string Code, int Version)> SaveWorkingDraftAsync(Actor actor, Guid contractId, string? code, int? baseVersion, DateOnly? from, DateOnly? to, IReadOnlyList<WorkingPriceLine> lines, CancellationToken ct) => throw new NotSupportedException();
-        public Task<PriceListView?> FindIncompleteDraftAsync(Actor actor, CancellationToken ct) => throw new NotSupportedException();
-        public Task DeleteDraftAsync(Actor actor, string code, CancellationToken ct) => throw new NotSupportedException();
     }
 }

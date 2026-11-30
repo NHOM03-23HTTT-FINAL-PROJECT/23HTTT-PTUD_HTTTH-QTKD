@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Customers;
+using QTKD.Application.Features.Drafts;
 using static QTKD.Application.Features.Customers.CustomerValidator;
 
 namespace QTKD.Application.Features.Customers;
@@ -57,7 +58,7 @@ public sealed partial class CustomerService
         if (result is null)
         {
             await write(row, await repository.Contacts(row.Id, ct));
-            if (draftForm is not null) await repository.ClearEditDraft(row.Id, actorId, draftForm, ct);
+            if (draftForm is not null) await DeleteDraft(actorId, DraftKeys.EditCustomer(row.Code, draftForm), ct);
             var updated = await Find(actor, row.Id, ct);
             result = new(await View(updated, ct), await repository.Contacts(row.Id, ct), updated.Version == row.Version);
             await Receipt(actorId, operation, key, hash, row.Id, result, ct);

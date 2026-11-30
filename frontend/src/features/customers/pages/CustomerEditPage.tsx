@@ -17,9 +17,10 @@ import { useEditCustomerForm, type EditCustomerAlert } from '../hooks/useEditCus
 import { useCustomerCatalogs } from '../hooks/useCustomerCatalogs';
 import type { Customer, EditableCustomerField } from '../types/customer';
 import { CUSTOMER_FIELD_LABELS, toEditableDraft } from '../utils/customerChanges';
-import { AutosaveNote } from '../components/AutosaveNote';
-import { useEditDraft } from '../hooks/useEditDraft';
-import { formatDateTime } from '@/utils/format';
+import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
+import { useFormDraft } from '@/hooks/useFormDraft';
+import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
+import type { EditableCustomerDraft } from '../types/customer';
 import { CUSTOMER_STATUS_BADGE, type CustomerDetailState } from './CustomerDetailPage';
 import './CustomerPages.css';
 
@@ -106,13 +107,17 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
     return { customerGroups, serviceGroups: catalogs.serviceGroups.map(toOption) };
   }, [catalogs, baseline.customerGroup]);
   useUnsavedChanges(form.dirty ? `Chỉnh sửa khách hàng – ${baseline.code}` : null);
-  const editDraft = useEditDraft({
-    code: baseline.code,
-    form: readOnly ? null : 'edit',
-    baseVersion: baseline.version,
+  const formStore = useMemo(
+    () => (readOnly ? null : draftStore<{ values: EditableCustomerDraft; reason: string }>(draftKeys.editCustomer(baseline.code, 'edit'), () => baseline.version)),
+    [readOnly, baseline.code, baseline.version],
+  );
+  const editDraft = useFormDraft({
+    store: formStore,
     value: { values, reason: form.reason },
-    dirty: form.dirty && !submitting,
+    dirty: form.dirty,
+    enabled: !submitting,
     onRestore: (draft) => form.restore(draft.values, draft.reason),
+    onReset: () => form.restore(toEditableDraft(baseline), ''),
   });
   const detailPath = ROUTES.customerDetail(baseline.code);
   const badge = CUSTOMER_STATUS_BADGE[baseline.status];
@@ -180,7 +185,7 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
           </p>
         </div>
         <div className="page-header__actions">
-          <AutosaveNote status={editDraft.status} savedAt={editDraft.savedAt} />
+          <DraftNote draft={editDraft} />
           <Button variant="secondary" disabled={submitting} onClick={requestCancel}>
             Hủy
           </Button>
@@ -190,28 +195,15 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
         </div>
       </div>
 
-      {editDraft.restoredAt && (
-        <Alert
-          tone="info"
-          title={`Đã khôi phục bản nháp lưu lúc ${formatDateTime(editDraft.restoredAt)}`}
-          action={<button type="button" className="autosave-link" disabled={submitting}
-            onClick={() => { void editDraft.discard(); form.restore(toEditableDraft(baseline), ''); }}>Bỏ bản nháp</button>}
-        />
-      )}
-      {editDraft.stale && (
-        <Alert
-          tone="warning"
-          title="Hồ sơ đã thay đổi sau khi bạn lưu nháp"
-          action={<button type="button" className="autosave-link" onClick={() => void editDraft.discard()}>Bỏ bản nháp</button>}
-        >
-          Bản nháp lưu lúc {formatDateTime(editDraft.stale.savedAt)} không được áp vào hồ sơ. Sao chép giá trị cần giữ:{' '}
-          {Object.entries(editDraft.stale.values.values)
-            .filter(([field, value]) => String(value ?? '') !== String(baseline[field as EditableCustomerField] ?? ''))
-            .map(([field, value]) => `${CUSTOMER_FIELD_LABELS[field as EditableCustomerField] ?? field}: ${Array.isArray(value) ? value.join(', ') : value}`)
-            .concat(editDraft.stale.values.reason ? [`Lý do: ${editDraft.stale.values.reason}`] : [])
-            .join(' · ') || 'không có thay đổi.'}
-        </Alert>
-      )}
+      <DraftBanner
+        draft={editDraft}
+        disabled={submitting}
+        staleSummary={editDraft.stale && (Object.entries(editDraft.stale.values.values)
+          .filter(([field, value]) => String(value ?? '') !== String(baseline[field as EditableCustomerField] ?? ''))
+          .map(([field, value]) => `${CUSTOMER_FIELD_LABELS[field as EditableCustomerField] ?? field}: ${Array.isArray(value) ? value.join(', ') : value}`)
+          .concat(editDraft.stale.values.reason ? [`Lý do: ${editDraft.stale.values.reason}`] : [])
+          .join(' · ') || 'không có thay đổi.')}
+      />
       {form.alert && (
         <EditCustomerAlertBanner alert={form.alert} version={baseline.version} retrying={submitting} onRetry={() => void save()} />
       )}

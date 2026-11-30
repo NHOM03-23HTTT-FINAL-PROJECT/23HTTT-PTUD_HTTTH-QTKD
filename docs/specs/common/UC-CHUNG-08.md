@@ -4,19 +4,20 @@
 |---|---|
 | Tên UC | Tự động lưu nháp và khôi phục hồ sơ đang nhập dở |
 | Use case ID | UC-CHUNG-08 |
-| Mô tả | Use case quy định cách hệ thống tự động lưu những thông tin người dùng đang nhập khi tạo hoặc chỉnh sửa hồ sơ (khách hàng, hợp đồng, bảng giá, bảng thanh toán, khu vực) và khôi phục lại khi người dùng mở lại đúng loại hồ sơ đó, để không mất dữ liệu khi người dùng rời màn hình, mất mạng, hết phiên hoặc máy tắt đột ngột. Bản nháp được lưu ở máy chủ, chấp nhận thiếu trường bắt buộc, và chưa phải hồ sơ chính thức cho đến khi người dùng chủ động lưu hoặc trình. |
-| Actor | Nhân viên Kinh doanh (khách hàng, hợp đồng, bảng giá), Nhân viên Kế toán (bảng thanh toán), Nhân viên/Trưởng phòng Khai thác (khu vực); áp dụng cho mọi vai trò được quyền tạo hoặc sửa loại hồ sơ tương ứng |
+| Mô tả | Use case quy định cách hệ thống tự động lưu những thông tin người dùng đang nhập khi tạo hoặc chỉnh sửa hồ sơ (khách hàng, hợp đồng, bảng giá, bảng thanh toán, khu vực, sản lượng) và khôi phục lại khi người dùng mở lại đúng loại hồ sơ đó, để không mất dữ liệu khi người dùng rời màn hình, mất mạng, hết phiên hoặc máy tắt đột ngột. Bản nháp được lưu ở máy chủ, chấp nhận thiếu trường bắt buộc, và chưa phải hồ sơ chính thức cho đến khi người dùng chủ động lưu hoặc trình. |
+| Actor | Nhân viên Kinh doanh (khách hàng, hợp đồng, bảng giá), Nhân viên Kế toán (bảng thanh toán), Nhân viên/Trưởng phòng Khai thác (khu vực), Nhân viên Khai thác (sản lượng); áp dụng cho mọi vai trò được quyền tạo hoặc sửa loại hồ sơ tương ứng |
 | Độ ưu tiên | Cao |
 | Trigger | Người dùng mở màn hình tạo mới hoặc chỉnh sửa hồ sơ và bắt đầu nhập thông tin; hoặc mở lại màn hình tạo mới khi đã có bản nháp chưa hoàn tất. |
 
 ## Phạm vi
 
-| Loại hồ sơ | Chế độ tạo mới | Chế độ chỉnh sửa | Trạng thái nghiệp vụ của hồ sơ nháp |
+| Loại hồ sơ | Chế độ tạo mới | Chế độ chỉnh sửa | Trạng thái của hồ sơ khi người dùng lưu |
 |---|---|---|---|
 | Khách hàng | Có | Có (hồ sơ còn sửa được) | Nháp |
 | Hợp đồng | Có | Có (Nháp, Yêu cầu chỉnh sửa) | Nháp (Draft) |
 | Bảng giá | Có | Có (Dự thảo, Yêu cầu chỉnh sửa) | Dự thảo (Draft) |
 | Bảng thanh toán | Có | Có (Nháp, Đã tính tiền, Đã đối soát, Yêu cầu sửa) | Nháp |
+| Sản lượng | Có (ghi nhận) | Có (điều chỉnh, kỳ chưa khóa) | Không có trạng thái Nháp; chỉ có bản nháp tự động |
 | Khu vực | Có | Có (cập nhật thông tin khu vực) | Không có trạng thái Nháp; chỉ có bản nháp tự động, khu vực chỉ được tạo khi người dùng chọn "Tạo khu vực" |
 
 Không áp dụng cho các thao tác nhập ý kiến duyệt, lý do từ chối, cập nhật ký kết, đăng nhập và các biểu mẫu tìm kiếm, lọc.
@@ -32,7 +33,7 @@ Thành công:
 
 - Mọi trường người dùng đã nhập (kể cả trường rỗng một phần, dòng dữ liệu chưa đủ cột) được lưu vào bản nháp của người dùng sau tối đa 5 giây kể từ lần thay đổi cuối.
 - Khi người dùng mở lại đúng loại hồ sơ (và đúng hồ sơ ở chế độ chỉnh sửa), biểu mẫu hiển thị lại đúng các giá trị đã lưu cùng thời điểm lưu gần nhất; người dùng chọn tiếp tục hoặc bỏ bản nháp.
-- Bản nháp là hồ sơ ở trạng thái Nháp của chính người dùng, không kích hoạt thông báo, quy trình duyệt hay kiểm tra nghiệp vụ cho đến khi người dùng trình.
+- Bản nháp chỉ thuộc về chính người dùng và chưa phải hồ sơ; không kích hoạt thông báo, quy trình duyệt hay kiểm tra nghiệp vụ, và không xuất hiện trong danh sách hồ sơ.
 - Khi người dùng lưu hoặc trình hồ sơ thành công, bản nháp tương ứng bị xóa.
 
 Thất bại:
@@ -65,6 +66,7 @@ Khi hai lớp khác nhau, hệ thống dùng bản có thời điểm cập nh�
 | Hợp đồng | Khách hàng đã chọn, tên, loại hợp đồng, thời hạn, giá trị, điều khoản thanh toán, nội dung, phạm vi, danh sách khu vực và dịch vụ đã thêm |
 | Bảng giá | Khách hàng, hợp đồng liên quan, phạm vi áp dụng, thời gian hiệu lực, các dòng giá đã thêm (kể cả dòng chưa đủ cột), ghi chú |
 | Bảng thanh toán | Hợp đồng, kỳ tính phí, các dòng điều chỉnh, ghi chú, lựa chọn đã tích |
+| Sản lượng | Khách hàng, hợp đồng, kỳ, các dòng (thời điểm, dịch vụ, khu vực, số lượng, đơn vị, mã dòng chứng từ, tên tệp), lý do điều chỉnh |
 | Khu vực | Mã, tên, cấp (Cảng, Bến/Bãi, Ô), khu vực cha, diện tích, sức chứa, địa chỉ đã tìm và vị trí ghim trên bản đồ, ghi chú |
 
 Không lưu vào bản nháp: tệp đính kèm chưa tải lên xong (chỉ lưu tên và trạng thái "cần chọn lại"), mật khẩu, chữ ký, kết quả tính tiền hoặc số liệu do hệ thống tự tính (được tính lại khi mở). Giá trị chọn từ danh mục (khách hàng, hợp đồng, khu vực) được lưu theo mã; nếu đối tượng không còn hợp lệ khi khôi phục thì xóa lựa chọn đó (xem A4).
@@ -77,19 +79,22 @@ Không lưu vào bản nháp: tệp đính kèm chưa tải lên xong (chỉ lư
 
 **Lưu ở cơ sở dữ liệu**
 
-Không có bảng riêng cho bản nháp. Thông tin đang nhập được ghi thẳng vào bảng hồ sơ hiện có với trạng thái Nháp (Dự thảo), các cột chưa nhập để trống (NULL); người sở hữu là người đang nhập:
+Mọi bản nháp nằm trong một bảng riêng `document_draft`, tách khỏi các bảng hồ sơ. Bảng hồ sơ (khách hàng, hợp đồng, phụ lục, bảng giá, khu vực) chỉ chứa hồ sơ chính thức và giữ đủ ràng buộc bắt buộc của mình; không có cột, trạng thái hay ngoại lệ ràng buộc nào dành cho bản nháp.
 
-| Loại hồ sơ | Bảng | Cột được phép trống khi còn Nháp |
-|---|---|---|
-| Bảng giá | `price_list`, `price_list_line` | Ngày hiệu lực từ/đến; đơn vị tính và đơn giá của từng dòng |
-| Phiên bản mới của bảng giá | `price_list` (có bảng giá gốc), `price_list_line` | Như bảng giá, thêm lý do điều chỉnh và phụ lục |
-| Khách hàng | `customer` (`is_draft`) | Tên, mã số thuế, địa chỉ, người đại diện, liên lạc, nhóm khách hàng |
+Mỗi dòng của `document_draft` là bản nháp của một người dùng cho một biểu mẫu, gồm: người dùng, khóa biểu mẫu, phiên bản hồ sơ lúc bắt đầu sửa (chỉ ở chế độ chỉnh sửa), phiên bản nháp, thời điểm lưu và nội dung biểu mẫu (JSON). Khóa biểu mẫu:
 
-Hồ sơ nháp chỉ cần định danh tối thiểu (bảng giá: hợp đồng, người lập, mã; khách hàng: người lập, mã). Khách hàng Nháp bị ẩn khỏi mọi truy vấn của các phân hệ khác và không được gắn vào hợp đồng.
+| Biểu mẫu | Khóa |
+|---|---|
+| Tạo khách hàng / hợp đồng / khu vực / bảng giá / ghi nhận sản lượng | `customer-new`, `contract-new`, `area-new`, `price-list-new`, `output-new` |
+| Tạo phụ lục của một hợp đồng | `appendix-new:<mã hợp đồng>` |
+| Sửa hợp đồng / phụ lục / khu vực / bảng giá | `contract-edit:<mã>`, `appendix-edit:<mã>`, `area-edit:<mã>`, `price-list-edit:<mã>` |
+| Sửa khách hàng (thông tin, mã số thuế, thêm/sửa người liên hệ) | `customer-edit:<mã>/<biểu mẫu>` |
+| Tạo phiên bản mới của bảng giá | `price-revision:<mã bảng giá nguồn>` |
+| Điều chỉnh một bản ghi sản lượng | `output-edit:<id bản ghi>` |
 
-Ở chế độ chỉnh sửa, các thay đổi chưa lưu của khách hàng (sửa thông tin, đổi mã số thuế, thêm/sửa người liên hệ) được ghi vào cột `customer.edit_drafts`, tách theo người dùng và biểu mẫu, kèm phiên bản hồ sơ lúc bắt đầu sửa; ghi cột này không đổi phiên bản hồ sơ. Cơ sở dữ liệu chặn hồ sơ rời trạng thái Nháp (trình duyệt, gửi khách hàng...) khi còn trường trống; các bảng khác áp dụng cùng cách khi được bổ sung.
+Quyền lưu bản nháp theo quyền của màn hình tương ứng (tạo hoặc sửa loại hồ sơ đó); ở chế độ chỉnh sửa, người dùng phải còn xem và sửa được hồ sơ gốc. Ghi bản nháp không đổi phiên bản hồ sơ gốc.
 
-Mỗi lần lưu ghi đè đúng hồ sơ nháp đó, không tạo thêm bản mới và không ghi nhật ký kiểm toán. Khi người dùng chọn nút lưu sẵn có trên biểu mẫu, hệ thống kiểm tra đầy đủ rồi cập nhật chính hồ sơ nháp đó (xem A2).
+Mỗi lần lưu ghi đè đúng bản nháp của biểu mẫu đó, không tạo thêm bản mới và không ghi nhật ký kiểm toán. Khi người dùng chọn nút lưu sẵn có trên biểu mẫu, hệ thống kiểm tra đầy đủ rồi tạo hoặc cập nhật hồ sơ chính thức và xóa bản nháp trong cùng lần lưu (xem A2).
 
 **Thời điểm tự động lưu**
 
@@ -99,7 +104,7 @@ Mỗi lần lưu ghi đè đúng hồ sơ nháp đó, không tạo thêm bản m
 
 **Thời hạn giữ**
 
-Bản nháp là hồ sơ ở trạng thái Nháp nên được giữ đến khi người dùng lưu, trình, hủy hoặc chọn "Bỏ bản nháp"; không tự hết hạn. Chỉ người lập khôi phục được bản nháp của mình.
+Bản nháp được giữ đến khi người dùng lưu hồ sơ hoặc chọn "Bỏ bản nháp"; xóa hết nội dung đã nhập (hoặc trả mọi trường về giá trị hiện có của hồ sơ) cũng xóa bản nháp. Bản nháp không tự hết hạn. Chỉ người lập khôi phục được bản nháp của mình.
 
 ## Luồng cơ bản
 
@@ -121,7 +126,7 @@ Hệ thống điền ngay các giá trị đã lưu vào chính biểu mẫu hi�
 
 ### A2 — Lưu hồ sơ khi còn thiếu thông tin (tại bước 8)
 
-Người dùng dùng nút lưu sẵn có của biểu mẫu tạo mới; hệ thống chỉ kiểm tra các trường tối thiểu để định danh hồ sơ theo quy định của từng loại (khách hàng: tên; hợp đồng: khách hàng; bảng giá: khách hàng; bảng thanh toán: hợp đồng; khu vực: các trường bắt buộc hiện có), cấp mã, tạo hồ sơ chính thức, lưu các trường còn lại kể cả khi rỗng và xóa bản nháp tự động. Khu vực không có trạng thái Nháp nên vẫn phải đủ trường bắt buộc khi tạo. Các kiểm tra còn lại thực hiện khi trình duyệt hoặc chuyển bước nghiệp vụ tiếp theo.
+Người dùng dùng nút lưu sẵn có của biểu mẫu; hệ thống kiểm tra đầy đủ theo use case của từng loại hồ sơ. Còn thiếu hoặc sai thì báo lỗi trên biểu mẫu, không tạo hồ sơ và giữ nguyên bản nháp (E6); người dùng bổ sung rồi lưu lại. Bản nháp chỉ bị xóa sau khi hồ sơ chính thức được ghi.
 
 ### A3 — Mất mạng, máy tắt đột ngột hoặc đóng trình duyệt (tại bước 6)
 

@@ -18,6 +18,29 @@ public sealed class AreasServiceTests
     private readonly FakeRepository repository = new();
     private AreasService Service() => new(repository, TimeProvider.System);
 
+    private sealed class DeletedDrafts : IDocumentDraftRepository
+    {
+        public readonly List<string> Keys = [];
+        public Task<StoredDocumentDraft?> GetAsync(Guid userId, string formKey, CancellationToken ct) => Task.FromResult<StoredDocumentDraft?>(null);
+        public Task SaveAsync(Guid userId, StoredDocumentDraft draft, CancellationToken ct) => Task.CompletedTask;
+        public Task DeleteAsync(Guid userId, string formKey, CancellationToken ct) { Keys.Add(formKey); return Task.CompletedTask; }
+    }
+
+    [Fact]
+    public async Task Creating_an_area_removes_its_draft_only_together_with_the_save()
+    {
+        var drafts = new DeletedDrafts();
+        var service = new AreasService(repository, TimeProvider.System, drafts);
+
+        repository.SaveFailure = new InvalidOperationException("db down");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAreaAsync(actor, null, Draft("KV-KL"), default));
+        Assert.Empty(drafts.Keys);
+
+        repository.SaveFailure = null;
+        await service.CreateAreaAsync(actor, null, Draft("KV-KL2", bai.AreaId), default);
+        Assert.Equal(["area-new"], drafts.Keys);
+    }
+
     // KV-CANG (1) → KV-BAI (2) → KV-BLOCK (3), plus KV-KHO (1) with no children.
     private readonly Area cang, bai, block, kho;
 
@@ -578,71 +601,6 @@ public sealed class AreasServiceTests
         Assert.Empty(await Service().GetAreaTreeAsync(Staff(), default));
     }
 
-    private static SaveAreaDraftDto Typed(int? version = null, string name = "Kho lạnh", string? parent = null) =>
-        new() { Version = version, Values = new AreaDraftValues { AreaName = name, ParentCode = parent, AreaCode = "kv kl#1", AreaM2 = 120 } };
-
-    [Fact]
-    public async Task First_autosave_keeps_a_draft_of_the_author_and_drops_what_cannot_be_used()
-    {
-        await Service().SaveDraftAsync(actor, new SaveAreaDraftDto(), default);
-        Assert.Empty(repository.Drafts);
-
-        var saved = await Service().SaveDraftAsync(actor, Typed(parent: "KV-BLOCK"), default);
-
-        var draft = Assert.Single(repository.Drafts);
-        Assert.Equal((1, true, actor.Id), (saved.Version, draft.IsDraft, draft.DraftOwnerId));
-        Assert.Equal(("", "Kho lạnh", null, 120m, 0m), (draft.AreaCode, draft.AreaName, draft.ParentAreaId, draft.AreaM2, draft.Capacity));
-        Assert.Empty(repository.Saved.Where(a => a is not null));
-
-        var restored = (await Service().GetDraftAsync(actor, default))!;
-        Assert.Equal(("Kho lạnh", 120m, (decimal?)null), (restored.Values.AreaName, restored.Values.AreaM2, restored.Values.Capacity));
-    }
-
-    [Fact]
-    public async Task Autosave_from_an_outdated_tab_is_a_conflict_unless_forced()
-    {
-        await Service().SaveDraftAsync(actor, Typed(), default);
-        await Service().SaveDraftAsync(actor, Typed(version: 1, name: "Kho lạnh A", parent: "KV-BAI"), default);
-
-        var error = await Fails(() => Service().SaveDraftAsync(actor, Typed(version: 1, name: "Kho lạnh B"), default), "DRAFT_CONFLICT", 409);
-        Assert.Equal("Kho lạnh A", Details(error).GetProperty("latest").GetProperty("values").GetProperty("areaName").GetString());
-        Assert.Equal(bai.AreaId, repository.Drafts[0].ParentAreaId);
-
-        var forced = Typed(name: "Kho lạnh B");
-        forced.Force = true;
-        Assert.Equal(3, (await Service().SaveDraftAsync(actor, forced, default)).Version);
-    }
-
-    [Fact]
-    public async Task Creating_the_area_or_discarding_ends_the_draft()
-    {
-        await Service().SaveDraftAsync(actor, Typed(), default);
-        await Service().CreateAreaAsync(actor, null, Draft("KV-KL"), default);
-        Assert.Empty(repository.Drafts);
-
-        await Service().SaveDraftAsync(actor, Typed(), default);
-        await Service().DiscardDraftAsync(actor, default);
-        Assert.Empty(repository.Drafts);
-    }
-
-    [Fact]
-    public async Task Edit_draft_keeps_unsaved_changes_per_user_and_reports_a_changed_area()
-    {
-        var dto = new SaveAreaDraftDto { BaseVersion = 1, Values = new AreaDraftValues { AreaName = "Kho tổng" } };
-        Assert.Equal(1, (await Service().SaveEditDraftAsync(actor, "KV-KHO", dto, default)).Version);
-        await Fails(() => Service().SaveEditDraftAsync(actor, "KV-KHO", dto, default), "DRAFT_CONFLICT", 409);
-
-        kho.RowVersion = 2;
-        var draft = (await Service().GetEditDraftAsync(actor, "KV-KHO", default))!;
-        Assert.Equal(("Kho tổng", 1, true), (draft.Values.AreaName, draft.BaseVersion, draft.Stale));
-
-        await Service().UpdateAreaAsync(actor, null, "KV-KHO", new UpdateAreaDto
-        {
-            AreaName = "Kho tổng", AreaType = "KHO_CFS", AreaM2 = 1, Capacity = 1, Reason = "Đổi tên", RowVersion = 2,
-        }, default);
-        Assert.Null(await Service().GetEditDraftAsync(actor, "KV-KHO", default));
-    }
-
     private sealed class FakeRepository : IAreaRepository
     {
         public readonly List<Area> Areas = [];
@@ -683,19 +641,7 @@ public sealed class AreasServiceTests
             Task.FromResult(Assignments.FirstOrDefault(a => a.AreaId == areaId && a.AssignmentId == assignmentId));
         public Task<List<Service>> ServicesAsync(CancellationToken ct) => Task.FromResult(Catalog.ToList());
         public Task<IReadOnlyList<AreaService>> AreaServicesAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaService>>([]);
-        public readonly List<Area> Drafts = [];
-        public readonly Dictionary<(Guid Area, Guid User), string> EditDrafts = [];
-        public void Add(Area area) => (area.IsDraft ? Drafts : Areas).Add(area);
-        public void Remove(Area draft) => Drafts.Remove(draft);
-        public Task<Area?> FindDraftAsync(Guid ownerId, CancellationToken ct) => Task.FromResult(Drafts.FirstOrDefault(d => d.DraftOwnerId == ownerId));
-        public Task<string?> EditDraftAsync(Guid areaId, Guid userId, CancellationToken ct) =>
-            Task.FromResult(EditDrafts.GetValueOrDefault((areaId, userId)));
-        public Task SaveEditDraftAsync(Guid areaId, Guid userId, string? json, CancellationToken ct)
-        {
-            if (json is null) EditDrafts.Remove((areaId, userId));
-            else EditDrafts[(areaId, userId)] = json;
-            return Task.CompletedTask;
-        }
+        public void Add(Area area) => Areas.Add(area);
         public void Add(AreaAssignment assignment) => Assignments.Add(assignment);
         public void Remove(AreaAssignment assignment) => Assignments.Remove(assignment);
         public AreaReferenceCounts References = new(0, 0, 0);
@@ -705,11 +651,11 @@ public sealed class AreasServiceTests
             Replaced.Add(serviceIds);
             return Task.CompletedTask;
         }
-        public Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct)
+        public async Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct, Func<Task>? alongside = null)
         {
             if (SaveFailure is not null) throw SaveFailure;
             Saved.Add(audit);
-            return Task.CompletedTask;
+            if (alongside is not null) await alongside();
         }
         public Func<Guid, List<AreaHistoryRecord>>? HistoryByArea;
         public Task<IReadOnlyList<AreaHistoryRecord>> HistoryAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaHistoryRecord>>(HistoryByArea?.Invoke(areaId) ?? History);

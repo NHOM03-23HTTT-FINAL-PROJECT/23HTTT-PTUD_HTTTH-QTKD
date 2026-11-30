@@ -29,7 +29,7 @@ public sealed partial class PriceRepository(QtkdDbContext db, ILogger<PriceRepos
             return id;
         }
         return rows.Select(x => new PriceRow(x.p.PriceListId,x.p.ContractId,x.ContractCode,x.CustomerId,x.p.CreatedBy,x.p.VersionNo,
-            x.p.Status.ToString(),x.p.EffectiveFrom.GetValueOrDefault(),x.p.EffectiveTo.GetValueOrDefault(),x.p.AppliedFrom,x.p.AppliedTo,x.p.ParentPriceListId,
+            x.p.Status.ToString(),x.p.EffectiveFrom,x.p.EffectiveTo,x.p.AppliedFrom,x.p.AppliedTo,x.p.ParentPriceListId,
             Root(x.p.PriceListId),x.p.AppendixContractId,x.p.AdjustmentReason,x.p.RecipientContactId,x.p.PriceListCode)).ToArray();
     }
     public async Task<PriceRow?> Find(Guid id, CancellationToken ct) =>
@@ -43,19 +43,15 @@ public sealed partial class PriceRepository(QtkdDbContext db, ILogger<PriceRepos
         var root = selected.ChainId ?? selected.Id;
         return (await Read(Lists.Where(p => p.ContractId == selected.ContractId), ct)).Where(p => p.ChainId == root).ToArray();
     }
-    // A Draft still being autosaved (missing period, a line price or unit, or a version's reason) is not shown as a price list.
     public Task<PriceRow[]> ForCustomer(Guid customer, CancellationToken ct) =>
-        Read(Lists.Where(p => db.Contracts.Any(c => c.ContractId == p.ContractId && c.CustomerId == customer)
-            && (p.Status != PriceListStatus.Draft || p.EffectiveFrom != null && p.EffectiveTo != null
-                && (p.ParentPriceListId == null || p.AdjustmentReason != null)
-                && !Lines.Any(l => l.PriceListId == p.PriceListId && (l.UnitPrice == null || l.Unit == null)))), ct);
+        Read(Lists.Where(p => db.Contracts.Any(c => c.ContractId == p.ContractId && c.CustomerId == customer)), ct);
 
     public async Task<PriceView> View(PriceRow row, bool canManage, CancellationToken ct)
     {
         var items = await (from l in Lines.AsNoTracking() join s in db.Services on l.ServiceId equals s.ServiceId
             join area in db.Areas on l.AreaId equals area.AreaId into areas
             from a in areas.DefaultIfEmpty() where l.PriceListId == row.Id orderby s.ServiceName,a.AreaName
-            select new PriceItem(l.LineId,l.ServiceId,l.AreaId,s.ServiceName,a == null ? "" : a.AreaName,l.Unit ?? "",l.UnitPrice.GetValueOrDefault())).ToArrayAsync(ct);
+            select new PriceItem(l.LineId,l.ServiceId,l.AreaId,s.ServiceName,a == null ? "" : a.AreaName,l.Unit,l.UnitPrice)).ToArrayAsync(ct);
         var key = await db.Database.SqlQuery<string>($"SELECT qtkd.price_content_key({row.Id}) AS \"Value\"").SingleAsync(ct);
         var readiness = await db.Database.SqlQuery<string>($"""
             SELECT qtkd.price_readiness({row.Id},(clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::text AS "Value"
@@ -150,7 +146,7 @@ public sealed partial class PriceRepository(QtkdDbContext db, ILogger<PriceRepos
             ActorId = actor,
             EntityId = version.PriceListId,
             EntityType = "PriceList",
-            Action = working is null || working.Reason is null ? "PRICE_REVISION_CREATED" : "PRICE_REVISION_UPDATED",
+            Action = working is null ? "PRICE_REVISION_CREATED" : "PRICE_REVISION_UPDATED",
             ActedAt = DateTime.UtcNow,
             Note = version.AdjustmentReason,
             ValueAfter = JsonSerializer.Serialize(new

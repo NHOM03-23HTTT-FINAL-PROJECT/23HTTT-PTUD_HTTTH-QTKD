@@ -107,36 +107,3 @@
   padding: 0;
   background: transparent;
 }
-
-
-/* Trạng thái tự lưu nháp trên biểu mẫu tạo / chỉnh sửa */
-.area-draft {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  margin: 0 0 12px;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.area-draft--error {
-  color: var(--status-danger, #ef4444);
-}
-
-.area-draft__link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-.area-draft__confirm {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
