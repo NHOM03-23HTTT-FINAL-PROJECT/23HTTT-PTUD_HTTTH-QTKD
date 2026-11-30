@@ -2,6 +2,7 @@ import type { CurrentUser } from '@/app/providers/AuthProvider';
 import { BOARD_ROLES, LEGAL_ROLES } from '@/constants/roles';
 import { ROUTES } from '@/constants/routes';
 import { approvalApi, approvalReviewPath } from '@/features/contracts/api/approvalApi';
+import { documentRequest } from '@/features/contracts/api/documentApi';
 import { customersApi } from '@/features/customers/api/customersApi';
 import { outputsApi } from '@/features/outputs/api/outputsApi';
 import { ApiError as ContractApiError } from '@/features/contracts/api/contractHttp';
@@ -22,6 +23,7 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   RevisionRequested: 'Yêu cầu chỉnh sửa',
   CoordinationRequested: 'Yêu cầu phối hợp phòng ban',
   CoordinationReplied: 'Phản hồi phối hợp phòng ban',
+  CancellationRequest: 'Đề nghị hủy hồ sơ',
   AreaStatusChanged: 'Khu vực thay đổi trạng thái',
 };
 
@@ -88,10 +90,18 @@ export function notificationTarget(
   if (item.kind === 'SigningDeclined') return user.permissions.has('contracts.view') && item.recordCode
     ? { path: ROUTES.signingProgress(item.recordCode, item.recordCode.startsWith('PL-') ? 'appendix' : 'contract') } : null;
   if (item.kind === 'CoordinationRequested') return { path: ROUTES.coordinationInbox };
-  if (item.kind === 'CoordinationReplied') {
-    return user.permissions.has('approvals.review-legal')
-      ? { path: approvalReviewPath(item.recordId, 'legal'), verify: () => approvalApi.read(item.recordId, 'legal') }
-      : null;
+  if (item.kind === 'CoordinationReplied') return { path: `${ROUTES.coordinationInbox}?hop=da-gui` };
+  if (item.kind === 'CancellationRequest') {
+    const code = item.recordCode;
+    if (!code || !user.permissions.has('contracts.view')) return null;
+    const detail = code.startsWith('PL-') ? ROUTES.appendixDetail(code) : ROUTES.contractDetail(code);
+    return { path: `${detail}#de-nghi-huy`, verify: async () => {
+      try { return await documentRequest(`/documents/${encodeURIComponent(code)}/lifecycle`); }
+      catch (error) {
+        if (error instanceof ContractApiError) throw new ApiError(error.status, error.code);
+        throw error;
+      }
+    } };
   }
   if (item.kind === 'ReviewAssignmentRequired') return user.permissions.has('approvals.assign') ? { path: ROUTES.approvalAssignments } : null;
   const step = approvalStep(user);

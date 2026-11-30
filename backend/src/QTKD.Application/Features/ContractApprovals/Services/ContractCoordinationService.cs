@@ -10,20 +10,33 @@ public sealed class ContractCoordinationService(
     {
         var user = await identity.User(actorId, ct);
         if (user.Status != "Active" || user.MustChangePassword) throw new ReviewFailure(403, "FORBIDDEN");
-        var legal = user.Roles.Any(ContractApprovalService.RoleCodes("legal").Contains)
+        var canReadReview = id.HasValue && user.Roles.Any(ContractApprovalService.RoleCodes("legal").Contains)
             && await identity.HasPermission(actorId, "approvals.review-legal", ct);
         var values = await repository.ListAsync(id, ct);
-        if (!legal) return values.Where(v => v.Department == user.Department).ToArray();
-
         var result = new List<ReviewCoordination>();
-        foreach (var group in values.GroupBy(v => v.DocumentId))
+        foreach (var group in values.Where(v => canReadReview || v.RequesterId == actorId || v.Department == user.Department)
+                     .GroupBy(v => v.DocumentId))
         {
-            var document = await approvals.Read(group.Key, ct);
-            if (document?.Steps.Any(s => s.Key == "legal" && s.AssigneeId == actorId) == true)
-                result.AddRange(group.Where(v => v.RoundId == document.RoundId));
+            var document = id.HasValue || group.Any(v => v.Reply is null) ? await approvals.Read(group.Key, ct) : null;
+            var legalStep = document?.Steps.SingleOrDefault(s => s.Key == "legal");
+            foreach (var value in group)
+            {
+                var sent = value.RequesterId == actorId;
+                var received = value.Department == user.Department;
+                var currentRound = document is not null && value.RoundId == document.RoundId;
+                var sentInScope = sent && (!id.HasValue || currentRound);
+                if (!sentInScope && !received && !(canReadReview && currentRound && legalStep?.AssigneeId == actorId))
+                    continue;
+                var open = value.Reply is null && IsOpenForReply(document, value, legalStep);
+                result.Add(value with { IsOutgoing = sent, CanReply = received && !sent && open, IsClosed = value.Reply is null && !open });
+            }
         }
-        return result;
+        return result.OrderByDescending(v => v.RequestedAt).ThenBy(v => v.Id).ToArray();
     }
+
+    private static bool IsOpenForReply(ReviewDocument? document, ReviewCoordination value, ReviewStep? legalStep) =>
+        document is not null && value.RoundId == document.RoundId && document.RoundResult == "in-progress"
+        && document.Version == document.SubmittedVersion && legalStep is { State: "reviewing", AssigneeId: not null };
 
     public async Task<ReviewCoordination> Request(Guid actorId, Guid id, CoordinationRequest request, CancellationToken ct)
     {
@@ -51,7 +64,7 @@ public sealed class ContractCoordinationService(
                 request.Content.Trim(), user.FullName, clock.GetUtcNow().UtcDateTime, DocumentCode: document.Code,
                 ResponseDueDate: request.ResponseDueDate, RelatedDocuments: relatedDocuments);
             await repository.AppendAsync(actorId, value, null, ct);
-            return value;
+            return value with { IsOutgoing = true };
         }, ct);
     }
 
@@ -65,11 +78,9 @@ public sealed class ContractCoordinationService(
             var document = await approvals.Read(id, ct) ?? throw new ReviewFailure(404, "NOT_FOUND");
             var value = (await repository.ListAsync(id, ct)).SingleOrDefault(v => v.Id == coordinationId)
                 ?? throw new ReviewFailure(404, "NOT_FOUND");
-            if (value.Department != user.Department) throw new ReviewFailure(403, "FORBIDDEN");
+            if (value.Department != user.Department || value.RequesterId == actorId) throw new ReviewFailure(403, "FORBIDDEN");
             var legalStep = document.Steps.SingleOrDefault(s => s.Key == "legal");
-            if (value.RoundId != document.RoundId || document.RoundResult != "in-progress"
-                || document.Version != document.SubmittedVersion || value.Reply is not null
-                || legalStep is not { State: "reviewing", AssigneeId: Guid requester })
+            if (value.Reply is not null || !IsOpenForReply(document, value, legalStep) || legalStep?.AssigneeId is not Guid requester)
                 throw new ReviewFailure(409, "STEP_DONE");
             await repository.AssertResponderAsync(actorId, value.Department, ct);
             var updated = value with { Reply = reply.Trim(), RepliedBy = user.FullName, RepliedAt = clock.GetUtcNow().UtcDateTime };

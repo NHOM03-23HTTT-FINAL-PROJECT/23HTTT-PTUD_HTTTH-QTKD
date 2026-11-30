@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { InputField } from '@/components/form/InputField';
@@ -6,9 +7,11 @@ import { TextAreaField } from '@/components/form/TextAreaField';
 import { SelectField } from '@/components/form/SelectField';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Icon } from '@/components/icon/Icon';
+import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { approvalApi, type ReviewCoordination, type ReviewDocument } from '../api/approvalApi';
+import { APPROVALS_CHANGED } from '../api/approvalEvents';
 import { ApiError } from '@/lib/http/client';
-import { formatDate } from '@/utils/format';
+import { formatDate, formatDateTime } from '@/utils/format';
 import { CustomerCoordinationInbox } from '@/features/customers/components/CustomerCoordinationPanels';
 import './LegalCoordinationPanel.css';
 
@@ -45,6 +48,25 @@ function CoordinationDetails({ item }: { item: ReviewCoordination }) {
   </>;
 }
 
+function CoordinationStatus({ item }: { item: ReviewCoordination }) {
+  if (item.reply) return <StatusBadge label="Đã phản hồi" tone="success" />;
+  if (item.isClosed) return <StatusBadge label="Đã đóng" />;
+  return <StatusBadge label="Chờ phản hồi" tone="warning" />;
+}
+
+function CoordinationReply({ item }: { item: ReviewCoordination }) {
+  if (!item.reply) return null;
+  return <div className="coordination-reply">
+    <strong>Phản hồi</strong>
+    <p className="coordination-message">{item.reply}</p>
+    <p className="coordination-meta">{[item.repliedBy, item.repliedAt && formatDateTime(item.repliedAt)].filter(Boolean).join(' · ')}</p>
+  </div>;
+}
+
+function departmentLabel(code: string) {
+  return DEPARTMENTS.find(d => d.value === code)?.label ?? (code === 'PC' ? 'Phòng Pháp chế' : code);
+}
+
 export function LegalCoordinationPanel({ document, editable }: { document: ReviewDocument; editable: boolean }) {
   const [items, setItems] = useState<ReviewCoordination[]>([]);
   const [department, setDepartment] = useState('KT');
@@ -65,10 +87,11 @@ export function LegalCoordinationPanel({ document, editable }: { document: Revie
     ? 'Mục 4 – Nội dung điều chỉnh'
     : 'Phạm vi dịch vụ & khu vực thực hiện';
   useEffect(() => {
-    let active = true;
-    approvalApi.coordinations(document.id).then(v => { if (active) { setItems(v); setError(''); } })
-      .catch(() => { if (active) setError('Không thể tải yêu cầu phối hợp. Hãy thử tải lại.'); });
-    return () => { active = false; };
+    const controller = new AbortController();
+    approvalApi.coordinations(document.id, controller.signal)
+      .then(v => { if (!controller.signal.aborted) { setItems(v); setError(''); } })
+      .catch(() => { if (!controller.signal.aborted) setError('Không thể tải yêu cầu phối hợp. Hãy thử tải lại.'); });
+    return () => controller.abort();
   }, [document.id, document.roundId, reload]);
 
   async function send() {
@@ -85,7 +108,8 @@ export function LegalCoordinationPanel({ document, editable }: { document: Revie
         { department, responseDueDate, content: content.trim(), attachmentIds, includeDocumentSection },
         crypto.randomUUID(),
       );
-      setItems(current => [...current, item]);
+      setItems(current => [item, ...current.filter(existing => existing.id !== item.id)]);
+      setReload(n => n + 1);
       setContent('');
       setDueDateInput('');
       setAttachmentIds([]);
@@ -118,11 +142,11 @@ export function LegalCoordinationPanel({ document, editable }: { document: Revie
       {error && <Alert tone="danger" title="Chưa hoàn tất">{error}</Alert>}
       {!items.length && <p className="review-panel__text">Chưa có yêu cầu phối hợp trong lượt này.</p>}
       {items.map(item => <div className="review-coordination__item" key={item.id}>
-        <strong>{item.department} · {item.reply ? 'Đã phản hồi' : 'Chờ phản hồi'}</strong>
-        <p>{item.content}</p>
-        <p>{item.requestedBy}</p>
+        <div className="coordination-item__summary"><strong>{departmentLabel(item.department)}</strong><CoordinationStatus item={item} /></div>
+        <p className="coordination-message">{item.content}</p>
+        <p className="coordination-meta">{item.requestedBy} · {formatDateTime(item.requestedAt)}</p>
         <CoordinationDetails item={item} />
-        {item.reply && <p>Phản hồi: {item.reply} · {item.repliedBy}</p>}
+        <CoordinationReply item={item} />
       </div>)}
       {editable && requestOpen && <Dialog
         title="Yêu cầu phối hợp xác minh"
@@ -176,34 +200,104 @@ export function LegalCoordinationPanel({ document, editable }: { document: Revie
 }
 
 export function CoordinationInboxPage() {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('hop');
   const [items, setItems] = useState<ReviewCoordination[]>([]);
   const [replies, setReplies] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+  const [replyError, setReplyError] = useState<{ id: string; message: string } | null>(null);
   const [reload, setReload] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [customerReload, setCustomerReload] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const inFlight = useRef(false);
   useEffect(() => {
-    let active = true;
-    approvalApi.coordinationInbox().then(v => { if (active) { setItems(v); setError(''); } })
-      .catch(() => { if (active) setError('Không thể tải yêu cầu phối hợp của phòng ban.'); });
-    return () => { active = false; };
+    const controller = new AbortController();
+    setLoading(true);
+    approvalApi.coordinationInbox(controller.signal)
+      .then(v => { if (!controller.signal.aborted) { setItems(v); setError(''); } })
+      .catch(() => { if (!controller.signal.aborted) setError('Không thể tải yêu cầu phối hợp của hồ sơ.'); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [reload]);
+  useEffect(() => {
+    const refresh = () => setReload(n => n + 1);
+    window.addEventListener('focus', refresh);
+    window.addEventListener(APPROVALS_CHANGED, refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener(APPROVALS_CHANGED, refresh);
+    };
+  }, []);
   async function reply(item: ReviewCoordination) {
-    if (inFlight.current || !replies[item.id]?.trim()) return;
-    inFlight.current = true; setBusy(true);
+    const value = replies[item.id]?.trim();
+    if (inFlight.current || !item.canReply || !value) return;
+    inFlight.current = true;
+    setBusyId(item.id);
+    setReplyError(null);
     try {
-      const saved = await approvalApi.reply(item.documentId, item.id, replies[item.id].trim(), crypto.randomUUID());
-      setItems(v => v.map(i => i.id === saved.id ? saved : i)); setError('');
-    } catch (e) { setError(e instanceof ApiError && e.status === 409 ? 'Yêu cầu đã được trả lời hoặc bước Pháp chế đã kết thúc. Hãy tải lại.' : 'Không thể ghi nhận phản hồi.'); }
-    finally { inFlight.current = false; setBusy(false); }
+      const saved = await approvalApi.reply(item.documentId, item.id, value, crypto.randomUUID());
+      setItems(current => current.map(i => i.id === saved.id ? saved : i));
+      setReplies(current => ({ ...current, [item.id]: '' }));
+    } catch (e) {
+      setReplyError({ id: item.id, message: e instanceof ApiError && e.status === 409
+        ? 'Yêu cầu đã được trả lời hoặc bước Pháp chế đã kết thúc.'
+        : 'Không thể ghi nhận phản hồi. Hãy thử lại.' });
+      if (e instanceof ApiError && e.status === 409) setReload(n => n + 1);
+    } finally {
+      inFlight.current = false;
+      setBusyId(null);
+    }
   }
-  return <><h1>Yêu cầu phối hợp của phòng ban</h1><Button variant="secondary" onClick={() => setReload(n => n + 1)}>Tải lại</Button>
-    <CustomerCoordinationInbox key={reload} />
-    {error && <Alert tone="danger" title="Chưa hoàn tất">{error}</Alert>}
-    {items.map(item => <section className="side-card" key={item.id}><h2>Hồ sơ {item.documentCode}</h2><p>{item.content} · {item.requestedBy}</p>
-      <CoordinationDetails item={item} />
-      {item.reply ? <p>Phản hồi: {item.reply} · {item.repliedBy}</p> : <><TextAreaField label="Thông tin / ý kiến phản hồi" required value={replies[item.id] ?? ''} disabled={busy} onChange={e => setReplies(v => ({ ...v, [item.id]: e.target.value }))} />
-        <Button disabled={busy || !replies[item.id]?.trim()} onClick={() => void reply(item)}>Gửi phản hồi</Button></>}
-    </section>)}
-  </>;
+  const received = items.filter(item => !item.isOutgoing);
+  const sent = items.filter(item => item.isOutgoing);
+  function renderGroup(list: ReviewCoordination[], title: string, empty: string) {
+    return <section className="coordination-inbox__group" aria-label={title}>
+      <h2>{title}</h2>
+      {!list.length && !loading && !error && <p className="coordination-meta">{empty}</p>}
+      {list.map(item => <article className="side-card coordination-inbox__item" key={item.id}>
+        <div className="coordination-item__summary">
+          <h3>Hồ sơ {item.documentCode}</h3>
+          <CoordinationStatus item={item} />
+        </div>
+        <p className="coordination-meta">
+          {item.isOutgoing ? `Gửi đến ${departmentLabel(item.department)}` : `Gửi bởi ${item.requestedBy}`}
+          {' · '}{formatDateTime(item.requestedAt)}
+        </p>
+        <p className="coordination-message">{item.content}</p>
+        <CoordinationDetails item={item} />
+        <CoordinationReply item={item} />
+        {replyError?.id === item.id && <Alert tone="danger" title={replyError.message} />}
+        {item.canReply && <form className="coordination-inbox__form" onSubmit={e => { e.preventDefault(); void reply(item); }}>
+          <TextAreaField label="Thông tin / ý kiến phản hồi" required maxLength={4000} value={replies[item.id] ?? ''}
+            disabled={busyId === item.id} onChange={e => setReplies(v => ({ ...v, [item.id]: e.target.value }))} />
+          <Button type="submit" disabled={busyId !== null || !replies[item.id]?.trim()}>
+            {busyId === item.id ? 'Đang gửi…' : 'Gửi phản hồi'}
+          </Button>
+        </form>}
+      </article>)}
+    </section>;
+  }
+  return <div className="coordination-inbox">
+    <div className="page-header">
+      <div className="page-header__title"><h1>Yêu cầu phối hợp của phòng ban</h1></div>
+      <div className="page-header__actions">
+        <Button variant="secondary" disabled={loading} onClick={() => {
+          setReload(n => n + 1);
+          setCustomerReload(n => n + 1);
+        }}><Icon name="refresh" size={16} /> Tải lại</Button>
+      </div>
+    </div>
+    <div className="coordination-inbox__filters" role="group" aria-label="Lọc yêu cầu phối hợp">
+      {[[null, 'Tất cả'], ['nhan-duoc', 'Nhận được'], ['da-gui', 'Đã gửi']].map(([value, label]) => (
+        <Button key={label} aria-pressed={view === value} variant={view === value ? 'primary' : 'secondary'}
+          onClick={() => setParams(value ? { hop: value } : {})}>{label}</Button>
+      ))}
+    </div>
+    {loading && <p role="status" className="coordination-meta">Đang tải yêu cầu phối hợp…</p>}
+    {error && <Alert tone="danger" title={error} />}
+    {view !== 'da-gui' && renderGroup(received, 'Yêu cầu nhận được', 'Chưa có yêu cầu phối hợp hồ sơ gửi đến phòng ban của bạn.')}
+    {view !== 'nhan-duoc' && renderGroup(sent, 'Yêu cầu đã gửi', 'Bạn chưa gửi yêu cầu phối hợp hồ sơ.')}
+    {view !== 'da-gui' && <CustomerCoordinationInbox key={customerReload} />}
+  </div>;
 }

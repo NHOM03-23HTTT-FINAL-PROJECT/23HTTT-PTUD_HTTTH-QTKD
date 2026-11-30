@@ -13,7 +13,7 @@ import { formatDateTime, formatTime } from '@/utils/format';
 import { contractsApi } from '../api/contractsApi';
 import { ContractUnavailable, StepTimeline } from '../components/ContractDetailParts';
 import { ContractActionError, type ApprovalAction, type ApprovalRound, type ApprovalStepKey, type Contract } from '../types/contract';
-import { ACTION_LABELS, CONTRACT_STATUS_BADGE, ROUND_RESULT_BADGE, STEP_LABELS, STEP_ORDER } from '../utils/contractStatus';
+import { ACTION_LABELS, CONTRACT_STATUS_BADGE, approvalRoundBadge, STEP_LABELS, STEP_ORDER } from '../utils/contractStatus';
 import './Contracts.css';
 
 type Load = { kind: 'loading' } | { kind: 'ok'; contract: Contract; loadedAt: number } | { kind: 'forbidden' | 'not-found' | 'error' };
@@ -108,7 +108,7 @@ export function ContractProgressPage() {
                 {[...contract.rounds].reverse().map((item) => (
                   <button key={item.no} type="button" role="tab" aria-selected={item.no === roundNo} className={item.no === roundNo ? 'contract-round contract-round--active' : 'contract-round'} onClick={() => { setRoundNo(item.no); setFilter(EMPTY_FILTER); }}>
                     <strong>Lượt {item.no}</strong><span>{formatDateTime(item.submittedAt)}</span>
-                    <StatusBadge label={ROUND_RESULT_BADGE[item.result].label} tone={ROUND_RESULT_BADGE[item.result].tone} />
+                    <StatusBadge {...approvalRoundBadge(item)} />
                   </button>
                 ))}
               </div>
@@ -122,7 +122,7 @@ export function ContractProgressPage() {
 }
 
 function RoundView({ contract, round, isLatest, canSeeInternal, filter, onFilter }: { contract: Contract; round: ApprovalRound; isLatest: boolean; canSeeInternal: boolean; filter: LogFilter; onFilter: (filter: LogFilter) => void }) {
-  const result = ROUND_RESULT_BADGE[round.result];
+  const result = approvalRoundBadge(round);
   const stopped = round.steps.find((step) => step.state === 'stopped');
   const actors = [...new Set(round.log.map((entry) => entry.actorName))];
   const actions = [...new Set(round.log.map((entry) => entry.action))];

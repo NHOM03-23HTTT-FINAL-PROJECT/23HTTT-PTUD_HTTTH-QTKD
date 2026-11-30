@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
@@ -34,6 +35,12 @@ export function CancellationPanel({
   const { endSession } = useSession();
   const [modal, setModal] = useState<'new' | ContractCancellationRequest | null>(null);
   const [error, setError] = useState('');
+  const { hash } = useLocation();
+  const historyRef = useRef<HTMLElement>(null);
+  const requestCount = contract.cancellationRequests?.length ?? 0;
+  useEffect(() => {
+    if (hash === '#de-nghi-huy' && requestCount) historyRef.current?.scrollIntoView({ block: 'start' });
+  }, [hash, requestCount]);
   if (!user) return null;
   const requests = contract.cancellationRequests ?? [];
   const pending = requests.some((r) => r.status === 'pending-sales' || r.status === 'pending-board');
@@ -71,27 +78,10 @@ export function CancellationPanel({
     );
   }
 
-  const pendingNotice = pending && (
-    <Alert tone="warning" title="Hồ sơ có đề nghị hủy đang chờ quyết định">
-      Trạng thái hồ sơ chỉ đổi sau quyết định hủy cuối cùng.
-    </Alert>
-  );
-  return (
-    <>
-        {mayRequest && actionTarget && createPortal(
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setError('');
-              setModal('new');
-            }}
-          >
-            Đề nghị hủy
-          </Button>, actionTarget
-        )}
-      {noticeTarget ? createPortal(pendingNotice, noticeTarget) : pendingNotice}
-      {requests.length > 0 && <section className="document-lifecycle__history" aria-label="Đề nghị hủy hồ sơ chưa ký">
+  const history = requests.length > 0 && (
+    <section ref={historyRef} id="de-nghi-huy" className="document-lifecycle__history" aria-label="Đề nghị hủy hồ sơ chưa ký">
       <h2>Đề nghị hủy hồ sơ chưa ký</h2>
+      {pending && <p className="document-lifecycle__note">Trạng thái hồ sơ chỉ đổi sau quyết định hủy cuối cùng.</p>}
       {requests.map((r) => {
         const assigned =
           user.permissions.has('approvals.approve') &&
@@ -143,7 +133,17 @@ export function CancellationPanel({
           </article>
         );
       })}
-      </section>}
+    </section>
+  );
+  return (
+    <>
+      {mayRequest && actionTarget && createPortal(
+        <Button variant="secondary" onClick={() => {
+          setError('');
+          setModal('new');
+        }}>Đề nghị hủy</Button>, actionTarget
+      )}
+      {noticeTarget ? createPortal(history, noticeTarget) : history}
       {modal && (
         <CancellationDialog
           key={typeof modal === 'string' ? 'new' : modal.id}
@@ -239,9 +239,12 @@ function CancellationDialog({
           <div><dt>Người phụ trách</dt><dd>{contract.ownerName}</dd></div>
         </dl>
         {request === 'new' ? (
-          <SelectField label="Bên đề nghị" required value={party} disabled={busy} placeholder="Chọn bên đề nghị"
-            onChange={value => { if (value) setParty(value); }}
-            options={[{ value: 'company', label: 'Công ty ABC' }, { value: 'customer', label: 'Khách hàng' }]} />
+          <>
+            <p className="document-lifecycle__note">Nếu được chấp thuận ở cấp cuối, hồ sơ chuyển sang Đã hủy và dừng xử lý.</p>
+            <SelectField label="Bên đề nghị" required value={party} disabled={busy} placeholder="Chọn bên đề nghị"
+              onChange={value => { if (value) setParty(value); }}
+              options={[{ value: 'company', label: 'Công ty ABC' }, { value: 'customer', label: 'Khách hàng' }]} />
+          </>
         ) : (
           <>
             <p>Lý do đề nghị: {request.reason}</p>

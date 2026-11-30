@@ -65,27 +65,27 @@ export function DocumentLifecyclePanel({ code, actionTarget, noticeTarget, onCha
   const notices = <>
     {error && !modal && <Alert tone="danger" title="Chưa tải được trạng thái rút và hủy"
       action={<Button variant="secondary" onClick={() => setRevision(n => n + 1)}>Tải lại</Button>}>{error}</Alert>}
-    {pending && <Alert tone="warning" title="Yêu cầu rút đang chờ Trưởng phòng Kinh doanh"
-      action={canConfirm ? <div className="document-lifecycle__actions">
-        <Button onClick={() => open('approve')}>Ghi nhận rút và hoàn trả</Button>
-        <Button variant="secondary" onClick={() => open('reject')}>Không chấp thuận</Button>
-      </div> : undefined}>
-      {pending.reason || 'Hồ sơ giữ nguyên trạng thái cho đến khi có kết quả.'}
-    </Alert>}
-  </>;
-  return <>
-    {canRequest && actionTarget && createPortal(
-      <Button variant="secondary" onClick={() => open('request')}>Yêu cầu rút hồ sơ</Button>, actionTarget)}
-    {noticeTarget ? createPortal(notices, noticeTarget) : notices}
-    {requests.length > 0 && <details className="document-lifecycle__history" open={!pending}>
+    {requests.length > 0 && <details className="document-lifecycle__history" open>
       <summary>Lịch sử yêu cầu rút</summary>
       {requests.map(r => <article key={r.id} className="document-lifecycle__entry">
         <div><StatusBadge label={LABEL[r.status] ?? r.status} tone={r.status === 'Approved' ? 'success' : r.status === 'Rejected' ? 'danger' : 'warning'} />
           <time dateTime={r.requestedAt}>{formatDateTime(r.requestedAt)}</time></div>
         {r.reason && <p>{r.reason}</p>}
         {r.decidedAt && <p>{formatDateTime(r.decidedAt)} · {r.approverComment || 'Đã ghi nhận kết quả'}</p>}
+        {r.id === pending?.id && state?.withdrawals.roundId && <>
+          <p className="document-lifecycle__note">Hồ sơ vẫn Đã trình cho đến khi Trưởng phòng Kinh doanh xác nhận hoàn trả.</p>
+          {canConfirm && <div className="document-lifecycle__actions">
+            <Button onClick={() => open('approve')}>Ghi nhận rút và hoàn trả</Button>
+            <Button variant="secondary" onClick={() => open('reject')}>Không chấp thuận</Button>
+          </div>}
+        </>}
       </article>)}
     </details>}
+  </>;
+  return <>
+    {canRequest && actionTarget && createPortal(
+      <Button variant="secondary" onClick={() => open('request')}>Yêu cầu rút hồ sơ</Button>, actionTarget)}
+    {noticeTarget ? createPortal(notices, noticeTarget) : notices}
     {state && <CancellationPanel key={`${code}:${revision}`} contract={state.contract}
       actionTarget={actionTarget} noticeTarget={noticeTarget} onChange={() => changed()} />}
     {modal && <Dialog title={modal === 'request' ? 'Yêu cầu rút hồ sơ' : modal === 'approve' ? 'Ghi nhận rút và hoàn trả về Dự thảo' : 'Không chấp thuận yêu cầu rút'} onClose={() => { if (!busy) setModal(null); }}
@@ -101,7 +101,7 @@ export function DocumentLifecyclePanel({ code, actionTarget, noticeTarget, onCha
         {modal !== 'request' && pending?.reason && <p>Lý do rút: {pending.reason}</p>}
         <TextAreaField label={modal === 'request' ? 'Lý do rút (không bắt buộc)' : 'Ý kiến / lý do'} required={modal === 'reject'}
           value={comment} error={reasonError} maxLength={4000} disabled={busy} onChange={event => { setComment(event.target.value); setReasonError(''); }} />
-        {modal === 'request' && <p>Trưởng phòng Kinh doanh sẽ xem xét đề nghị. Nếu chấp thuận, hồ sơ trở về Nháp.</p>}
+        {modal === 'request' && <p>Khi Trưởng phòng Kinh doanh xác nhận hoàn trả, hồ sơ trở về Nháp để bạn sửa và trình lại.</p>}
         {error && <Alert tone="danger" title="Chưa hoàn tất">{error}</Alert>}</div>
     </Dialog>}
   </>;

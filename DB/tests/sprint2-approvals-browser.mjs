@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // Uses the same isolated database/API as sprint2-approvals-api.mjs. No real login or shared data.
-export async function browserCheck({ repo, apiPort, uiPort, priceCode, documentCode, appendixCode, users, tokens, screenshot }) {
+export async function browserCheck({ repo, apiPort, uiPort, priceCode, documentCode, cancellationCode, appendixCode, users, tokens, screenshot }) {
   const { chromium } = await import(pathToFileURL(process.env.QTKD_PLAYWRIGHT_MODULE).href);
   const vite = spawn(process.execPath, [join(repo, 'frontend/node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'],
     { cwd: join(repo, 'frontend'), windowsHide: true, stdio: ['ignore','pipe','pipe'], env: { ...process.env, QTKD_API_PROXY: `http://127.0.0.1:${apiPort}` } });
@@ -82,6 +82,9 @@ export async function browserCheck({ repo, apiPort, uiPort, priceCode, documentC
     await board.getByLabel('Ý kiến phê duyệt').fill('UI board approval');
     await board.getByRole('button', { name: 'Phê duyệt', exact: true }).click();
     await board.getByText('Đã duyệt nội bộ', { exact: true }).waitFor();
+    const progress = board.getByRole('region', { name: 'Tiến độ phê duyệt' }).locator('ol.contract-steps');
+    await progress.getByText('Trưởng phòng Kinh doanh', { exact: true }).waitFor();
+    await progress.getByText('Ban Giám đốc', { exact: true }).waitFor();
     await board.screenshot({ path: screenshot, fullPage: true });
     // The contract detail exposes the actual two-party withdrawal flow.
     await staff.goto(`${origin}/hop-dong/${documentCode}`);
@@ -90,10 +93,27 @@ export async function browserCheck({ repo, apiPort, uiPort, priceCode, documentC
     await staff.getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await staff.getByRole('alertdialog').waitFor({ state: 'hidden' });
     await manager.goto(`${origin}/hop-dong/${documentCode}`);
+    const withdrawalHistory = manager.getByText('Lịch sử yêu cầu rút', { exact: true });
+    await withdrawalHistory.waitFor();
+    assert.equal(await withdrawalHistory.count(), 1);
     await manager.getByRole('button', { name: 'Ghi nhận rút và hoàn trả', exact: true }).click();
     await manager.getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await manager.getByText('Đã hoàn trả', { exact: true }).waitFor();
+    await manager.getByText(/Lượt .* · Đã rút/).waitFor();
     await manager.screenshot({ path: screenshot.replace('.png', '-withdrawal.png'), fullPage: true });
+    await staff.goto(`${origin}/hop-dong/${cancellationCode}`);
+    await staff.getByRole('button', { name: 'Đề nghị hủy', exact: true }).click();
+    await staff.getByLabel('Lý do đề nghị hủy').fill('Khách hàng dừng nhu cầu.');
+    await staff.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+    await staff.getByText('Chờ Trưởng phòng Kinh doanh', { exact: true }).waitFor();
+    await manager.goto(`${origin}/hop-dong/${cancellationCode}#de-nghi-huy`);
+    const cancellation = manager.getByRole('region', { name: 'Đề nghị hủy hồ sơ chưa ký' });
+    await cancellation.getByRole('button', { name: 'Xem xét đề nghị' }).click();
+    await manager.getByRole('alertdialog').getByRole('button', { name: 'Xác nhận', exact: true }).click();
+    await manager.locator('.page-header').getByText('Đã hủy', { exact: true }).waitFor();
+    await cancellation.getByText('Đã chấp thuận', { exact: true }).waitFor();
+    await manager.getByText(/Lượt .* · Dừng do hồ sơ bị hủy/).waitFor();
+    await manager.screenshot({ path: screenshot.replace('.png', '-cancellation.png'), fullPage: true });
     await staff.goto(`${origin}/phu-luc/${appendixCode}`);
     await staff.getByRole('button', { name: 'Yêu cầu rút hồ sơ', exact: true }).click();
     await staff.getByLabel('Lý do rút (không bắt buộc)').fill('UI appendix withdrawal');
@@ -109,7 +129,7 @@ export async function browserCheck({ repo, apiPort, uiPort, priceCode, documentC
     await staff.getByText('Đã trình lại phụ lục sau khi rút', { exact: true }).waitFor();
     await staff.screenshot({ path: screenshot.replace('.png', '-appendix.png'), fullPage: true });
     assert.deepEqual(errors, []);
-    console.log('PASS browser: real price approval/assignment and contract withdrawal, without runtime errors');
+    console.log('PASS browser: price approval timeline, withdrawal and cancellation, without runtime errors');
   } finally {
     if (browser) await browser.close();
     vite.kill();

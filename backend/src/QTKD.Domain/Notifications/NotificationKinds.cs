@@ -26,9 +26,11 @@ public static partial class NotificationKinds
     public const string CoordinationRequested = "CoordinationRequested";
     public const string CoordinationReplied = "CoordinationReplied";
     public const string AreaStatusChanged = "AreaStatusChanged";
+    public const string CancellationRequest = "CancellationRequest";
 
     private const string CoordinationRequestPrefix = "Bạn có yêu cầu phối hợp cho hồ sơ ";
     private const string CoordinationReplyPrefix = "Bạn có phản hồi phối hợp cho hồ sơ ";
+    private const string CancellationPrefix = "Đề nghị hủy ";
 
     public static string AreaSuspended(string area, string since) => $"Khu vực {area} đã tạm ngưng từ {since}.";
     public static string AreaReopened(string area, string since) => $"Khu vực {area} đã mở lại hoạt động từ {since}.";
@@ -38,6 +40,13 @@ public static partial class NotificationKinds
     public static string Decision(string title, string status, string? comment) => $"Hồ sơ {title}: {status}. {comment}";
     public static string CoordinationRequest(string code) => $"{CoordinationRequestPrefix}{code}.";
     public static string CoordinationReply(string code) => $"{CoordinationReplyPrefix}{code}.";
+    public static string CancellationSubmitted(string code, string reason) => $"{CancellationPrefix}{code} chờ Trưởng phòng Kinh doanh xem xét. Lý do: {reason}";
+    public static string CancellationForwarded(string code) => $"{CancellationPrefix}{code} chờ Ban Giám đốc quyết định.";
+    public static string CancellationDecided(string code, bool approved, string reason)
+    {
+        var result = approved ? "đã được chấp thuận" : "không được chấp thuận";
+        return $"{CancellationPrefix}{code} {result}." + (reason.Length == 0 ? "" : $" Ý kiến: {reason}");
+    }
 
     /// <summary>Kind of a stored content. Unknown text (e.g. seed or older messages) is General.</summary>
     public static string Of(string content)
@@ -50,6 +59,7 @@ public static partial class NotificationKinds
         if (content.StartsWith("Bạn được phân công ", StringComparison.Ordinal)) return ReviewAssigned;
         if (content.StartsWith(CoordinationRequestPrefix, StringComparison.Ordinal)) return CoordinationRequested;
         if (content.StartsWith(CoordinationReplyPrefix, StringComparison.Ordinal)) return CoordinationReplied;
+        if (content.StartsWith(CancellationPrefix, StringComparison.Ordinal)) return CancellationRequest;
         if (content.StartsWith("Khu vực ", StringComparison.Ordinal)) return AreaStatusChanged;
         var decision = DecisionPattern().Match(content);
         if (!decision.Success) return General;

@@ -1,0 +1,106 @@
+.contract-steps {
+  display:flex;
+  flex-direction:column;
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+
+.contract-steps__item {
+  position:relative;
+  display:flex;
+  gap:12px;
+  padding-bottom:18px;
+}
+
+.contract-steps__item:not(:last-child)::after {
+  content:"";
+  position:absolute;
+  top:28px;
+  bottom:2px;
+  left:13px;
+  width:2px;
+  background:var(--border-default);
+}
+
+.contract-steps__item--done:not(:last-child)::after {
+  background:var(--status-success);
+}
+
+.contract-steps__marker {
+  display:grid;
+  flex-shrink:0;
+  width:28px;
+  height:28px;
+  place-items:center;
+  border:2px solid var(--border-default);
+  border-radius:50%;
+  background:var(--bg-surface);
+  font-size:12px;
+  font-weight:600;
+  color:var(--text-secondary);
+}
+
+.contract-steps__item--done .contract-steps__marker {
+  border-color:var(--status-success);
+  background:var(--status-success);
+  color:var(--text-on-color);
+}
+
+.contract-steps__item--reviewing .contract-steps__marker,.contract-steps__item--pending-accept .contract-steps__marker {
+  border-color:var(--accent);
+  color:var(--accent-strong);
+}
+
+.contract-steps__item--stopped .contract-steps__marker {
+  border-color:var(--status-danger);
+  color:var(--status-danger);
+}
+
+.contract-steps__item--unassigned .contract-steps__marker {
+  border-color:var(--status-warning);
+  color:var(--status-warning);
+}
+
+.contract-steps__item--skipped {
+  opacity:.6;
+}
+
+.contract-steps__body {
+  display:flex;
+  min-width:0;
+  flex:1;
+  flex-direction:column;
+  gap:3px;
+  padding-top:3px;
+}
+
+.contract-steps__head {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  font-size:14px;
+}
+
+.contract-steps__meta {
+  font-size:12px;
+  color:var(--text-secondary);
+}
+
+.contract-steps__comment {
+  margin-top:4px;
+  padding:8px 10px;
+  border-radius:8px;
+  background:var(--bg-subtle);
+  font-size:13px;
+}
+
+.contract-steps--compact .contract-steps__head {
+  font-size:13px;
+}
+
+.contract-steps--compact .contract-steps__item {
+  padding-bottom:12px;
+}

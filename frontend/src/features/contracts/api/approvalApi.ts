@@ -35,6 +35,7 @@ export type ReviewAppendix = {
   reason: string; related: ReviewRelatedAppendix[];
 };
 export type ReviewCoordination = { id: string; documentId: string; documentCode: string; roundId: string; department: string; content: string;
+  isOutgoing?: boolean; canReply?: boolean; isClosed?: boolean;
   requestedBy: string; requestedAt: string; reply: string | null; repliedBy: string | null; repliedAt: string | null;
   responseDueDate?: string | null; relatedDocuments?: string[] | null };
 export type CoordinationDraft = {
@@ -69,8 +70,8 @@ export const approvalApi = {
   decide: (id: string, request: ReviewRequest & { decision: ApprovalDecision; comment: string }, key: string) =>
     write<ReviewOutcome>(`${path(id)}/decisions`, request, key),
   retry: (id: string, step: ApprovalStepKey, key: string) => write<ReviewOutcome>(`${path(id)}/pending-task/retry?step=${step}`, {}, key),
-  coordinations: (id: string) => apiRequest<ReviewCoordination[]>(`${path(id)}/coordination`),
-  coordinationInbox: () => apiRequest<ReviewCoordination[]>('/approvals/coordination-inbox'),
+  coordinations: (id: string, signal?: AbortSignal) => apiRequest<ReviewCoordination[]>(`${path(id)}/coordination`, { signal, cache: 'no-store' }),
+  coordinationInbox: (signal?: AbortSignal) => apiRequest<ReviewCoordination[]>('/approvals/coordination-inbox', { signal, cache: 'no-store' }),
   coordinate: (id: string, expected: ReviewRequest, draft: CoordinationDraft, key: string) =>
     write<ReviewCoordination>(`${path(id)}/coordination`, { expected, ...draft }, key),
   reply: (id: string, coordination: string, reply: string, key: string) =>

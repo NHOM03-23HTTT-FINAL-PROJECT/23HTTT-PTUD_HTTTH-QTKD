@@ -195,11 +195,32 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     await coordination.getByLabel('Hạn phản hồi').fill('31/02/2030');
     assert.equal(await sendCoordination.isEnabled(), false);
     await coordination.getByLabel('Hạn phản hồi').fill('31/01/2030');
+    await coordination.getByLabel('Phòng ban phối hợp').selectOption('KD');
     await coordination.getByRole('checkbox', { name: 'approval.pdf', exact: true }).check();
     assert.equal(await sendCoordination.isEnabled(), true);
-    await coordination.getByRole('button', { name: 'Hủy', exact: true }).click();
+    await sendCoordination.click();
+    await legal.getByText('Xác nhận điều khoản thương mại.', { exact: true }).waitFor();
     assert.equal(new URL(legal.url()).pathname, `/hop-dong/${submitted.code}`, 'Inbox actions must enter the same human-readable contract detail route');
     await legal.screenshot({ path: join(screenshotRoot, '03-legal-review.png'), fullPage: true });
+    await legal.goto(`${origin}/phe-duyet/phoi-hop`);
+    await legal.getByRole('button', { name: 'Đã gửi', exact: true }).click();
+    const sent = legal.getByRole('region', { name: 'Yêu cầu đã gửi' }).getByRole('article')
+      .filter({ hasText: 'Xác nhận điều khoản thương mại.' });
+    await sent.getByText('Chờ phản hồi', { exact: true }).waitFor();
+    assert.equal(await sent.getByRole('button', { name: 'Gửi phản hồi' }).count(), 0);
+    const coordinationRecipient = await pageFor(actors.manager);
+    await coordinationRecipient.goto(`${origin}/phe-duyet/phoi-hop`);
+    const received = coordinationRecipient.getByRole('region', { name: 'Yêu cầu nhận được' }).getByRole('article')
+      .filter({ hasText: 'Xác nhận điều khoản thương mại.' });
+    await received.getByLabel('Thông tin / ý kiến phản hồi').fill('Đã đối chiếu điều khoản.');
+    await received.getByRole('button', { name: 'Gửi phản hồi', exact: true }).click();
+    await received.getByText('Đã phản hồi', { exact: true }).waitFor();
+    await legal.getByRole('button', { name: 'Tải lại', exact: true }).click();
+    await sent.getByText('Đã đối chiếu điều khoản.', { exact: true }).waitFor();
+    await legal.screenshot({ path: join(screenshotRoot, '03-coordination-sent.png'), fullPage: true });
+    await coordinationRecipient.close();
+    await detail(legal, submitted);
+    await legal.getByText('Đã đối chiếu điều khoản.', { exact: true }).waitFor();
     await legal.getByLabel('Kết luận rà soát pháp lý').fill('Đạt yêu cầu pháp lý; đã rà soát các điều khoản.');
     await legal.getByRole('button', { name: 'Chấp thuận và trình Ban Giám đốc', exact: true }).click();
     await legal.getByRole('alertdialog').getByRole('button', { name: 'Xác nhận quyết định' }).click();

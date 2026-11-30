@@ -2,6 +2,15 @@
   display: contents;
 }
 
+.document-lifecycle__notices {
+  display: grid;
+  gap: 12px;
+}
+
+.document-lifecycle__notices:empty {
+  display: none;
+}
+
 .document-lifecycle__actions {
   display: flex;
   flex-wrap: wrap;
@@ -14,6 +23,12 @@
   border: 1px solid var(--border-default);
   border-radius: 12px;
   background: var(--bg-surface);
+  scroll-margin-top: 72px;
+}
+
+.document-lifecycle__note {
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 
 .document-lifecycle__history > h2,

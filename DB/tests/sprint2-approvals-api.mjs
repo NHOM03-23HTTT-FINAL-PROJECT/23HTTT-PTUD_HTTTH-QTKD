@@ -485,8 +485,9 @@ try {
   pass('a price list waiting for approval cannot be cancelled; once rejected its owner cancels it to close the file');
   if (process.env.QTKD_PLAYWRIGHT_MODULE) {
     const doc = await submittedDocument();
+    const cancellationDoc = await submittedDocument();
     const { browserCheck } = await import('./sprint2-approvals-browser.mjs');
-    await browserCheck({ repo, apiPort, uiPort, priceCode: conflictPrice.code, documentCode: doc.code, appendixCode: actualAppendix.code, users: [staff, manager, board],
+    await browserCheck({ repo, apiPort, uiPort, priceCode: conflictPrice.code, documentCode: doc.code, cancellationCode: cancellationDoc.code, appendixCode: actualAppendix.code, users: [staff, manager, board],
       tokens: [token(staff), token(manager), token(board)], screenshot: process.env.QTKD_SPRINT2_SCREENSHOT ?? join(root, 'sprint2.png') });
   }
   assert((await sql("SELECT count(*) FROM qtkd.audit_log WHERE entity_type='PriceListApproval'")).rows[0].count >= 10);
