@@ -21,10 +21,16 @@ export type AdminDepartment = {
   managerId: string | null;
 };
 
-/** Dữ liệu trang làm việc của Quản trị hệ thống (UC-CHUNG-07 A10), đọc trực tiếp từ BE/Supabase. */
+export type FailedNotification = { id: string; content: string; recipient: string; recordType: string; createdAt: string };
+
+/** Mã hiển thị ngắn; bảng thông báo chưa có mã riêng. */
+export const notificationCode = (id: string) => `TB-${id.slice(0, 6).toUpperCase()}`;
+
+/** Dữ liệu trang làm việc của Quản trị hệ thống, đọc trực tiếp từ BE. */
 export const adminDashboardApi = {
   users: (signal?: AbortSignal) => apiRequest<AdminUser[]>('/users', { signal }),
   departments: (signal?: AbortSignal) => apiRequest<AdminDepartment[]>('/departments', { signal }),
+  failedNotifications: (signal?: AbortSignal) => apiRequest<FailedNotification[]>('/dashboard/admin/failed-notifications', { signal }),
   /** Lưu ý: mỗi lần tra cứu nhật ký được BE ghi lại (UC-CHUNG-06). */
   recentAudit: (signal?: AbortSignal) => auditLogApi.search({ ...EMPTY_AUDIT_FILTERS, pageSize: 5 }, signal),
 };

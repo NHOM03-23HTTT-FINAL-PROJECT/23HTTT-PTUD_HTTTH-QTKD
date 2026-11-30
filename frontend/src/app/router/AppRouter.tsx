@@ -36,6 +36,10 @@ import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
 import { NotificationOpenPage } from '@/features/notifications/pages/NotificationOpenPage';
 import { NotificationsPage } from '@/features/notifications/pages/NotificationsPage';
 import { PriceListCreatePage } from '@/features/pricing/pages/PriceListCreatePage';
+import { BoardResultsPage } from '@/features/dashboard/pages/BoardResultsPage';
+import { DepartmentListPage } from '@/features/users/pages/DepartmentListPage';
+import { FailedNotificationsPage } from '@/features/users/pages/FailedNotificationsPage';
+import { UserListPage } from '@/features/users/pages/UserListPage';
 import { PriceListListPage } from '@/features/pricing/pages/PriceListListPage';
 import { PriceListDetailPage } from '@/features/pricing/pages/PriceListDetailPage';
 import { OutputAreaSourcePage } from '@/features/outputs/pages/OutputAreaSourcePage';
@@ -72,6 +76,7 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.approvalLegal,
   ROUTES.approvalLegalDone,
   ROUTES.approvalBoard,
+  ROUTES.users,
   ROUTES.signingInbox,
   ROUTES.approvalTracking,
   ROUTES.approvalAssignments,
@@ -311,6 +316,14 @@ export function AppRoutes() {
               }
             />
             <Route
+              path={ROUTES.approvalBoardDone}
+              element={
+                <BusinessRoute apiReady permission="approvals.approve" label="Đã phê duyệt">
+                  <BoardResultsPage />
+                </BusinessRoute>
+              }
+            />
+            <Route
               path={ROUTES.approvalBoard}
               element={
                 <BusinessRoute apiReady permission="approvals.approve" label="Hồ sơ chờ phê duyệt">
@@ -336,6 +349,9 @@ export function AppRoutes() {
             />
             <Route path="/phe-duyet/ho-so/:id" element={<ContractReviewPage />} />
             <Route path={ROUTES.coordinationInbox} element={<BusinessRoute apiReady label="Phối hợp phòng ban"><CoordinationInboxPage /></BusinessRoute>} />
+            <Route path={ROUTES.users} element={<BusinessRoute apiReady permission="users.manage" label="Tài khoản người dùng"><UserListPage /></BusinessRoute>} />
+            <Route path={ROUTES.departments} element={<BusinessRoute apiReady permission="users.manage" label="Phòng ban"><DepartmentListPage /></BusinessRoute>} />
+            <Route path={ROUTES.failedNotifications} element={<BusinessRoute apiReady permission="users.manage" label="Thông báo gửi lỗi"><FailedNotificationsPage /></BusinessRoute>} />
             <Route
               path={ROUTES.auditLogs}
               element={

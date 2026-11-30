@@ -8,8 +8,9 @@ import { useNotifications } from '@/features/notifications/hooks/useNotification
 import { DashboardHeader, PendingTasksCard, StatGrid } from '../components/DashboardCards';
 import {
   AccountingWorkspace,
+  LegalWorkspace,
+  BoardWorkspace,
   AdminWorkspace,
-  ReviewWorkspace,
   OperationsManagerWorkspace,
   OperationsStaffWorkspace,
   OperationsWorkspace,
@@ -27,12 +28,6 @@ import type { AreaRow, AreaTreeNode, DashboardBase, OperationsManagerDashboardDa
 
 /** Phần tĩnh của trang làm việc khi vai trò chưa có dữ liệu nghiệp vụ riêng (hoặc dữ liệu đang tải). */
 const EMPTY_BASE: DashboardBase = { greeting: '', actions: {}, pending: { items: [], unread: 0 }, stats: [] };
-const ACCOUNTING_BASE: DashboardBase = {
-  greeting: 'Tài khoản đã sẵn sàng. Chức năng Kế toán sẽ hiển thị khi được cấp quyền.',
-  actions: {},
-  pending: { items: [], emptyText: 'Chưa có hồ sơ chờ xử lý – chức năng Bảng thanh toán, đối soát mở ở sprint sau.', unread: 0 },
-  stats: [],
-};
 
 /** State gửi kèm khi bị chuyển về trang làm việc vì không có quyền với trang đã yêu cầu (01.9). */
 export type ForbiddenRedirectState = { forbidden?: string };
@@ -148,10 +143,13 @@ export function DashboardPage() {
 
   if (!user || !workspace) return null;
 
-  const base = workspace === 'ke-toan' ? ACCOUNTING_BASE : EMPTY_BASE;
   const forbidden = (location.state as ForbiddenRedirectState | null)?.forbidden;
   const operations = opsData ? operationsStaffData(opsData) : null;
   const operationsManager = opsData ? operationsManagerData(opsData) : null;
+
+  if (user.primaryRole.code === 'NV_KTOAN') {
+    return <AccountingWorkspace user={user} forbidden={forbidden} />;
+  }
 
   if (user.primaryRole.code === 'NV_KD') {
     return (
@@ -196,33 +194,19 @@ export function DashboardPage() {
   }
 
   if (user.primaryRole.code === 'NV_PC') {
-    return (
-      <ReviewWorkspace
-        user={user}
-        forbidden={forbidden}
-      />
-    );
+    return <LegalWorkspace user={user} forbidden={forbidden} />;
   }
 
   if (user.primaryRole.code === 'TP_PC') {
-    return (
-      <ReviewWorkspace
-        user={user}
-        forbidden={forbidden}
-        manager
-      />
-    );
+    return <LegalWorkspace user={user} forbidden={forbidden} manager />;
   }
 
-  if (user.primaryRole.code === 'GD' || user.primaryRole.code === 'TGD') {
-    return (
-      <ReviewWorkspace
-        user={user}
-        forbidden={forbidden}
-        stepKey="board"
-        manager={user.primaryRole.code === 'TGD'}
-      />
-    );
+  if (user.primaryRole.code === 'GD') {
+    return <BoardWorkspace user={user} forbidden={forbidden} />;
+  }
+
+  if (user.primaryRole.code === 'TGD') {
+    return <BoardWorkspace user={user} forbidden={forbidden} chair />;
   }
 
   if (user.primaryRole.code === 'QTHT') {
@@ -231,7 +215,7 @@ export function DashboardPage() {
 
   const greeting = opsData
     ? `Danh mục mặt bằng hiện có ${opsData.totalAreas} khu vực trên 3 cấp phân cấp.`
-    : base.greeting;
+    : EMPTY_BASE.greeting;
 
   const stats = opsData
     ? [
@@ -260,7 +244,7 @@ export function DashboardPage() {
           icon: 'grid' as const,
         },
       ]
-    : base.stats;
+    : EMPTY_BASE.stats;
 
   const pending = opsData
     ? {
@@ -271,7 +255,7 @@ export function DashboardPage() {
         unread: opsData.incompleteCount > 0 ? 1 : 0,
         viewAllTo: ROUTES.areaLookup,
       }
-    : base.pending;
+    : EMPTY_BASE.pending;
 
   const recentAreas: AreaRow[] | undefined = operations?.recentAreas;
   const treeNodes: AreaTreeNode[] | undefined = operations?.areaTree;
@@ -281,7 +265,7 @@ export function DashboardPage() {
       <DashboardHeader
         name={user.fullName}
         greeting={greeting}
-        actions={base.actions}
+        actions={EMPTY_BASE.actions}
         customActions={
           workspace === 'khai-thac' ? (
             <>
@@ -307,7 +291,6 @@ export function DashboardPage() {
       <PendingTasksCard pending={pending} unread={unread} onOpenNotifications={() => setPanelOpen(true)} />
       <StatGrid stats={stats} />
       {workspace === 'khai-thac' && <OperationsWorkspace areas={recentAreas} areaTree={treeNodes} />}
-      {workspace === 'ke-toan' && <AccountingWorkspace user={user} />}
     </>
   );
 }

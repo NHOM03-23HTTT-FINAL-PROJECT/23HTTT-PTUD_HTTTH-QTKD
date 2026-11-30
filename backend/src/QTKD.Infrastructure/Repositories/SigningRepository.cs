@@ -136,6 +136,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             from appendix in appendices.DefaultIfEmpty()
             where session.CompanySignerId == actor.Id && session.CompanySignedAt == null &&
                 (session.Status == SigningStatus.PendingSend || session.Status == SigningStatus.Signing) &&
+                (!query.Ready || (session.Status == SigningStatus.Signing && session.CustomerSignedAt != null)) &&
                 evidence.ExpiresAt > now && evidence.DocumentVersion == document.Version && document.Status == ContractStatus.Signing &&
                 parent.DocumentType == ContractDocumentType.Contract && parent.Status != ContractStatus.Cancelled && parent.Status != ContractStatus.Expired &&
                 (document.DocumentType == ContractDocumentType.Contract ||

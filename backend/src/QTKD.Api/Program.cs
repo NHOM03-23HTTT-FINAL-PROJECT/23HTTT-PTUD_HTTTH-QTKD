@@ -173,6 +173,9 @@ builder.Services.AddQtkdPersistence(
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesManagerDashboardService>();
+builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AccountingDashboardService>();
+builder.Services.AddScoped<QTKD.Application.Features.Dashboard.LegalDashboardService>();
+builder.Services.AddScoped<QTKD.Application.Features.Dashboard.BoardDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsStaffDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsManagerDashboardService>();
 builder.Services.AddScoped<ICustomerStatusSource, PostgresCustomerStatusSource>();

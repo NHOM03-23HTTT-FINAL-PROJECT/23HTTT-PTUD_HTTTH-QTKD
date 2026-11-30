@@ -384,6 +384,8 @@ export type AreaStatusFilter = AreaStatus | 'all';
 
 export const AREA_PAGE_SIZE = 8;
 
+export type AreaStaffingFilter = 'unassigned' | 'expiring' | '';
+
 export type AreaSearchQuery = {
   keyword: string;
   status: AreaStatusFilter;
@@ -392,6 +394,10 @@ export type AreaSearchQuery = {
   page: number;
   /** Chỉ khu vực thiếu diện tích hoặc sức chứa (thẻ "Thiếu thông tin" ở trang làm việc). */
   incomplete?: boolean;
+  /** Chỉ khu vực được phân công trực tiếp cho người dùng. */
+  assignedOnly?: boolean;
+  /** Tình trạng phân công nhân sự trong phòng. */
+  staffing?: AreaStaffingFilter;
   /** Mã, tên hoặc mã số thuế khách hàng có hợp đồng tại khu vực. */
   customer?: string;
   /** Mã hoặc tiêu đề hợp đồng có hạng mục tại khu vực. */

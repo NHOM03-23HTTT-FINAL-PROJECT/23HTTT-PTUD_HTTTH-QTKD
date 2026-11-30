@@ -6,7 +6,7 @@ import { PeriodBadge } from '@/features/outputs/components/OutputStatus';
 import { operationsDashboardApi, type OperationsStaffDashboard } from '../api/operationsDashboardApi';
 import type { OperationsStaffDashboardData, StatItem } from '../types/dashboard';
 import { AreaTreeCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
-import { AREA_COLUMNS, MISSING_INFO_AREAS_PATH } from './OperationsWorkspaces';
+import { AREA_COLUMNS } from './OperationsWorkspaces';
 import { FirstTaskCard, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
 
 type OutputRow = OperationsStaffDashboard['outputs'][number];
@@ -43,11 +43,17 @@ export function OperationsStaffWorkspace({ user, forbidden, areas, areasError, o
   const { state, reload } = useWorkspaceData(user, operationsDashboardApi.getStaff);
   const data = state.kind === 'ready' ? state.data : null;
 
+  const volumeTasks = data ? data.tasks.filter((task) => task.recordType === 'VolumePeriod') : [];
+  const returned = volumeTasks.filter((task) => task.kind === 'VolumeReturned').length;
+  const myAreas = (filter: string) => `${ROUTES.areaLookup}?${filter}&scope=assigned`;
   const stats: StatItem[] = data
     ? [
-        { label: 'Kỳ đang mở', value: String(data.counts.openPeriods), hint: 'Khu vực của tôi', icon: 'activity', to: ROUTES.outputPeriods },
-        { label: 'Thiếu thông tin', value: String(data.counts.incompleteAreas), hint: 'Diện tích, sức chứa', icon: 'edit', to: MISSING_INFO_AREAS_PATH, alert: data.counts.incompleteAreas > 0 },
-        { label: 'Khu vực của tôi', value: String(data.counts.areas), hint: `${data.counts.activeAreas} đang hoạt động`, icon: 'map-pin', to: ROUTES.areaLookup },
+        { label: 'Kỳ sản lượng chưa khóa', value: String(data.counts.openPeriods), hint: `${volumeTasks.length} kỳ cần xử lý`, icon: 'activity', to: `${ROUTES.outputPeriods}?trang-thai=Draft` },
+        { label: 'Kỳ cần hoàn thiện', value: String(returned), hint: 'Trưởng phòng trả lại', icon: 'edit', to: `${ROUTES.outputPeriods}?trang-thai=returned`, alert: returned > 0 },
+        { label: 'Kỳ chờ xem xét', value: String(data.waiting.length), hint: 'Đã trình khóa kỳ', icon: 'clock', to: `${ROUTES.outputPeriods}?trang-thai=Confirmed` },
+        { label: 'Khu vực của tôi', value: String(data.counts.areas), hint: `${data.counts.activeAreas} đang hoạt động`, icon: 'map-pin', to: myAreas('status=all') },
+        { label: 'Khu vực thiếu thông tin', value: String(data.counts.incompleteAreas), hint: 'Diện tích hoặc sức chứa', icon: 'alert', to: myAreas('status=all&missing=info'), alert: data.counts.incompleteAreas > 0 },
+        { label: 'Khu vực tạm ngưng', value: String(data.counts.areas - data.counts.activeAreas), hint: 'Được phân công cho tôi', icon: 'pause', to: myAreas('status=suspended') },
       ]
     : [];
 

@@ -2,17 +2,20 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CurrentUser } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
-import { ButtonLink } from '@/components/button/Button';
+import { Button, ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Alert } from '@/components/feedback/Alert';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { approvalReviewPath } from '@/features/contracts/api/approvalApi';
 import { ApiError } from '@/lib/http/client';
 import type { WorkRecordType, WorkTask, WorkTaskAction, WorkWaiting } from '../types/workQueue';
 import { TableCard } from './DashboardCards';
 import { CodeLink, LOADING, type LoadState } from './workspaceShared';
 
 const QUEUE_LIMIT = 8;
+
+export const PAYMENT_UNAVAILABLE = 'Chức năng Bảng thanh toán chưa sẵn sàng';
 
 const RECORD_TAB_LABEL: Record<WorkRecordType, string> = {
   Contract: 'Hợp đồng',
@@ -22,6 +25,9 @@ const RECORD_TAB_LABEL: Record<WorkRecordType, string> = {
   WithdrawalRequest: 'Yêu cầu rút hồ sơ',
   Area: 'Khu vực',
   VolumePeriod: 'Kỳ sản lượng',
+  PaymentStatement: 'Bảng thanh toán',
+  PaymentChangeRequest: 'Yêu cầu chỉnh sửa bảng thanh toán',
+  TerminationDocument: 'Thỏa thuận hủy · Biên bản chấm dứt',
 };
 
 const ACTION_LABEL: Record<WorkTaskAction, string> = {
@@ -49,12 +55,36 @@ const ACTION_LABEL: Record<WorkTaskAction, string> = {
   'price-create': 'Lập bảng giá',
   'price-edit': 'Chỉnh sửa',
   'price-cancel': 'Hủy',
+  'pay-create': 'Lập bảng',
+  'pay-confirm': 'Xác nhận tính tiền',
+  'pay-reconcile': 'Đối soát',
+  'pay-submit': 'Trình duyệt',
+  'pay-approve': 'Duyệt',
+  'pay-sign': 'Gửi ký',
+  'pay-issue': 'Phát hành',
+  'pay-edit': 'Chỉnh sửa',
+  'pay-new': 'Lập bảng mới',
+  'pay-adjust': 'Lập bảng điều chỉnh',
+  'legal-accept': 'Tiếp nhận',
+  'legal-review': 'Rà soát',
+  'legal-assign': 'Phân công',
+  'legal-self-assign': 'Tự nhận',
+  'board-accept': 'Tiếp nhận',
+  'board-approve': 'Phê duyệt',
+  'board-sign': 'Ký',
+  'pay-company-sign': 'Ký',
+  'board-assign': 'Phân công',
+  'board-self-assign': 'Tự nhận',
+  'price-assign': 'Phân công',
 };
 
 type RecordRef = Pick<WorkTask, 'recordType' | 'code' | 'ref'>;
 
-function recordPath({ recordType, code, ref }: RecordRef): string {
+/** null khi hồ sơ chưa có màn hình. */
+function recordPath({ recordType, code, ref }: RecordRef): string | null {
   switch (recordType) {
+    case 'PaymentStatement':
+    case 'PaymentChangeRequest': return null;
     case 'PriceList': return ROUTES.priceListDetail(code);
     case 'Appendix': return ROUTES.appendixDetail(code);
     case 'Area': return ROUTES.areaDetail(code);
@@ -63,7 +93,8 @@ function recordPath({ recordType, code, ref }: RecordRef): string {
   }
 }
 
-function actionPath(action: WorkTaskAction, task: RecordRef): string {
+function actionPath(action: WorkTaskAction, task: RecordRef): string | null {
+  if (action.startsWith('pay-')) return null;
   const appendix = task.recordType === 'Appendix';
   switch (action) {
     case 'edit': return appendix ? ROUTES.appendixEdit(task.code) : ROUTES.contractEdit(task.code);
@@ -73,6 +104,14 @@ function actionPath(action: WorkTaskAction, task: RecordRef): string {
     case 'price-create': return ROUTES.priceListCreate;
     case 'area-update': return ROUTES.areaEdit(task.code);
     case 'assign': return ROUTES.areaAssignStaff;
+    case 'legal-assign':
+    case 'board-assign': return ROUTES.approvalAssignments;
+    case 'price-assign': return `${ROUTES.priceListDetail(task.code)}?action=assign`;
+    case 'board-accept':
+    case 'board-approve': return approvalReviewPath(task.ref ?? '', 'board');
+    case 'board-sign': return ROUTES.signingInbox;
+    case 'legal-accept':
+    case 'legal-review': return approvalReviewPath(task.ref ?? '', 'legal');
     default: return recordPath(task);
   }
 }
@@ -85,7 +124,18 @@ function dueText(task: WorkTask): { text: string; late: boolean } {
   return { text, late: task.priority === 1 || task.waitDays >= 3 };
 }
 
-const queueKey = (row: Pick<WorkTask, 'recordType' | 'code' | 'kind'>) => `${row.recordType}:${row.code}:${row.kind}`;
+const queueKey = (row: Pick<WorkTask, 'recordType' | 'code' | 'kind' | 'ref'>) => `${row.recordType}:${row.code}:${row.kind}:${row.ref ?? ''}`;
+
+function QueueButton({ to, variant, children }: { to: string | null; variant?: 'primary' | 'secondary' | 'ghost'; children: string }) {
+  return to
+    ? <ButtonLink to={to} variant={variant}>{children}</ButtonLink>
+    : <Button variant={variant} disabled title={PAYMENT_UNAVAILABLE}>{children}</Button>;
+}
+
+function RecordCode({ record }: { record: RecordRef }) {
+  const to = recordPath(record);
+  return to ? <CodeLink code={record.code} to={to} /> : <span className="cell-code">{record.code}</span>;
+}
 
 const RECORD_COLUMNS: Column<Pick<WorkWaiting, 'recordType' | 'recordLabel' | 'code' | 'subject' | 'ref'>>[] = [
   { key: 'type', header: 'Loại hồ sơ', width: 92, render: (row) => <span className="queue-type">{row.recordLabel}</span> },
@@ -95,14 +145,16 @@ const RECORD_COLUMNS: Column<Pick<WorkWaiting, 'recordType' | 'recordLabel' | 'c
     width: 190,
     render: (row) => (
       <div className="cell-stack">
-        <CodeLink code={row.code} to={recordPath(row)} />
+        <RecordCode record={row} />
         <span className="cell-stack__secondary">{row.subject}</span>
       </div>
     ),
   },
 ];
 
-function taskColumns(showAssignment: boolean): Column<WorkTask>[] {
+export type SelfAssign = { busyRef: string | null; run: (task: Pick<WorkTask, 'ref' | 'code'>) => void };
+
+function taskColumns(showAssignment: boolean, selfAssign?: SelfAssign): Column<WorkTask>[] {
   return [
     ...RECORD_COLUMNS,
     {
@@ -117,7 +169,7 @@ function taskColumns(showAssignment: boolean): Column<WorkTask>[] {
       ),
     },
     ...(showAssignment
-      ? [{ key: 'assign', header: 'Phân công', width: 100, render: (row: WorkTask) => (row.assignment ? <StatusBadge label={row.assignment} tone="info" /> : '—') }]
+      ? [{ key: 'assign', header: 'Phân công', width: 100, render: (row: WorkTask) => (row.assignment ? <StatusBadge label={row.assignment} tone={row.assignment === 'Chờ phân công' ? 'warning' : 'info'} /> : '—') }]
       : []),
     { key: 'task', header: 'Việc cần làm', render: (row) => <span className="queue-task">{row.task}</span> },
     {
@@ -140,8 +192,10 @@ function taskColumns(showAssignment: boolean): Column<WorkTask>[] {
       width: 230,
       render: (row) => (
         <div className="queue-actions">
-          {row.primaryAction && <ButtonLink to={actionPath(row.primaryAction, row)} variant="secondary">{ACTION_LABEL[row.primaryAction]}</ButtonLink>}
-          {row.secondaryAction && <ButtonLink to={actionPath(row.secondaryAction, row)} variant="ghost">{ACTION_LABEL[row.secondaryAction]}</ButtonLink>}
+          {row.primaryAction && <QueueButton to={actionPath(row.primaryAction, row)} variant="secondary">{ACTION_LABEL[row.primaryAction]}</QueueButton>}
+          {row.secondaryAction?.endsWith('self-assign')
+            ? <Button variant="ghost" disabled={!selfAssign || selfAssign.busyRef !== null} onClick={() => selfAssign?.run(row)}>{selfAssign?.busyRef === row.ref ? 'Đang nhận…' : ACTION_LABEL[row.secondaryAction]}</Button>
+            : row.secondaryAction && <QueueButton to={actionPath(row.secondaryAction, row)} variant="ghost">{ACTION_LABEL[row.secondaryAction]}</QueueButton>}
         </div>
       ),
     },
@@ -164,10 +218,10 @@ const WAITING_COLUMNS: Column<WorkWaiting>[] = [
     width: 230,
     render: (row) => (
       <div className="queue-actions">
-        <ButtonLink to={recordPath(row)} variant="secondary">
+        <QueueButton to={recordPath(row)} variant="secondary">
           {row.kind === 'Customer' ? 'Ghi nhận phản hồi' : 'Xem tiến độ'}
-        </ButtonLink>
-        {row.canWithdraw && <ButtonLink to={recordPath(row)} variant="ghost">Rút hồ sơ</ButtonLink>}
+        </QueueButton>
+        {row.canWithdraw && <QueueButton to={recordPath(row)} variant="ghost">Rút hồ sơ</QueueButton>}
       </div>
     ),
   },
@@ -183,13 +237,16 @@ export function FirstTaskCard({ task }: { task: WorkTask | undefined }) {
     );
   }
   const due = dueText(task);
+  const path = recordPath(task);
   return (
     <section className="first-task" aria-label="Việc nên làm đầu tiên">
       <div className="first-task__body">
         <p className="first-task__eyebrow">Việc nên làm đầu tiên</p>
         <div className="first-task__head">
           <span className="queue-type">{task.recordLabel}</span>
-          <Link to={recordPath(task)} className="first-task__code">{task.code} · {task.subject}</Link>
+          {path
+            ? <Link to={path} className="first-task__code">{task.code} · {task.subject}</Link>
+            : <span className="first-task__code">{task.code} · {task.subject}</span>}
           <StatusBadge label={task.statusLabel} tone={task.statusTone} />
         </div>
         <p className="first-task__task">{task.task}</p>
@@ -197,17 +254,18 @@ export function FirstTaskCard({ task }: { task: WorkTask | undefined }) {
           {task.assignment ? `Phân công: ${task.assignment} · ` : ''}Chờ: {due.text} · Ưu tiên bậc {task.priority}
         </p>
       </div>
-      {task.primaryAction && <ButtonLink to={actionPath(task.primaryAction, task)}>{ACTION_LABEL[task.primaryAction]}</ButtonLink>}
+      {task.primaryAction && <QueueButton to={actionPath(task.primaryAction, task)}>{ACTION_LABEL[task.primaryAction]}</QueueButton>}
     </section>
   );
 }
 
 /** Khối "Hồ sơ chờ tôi xử lý" kèm chip lọc theo loại hồ sơ của vai trò. */
-export function TaskQueueCard({ tasks, types, showAssignment = false, viewAllTo }: {
+export function TaskQueueCard({ tasks, types, showAssignment = false, selfAssign, viewAllTo }: {
   tasks: WorkTask[];
   types: WorkRecordType[];
   showAssignment?: boolean;
-  viewAllTo: string;
+  selfAssign?: SelfAssign;
+  viewAllTo?: string;
 }) {
   const [filter, setFilter] = useState<WorkRecordType | 'all'>('all');
   const rows = tasks.filter((task) => filter === 'all' || task.recordType === filter);
@@ -231,7 +289,7 @@ export function TaskQueueCard({ tasks, types, showAssignment = false, viewAllTo 
         ))}
       </div>
       <p className="queue-group">Cần tôi xử lý <span>Hiển thị tối đa {QUEUE_LIMIT} dòng · {rows.length} hồ sơ</span></p>
-      <DataTable columns={taskColumns(showAssignment)} rows={rows.slice(0, QUEUE_LIMIT)} rowKey={queueKey} emptyText="Bạn không có hồ sơ chờ xử lý" />
+      <DataTable columns={taskColumns(showAssignment, selfAssign)} rows={rows.slice(0, QUEUE_LIMIT)} rowKey={queueKey} emptyText="Bạn không có hồ sơ chờ xử lý" />
     </TableCard>
   );
 }

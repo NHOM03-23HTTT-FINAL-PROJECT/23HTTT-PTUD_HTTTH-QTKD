@@ -599,60 +599,6 @@ a.cell-code:hover {
   padding: 4px 0 8px;
 }
 
-/* ---------- Kế toán: trạng thái trống + thông tin tài khoản ---------- */
-
-.empty-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-height: 460px;
-  padding: 16px;
-  text-align: center;
-}
-
-.empty-card .icon-box {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
-}
-
-.empty-card__title {
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.empty-card__body {
-  max-width: 480px;
-  font-size: 14px;
-  color: var(--text-secondary);
-}
-
-.empty-card__action {
-  padding-top: 8px;
-}
-
-.account-card {
-  gap: 12px;
-}
-
-.account-field {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.account-field__label {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.account-field__value {
-  font-size: 13px;
-  font-weight: 500;
-}
-
 @media (max-width: 1280px) {
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -686,10 +632,6 @@ a.cell-code:hover {
 
 .dash-bell {
   gap: 6px;
-}
-
-.stat-grid--2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .action-queue__tabs {
@@ -753,9 +695,6 @@ a.cell-code:hover {
 }
 
 @media (max-width: 640px) {
-  .stat-grid--2 {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .stat-grid--5 {
@@ -764,6 +703,70 @@ a.cell-code:hover {
 
 .stat-grid--3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.stat-grid--6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.stat-grid--7 {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.stat-grid--compact {
+  gap: 10px;
+}
+
+.stat-grid--compact .stat-card {
+  position: relative;
+  padding: 12px;
+}
+
+.stat-grid--compact .stat-card__text {
+  gap: 2px;
+  white-space: normal;
+}
+
+.stat-grid--compact .stat-card__label {
+  min-height: 2.7em;
+  padding-right: 30px;
+  font-size: 12px;
+}
+
+.stat-grid--compact .stat-card__value {
+  font-size: 22px;
+}
+
+.stat-grid--compact .stat-card__hint {
+  font-size: 11px;
+}
+
+.stat-grid--compact .icon-box--lg {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+.stat-grid--compact .icon-box--lg svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 1100px) {
+  .stat-grid--6,
+  .stat-grid--7 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .stat-grid--6,
+  .stat-grid--7 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .stat-card--alert {

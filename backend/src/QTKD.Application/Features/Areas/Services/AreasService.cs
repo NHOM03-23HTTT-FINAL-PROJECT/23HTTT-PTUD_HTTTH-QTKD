@@ -22,7 +22,13 @@ public sealed partial class AreasService(IAreaRepository repository, TimeProvide
 
     public async Task<PagedResult<AreaDto>> SearchAreasAsync(Actor actor, AreaFilterQuery request, CancellationToken ct)
     {
-        var query = AreaValidator.Search(request) with { AreaIds = await VisibleAreaIds(actor, ct) };
+        var areaIds = request.AssignedOnly
+            ? (await repository.AssignedAreaIdsAsync(actor.Id, Now, ct)).ToHashSet()
+            : await VisibleAreaIds(actor, ct);
+        var staffing = request.Staffing is "unassigned" or "expiring"
+            ? new AreaStaffing(request.Staffing == "expiring", actor.DepartmentId, Now)
+            : null;
+        var query = AreaValidator.Search(request) with { AreaIds = areaIds, Staffing = staffing };
         var (items, total) = await repository.SearchAsync(query, ct);
         return new PagedResult<AreaDto>
         {

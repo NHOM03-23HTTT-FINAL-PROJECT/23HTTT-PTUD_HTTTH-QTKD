@@ -6,6 +6,7 @@ import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { SelectField } from '@/components/form/SelectField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { ApiError } from '@/lib/http/client';
 import { formatDateTime, formatMoney } from '@/utils/format';
 import { approvalApi, type AssignmentCandidate, type AssignmentItem, type ReviewDocument, type ReviewStep } from '../api/approvalApi';
@@ -33,14 +34,14 @@ function canAssign(document: ReviewDocument, step: ReviewStep) {
 }
 
 function errorMessage(error: unknown): string {
-  if (!(error instanceof ApiError)) return 'Chưa nhận được kết quả. Tải lại danh sách để kiểm tra trước khi thử lại.';
+  if (!(error instanceof ApiError)) return 'Chưa nhận được kết quả. Danh sách đã được làm mới; đóng hộp thoại và kiểm tra trước khi thử lại.';
   switch (error.code) {
     case 'FORBIDDEN': return 'Bạn không phải trưởng bộ phận phụ trách bước này hoặc không còn quyền phân công.';
-    case 'ASSIGNMENT_IMMUTABLE': return 'Bước chưa đến lượt hoặc đã có người được giao. Không thể phân công trước lượt hoặc đổi người; hãy tải lại danh sách.';
+    case 'ASSIGNMENT_IMMUTABLE': return 'Bước chưa đến lượt hoặc đã có người được giao. Không thể phân công trước lượt hoặc đổi người; danh sách đã được làm mới.';
     case 'INVALID_ASSIGNEE': return 'Người được chọn không còn hợp lệ (không hoạt động, sai vai trò, hoặc là người lập hồ sơ).';
-    case 'STEP_DONE': case 'VERSION_MISMATCH': return 'Hồ sơ hoặc lượt duyệt vừa thay đổi. Tải lại danh sách rồi phân công lại.';
+    case 'STEP_DONE': case 'VERSION_MISMATCH': return 'Hồ sơ hoặc lượt duyệt vừa thay đổi. Danh sách đã được làm mới; đóng hộp thoại rồi chọn lại hồ sơ.';
     case 'NOT_FOUND': return 'Không tìm thấy hồ sơ hoặc bước duyệt.';
-    default: return 'Không thể phân công. Tải lại danh sách để kiểm tra kết quả.';
+    default: return 'Không thể phân công. Danh sách đã được làm mới; đóng hộp thoại và kiểm tra kết quả.';
   }
 }
 
@@ -57,6 +58,8 @@ export function ApprovalAssignmentPage() {
   const [retry, setRetry] = useState(0);
   const [target, setTarget] = useState<Target | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const refresh = () => setRetry(n => n + 1);
+  useAutoRefresh(refresh);
 
   useEffect(() => {
     let active = true;
@@ -118,7 +121,6 @@ export function ApprovalAssignmentPage() {
       <section className="contract-results">
         <div className="contract-results__header">
           <h2>{items ? `${rows.length} hồ sơ` : 'Đang tải…'}</h2>
-          <Button variant="secondary" onClick={() => setRetry(n => n + 1)}>Tải lại</Button>
         </div>
         {loadError && <div className="contract-results__message"><Alert tone="danger" title={loadError} action={<button type="button" className="alert__link" onClick={() => setRetry((n) => n + 1)}>Tải lại</button>}>Chỉ trưởng bộ phận phụ trách bước duyệt mới thấy hồ sơ tại đây.</Alert></div>}
         {items && !loadError && rows.length === 0 && (
@@ -131,6 +133,7 @@ export function ApprovalAssignmentPage() {
         <AssignDialog
           target={target}
           onClose={() => setTarget(null)}
+          onFailed={refresh}
           onAssigned={(document, name) => {
             replaceDocument(document);
             setTarget(null);
@@ -142,7 +145,7 @@ export function ApprovalAssignmentPage() {
   );
 }
 
-function AssignDialog({ target, onClose, onAssigned }: { target: Target; onClose: () => void; onAssigned: (document: ReviewDocument, name: string) => void }) {
+function AssignDialog({ target, onClose, onFailed, onAssigned }: { target: Target; onClose: () => void; onFailed: () => void; onAssigned: (document: ReviewDocument, name: string) => void }) {
   const { user } = useAuth();
   const { document, step } = target;
   const [candidates, setCandidates] = useState<AssignmentCandidate[] | null>(null);
@@ -169,6 +172,7 @@ function AssignDialog({ target, onClose, onAssigned }: { target: Target; onClose
       onAssigned(updated, candidates?.find((person) => person.id === selected)?.name ?? 'Người được chọn');
     } catch (err) {
       setError(errorMessage(err));
+      onFailed();
     } finally {
       setBusy(false);
       inFlight.current = false;

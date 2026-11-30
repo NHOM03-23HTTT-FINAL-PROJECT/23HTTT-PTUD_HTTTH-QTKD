@@ -18,6 +18,11 @@ export function Stack({ primary, secondary }: { primary: string; secondary: stri
   );
 }
 
+export function documentBreakdown(rows: { recordType: string }[]): string {
+  const count = (type: string) => rows.filter((row) => row.recordType === type).length;
+  return `${count('Contract')} hợp đồng · ${count('Appendix')} phụ lục`;
+}
+
 /* ---------- 05.1 · Kinh doanh ---------- */
 
 export type LoadState<T> =

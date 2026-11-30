@@ -10,10 +10,12 @@ public sealed class SalesManagerDashboardRepository(QtkdDbContext db) : ISalesMa
     public async Task<IReadOnlyList<SalesTaskRow>> TasksAsync(Guid manager, CancellationToken ct) =>
         await db.Database.SqlQuery<SalesTaskRow>($"""
             WITH mine AS (
-              SELECT r.contract_id, r.price_list_id, s.step_status::text AS state, coalesce(s.assigned_at, r.submitted_at) AS since
+              SELECT r.contract_id, r.price_list_id, CASE s.step_status::text WHEN 'NotStarted' THEN 'Pending' ELSE s.step_status::text END AS state,
+                     coalesce(s.assigned_at, r.submitted_at) AS since
               FROM qtkd.approval_round r
               JOIN qtkd.approval_step s ON s.approval_round_id = r.approval_round_id
-              WHERE r.result = 'Running' AND s.step_order = 1 AND s.assignee_id = {manager} AND s.step_status IN ('Pending', 'Reviewing')),
+              WHERE r.result = 'Running' AND s.step_order = 1 AND s.assignee_id = {manager}
+                AND (s.step_status IN ('Pending', 'Reviewing') OR (s.step_status = 'NotStarted' AND r.contract_id IS NOT NULL))),
             withdrawal AS (
               SELECT contract_id, requested_at FROM qtkd.change_request WHERE request_type = 'Withdrawal' AND status = 'Pending')
             SELECT CASE c.document_type::text WHEN 'Appendix' THEN 'Appendix' ELSE 'Contract' END AS "RecordType", c.contract_code AS "Code", c.title AS "Title",

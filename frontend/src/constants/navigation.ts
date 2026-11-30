@@ -125,29 +125,54 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       ],
     },
   ],
-  'ke-toan': [{ title: 'SẢN LƯỢNG', items: [OUTPUT_LIST] }],
+  'ke-toan': [
+    { title: 'SẢN LƯỢNG', items: [{ ...OUTPUT_LIST, label: 'Sản lượng đã khóa', icon: 'lock' }] },
+    {
+      title: 'THANH TOÁN',
+      items: [
+        { label: 'Bảng thanh toán', path: '/bang-thanh-toan', icon: 'list', module: 'Thanh toán (PAY)' },
+        { label: 'Lập bảng thanh toán', path: '/bang-thanh-toan/lap-moi', icon: 'file-plus', module: 'Thanh toán (PAY)' },
+        { label: 'Yêu cầu chỉnh sửa', path: '/bang-thanh-toan/yeu-cau-chinh-sua', icon: 'edit', module: 'Thanh toán (PAY)' },
+      ],
+    },
+    { title: 'BẢNG GIÁ', items: [{ label: 'Tra cứu bảng giá', path: '/ke-toan/bang-gia', icon: 'search', module: 'Bảng giá (PRC)' }] },
+    { title: 'KHÁCH HÀNG', items: [{ label: 'Tra cứu khách hàng', path: '/ke-toan/khach-hang', icon: 'users', module: 'Khách hàng (CUS)' }] },
+  ],
   'phap-che': [
     {
       title: 'RÀ SOÁT PHÁP LÝ',
       items: [
+        APPROVAL_ASSIGNMENTS,
         { label: 'Chờ rà soát pháp lý', path: '/phe-duyet/cho-ra-soat', icon: 'shield', permission: 'approvals.review-legal', approvalStep: 'legal', module: 'Phê duyệt (APR)' },
         { label: 'Đã rà soát', path: '/phe-duyet/da-ra-soat', icon: 'check', permission: 'approvals.review-legal', module: 'Phê duyệt (APR)' },
       ],
     },
-    { title: 'HỢP ĐỒNG', items: [CONTRACT_LIST] },
-    { title: 'PHÊ DUYỆT', items: [APPROVAL_ASSIGNMENTS, TRACK_PROGRESS, APPROVAL_HISTORY] },
+    {
+      title: 'HỢP ĐỒNG',
+      items: [CONTRACT_LIST, { label: 'Tra cứu hợp đồng · phụ lục', path: '/phap-che/tra-cuu-hop-dong', icon: 'search', permission: 'contracts.view', module: 'Hợp đồng (CTR)' }],
+    },
+    { title: 'PHÊ DUYỆT', items: [TRACK_PROGRESS, APPROVAL_HISTORY] },
   ],
   bgd: [
     {
       title: 'PHÊ DUYỆT',
       items: [
-        { label: 'Hồ sơ chờ phê duyệt', path: '/phe-duyet/cho-phe-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'board', module: 'Phê duyệt (APR)' },
-        { label: 'Bảng giá cần xử lý', path: '/bang-gia', icon: 'file', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
         APPROVAL_ASSIGNMENTS,
+        { label: 'Hồ sơ chờ phê duyệt', path: '/phe-duyet/cho-phe-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'board', module: 'Phê duyệt (APR)' },
+        { label: 'Chờ ký', path: '/hop-dong/cho-ky', icon: 'edit', permission: 'contracts.view', module: 'Hợp đồng (CTR)' },
         APPROVAL_HISTORY,
       ],
     },
-    { title: 'HỢP ĐỒNG', items: [CONTRACT_LIST, { label: 'Hồ sơ chờ ký', path: '/hop-dong/cho-ky', icon: 'file', permission: 'contracts.view', module: 'Hợp đồng (CTR)' }, TRACK_PROGRESS] },
+    {
+      title: 'HỒ SƠ',
+      items: [
+        CONTRACT_LIST,
+        { label: 'Bảng giá', path: '/bang-gia', icon: 'list', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
+        { label: 'Bảng thanh toán', path: '/bang-thanh-toan', icon: 'mail', module: 'Thanh toán (PAY)' },
+        { label: 'Đề nghị mở khóa kỳ', path: '/ban-giam-doc/mo-khoa-ky', icon: 'refresh', module: 'Sản lượng (OUT)' },
+        TRACK_PROGRESS,
+      ],
+    },
   ],
   'quan-tri': [
     {

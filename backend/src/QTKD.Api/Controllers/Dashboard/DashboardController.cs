@@ -8,13 +8,31 @@ namespace QTKD.Api.Controllers.Dashboard;
 /// <summary>Trang làm việc theo vai trò. Chỉ đọc; phạm vi theo chính người đăng nhập.</summary>
 [ApiController]
 [Route("api/v1/dashboard")]
-public sealed class DashboardController(SalesDashboardService sales, SalesManagerDashboardService manager, OperationsStaffDashboardService operations, OperationsManagerDashboardService operationsManager, ICurrentActor actor) : ControllerBase
+public sealed class DashboardController(SalesDashboardService sales, SalesManagerDashboardService manager, OperationsStaffDashboardService operations, OperationsManagerDashboardService operationsManager, AccountingDashboardService accounting, LegalDashboardService legal, BoardDashboardService board, IAdminDashboardRepository admin, ICurrentActor actor) : ControllerBase
 {
     [HttpGet("sales-staff"), Authorize(Policy = "contracts.view")]
     public async Task<SalesDashboard> SalesStaff(CancellationToken ct) => await sales.Get(await actor.Get(ct), ct);
 
     [HttpGet("sales-manager"), Authorize(Policy = "contracts.view")]
     public async Task<SalesManagerDashboard> SalesManager(CancellationToken ct) => await manager.Get(await actor.Get(ct), ct);
+
+    [HttpGet("accounting"), Authorize(Policy = "outputs.view")]
+    public async Task<AccountingDashboard> Accounting(CancellationToken ct) => await accounting.Get(await actor.Get(ct), ct);
+
+    [HttpGet("legal"), Authorize(Policy = "approvals.review-legal")]
+    public async Task<LegalDashboard> Legal(CancellationToken ct) => await legal.Get(await actor.Get(ct), ct);
+
+    [HttpGet("legal/conclusions"), Authorize(Policy = "approvals.review-legal")]
+    public async Task<IReadOnlyList<LegalConclusionHistoryItem>> LegalConclusions(CancellationToken ct) => await legal.History(await actor.Get(ct), ct);
+
+    [HttpGet("board"), Authorize(Policy = "approvals.approve")]
+    public async Task<BoardDashboard> Board(CancellationToken ct) => await board.Get(await actor.Get(ct), ct);
+
+    [HttpGet("board/results"), Authorize(Policy = "approvals.approve")]
+    public async Task<IReadOnlyList<BoardResultHistoryItem>> BoardResults(CancellationToken ct) => await board.History(await actor.Get(ct), ct);
+
+    [HttpGet("admin/failed-notifications"), Authorize(Policy = "users.manage")]
+    public async Task<IReadOnlyList<FailedNotificationRow>> FailedNotifications(CancellationToken ct) => await admin.FailedNotificationsAsync(ct);
 
     [HttpGet("operations-staff"), Authorize(Policy = "areas.view")]
     public async Task<OperationsStaffDashboard> OperationsStaff(CancellationToken ct) => await operations.Get(await actor.Get(ct), ct);
