@@ -8,6 +8,7 @@ import { SelectField } from '@/components/form/SelectField';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { approvalApi, type ReviewCoordination, type ReviewDocument } from '../api/approvalApi';
 import { APPROVALS_CHANGED } from '../api/approvalEvents';
 import { ApiError } from '@/lib/http/client';
@@ -80,6 +81,7 @@ export function LegalCoordinationPanel({ document, editable }: { document: Revie
   const [reload, setReload] = useState(0);
   const [requestOpen, setRequestOpen] = useState(false);
   const inFlight = useRef(false);
+  useAutoRefresh(() => setReload(n => n + 1));
   const responseDueDate = parseDueDate(dueDateInput);
   const canSend = Boolean(department && responseDueDate && content.trim());
   const attachments = document.attachments.flatMap(({ id, name }) => id ? [{ id, name }] : []);
@@ -118,6 +120,7 @@ export function LegalCoordinationPanel({ document, editable }: { document: Revie
       setRequestOpen(false);
     } catch {
       setRequestError('Chưa gửi được yêu cầu phối hợp. Kiểm tra hồ sơ và thử lại.');
+      setReload(n => n + 1);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -211,9 +214,9 @@ export function CoordinationInboxPage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const inFlight = useRef(false);
+  useAutoRefresh(() => setReload(n => n + 1));
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
     approvalApi.coordinationInbox(controller.signal)
       .then(v => { if (!controller.signal.aborted) { setItems(v); setError(''); } })
       .catch(() => { if (!controller.signal.aborted) setError('Không thể tải yêu cầu phối hợp của hồ sơ.'); })
@@ -222,10 +225,8 @@ export function CoordinationInboxPage() {
   }, [reload]);
   useEffect(() => {
     const refresh = () => setReload(n => n + 1);
-    window.addEventListener('focus', refresh);
     window.addEventListener(APPROVALS_CHANGED, refresh);
     return () => {
-      window.removeEventListener('focus', refresh);
       window.removeEventListener(APPROVALS_CHANGED, refresh);
     };
   }, []);
@@ -239,6 +240,7 @@ export function CoordinationInboxPage() {
       const saved = await approvalApi.reply(item.documentId, item.id, value, crypto.randomUUID());
       setItems(current => current.map(i => i.id === saved.id ? saved : i));
       setReplies(current => ({ ...current, [item.id]: '' }));
+      setReload(n => n + 1);
     } catch (e) {
       setReplyError({ id: item.id, message: e instanceof ApiError && e.status === 409
         ? 'Yêu cầu đã được trả lời hoặc bước Pháp chế đã kết thúc.'
@@ -283,6 +285,7 @@ export function CoordinationInboxPage() {
       <div className="page-header__title"><h1>Yêu cầu phối hợp của phòng ban</h1></div>
       <div className="page-header__actions">
         <Button variant="secondary" disabled={loading} onClick={() => {
+          setLoading(true);
           setReload(n => n + 1);
           setCustomerReload(n => n + 1);
         }}><Icon name="refresh" size={16} /> Tải lại</Button>

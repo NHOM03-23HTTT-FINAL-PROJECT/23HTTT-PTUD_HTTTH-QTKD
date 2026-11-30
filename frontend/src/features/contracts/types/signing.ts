@@ -24,4 +24,4 @@ export type SigningInboxItem = {
   customerName: string; requestedByName: string; sentAt: string; expiresAt: string; customerSignedAt: string | null; canSign: boolean;
 };
 export type SigningInboxPage = { items: SigningInboxItem[]; total: number; page: number; size: number };
-export type SigningInboxQuery = { page?: number; size?: number; keyword?: string };
+export type SigningInboxQuery = { page?: number; size?: number; keyword?: string; ready?: boolean };

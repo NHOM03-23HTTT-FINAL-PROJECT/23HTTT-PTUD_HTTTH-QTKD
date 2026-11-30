@@ -42,6 +42,7 @@ export function SigningInboxPage() {
   const rawSize = Number(params.get('size'));
   const size = (PAGE_SIZES as readonly number[]).includes(rawSize) ? rawSize : PAGE_SIZES[0];
   const keyword = (params.get('q') ?? '').slice(0, 100);
+  const ready = params.get('ready') === 'true';
   const [draft, setDraft] = useState(keyword);
   const [result, setResult] = useState<InboxResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,7 +85,7 @@ export function SigningInboxPage() {
       controller = new AbortController();
       setLoading(true);
       try {
-        const next = await signingApi.inbox({ page, size, keyword }, controller.signal);
+        const next = await signingApi.inbox({ page, size, keyword, ready: ready || undefined }, controller.signal);
         if (!active) return;
         // The last row can disappear after a signature; return to the last valid page.
         const lastPage = Math.max(1, Math.ceil(next.total / size));
@@ -121,10 +122,11 @@ export function SigningInboxPage() {
       window.removeEventListener('focus', onVisible);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [page, size, keyword, user?.id, setParams]);
+  }, [page, size, keyword, ready, user?.id, setParams]);
 
-  function update(patch: { page?: number; size?: number; keyword?: string }) {
+  function update(patch: { page?: number; size?: number; keyword?: string; ready?: boolean }) {
     const next = new URLSearchParams();
+    if (patch.ready ?? ready) next.set('ready', 'true');
     const nextKeyword = patch.keyword ?? keyword;
     const nextSize = patch.size ?? size;
     const nextPage = patch.page ?? 1;
@@ -184,7 +186,7 @@ export function SigningInboxPage() {
   return <>
     <nav className="breadcrumb" aria-label="Đường dẫn"><span>Hợp đồng</span><span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">Hồ sơ chờ ký</span></nav>
     <div className="page-header"><div className="page-header__title"><h1>Hồ sơ chờ ký</h1><p>Hợp đồng và phụ lục được giao cho bạn ký đại diện công ty. Bạn ký sau khi khách hàng hoàn tất ký.</p></div><div className="page-header__actions"><Button variant="secondary" disabled={loading || !!opening} onClick={() => refresh.current()}>Làm mới</Button></div></div>
-    <form className="contract-filters" role="search" onSubmit={search}><label className="contract-filters__search"><Icon name="search" /><span className="visually-hidden">Từ khóa</span><input type="search" value={draft} maxLength={100} placeholder="Tìm theo mã, tiêu đề hoặc khách hàng" onChange={event => setDraft(event.target.value)} /></label><Button type="submit">Tìm kiếm</Button>{keyword && <Button variant="ghost" onClick={() => update({ keyword: '' })}>Xóa bộ lọc</Button>}</form>
+    <form className="contract-filters" role="search" onSubmit={search}><label className="contract-filters__search"><Icon name="search" /><span className="visually-hidden">Từ khóa</span><input type="search" value={draft} maxLength={100} placeholder="Tìm theo mã, tiêu đề hoặc khách hàng" onChange={event => setDraft(event.target.value)} /></label><label className="contract-filters__select"><span className="visually-hidden">Trạng thái ký</span><select value={ready ? 'ready' : ''} onChange={event => update({ ready: event.target.value === 'ready' })}><option value="">Tất cả hồ sơ chờ ký</option><option value="ready">Chờ tôi ký</option></select><Icon name="chevron" /></label><Button type="submit">Tìm kiếm</Button>{(keyword || ready) && <Button variant="ghost" onClick={() => update({ keyword: '', ready: false })}>Xóa bộ lọc</Button>}</form>
     {actionError && <Alert tone="warning" title="Chưa thể mở trang ký" action={<button type="button" className="alert__link" onClick={() => refresh.current()}>Tải lại danh sách</button>}>{actionError}</Alert>}
     <section className="contract-results" aria-busy={loading}>
       <div className="contract-results__header"><h2>{result ? `${result.total} hồ sơ` : loading ? 'Đang tải danh sách…' : 'Danh sách hồ sơ chờ ký'}</h2><p>Chỉ gồm hồ sơ mà bạn là người ký được chỉ định.{loading && result ? ' Đang cập nhật…' : ''}</p></div>

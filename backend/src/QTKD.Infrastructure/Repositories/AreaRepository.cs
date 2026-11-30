@@ -35,6 +35,15 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
         if (query.ParentCode is { } parentCode)
             areas = areas.Where(a => a.ParentArea != null && a.ParentArea.AreaCode.ToLower() == parentCode);
         if (query.AreaIds is { } ids) areas = areas.Where(a => ids.Contains(a.AreaId));
+        if (query.Staffing is { } staffing)
+        {
+            var current = db.AreaAssignments.Where(x => x.FromDate <= staffing.Now && (x.ToDate == null || x.ToDate > staffing.Now)
+                && db.UserAccounts.Any(u => u.UserId == x.UserId && u.DepartmentId == staffing.DepartmentId && u.Status == UserStatus.Active));
+            var horizon = staffing.Now.AddDays(30);
+            areas = staffing.Expiring
+                ? areas.Where(a => current.Any(x => x.AreaId == a.AreaId && x.ToDate <= horizon))
+                : areas.Where(a => !current.Any(x => x.AreaId == a.AreaId));
+        }
         if (query.Contract is { } contract)
             areas = areas.Where(a => db.Set<ContractItem>().Any(i => i.AreaId == a.AreaId
                 && db.Set<Contract>().Any(c => c.ContractId == i.ContractId

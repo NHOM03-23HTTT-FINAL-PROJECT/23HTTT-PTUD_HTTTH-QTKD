@@ -97,7 +97,10 @@ public interface IAreaRepository
 /// </summary>
 public sealed record AreaSearch(string? Keyword, ActiveStatus? Status, IReadOnlyList<string>? Types, int? Level,
     Guid? ParentAreaId, string? ParentCode, int Page, int PageSize, bool Incomplete = false,
-    IReadOnlyCollection<Guid>? AreaIds = null, string? Customer = null, string? Contract = null);
+    IReadOnlyCollection<Guid>? AreaIds = null, string? Customer = null, string? Contract = null, AreaStaffing? Staffing = null);
+
+/// <summary>Expiring keeps areas with an assignment ending within 30 days; otherwise areas with no current assignment.</summary>
+public sealed record AreaStaffing(bool Expiring, Guid DepartmentId, DateTime Now);
 
 public sealed record AreaReferenceCounts(int PriceLists, int Contracts, int OutputPeriods)
 {

@@ -6,9 +6,6 @@ import type { AreaRow, AreaTreeNode, SuspendedAreaRow } from '../types/dashboard
 import { AreaTreeCard, TableCard } from './DashboardCards';
 import { CodeLink } from './workspaceShared';
 
-/** Danh sách đã lọc khớp với thẻ "Thiếu thông tin" (gồm cả khu vực tạm ngưng). */
-export const MISSING_INFO_AREAS_PATH = `${ROUTES.areaLookup}?status=all&missing=info`;
-
 export const AREA_COLUMNS: Column<AreaRow>[] = [
   { key: 'code', header: 'Mã khu vực', width: 120, render: (r) => <CodeLink code={r.code} to={`/khu-vuc/${encodeURIComponent(r.code)}`} /> },
   { key: 'name', header: 'Tên khu vực', render: (r) => r.name },

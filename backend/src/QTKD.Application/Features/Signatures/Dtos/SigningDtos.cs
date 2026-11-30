@@ -51,6 +51,8 @@ public sealed class SigningInboxQuery
     public int Page { get; set; } = 1;
     public int Size { get; set; } = 10;
     public string? Keyword { get; set; }
+    /// <summary>True keeps only sessions the customer has signed, waiting for the company signature.</summary>
+    public bool Ready { get; set; }
 }
 public sealed record SigningInboxItem(Guid SessionId, string Code, string Title, string DocumentType,
     string Status, string SessionStatus, string CustomerName, string RequestedByName, DateTime SentAt,

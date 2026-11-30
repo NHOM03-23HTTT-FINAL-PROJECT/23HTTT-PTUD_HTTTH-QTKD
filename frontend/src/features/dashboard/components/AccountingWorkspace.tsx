@@ -1,59 +1,126 @@
 import type { CurrentUser } from '@/app/providers/AuthProvider';
-import { ButtonLink } from '@/components/button/Button';
-import { Icon } from '@/components/icon/Icon';
-import { ACCOUNT_NAV } from '@/constants/navigation';
-import { formatDateTime } from '@/utils/format';
-import { PanelCard } from './DashboardCards';
+import { Button } from '@/components/button/Button';
+import { DataTable, type Column } from '@/components/data-table/DataTable';
+import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
+import { formatMoney } from '@/utils/format';
+import { accountingDashboardApi, type AccountingDashboard, type PaymentStatementRow } from '../api/accountingDashboardApi';
+import type { SalesProgressState } from '../api/salesDashboardApi';
+import type { Badge, ContractProgress, StatItem } from '../types/dashboard';
+import { DashboardHeader, PanelCard, ProgressCard, StatGrid, TableCard } from './DashboardCards';
 import { PriceTasksCard } from './PriceTasksCard';
+import { FirstTaskCard, PAYMENT_UNAVAILABLE, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { Stack } from './workspaceShared';
 
-export function AccountingWorkspace({ user }: { user: CurrentUser }) {
-  const fields = [
-    { label: 'Họ tên', value: user.fullName },
-    { label: 'Tài khoản', value: user.username },
-    { label: 'Phòng ban', value: user.departmentInfo.name },
-    { label: 'Vai trò', value: user.primaryRole.name },
-    { label: 'Đăng nhập gần nhất', value: formatDateTime(user.signedInAt) },
-  ];
+const badge = (label: string, tone: BadgeTone): Badge => ({ label, tone });
+
+const APPROVED = badge('Đã duyệt', 'success');
+
+const APPROVAL_BADGE: Record<string, Badge> = {
+  Draft: badge('Nháp', 'neutral'),
+  Calculated: badge('Đã tính tiền', 'info'),
+  Reconciled: badge('Đã đối soát', 'info'),
+  Submitted: badge('Trình duyệt', 'info'),
+  Approved: APPROVED,
+  Signing: APPROVED,
+  Signed: APPROVED,
+  Issued: APPROVED,
+  Revision: badge('Yêu cầu sửa', 'warning'),
+  Rejected: badge('Bị từ chối', 'danger'),
+};
+
+function signingBadge({ status, signingStatus }: PaymentStatementRow): Badge {
+  if (status === 'Issued') return badge('Phát hành', 'success');
+  if (status === 'Signed') return badge('Ký hoàn tất', 'success');
+  if (signingStatus === 'Failed' || signingStatus === 'Declined') return badge('Ký thất bại', 'danger');
+  if (status === 'Signing') return badge('Đang ký', 'info');
+  if (status === 'Approved') return badge('Chờ gửi ký', 'neutral');
+  return badge('Chưa ký', 'neutral');
+}
+
+const STATEMENT_COLUMNS: Column<PaymentStatementRow>[] = [
+  { key: 'contract', header: 'Hợp đồng · Khách hàng', render: (row) => <Stack primary={row.contractCode} secondary={row.customer} /> },
+  { key: 'period', header: 'Kỳ', width: 90, render: (row) => `T${row.billingPeriod.slice(5)}/${row.billingPeriod.slice(0, 4)}` },
+  { key: 'total', header: 'Tổng tiền', width: 140, align: 'end', render: (row) => formatMoney(row.total) },
+  { key: 'approval', header: 'Phê duyệt', width: 130, render: (row) => <StatusBadge {...APPROVAL_BADGE[row.status]} /> },
+  { key: 'signing', header: 'Ký · phát hành', width: 130, render: (row) => <StatusBadge {...signingBadge(row)} /> },
+];
+
+const PROGRESS_BADGE: Record<SalesProgressState, Badge> = {
+  done: APPROVED,
+  reviewing: badge('Đang xử lý', 'accent'),
+  'pending-accept': badge('Chờ tiếp nhận', 'info'),
+  unassigned: badge('Chờ phân công', 'warning'),
+  waiting: badge('Chờ', 'neutral'),
+};
+
+function progressOf(data: NonNullable<AccountingDashboard['progress']>): ContractProgress {
+  return {
+    code: data.code,
+    customer: data.customer,
+    steps: data.steps.map((step) => ({
+      title: step.label,
+      meta: step.person ?? (step.state === 'waiting' ? 'Chưa đến lượt' : ''),
+      state: step.state === 'done' ? 'done' : step.state === 'waiting' ? 'waiting' : 'current',
+      badge: PROGRESS_BADGE[step.state],
+    })),
+  };
+}
+
+export function AccountingWorkspace({ user, forbidden }: { user: CurrentUser; forbidden?: string }) {
+  const { state, reload } = useWorkspaceData(user, accountingDashboardApi.get);
+  const data = state.kind === 'ready' ? state.data : null;
+  const urgent = data ? data.tasks.filter((task) => task.priority === 1).length : 0;
+  const reviewing = data?.tasks.some((task) => task.kind === 'Approve') ?? false;
+
+  const stats: StatItem[] = data
+    ? [
+        { label: 'Cảnh báo giá', value: String(data.counts.priceWarnings), hint: 'Chưa lập được bảng', icon: 'alert', alert: data.counts.priceWarnings > 0 },
+        { label: 'Chờ lập bảng', value: String(data.counts.toCreate), hint: 'Kỳ đã khóa', icon: 'lock' },
+        { label: 'Cần sửa', value: String(data.counts.needsFix), hint: 'Sửa · từ chối', icon: 'edit' },
+        { label: 'Chờ gửi ký', value: String(data.counts.toSign), hint: 'Đã duyệt', icon: 'mail' },
+        { label: 'Chờ phát hành', value: String(data.counts.toIssue), hint: 'Ký hoàn tất', icon: 'check' },
+      ]
+    : [];
 
   return (
     <>
-    <PriceTasksCard />
-    <div className="dash-main">
-      <div className="dash-main__primary">
-        <section className="card empty-card">
-          <span className="icon-box">
-            <Icon name="inbox" size={30} />
-          </span>
-          <p className="empty-card__title">Chưa có chức năng nghiệp vụ được cấp</p>
-          <p className="empty-card__body">
-            Tài khoản {user.primaryRole.name} hiện chỉ có quyền truy cập chung: xem thông báo, đổi mật khẩu và đăng
-            xuất. Liên hệ Quản trị hệ thống nếu bạn cần thêm quyền.
-          </p>
-          <div className="empty-card__action">
-            <ButtonLink to={ACCOUNT_NAV.contactAdmin.path} variant="secondary">
-              {ACCOUNT_NAV.contactAdmin.label}
-            </ButtonLink>
-          </div>
-        </section>
-      </div>
-      <div className="dash-main__side">
-        <PanelCard title="Thông tin tài khoản" className="account-card">
-          {fields.map((field) => (
-            <div key={field.label} className="account-field">
-              <span className="account-field__label">{field.label}</span>
-              <span className="account-field__value">{field.value}</span>
+      <DashboardHeader
+        name={user.fullName}
+        greeting={data
+          ? `Bạn có ${data.tasks.length} hồ sơ chờ xử lý, ${reviewing ? 'gồm bước duyệt đầu của bảng thanh toán được giao cho bạn' : `trong đó ${urgent} việc cần xử lý sớm`}.`
+          : 'Theo dõi sản lượng đã khóa và bảng thanh toán.'}
+        meta={workspaceMeta(user)}
+        customActions={
+          <>
+            <Button variant="secondary" disabled title={PAYMENT_UNAVAILABLE}>Bảng thanh toán</Button>
+            <Button disabled title={PAYMENT_UNAVAILABLE}>+ Lập bảng thanh toán</Button>
+          </>
+        }
+      />
+      <WorkspaceNotices forbidden={forbidden} state={state} onRetry={reload} />
+      {data && (
+        <>
+          <StatGrid stats={stats} />
+          <FirstTaskCard task={data.tasks[0]} />
+          <TaskQueueCard tasks={data.tasks} types={['VolumePeriod', 'PaymentStatement', 'PaymentChangeRequest']} showAssignment />
+          <WaitingCard rows={data.waiting} />
+          <div className="dash-main">
+            <div className="dash-main__primary">
+              <TableCard title="Bảng thanh toán gần đây" subtitle="Tình trạng phê duyệt, ký điện tử và phát hành phân biệt rõ">
+                <DataTable columns={STATEMENT_COLUMNS} rows={data.statements} rowKey={(row) => row.id} emptyText="Chưa có bảng thanh toán." />
+              </TableCard>
             </div>
-          ))}
-          <div>
-            <ButtonLink to={ACCOUNT_NAV.changePassword.path} variant="secondary">
-              Đổi mật khẩu
-            </ButtonLink>
+            <div className="dash-main__side">
+              {data.progress ? (
+                <ProgressCard progress={progressOf(data.progress)} />
+              ) : (
+                <PanelCard title="Tiến độ duyệt và ký"><p className="pending-records__message">Không có bảng thanh toán đang duyệt hoặc đang ký.</p></PanelCard>
+              )}
+            </div>
           </div>
-        </PanelCard>
-      </div>
-    </div>
+        </>
+      )}
+      <PriceTasksCard />
     </>
   );
 }
-
-/* ---------- 05.4 · Pháp chế · 05.5 · Ban Giám đốc ---------- */

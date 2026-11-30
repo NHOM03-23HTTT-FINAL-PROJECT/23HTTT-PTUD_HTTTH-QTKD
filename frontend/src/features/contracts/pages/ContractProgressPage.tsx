@@ -8,6 +8,7 @@ import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { LEGAL_ROLES } from '@/constants/roles';
 import { ROUTES } from '@/constants/routes';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { useNow } from '@/hooks/useNow';
 import { formatDateTime, formatTime } from '@/utils/format';
 import { contractsApi } from '../api/contractsApi';
@@ -34,11 +35,13 @@ export function ContractProgressPage() {
   const [roundNo, setRoundNo] = useState<number | null>(null);
   const [filter, setFilter] = useState<LogFilter>(EMPTY_FILTER);
   const now = useNow(load.kind === 'ok' ? 5000 : null);
+  useAutoRefresh(() => setRetry((n) => n + 1));
 
   useEffect(() => {
     if (!user) return;
     let active = true;
-    setLoad({ kind: 'loading' });
+    const shown = (current: Load) => current.kind === 'ok' && current.contract.code === code;
+    setLoad((current) => (shown(current) ? current : { kind: 'loading' }));
     contractsApi
       .getDetail({ code })
       .then((contract) => {
@@ -51,7 +54,7 @@ export function ContractProgressPage() {
         if (error instanceof ContractActionError && error.code === 'SESSION_ENDED') endSession(error.sessionStatus ?? 'expired');
         else if (error instanceof ContractActionError && error.code === 'FORBIDDEN') setLoad({ kind: 'forbidden' });
         else if (error instanceof ContractActionError && error.code === 'NOT_FOUND') setLoad({ kind: 'not-found' });
-        else setLoad({ kind: 'error' });
+        else setLoad((current) => (shown(current) ? current : { kind: 'error' }));
       });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -84,7 +87,6 @@ export function ContractProgressPage() {
           <p>{contract.code} · {contract.title} · {contract.customerName}</p>
         </div>
         <div className="page-header__actions">
-          <Button variant="secondary" onClick={() => setRetry((n) => n + 1)}><Icon name="refresh" size={16} /> Tải lại</Button>
           <ButtonLink to={backTo ?? ROUTES.contractDetail(code)} variant="secondary">Đóng</ButtonLink>
         </div>
       </div>

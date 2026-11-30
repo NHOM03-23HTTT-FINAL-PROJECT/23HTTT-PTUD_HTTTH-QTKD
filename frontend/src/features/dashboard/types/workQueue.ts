@@ -1,10 +1,13 @@
-export type WorkRecordType = 'Contract' | 'Appendix' | 'PriceList' | 'CancelRequest' | 'WithdrawalRequest' | 'Area' | 'VolumePeriod';
+export type WorkRecordType = 'Contract' | 'Appendix' | 'PriceList' | 'CancelRequest' | 'WithdrawalRequest' | 'Area' | 'VolumePeriod' | 'PaymentStatement' | 'PaymentChangeRequest' | 'TerminationDocument';
 export type WorkTone = 'neutral' | 'info' | 'accent' | 'success' | 'warning' | 'danger';
 
 export type WorkTaskAction =
   | 'edit' | 'submit' | 'view' | 'sign' | 'extend' | 'accept' | 'review' | 'price-approve' | 'cancel-review' | 'confirm-withdraw'
   | 'area-update' | 'volume-handle' | 'volume-complete' | 'volume-summarize' | 'assign' | 'volume-lock' | 'review-area'
-  | 'price-send' | 'price-submit' | 'price-official' | 'price-next' | 'price-create' | 'price-edit' | 'price-cancel';
+  | 'price-send' | 'price-submit' | 'price-official' | 'price-next' | 'price-create' | 'price-edit' | 'price-cancel'
+  | 'pay-create' | 'pay-confirm' | 'pay-reconcile' | 'pay-submit' | 'pay-approve' | 'pay-sign' | 'pay-issue' | 'pay-edit' | 'pay-new' | 'pay-adjust'
+  | 'legal-accept' | 'legal-review' | 'legal-assign' | 'legal-self-assign'
+  | 'board-accept' | 'board-approve' | 'board-sign' | 'pay-company-sign' | 'board-assign' | 'board-self-assign' | 'price-assign';
 
 export type WorkTask = {
   recordType: WorkRecordType;

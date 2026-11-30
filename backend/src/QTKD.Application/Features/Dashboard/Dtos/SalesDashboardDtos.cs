@@ -41,3 +41,41 @@ public sealed record OperationsWorkloadItem(string Name, int Areas, int OpenPeri
 
 public sealed record OperationsManagerDashboard(DateTime GeneratedAt, OperationsManagerCounts Counts, IReadOnlyList<WorkTaskItem> Tasks,
     IReadOnlyList<WorkWaitingItem> Waiting, IReadOnlyList<OperationsWorkloadItem> Workload);
+
+public sealed record AccountingCounts(int PriceWarnings, int ToCreate, int NeedsFix, int ToSign, int ToIssue);
+
+public sealed record AccountingStatement(Guid Id, string ContractCode, string Customer, string BillingPeriod, decimal Total, string Status, string? SigningStatus);
+
+public sealed record AccountingDashboard(DateTime GeneratedAt, AccountingCounts Counts, IReadOnlyList<WorkTaskItem> Tasks, IReadOnlyList<WorkWaitingItem> Waiting,
+    IReadOnlyList<AccountingStatement> Statements, SalesProgress? Progress);
+
+public sealed record LegalCounts(int PendingAssign, int PendingAccept, int Reviewing, int ReviewedThisMonth, int ApprovedThisMonth, int NegativeThisMonth);
+
+public sealed record LegalPendingDocument(Guid Id, string Code, string Customer, string DocumentType, decimal Value, bool Reviewing, DateTime AssignedAt);
+
+public sealed record LegalConclusion(string Code, string Decision, string? Comment, DateTime At);
+
+public sealed record LegalConclusionHistoryItem(string Code, string DocumentType, string Title, string CustomerName, decimal Value, string Status,
+    string Decision, string? Comment, DateTime DecidedAt, int RoundNo, int StepOrder, int StepCount, DateTime SubmittedAt, string? SubmittedByName,
+    DateOnly? StartDate, DateOnly? EndDate, IReadOnlyList<string> Areas, bool StillOpen);
+
+public sealed record LegalDashboard(DateTime GeneratedAt, LegalCounts Counts, IReadOnlyList<WorkTaskItem> Tasks, IReadOnlyList<WorkWaitingItem> Waiting,
+    IReadOnlyList<LegalPendingDocument> PendingDocuments, IReadOnlyList<LegalConclusion> Conclusions);
+
+public sealed record BoardCounts(int PendingAssign, int ToSign, int PendingAccept, int Reviewing, int ApprovedThisMonth, int NegativeThisMonth);
+
+public sealed record BoardPendingContract(Guid Id, string Code, string Customer, decimal Value, string? LegalDecision, string? LegalNote, bool Reviewing);
+
+public sealed record BoardResult(string Code, string Customer, string Decision, string? Comment, DateTime At);
+
+/// <summary>RecordCode là mã để mở hồ sơ; với bảng thanh toán là mã hợp đồng.</summary>
+public sealed record BoardResultHistoryItem(string RecordType, string RecordLabel, string Code, string RecordCode, string Title, string Customer,
+    string Status, string Decision, string? Comment, DateTime DecidedAt, int RoundNo, bool StillOpen);
+
+public sealed record BoardDashboard(DateTime GeneratedAt, BoardCounts Counts, IReadOnlyList<WorkTaskItem> Tasks, IReadOnlyList<WorkWaitingItem> Waiting,
+    IReadOnlyList<BoardPendingContract> PendingContracts, IReadOnlyList<BoardResult> Results, SalesProgress? Progress,
+    IReadOnlyList<BoardUnassigned> Unassigned, IReadOnlyList<BoardOverview> Overview);
+
+public sealed record BoardUnassigned(Guid Id, string Code, string Customer, string RecordType, string RecordLabel, decimal Value, DateTime Since);
+
+public sealed record BoardOverview(string Group, string Key, int Count);

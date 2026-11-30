@@ -14,6 +14,7 @@ import type { StatItem } from '../types/dashboard';
 import { ActivityCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
 import { SuspendedAreasCard } from './SuspendedAreasCard';
 import { FirstTaskCard, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { documentBreakdown } from './workspaceShared';
 
 type StatusRow = SalesManagerDashboard['contractsByStatus'][number];
 
@@ -65,11 +66,11 @@ export function SalesManagerWorkspace({ user, forbidden }: { user: CurrentUser; 
 
   const stats: StatItem[] = data
     ? [
-        { label: 'Chờ tiếp nhận', value: String(data.counts.pendingAccept), hint: 'Hồ sơ mới trình', icon: 'inbox', to: ROUTES.approvalSales, alert: data.counts.pendingAccept > 0 },
-        { label: 'Đang rà soát', value: String(data.counts.reviewing), hint: 'Đã tiếp nhận', icon: 'eye', to: ROUTES.approvalSales },
-        { label: 'Giá chờ duyệt', value: String(data.counts.priceReview), hint: 'Bước Trưởng phòng', icon: 'list', to: ROUTES.priceLists },
-        { label: 'Ở bước sau', value: String(data.counts.laterStep), hint: 'Pháp chế · BGĐ', icon: 'workflow', to: `${ROUTES.contracts}?status=later-step` },
-        { label: 'KH tạm ngưng', value: String(data.counts.suspendedCustomers), hint: 'Chờ xem xét lại', icon: 'pause', to: `${ROUTES.customers}?status=suspended` },
+        { label: 'HĐ/PL chờ tiếp nhận', value: String(data.counts.pendingAccept), hint: documentBreakdown(data.tasks.filter((task) => task.kind === 'Accept')), icon: 'inbox', to: `${ROUTES.approvalSales}?state=pending-accept`, alert: data.counts.pendingAccept > 0 },
+        { label: 'HĐ/PL đang rà soát', value: String(data.counts.reviewing), hint: documentBreakdown(data.tasks.filter((task) => task.kind === 'Review')), icon: 'eye', to: `${ROUTES.approvalSales}?state=reviewing` },
+        { label: 'Bảng giá chờ duyệt', value: String(data.counts.priceReview), hint: 'Chờ bạn duyệt', icon: 'list', to: `${ROUTES.priceLists}?trang-thai=cho-toi-xu-ly` },
+        { label: 'HĐ/PL ở Pháp chế, BGĐ', value: String(data.counts.laterStep), hint: documentBreakdown(data.waiting.filter((row) => row.kind === 'Review')), icon: 'workflow', to: `${ROUTES.contracts}?status=later-step` },
+        { label: 'Khách hàng tạm ngưng', value: String(data.counts.suspendedCustomers), hint: 'Chờ xem xét lại', icon: 'pause', to: `${ROUTES.customers}?trang-thai=suspended` },
       ]
     : [];
 
