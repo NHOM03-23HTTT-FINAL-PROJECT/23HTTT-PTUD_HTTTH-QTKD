@@ -1,0 +1,9 @@
+.draft-note {
+  align-self: center;
+  color: var(--color-text-muted, #5b6472);
+  font-size: 13px;
+}
+
+.draft-note--error {
+  color: var(--status-danger, #ef4444);
+}

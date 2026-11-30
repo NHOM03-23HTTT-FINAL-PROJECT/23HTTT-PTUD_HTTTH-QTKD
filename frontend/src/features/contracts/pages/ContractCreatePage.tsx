@@ -3,16 +3,19 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useSession, useUnsavedChanges } from '@/app/providers/SessionProvider';
 import { Button } from '@/components/button/Button';
+import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { useFormDraft } from '@/hooks/useFormDraft';
 import type { Customer } from '@/features/customers/types/customer';
 import { contractsApi } from '../api/contractsApi';
+import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 import { ContractFormFields } from '../components/ContractFormParts';
 import { newId, useContractDraftForm } from '../hooks/useContractDraftForm';
-import { CreateContractError } from '../types/contract';
+import { CreateContractError, type ContractDraft } from '../types/contract';
 import {
   countContractErrors,
   EMPTY_CONTRACT_DRAFT,
@@ -49,6 +52,15 @@ export function ContractCreatePage() {
 
   const selectedCustomer = options.customers.find((customer) => customer.code === values.customerCode);
   const dirty = !isContractDraftEmpty(values);
+  const [formStore] = useState(() => draftStore<ContractDraft>(draftKeys.newContract));
+  const draft = useFormDraft({
+    store: formStore,
+    value: values,
+    dirty,
+    enabled: !submitting,
+    onRestore: form.setValues,
+    onReset: () => form.setValues(EMPTY_CONTRACT_DRAFT),
+  });
   useUnsavedChanges(dirty ? `Tạo hợp đồng – ${values.title.trim() || 'chưa nhập tên'}` : null);
 
   if (!user) return null;
@@ -69,6 +81,7 @@ export function ContractCreatePage() {
     inFlight.current = true;
     setSubmitting(true);
     try {
+      await draft.flush();
       const result = await contractsApi.create({
         userId: user.id,
         signedInAt: user.signedInAt,
@@ -76,6 +89,7 @@ export function ContractCreatePage() {
         draft: values,
       });
       const state: ContractDetailState = { created: true, replayed: result.replayed };
+      draft.done();
       navigate(ROUTES.contractDetail(result.contract.code), { replace: true, state });
     } catch (error) {
       if (!(error instanceof CreateContractError)) setAlert({ kind: 'network' });
@@ -137,6 +151,7 @@ export function ContractCreatePage() {
           <p>Trường có dấu * là bắt buộc. Hồ sơ được lưu ở trạng thái Nháp và chưa gửi phê duyệt.</p>
         </div>
         <div className="page-header__actions">
+          <DraftNote draft={draft} />
           <Button
             variant="secondary"
             disabled={submitting}
@@ -154,6 +169,7 @@ export function ContractCreatePage() {
         </div>
       </div>
 
+      <DraftBanner draft={draft} disabled={submitting} />
       {alert && (
         <ContractAlertBanner
           alert={alert}
@@ -219,7 +235,8 @@ export function ContractCreatePage() {
           }
         >
           <p className="dialog__body">
-            Nội dung đã nhập chưa được lưu và hệ thống sẽ không tạo hồ sơ hợp đồng.
+            Thông tin đã nhập được giữ trong bản nháp của bạn; mở lại Tạo hợp đồng để tiếp tục. Hệ thống chưa tạo hồ sơ
+            hợp đồng.
           </p>
         </Dialog>
       )}

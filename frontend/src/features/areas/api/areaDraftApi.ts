@@ -1,8 +1,7 @@
-import { apiRequest } from '@/lib/http/client';
 import type { AreaDraft, AreaTypeCode } from '../types/area';
 import { parseAreaNumber } from '../utils/areaValidation';
 
-/** Giá trị bản nháp như máy chủ lưu; trường sai định dạng được lưu thành trống. */
+/** Giá trị bản nháp của biểu mẫu khu vực; trường sai định dạng được lưu thành trống. */
 export type AreaDraftValues = {
   areaCode: string | null;
   areaName: string | null;
@@ -13,28 +12,6 @@ export type AreaDraftValues = {
   areaM2: number | null;
   capacity: number | null;
   technicalDescription: string | null;
-};
-
-export type StoredAreaDraft = {
-  version: number;
-  savedAt: string;
-  values: AreaDraftValues;
-  /** Bản nháp chỉnh sửa: phiên bản khu vực lúc bắt đầu sửa; stale khi khu vực đã đổi sau đó. */
-  baseVersion?: number | null;
-  stale?: boolean;
-};
-
-export type SaveDraftInput = { version: number | null; force?: boolean; baseVersion?: number; values: AreaDraftValues };
-export type SavedDraft = { version: number; savedAt: string | null };
-
-/** code = null: bản nháp tạo mới; ngược lại là bản nháp chỉnh sửa khu vực đó. */
-const path = (code: string | null) => (code ? `/areas/${encodeURIComponent(code)}/draft` : '/areas/draft');
-
-export const areaDraftApi = {
-  get: async (code: string | null) => (await apiRequest<{ draft: StoredAreaDraft | null }>(path(code))).draft,
-  save: (code: string | null, input: SaveDraftInput, keepalive = false) =>
-    apiRequest<SavedDraft>(path(code), { method: 'PUT', keepalive, body: JSON.stringify(input) }),
-  discard: (code: string | null) => apiRequest<void>(path(code), { method: 'DELETE' }),
 };
 
 const text = (value: string) => (value.trim() === '' ? null : value);
@@ -51,6 +28,11 @@ export function toDraftValues(draft: AreaDraft, address: string): AreaDraftValue
     capacity: draft.capacity ? parseAreaNumber(draft.capacity) : null,
     technicalDescription: text(draft.standards),
   };
+}
+
+/** Các giá trị đã nhập của bản nháp không còn áp được, để người dùng sao chép. */
+export function areaDraftSummary(values: AreaDraftValues): string {
+  return [values.areaName, values.areaType, values.coordinates, values.technicalDescription].filter(Boolean).join(' · ') || 'không có';
 }
 
 const number = (value: number | null) => (value === null ? '' : value.toLocaleString('vi-VN'));

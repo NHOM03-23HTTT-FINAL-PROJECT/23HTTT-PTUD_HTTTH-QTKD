@@ -79,21 +79,6 @@ public sealed class CustomerRepositorySqliteTests : IDisposable
     }
 
     [Fact]
-    public async Task A_draft_is_hidden_from_every_query_and_only_its_creator_can_restore_it()
-    {
-        var saved = Add(6, own, "Khách đã lưu");
-        db.Add(new Customer { CustomerId = Guid.NewGuid(), CustomerCode = "KH-000007", CustomerName = "Đang nhập", TaxCode = null!,
-            Address = null!, LegalRepresentative = null!, AccountManagerId = own, CreatedBy = own, IsDraft = true, Version = 1 });
-        db.SaveChanges(); db.ChangeTracker.Clear();
-        Assert.Equal([saved.CustomerCode], (await Repository().Search(Manager, "", "all", "code-asc", 1, 8, default)).Items.Select(c => c.Code));
-        Assert.Null(await Repository().Find(Manager, "KH-000007", false, default));
-        Assert.Equal(1, await db.Set<Customer>().CountAsync());
-        var draft = await Repository().FindDraft(own, default);
-        Assert.Equal(("KH-000007", "Đang nhập", null), (draft!.Code, draft.Values.Name, draft.Values.TaxCode));
-        Assert.Null(await Repository().FindDraft(peer, default));
-    }
-
-    [Fact]
     public async Task Staff_sees_only_customers_they_manage()
     {
         var mine = Add(4, own, "Khách của tôi"); var peers = Add(5, peer, "Khách đồng nghiệp");

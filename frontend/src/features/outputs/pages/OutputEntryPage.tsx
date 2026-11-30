@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, ButtonLink } from '@/components/button/Button';
+import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { useFormDraft } from '@/hooks/useFormDraft';
+import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 import { outputsApi } from '../api/outputsApi';
 import { EntryTabs } from '../components/OutputEntryTabs';
 import { EvidenceInput } from '../components/OutputEvidence';
@@ -12,7 +15,10 @@ import { useOutputRequest } from '../hooks/useOutputRequest';
 import { outputError, outputMessage } from '../utils/outputErrors';
 import { toDraft, type OutputFields } from '../utils/outputForm';
 
-type DraftRow = OutputFields & { id: string; sourceKey: string; file: File | null; ready: boolean };
+type DraftRow = OutputFields & { id: string; sourceKey: string; file: File | null; fileName?: string; ready: boolean };
+/** Những gì đang nhập, giữ làm bản nháp; tệp chỉ giữ tên. */
+type EntryDraft = { customer: string; contract: string; period: string; rows: Omit<DraftRow, 'file' | 'ready'>[] };
+const rowFields = ['serviceId', 'areaId', 'unit', 'quantity', 'performedAt', 'sourceKey', 'fileName'] as const;
 type Check = Awaited<ReturnType<typeof outputsApi.check>>;
 const emptyRow = (): DraftRow => ({ id: crypto.randomUUID(), serviceId: '', areaId: '', unit: '', quantity: '', performedAt: '', sourceKey: '', file: null, ready: false });
 
@@ -26,6 +32,19 @@ export function OutputEntryPage() {
   const [check, setCheck] = useState<Check>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [formStore] = useState(() => draftStore<EntryDraft>(draftKeys.newOutput));
+  const draft = useFormDraft({
+    store: formStore,
+    value: { customer, contract, period, rows: rows.map(({ file: _, ready: __, ...row }) => row) },
+    dirty: !!(customer || contract || period) || rows.length > 1 || rows.some(row => rowFields.some(key => !!row[key])),
+    enabled: !busy,
+    onRestore: saved => {
+      setCustomer(saved.customer); setContract(saved.contract); setPeriod(saved.period);
+      setRows(saved.rows.map(row => ({ ...row, file: null, ready: false })));
+      setCheck(undefined);
+    },
+    onReset: () => { setCustomer(''); setContract(''); setPeriod(''); setRows([emptyRow()]); setCheck(undefined); setError(''); },
+  });
   const contracts = options.result?.contracts ?? [];
   const customers = [...new Map(contracts.map(x => [x.customerId, { id: x.customerId, label: x.customer }])).values()];
   const lines = () => rows.map(row => ({ ...toDraft(row), file: row.file, sourceKey: row.sourceKey }));
@@ -56,9 +75,11 @@ export function OutputEntryPage() {
     finally { setBusy(false); }
   }
   async function save() {
+    await draft.flush();
     setBusy(true); setError('');
     try {
       const result = await outputsApi.create(contract, period, lines());
+      draft.done();
       navigate(result.items.length === 1 ? ROUTES.outputDetail(result.items[0].id) : ROUTES.outputs);
     } catch (failure) { setError(outputError(failure)); }
     finally { setBusy(false); }
@@ -66,8 +87,9 @@ export function OutputEntryPage() {
   return <div className="out-page out-page--entry">
     <OutputHeader title="Ghi nhận sản lượng" trail="Ghi nhận sản lượng"
       subtitle="Ghi nhận dịch vụ thực tế vào kỳ của hợp đồng từ chứng từ vận hành hoặc dữ liệu khu vực."
-      actions={<><ButtonLink to={ROUTES.outputs} variant="secondary">Hủy</ButtonLink>
+      actions={<><DraftNote draft={draft} /><ButtonLink to={ROUTES.outputs} variant="secondary">Hủy</ButtonLink>
         <Button type="submit" form="output-entry" disabled={busy || options.pending || !ready}>Kiểm tra dữ liệu</Button></>} />
+    <DraftBanner draft={draft} disabled={busy} />
     <EntryTabs sources={false} />
     <RequestState {...options} />
     {error && <Notice tone="danger">{error}</Notice>}
@@ -85,7 +107,8 @@ export function OutputEntryPage() {
           {period && row.performedAt && row.performedAt.slice(0, 7) !== period && <Notice tone="warning">Thời điểm phát sinh phải thuộc kỳ ghi nhận đã chọn.</Notice>}
           <div className="out-entry-evidence out-evidence-fields">
             <label><span>Mã dòng chứng từ<span className="field__required"> *</span></span><input required maxLength={120} value={row.sourceKey} onChange={e => setRow(row.id, { sourceKey: e.target.value })} /></label>
-            <EvidenceInput label="Đính kèm chứng từ *" file={row.file} change={file => setRow(row.id, { file: file ?? null })} />
+            <EvidenceInput label="Đính kèm chứng từ *" file={row.file} missingName={row.fileName}
+              change={file => setRow(row.id, { file: file ?? null, fileName: file?.name })} />
           </div>
         </Panel>)}
         <Button variant="secondary" disabled={rows.length >= 20} onClick={() => { setRows(current => [...current, emptyRow()]); setCheck(undefined); }}>+ Thêm dòng</Button>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
+using QTKD.Application.Features.Drafts;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
@@ -9,7 +10,8 @@ using QTKD.Domain.Identity;
 
 namespace QTKD.Application.Features.Outputs;
 
-public sealed partial class OutputService(IOutputRepository repository, IContractFileStorage storage, IAuditLogRepository audit, TimeProvider clock)
+public sealed partial class OutputService(IOutputRepository repository, IContractFileStorage storage, IAuditLogRepository audit, TimeProvider clock,
+    IDocumentDraftRepository? drafts = null)
 {
     private const string Document = "Document";
     private const string AreaSource = "Area";
@@ -102,6 +104,7 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
                 await repository.Save(ct);
                 await audit.AppendAsync(new AuditEntry(actor.Id, "OUTPUT_RECORDED", "VolumePeriod", period.VolumePeriodId,
                     new { lineIds = ids, period.Revision }, null), ct);
+                if (drafts is not null) await drafts.DeleteAsync(actor.Id, DraftKeys.OutputNew, ct);
                 var items = new List<OutputListItem>();
                 foreach (var id in ids) items.Add(await repository.Get(actor, id, now, ct));
                 // Keep file contents if the database commits but the caller loses the response.
@@ -113,6 +116,16 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
         {
             if (!keep) foreach (var file in staged) storage.Discard(file);
         }
+    }
+
+    /// <summary>Checks who may keep a draft; returns the version of the line being adjusted, or null for a new entry.</summary>
+    public async Task<int?> DraftVersion(Actor actor, Guid? lineId, CancellationToken ct)
+    {
+        Staff(actor);
+        if (lineId is not { } id) return null;
+        var view = await repository.Get(actor, id, Now, ct);
+        if (view.PeriodStatus == "Locked") throw new BusinessException("OUTPUT_LOCKED");
+        return view.Version ?? throw new BusinessException("OUTPUT_STALE");
     }
 
     public async Task<OutputListItem> Adjust(Actor actor, Guid id, OutputAdjustment request, OutputUpload? upload, CancellationToken ct)
@@ -154,6 +167,7 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
                 await repository.Save(ct);
                 await audit.AppendAsync(new AuditEntry(actor.Id, "OUTPUT_ADJUSTED", "VolumeLine", id,
                     new { line.Version, period.Revision, reason }, null), ct);
+                if (drafts is not null) await drafts.DeleteAsync(actor.Id, DraftKeys.EditOutput(id), ct);
                 var result = await repository.Get(actor, id, now, ct);
                 keep = true;
                 return result;

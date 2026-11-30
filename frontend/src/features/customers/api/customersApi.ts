@@ -17,7 +17,7 @@ export const customersApi = {
   /** UC-CUS-01: tạo hồ sơ khách hàng. */
   async create(request: CreateCustomerRequest): Promise<CreateCustomerResult> {
     try {
-      return await apiRequest('/customers', { method: 'POST', headers: { 'Idempotency-Key': request.idempotencyKey }, body: JSON.stringify({ draft: request.draft, draftCode: request.saved?.code, draftVersion: request.saved?.version }) });
+      return await apiRequest('/customers', { method: 'POST', headers: { 'Idempotency-Key': request.idempotencyKey }, body: JSON.stringify({ draft: request.draft }) });
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.code === 'DUPLICATE_TAX_CODE') {

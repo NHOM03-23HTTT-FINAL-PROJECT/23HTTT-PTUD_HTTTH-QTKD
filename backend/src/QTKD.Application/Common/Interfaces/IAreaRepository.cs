@@ -58,8 +58,11 @@ public interface IAreaRepository
     /// <summary>Makes the area's services exactly <paramref name="serviceIds"/> (removes the others, adds the missing).</summary>
     Task ReplaceServicesAsync(Guid areaId, IReadOnlyCollection<Guid> serviceIds, CancellationToken ct);
 
-    /// <summary>Saves pending changes and, when given, the audit row in the same SaveChanges.</summary>
-    Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct);
+    /// <summary>
+    /// Saves pending changes and, when given, the audit row in the same SaveChanges; <paramref name="alongside"/> runs in
+    /// the same transaction, so either both take effect or neither does.
+    /// </summary>
+    Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct, Func<Task>? alongside = null);
 
     /// <summary>Audit rows of the area, oldest first, with the actor's name and role.</summary>
     Task<IReadOnlyList<AreaHistoryRecord>> HistoryAsync(Guid areaId, CancellationToken ct);
@@ -78,17 +81,6 @@ public interface IAreaRepository
 
     /// <summary>Areas the user is assigned to at <paramref name="now"/>.</summary>
     Task<IReadOnlyList<Guid>> AssignedAreaIdsAsync(Guid userId, DateTime now, CancellationToken ct);
-
-    /// <summary>The area the user is creating, tracked, with its parent; drafts are hidden from every other read.</summary>
-    Task<Area?> FindDraftAsync(Guid ownerId, CancellationToken ct);
-
-    void Remove(Area draft);
-
-    /// <summary>The user's unsaved edits of the area as stored JSON, or null.</summary>
-    Task<string?> EditDraftAsync(Guid areaId, Guid userId, CancellationToken ct);
-
-    /// <summary>Stores the user's unsaved edits without changing the area; null removes them. Written immediately.</summary>
-    Task SaveEditDraftAsync(Guid areaId, Guid userId, string? json, CancellationToken ct);
 }
 
 /// <summary>

@@ -336,26 +336,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("coordinates");
 
-                    b.Property<string>("DraftAddress")
-                        .HasColumnType("text")
-                        .HasColumnName("draft_address");
-
-                    b.Property<Guid?>("DraftOwnerId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("draft_owner_id");
-
-                    b.Property<DateTime?>("DraftSavedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("draft_saved_at");
-
                     b.Property<string>("HierarchyPath")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("hierarchy_path");
-
-                    b.Property<bool>("IsDraft")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_draft");
 
                     b.Property<int>("Level")
                         .ValueGeneratedOnAdd()
@@ -388,8 +372,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AreaCode")
                         .IsUnique()
-                        .HasDatabaseName("area_area_code_key")
-                        .HasFilter("NOT is_draft");
+                        .HasDatabaseName("area_area_code_key");
 
                     b.HasIndex("ParentAreaId")
                         .HasDatabaseName("area_parent_area_id_idx");
@@ -1130,6 +1113,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnName("account_manager_id");
 
                     b.Property<string>("Address")
+                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("address");
 
@@ -1169,13 +1153,6 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp(6) with time zone")
                         .HasColumnName("updated_at");
 
-                    b.Property<string>("EditDrafts")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("jsonb")
-                        .HasColumnName("edit_drafts")
-                        .HasDefaultValueSql("'{}'::jsonb");
-
                     b.Property<string>("Email")
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
@@ -1190,13 +1167,8 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("interested_services");
 
-                    b.Property<bool>("IsDraft")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false)
-                        .HasColumnName("is_draft");
-
                     b.Property<string>("LegalRepresentative")
+                        .IsRequired()
                         .HasColumnType("character varying(200)")
                         .HasColumnName("legal_representative");
 
@@ -1254,6 +1226,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnName("status_review_metadata");
 
                     b.Property<string>("TaxCode")
+                        .IsRequired()
                         .HasColumnType("character varying(13)")
                         .HasColumnName("tax_code");
 
@@ -1285,8 +1258,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TaxCode")
                         .IsUnique()
-                        .HasDatabaseName("customer_tax_code_key")
-                        .HasFilter("NOT is_draft");
+                        .HasDatabaseName("customer_tax_code_key");
 
                     b.ToTable("customer", "qtkd");
                 });
@@ -1349,6 +1321,40 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasFilter("is_primary");
 
                     b.ToTable("customer_contact", "qtkd");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.DocumentDraft", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("FormKey")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("form_key");
+
+                    b.Property<int?>("BaseVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("base_version");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("SavedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("saved_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("UserId", "FormKey")
+                        .HasName("document_draft_pkey");
+
+                    b.ToTable("document_draft", "qtkd");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.IdempotencyRequest", b =>
@@ -1733,11 +1739,11 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
-                    b.Property<DateOnly?>("EffectiveFrom")
+                    b.Property<DateOnly>("EffectiveFrom")
                         .HasColumnType("date")
                         .HasColumnName("effective_from");
 
-                    b.Property<DateOnly?>("EffectiveTo")
+                    b.Property<DateOnly>("EffectiveTo")
                         .HasColumnType("date")
                         .HasColumnName("effective_to");
 
@@ -1937,10 +1943,11 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnName("tax_rate");
 
                     b.Property<string>("Unit")
+                        .IsRequired()
                         .HasColumnType("character varying(50)")
                         .HasColumnName("unit");
 
-                    b.Property<decimal?>("UnitPrice")
+                    b.Property<decimal>("UnitPrice")
                         .HasColumnType("numeric(19,2)")
                         .HasColumnName("unit_price");
 
@@ -3283,6 +3290,16 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.DocumentDraft", b =>
+                {
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("document_draft_user_id_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.MailOutbox", b =>

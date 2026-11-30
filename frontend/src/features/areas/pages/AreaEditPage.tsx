@@ -12,13 +12,14 @@ import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { formatDateTime } from '@/utils/format';
-import { fromDraftValues, toDraftValues } from '../api/areaDraftApi';
+import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
+import { useFormDraft } from '@/hooks/useFormDraft';
+import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
+import { areaDraftSummary, fromDraftValues, toDraftValues, type AreaDraftValues } from '../api/areaDraftApi';
 import { areasApi } from '../api/areasApi';
 import { AreaCoordinatePickerModal } from '../components/AreaCoordinatePickerModal';
-import { AreaDraftStatus } from '../components/AreaDraftStatus';
 import { ParentAreaField } from '../components/ParentAreaField';
 import { ParentAreaPicker } from '../components/ParentAreaPicker';
-import { useAreaAutosave } from '../hooks/useAreaAutosave';
 import { useEditAreaForm, type EditAreaAlert } from '../hooks/useEditAreaForm';
 import type { Area, AreaConflict, AreaField, AreaTypeCode } from '../types/area';
 import { AREA_FIELD_LABELS, currentVersionEntry, diffAreaDraft, toAreaDraft } from '../utils/areaChanges';
@@ -77,7 +78,7 @@ function EditAreaForm({ area }: { area: Area }) {
   const form = useEditAreaForm({
     area,
     onUpdated: (result) => {
-      autosave.finish();
+      draft.done();
       const entry = result.area.history[result.area.history.length - 1];
       const state: AreaDetailState = {
         replayed: result.replayed,
@@ -90,16 +91,20 @@ function EditAreaForm({ area }: { area: Area }) {
   });
   const { original, initial, values, errors, submitting, changes } = form;
   const draftValues = useMemo(() => toDraftValues(values, address), [values, address]);
-  const autosave = useAreaAutosave({
-    code: original.code,
-    values: draftValues,
+  const formStore = useMemo(
+    () => draftStore<AreaDraftValues>(draftKeys.editArea(original.code), () => original.version),
+    [original.code, original.version],
+  );
+  const draft = useFormDraft({
+    store: formStore,
+    value: draftValues,
     dirty: changes.length > 0,
-    baseVersion: original.version,
-    onRestore: (draft) => {
-      form.restore(fromDraftValues(draft.values, initial));
-      setAddress(draft.values.address ?? '');
+    enabled: !submitting,
+    onRestore: (restored) => {
+      form.restore(fromDraftValues(restored, initial));
+      setAddress(restored.address ?? '');
     },
-    onDiscard: () => {
+    onReset: () => {
       form.restore(initial);
       setAddress('');
     },
@@ -161,6 +166,7 @@ function EditAreaForm({ area }: { area: Area }) {
           </p>
         </div>
         <div className="page-header__actions">
+          <DraftNote draft={draft} />
           <Button variant="secondary" disabled={submitting} onClick={() => requestLeave(ROUTES.areaDetail(original.code))}>
             Hủy
           </Button>
@@ -170,7 +176,7 @@ function EditAreaForm({ area }: { area: Area }) {
         </div>
       </div>
 
-      <AreaDraftStatus autosave={autosave} />
+      <DraftBanner draft={draft} disabled={submitting} staleSummary={draft.stale && areaDraftSummary(draft.stale.values)} />
       {form.alert ? (
         <EditAreaAlertBanner
           alert={form.alert}

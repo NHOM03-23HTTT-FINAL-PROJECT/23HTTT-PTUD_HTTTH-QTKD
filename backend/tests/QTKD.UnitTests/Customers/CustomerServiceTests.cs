@@ -20,13 +20,11 @@ public sealed class CustomerServiceTests
         public readonly List<string> Calls = [];
         public CustomerAuditRecord[] HistoryRows = [];
         public string? DecisionBasis;
-        public CustomerDraftValues? DraftValues;
         public IReadOnlyDictionary<string, string>? Messages;
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             var name = method!.Name; Calls.Add(name);
             if (name == nameof(ICustomerRepository.AddDecision)) { DecisionBasis = (string?)args![4]; return Task.FromResult(Guid.NewGuid()); }
-            if (name == nameof(ICustomerRepository.SaveDraft)) { DraftValues = (CustomerDraftValues)args![3]!; return Task.FromResult(("KH-000009", 1)); }
             if (name == nameof(ICustomerRepository.AddStatusNotifications))
             { Messages = (IReadOnlyDictionary<string, string>)args![1]!; return Task.CompletedTask; }
             return name switch
@@ -104,30 +102,6 @@ public sealed class CustomerServiceTests
         Assert.DoesNotContain(nameof(ICustomerRepository.Update), repo.Calls);
         Assert.False(repo.Transaction.Committed);
     }
-    [Fact]
-    public async Task Customer_draft_keeps_what_was_typed_and_stores_malformed_values_empty()
-    {
-        var (service, repo) = Fixture();
-        var saved = await service.AutosaveDraft(repo.Actor.Id, Guid.NewGuid(), new(null, null,
-            new CustomerDraft(" Công ty A ", "12ab", null, new string('x', 201), "Chị B", "", "09-12", "a@b.vn", "KHONG_CO", ["LUU_KHO", "LUU_KHO", "SAI"])), default);
-        Assert.Equal(("KH-000009", 1), (saved.Code, saved.Version));
-        var v = repo.DraftValues!;
-        Assert.Equal(("Công ty A", null, null, null), (v.Name, v.TaxCode, v.Address, v.Representative));
-        Assert.Equal(("Chị B", "", "a@b.vn", null), (v.ContactName, v.Phone, v.Email, v.Group));
-        Assert.Equal(["LUU_KHO"], v.Services);
-        Assert.True(repo.Transaction.Committed);
-    }
-
-    [Fact]
-    public async Task An_empty_create_form_does_not_start_a_draft()
-    {
-        var (service, repo) = Fixture();
-        var error = await Assert.ThrowsAsync<BusinessException>(() => service.AutosaveDraft(repo.Actor.Id, Guid.NewGuid(),
-            new(null, null, new CustomerDraft(" ", "", "", "", "", "", "", "", "", [])), default));
-        Assert.Equal("VALIDATION", error.Code);
-        Assert.DoesNotContain(nameof(ICustomerRepository.SaveDraft), repo.Calls);
-    }
-
     [Fact]
     public async Task Reactivation_requires_the_managers_basis_and_tells_each_department_what_was_decided()
     {

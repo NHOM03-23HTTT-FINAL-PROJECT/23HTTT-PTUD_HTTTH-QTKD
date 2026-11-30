@@ -133,7 +133,7 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
             db.AreaServices.Add(new AreaService { AreaId = areaId, ServiceId = serviceId });
     }
 
-    public async Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct)
+    public async Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct, Func<Task>? alongside = null)
     {
         if (audit is not null)
         {
@@ -144,7 +144,15 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
                 Note = audit.Note, IpAddress = audit.IpAddress,
             });
         }
+        if (alongside is null)
+        {
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.SaveChangesAsync(ct);
+        await alongside();
+        await tx.CommitAsync(ct);
     }
 
     public async Task<IReadOnlyList<AreaHistoryRecord>> HistoryAsync(Guid areaId, CancellationToken ct) =>
@@ -168,7 +176,7 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
         var ids = lines.Select(l => l.PriceListId).Distinct().ToList();
 
         var lists = await (from p in db.Set<PriceList>().AsNoTracking()
-                           where ids.Contains(p.PriceListId) && p.EffectiveFrom != null && p.EffectiveTo != null
+                           where ids.Contains(p.PriceListId)
                            join c in db.Set<Contract>().AsNoTracking() on p.ContractId equals c.ContractId into contracts
                            from c in contracts.DefaultIfEmpty()
                            join cu in db.Set<Customer>().AsNoTracking() on c.CustomerId equals cu.CustomerId into customers
@@ -184,7 +192,7 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
         return lists.Select(p =>
         {
             var names = lines.Where(l => l.PriceListId == p.PriceListId && l.Name != null).Select(l => l.Name).ToList();
-            return new AreaPriceListRecord(p.PriceListId, p.Version, p.EffectiveFrom!.Value, p.EffectiveTo!.Value, p.Effective, p.Title,
+            return new AreaPriceListRecord(p.PriceListId, p.Version, p.EffectiveFrom, p.EffectiveTo, p.Effective, p.Title,
                 p.Customer, names.Count == 0 ? null : string.Join(", ", names));
         }).ToList();
     }
@@ -242,19 +250,4 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
         await db.AreaAssignments.AsNoTracking()
             .Where(a => a.UserId == userId && a.FromDate <= now && (a.ToDate == null || a.ToDate > now))
             .Select(a => a.AreaId).Distinct().ToListAsync(ct);
-
-    public Task<Area?> FindDraftAsync(Guid ownerId, CancellationToken ct) =>
-        db.Areas.IgnoreQueryFilters().Include(a => a.ParentArea)
-            .FirstOrDefaultAsync(a => a.IsDraft && a.DraftOwnerId == ownerId, ct);
-
-    public void Remove(Area draft) => db.Areas.Remove(draft);
-
-    public Task<string?> EditDraftAsync(Guid areaId, Guid userId, CancellationToken ct) =>
-        db.Database.SqlQuery<string?>($"SELECT (edit_drafts -> {userId.ToString()})::text AS \"Value\" FROM qtkd.area WHERE area_id = {areaId}")
-            .FirstOrDefaultAsync(ct);
-
-    public Task SaveEditDraftAsync(Guid areaId, Guid userId, string? json, CancellationToken ct) => json is null
-        ? db.Database.ExecuteSqlInterpolatedAsync($"UPDATE qtkd.area SET edit_drafts = edit_drafts - {userId.ToString()} WHERE area_id = {areaId}", ct)
-        : db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE qtkd.area SET edit_drafts = jsonb_set(edit_drafts, ARRAY[{userId.ToString()}], CAST({json} AS jsonb)) WHERE area_id = {areaId}", ct);
 }

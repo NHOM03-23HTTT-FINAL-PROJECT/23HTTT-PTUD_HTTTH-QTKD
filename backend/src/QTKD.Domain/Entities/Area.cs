@@ -17,12 +17,6 @@ public class Area
     public string? TechnicalDescription { get; set; }
     public ActiveStatus Status { get; set; } = ActiveStatus.Active;
     public int RowVersion { get; set; } = 1;
-    /// <summary>An area being created, saved automatically for <see cref="DraftOwnerId"/> only.</summary>
-    public bool IsDraft { get; set; }
-    public Guid? DraftOwnerId { get; set; }
-    public DateTime? DraftSavedAt { get; set; }
-    /// <summary>The address the author searched on the map while drafting.</summary>
-    public string? DraftAddress { get; set; }
 
     // Navigation
     public Area? ParentArea { get; set; }

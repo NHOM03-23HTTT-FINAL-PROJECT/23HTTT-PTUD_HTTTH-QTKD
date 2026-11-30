@@ -19,6 +19,7 @@ import { authApi } from '@/features/auth/api/authApi';
 import { Alert } from '@/components/feedback/Alert';
 import { sessionStore } from '@/lib/auth/session';
 import { signOutNotice, type SignOutReason } from '@/lib/auth/signOutNotice';
+import { clearLocalDrafts } from '@/lib/drafts/localDraft';
 import { formatCountdown } from '@/utils/format';
 import { useAuth, type CurrentUser } from './AuthProvider';
 import './SessionProvider.css';
@@ -67,6 +68,8 @@ export function useEndSession() {
         catch { noticeReason = 'local-logout'; }
       }
       signOutNotice.save({ reason: noticeReason, identifier: user.username });
+      // Chủ động đăng xuất thì bỏ bản nháp tạm trong trình duyệt; hết phiên thì giữ để khôi phục sau khi đăng nhập lại.
+      if (reason === 'logout') clearLocalDrafts();
       // A2: đăng nhập lại sẽ quay về trang đang làm.
       const target = currentPath.current;
       const search =

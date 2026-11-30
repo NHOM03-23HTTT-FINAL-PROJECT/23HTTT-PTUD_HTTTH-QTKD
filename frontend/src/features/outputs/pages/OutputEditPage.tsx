@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, ButtonLink } from '@/components/button/Button';
+import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { Icon } from '@/components/icon/Icon';
 import { Dialog } from '@/components/feedback/Dialog';
 import { ROUTES } from '@/constants/routes';
+import { useFormDraft } from '@/hooks/useFormDraft';
+import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 import { outputsApi } from '../api/outputsApi';
 import { EvidenceInput, EvidenceList } from '../components/OutputEvidence';
 import { LineFields } from '../components/OutputFormFields';
@@ -15,6 +18,9 @@ import { outputError, outputMessage } from '../utils/outputErrors';
 import { useOutputInput } from '../hooks/useOutputInput';
 import { formatPeriod, outputQuantity } from '../utils/outputFormat';
 import { formDate, toDraft, type OutputFields } from '../utils/outputForm';
+
+/** Những gì đang điều chỉnh, giữ làm bản nháp; tệp chỉ giữ tên. */
+type AdjustmentDraft = { fields: OutputFields; reason: string; fileName?: string };
 
 export function OutputEditPage() {
   const id = useParams().id ?? '';
@@ -41,6 +47,7 @@ function Adjustment({ current, refresh }: { current: OutputLine; refresh: () => 
   });
   const [reason, setReason] = useState('');
   const [file, setFile] = useState<File>();
+  const [fileName, setFileName] = useState<string>();
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -48,13 +55,25 @@ function Adjustment({ current, refresh }: { current: OutputLine; refresh: () => 
   const stale = staleVersion === current.version;
   const previous: OutputFields = { serviceId: current.serviceId, areaId: current.areaId ?? '', unit: current.unit ?? '', quantity: String(current.quantity), performedAt: formDate(current.performedAt) };
   function change(patch: Partial<OutputFields>) { setFields(old => ({ ...old, ...patch })); setReview(false); }
+  const version = current.version ?? 0;
+  const formStore = useMemo(() => draftStore<AdjustmentDraft>(draftKeys.editOutput(current.id), () => version), [current.id, version]);
+  const draft = useFormDraft({
+    store: formStore,
+    value: { fields, reason, fileName },
+    dirty: !!reason || !!fileName || (Object.keys(previous) as (keyof OutputFields)[]).some(key => fields[key] !== previous[key]),
+    enabled: !busy && !stale,
+    onRestore: saved => { setFields(saved.fields); setReason(saved.reason); setFileName(saved.fileName); setReview(false); },
+    onReset: () => { setFields(previous); setReason(''); setFile(undefined); setFileName(undefined); setReview(false); setError(''); },
+  });
   const input = useOutputInput(current.contractId, fields, change, current.id, current.performedAt);
   const options = input.options;
   async function save() {
     if (!file || current.version === null || !input.ready || stale) return;
+    await draft.flush();
     setBusy(true); setError('');
     try {
       await outputsApi.adjust(current.id, toDraft(fields, current.performedAt), current.version, reason.trim(), file);
+      draft.done();
       navigate(ROUTES.outputDetail(current.id));
     } catch (failure) {
       setReview(false); setError(outputError(failure));
@@ -63,8 +82,12 @@ function Adjustment({ current, refresh }: { current: OutputLine; refresh: () => 
   }
   return <>
     <OutputHeader title="Điều chỉnh sản lượng" subtitle={`${current.code} · ${current.contractCode} · Kỳ ${formatPeriod(current.billingPeriod)}`}
-      actions={<><ButtonLink to={ROUTES.outputDetail(current.id)} variant="secondary">Hủy</ButtonLink>
+      actions={<><DraftNote draft={draft} /><ButtonLink to={ROUTES.outputDetail(current.id)} variant="secondary">Hủy</ButtonLink>
         <Button type="submit" form="out-adjust" disabled={busy || stale || !input.ready}>Rà soát điều chỉnh</Button></>} />
+    <DraftBanner draft={draft} disabled={busy} staleSummary={draft.stale && [
+      `Số lượng: ${draft.stale.values.fields.quantity} ${draft.stale.values.fields.unit}`,
+      `Thời điểm: ${draft.stale.values.fields.performedAt.replace('T', ' ')}`,
+      draft.stale.values.reason && `Lý do: ${draft.stale.values.reason}`].filter(Boolean).join(' · ')} />
     {error && <Notice tone="danger">{error} {stale && <Button variant="secondary" onClick={refresh}>Tải phiên bản hiện hành</Button>}</Notice>}
     <div className="out-split">
       <form className="out-stack" id="out-adjust" onSubmit={event => { event.preventDefault(); if (reason.trim() && input.ready) setReview(true); }}>
@@ -80,7 +103,8 @@ function Adjustment({ current, refresh }: { current: OutputLine; refresh: () => 
         </Panel>
         <Panel title="Lý do và căn cứ">
           <label><span>Lý do điều chỉnh<span className="field__required"> *</span></span><textarea value={reason} maxLength={1000} rows={4} required onChange={e => { setReason(e.target.value); setReview(false); }} /></label>
-          <EvidenceInput label="Đính kèm căn cứ *" file={file} change={value => { setFile(value); setReview(false); }} />
+          <EvidenceInput label="Đính kèm căn cứ *" file={file} missingName={fileName}
+            change={value => { setFile(value); setFileName(value?.name); setReview(false); }} />
         </Panel>
         </fieldset>
       </form>

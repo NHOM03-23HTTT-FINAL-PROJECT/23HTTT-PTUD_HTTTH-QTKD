@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Drafts;
 using QTKD.Domain.Contracts;
 
 namespace QTKD.Application.Features.Contracts;
@@ -204,6 +205,7 @@ public partial class ContractService
         {
             var snapshot = await References(actor, request.Draft, ct);
             var code = await _management.SaveDraftAsync(null, actor, request.Draft, value, snapshot, ct);
+            if (_drafts is not null) await _drafts.DeleteAsync(actor.Id, DraftKeys.ContractNew, ct);
             return new JsonObject { ["contract"] = await Changed(actor, code, "CONTRACT_CREATED", null, null, ct), ["replayed"] = false };
         }, ct);
     }
@@ -217,6 +219,7 @@ public partial class ContractService
             await Editable(actor, current, request.BaseVersion, ct);
             var snapshot = await References(actor, request.Draft, ct);
             await _management.SaveDraftAsync(current.Id, actor, request.Draft, value, snapshot, ct);
+            if (_drafts is not null) await _drafts.DeleteAsync(actor.Id, DraftKeys.EditContract(code), ct);
             return await Changed(actor, code, "CONTRACT_UPDATED", current, null, ct);
         }, ct);
     }

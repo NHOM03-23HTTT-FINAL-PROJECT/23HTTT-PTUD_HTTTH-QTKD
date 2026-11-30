@@ -27,16 +27,6 @@ public interface ICustomerRepository
     Task<CustomerRecentDecision[]> RecentDecisions(CustomerActor viewer, int size, CancellationToken ct);
     Task<CustomerInsert> Insert(CustomerActor actor, CustomerValues values, CancellationToken ct);
     Task Update(Guid customer, CustomerValues values, CancellationToken ct);
-    /// <summary>Creates or overwrites the owner's Draft customer; a stale base version is rejected.</summary>
-    Task<(string Code, int Version)> SaveDraft(CustomerActor owner, string? code, int? baseVersion, CustomerDraftValues values, CancellationToken ct);
-    Task<CustomerDraftRecord?> FindDraft(Guid owner, CancellationToken ct);
-    Task DeleteDraft(Guid owner, string code, CancellationToken ct);
-    /// <summary>Turns the owner's Draft into a saved customer; a taken tax code is returned as the duplicate.</summary>
-    Task<CustomerInsert> CompleteDraft(CustomerActor owner, string code, int baseVersion, CustomerValues values, CancellationToken ct);
-    /// <summary>The user's unsaved edit forms of one customer as a JSON object keyed by form.</summary>
-    Task<string> EditDrafts(Guid customer, Guid user, CancellationToken ct);
-    Task SaveEditDraft(Guid customer, Guid user, string form, string payload, CancellationToken ct);
-    Task ClearEditDraft(Guid customer, Guid user, string form, CancellationToken ct);
     Task<ContactPerson[]> Contacts(Guid customer, CancellationToken ct);
     Task SavePerson(Guid customer, Guid id, ContactValues values, bool insert, CancellationToken ct);
     Task RemovePerson(Guid customer, Guid id, CancellationToken ct);

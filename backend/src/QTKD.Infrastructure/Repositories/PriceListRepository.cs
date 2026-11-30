@@ -263,9 +263,9 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
 
         var list = await db.Set<PriceList>().SingleAsync(p => p.PriceListId == priceListId, ct);
         var current = await db.Set<PriceListLine>().Where(l => l.PriceListId == priceListId).ToListAsync(ct);
-        static object Snapshot(int version, DateOnly? from, DateOnly? to, IEnumerable<PriceListLine> lines) => new
+        static object Snapshot(int version, DateOnly from, DateOnly to, IEnumerable<PriceListLine> lines) => new
         {
-            version, effectiveFrom = from?.ToString("yyyy-MM-dd"), effectiveTo = to?.ToString("yyyy-MM-dd"),
+            version, effectiveFrom = from.ToString("yyyy-MM-dd"), effectiveTo = to.ToString("yyyy-MM-dd"),
             lines = lines.OrderBy(l => l.ServiceId).ThenBy(l => l.AreaId).Select(l => new { l.ServiceId, l.AreaId, l.Unit, l.UnitPrice, l.TaxRate }).ToList()
         };
         var before = JsonSerializer.Serialize(Snapshot(list.Version, list.EffectiveFrom, list.EffectiveTo, current));
@@ -300,84 +300,6 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
             ValueBefore = before, ValueAfter = JsonSerializer.Serialize(Snapshot(list.Version, from, to, kept.Concat(added)))
         });
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-    }
-
-    public async Task<(string Code, int Version)> SaveWorkingDraftAsync(Actor actor, Guid contractId, string? code, int? baseVersion, DateOnly? from, DateOnly? to,
-        IReadOnlyList<WorkingPriceLine> lines, CancellationToken ct)
-    {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"price-draft:" + contractId}, 0))", ct);
-        var now = clock.GetUtcNow().UtcDateTime;
-        PriceList list;
-        var current = new List<PriceListLine>();
-        if (code == null)
-        {
-            list = new PriceList
-            {
-                PriceListId = Guid.NewGuid(), PriceListCode = await NextCode(db, ct), ContractId = contractId, VersionNo = 1, Version = 1,
-                Status = PriceListStatus.Draft, CreatedBy = actor.Id, OwnerId = actor.Id, CreatedAt = now, UpdatedAt = now
-            };
-            db.Add(list);
-        }
-        else
-        {
-            list = await db.Set<PriceList>().SingleOrDefaultAsync(p => p.PriceListCode == code && p.ContractId == contractId && p.OwnerId == actor.Id
-                && p.ParentPriceListId == null && p.AppendixContractId == null, ct) ?? throw new BusinessException("NOT_FOUND", 404);
-            await LockAndCheckAsync(list.PriceListId, baseVersion ?? list.Version, ct);
-            await db.Entry(list).ReloadAsync(ct);
-            if (list.Status != PriceListStatus.Draft) throw new BusinessException("PRICE_LIST_STATUS", 409, new { status = list.Status.ToString() });
-            current = await db.Set<PriceListLine>().Where(l => l.PriceListId == list.PriceListId).ToListAsync(ct);
-            list.Version++;
-            list.UpdatedAt = now;
-        }
-        list.EffectiveFrom = from;
-        list.EffectiveTo = to;
-
-        var wanted = lines.ToDictionary(l => (l.Item.ServiceId, l.Item.AreaId));
-        foreach (var line in current.Where(l => !wanted.ContainsKey((l.ServiceId, l.AreaId)))) db.Remove(line);
-        foreach (var line in current.Where(l => wanted.ContainsKey((l.ServiceId, l.AreaId))))
-        {
-            var l = wanted[(line.ServiceId, line.AreaId)];
-            line.ContractItemId = l.Item.ItemId;
-            line.Unit = l.Unit;
-            line.UnitPrice = l.UnitPrice;
-            line.TaxRate = l.TaxRate;
-        }
-        db.AddRange(lines.Where(l => !current.Any(c => c.ServiceId == l.Item.ServiceId && c.AreaId == l.Item.AreaId))
-            .Select(l => new PriceListLine
-            {
-                LineId = Guid.NewGuid(), PriceListId = list.PriceListId, ContractItemId = l.Item.ItemId, ContractId = contractId,
-                ServiceId = l.Item.ServiceId, AreaId = l.Item.AreaId, Unit = l.Unit, UnitPrice = l.UnitPrice, TaxRate = l.TaxRate
-            }));
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException) { throw new BusinessException("PRICE_LIST_EXISTS", 409, new { message = "Đã có bảng giá chưa được duyệt cùng đối tượng; tiếp tục xử lý bảng giá đó." }); }
-        await tx.CommitAsync(ct);
-        return (list.PriceListCode, list.Version);
-    }
-
-    public async Task<PriceListView?> FindIncompleteDraftAsync(Actor actor, CancellationToken ct)
-    {
-        var lines = db.Set<PriceListLine>();
-        var id = await ScopedLists(actor)
-            .Where(p => p.OwnerId == actor.Id && p.Status == PriceListStatus.Draft && p.ParentPriceListId == null && p.AppendixContractId == null &&
-                (p.EffectiveFrom == null || p.EffectiveTo == null || !lines.Any(l => l.PriceListId == p.PriceListId) ||
-                 lines.Any(l => l.PriceListId == p.PriceListId && (l.UnitPrice == null || l.Unit == null))))
-            .OrderByDescending(p => p.UpdatedAt).Select(p => (Guid?)p.PriceListId).FirstOrDefaultAsync(ct);
-        return id == null ? null : (await Load(db.Set<PriceList>().AsNoTracking().Where(p => p.PriceListId == id), ct)).SingleOrDefault();
-    }
-
-    public async Task DeleteDraftAsync(Actor actor, string code, CancellationToken ct)
-    {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var list = await db.Set<PriceList>().SingleOrDefaultAsync(p => p.PriceListCode == code && p.OwnerId == actor.Id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
-        await LockAndCheckAsync(list.PriceListId, list.Version, ct);
-        if (list.Status != PriceListStatus.Draft || await db.Set<MailOutbox>().AnyAsync(m => m.PriceListId == list.PriceListId, ct) ||
-            await db.Set<PriceListCustomerResponse>().AnyAsync(r => r.PriceListId == list.PriceListId, ct) ||
-            await db.Set<ApprovalRound>().AnyAsync(r => r.PriceListId == list.PriceListId, ct))
-            throw new BusinessException("PRICE_LIST_STATUS", 409, new { status = list.Status.ToString() });
-        await db.Set<PriceListLine>().Where(l => l.PriceListId == list.PriceListId).ExecuteDeleteAsync(ct);
-        await db.Set<PriceList>().Where(p => p.PriceListId == list.PriceListId).ExecuteDeleteAsync(ct);
         await tx.CommitAsync(ct);
     }
 

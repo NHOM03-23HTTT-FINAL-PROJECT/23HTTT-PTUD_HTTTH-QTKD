@@ -25,35 +25,6 @@ public sealed class PriceListsController(PriceListService service, PriceConfirma
     public async Task<object> Create(string contractCode, CreatePriceList request, CancellationToken ct) =>
         await service.Create(await actor.Get(ct), contractCode, request, ct);
 
-    [HttpPut("contracts/{contractCode}/price-list-draft")]
-    [Authorize(Policy = "contracts.create")]
-    [RequireCsrf]
-    public async Task<object> Autosave(string contractCode, AutosavePriceList request, CancellationToken ct) =>
-        await service.Autosave(await actor.Get(ct), contractCode, request, ct);
-
-    [HttpGet("price-list-draft")]
-    [Authorize(Policy = "contracts.create")]
-    public async Task<object> IncompleteDraft(CancellationToken ct) => new { draft = await service.IncompleteDraft(await actor.Get(ct), ct) };
-
-    [HttpDelete("price-list-draft/{code}")]
-    [Authorize(Policy = "contracts.create")]
-    [RequireCsrf]
-    public async Task<IActionResult> DiscardDraft(string code, CancellationToken ct)
-    {
-        await service.DiscardDraft(await actor.Get(ct), code, ct);
-        return NoContent();
-    }
-
-    [HttpPost("price-lists/{code}/complete")]
-    [Authorize(Policy = "contracts.create")]
-    [RequireCsrf]
-    public async Task<object> Complete(string code, UpdatePriceList request, CancellationToken ct)
-    {
-        var editor = await actor.Get(ct);
-        await service.Update(editor, code, request, ct, completing: true);
-        return await confirmation.Get(editor, code, ct);
-    }
-
     [HttpGet("price-lists")]
     public async Task<object> List(CancellationToken ct) => await confirmation.List(await actor.Get(ct), ct);
 

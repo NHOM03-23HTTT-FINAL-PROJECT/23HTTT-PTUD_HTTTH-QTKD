@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Alert } from '@/components/feedback/Alert';
@@ -7,10 +7,10 @@ import { TextAreaField } from '@/components/form/TextAreaField';
 import { ApiError } from '@/lib/http/client';
 import { currentContacts, directoryReceipt, editContext, submitDirectory, type ContactPerson, type DirectoryOperation,
   type DirectoryResult, type DirectorySubmission, type EditContext, type PersonFields } from '../api/customerDirectoryApi';
+import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
+import { useFormDraft } from '@/hooks/useFormDraft';
+import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 import { FormSection } from './FormSection';
-import { AutosaveNote } from './AutosaveNote';
-import { useEditDraft } from '../hooks/useEditDraft';
-import { formatDateTime } from '@/utils/format';
 
 type TaxDraft = { newTax: string; reason: string; basis: string; same: string };
 type PersonDraft = { values: PersonFields; makePrimary: boolean };
@@ -84,22 +84,25 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
   const savedPerson = pickPerson(mode === 'edit-person' && person ? person : empty);
   const draftDirty = draftForm === 'tax' ? !!(newTax || reason || basis || same)
     : personKeys.some(k => pickPerson(values)[k] !== savedPerson[k]);
-  const draft = useEditDraft<TaxDraft | PersonDraft>({
-    code,
-    form: draftForm,
-    baseVersion: review.customer.version,
+  const version = review.customer.version;
+  const formStore = useMemo(
+    () => (draftForm ? draftStore<TaxDraft | PersonDraft>(draftKeys.editCustomer(code, draftForm), () => version) : null),
+    [code, draftForm, version],
+  );
+  const draft = useFormDraft<TaxDraft | PersonDraft>({
+    store: formStore,
     value: draftForm === 'tax' ? { newTax, reason, basis, same } : { values: pickPerson(values), makePrimary },
-    dirty: draftDirty && !busy && !pending,
+    dirty: draftDirty,
+    enabled: !busy && !pending,
     onRestore: (d) => {
       if ('newTax' in d) { setNewTax(d.newTax); setReason(d.reason); setBasis(d.basis); setSame(d.same); }
       else { setValues(v => ({ ...v, ...d.values })); setMakePrimary(d.makePrimary); }
     },
+    onReset: () => {
+      if (draftForm === 'tax') { setNewTax(''); setReason(''); setBasis(''); setSame(''); }
+      else { setValues(v => ({ ...v, ...savedPerson })); setMakePrimary(false); }
+    },
   });
-  function discardDraft() {
-    void draft.discard();
-    if (draftForm === 'tax') { setNewTax(''); setReason(''); setBasis(''); setSame(''); }
-    else { setValues(v => ({ ...v, ...savedPerson })); setMakePrimary(false); }
-  }
 
   async function open(next: DirectoryOperation, target?: ContactPerson) {
     setBusy(true); setMessage(''); setSuccess('');
@@ -189,7 +192,7 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
     {!mode && message && <Alert tone="warning" title={message} />}
     {!mode && success && <p role="status">{success}</p>}
     {mode && <Dialog title={titles[mode]} width={580} onClose={close} actions={<>
-      {draftForm && <AutosaveNote status={draft.status} savedAt={draft.savedAt} />}
+      {draftForm && <DraftNote draft={draft} />}
       <Button variant="secondary" disabled={locked} onClick={close}>Hủy</Button>
       {mode === 'primary' && !review.contacts.length
         ? <Button onClick={() => void open('add-person')}>Thêm người liên hệ</Button>
@@ -197,17 +200,11 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
           {pending ? 'Kiểm tra kết quả và thử lại' : isForm || mode === 'tax' ? 'Lưu' : 'Xác nhận'}</Button>}
     </>}>
       <div className="directory-dialog"><p>{review.customer.name} · {code}</p>
-        {draftForm && draft.restoredAt && <p role="status">Đã khôi phục bản nháp lưu lúc {formatDateTime(draft.restoredAt)} ·{' '}
-          <button type="button" className="autosave-link" disabled={locked} onClick={discardDraft}>Bỏ bản nháp</button></p>}
-        {draftForm && draft.stale && <Alert tone="warning" title="Hồ sơ đã thay đổi sau khi bạn lưu nháp"
-          action={<button type="button" className="autosave-link" onClick={discardDraft}>Bỏ bản nháp</button>}>
-          Bản nháp lưu lúc {formatDateTime(draft.stale.savedAt)} không được áp vào biểu mẫu. Giá trị đã nhập:{' '}
-          {'newTax' in draft.stale.values
-            ? [draft.stale.values.newTax && 'Mã mới: ' + draft.stale.values.newTax, draft.stale.values.reason && 'Lý do: ' + draft.stale.values.reason,
-              draft.stale.values.basis && 'Căn cứ: ' + draft.stale.values.basis].filter(Boolean).join(' · ')
-            : personKeys.map(k => (draft.stale!.values as PersonDraft).values[k] && labels[k] + ': ' + (draft.stale!.values as PersonDraft).values[k])
-              .filter(Boolean).join(' · ')}
-        </Alert>}
+        {draftForm && <DraftBanner draft={draft} disabled={locked} staleSummary={draft.stale && ('newTax' in draft.stale.values
+          ? [draft.stale.values.newTax && 'Mã mới: ' + draft.stale.values.newTax, draft.stale.values.reason && 'Lý do: ' + draft.stale.values.reason,
+            draft.stale.values.basis && 'Căn cứ: ' + draft.stale.values.basis].filter(Boolean).join(' · ')
+          : personKeys.map(k => (draft.stale!.values as PersonDraft).values[k] && labels[k] + ': ' + (draft.stale!.values as PersonDraft).values[k])
+            .filter(Boolean).join(' · '))} />}
         {mode === 'tax' && <>
           <p>Mã số thuế hiện tại <strong>{review.customer.taxCode}</strong></p>
           <InputField label="Mã số thuế mới" required value={newTax} disabled={locked} onChange={e => setNewTax(e.target.value)} />

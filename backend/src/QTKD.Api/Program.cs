@@ -141,6 +141,12 @@ builder.Services.AddScoped<IContractFileStorage>(_ => new ContractFileStorage(
 builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<ContractWithdrawalService>();
 builder.Services.AddScoped<AppendixService>();
+builder.Services.AddScoped<QTKD.Application.Features.Drafts.DocumentDraftService>();
+builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, ContractDraftScope>();
+builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, QTKD.Application.Features.Areas.AreaDraftScope>();
+builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, QTKD.Application.Features.Customers.CustomerDraftScope>();
+builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, QTKD.Application.Features.Prices.PriceDraftScope>();
+builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, QTKD.Application.Features.Outputs.OutputDraftScope>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceListService>();
 builder.Services.AddScoped<IOutputRepository, OutputRepository>();
 builder.Services.AddScoped<QTKD.Application.Features.Outputs.OutputService>();

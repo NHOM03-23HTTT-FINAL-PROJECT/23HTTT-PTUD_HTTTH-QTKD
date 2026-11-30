@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
+import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { InputField } from '@/components/form/InputField';
@@ -9,6 +10,8 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { documentRequest } from '@/features/contracts/api/documentApi';
 import { ApiError } from '@/features/contracts/api/contractHttp';
+import { useFormDraft } from '@/hooks/useFormDraft';
+import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 import { formatDate, formatDateTime } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import { lineKey, PriceLineTable } from './PriceLineTable';
@@ -37,6 +40,15 @@ function toDraft(p: PriceListFull['priceList']): PriceListDraft {
   };
 }
 
+/** Những gì đang sửa trên biểu mẫu, giữ làm bản nháp. */
+type EditDraftValues = { draft: PriceListDraft; reason: string };
+
+/** Các giá trị đã nhập của bản nháp không còn áp được, để người dùng sao chép. */
+const draftSummary = ({ draft, reason }: EditDraftValues) =>
+  [`${formatDate(draft.effectiveFrom)} – ${formatDate(draft.effectiveTo)}`,
+    draft.lines.length ? `Đơn giá: ${draft.lines.map((l) => l.unitPrice || '…').join(', ')}` : '',
+    reason && `Lý do: ${reason}`].filter(Boolean).join(' · ');
+
 const snapshot = (draft: PriceListDraft, reason: string) =>
   JSON.stringify([draft.effectiveFrom, draft.effectiveTo, draft.lines.map(({ key: _, ...line }) => line), reason.trim()]);
 
@@ -55,6 +67,15 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
   const [error, setError] = useState<unknown>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const dirty = snapshot(draft, reason) !== snapshot(initial, '');
+  const formStore = useMemo(() => draftStore<EditDraftValues>(draftKeys.editPriceList(p.code), () => p.version), [p.code, p.version]);
+  const autosave = useFormDraft({
+    store: formStore,
+    value: { draft, reason },
+    dirty,
+    enabled: !saving,
+    onRestore: (restored) => { setDraft(restored.draft); setReason(restored.reason); },
+    onReset: () => { setDraft(initial); setReason(''); setReasonError(''); setError(null); },
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,7 +109,10 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
     setSaving(true);
     setError(null);
     try {
-      onSaved(await priceListsApi.update(p.code, p.version, draft, reason.trim()));
+      await autosave.flush();
+      const result = await priceListsApi.update(p.code, p.version, draft, reason.trim());
+      autosave.done();
+      onSaved(result);
     } catch (e) {
       setError(e);
       setSaving(false);
@@ -111,10 +135,12 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
             </p>
           </div>
           <div className="price-edit__actions">
+            <DraftNote draft={autosave} />
             <Button variant="secondary" disabled={saving} onClick={cancel}>Hủy</Button>
             <Button disabled={saving || !options} onClick={() => void save()}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button>
           </div>
         </div>
+        <DraftBanner draft={autosave} disabled={saving} staleSummary={autosave.stale && draftSummary(autosave.stale.values)} />
         {decisions.length > 0 && review && (
           <Alert tone="warning" title={review.result === 'Rejected' ? 'Lý do từ chối của người duyệt' : 'Ý kiến yêu cầu chỉnh sửa của người duyệt'}>
             {decisions.map((s) => (
@@ -198,12 +224,12 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
       </section>
 
       {confirmLeave && (
-        <Dialog title="Bỏ các thay đổi chưa lưu?" initialFocus="first" onClose={() => setConfirmLeave(false)}
+        <Dialog title="Rời biểu mẫu chỉnh sửa?" initialFocus="first" onClose={() => setConfirmLeave(false)}
           actions={<>
             <Button variant="secondary" onClick={() => setConfirmLeave(false)}>Tiếp tục chỉnh sửa</Button>
-            <Button variant="danger" onClick={onCancel}>Bỏ thay đổi</Button>
+            <Button variant="danger" onClick={onCancel}>Rời biểu mẫu</Button>
           </>}>
-          <p>Các thay đổi đang nhập sẽ không được lưu. Bảng giá giữ nguyên nội dung đã lưu.</p>
+          <p>Các thay đổi chưa lưu được giữ trong bản nháp của bạn; mở lại Chỉnh sửa để tiếp tục. Bảng giá giữ nguyên nội dung đã lưu.</p>
         </Dialog>
       )}
     </div>

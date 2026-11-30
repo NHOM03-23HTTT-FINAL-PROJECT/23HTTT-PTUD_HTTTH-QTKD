@@ -34,17 +34,6 @@ export type PriceLineDraft = { key: string; serviceId: string; areaId: string; u
 
 export type PriceListDraft = { effectiveFrom: string; effectiveTo: string; lines: PriceLineDraft[] };
 
-/** Bản nháp bảng giá lưu dở ở máy chủ; ngày và đơn giá có thể còn trống. */
-export type IncompletePriceListDraft = {
-  code: string;
-  version: number;
-  contractCode: string;
-  customerCode: string;
-  effectiveFrom: string | null;
-  effectiveTo: string | null;
-  savedAt: string | null;
-  lines: { serviceId: string; areaId: string | null; unit: string | null; unitPrice: number | null; taxRate: number }[];
-};
 
 export type PriceListDetail = {
   id: string;

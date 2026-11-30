@@ -8,9 +8,9 @@ import { TextAreaField } from '@/components/form/TextAreaField';
 import { ApiError, apiRequest } from '@/lib/http/client';
 import { currentContacts, type ContactPerson } from '@/features/customers/api/customerDirectoryApi';
 import type { PriceListVersion } from '@/features/customers/types/customerRecords';
-import { AutosaveNote } from '@/features/customers/components/AutosaveNote';
-import { useAutosave } from '@/hooks/useAutosave';
-import { formatDateTime } from '@/utils/format';
+import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
+import { useFormDraft } from '@/hooks/useFormDraft';
+import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 
 type Line = { id: string; name: string; area: string; serviceId: string; areaId: string; unit: string; price: number; priceText: string };
 export type PriceVersion = Omit<PriceListVersion, 'items'> & {
@@ -19,10 +19,10 @@ export type PriceVersion = Omit<PriceListVersion, 'items'> & {
   recipientContactId?: string; reselectRecipient: boolean; canManage: boolean; confirmed: boolean; contentKey: string; items: Line[];
 };
 type Basis = { sourceStart: string; contractStart: string; contractEnd: string; appendixStart?: string; lastPeriod?: string; periodEnd?: string; earliest: string };
-/** Phiên bản mới đang nhập dở, tự lưu ở trạng thái Dự thảo; mọi trường có thể còn trống. */
-type RevisionDraft = { code: string; contentKey: string; reason?: string | null; from?: string | null; to?: string | null; appendixId?: string | null;
-  rates: { serviceId: string; areaId?: string | null; price?: string | null }[]; savedAt?: string | null };
-type Context = { source: PriceVersion; working?: PriceVersion; basis: Basis; appendices: { id: string; code: string; title: string }[]; draft?: RevisionDraft };
+type Context = { source: PriceVersion; working?: PriceVersion; basis: Basis; appendices: { id: string; code: string; title: string }[] };
+/** Phiên bản mới đang nhập dở, giữ làm bản nháp; đơn giá gắn theo dịch vụ và khu vực của bản nguồn. */
+type RevisionValues = { from: string; to: string; appendix: string; reason: string;
+  rates: { serviceId: string; areaId: string | null; price: string }[] };
 const status: Record<string, string> = { Draft: 'Dự thảo', Approved: 'Đã duyệt', Effective: 'Đang áp dụng', Expired: 'Hết hiệu lực',
   Superseded: 'Bị thay thế', Submitted: 'Chờ duyệt', UnderReview: 'Đang duyệt', RevisionRequested: 'Yêu cầu chỉnh sửa', Rejected: 'Bị từ chối', Cancelled: 'Đã hủy' };
 export const priceStatusLabel = (value: string) => status[value] ?? value;
@@ -56,7 +56,6 @@ function formatRate(value: string) {
 }
 const root = (code: string) => '/price-lists/' + encodeURIComponent(code);
 const getContext = (code: string, query = '') => apiRequest<Context>(root(code) + '/revision-context' + query);
-const getDraft = async (code: string) => (await apiRequest<{ draft: RevisionDraft | null }>(root(code) + '/revision-draft')).draft;
 
 function DateBasis({ basis }: { basis: Basis }) {
   return <div className="directory-person"><div><strong>Khoảng ngày bắt đầu cho phép · {basis.earliest} đến {basis.contractEnd}</strong>
@@ -87,9 +86,8 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
     setError('');
     try {
       const context = await getContext(code);
-      const draft = context.working ? await getDraft(code) : null;
-      if (context.working && !draft) navigate('/bang-gia/' + encodeURIComponent(context.working.code));
-      else setEditing(draft ? { ...context, draft } : context);
+      if (context.working) navigate('/bang-gia/' + encodeURIComponent(context.working.code));
+      else setEditing(context);
     } catch (e) { setError(errorText(e)); }
   }
   async function select(p: PriceVersion) {
@@ -150,18 +148,15 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
 function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClose: () => void; onSaved: () => void }) {
   const current = context.source;
   const defaults = { from: context.basis.earliest, to: current.to ?? '', appendix: '', reason: '', rates: current.items.map(i => i.priceText) };
-  const fromDraft = (d: RevisionDraft) => ({ from: d.from ?? '', to: d.to ?? '', appendix: d.appendixId ?? '', reason: d.reason ?? '',
+  const fromDraft = (d: RevisionValues) => ({ from: d.from, to: d.to, appendix: d.appendix, reason: d.reason,
     rates: current.items.map(l => d.rates.find(r => r.serviceId === l.serviceId && (r.areaId ?? '') === (l.areaId ?? ''))?.price ?? '') });
-  const initial = context.draft ? fromDraft(context.draft) : defaults;
-  const [from, setFrom] = useState(initial.from);
-  const [to, setTo] = useState(initial.to);
-  const [appendix, setAppendix] = useState(initial.appendix);
-  const [rates, setRates] = useState(initial.rates);
-  const [reason, setReason] = useState(initial.reason);
-  const saved = useRef(context.draft ? { code: context.draft.code, contentKey: context.draft.contentKey } : null);
-  const [restoredAt, setRestoredAt] = useState(context.draft?.savedAt ? new Date(context.draft.savedAt) : null);
+  const [from, setFrom] = useState(defaults.from);
+  const [to, setTo] = useState(defaults.to);
+  const [appendix, setAppendix] = useState(defaults.appendix);
+  const [rates, setRates] = useState(defaults.rates);
+  const [reason, setReason] = useState(defaults.reason);
   const apply = (v: typeof defaults) => { setFrom(v.from); setTo(v.to); setAppendix(v.appendix); setReason(v.reason); setRates(v.rates); };
-  const changed = !!saved.current || JSON.stringify({ from, to, appendix, reason, rates }) !== JSON.stringify(defaults);
+  const changed = JSON.stringify({ from, to, appendix, reason, rates }) !== JSON.stringify(defaults);
   const [basis, setBasis] = useState<Basis | null>(context.basis);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState('');
@@ -174,30 +169,16 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
   const [referralFeedback, setReferralFeedback] = useState<{ sent: true } | { sent: false; message: string }>();
   const feedbackElement = useRef<HTMLDivElement>(null);
   const [referKey, setReferKey] = useState(() => crypto.randomUUID());
-  const autosave = useAutosave({
-    value: { from, to, appendix, reason, rates },
-    enabled: changed && !busy,
-    save: async (v, keepalive) => {
-      saved.current = await apiRequest<{ code: string; contentKey: string }>(root(current.code) + '/revision-draft', {
-        method: 'PUT', keepalive, body: JSON.stringify({ contentKey: saved.current?.contentKey ?? null, reason: v.reason, from: v.from, to: v.to,
-          appendixId: v.appendix || null, rates: current.items.map((l, i) => ({ serviceId: l.serviceId, areaId: l.areaId || null, price: v.rates[i] })) }) });
-    },
+  const [formStore] = useState(() => draftStore<RevisionValues>(draftKeys.revisePriceList(current.code)));
+  const draft = useFormDraft({
+    store: formStore,
+    value: { from, to, appendix, reason,
+      rates: current.items.map((l, i) => ({ serviceId: l.serviceId, areaId: l.areaId || null, price: rates[i] })) },
+    dirty: changed,
+    enabled: !busy,
+    onRestore: (d) => apply(fromDraft(d)),
+    onReset: () => apply(defaults),
   });
-  const { markRestored } = autosave;
-  useEffect(() => { if (context.draft?.savedAt) markRestored(new Date(context.draft.savedAt)); }, [context.draft, markRestored]);
-  async function reloadDraft(keepMine: boolean) {
-    const latest = await getDraft(current.code).catch(() => null);
-    saved.current = latest && { code: latest.code, contentKey: latest.contentKey };
-    if (keepMine) { await autosave.resume(); return; }
-    autosave.reset();
-    if (latest) { apply(fromDraft(latest)); setRestoredAt(latest.savedAt ? new Date(latest.savedAt) : new Date()); }
-  }
-  async function discardDraft() {
-    autosave.reset();
-    const had = saved.current;
-    saved.current = null; setRestoredAt(null); apply(defaults);
-    if (had) await apiRequest(root(current.code) + '/revision-draft', { method: 'DELETE' }).catch(() => undefined);
-  }
   useEffect(() => {
     if (referralFeedback) feedbackElement.current?.scrollIntoView({ block: 'nearest' });
   }, [referralFeedback]);
@@ -214,11 +195,12 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
     if (!basis || busy) return;
     if (!from || from < basis.earliest || to < from || to > basis.contractEnd) { setError('Chọn ngày trong khoảng cho phép.'); return; }
     if (!reason.trim() || rates.some(v => !/^\d{1,17}([.,]\d{1,2})?$/.test(v.trim()))) { setError('Nhập lý do và đơn giá hợp lệ với tối đa hai chữ số thập phân.'); return; }
-    await autosave.flush();
+    await draft.flush();
     setBusy(true);
     try { await apiRequest(root(current.code) + '/revisions', {
-      method: 'POST', body: JSON.stringify({ from,to,reason,appendixId: appendix || null,contentKey:saved.current?.contentKey ?? current.contentKey,
-        rates: current.items.map((l,i) => ({ serviceId:l.serviceId,areaId:l.areaId,price:rates[i].trim().replace(',', '.') })) }) }); onSaved(); }
+      method: 'POST', body: JSON.stringify({ from,to,reason,appendixId: appendix || null,contentKey:current.contentKey,
+        rates: current.items.map((l,i) => ({ serviceId:l.serviceId,areaId:l.areaId,price:rates[i].trim().replace(',', '.') })) }) });
+      draft.done(); onSaved(); }
     catch(e) {
       if (e instanceof ApiError && e.detail.basis) setBasis(e.detail.basis as Basis);
       if (e instanceof ApiError && e.code === 'BILLING_SOURCE_UNAVAILABLE') setBasis(null);
@@ -245,17 +227,13 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
       setBusy(false);
     }
   }
-  const close = () => { if (busy) return; void autosave.flush(); onClose(); };
+  const close = () => { if (busy) return; void draft.flush(); onClose(); };
   return <Dialog title="Tạo phiên bản mới" width={680}
-    onClose={close} actions={<><AutosaveNote status={autosave.status} savedAt={autosave.savedAt} />
+    onClose={close} actions={<><DraftNote draft={draft} />
     <Button variant="secondary" disabled={busy} onClick={close}>Đóng</Button>
     <Button disabled={!basis || busy} onClick={() => void save()}>Lưu dự thảo</Button></>}>
     <div className="directory-dialog"><p>Bản nguồn · {context.source.contractCode} · Phiên bản {context.source.version}</p>
-      {restoredAt && autosave.status !== 'conflict' && <p role="status">Đã khôi phục bản nháp lưu lúc {formatDateTime(restoredAt)} ·{' '}
-        <button type="button" className="autosave-link" disabled={busy} onClick={() => void discardDraft()}>Bỏ bản nháp</button></p>}
-      {autosave.status === 'conflict' && <Alert tone="warning" title="Bản nháp này đã được cập nhật ở nơi khác" action={<>
-        <button type="button" className="autosave-link" onClick={() => void reloadDraft(false)}>Dùng bản mới nhất</button>{' · '}
-        <button type="button" className="autosave-link" onClick={() => void reloadDraft(true)}>Giữ bản của tôi</button></>} />}
+      <DraftBanner draft={draft} disabled={busy} />
       <TextAreaField label="Lý do điều chỉnh" required value={reason} onChange={e => setReason(e.target.value)} />
       {current.items.map((l,i) => <InputField key={l.id ?? i} label={'Đơn giá · ' + l.name + ' · ' + l.area + ' / ' + l.unit} value={rates[i]}
         onChange={e => setRates(rates.map((v,j) => i === j ? e.target.value : v))} />)}
