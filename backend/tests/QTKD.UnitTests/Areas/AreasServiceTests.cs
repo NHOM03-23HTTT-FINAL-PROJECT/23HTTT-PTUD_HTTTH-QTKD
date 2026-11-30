@@ -261,6 +261,19 @@ public sealed class AreasServiceTests
     }
 
     [Fact]
+    public async Task Dashboard_gives_a_sub_area_the_reason_of_the_suspended_parent()
+    {
+        bai.Status = block.Status = ActiveStatus.Suspended;
+        repository.HistoryByArea = id => id == bai.AreaId
+            ? [new("AREA_STATUS_CHANGED", new DateTime(2026, 11, 16, 2, 30, 0, DateTimeKind.Utc), "Active", "Suspended", "Bảo trì cầu cảng", null, null)]
+            : [];
+
+        var dashboard = await Service().GetDashboardAsync(actor, default);
+
+        Assert.Equal(new[] { "Bảo trì cầu cảng", "Bảo trì cầu cảng" }, dashboard.SuspendedAreas.Select(a => a.Reason).ToArray());
+    }
+
+    [Fact]
     public async Task Assigning_someone_already_assigned_is_rejected()
     {
         repository.OpenAssignment = new AreaAssignment { AssignmentId = Guid.NewGuid(), AreaId = kho.AreaId, UserId = repository.User.UserId };
@@ -698,7 +711,8 @@ public sealed class AreasServiceTests
             Saved.Add(audit);
             return Task.CompletedTask;
         }
-        public Task<IReadOnlyList<AreaHistoryRecord>> HistoryAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaHistoryRecord>>(History);
+        public Func<Guid, List<AreaHistoryRecord>>? HistoryByArea;
+        public Task<IReadOnlyList<AreaHistoryRecord>> HistoryAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaHistoryRecord>>(HistoryByArea?.Invoke(areaId) ?? History);
         public Task<IReadOnlyList<AreaPriceListRecord>> PriceListsAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaPriceListRecord>>([]);
         public Task<IReadOnlyList<AreaContractRecord>> ContractsAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaContractRecord>>([]);
 

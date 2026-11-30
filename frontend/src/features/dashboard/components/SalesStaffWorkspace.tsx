@@ -7,19 +7,11 @@ import { CONTRACT_STATUS_BADGE } from '@/features/contracts/utils/contractStatus
 import type { ContractStatus } from '@/features/contracts/types/contract';
 import { formatDate, formatMoney } from '@/utils/format';
 import { salesDashboardApi, type SalesDashboard, type SalesProgressState } from '../api/salesDashboardApi';
-import type { ContractProgress, QuickLink, StatItem } from '../types/dashboard';
-import { DashboardHeader, PanelCard, ProgressCard, QuickLinksCard, StatGrid, TableCard } from './DashboardCards';
+import type { ContractProgress, StatItem } from '../types/dashboard';
+import { DashboardHeader, PanelCard, ProgressCard, StatGrid, TableCard } from './DashboardCards';
+import { SuspendedAreasCard } from './SuspendedAreasCard';
 import { FirstTaskCard, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
 import { CodeLink, Stack } from './workspaceShared';
-
-const QUICK_LINKS: QuickLink[] = [
-  { label: 'Tạo khách hàng', icon: 'user-plus', to: ROUTES.customerCreate },
-  { label: 'Tạo hợp đồng', icon: 'file-plus', to: ROUTES.contractCreate },
-  { label: 'Lập bảng giá', icon: 'list', to: ROUTES.priceListCreate },
-  { label: 'Danh sách khách hàng', icon: 'users', to: ROUTES.customers },
-  { label: 'Hợp đồng sắp hết hạn', icon: 'clock', to: `${ROUTES.contracts}?status=expiring` },
-  { label: 'Tra cứu khu vực', icon: 'map-pin', to: ROUTES.areaLookup },
-];
 
 const PROGRESS_BADGE: Record<SalesProgressState, ContractProgress['steps'][number]['badge']> = {
   done: { label: 'Đã duyệt', tone: 'success' },
@@ -105,6 +97,7 @@ export function SalesStaffWorkspace({ user, forbidden }: { user: CurrentUser; fo
               <TableCard title="Hợp đồng của tôi" subtitle="5 hợp đồng cập nhật gần nhất trong phạm vi bạn phụ trách" viewAllTo={ROUTES.contracts}>
                 <DataTable columns={CONTRACT_COLUMNS} rows={data.contracts} rowKey={(row) => row.code} emptyText="Bạn chưa có hợp đồng phụ trách." />
               </TableCard>
+              <SuspendedAreasCard user={user} />
             </div>
             <div className="dash-main__side">
               {data.progress ? (
@@ -112,7 +105,6 @@ export function SalesStaffWorkspace({ user, forbidden }: { user: CurrentUser; fo
               ) : (
                 <PanelCard title="Tiến độ phê duyệt"><p className="pending-records__message">Chưa có hồ sơ đang duyệt.</p></PanelCard>
               )}
-              <QuickLinksCard links={QUICK_LINKS} />
             </div>
           </div>
         </>

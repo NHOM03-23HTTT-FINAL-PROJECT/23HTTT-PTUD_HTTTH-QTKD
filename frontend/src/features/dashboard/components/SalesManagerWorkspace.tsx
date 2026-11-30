@@ -10,17 +10,10 @@ import { customersApi } from '@/features/customers/api/customersApi';
 import type { CustomerStatusDecisionItem } from '@/features/customers/types/customerList';
 import { formatDate } from '@/utils/format';
 import { salesDashboardApi, type SalesManagerDashboard } from '../api/salesDashboardApi';
-import type { QuickLink, StatItem } from '../types/dashboard';
-import { ActivityCard, DashboardHeader, PanelCard, QuickLinksCard, StatGrid, TableCard } from './DashboardCards';
+import type { StatItem } from '../types/dashboard';
+import { ActivityCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
+import { SuspendedAreasCard } from './SuspendedAreasCard';
 import { FirstTaskCard, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
-
-const QUICK_LINKS: QuickLink[] = [
-  { label: 'Danh sách khách hàng', icon: 'users', to: ROUTES.customers },
-  { label: 'Danh sách hợp đồng', icon: 'file', to: ROUTES.contracts },
-  { label: 'Bảng giá chờ duyệt', icon: 'list', to: ROUTES.priceLists },
-  { label: 'Theo dõi tiến độ', icon: 'clock', to: ROUTES.approvalTracking },
-  { label: 'Tra cứu khu vực', icon: 'map-pin', to: ROUTES.areaLookup },
-];
 
 type StatusRow = SalesManagerDashboard['contractsByStatus'][number];
 
@@ -113,6 +106,7 @@ export function SalesManagerWorkspace({ user, forbidden }: { user: CurrentUser; 
                 <DataTable columns={STATUS_COLUMNS} rows={data.contractsByStatus} rowKey={(row) => row.status} />
               </TableCard>
               <RecentDecisionsCard user={user} />
+              <SuspendedAreasCard user={user} />
             </div>
             <div className="dash-main__side">
               {data.suspendedCustomers.length === 0 ? (
@@ -130,7 +124,6 @@ export function SalesManagerWorkspace({ user, forbidden }: { user: CurrentUser; 
                   }))}
                 />
               )}
-              <QuickLinksCard links={QUICK_LINKS} />
             </div>
           </div>
         </>

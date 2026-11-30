@@ -444,34 +444,6 @@ a.cell-code:hover {
   padding-top: 8px;
 }
 
-.quick-links {
-  gap: 10px;
-}
-
-.quick-link {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.quick-link:hover {
-  border-color: var(--accent);
-}
-
-.quick-link__label {
-  flex: 1;
-  min-width: 0;
-}
-
-.quick-link__arrow {
-  color: var(--text-muted);
-}
-
 .progress-card {
   gap: 12px;
 }

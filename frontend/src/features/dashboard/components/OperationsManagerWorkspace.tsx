@@ -4,19 +4,10 @@ import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { operationsDashboardApi, type OperationsManagerDashboard } from '../api/operationsDashboardApi';
-import type { OperationsManagerDashboardData, QuickLink, StatItem } from '../types/dashboard';
-import { DashboardHeader, QuickLinksCard, StatGrid, TableCard } from './DashboardCards';
+import type { OperationsManagerDashboardData, StatItem } from '../types/dashboard';
+import { DashboardHeader, StatGrid, TableCard } from './DashboardCards';
 import { SUSPENDED_AREA_COLUMNS } from './OperationsWorkspaces';
 import { FirstTaskCard, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
-
-const QUICK_LINKS: QuickLink[] = [
-  { label: 'Tra cứu khu vực', icon: 'map-pin', to: ROUTES.areaLookup },
-  { label: 'Sơ đồ phân cấp', icon: 'layers', to: ROUTES.areaHierarchy },
-  { label: 'Tạo khu vực', icon: 'file-plus', to: ROUTES.areaCreate },
-  { label: 'Đổi khu vực cha', icon: 'git-compare', to: ROUTES.areaChangeParent },
-  { label: 'Phân công nhân sự khu vực', icon: 'users', to: ROUTES.areaAssignStaff },
-  { label: 'Khóa kỳ sản lượng', icon: 'lock', to: ROUTES.outputReviewQueue },
-];
 
 type WorkloadRow = OperationsManagerDashboard['workload'][number];
 
@@ -94,9 +85,6 @@ export function OperationsManagerWorkspace({ user, forbidden, areas, areasError,
               <DataTable columns={WORKLOAD_COLUMNS} rows={data.workload} rowKey={(row) => row.name} emptyText="Phòng chưa có nhân viên Khai thác đang hoạt động." />
             </TableCard>
           )}
-        </div>
-        <div className="dash-main__side">
-          <QuickLinksCard links={QUICK_LINKS} />
         </div>
       </div>
     </>

@@ -12,7 +12,7 @@ import { DECISION_LABELS } from '@/features/contracts/utils/contractStatus';
 import { formatDateTime, formatMoney } from '@/utils/format';
 import type { ActivityItem, StatItem } from '../types/dashboard';
 import { PriceTasksCard } from './PriceTasksCard';
-import { ActionQueueCard, ActivityCard, DashboardHeader, PanelCard, QuickLinksCard, type QueueTab, StatGrid } from './DashboardCards';
+import { ActionQueueCard, ActivityCard, DashboardHeader, PanelCard, type QueueTab, StatGrid } from './DashboardCards';
 import { CodeLink, LOADING, LoadState, Stack, waitingDays } from './workspaceShared';
 
 /** Kết luận pháp lý tóm tắt của hồ sơ, hiển thị cho Ban Giám đốc khi phê duyệt. */
@@ -36,18 +36,6 @@ type LegalDashboardRow = {
   decision?: ApprovalDecision;
   decidedAt?: string;
 };
-
-export const LEGAL_STAFF_QUICK_LINKS = [
-  { label: 'Chờ rà soát pháp lý', icon: 'shield' as const, to: ROUTES.approvalLegal },
-  { label: 'Đã rà soát', icon: 'check' as const, to: ROUTES.approvalLegalDone },
-  { label: 'Danh sách hợp đồng', icon: 'file' as const, to: ROUTES.contracts },
-  { label: 'Theo dõi tiến độ', icon: 'clock' as const, to: ROUTES.approvalTracking },
-];
-
-export const LEGAL_MANAGER_QUICK_LINKS = [
-  { label: 'Phân công người duyệt', icon: 'users' as const, to: ROUTES.approvalAssignments },
-  ...LEGAL_STAFF_QUICK_LINKS,
-];
 
 type LegalAssignmentRow = {
   item: AssignmentItem;
@@ -150,18 +138,6 @@ const REVIEW_CONFIG: Record<'legal' | 'board', ReviewConfig> = {
     monthError: 'Không tải được số liệu phê duyệt trong tháng',
   },
 };
-
-export const BOARD_MEMBER_QUICK_LINKS = [
-  { label: 'Hồ sơ chờ phê duyệt', icon: 'shield' as const, to: ROUTES.approvalBoard },
-  { label: 'Lịch sử phê duyệt', icon: 'history' as const, to: '/phe-duyet/lich-su' },
-  { label: 'Danh sách hợp đồng', icon: 'file' as const, to: ROUTES.contracts },
-  { label: 'Theo dõi tiến độ', icon: 'clock' as const, to: ROUTES.approvalTracking },
-];
-
-export const BOARD_CHAIR_QUICK_LINKS = [
-  { label: 'Phân công người duyệt', icon: 'users' as const, to: ROUTES.approvalAssignments },
-  ...BOARD_MEMBER_QUICK_LINKS,
-];
 
 function inCurrentMonth(value?: string): boolean {
   if (!value) return false;
@@ -400,9 +376,6 @@ export function ReviewWorkspace({
           ) : (
             <PanelCard title={cfg.recentTitle}><p className="pending-records__message">{cfg.noRecent}</p></PanelCard>
           )}
-        </div>
-        <div className="dash-main__side">
-          <QuickLinksCard links={stepKey === 'board' ? BOARD_MEMBER_QUICK_LINKS : LEGAL_STAFF_QUICK_LINKS} />
         </div>
       </div>
     </>

@@ -5,5 +5,5 @@ export { OperationsWorkspace } from './OperationsWorkspaces';
 export { OperationsStaffWorkspace } from './OperationsStaffWorkspace';
 export { OperationsManagerWorkspace } from './OperationsManagerWorkspace';
 export { AccountingWorkspace } from './AccountingWorkspace';
-export { LEGAL_STAFF_QUICK_LINKS, LEGAL_MANAGER_QUICK_LINKS, BOARD_MEMBER_QUICK_LINKS, BOARD_CHAIR_QUICK_LINKS, ReviewWorkspace } from './ReviewWorkspace';
+export { ReviewWorkspace } from './ReviewWorkspace';
 export { AdminWorkspace } from './AdminWorkspace';

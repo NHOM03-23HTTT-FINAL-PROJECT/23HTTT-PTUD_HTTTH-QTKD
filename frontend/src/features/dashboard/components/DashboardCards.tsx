@@ -11,7 +11,6 @@ import type {
   HeaderActions,
   PendingTasks,
   PendingRecord,
-  QuickLink,
   StatItem,
   WorkflowStep,
 } from '../types/dashboard';
@@ -321,22 +320,6 @@ export function PanelCard({ title, subtitle, children, className }: CardProps) {
       </div>
       {children}
     </section>
-  );
-}
-
-export function QuickLinksCard({ links }: { links: QuickLink[] }) {
-  return (
-    <PanelCard title="Truy cập nhanh" className="quick-links">
-      {links.map((link) => (
-        <Link key={link.label} to={link.to} className="quick-link">
-          <span className="icon-box icon-box--md">
-            <Icon name={link.icon} />
-          </span>
-          <span className="quick-link__label">{link.label}</span>
-          <Icon name="arrow-right" className="quick-link__arrow" />
-        </Link>
-      ))}
-    </PanelCard>
   );
 }
 

@@ -28,8 +28,6 @@ export type StatItem = {
 
 export type Badge = { label: string; tone: BadgeTone };
 
-export type QuickLink = { label: string; icon: IconName; to: string };
-
 export type ActivityItem = { title: string; meta: string; tone: 'success' | 'warning' | 'info' | 'danger' };
 
 export type ProgressStep = {
@@ -76,7 +74,6 @@ export type ContractRow = {
 
 export type SalesDashboard = DashboardBase & {
   contracts: ContractRow[];
-  quickLinks: QuickLink[];
   progress: ContractProgress;
 };
 
@@ -138,7 +135,6 @@ export type LegalReviewRow = {
 
 export type LegalDashboard = DashboardBase & {
   reviews: LegalReviewRow[];
-  quickLinks: QuickLink[];
   activities: ActivityItem[];
 };
 
@@ -154,7 +150,6 @@ export type DirectorDashboard = DashboardBase & {
   approvals: ApprovalRow[];
   results: ActivityItem[];
   progress: ContractProgress;
-  quickLinks: QuickLink[];
 };
 
 export type UserRow = {
