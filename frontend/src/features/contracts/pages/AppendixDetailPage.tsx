@@ -18,7 +18,7 @@ import { ContractSection, Summary } from '../components/ContractFormParts';
 import type { AppendixDetail } from '../types/appendix';
 import type { SubmitCheck } from '../types/contract';
 import { appendixSubmitError } from '../utils/appendixSubmitError';
-import { STEP_LABELS } from '../utils/contractStatus';
+import { approvalRoundBadge, STEP_LABELS } from '../utils/contractStatus';
 import { ADJUSTMENT_LABELS, documentBadge, documentErrorMessage, documentFieldErrors } from '../utils/documentPresentation';
 import './Contracts.css';
 import './AppendixDetail.css';
@@ -39,6 +39,7 @@ export function AppendixDetailPage() {
   const [checking, setChecking] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [lifecycleActions, setLifecycleActions] = useState<HTMLDivElement | null>(null);
+  const [lifecycleNotices, setLifecycleNotices] = useState<HTMLDivElement | null>(null);
   const target = useRef(''); target.current = `${code}|${user?.id}`;
   useEffect(() => {
     const controller = new AbortController();
@@ -107,7 +108,9 @@ export function AppendixDetailPage() {
         {reviewCard}
       </>}
     </ContractApprovalPanel>
-    <DocumentLifecyclePanel key={code} code={code} actionTarget={lifecycleActions} onChanged={() => setRetry(n => n + 1)} />
+    <div ref={setLifecycleNotices} className="document-lifecycle__notices" />
+    <DocumentLifecyclePanel key={code} code={code} actionTarget={lifecycleActions}
+      noticeTarget={lifecycleNotices} onChanged={() => setRetry(n => n + 1)} />
     <div className="contract-layout contract-detail-layout">
       <div className="contract-card">
         <ContractSection title="1. Hợp đồng gốc"><div className="contract-customer-snapshot">
@@ -145,7 +148,7 @@ export function AppendixDetailPage() {
         </section>
         <AppendixAttachments key={`${code}|${user.id}`} appendix={appendix} editable={editable} disabled={cancelOpen} onChange={update} onBusyChange={setAttachmentsBusy} />
         <section className="side-card"><h2 className="side-card__title">Tiến độ phê duyệt</h2>
-          {!round ? <p className="side-card__subtitle">Chưa gửi trình duyệt.</p> : <><p className="side-card__subtitle">Lượt {round.no} · trình {formatDateTime(round.submittedAt)}</p>
+          {!round ? <p className="side-card__subtitle">Chưa gửi trình duyệt.</p> : <><p className="side-card__subtitle">Lượt {round.no} · trình {formatDateTime(round.submittedAt)}{round.result === 'withdrawn' && ` · ${approvalRoundBadge(round).label}`}</p>
             <StepTimeline round={round} compact /></>}
         </section>
       </aside>

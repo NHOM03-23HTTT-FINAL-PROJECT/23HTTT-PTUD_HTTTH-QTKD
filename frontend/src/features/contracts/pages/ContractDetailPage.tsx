@@ -342,7 +342,7 @@ export function ContractDetailPage() {
 
           <RecordNotice contract={contract} />
           {reviewNotice}
-          <div ref={setLifecycleNotices} className="document-lifecycle__action-slot" />
+          <div ref={setLifecycleNotices} className="document-lifecycle__notices" />
 
           <div className={`contract-layout contract-detail-layout${reviewCard ? ' contract-detail-layout--review' : ''}`}>
             <ContractInfoSections contract={contract} />

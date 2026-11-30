@@ -70,6 +70,12 @@ export const ROUND_RESULT_BADGE: Record<ApprovalRoundResult, { label: string; to
   withdrawn: { label: 'Đã rút', tone: 'neutral' },
 };
 
+export function approvalRoundBadge(round: Pick<ApprovalRound, 'result' | 'endReason'>) {
+  return round.result === 'withdrawn' && round.endReason === 'DocumentCancelled'
+    ? { label: 'Dừng do hồ sơ bị hủy', tone: 'neutral' as const }
+    : ROUND_RESULT_BADGE[round.result];
+}
+
 export const DECISION_LABELS: Record<ApprovalDecision, string> = {
   approve: 'Chấp thuận',
   revision: 'Yêu cầu chỉnh sửa',

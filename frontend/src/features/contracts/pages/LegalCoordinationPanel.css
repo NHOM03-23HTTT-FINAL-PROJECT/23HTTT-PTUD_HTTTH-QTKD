@@ -86,6 +86,65 @@
   font-size: 13px;
 }
 
+.coordination-inbox,
+.coordination-inbox__group {
+  display: grid;
+  gap: 14px;
+}
+
+.coordination-inbox__group h2 {
+  font-size: 16px;
+}
+
+.coordination-inbox__item {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.coordination-item__summary,
+.coordination-inbox__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.coordination-item__summary {
+  justify-content: space-between;
+}
+
+.coordination-inbox__item h3 {
+  font-size: 15px;
+}
+
+.coordination-message {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.coordination-meta {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.coordination-reply {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+}
+
+.coordination-inbox__form {
+  display: grid;
+  gap: 10px;
+}
+
+.coordination-inbox__form > .btn {
+  justify-self: end;
+}
+
 @media (max-width: 480px) {
   .coordination-dialog__fields {
     grid-template-columns: 1fr;

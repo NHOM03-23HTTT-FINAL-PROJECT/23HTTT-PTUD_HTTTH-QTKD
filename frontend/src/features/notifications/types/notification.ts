@@ -12,6 +12,7 @@ export type NotificationKind =
   | 'RevisionRequested'
   | 'CoordinationRequested'
   | 'CoordinationReplied'
+  | 'CancellationRequest'
   | 'AreaStatusChanged';
 
 export type NotificationRecordType =

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using QTKD.Domain.Contracts;
+using QTKD.Domain.Notifications;
 
 namespace QTKD.Application.Features.Contracts;
 
@@ -39,7 +40,7 @@ public partial class ContractService
             if (sales == actor.Id || board == actor.Id)
                 throw new BusinessException("NO_APPROVER");
             await _management.AddCancellationAsync(current, actor, request.Party, reason, sales, board, ct);
-            await _contracts.NotifyAsync(sales, current.Id, $"Đề nghị hủy {code}: {reason}", ct);
+            await _contracts.NotifyAsync(sales, current.Id, NotificationKinds.CancellationSubmitted(code, reason), ct);
             return new JsonObject { ["contract"] = await Changed(actor, code, "CANCELLATION_REQUESTED", current, reason, ct), ["replayed"] = false };
         }, ct);
     }
@@ -78,10 +79,10 @@ public partial class ContractService
                 await _management.StopApprovalRoundsAsync(current.Id, code, ct);
             }
             if (status == "pending-board")
-                await _contracts.NotifyAsync(pending.BoardAssigneeId!.Value, current.Id, $"Đề nghị hủy {code} chờ Ban Giám đốc quyết định.", ct);
+                await _contracts.NotifyAsync(pending.BoardAssigneeId!.Value, current.Id, NotificationKinds.CancellationForwarded(code), ct);
             if (status is "approved" or "rejected")
             {
-                await _contracts.NotifyAsync(current.OwnerId, current.Id, $"Đề nghị hủy {code}: {(finished ? "được chấp thuận" : "không được chấp thuận")}. {reason}", ct);
+                await _contracts.NotifyAsync(current.OwnerId, current.Id, NotificationKinds.CancellationDecided(code, finished, reason), ct);
                 var destination = JsonNode.Parse(current.CustomerSnapshot)?["email"]?.GetValue<string>() ?? "";
                 await _management.QueueDeliveryAsync(current.Id, id, destination, Object(new { contractCode = code, result = status, reason }).ToJsonString(), ct);
             }

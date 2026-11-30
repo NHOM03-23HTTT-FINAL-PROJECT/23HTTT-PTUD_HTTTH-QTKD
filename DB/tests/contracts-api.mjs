@@ -282,7 +282,10 @@ try {
   assert.equal((await call('/contracts?status=invalid', sales)).status, 422);
   assert.equal((await call('/contracts?keyword=&view=', sales)).status, 200);
   pass('empty optional list filters load normally while invalid status is rejected');
-  assert.equal(options.customers.length, 1);
+  const salesDepartment = data.userAccount.find(u => u.userAccountId === ids.salesStaff).departmentId;
+  const salesOwners = new Set(data.userAccount.filter(u => u.departmentId === salesDepartment).map(u => u.userAccountId));
+  const eligibleCustomers = data.customer.filter(c => c.status === 'Active' && salesOwners.has(c.accountManagerId));
+  assert.deepEqual(options.customers.map(c => c.taxCode).sort(), eligibleCustomers.map(c => c.taxCode).sort());
   assert(!options.areas.some((a) => a.code === 'DEMO-B02'));
   const draft = {
     customerCode: options.customers[0].code,
@@ -650,6 +653,19 @@ try {
   const relatedDocuments = [attachmentName, 'Phạm vi dịch vụ & khu vực thực hiện'];
   assert.equal(coordination.body.responseDueDate, responseDueDate);
   assert.deepEqual(coordination.body.relatedDocuments, relatedDocuments);
+  const inboxItem = async token => {
+    const inbox = await call('/approvals/coordination-inbox', token);
+    assert.equal(inbox.status, 200);
+    return inbox.body.find(item => item.id === coordination.body.id);
+  };
+  const sentItem = await inboxItem(legalStaff);
+  assert.equal(sentItem.isOutgoing, true);
+  assert.equal(sentItem.canReply, false);
+  const receivedItem = await inboxItem(manager);
+  assert.equal(receivedItem.isOutgoing, false);
+  assert.equal(receivedItem.canReply, true);
+  assert.equal(await inboxItem(board), undefined);
+  assert.equal(await inboxItem(legalHead), undefined);
   const publishPath = `/approvals/contracts/${ready.id}/pending-task/retry?step=legal`;
   const notificationsFor = async (token, kind) => {
     const result = await call('/notifications?pageSize=100', token);
@@ -679,6 +695,8 @@ try {
   const received = coordinationInbox.body.find(item => item.id === coordination.body.id);
   assert.equal(received.documentCode, ready.code);
   assert.equal(received.reply, 'Confirmed');
+  assert.equal(received.canReply, false);
+  assert.equal((await inboxItem(legalStaff)).reply, 'Confirmed');
   assert.equal(received.responseDueDate, responseDueDate);
   assert.deepEqual(received.relatedDocuments, relatedDocuments);
   for (let i = 0; i < 2; i++) assert.equal((await call(publishPath, legalStaff, 'POST', {}, randomUUID())).status, 200);
@@ -704,6 +722,8 @@ try {
   const approved = await call(`/approvals/contracts/${ready.id}/decisions`, legalStaff, 'POST', decisionRequest, idempotency);
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
   assert.equal(approved.body.document.steps[2].state, 'unassigned');
+  const senderHistory = await call('/approvals/coordination-inbox', legalStaff);
+  assert.equal(senderHistory.body.find(item => item.id === legacyCoordinationId)?.isClosed, true);
   assert.equal((await call(`/approvals/contracts/${ready.id}/decisions`, legalStaff, 'POST', decisionRequest, idempotency)).status, 200);
   const auditCount = await db.query("SELECT count(*)::int AS n FROM qtkd.audit_log WHERE entity_id=$1 AND action='REVIEW_APPROVED_AND_FORWARDED'", [ready.id]);
   assert.equal(auditCount.rows[0].n, 1);

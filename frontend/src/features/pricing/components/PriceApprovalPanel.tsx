@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
@@ -6,6 +6,7 @@ import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { Alert } from '@/components/feedback/Alert';
+import { ApprovalTimeline } from '@/components/feedback/ApprovalTimeline';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { SelectField } from '@/components/form/SelectField';
 import { Icon } from '@/components/icon/Icon';
@@ -45,6 +46,26 @@ const DECISION_HINT: Record<Decision, string> = {
 };
 // Stored snapshots may lack dates, which formatDate cannot render.
 const snapshotDate = (value?: string | null) => value ? formatDate(value) : '—';
+
+function priceStep(step: Step, round: Round, managers: Progress['assignmentManagers']) {
+  const needsAssignment = round.result === 'Running' && !step.assigneeId
+    && step.order === 2 && round.steps.some(previous => previous.order === 1 && previous.decision === 'Approve');
+  const state = step.decision === 'Approve' || step.status === 'Completed' && !step.decision ? 'done'
+    : step.decision ? 'stopped'
+      : step.status === 'Skipped' ? 'skipped'
+        : needsAssignment ? 'unassigned'
+          : step.status === 'Reviewing' ? 'reviewing'
+            : step.status === 'Pending' ? 'pending-accept' : 'waiting';
+  const label = step.decision ? LABEL[step.decision] ?? step.decision
+    : needsAssignment ? 'Chờ phân công' : LABEL[step.status] ?? step.status;
+  const tone = state === 'done' ? 'success' : step.decision === 'Reject' ? 'danger'
+    : state === 'unassigned' || state === 'stopped' ? 'warning'
+      : state === 'reviewing' || state === 'pending-accept' ? 'accent' : 'neutral';
+  const at = step.decidedAt ?? step.assignedAt;
+  const meta = step.assigneeName ? [step.assigneeName, at && formatDateTime(at)].filter(Boolean).join(' · ')
+    : needsAssignment ? managers.map(manager => manager.name).join(', ') : undefined;
+  return { id: step.id, label: step.name, state, badge: { label, tone }, meta } as const;
+}
 export function approvalError(error: unknown): string {
   const messages: Record<string, string> = {
     CUSTOMER_CONFIRMATION_REQUIRED: 'Cần khách hàng đồng ý nội dung hiện tại kèm tài liệu xác nhận.',
@@ -173,9 +194,6 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
     finally { lock.current = false; setBusy(false); }
   }
   const latest = data?.rounds.reduce<Round | undefined>((a, r) => (!a || r.no > a.no ? r : a), undefined);
-  const stepText = (r: Round, s: Step) => s.decision ? `${LABEL[s.decision]} · ${s.assigneeName ?? ''}${s.decidedAt ? ' · ' + formatDateTime(s.decidedAt) : ''}`
-    : s.assigneeName ? `${s.status === 'Completed' ? 'Đã xử lý' : LABEL[s.status] ?? s.status} · ${s.assigneeName}`
-      : r.result === 'Running' && s.order === 2 ? `Chờ phân công: ${data?.assignmentManagers.map(m => m.name).join(', ') || 'Đầu mối Ban Giám đốc chưa được cấu hình'}` : 'Chưa phân công';
   const rejection = price.status === 'Rejected' && latest?.result === 'Rejected' ? latest.steps.find(s => s.decision === 'Reject') : undefined;
   const canDecide = Boolean(step && data?.version === price.version && data.canDecide && user?.permissions.has('approvals.approve'));
   const decisionLabel = decision === 'approve' && step?.order === 1 ? 'Phê duyệt và chuyển Ban Giám đốc' : ACTION[decision];
@@ -222,19 +240,15 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
     </section>}
     {children}
     <section id="price-approval" className="price-card" aria-labelledby="price-approval-title">
-    <h2 id="price-approval-title">Lượt duyệt</h2>
-    <p className="price-card__hint">Hệ thống ghi nhận khi trình; bản nội dung trình không sửa được. {data && <>Cập nhật {formatDateTime(data.asOf)} · <button type="button" className="price-link" disabled={busy} onClick={() => setRevision(n => n + 1)}>Làm mới</button></>}</p>
+    <h2 id="price-approval-title">Tiến độ phê duyệt</h2>
+    {data && <p className="price-card__hint">Cập nhật {formatDateTime(data.asOf)} · <button type="button" className="price-link" disabled={busy} onClick={() => setRevision(n => n + 1)}>Làm mới</button></p>}
     {error && !action && <Alert tone="danger" title="Chưa tải được kết quả">{error}</Alert>}
     {!data ? <p role="status">{error ? 'Có thể thử tải lại.' : 'Đang tải tiến độ…'}</p> : <>
-      {!latest && <p>Chưa có lượt trình duyệt.</p>}
-      {latest && <dl className="price-meta">
-        <dt>Lượt</dt><dd>Lượt {latest.no} · {LABEL[latest.result] ?? latest.result}</dd>
-        <dt>Người trình</dt><dd>{latest.submittedByName} · {formatDateTime(latest.submittedAt)}</dd>
-        {latest.steps.map(s => <Fragment key={s.id}><dt>Bước {s.order} · {s.name}</dt>
-          <dd><StatusBadge label={stepText(latest, s)} tone={s.decision === 'Approve' ? 'success' : s.decision === 'Reject' ? 'danger' : s.decision ? 'warning' : 'neutral'} />
-            {s.comment && <span className="price-table__sub"> {s.comment}</span>}</dd></Fragment>)}
-        <dt>Bản nội dung trình</dt><dd>Đã cố định · nội dung bản {latest.version}</dd>
-      </dl>}
+      {!latest && <StatusBadge label="Chưa gửi trình duyệt" />}
+      {latest && <>
+        <p className="price-card__hint">Lượt {latest.no} · {LABEL[latest.result] ?? latest.result} · trình {formatDateTime(latest.submittedAt)}</p>
+        <ApprovalTimeline compact steps={latest.steps.map(step => priceStep(step, latest, data.assignmentManagers))} />
+      </>}
       {!!data.rounds.length && <details className="price-rounds"><summary>Chi tiết các lượt, nội dung và căn cứ đã trình</summary>
       {data.rounds.map(r => <article key={r.id} className="side-card">
         <h3>Lượt {r.no} · {LABEL[r.result] ?? r.result}</h3><p>{r.submittedByName} · {formatDateTime(r.submittedAt)} · bản nội dung {r.version}</p>

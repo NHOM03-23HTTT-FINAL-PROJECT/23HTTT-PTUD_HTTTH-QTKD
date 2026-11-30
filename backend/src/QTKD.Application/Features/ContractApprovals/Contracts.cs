@@ -24,7 +24,14 @@ public sealed record ReviewRelatedAppendix(string Code, string Title, string Sta
     DateOnly EffectiveFrom, DateOnly? AppliesUntil, bool Overlaps);
 public sealed record ReviewCoordination(Guid Id, Guid DocumentId, Guid RoundId, string Department, string Content,
     string RequestedBy, DateTime RequestedAt, string? Reply = null, string? RepliedBy = null, DateTime? RepliedAt = null,
-    string DocumentCode = "", DateOnly? ResponseDueDate = null, IReadOnlyList<string>? RelatedDocuments = null);
+    string DocumentCode = "", DateOnly? ResponseDueDate = null, IReadOnlyList<string>? RelatedDocuments = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid? RequesterId { get; init; }
+    public bool IsOutgoing { get; init; }
+    public bool CanReply { get; init; }
+    public bool IsClosed { get; init; }
+}
 public sealed record CoordinationRequest(ReviewRequest Expected, string Department, string Content, DateOnly? ResponseDueDate,
     IReadOnlyList<Guid>? AttachmentIds = null, bool IncludeDocumentSection = false);
 public sealed record CoordinationReply(string Reply);

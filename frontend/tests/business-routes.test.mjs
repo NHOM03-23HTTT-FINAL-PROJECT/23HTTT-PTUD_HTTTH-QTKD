@@ -101,6 +101,14 @@ test('signing notifications open assigned signing queue and still require contra
   }
 });
 
+test('cancellation notifications open the request on contract or appendix details', () => {
+  const viewer = { permissions: new Set(['contracts.view']) };
+  const item = { kind: 'CancellationRequest', recordType: 'Contract', recordId: 'document-uuid', recordCode: 'HD-000001' };
+  assert.equal(api.notificationTarget(item, viewer)?.path, '/hop-dong/HD-000001#de-nghi-huy');
+  assert.equal(api.notificationTarget({ ...item, recordCode: 'PL-000002' }, viewer)?.path, '/phu-luc/PL-000002#de-nghi-huy');
+  assert.equal(api.notificationTarget(item, { permissions: new Set() }), null);
+});
+
 hooks.deregister();
 const user = {
   id: 'd14a4fc3-7a75-47a1-8093-dca852923864', username: 'synthetic-manager', fullName: 'Test Manager',

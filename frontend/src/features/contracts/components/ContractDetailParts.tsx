@@ -3,6 +3,7 @@ import { Button, ButtonLink } from '@/components/button/Button';
 import { formatFileSize } from '@/features/contracts/components/ContractFileUpload';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { ApprovalTimeline } from '@/components/feedback/ApprovalTimeline';
 import { ROUTES } from '@/constants/routes';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
 import { contractsApi } from '../api/contractsApi';
@@ -11,6 +12,7 @@ import {
   CONTRACT_STATUS_BADGE,
   DECISION_LABELS,
   latestRound,
+  approvalRoundBadge,
   STEP_STATE_BADGE,
 } from '../utils/contractStatus';
 import { ContractSection, CustomerSnapshot, Summary } from './ContractFormParts';
@@ -217,7 +219,7 @@ export function ProgressSummaryCard({ contract }: { contract: Contract }) {
         <>
           <p className="side-card__subtitle">
             Lượt {round.no} · trình {formatDateTime(round.submittedAt)}
-            {round.result === 'withdrawn' ? ' · đã rút' : ''}
+            {round.result === 'withdrawn' ? ` · ${approvalRoundBadge(round).label}` : ''}
           </p>
           <StepTimeline round={round} compact />
         </>
@@ -252,39 +254,18 @@ export function StepTimeline({
   showComments?: boolean;
 }) {
   return (
-    <ol className={compact ? 'contract-steps contract-steps--compact' : 'contract-steps'}>
-      {round.steps.map((step, index) => {
-        const badge =
-          step.state === 'stopped' && step.decision
-            ? {
-                label: DECISION_LABELS[step.decision],
-                tone: step.decision === 'reject' ? ('danger' as const) : ('warning' as const),
-              }
-            : STEP_STATE_BADGE[step.state];
-        return (
-          <li key={step.key} className={`contract-steps__item contract-steps__item--${step.state}`}>
-            <span className="contract-steps__marker">
-              {step.state === 'done' ? <Icon name="check" size={14} /> : index + 1}
-            </span>
-            <div className="contract-steps__body">
-              <div className="contract-steps__head">
-                <strong>{step.label}</strong>
-                <StatusBadge label={badge.label} tone={badge.tone} />
-              </div>
-              <span className="contract-steps__meta">{stepMeta(step)}</span>
-              {!compact &&
-                showComments &&
-                step.comment &&
-                (step.state === 'done' || step.state === 'stopped') && (
-                  <p className="contract-steps__comment">
-                    “{step.comment}”{step.reviewedVersion ? ` · phiên bản ${step.reviewedVersion}` : ''}
-                  </p>
-                )}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
+    <ApprovalTimeline compact={compact} steps={round.steps.map(step => {
+      const badge =
+        step.state === 'stopped' && step.decision
+          ? {
+              label: DECISION_LABELS[step.decision],
+              tone: step.decision === 'reject' ? ('danger' as const) : ('warning' as const),
+            }
+          : STEP_STATE_BADGE[step.state];
+      const comment = !compact && showComments && step.comment && (step.state === 'done' || step.state === 'stopped')
+        ? `“${step.comment}”${step.reviewedVersion ? ` · phiên bản ${step.reviewedVersion}` : ''}` : undefined;
+      return { id: step.key, label: step.label, state: step.state, badge, meta: stepMeta(step), comment };
+    })} />
   );
 }
 

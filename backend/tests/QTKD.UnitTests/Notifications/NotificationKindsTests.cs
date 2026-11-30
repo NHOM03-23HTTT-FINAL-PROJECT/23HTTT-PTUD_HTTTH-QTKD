@@ -27,6 +27,10 @@ public sealed class NotificationKindsTests
         { NotificationKinds.SigningAssignedMessage("HD-000001", "HĐ A"), NotificationKinds.SigningAssigned },
         { NotificationKinds.SigningReadyMessage("PL-000001", "Phụ lục A"), NotificationKinds.SigningReady },
         { NotificationKinds.SigningDeclinedMessage("HD-000001", "HĐ A", "Sai giá"), NotificationKinds.SigningDeclined },
+        { NotificationKinds.CancellationSubmitted("HD-000001", "Khách hàng đề nghị"), NotificationKinds.CancellationRequest },
+        { NotificationKinds.CancellationForwarded("PL-000001"), NotificationKinds.CancellationRequest },
+        { NotificationKinds.CancellationDecided("HD-000001", false, "Cần xác minh"), NotificationKinds.CancellationRequest },
+        { "Đề nghị hủy HD-000001: Khách hàng đề nghị", NotificationKinds.CancellationRequest },
     };
 
     [Theory]

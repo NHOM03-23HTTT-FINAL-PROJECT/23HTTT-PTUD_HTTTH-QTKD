@@ -18,17 +18,23 @@ public sealed class ContractCoordinationRepository(QtkdDbContext db, IHttpContex
 
     public async Task<IReadOnlyList<ReviewCoordination>> ListAsync(Guid? contractId, CancellationToken ct)
     {
-        // One entry per request (ordered by request id), preferring a reply, then the newest.
-        // Keep recognizing the immutable legacy action name.
+        // Match each response to the original audit actor, including legacy requests.
         var rows = await (from audit in db.AuditLogs.AsNoTracking()
                           join contract in db.Contracts.AsNoTracking() on audit.EntityId equals contract.ContractId
                           where audit.EntityType == "ContractCoordination" && (contractId == null || audit.EntityId == contractId)
-                          select new { audit.Action, audit.ActedAt, audit.ValueAfter, contract.ContractCode }).ToListAsync(ct);
+                              && (audit.Action == Requested || audit.Action == Replied
+                                  || audit.Action == "coordination-request" || audit.Action == "coordination-reply")
+                          select new { audit.Action, audit.ActedAt, audit.ActorId, audit.ValueAfter, contract.ContractCode }).ToListAsync(ct);
         return rows
-            .Select(r => new { r.Action, r.ActedAt, Value = JsonSerializer.Deserialize<ReviewCoordination>(r.ValueAfter!)! with { DocumentCode = r.ContractCode } })
-            .GroupBy(r => r.Value.Id.ToString(), StringComparer.Ordinal)
-            .OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => g.OrderBy(r => r.Action is "coordination-reply" or Replied ? 0 : 1).ThenByDescending(r => r.ActedAt).First().Value)
+            .Select(r => new { r.Action, r.ActedAt, r.ActorId, Value = JsonSerializer.Deserialize<ReviewCoordination>(r.ValueAfter!)! with { DocumentCode = r.ContractCode } })
+            .GroupBy(r => r.Value.Id)
+            .Select(group =>
+            {
+                var request = group.Where(r => r.Action is Requested or "coordination-request").MinBy(r => r.ActedAt);
+                var latest = group.OrderBy(r => r.Action is Replied or "coordination-reply" ? 0 : 1)
+                    .ThenByDescending(r => r.ActedAt).First();
+                return latest.Value with { RequesterId = request?.ActorId };
+            })
             .ToArray();
     }
 
