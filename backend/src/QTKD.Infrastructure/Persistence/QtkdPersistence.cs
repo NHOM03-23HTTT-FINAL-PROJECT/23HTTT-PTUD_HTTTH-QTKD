@@ -33,6 +33,10 @@ public static class QtkdPersistence
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<ISalesDashboardRepository, SalesDashboardRepository>();
         services.AddScoped<ISalesManagerDashboardRepository, SalesManagerDashboardRepository>();
+        services.AddScoped<IAccountingDashboardRepository, AccountingDashboardRepository>();
+        services.AddScoped<ILegalDashboardRepository, LegalDashboardRepository>();
+        services.AddScoped<IAdminDashboardRepository, AdminDashboardRepository>();
+        services.AddScoped<IBoardDashboardRepository, BoardDashboardRepository>();
         services.AddScoped<IOperationsDashboardRepository, OperationsDashboardRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<INotificationDeliveryRepository, NotificationDeliveryRepository>();

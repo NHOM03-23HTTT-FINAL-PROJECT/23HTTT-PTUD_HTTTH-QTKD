@@ -54,6 +54,10 @@ public class AreaFilterQuery
     public string? ParentCode { get; set; }
     /// <summary>True keeps only areas missing area (m²) or capacity, the "Thiếu thông tin" dashboard card.</summary>
     public bool Incomplete { get; set; }
+    /// <summary>True keeps only areas assigned directly to the caller, without their sub-areas.</summary>
+    public bool AssignedOnly { get; set; }
+    /// <summary>"unassigned" or "expiring", judged by assignments of the caller's department.</summary>
+    public string? Staffing { get; set; }
     /// <summary>Customer code, name or tax code of a contract with an item in the area.</summary>
     public string? Customer { get; set; }
     /// <summary>Code or title of a contract with an item in the area.</summary>

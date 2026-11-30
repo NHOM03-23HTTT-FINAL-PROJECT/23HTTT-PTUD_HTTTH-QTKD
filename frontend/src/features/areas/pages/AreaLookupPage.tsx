@@ -18,6 +18,7 @@ import {
   type AreaListItem,
   type AreaSearchQuery,
   type AreaSearchResult,
+  type AreaStaffingFilter,
   type AreaStatusFilter,
   type AreaTypeCode,
 } from '../types/area';
@@ -69,6 +70,12 @@ const STATUS_OPTIONS: { value: AreaStatusFilter; label: string }[] = [
   { value: 'all', label: 'Tất cả' },
 ];
 
+const STAFFING_OPTIONS: { value: AreaStaffingFilter; label: string }[] = [
+  { value: '', label: 'Tất cả' },
+  { value: 'unassigned', label: 'Chưa có người phụ trách' },
+  { value: 'expiring', label: 'Sắp hết hạn (30 ngày)' },
+];
+
 const RESULT_SUFFIX: Record<AreaStatusFilter, string> = {
   active: 'khu vực đang hoạt động',
   suspended: 'khu vực tạm ngưng',
@@ -83,6 +90,7 @@ const DEBOUNCE_MS = 400;
 function readQuery(params: URLSearchParams): AreaSearchQuery {
   const status = params.get('status');
   const type = params.get('type');
+  const staffing = params.get('staffing');
   return {
     keyword: (params.get('q') ?? '').slice(0, KEYWORD_MAX_LENGTH),
     status: status === 'suspended' || status === 'all' ? status : 'active',
@@ -90,6 +98,8 @@ function readQuery(params: URLSearchParams): AreaSearchQuery {
     parentCode: params.get('parent') ?? '',
     page: Math.max(1, Number(params.get('page')) || 1),
     incomplete: params.get('missing') === 'info',
+    assignedOnly: params.get('scope') === 'assigned',
+    staffing: staffing === 'unassigned' || staffing === 'expiring' ? staffing : '',
     customer: (params.get('customer') ?? '').slice(0, KEYWORD_MAX_LENGTH),
     contract: (params.get('contract') ?? '').slice(0, KEYWORD_MAX_LENGTH),
   };
@@ -102,6 +112,8 @@ function toParams(query: AreaSearchQuery, view: ViewMode, defaultView: ViewMode)
   if (query.type) params.set('type', query.type);
   if (query.parentCode) params.set('parent', query.parentCode);
   if (query.incomplete) params.set('missing', 'info');
+  if (query.assignedOnly) params.set('scope', 'assigned');
+  if (query.staffing) params.set('staffing', query.staffing);
   if (query.customer) params.set('customer', query.customer);
   if (query.contract) params.set('contract', query.contract);
   if (query.page > 1) params.set('page', String(query.page));
@@ -204,7 +216,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
     setSearchParams(toParams(DEFAULT_QUERY, view, text.defaultView));
   }
 
-  const filtered = query.keyword !== '' || query.status !== DEFAULT_QUERY.status || query.type !== '' || query.parentCode !== '' || !!query.incomplete
+  const filtered = query.keyword !== '' || query.status !== DEFAULT_QUERY.status || query.type !== '' || query.parentCode !== '' || !!query.incomplete || !!query.assignedOnly || !!query.staffing
     || !!query.customer || !!query.contract;
   const shown = state.kind === 'ok' ? state.result : state.kind === 'loading' ? lastResult.current : null;
   const subtitle =
@@ -317,6 +329,37 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
             </select>
             <Icon name="chevron" />
           </label>
+          <label className={query.incomplete ? 'area-filters__select area-filters__select--active' : 'area-filters__select'}>
+            <span className="visually-hidden">Thông số kỹ thuật</span>
+            <select value={query.incomplete ? 'info' : ''} onChange={(e) => update({ incomplete: e.target.value === 'info' })}>
+              <option value="">Thông số: Tất cả</option>
+              <option value="info">Thông số: Thiếu diện tích hoặc sức chứa</option>
+            </select>
+            <Icon name="chevron" />
+          </label>
+          {user?.primaryRole.code === 'NV_KT' && (
+            <label className={query.assignedOnly ? 'area-filters__select area-filters__select--active' : 'area-filters__select'}>
+              <span className="visually-hidden">Phạm vi phân công</span>
+              <select value={query.assignedOnly ? 'assigned' : ''} onChange={(e) => update({ assignedOnly: e.target.value === 'assigned' })}>
+                <option value="">Phạm vi: Gồm khu vực con</option>
+                <option value="assigned">Phạm vi: Phân công trực tiếp</option>
+              </select>
+              <Icon name="chevron" />
+            </label>
+          )}
+          {user?.primaryRole.code === 'TP_KT' && (
+            <label className={query.staffing ? 'area-filters__select area-filters__select--active' : 'area-filters__select'}>
+              <span className="visually-hidden">Phân công nhân sự</span>
+              <select value={query.staffing ?? ''} onChange={(e) => update({ staffing: e.target.value as AreaStaffingFilter })}>
+                {STAFFING_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    Phân công: {option.label}
+                  </option>
+                ))}
+              </select>
+              <Icon name="chevron" />
+            </label>
+          )}
           <button type="button" className="area-filters__reset" onClick={reset}>
             Đặt lại
           </button>
@@ -355,6 +398,8 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
               label={`Trạng thái: ${STATUS_OPTIONS.find((o) => o.value === query.status)!.label}`}
               onRemove={query.status === 'active' ? undefined : () => update({ status: 'active' })}
             />
+            {query.staffing && <Chip label={`Phân công: ${STAFFING_OPTIONS.find((o) => o.value === query.staffing)!.label}`} onRemove={() => update({ staffing: '' })} />}
+            {query.assignedOnly && <Chip label="Phân công trực tiếp" onRemove={() => update({ assignedOnly: false })} />}
             {query.incomplete && <Chip label="Thiếu diện tích hoặc sức chứa" onRemove={() => update({ incomplete: false })} />}
             {query.customer && <Chip label={`Khách hàng: "${query.customer}"`} onRemove={() => update({ customer: '' })} />}
             {query.contract && <Chip label={`Hợp đồng: "${query.contract}"`} onRemove={() => update({ contract: '' })} />}

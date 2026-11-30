@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Alert } from '@/components/feedback/Alert';
 import { ButtonLink } from '@/components/button/Button';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { salesDashboardApi } from '@/features/dashboard/api/salesDashboardApi';
 import { formatDate } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
+import { priceTasksApi } from '../api/priceTasksApi';
 import type { PriceListSummary } from '../types/priceList';
 import { confirmationBadge, PRICE_LIST_STATUS_BADGE, priceListErrorMessage, statusLabel } from '../utils/priceListPresentation';
 import './PriceList.css';
 
-type State = { kind: 'loading' } | { kind: 'ok'; items: PriceListSummary[] } | { kind: 'error'; error: unknown };
+type State = { kind: 'loading' } | { kind: 'ok'; items: PriceListSummary[]; myCodes: Set<string>; assignCodes: Set<string> } | { kind: 'error'; error: unknown };
 
 type CustomerGroup = { code: string; name: string; contracts: { code: string; lists: PriceListSummary[] }[] };
+
+const MY_TASKS = 'cho-toi-xu-ly';
+const MY_ASSIGNMENTS = 'cho-phan-cong';
 
 const STATUS_LABELS = [...new Set(Object.values(PRICE_LIST_STATUS_BADGE).map((b) => b.label))];
 
@@ -32,26 +37,46 @@ function group(items: PriceListSummary[]): CustomerGroup[] {
   return [...customers.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
 }
 
+/** Nhân viên lấy theo hàng đợi ở trang làm việc để khớp số trên thẻ; người duyệt lấy theo việc chờ duyệt. */
+async function loadMyCodes(isSalesStaff: boolean, canApprove: boolean, signal: AbortSignal): Promise<{ mine: string[]; assign: string[] }> {
+  if (isSalesStaff) {
+    const { tasks } = await salesDashboardApi.get(signal);
+    return { mine: tasks.filter((t) => t.recordType === 'PriceList').map((t) => t.code), assign: [] };
+  }
+  if (!canApprove) return { mine: [], assign: [] };
+  const tasks = await priceTasksApi.list(signal);
+  return {
+    mine: tasks.filter((t) => t.kind === 'ReviewStep' || t.kind === 'Approve').map((t) => t.code),
+    assign: tasks.filter((t) => t.kind === 'Assign').map((t) => t.code),
+  };
+}
+
 /** Danh sách bảng giá theo khách hàng và hợp đồng; chọn một bảng giá để xem chi tiết. */
 export function PriceListListPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('');
+  const [params, setParams] = useSearchParams();
+  const canApprove = user?.permissions.has('approvals.approve') ?? false;
+  const isSalesStaff = user?.primaryRole.code === 'NV_KD';
+  const myTasksLabel = isSalesStaff ? 'Cần tôi xử lý' : canApprove ? 'Chờ tôi duyệt' : null;
+  const canAssign = user?.primaryRole.code === 'TGD';
+  const status = params.get('trang-thai') ?? '';
 
   useEffect(() => {
     const controller = new AbortController();
-    priceListsApi.list(controller.signal)
-      .then((items) => setState({ kind: 'ok', items }))
+    Promise.all([priceListsApi.list(controller.signal), loadMyCodes(isSalesStaff, canApprove, controller.signal)])
+      .then(([items, codes]) => setState({ kind: 'ok', items, myCodes: new Set(codes.mine), assignCodes: new Set(codes.assign) }))
       .catch((error) => { if (!controller.signal.aborted) setState({ kind: 'error', error }); });
     return () => controller.abort();
-  }, []);
+  }, [isSalesStaff, canApprove]);
 
   const groups = useMemo(() => {
     if (state.kind !== 'ok') return [];
     const q = normalize(search.trim());
-    return group(state.items.filter((i) => (!status || statusLabel(i.status) === status)
+    return group(state.items.filter((i) => (!status || (status === MY_TASKS ? state.myCodes.has(i.code)
+      : status === MY_ASSIGNMENTS ? state.assignCodes.has(i.code) : statusLabel(i.status) === status))
       && (!q || [i.code, i.customerCode, i.customerName, i.contractCode].some((v) => normalize(v).includes(q)))));
   }, [state, search, status]);
 
@@ -67,8 +92,10 @@ export function PriceListListPage() {
       </div>
       <div className="price-filter">
         <input className="price-input" type="search" placeholder="Tìm mã bảng giá, khách hàng, hợp đồng…" aria-label="Tìm bảng giá" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select className="price-input" aria-label="Lọc theo trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>
+        <select className="price-input" aria-label="Lọc theo trạng thái" value={status} onChange={(e) => setParams(e.target.value ? { 'trang-thai': e.target.value } : {}, { replace: true })}>
           <option value="">Tất cả trạng thái</option>
+          {myTasksLabel && <option value={MY_TASKS}>{myTasksLabel}</option>}
+          {canAssign && <option value={MY_ASSIGNMENTS}>Chờ tôi phân công</option>}
           {STATUS_LABELS.map((label) => <option key={label} value={label}>{label}</option>)}
         </select>
       </div>

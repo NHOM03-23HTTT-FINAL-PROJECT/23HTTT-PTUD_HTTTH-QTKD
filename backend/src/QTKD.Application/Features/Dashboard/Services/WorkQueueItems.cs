@@ -12,6 +12,8 @@ internal static class WorkQueueItems
         ["Area"] = "Khu vực", ["VolumePeriod"] = "Kỳ sản lượng",
     };
 
+    public const int OverdueAcceptDays = 3;
+
     public static string LabelOf(string recordType) => RecordLabels[recordType];
 
     public static int Days(DateTime from, DateTime now) => Math.Max(0, (int)Math.Floor((now - from).TotalDays));

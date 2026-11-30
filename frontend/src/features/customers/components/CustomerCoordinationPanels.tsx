@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from '@/components/feedback/Alert';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { Button } from '@/components/button/Button';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
@@ -15,13 +16,16 @@ export function CustomerCoordinationInbox() {
   const [replies, setReplies] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [reload, setReload] = useState(0);
   const inFlight = useRef(false);
+  useAutoRefresh(() => setReload(n => n + 1));
   useEffect(() => {
     let active = true;
-    customerCoordinationApi.inbox().then(v => { if (active) setItems(v); })
-      .catch(() => { if (active) setError('Không thể tải yêu cầu phối hợp về khách hàng.'); });
+    customerCoordinationApi.inbox().then(v => { if (active) { setItems(v); setLoadError(''); } })
+      .catch(() => { if (active) setLoadError('Không thể tải yêu cầu phối hợp về khách hàng. Hệ thống sẽ tự thử lại.'); });
     return () => { active = false; };
-  }, []);
+  }, [reload]);
   async function reply(item: CustomerCoordination) {
     const text = replies[item.id]?.trim();
     if (inFlight.current || !text) return;
@@ -30,13 +34,14 @@ export function CustomerCoordinationInbox() {
       const saved = await customerCoordinationApi.reply(item.id, text);
       setItems(v => v?.map(i => i.id === saved.id ? saved : i)); setError('');
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 409 ? 'Yêu cầu này đã được phòng bạn phản hồi. Hãy tải lại trang.' : 'Chưa ghi nhận được phản hồi. Hãy thử lại.');
+      setError(e instanceof ApiError && e.status === 409 ? 'Yêu cầu này đã được phòng bạn phản hồi. Danh sách đã được làm mới.' : 'Chưa ghi nhận được phản hồi. Hãy thử lại.');
+      setReload(n => n + 1);
     } finally { inFlight.current = false; setBusy(false); }
   }
   return <section className="customer-card">
     <div className="customer-card__heading"><h2>Khách hàng tạm ngưng cần phòng bạn phối hợp</h2>
       <p>Xử lý phần việc được giao rồi phản hồi để Trưởng phòng Kinh doanh theo dõi và xem xét kích hoạt lại.</p></div>
-    {error && <Alert tone="danger" title="Chưa hoàn tất">{error}</Alert>}
+    {(error || loadError) && <Alert tone="danger" title="Chưa hoàn tất">{error || loadError}</Alert>}
     {items && !items.length && <p>Chưa có yêu cầu phối hợp nào về khách hàng.</p>}
     {items?.map(item => <article className="directory-person" key={item.id}><div>
       <strong>{item.customerCode} · {item.customerName}</strong>{' '}

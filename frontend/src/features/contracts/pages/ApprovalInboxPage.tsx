@@ -8,6 +8,8 @@ import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Pagination } from '@/components/data-table/Pagination';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { legalDashboardApi } from '@/features/dashboard/api/legalDashboardApi';
+import { ApiError } from '@/lib/http/client';
 import { formatDateTime, formatMoney, todayIso } from '@/utils/format';
 import { approvalApi, approvalReviewPath } from '../api/approvalApi';
 import { APPROVALS_CHANGED } from '../api/approvalEvents';
@@ -32,6 +34,14 @@ const EFFECTIVITY = [
   { value: 'within', label: 'Trong thời hạn' },
   { value: 'expired', label: 'Đã hết thời hạn' },
 ];
+const RESULTS = [
+  { value: 'approve', label: DECISION_LABELS.approve, decisions: ['approve'] },
+  { value: 'open', label: 'Đang yêu cầu sửa hoặc bị từ chối', decisions: ['revision', 'reject'] },
+  { value: 'revision', label: DECISION_LABELS.revision, decisions: ['revision'] },
+  { value: 'reject', label: DECISION_LABELS.reject, decisions: ['reject'] },
+];
+const PERIODS = [{ value: 'month', label: 'Tháng này' }];
+const vietnamMonth = (time: number) => new Date(time + 7 * 3_600_000).toISOString().slice(0, 7);
 const SORTS = [
   { value: 'updated-desc', label: 'Cập nhật gần nhất' },
   { value: 'updated-asc', label: 'Cập nhật lâu nhất' },
@@ -44,6 +54,8 @@ type InboxRow = Pick<ApprovalInboxItem, 'code' | 'title' | 'customerName' | 'val
   documentType?: 'contract' | 'appendix';
   state?: 'pending-accept' | 'reviewing';
   areas: string[];
+  comment?: string | null;
+  stillOpen?: boolean;
   roundNo: number;
   stepOrder: number | undefined;
   stepCount: number;
@@ -98,8 +110,10 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
   // UC-CHUNG-07: thẻ chỉ số mở đúng danh sách con (Chờ tiếp nhận / Đang rà soát) để số đếm khớp số dòng.
   const requestedState = params.get('state');
   const stateFilter = !done && (requestedState === 'pending-accept' || requestedState === 'reviewing') ? requestedState : null;
+  const resultFilter = done ? RESULTS.find(item => item.value === params.get('result')) : undefined;
+  const thisMonthOnly = done && params.get('period') === 'month';
   const title = done ? 'Hồ sơ đã rà soát' : copy.title;
-  useEffect(() => { setPage(1); }, [step, done, stateFilter]);
+  useEffect(() => { setPage(1); }, [step, done, stateFilter, resultFilter, thisMonthOnly]);
 
   useEffect(() => {
     const refresh = () => {
@@ -121,7 +135,10 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
     if (!user) return;
     const controller = new AbortController();
     setLoad({ kind: 'loading' });
-    const request: Promise<InboxRow[]> = approvalApi.inbox(step, done, controller.signal).then(docs => docs.map(d => {
+    // "Đã rà soát" liệt kê từng lượt kết luận để khớp số trên thẻ, kể cả lượt trước khi hồ sơ được trình lại.
+    const request: Promise<InboxRow[]> = done ? legalDashboardApi.conclusions(controller.signal).then(rows => rows.map(r => ({
+      ...r, detailCode: r.code, updatedAt: r.decidedAt, assignedAt: undefined, previousStep: undefined,
+    }))) : approvalApi.inbox(step, done, controller.signal).then(docs => docs.map(d => {
         const reviewed = d.steps.find(s => s.key === step && s.assigneeId === user.id);
         return { code: d.code || d.id, detailCode: d.code, reviewId: d.id, documentType: d.documentType, title: d.title, customerName: d.customerName,
           value: d.value, status: d.status, submittedAt: d.submittedAt,
@@ -140,6 +157,7 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
       .catch((error) => {
         if (controller.signal.aborted) return;
         if (error instanceof ContractActionError && error.code === 'SESSION_ENDED') endSession(error.sessionStatus ?? 'expired');
+        else if (error instanceof ApiError && error.status === 401) endSession('expired');
         else setLoad({ kind: 'error', message: approvalError(error) });
       });
     return () => controller.abort();
@@ -154,6 +172,8 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
   const visibleItems = items.filter(row =>
     (!stateFilter || row.state === stateFilter) && (!submitter || submitter === row.submittedByName) &&
     (!area || row.areas.includes(area)) && matchesEffectivity(row, effectivity, today) &&
+    (!resultFilter || (resultFilter.decisions.includes(row.decision ?? '') && (resultFilter.value !== 'open' || !!row.stillOpen))) &&
+    (!thisMonthOnly || (!!row.decidedAt && vietnamMonth(Date.parse(row.decidedAt)) === vietnamMonth(Date.now()))) &&
     searchKey(`${row.code} ${row.title} ${row.customerName}`).includes(search))
     .sort((a, b) => {
       const byTime = sort === 'submitted-desc' ? Date.parse(b.submittedAt) - Date.parse(a.submittedAt)
@@ -165,15 +185,17 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
     if (load.kind === 'ok' && page !== requestedPage) setPage(page);
   }, [load.kind, page, requestedPage]);
   const pageItems = visibleItems.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const setStateFilter = (state: InboxRow['state']) => setParams(current => {
+  const setUrlFilters = (values: Record<string, string>) => setParams(current => {
     const next = new URLSearchParams(current);
-    if (state) next.set('state', state);
-    else next.delete('state');
+    Object.entries(values).forEach(([key, value]) => {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    });
     return next;
   });
   const options = (values: string[]) => [...new Set(values.filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, 'vi')).map(value => ({ value, label: value }));
-  const filtered = Boolean(search || stateFilter || submitter || area || effectivity);
+  const filtered = Boolean(search || stateFilter || resultFilter || thisMonthOnly || submitter || area || effectivity);
   function clearFilters() {
     setKeyword('');
     setAppliedKeyword('');
@@ -181,7 +203,7 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
     setArea('');
     setEffectivity('');
     setPage(1);
-    setStateFilter(undefined);
+    setUrlFilters({ state: '', result: '', period: '' });
   }
   const reviewPath = (row: InboxRow) => row.detailCode ? documentDetailPath({ code: row.detailCode, documentType: row.documentType }) : approvalReviewPath(row.reviewId ?? row.code, step);
   const columns: Column<InboxRow>[] = [
@@ -190,7 +212,7 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
     { key: 'title', header: 'Hồ sơ · khách hàng', render: (row) => <span className="contract-list__stack"><span>{row.title}</span><small>{row.customerName} · {formatMoney(row.value)}</small></span> },
     { key: 'submitter', header: 'Người trình', width: 138, render: (row) => row.submittedByName || '—' },
     done
-      ? { key: 'decision', header: 'Kết quả', width: 170, render: (row) => <span className="contract-list__stack"><StatusBadge label={row.decision ? DECISION_LABELS[row.decision] : '—'} tone={row.decision === 'approve' ? 'success' : row.decision === 'reject' ? 'danger' : 'warning'} /><small>{row.decidedAt ? formatDateTime(row.decidedAt) : ''}</small></span> }
+      ? { key: 'decision', header: 'Kết quả', width: 170, render: (row) => <span className="contract-list__stack"><StatusBadge label={row.decision ? DECISION_LABELS[row.decision] : '—'} tone={row.decision === 'approve' ? 'success' : row.decision === 'reject' ? 'danger' : 'warning'} /><small>{row.decidedAt ? formatDateTime(row.decidedAt) : ''}</small>{row.comment && <small className="approval-inbox__conclusion">{row.comment}</small>}</span> }
       : { key: 'assigned', header: step === 'sales' ? 'Thời điểm trình' : 'Giao lúc', width: 170, render: (row) => <span className="contract-list__stack">
         <span>{step === 'sales' ? formatDateTime(row.submittedAt) : row.assignedAt ? formatDateTime(row.assignedAt) : '—'}</span>
         {step === 'board' && row.previousStep && <small className="approval-inbox__conclusion">{row.previousStep}</small>}
@@ -211,7 +233,7 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
     <>
       <nav className="breadcrumb" aria-label="Đường dẫn"><span>Phê duyệt</span><span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">{title}</span></nav>
       <div className="page-header">
-        <div className="page-header__title"><h1>{title}</h1><p>{done ? 'Hồ sơ bạn đã ghi nhận kết luận Pháp chế trong lượt duyệt hiện hành.' : copy.subtitle}</p></div>
+        <div className="page-header__title"><h1>{title}</h1><p>{done ? 'Mỗi dòng là một kết luận Pháp chế bạn đã ghi nhận, gồm cả các lượt duyệt trước.' : copy.subtitle}</p></div>
         <Button variant="secondary" disabled={load.kind === 'loading'} onClick={() => setRetry(n => n + 1)}><Icon name="refresh" size={16} /> Làm mới</Button>
       </div>
       <form className="contract-filters approval-inbox__tools" onSubmit={event => { event.preventDefault(); setAppliedKeyword(keyword); setPage(1); }}>
@@ -229,7 +251,11 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
         <div className="approval-inbox__filters">
           {!done && <InboxSelect label="Trạng thái" placeholder="Tất cả" value={stateFilter ?? ''}
             options={(['pending-accept', 'reviewing'] as const).map(value => ({ value, label: stateLabel(value, step) }))}
-            onChange={value => setStateFilter(value === 'pending-accept' || value === 'reviewing' ? value : undefined)} />}
+            onChange={value => setUrlFilters({ state: value })} />}
+          {done && <InboxSelect label="Kết quả" placeholder="Tất cả" value={resultFilter?.value ?? ''} options={RESULTS}
+            onChange={value => setUrlFilters({ result: value })} />}
+          {done && <InboxSelect label="Thời gian kết luận" placeholder="Tất cả" value={thisMonthOnly ? 'month' : ''} options={PERIODS}
+            onChange={value => setUrlFilters({ period: value })} />}
           <InboxSelect label="Người trình" placeholder="Tất cả" options={options(items.map(row => row.submittedByName ?? ''))}
             value={submitter} onChange={value => { setSubmitter(value); setPage(1); }} />
           <InboxSelect label="Khu vực thực hiện" placeholder="Tất cả khu vực" options={options(items.flatMap(row => row.areas))}
@@ -241,8 +267,8 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
       <section className="contract-results approval-inbox" aria-busy={load.kind === 'loading'}>
         <div className="contract-results__header contract-results__header--row">
           <div>
-            <h2>{load.kind === 'ok' ? `${visibleItems.length} hồ sơ${done ? '' : ' chờ xử lý'}` : load.kind === 'loading' ? 'Đang tải…' : 'Danh sách hồ sơ'}</h2>
-            <p>Chỉ gồm hồ sơ mà bạn là người được giao chính thức.</p>
+            <h2>{load.kind === 'ok' ? `${visibleItems.length} ${done ? 'kết luận' : 'hồ sơ chờ xử lý'}` : load.kind === 'loading' ? 'Đang tải…' : 'Danh sách hồ sơ'}</h2>
+            <p>{done ? 'Chỉ gồm kết luận do chính bạn ghi nhận.' : 'Chỉ gồm hồ sơ mà bạn là người được giao chính thức.'}</p>
           </div>
           <InboxSelect label="Sắp xếp" value={sort} options={SORTS}
             onChange={value => { setSort(value); setPage(1); }} />
@@ -254,9 +280,9 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
           {filtered && <Button variant="secondary" onClick={clearFilters}>Xóa bộ lọc</Button>}
         </div>}
         {load.kind === 'ok' && visibleItems.length > 0 && <>
-          <DataTable columns={columns} rows={pageItems} rowKey={(row) => `${row.code}-${row.submittedAt}`} />
+          <DataTable columns={columns} rows={pageItems} rowKey={(row) => `${row.code}-${row.roundNo}-${row.submittedAt}`} />
           <div className="approval-inbox__pagination">
-            <Pagination page={page} size={PAGE_SIZE} total={visibleItems.length} unit="hồ sơ" arrows onPageChange={setPage} />
+            <Pagination page={page} size={PAGE_SIZE} total={visibleItems.length} unit={done ? 'kết luận' : 'hồ sơ'} arrows onPageChange={setPage} />
           </div>
         </>}
       </section>

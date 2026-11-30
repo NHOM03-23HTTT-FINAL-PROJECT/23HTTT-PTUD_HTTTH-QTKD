@@ -11,7 +11,7 @@ import type { ContractProgress, StatItem } from '../types/dashboard';
 import { DashboardHeader, PanelCard, ProgressCard, StatGrid, TableCard } from './DashboardCards';
 import { SuspendedAreasCard } from './SuspendedAreasCard';
 import { FirstTaskCard, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
-import { CodeLink, Stack } from './workspaceShared';
+import { CodeLink, Stack, documentBreakdown } from './workspaceShared';
 
 const PROGRESS_BADGE: Record<SalesProgressState, ContractProgress['steps'][number]['badge']> = {
   done: { label: 'Đã duyệt', tone: 'success' },
@@ -61,11 +61,12 @@ export function SalesStaffWorkspace({ user, forbidden }: { user: CurrentUser; fo
 
   const stats: StatItem[] = data
     ? [
-        { label: 'Sắp hết hạn', value: String(data.counts.expiring), hint: 'Hợp đồng trong 30 ngày', icon: 'clock', to: `${ROUTES.contracts}?status=expiring`, alert: data.counts.expiring > 0 },
-        { label: 'Cần chỉnh sửa', value: String(data.counts.needsRevision), hint: 'Bị trả về cần sửa', icon: 'edit', to: ROUTES.contractRevision },
-        { label: 'Bảng giá cần xử lý', value: String(data.counts.priceTasks), hint: 'Cần gửi hoặc trình', icon: 'list', to: ROUTES.priceLists },
-        { label: 'Đang duyệt', value: String(data.counts.inReview), hint: 'Chờ các cấp duyệt', icon: 'workflow', to: `${ROUTES.contracts}?status=in-progress` },
-        { label: 'Nháp', value: String(data.counts.draft), hint: 'Chưa trình duyệt', icon: 'file', to: `${ROUTES.contracts}?status=draft` },
+        { label: 'HĐ/PL nháp', value: String(data.counts.draft), hint: documentBreakdown(data.tasks.filter((task) => task.kind === 'Draft')), icon: 'file', to: `${ROUTES.contracts}?status=draft` },
+        { label: 'HĐ/PL cần chỉnh sửa', value: String(data.counts.needsRevision), hint: documentBreakdown(data.tasks.filter((task) => task.kind === 'Revision')), icon: 'edit', to: `${ROUTES.contracts}?status=revision-requested` },
+        { label: 'HĐ/PL đang duyệt', value: String(data.counts.inReview), hint: documentBreakdown(data.waiting.filter((row) => row.kind === 'Review')), icon: 'workflow', to: `${ROUTES.contracts}?status=in-progress` },
+        { label: 'Hợp đồng sắp hết hạn', value: String(data.counts.expiring), hint: 'Còn tối đa 30 ngày', icon: 'clock', to: `${ROUTES.contracts}?status=expiring`, alert: data.counts.expiring > 0 },
+        { label: 'Bảng giá cần xử lý', value: String(data.counts.priceTasks), hint: 'Gửi, trình, sửa hoặc lập mới', icon: 'list', to: `${ROUTES.priceLists}?trang-thai=cho-toi-xu-ly` },
+        { label: 'Bảng giá đang duyệt', value: String(data.waiting.filter((row) => row.recordType === 'PriceList' && row.kind === 'Review').length), hint: 'Chờ các cấp duyệt', icon: 'eye', to: `${ROUTES.priceLists}?trang-thai=${encodeURIComponent('Chờ duyệt')}` },
       ]
     : [];
 

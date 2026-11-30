@@ -34,11 +34,16 @@ export function OperationsManagerWorkspace({ user, forbidden, areas, areasError,
   const { state, reload } = useWorkspaceData(user, operationsDashboardApi.getManager);
   const data = state.kind === 'ready' ? state.data : null;
 
+  const tasksOfKind = (kind: string) => data?.tasks.filter((task) => task.kind === kind) ?? [];
+  const expiringAreas = new Set(tasksOfKind('AreaAssignmentExpiring').map((task) => task.code)).size;
+  const suspendedWithChildren = tasksOfKind('AreaSuspendedWithChildren').length;
   const stats: StatItem[] = data
     ? [
-        { label: 'Chờ phân công', value: String(data.counts.unassignedAreas), hint: 'Khu vực chưa có người', icon: 'users', to: ROUTES.areaAssignStaff, alert: data.counts.unassignedAreas > 0 },
-        { label: 'Chờ khóa kỳ', value: String(data.counts.pendingLock), hint: 'Tổng hợp đã trình', icon: 'lock', to: ROUTES.outputReviewQueue },
-        { label: 'Khu vực tạm ngưng', value: String(data.counts.suspendedAreas), hint: 'Cần phương án', icon: 'pause', to: `${ROUTES.areaLookup}?status=suspended` },
+        { label: 'Khu vực chờ phân công', value: String(data.counts.unassignedAreas), hint: 'Chưa có người phụ trách', icon: 'users', to: `${ROUTES.areaAssignStaff}?staffing=unassigned`, alert: data.counts.unassignedAreas > 0 },
+        { label: 'Khu vực sắp hết phân công', value: String(expiringAreas), hint: 'Trong 30 ngày tới', icon: 'clock', to: `${ROUTES.areaAssignStaff}?staffing=expiring`, alert: expiringAreas > 0 },
+        { label: 'Kỳ chờ khóa', value: String(data.counts.pendingLock), hint: 'Nhân viên đã trình', icon: 'lock', to: `${ROUTES.outputReviewQueue}?trang-thai=Confirmed` },
+        { label: 'Kỳ chờ hoàn thiện', value: String(data.waiting.length), hint: 'Đã trả lại nhân viên', icon: 'edit', to: `${ROUTES.outputReviewQueue}?trang-thai=returned` },
+        { label: 'Khu vực tạm ngưng', value: String(data.counts.suspendedAreas), hint: `${suspendedWithChildren} còn khu con hoạt động`, icon: 'pause', to: `${ROUTES.areaLookup}?status=suspended` },
       ]
     : [];
 
@@ -60,7 +65,7 @@ export function OperationsManagerWorkspace({ user, forbidden, areas, areasError,
       <WorkspaceNotices forbidden={forbidden} state={state} onRetry={reload} />
       {data && (
         <>
-          <StatGrid stats={stats} />
+          <StatGrid stats={stats} compact />
           <FirstTaskCard task={data.tasks[0]} />
           <TaskQueueCard tasks={data.tasks} types={['Area', 'VolumePeriod']} showAssignment viewAllTo={ROUTES.areaLookup} />
           <WaitingCard rows={data.waiting} />

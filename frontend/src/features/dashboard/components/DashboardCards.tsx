@@ -12,7 +12,6 @@ import type {
   PendingTasks,
   PendingRecord,
   StatItem,
-  WorkflowStep,
 } from '../types/dashboard';
 import './DashboardCards.css';
 
@@ -101,10 +100,10 @@ export function PendingTasksCard({ pending, unread, onOpenNotifications }: {
 }
 
 /** Stat Card theo component Figma 1:212. */
-export function StatGrid({ stats, compact = false }: { stats: StatItem[]; compact?: boolean }) {
+export function StatGrid({ stats, compact = stats.length >= 6 }: { stats: StatItem[]; compact?: boolean }) {
   if (stats.length === 0) return null;
   return (
-    <div className={compact ? 'stat-grid stat-grid--2' : stats.length === 5 ? 'stat-grid stat-grid--5' : stats.length === 3 ? 'stat-grid stat-grid--3' : 'stat-grid'}>
+    <div className={['stat-grid', [3, 5, 6, 7].includes(stats.length) && `stat-grid--${stats.length}`, compact && 'stat-grid--compact'].filter(Boolean).join(' ')}>
       {stats.map((stat) => {
         const content = (
           <>
@@ -209,79 +208,6 @@ export function NotificationButton({ unread, onOpen }: { unread: number | null; 
   );
 }
 
-export type QueueTab = { key: string; label: string; count: number | null; urgent?: boolean };
-
-/**
- * Hàng đợi việc duy nhất của trang: các tab vừa là bộ đếm vừa là bộ lọc, thay cho thẻ chỉ số và danh sách trùng nhau.
- * Nội dung bảng do nơi gọi truyền vào; thẻ lo tiêu đề, tab, trạng thái đang tải, lỗi và trống.
- */
-export function ActionQueueCard({
-  title,
-  subtitle,
-  tabs,
-  activeKey,
-  onTabChange,
-  status,
-  onRetry,
-  emptyText,
-  empty,
-  viewAllTo,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  tabs: QueueTab[];
-  activeKey: string;
-  onTabChange: (key: string) => void;
-  status: 'loading' | 'error' | 'ready';
-  onRetry: () => void;
-  emptyText: string;
-  empty: boolean;
-  viewAllTo?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="card table-card action-queue" aria-busy={status === 'loading'}>
-      <div className="table-card__header">
-        <div>
-          <h2 className="card-title">{title}</h2>
-          {subtitle && <p className="card-subtitle">{subtitle}</p>}
-        </div>
-        {viewAllTo && <ButtonLink to={viewAllTo} variant="ghost">Mở trang đầy đủ</ButtonLink>}
-      </div>
-      <div className="action-queue__tabs" role="tablist" aria-label={title}>
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={tab.key === activeKey}
-            className={`action-queue__tab${tab.key === activeKey ? ' action-queue__tab--active' : ''}`}
-            onClick={() => onTabChange(tab.key)}
-          >
-            {tab.label}
-            <span className={`action-queue__count${tab.urgent && (tab.count ?? 0) > 0 ? ' action-queue__count--urgent' : ''}`}>
-              {tab.count ?? '…'}
-            </span>
-          </button>
-        ))}
-      </div>
-      {status === 'error' ? (
-        <div className="pending-records__message">
-          <strong>Không tải được dữ liệu</strong>
-          <button type="button" className="btn btn--ghost" onClick={onRetry}>Tải lại</button>
-        </div>
-      ) : status === 'loading' ? (
-        <p className="pending-records__message">Đang tải…</p>
-      ) : empty ? (
-        <p className="pending-records__message">{emptyText}</p>
-      ) : (
-        children
-      )}
-    </section>
-  );
-}
-
 type CardProps = {
   title: string;
   subtitle?: string;
@@ -344,7 +270,7 @@ export function ActivityCard({ title, subtitle, items }: { title: string; subtit
   return (
     <PanelCard title={title} subtitle={subtitle} className="activity-card">
       {items.map((item) => (
-        <div key={item.title} className="activity-item">
+        <div key={`${item.title}:${item.meta}`} className="activity-item">
           <span className={`activity-item__dot activity-item__dot--${item.tone}`} />
           <div className="activity-item__text">
             <p className="activity-item__title">{item.title}</p>
@@ -388,42 +314,6 @@ export function AreaTreeCard({
           </div>
         ))
       )}
-    </PanelCard>
-  );
-}
-
-export function WorkflowCard({
-  title,
-  version,
-  steps,
-  editTo,
-}: {
-  title: string;
-  version: string;
-  steps: WorkflowStep[];
-  editTo: string;
-}) {
-  return (
-    <PanelCard title={title} subtitle={version} className="workflow-card">
-      <div>
-        {steps.map((step, index) => (
-          <div key={step.title} className="workflow-step">
-            <div className="workflow-step__rail">
-              <span className="workflow-step__number">{index + 1}</span>
-              {index < steps.length - 1 && <span className="workflow-step__line" />}
-            </div>
-            <div className="workflow-step__text">
-              <p className="progress-step__title">{step.title}</p>
-              <p className="progress-step__meta">{step.description}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="panel-card__footer">
-        <ButtonLink to={editTo} variant="secondary">
-          Chỉnh sửa cấu hình
-        </ButtonLink>
-      </div>
     </PanelCard>
   );
 }
