@@ -22,7 +22,9 @@ public sealed record CustomerAuditRecord(string Action, string? ActorName, DateT
 public sealed record CustomerInsert(Guid? Id, CustomerRecord? Duplicate);
 public sealed record CustomerDecision(string Type, string Reason, string? Basis, string? Plan, string By, DateTime At, string? Metadata);
 public sealed record CustomerRecentDecision(string CustomerCode, string CustomerName, string Type, string Reason, string By, DateTime At);
-public sealed record CustomerRelatedContract(Guid Id, string Code, string Title, string Status, int Version, bool Visible);
+/// <summary>ParentCode is set only for appendices.</summary>
+public sealed record CustomerRelatedContract(Guid Id, string Code, string Title, string Status, int Version, bool Visible,
+    string? ParentCode = null);
 public sealed record CustomerRelatedApproval(Guid Id, Guid ContractId, int RoundNo, int Version, string Result);
 public sealed record CustomerSuspensionSnapshot(CustomerRelatedContract[] Contracts, CustomerRelatedApproval[] Approvals,
     bool HasPaymentApprovals);
