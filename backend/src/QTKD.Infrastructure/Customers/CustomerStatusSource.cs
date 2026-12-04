@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using QTKD.Domain.Contracts;
+using QTKD.Domain.Customers;
 
 namespace QTKD.Infrastructure.Customers;
 
@@ -22,15 +23,18 @@ public sealed class PostgresCustomerStatusSource(ICustomerRepository repository,
         foreach (var c in snapshot.Contracts.Where(c => c.Status is "Active" or "Approved" or "Signing"))
         {
             if (!c.Visible) { failed.Add("contract"); missing.Add("restricted_contracts"); continue; }
-            items.Add(new("contract:" + c.Id, "contract", "Còn hiệu lực hoặc đã duyệt", c.Code, c.Code + " · " + c.Title,
-                "Hợp đồng giữ nguyên trạng thái sau tạm ngưng.", c.Status, "info", "Pháp chế",
-                ["Giữ nguyên; phối hợp xử lý theo điều khoản", "Chuyển Pháp chế rà soát"], "Không tự hủy hoặc sửa hợp đồng."));
+            var appendix = c.ParentCode is not null;
+            items.Add(new("contract:" + c.Id, "contract", appendix ? "Phụ lục còn hiệu lực hoặc đã duyệt" : "Còn hiệu lực hoặc đã duyệt",
+                c.Code, Label(c) + " · " + c.Title,
+                appendix ? "Phụ lục giữ nguyên trạng thái sau tạm ngưng." : "Hợp đồng giữ nguyên trạng thái sau tạm ngưng.", c.Status, "info", "Pháp chế",
+                ["Giữ nguyên; phối hợp xử lý theo điều khoản", "Chuyển Pháp chế rà soát"],
+                appendix ? "Không tự hủy hoặc sửa phụ lục." : "Không tự hủy hoặc sửa hợp đồng."));
         }
         foreach (var r in snapshot.Approvals)
         {
             var c = snapshot.Contracts.Single(c => c.Id == r.ContractId);
             if (!c.Visible) { failed.Add("approval"); missing.Add("restricted_approvals"); continue; }
-            items.Add(new("approval:" + r.Id, "approval", "Đang phê duyệt", c.Code, c.Code + " · Lượt duyệt " + r.RoundNo,
+            items.Add(new("approval:" + r.Id, "approval", "Đang phê duyệt", c.Code, Label(c) + " · Lượt duyệt " + r.RoundNo,
                 "Lượt duyệt hiện có giữ nguyên; Kinh doanh phối hợp người đang xử lý.", "Đang duyệt", "warning", "Kinh doanh",
                 ["Tiếp tục xử lý hồ sơ hiện có", "Phối hợp người phụ trách rà soát"], "Không tự kết thúc lượt duyệt."));
         }
@@ -48,6 +52,9 @@ public sealed class PostgresCustomerStatusSource(ICustomerRepository repository,
         return new(missing.Count == 0, items.ToArray(), failed.Order().ToArray(), missing.Distinct().Order().ToArray(),
             fingerprint, departments.Distinct().Order().ToArray());
     }
+
+    private static string Label(CustomerRelatedContract c) =>
+        c.ParentCode is null ? c.Code : $"{c.Code} (phụ lục của {c.ParentCode})";
 
     private static readonly Dictionary<string, string> DepartmentCodes = new() { ["Khai thác"] = "KT", ["Kế toán"] = "KTOAN", ["Pháp chế"] = "PC" };
 

@@ -29,7 +29,10 @@ public sealed partial class CustomerRepository
             .OrderBy(c => c.ContractId).Select(c => new
             {
                 c.ContractId, c.ContractCode, c.Title, c.Status, c.Version,
-                Visible = canRead && c.DocumentType == ContractDocumentType.Contract && (viewer.Role == UserRole.SalesStaff && c.OwnerId == actor
+                ParentCode = c.DocumentType == ContractDocumentType.Appendix
+                    ? db.Set<Contract>().Where(p => p.ContractId == c.ParentContractId).Select(p => p.ContractCode).FirstOrDefault()
+                    : null,
+                Visible = canRead && (viewer.Role == UserRole.SalesStaff && c.OwnerId == actor
                     || viewer.Role == UserRole.SalesManager && managesDepartment && c.OwningDepartmentId == viewer.DepartmentId)
             }).ToArrayAsync(ct);
         var rounds = await (from r in db.Set<ApprovalRound>().AsNoTracking()
@@ -43,7 +46,7 @@ public sealed partial class CustomerRepository
                                       where c.CustomerId == customer && r.Result == ApprovalResult.Running
                                       select r.RoundId).AnyAsync(ct);
         return new(contracts.Select(c => new CustomerRelatedContract(c.ContractId, c.ContractCode, c.Title,
-                c.Status.ToString(), c.Version, c.Visible)).ToArray(),
+                c.Status.ToString(), c.Version, c.Visible, c.ParentCode)).ToArray(),
             rounds.Select(r => new CustomerRelatedApproval(r.RoundId, r.ContractId, r.RoundNo, r.RecordVersion, r.Result.ToString())).ToArray(),
             paymentApprovals);
     }

@@ -475,6 +475,83 @@ public sealed partial class CustomerReactivationPostgresTests
 
     }
 
+    private static async Task<string> ContractFixture(Fixture f, string customer, string owner, string title, string status, string? parent = null)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO qtkd.contract(customer_id,title,contract_type,start_date,end_date,contract_value,payment_terms,content,status,owner_id,owning_department_id,
+              document_type,parent_contract_id,contract_code)
+            SELECT c.customer_id,@title,'Logistics','2026-01-01','2027-01-01',1000,'30 ngày','Review',@status::qtkd.contract_status,u.user_account_id,u.department_id,
+              CASE WHEN @parent::text IS NULL THEN 'Contract' ELSE 'Appendix' END::qtkd.contract_document_type,
+              (SELECT p.contract_id FROM qtkd.contract p WHERE p.contract_code=@parent::text),
+              CASE WHEN @parent::text IS NULL THEN 'HD-T' ELSE 'PL-T' END || substr(md5(random()::text),1,8)
+            FROM qtkd.customer c JOIN qtkd.user_account u ON u.user_account_id=@owner WHERE c.customer_code=@customer
+            RETURNING contract_code
+            """, f.Db);
+        cmd.Parameters.AddWithValue("customer", customer); cmd.Parameters.AddWithValue("owner", f.Users[owner]);
+        cmd.Parameters.AddWithValue("title", title); cmd.Parameters.AddWithValue("status", status);
+        cmd.Parameters.Add("parent", NpgsqlTypes.NpgsqlDbType.Text).Value = (object?)parent ?? DBNull.Value;
+        return (string)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    [LocalCustomerPostgresFact]
+    public async Task Suspension_review_lists_department_appendices_and_their_running_rounds_and_allows_confirmation()
+    {
+        await using var f = await Fixture.Create(productionSource: true); using var manager = await f.Client("manager");
+        await f.AssignSalesManager();
+        var code = await f.Customer(suspended: false); var path = "/api/v1/customers/" + code;
+        var parent = await ContractFixture(f, code, "staff", "Hợp đồng gốc", "Active");
+        var active = await ContractFixture(f, code, "staff", "Phụ lục chỉnh giá", "Active", parent);
+        var reviewing = await ContractFixture(f, code, "other", "Phụ lục đang duyệt", "UnderReview", parent);
+        await f.Execute("""
+            INSERT INTO qtkd.approval_round(record_type,contract_id,record_version,round_no,submitted_by,result,record_snapshot)
+            SELECT 'Contract',contract_id,version,1,owner_id,'Running','{}'::jsonb FROM qtkd.contract WHERE contract_code=@code
+            """, ("code", reviewing));
+
+        var review = await manager.GetFromJsonAsync<JsonElement>(path + "/suspension-review");
+        Assert.Empty(review.GetProperty("missingSources").EnumerateArray());
+        Assert.Empty(review.GetProperty("failedKinds").EnumerateArray());
+        var items = review.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(3, items.Length);
+        var appendix = Assert.Single(items, i => i.GetProperty("code").GetString() == active);
+        Assert.Equal("contract", appendix.GetProperty("kind").GetString());
+        Assert.Equal("Phụ lục còn hiệu lực hoặc đã duyệt", appendix.GetProperty("kindNote").GetString());
+        Assert.StartsWith($"{active} (phụ lục của {parent})", appendix.GetProperty("title").GetString());
+        var round = Assert.Single(items, i => i.GetProperty("kind").GetString() == "approval");
+        Assert.Equal(reviewing, round.GetProperty("code").GetString());
+        Assert.StartsWith($"{reviewing} (phụ lục của {parent}) · Lượt duyệt 1", round.GetProperty("title").GetString());
+        var parentItem = Assert.Single(items, i => i.GetProperty("code").GetString() == parent);
+        Assert.StartsWith(parent + " · ", parentItem.GetProperty("title").GetString());
+
+        var plan = items.Select(i => new StatusPlanItem(i.GetProperty("id").GetString()!,
+            i.GetProperty("options")[0].GetString()!)).ToArray();
+        var request = Suspend(review.GetProperty("reviewToken").GetString()!, plan: plan, note: "Pháp chế theo dõi phụ lục");
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/suspend", request, Guid.NewGuid().ToString())).StatusCode);
+        Assert.Equal("suspended", (await manager.GetFromJsonAsync<JsonElement>(path)).GetProperty("status").GetString());
+        Assert.Equal(2, await f.Count("""
+            SELECT count(*) FROM qtkd.contract k JOIN qtkd.customer c USING(customer_id)
+            WHERE c.account_manager_id=@id AND k.document_type='Appendix' AND k.status IN ('Active','UnderReview')
+            """, f.Users["staff"]));
+    }
+
+    [LocalCustomerPostgresFact]
+    public async Task Suspension_review_blocks_an_appendix_of_another_department()
+    {
+        await using var f = await Fixture.Create(productionSource: true); using var manager = await f.Client("manager");
+        await f.AssignSalesManager();
+        var code = await f.Customer(suspended: false); var path = "/api/v1/customers/" + code;
+        var parent = await ContractFixture(f, code, "staff", "Hợp đồng gốc", "Active");
+        await ContractFixture(f, code, "outside", "Phụ lục phòng khác", "Approved", parent);
+
+        var review = await manager.GetFromJsonAsync<JsonElement>(path + "/suspension-review");
+        Assert.Contains(review.GetProperty("missingSources").EnumerateArray(), x => x.GetString() == "restricted_contracts");
+        var item = Assert.Single(review.GetProperty("items").EnumerateArray());
+        Assert.Equal(parent, item.GetProperty("code").GetString());
+        var request = Suspend(review.GetProperty("reviewToken").GetString()!,
+            plan: [new(item.GetProperty("id").GetString()!, item.GetProperty("options")[0].GetString()!)], note: "Căn cứ thử");
+        Assert.Equal("REVIEW_INCOMPLETE", await Error(await Post(manager, path + "/suspend", request, Guid.NewGuid().ToString())));
+        Assert.Equal("active", (await manager.GetFromJsonAsync<JsonElement>(path)).GetProperty("status").GetString());
+    }
+
     [LocalCustomerPostgresFact]
     public async Task Reactivation_checks_sources_version_idempotency_concurrency_and_atomic_history()
     {
