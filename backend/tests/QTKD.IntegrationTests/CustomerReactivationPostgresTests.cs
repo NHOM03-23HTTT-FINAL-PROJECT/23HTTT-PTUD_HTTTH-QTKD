@@ -534,6 +534,31 @@ public sealed partial class CustomerReactivationPostgresTests
     }
 
     [LocalCustomerPostgresFact]
+    public async Task Suspension_review_lists_signed_contracts_and_appendices_awaiting_their_start_date()
+    {
+        await using var f = await Fixture.Create(productionSource: true); using var manager = await f.Client("manager");
+        await f.AssignSalesManager();
+        var code = await f.Customer(suspended: false); var path = "/api/v1/customers/" + code;
+        var contract = await ContractFixture(f, code, "staff", "Hợp đồng đã ký chờ hiệu lực", "Signed");
+        var appendix = await ContractFixture(f, code, "staff", "Phụ lục đã ký", "Signed", contract);
+        await ContractFixture(f, code, "staff", "Hợp đồng nháp", "Draft");
+
+        var review = await manager.GetFromJsonAsync<JsonElement>(path + "/suspension-review");
+        Assert.Empty(review.GetProperty("missingSources").EnumerateArray());
+        var items = review.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(new[] { appendix, contract }.Order(), items.Select(i => i.GetProperty("code").GetString()!).Order());
+        Assert.All(items, i => Assert.Equal("Signed", i.GetProperty("statusLabel").GetString()));
+
+        var plan = items.Select(i => new StatusPlanItem(i.GetProperty("id").GetString()!, i.GetProperty("options")[0].GetString()!)).ToArray();
+        var request = Suspend(review.GetProperty("reviewToken").GetString()!, plan: plan, note: "Pháp chế theo dõi hợp đồng đã ký");
+        Assert.Equal(HttpStatusCode.OK, (await Post(manager, path + "/suspend", request, Guid.NewGuid().ToString())).StatusCode);
+        Assert.Equal(2, await f.Count("""
+            SELECT count(*) FROM qtkd.contract k JOIN qtkd.customer c USING(customer_id)
+            WHERE c.account_manager_id=@id AND k.status='Signed'
+            """, f.Users["staff"]));
+    }
+
+    [LocalCustomerPostgresFact]
     public async Task Suspension_review_blocks_an_appendix_of_another_department()
     {
         await using var f = await Fixture.Create(productionSource: true); using var manager = await f.Client("manager");
