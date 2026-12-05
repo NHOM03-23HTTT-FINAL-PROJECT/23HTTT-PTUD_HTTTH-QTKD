@@ -20,7 +20,7 @@ public sealed class PostgresCustomerStatusSource(ICustomerRepository repository,
         var items = new List<SuspensionImpact>();
         var failed = new HashSet<string>();
         var missing = new List<string>();
-        foreach (var c in snapshot.Contracts.Where(c => c.Status is "Active" or "Approved" or "Signing"))
+        foreach (var c in snapshot.Contracts.Where(c => c.Status is "Active" or "Approved" or "Signing" or "Signed"))
         {
             if (!c.Visible) { failed.Add("contract"); missing.Add("restricted_contracts"); continue; }
             var appendix = c.ParentCode is not null;
