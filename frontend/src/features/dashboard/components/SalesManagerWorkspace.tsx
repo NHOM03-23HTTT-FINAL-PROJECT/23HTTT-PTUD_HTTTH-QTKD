@@ -70,6 +70,7 @@ export function SalesManagerWorkspace({ user, forbidden }: { user: CurrentUser; 
         { label: 'HĐ/PL đang rà soát', value: String(data.counts.reviewing), hint: documentBreakdown(data.tasks.filter((task) => task.kind === 'Review')), icon: 'eye', to: `${ROUTES.approvalSales}?state=reviewing` },
         { label: 'Bảng giá chờ duyệt', value: String(data.counts.priceReview), hint: 'Chờ bạn duyệt', icon: 'list', to: `${ROUTES.priceLists}?trang-thai=cho-toi-xu-ly` },
         { label: 'HĐ/PL ở Pháp chế, BGĐ', value: String(data.counts.laterStep), hint: documentBreakdown(data.waiting.filter((row) => row.kind === 'Review')), icon: 'workflow', to: `${ROUTES.contracts}?status=later-step` },
+        { label: 'Hợp đồng sắp hết hạn', value: String(data.counts.expiring), hint: 'Còn tối đa 30 ngày', icon: 'clock', to: `${ROUTES.contracts}?status=expiring`, alert: data.counts.expiring > 0 },
         { label: 'Khách hàng tạm ngưng', value: String(data.counts.suspendedCustomers), hint: 'Chờ xem xét lại', icon: 'pause', to: `${ROUTES.customers}?trang-thai=suspended` },
       ]
     : [];

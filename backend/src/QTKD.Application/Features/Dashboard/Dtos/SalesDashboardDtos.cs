@@ -19,7 +19,7 @@ public sealed record SalesProgress(string Code, string Customer, IReadOnlyList<S
 public sealed record SalesDashboard(DateTime GeneratedAt, SalesDashboardCounts Counts, IReadOnlyList<WorkTaskItem> Tasks, IReadOnlyList<WorkWaitingItem> Waiting,
     IReadOnlyList<SalesContractItem> Contracts, SalesProgress? Progress);
 
-public sealed record SalesManagerCounts(int PendingAccept, int Reviewing, int PriceReview, int LaterStep, int SuspendedCustomers);
+public sealed record SalesManagerCounts(int PendingAccept, int Reviewing, int PriceReview, int LaterStep, int SuspendedCustomers, int Expiring);
 
 public sealed record SalesStatusCount(string Status, int Count);
 

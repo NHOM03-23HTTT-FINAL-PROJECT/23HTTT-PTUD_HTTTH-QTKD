@@ -66,7 +66,7 @@ public sealed class SalesManagerDashboardServiceTests
 
         Assert.Equal(["HD-9", "BG-1", "HD-2", "HD-1"], result.Tasks.Select(t => t.Code));
         Assert.Equal(10, result.Tasks[0].DueInDays);
-        Assert.Equal(new SalesManagerCounts(PendingAccept: 1, Reviewing: 1, PriceReview: 1, LaterStep: 0, SuspendedCustomers: 2), result.Counts);
+        Assert.Equal(new SalesManagerCounts(PendingAccept: 1, Reviewing: 1, PriceReview: 1, LaterStep: 0, SuspendedCustomers: 2, Expiring: 1), result.Counts);
     }
 
     [Fact]

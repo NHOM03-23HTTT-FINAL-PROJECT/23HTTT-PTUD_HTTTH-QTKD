@@ -89,7 +89,10 @@ public class ContractFilters
 {
     public IReadOnlyList<ContractArea> Areas { get; set; } = [];
     public IReadOnlyList<string> ContractTypes { get; set; } = [];
+    public IReadOnlyList<ContractOwner> Owners { get; set; } = [];
 }
+
+public sealed record ContractOwner(Guid Id, string Name);
 
 public class ContractPage
 {
