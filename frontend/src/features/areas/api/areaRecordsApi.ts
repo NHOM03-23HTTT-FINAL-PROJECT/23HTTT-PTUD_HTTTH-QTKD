@@ -46,6 +46,8 @@ async function priceLists(areaId: string): Promise<AreaPriceList[]> {
     customer: p.customer,
     contract: p.contract,
     services: p.services,
+    unitPrice: p.unitPrice,
+    unit: p.unit,
     from: p.from,
     to: p.to,
     status: p.status as AreaPriceList['status'],
@@ -88,6 +90,8 @@ export async function loadAreaRecords<G extends AreaRecordGroup>(areaId: string,
   try {
     return await load();
   } catch {
+    // Bảng giá không được hiện "chưa có dữ liệu" khi thật ra tải lỗi.
+    if (group === 'priceLists') throw new AreaRecordsError(group);
     return empty[group];
   }
 }

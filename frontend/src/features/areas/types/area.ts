@@ -287,6 +287,8 @@ export type AreaPriceList = {
   customer: string;
   contract: string;
   services: string;
+  unitPrice: number;
+  unit: string;
   from: string;
   to: string;
   status: 'active' | 'draft' | 'submitted' | 'underReview' | 'revisionRequested' | 'approved' | 'rejected' | 'expired' | 'superseded' | 'cancelled';

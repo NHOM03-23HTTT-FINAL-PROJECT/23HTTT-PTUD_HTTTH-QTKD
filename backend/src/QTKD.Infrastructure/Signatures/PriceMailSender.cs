@@ -16,7 +16,7 @@ public sealed class PriceMailSender(IOptions<SigningMailOptions> options, ILogge
         if (settings.PrintLinksToConsole || !settings.IsConfigured()) throw new BusinessException("MAIL_NOT_CONFIGURED", 503);
         using var client = new SmtpClient(settings.Host, settings.Port) { EnableSsl = settings.EnableSsl };
         if (!string.IsNullOrEmpty(settings.Username)) client.Credentials = new NetworkCredential(settings.Username, settings.Password);
-        using var message = new MailMessage(settings.From, recipient) { Subject = subject, IsBodyHtml = true, Body = htmlBody.Replace("{{REPLY_TO}}", settings.From) };
+        using var message = new MailMessage(settings.From, recipient) { Subject = subject, IsBodyHtml = true, Body = htmlBody };
         message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(body, null, "text/plain"));
         if (attachment.Length > 0) message.Attachments.Add(new Attachment(new MemoryStream(attachment), attachmentName));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
