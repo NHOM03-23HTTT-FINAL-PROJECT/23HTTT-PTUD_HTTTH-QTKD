@@ -83,6 +83,7 @@ public partial class ContractService
         return Object(new
         {
             page.Total,
+            thresholdDays = query.Status == "expiring" ? ContractQuery.ExpiryThresholdDays : (int?)null,
             query.Page,
             query.Size,
             scope = actor.Role switch { "SalesStaff" => "own", "SalesManager" => "department", "LegalStaff" => "assigned", _ => "granted" },
@@ -104,7 +105,9 @@ public partial class ContractService
                 c.OwnerName,
                 updatedAt = Time(c.UpdatedAt),
                 c.AreaCodes,
-                c.StepLabel
+                c.StepLabel,
+                c.DaysRemaining,
+                c.RenewalStatus
             })
         });
     }

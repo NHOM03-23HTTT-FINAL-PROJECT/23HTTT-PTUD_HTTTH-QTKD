@@ -130,7 +130,8 @@ public partial class ContractRepository
                         db.Set<AppendixDetails>().Where(d => d.ContractId == c.ContractId).Select(d => d.ApplicableUntil).SingleOrDefault() ??
                             (plannedEnd != null && plannedEnd > extendedEnd ? plannedEnd.Value : extendedEnd) : extendedEnd };
         // Cùng ngưỡng 30 ngày với thẻ "Sắp hết hạn" trên trang làm việc của nhân viên kinh doanh.
-        if (query.Status == "expiring") timed = timed.Where(c => c.End >= today && c.End <= today.AddDays(30));
+        var expiring = query.Status == "expiring";
+        if (expiring) timed = timed.Where(c => c.End >= today && c.End <= today.AddDays(ContractQuery.ExpiryThresholdDays));
         if (query.EffectiveFrom is DateOnly from) timed = timed.Where(c => c.End >= from);
         if (query.EffectiveTo is DateOnly to) timed = timed.Where(c => c.Contract.StartDate <= to);
         var total = await timed.CountAsync(ct);
@@ -138,7 +139,7 @@ public partial class ContractRepository
                           let c = t.Contract
                           join customer in db.Set<Customer>() on c.CustomerId equals customer.CustomerId
                           join owner in Users on c.OwnerId equals owner.UserId
-                          orderby c.UpdatedAt descending, c.ContractId
+                          orderby expiring ? t.End : today, c.UpdatedAt descending, c.ContractId
                           select new ContractListItem
                           {
                               Id = c.ContractId,
@@ -161,7 +162,12 @@ public partial class ContractRepository
                                            from s in Steps
                                            where s.RoundId == r.RoundId && s.StepStatus != ApprovalStepStatus.Completed
                                            orderby s.StepOrder
-                                           select s.StepName).FirstOrDefault()
+                                           select s.StepName).FirstOrDefault(),
+                              RenewalStatus = !expiring ? null :
+                                  db.Set<AppendixDetails>().Any(d => d.NewContractEndDate > t.End && db.Contracts.Any(a =>
+                                      a.ContractId == d.ContractId && a.ParentContractId == c.ContractId && a.Status != ContractStatus.Cancelled &&
+                                      a.Status != ContractStatus.Rejected && a.Status != ContractStatus.Expired)) ? "appendix-in-progress" :
+                                  t.End > c.EndDate ? "renewed" : "none"
                           }).Skip((query.Page - 1) * query.Size).Take(query.Size).ToListAsync(ct);
         var ids = page.Select(c => c.Id).ToArray();
         var areas = await (from i in Items
@@ -169,7 +175,10 @@ public partial class ContractRepository
                            where ids.Contains(i.ContractId)
                            select new { i.ContractId, a.AreaCode }).ToListAsync(ct);
         foreach (var item in page)
+        {
             item.AreaCodes = areas.Where(a => a.ContractId == item.Id).Select(a => a.AreaCode).Distinct().ToArray();
+            if (expiring) item.DaysRemaining = item.EffectiveTo.DayNumber - today.DayNumber;
+        }
         return new ContractPage { Total = total, Items = page };
     }
 

@@ -154,6 +154,7 @@ builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceConfirmationSe
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceApprovalService>();
 builder.Services.AddSingleton<QTKD.Application.Common.Interfaces.IPriceMailSender, QTKD.Infrastructure.Signatures.PriceMailSender>();
 builder.Services.AddScoped<EffectiveContractService>();
+builder.Services.AddScoped<ContractVolumeService>();
 builder.Services.AddScoped<SigningService>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Signing").Get<SigningOptions>() ?? new SigningOptions());
 // The existing OTP relay can also deliver signing mail. An explicit SigningMail section owns

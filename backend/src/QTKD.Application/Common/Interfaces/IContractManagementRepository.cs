@@ -117,6 +117,10 @@ public class ContractListItem
     public IReadOnlyList<string> AreaCodes { get; set; } = [];
     /// <summary>Current step of the running approval round, if any (SYS-CTR-11 A10).</summary>
     public string? StepLabel { get; set; }
+    /// <summary>Set only by the expiring filter.</summary>
+    public int? DaysRemaining { get; set; }
+    /// <summary>"none", "appendix-in-progress" or "renewed"; set only by the expiring filter.</summary>
+    public string? RenewalStatus { get; set; }
 }
 
 public class ContractReferences

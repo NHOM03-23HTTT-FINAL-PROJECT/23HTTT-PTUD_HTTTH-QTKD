@@ -1,9 +1,9 @@
 ---
-name: qtkd-sprint1
-description: Thực hiện hoặc review công việc Sprint 1 của dự án QTKD logistics theo TASK/PB/US, kiểm tra phạm vi hợp đồng và workflow phê duyệt. Dùng khi làm việc trong repo QTKD; không dùng cho dự án khác hoặc tự mở rộng sang Sprint 2/3.
+name: qtkd-sprint3
+description: Thực hiện hoặc review công việc Sprint 3 của dự án QTKD logistics theo TASK/PB/US, kiểm tra phạm vi hợp đồng và workflow phê duyệt. Dùng khi làm việc trong repo QTKD; không dùng cho dự án khác hoặc tự mở rộng sang Sprint 2/3.
 ---
 
-# Làm việc theo Sprint 1 QTKD
+# Làm việc theo Sprint 3 QTKD
 
 ## Xác định công việc
 
@@ -12,7 +12,7 @@ description: Thực hiện hoặc review công việc Sprint 1 của dự án QT
 Các đường dẫn bên dưới tính từ gốc repo, là thư mục chứa `AGENTS.md` và `frontend/`, `BE/`, `DB/`:
 
 - Đọc `context/PROJECT.md` để biết nguồn và quyết định còn thiếu.
-- Đọc `context/SPRINT-1.md` để đối chiếu TASK/PB/US, chủ trì và phạm vi.
+- Đọc `context/SPRINT-3.md` để đối chiếu TASK/PB/US, chủ trì và phạm vi.
 - Khi xử lý hợp đồng, phân quyền, workflow hoặc audit, đọc `context/BUSINESS-RULES.md`.
 - Khi cần AC hoặc nội dung task chính xác, tra `docs/sources/SprintPlan_QTKD.xlsx`; đối chiếu quy tắc nền trong `docs/sources/QTKD_DATH (1).pdf`.
 
@@ -22,7 +22,7 @@ Nếu task không có mã, ánh xạ sang nhóm công việc phù hợp trước
 
 FE theo kế hoạch là React/TypeScript/Vite; BE là C#/.NET Web API, hướng Api/Application/Domain/Infrastructure; DB là PostgreSQL qua Supabase và EF Core. Migration EF Core do `QtkdDbContext` quản lý, nằm ở `backend/src/QTKD.Infrastructure/Persistence/Migrations` và được áp bằng `QTKD.DbTool` (xem `DB/README.md`). Module backend mới theo mẫu Controller → Service → Repository của Notifications trong `docs/architecture/STRUCTURE.md`. Kiểm tra hiện trạng repo khi triển khai thay vì giả định ứng dụng đã tồn tại.
 
-Sprint 1 tập trung nền tảng, khách hàng, khu vực, hợp đồng và workflow. US-CTR-16 chỉ làm hợp đồng. Phụ lục, bảng giá, sản lượng, thông báo, ký điện tử và AI Agent sản phẩm tuân theo phân kỳ trong context.
+Sprint 3 tập trung nền tảng, khách hàng, khu vực, hợp đồng và workflow. US-CTR-16 chỉ làm hợp đồng. Phụ lục, bảng giá, sản lượng, thông báo, ký điện tử và AI Agent sản phẩm tuân theo phân kỳ trong context.
 
 GitLab trong đề và GitHub trong kế hoạch là khác biệt chưa giải quyết. Không chọn nhà cung cấp hoặc tạo CI theo suy đoán. Workbook có AC rút gọn và tham chiếu file user story chưa có; nêu rõ khoảng trống ảnh hưởng công việc thay vì coi nội dung tự bổ sung là yêu cầu gốc.
 
