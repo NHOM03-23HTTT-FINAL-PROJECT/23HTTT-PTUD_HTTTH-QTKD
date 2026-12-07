@@ -1,6 +1,7 @@
 using System.Text.Json;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Areas.Dtos;
+using QTKD.Application.Features.Contracts;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
@@ -53,24 +54,65 @@ public sealed partial class AreasService
     private static bool Matches(string value, string? filter) =>
         string.IsNullOrWhiteSpace(filter) || value.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Empty when the area does not exist. Volume figures are placeholders until the output module exists.</summary>
-    public async Task<AreaContractsDto> GetContractsAsync(Actor actor, string idOrCode, CancellationToken ct)
+    public async Task<AreaContractsDto> GetContractsAsync(Actor actor, string idOrCode, AreaContractQuery query, CancellationToken ct)
     {
-        var result = new AreaContractsDto();
-        if (await repository.FindAsync(idOrCode, ct) is not { } area || !await CanSee(actor, area, ct)) return result;
+        var area = await FindVisible(actor, idOrCode, ct);
+        var limited = actor.IsOperationsStaff || actor.IsOperationsManager;
+        if (!limited && !actor.CanViewContracts) throw new BusinessException("FORBIDDEN", 403);
+        if (query.Page < 1 || query.Size is not (10 or 20) || query.RenewalStatus is not (null or "" or "none" or "appendix-in-progress" or "renewed"))
+            throw new BusinessException("VALIDATION", 422);
 
-        result.Items = (await repository.ContractsAsync(area.AreaId, ct)).Select(c => new AreaContractItemDto
+        var areaIds = new List<Guid> { area.AreaId };
+        if (query.IncludeChildren)
         {
-            Code = c.Title,
-            Customer = c.CustomerName ?? "Khách hàng",
-            From = c.StartDate.ToString("yyyy-MM-dd"),
-            To = c.EndDate.ToString("yyyy-MM-dd"),
-            Volume = 0,
-            VolumeUnit = "container",
-        }).ToList();
-        if (result.Items.Count > 0)
-            result.Output = new AreaOutputSummaryDto { Period = Now.ToString("MM/yyyy"), Lifts = 0, StorageTeuDays = 0 };
-        return result;
+            areaIds.AddRange(Descendants(area.AreaId, await repository.ListAllAsync(ct)).Select(a => a.AreaId));
+            if (await VisibleAreaIds(actor, ct) is { } visible) areaIds.RemoveAll(id => !visible.Contains(id));
+        }
+        var linked = await contracts!.LinkedAsync(actor, areaIds, ct);
+
+        var today = ContractCalendar.Today(clock);
+        int? DaysLeft(AreaLinkedContract c) =>
+            c.Status == "Active" && c.EndDate.DayNumber - today.DayNumber is >= 0 and <= ContractQuery.ExpiryThresholdDays and var days ? days : null;
+        bool NeedsCoordination(AreaLinkedContract c) => DaysLeft(c) is not null && c.RenewalStatus == "none";
+
+        var rows = linked.Where(c => limited ? c.Status == "Active" : c.InScope).ToList();
+        var outside = linked.Where(c => !c.InScope && c.Status == "Active").ToList();
+        var matches = rows.Where(c =>
+                (Matches(c.CustomerName, query.Q) || Matches(c.Code, query.Q) || (!limited && Matches(c.TaxCode, query.Q))) &&
+                (string.IsNullOrEmpty(query.Status) || ContractRules.ToClientStatus(c.Status) == query.Status) &&
+                (string.IsNullOrEmpty(query.ContractType) || (!limited && c.ContractType == query.ContractType)) &&
+                (string.IsNullOrEmpty(query.RenewalStatus) || (c.Status == "Active" && c.RenewalStatus == query.RenewalStatus)) &&
+                (!query.ExpiringOnly || DaysLeft(c) is not null))
+            .OrderBy(c => DaysLeft(c) is not null ? 0 : c.Status == "Active" ? 1 : 2)
+            .ThenBy(c => c.Status == "Active" ? c.EndDate.DayNumber : -c.StartDate.DayNumber)
+            .ThenBy(c => c.Code)
+            .ToList();
+
+        return new AreaContractsDto
+        {
+            Level = limited ? "limited" : "full",
+            Summary = new AreaContractSummaryDto(rows.Count(c => c.Status == "Active"), rows.Count(c => DaysLeft(c) is not null),
+                rows.Count(NeedsCoordination), limited ? null : outside.Count, limited ? null : outside.Count(c => DaysLeft(c) is not null)),
+            Total = matches.Count,
+            Page = query.Page,
+            Size = query.Size,
+            Items = matches.Skip((int)Math.Min((query.Page - 1L) * query.Size, int.MaxValue)).Take(query.Size).Select(c => new AreaContractItemDto
+            {
+                Code = c.Code,
+                Customer = c.CustomerName,
+                CustomerCode = limited ? null : c.CustomerCode,
+                TaxCode = limited ? null : c.TaxCode,
+                ContractType = limited ? null : c.ContractType,
+                Services = c.Services,
+                From = c.StartDate.ToString("yyyy-MM-dd"),
+                To = c.EndDate.ToString("yyyy-MM-dd"),
+                Status = ContractRules.ToClientStatus(c.Status),
+                RenewalStatus = c.Status == "Active" ? c.RenewalStatus : null,
+                Owner = c.OwnerName,
+                DaysRemaining = DaysLeft(c),
+                NeedsCoordination = NeedsCoordination(c),
+            }).ToList(),
+        };
     }
 
     public async Task<AreaDashboardDto> GetDashboardAsync(Actor actor, CancellationToken ct)

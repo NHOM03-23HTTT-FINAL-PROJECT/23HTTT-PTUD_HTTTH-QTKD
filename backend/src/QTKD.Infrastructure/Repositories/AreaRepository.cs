@@ -163,15 +163,6 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
                    u == null ? null : u.FullName, u == null ? null : u.Role))
             .ToListAsync(ct);
 
-    public async Task<IReadOnlyList<AreaContractRecord>> ContractsAsync(Guid areaId, CancellationToken ct) =>
-        await (from c in db.Set<Contract>().AsNoTracking()
-               where db.Set<ContractItem>().Any(i => i.ContractId == c.ContractId && i.AreaId == areaId)
-               join cu in db.Set<Customer>().AsNoTracking() on c.CustomerId equals cu.CustomerId into customers
-               from cu in customers.DefaultIfEmpty()
-               orderby c.StartDate descending
-               select new AreaContractRecord(c.Title, cu == null ? null : cu.CustomerName, c.StartDate, c.EndDate))
-            .ToListAsync(ct);
-
     public async Task<IReadOnlyList<AffectedContractItem>> AffectedContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
     {
         var rows = await (from i in db.Set<ContractItem>().AsNoTracking()

@@ -1,3 +1,5 @@
+using QTKD.Domain.Contracts;
+using QTKD.Application.Features.Areas.Dtos;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 using QTKD.Domain.Identity;
@@ -69,9 +71,6 @@ public interface IAreaRepository
 
     /// <summary>Price lists with at least one line in the area, newest effective date first.</summary>
 
-    /// <summary>Contracts with at least one item in the area, latest start date first.</summary>
-    Task<IReadOnlyList<AreaContractRecord>> ContractsAsync(Guid areaId, CancellationToken ct);
-
     /// <summary>Items of approved, signed or active contracts placed in one of <paramref name="areaIds"/>, with who must be told.</summary>
     Task<IReadOnlyList<AffectedContractItem>> AffectedContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct);
 
@@ -107,7 +106,16 @@ public sealed record AreaAuditEntry(Guid ActorId, string? IpAddress, Guid AreaId
 public sealed record AreaHistoryRecord(string Action, DateTime ActedAt, string? StatusBefore, string? StatusAfter,
     string? Note, string? ActorName, UserRole? ActorRole);
 
-public sealed record AreaContractRecord(string Title, string? CustomerName, DateOnly StartDate, DateOnly EndDate);
+public interface IAreaContractSource
+{
+    /// <summary>Contracts, except rejected and cancelled ones, that use any of the areas today.</summary>
+    Task<IReadOnlyList<AreaLinkedContract>> LinkedAsync(Actor actor, IReadOnlyCollection<Guid> areaIds, CancellationToken ct);
+}
+
+/// <summary>EndDate counts signed extensions; InScope follows the contract module's visibility.</summary>
+public sealed record AreaLinkedContract(string Code, string ContractType, string Status, string CustomerCode, string CustomerName,
+    string TaxCode, string OwnerName, DateOnly StartDate, DateOnly EndDate, string RenewalStatus, bool InScope,
+    IReadOnlyList<AreaContractServiceDto> Services);
 
 /// <summary>
 /// One contract item in an area whose status changed. OwnerActive is false when the owner account is locked or disabled;
