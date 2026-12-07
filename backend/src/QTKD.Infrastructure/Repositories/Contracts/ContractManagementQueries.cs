@@ -71,7 +71,9 @@ public partial class ContractRepository
         {
             Areas = await Areas.Where(a => Items.Any(i => i.AreaId == a.AreaId && visible.Any(c => c.ContractId == i.ContractId)))
                 .OrderBy(a => a.HierarchyPath).Select(AreaData).ToListAsync(ct),
-            ContractTypes = await visible.Select(c => c.ContractType).Distinct().OrderBy(t => t).ToListAsync(ct)
+            ContractTypes = await visible.Select(c => c.ContractType).Distinct().OrderBy(t => t).ToListAsync(ct),
+            Owners = (await Users.Where(u => visible.Any(c => c.OwnerId == u.UserId)).OrderBy(u => u.FullName)
+                .Select(u => new { u.UserId, u.FullName }).ToListAsync(ct)).Select(u => new ContractOwner(u.UserId, u.FullName)).ToList()
         };
     }
 
@@ -134,8 +136,20 @@ public partial class ContractRepository
         if (expiring) timed = timed.Where(c => c.End >= today && c.End <= today.AddDays(ContractQuery.ExpiryThresholdDays));
         if (query.EffectiveFrom is DateOnly from) timed = timed.Where(c => c.End >= from);
         if (query.EffectiveTo is DateOnly to) timed = timed.Where(c => c.Contract.StartDate <= to);
-        var total = await timed.CountAsync(ct);
-        var page = await (from t in timed
+        var renewable = from t in timed
+                        select new
+                        {
+                            t.Contract,
+                            t.End,
+                            Renewal = !expiring ? null :
+                                db.Set<AppendixDetails>().Any(d => d.NewContractEndDate > t.End && db.Contracts.Any(a =>
+                                    a.ContractId == d.ContractId && a.ParentContractId == t.Contract.ContractId && a.Status != ContractStatus.Cancelled &&
+                                    a.Status != ContractStatus.Rejected && a.Status != ContractStatus.Expired)) ? "appendix-in-progress" :
+                                t.End > t.Contract.EndDate ? "renewed" : "none"
+                        };
+        if (expiring && !string.IsNullOrEmpty(query.RenewalStatus)) renewable = renewable.Where(t => t.Renewal == query.RenewalStatus);
+        var total = await renewable.CountAsync(ct);
+        var page = await (from t in renewable
                           let c = t.Contract
                           join customer in db.Set<Customer>() on c.CustomerId equals customer.CustomerId
                           join owner in Users on c.OwnerId equals owner.UserId
@@ -163,11 +177,7 @@ public partial class ContractRepository
                                            where s.RoundId == r.RoundId && s.StepStatus != ApprovalStepStatus.Completed
                                            orderby s.StepOrder
                                            select s.StepName).FirstOrDefault(),
-                              RenewalStatus = !expiring ? null :
-                                  db.Set<AppendixDetails>().Any(d => d.NewContractEndDate > t.End && db.Contracts.Any(a =>
-                                      a.ContractId == d.ContractId && a.ParentContractId == c.ContractId && a.Status != ContractStatus.Cancelled &&
-                                      a.Status != ContractStatus.Rejected && a.Status != ContractStatus.Expired)) ? "appendix-in-progress" :
-                                  t.End > c.EndDate ? "renewed" : "none"
+                              RenewalStatus = t.Renewal
                           }).Skip((query.Page - 1) * query.Size).Take(query.Size).ToListAsync(ct);
         var ids = page.Select(c => c.Id).ToArray();
         var areas = await (from i in Items

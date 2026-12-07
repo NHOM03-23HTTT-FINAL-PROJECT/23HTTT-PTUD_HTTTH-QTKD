@@ -18,11 +18,13 @@ import {
   type ContractListResult,
   type ContractScope,
   type ContractStatusFilter,
+  type RenewalStatus,
 } from '../types/contract';
-import { CONTRACT_STATUS_BADGE, CONTRACT_STATUS_OPTIONS, contractStatusFilterLabel } from '../utils/contractStatus';
-import type { ContractListState } from './ContractDetailPage';
+import { CONTRACT_STATUS_BADGE, CONTRACT_STATUS_OPTIONS, contractStatusFilterLabel, RENEWAL_BADGE, RENEWAL_FILTER_OPTIONS } from '../utils/contractStatus';
+import type { ContractDetailState, ContractListState } from './ContractDetailPage';
 import type { ContractProgressState } from './ContractProgressPage';
 import './Contracts.css';
+import '@/features/customers/pages/CustomerRecords.css';
 
 const PAGE_SIZES = [10, 20] as const;
 
@@ -50,6 +52,8 @@ function readQuery(params: URLSearchParams, variant: ContractListVariant): Contr
       variant === 'revision' ? 'revision-requested' : ((params.get('status') ?? '') as ContractStatusFilter | ''),
     areaCode: params.get('area') ?? '',
     contractType: params.get('type') ?? '',
+    ownerId: params.get('owner') ?? '',
+    renewalStatus: (params.get('renewal') ?? '') as RenewalStatus | '',
     page: Math.max(1, Number(params.get('page')) || 1),
     size: (PAGE_SIZES as readonly number[]).includes(size) ? size : PAGE_SIZES[0],
   };
@@ -62,6 +66,8 @@ function toParams(query: ContractListQuery, variant: ContractListVariant): URLSe
   if (query.status && variant !== 'revision') params.set('status', query.status);
   if (query.areaCode) params.set('area', query.areaCode);
   if (query.contractType) params.set('type', query.contractType);
+  if (query.ownerId) params.set('owner', query.ownerId);
+  if (query.status === 'expiring' && query.renewalStatus) params.set('renewal', query.renewalStatus);
   if (query.page > 1) params.set('page', String(query.page));
   if (query.size !== PAGE_SIZES[0]) params.set('size', String(query.size));
   return params;
@@ -171,6 +177,64 @@ function columns(highlight?: string, trackingFrom?: string): Column<ContractList
   ];
 }
 
+function expiringColumns(backTo: string): Column<ContractListItem>[] {
+  const state: ContractDetailState = { backTo };
+  return [
+    {
+      key: 'contract',
+      header: 'Hợp đồng',
+      render: (row) => (
+        <span className="contract-list__stack">
+          <Link to={ROUTES.contractDetail(row.code)} state={state} className="contract-list__code">{row.code}</Link>
+          <small>{row.title} · {row.contractType}</small>
+        </span>
+      ),
+    },
+    {
+      key: 'customer',
+      header: 'Khách hàng',
+      width: 190,
+      render: (row) => (
+        <span className="contract-list__stack">
+          <span>{row.customerName}</span>
+          <small>{row.customerCode}</small>
+        </span>
+      ),
+    },
+    {
+      key: 'period',
+      header: 'Hiệu lực',
+      width: 120,
+      render: (row) => (
+        <span className="contract-list__stack">
+          <span>{formatDate(row.effectiveFrom)}</span>
+          <small>→ {formatDate(row.effectiveTo)}</small>
+        </span>
+      ),
+    },
+    {
+      key: 'days',
+      header: 'Còn lại',
+      width: 100,
+      render: (row) => row.daysRemaining != null &&
+        <StatusBadge label={`${row.daysRemaining} ngày`} tone={row.daysRemaining <= 14 ? 'warning' : 'info'} />,
+    },
+    {
+      key: 'status',
+      header: 'Trạng thái',
+      width: 130,
+      render: (row) => <StatusBadge {...CONTRACT_STATUS_BADGE[row.status]} />,
+    },
+    {
+      key: 'renewal',
+      header: 'Tình trạng gia hạn',
+      width: 210,
+      render: (row) => row.renewalStatus && <StatusBadge {...RENEWAL_BADGE[row.renewalStatus]} />,
+    },
+    { key: 'owner', header: 'Người phụ trách', width: 140, render: (row) => row.ownerName },
+  ];
+}
+
 type LoadState =
   | { kind: 'loading' }
   | { kind: 'ok'; result: ContractListResult }
@@ -253,25 +317,29 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
   function clearFilters() {
     setDraft('');
     setRetryCount(0);
-    setSearchParams(new URLSearchParams());
+    // Clearing filters keeps the user on the expiring view.
+    setSearchParams(new URLSearchParams(expiring ? { status: 'expiring' } : {}));
   }
 
   const shown = state.kind === 'ok' ? state.result : state.kind === 'loading' ? lastResult.current : null;
   const scope = shown?.scope ?? 'own';
-  const title =
-    variant === 'revision'
+  const expiring = query.status === 'expiring';
+  const title = expiring
+    ? 'Hợp đồng sắp hết hạn'
+    : variant === 'revision'
       ? 'Hợp đồng cần chỉnh sửa'
       : variant === 'tracking'
         ? 'Theo dõi tiến độ'
         : 'Danh sách hợp đồng và phụ lục';
-  const subtitle =
-    variant === 'revision'
+  const subtitle = expiring
+    ? `${scope === 'department' ? 'Hợp đồng thuộc phòng bạn quản lý' : 'Hợp đồng bạn phụ trách'} có ngày kết thúc trong 30 ngày tới · ngày kết thúc gần nhất xếp trước`
+    : variant === 'revision'
       ? 'Hồ sơ đang ở trạng thái Yêu cầu chỉnh sửa – sửa theo yêu cầu rồi trình lại.'
       : variant === 'tracking'
         ? 'Hồ sơ đã gửi trình duyệt trong phạm vi của bạn; chọn hồ sơ để xem tiến độ và lịch sử phê duyệt.'
         : SCOPE_COPY[scope].subtitle;
   const activeFilters = [
-    query.documentType && query.documentType !== 'all' && variant !== 'tracking' && {
+    query.documentType && query.documentType !== 'all' && variant !== 'tracking' && !expiring && {
       key: 'document', label: query.documentType === 'appendix' ? 'Phụ lục hợp đồng' : 'Hợp đồng',
       clear: () => update({ documentType: 'all' }),
     },
@@ -299,7 +367,19 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
       label: query.contractType,
       clear: () => update({ contractType: '' }),
     },
+    query.ownerId && {
+      key: 'owner',
+      label: `Người phụ trách: ${filterOptions.owners.find((owner) => owner.id === query.ownerId)?.name ?? '—'}`,
+      clear: () => update({ ownerId: '' }),
+    },
+    expiring && query.renewalStatus && {
+      key: 'renewal',
+      label: `Gia hạn: ${RENEWAL_FILTER_OPTIONS.find((option) => option.value === query.renewalStatus)?.label}`,
+      clear: () => update({ renewalStatus: '' }),
+    },
   ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
+
+  const narrowed = activeFilters.some((filter) => !(expiring && filter.key === 'status'));
 
   return (
     <>
@@ -322,6 +402,26 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
         )}
       </div>
 
+      {variant === 'all' && (scope === 'own' || scope === 'department') && (
+        <div className="profile-tabs" role="tablist" aria-label="Nhóm hợp đồng">
+          {([['', 'Tất cả hồ sơ'], ['expiring', 'Sắp hết hạn (30 ngày)']] as const).map(([status, label]) => {
+            const selected = expiring === (status === 'expiring');
+            return (
+              <button
+                key={status}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                className={selected ? 'profile-tabs__tab profile-tabs__tab--active' : 'profile-tabs__tab'}
+                onClick={() => setSearchParams(new URLSearchParams(status ? { status } : {}))}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {cancelled && (
         <Alert tone="success" title="Hủy hồ sơ thành công">
           {cancelled} đã chuyển sang Đã hủy; lý do, người hủy và thời điểm hủy được ghi nhận. Mở lại hồ sơ để
@@ -343,7 +443,7 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
         </Alert>
       )}
       <form className="contract-filters" role="search" onSubmit={handleSearch}>
-        {variant !== 'tracking' && (
+        {variant !== 'tracking' && !expiring && (
           <label className="contract-filters__select">
             <span className="visually-hidden">Loại hồ sơ</span>
             <select value={query.documentType ?? 'all'} onChange={(event) => update({ documentType: event.target.value as 'all' | 'contract' | 'appendix' })}>
@@ -410,6 +510,30 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
           </select>
           <Icon name="chevron" />
         </label>
+        {scope === 'department' && (
+          <label className="contract-filters__select">
+            <span className="visually-hidden">Người phụ trách</span>
+            <select value={query.ownerId} onChange={(event) => update({ ownerId: event.target.value })}>
+              <option value="">Tất cả nhân viên</option>
+              {filterOptions.owners.map((owner) => (
+                <option key={owner.id} value={owner.id}>{owner.name}</option>
+              ))}
+            </select>
+            <Icon name="chevron" />
+          </label>
+        )}
+        {expiring && (
+          <label className="contract-filters__select">
+            <span className="visually-hidden">Tình trạng gia hạn</span>
+            <select value={query.renewalStatus} onChange={(event) => update({ renewalStatus: event.target.value as RenewalStatus | '' })}>
+              <option value="">Tất cả tình trạng gia hạn</option>
+              {RENEWAL_FILTER_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+            <Icon name="chevron" />
+          </label>
+        )}
         <Button type="submit">Tìm kiếm</Button>
       </form>
 
@@ -435,7 +559,7 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
               ? 'Danh sách hợp đồng'
               : !shown
                 ? 'Đang tải danh sách…'
-                : `${shown.total} hồ sơ`}
+                : expiring ? `${shown.total} hợp đồng sắp hết hạn` : `${shown.total} hồ sơ`}
           </h2>
           <p>
             {activeFilters.length
@@ -472,16 +596,16 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
               <Icon name="search" />
             </span>
             <h3>
-              {activeFilters.length
+              {narrowed
                 ? 'Không có hợp đồng đáp ứng điều kiện tìm kiếm'
-                : 'Chưa có hợp đồng trong phạm vi của bạn'}
+                : expiring ? 'Không có hợp đồng sắp hết hạn trong 30 ngày tới' : 'Chưa có hợp đồng trong phạm vi của bạn'}
             </h3>
             <p>
-              {activeFilters.length
+              {narrowed
                 ? 'Thay đổi hoặc xóa bộ lọc để tìm kiếm lại.'
                 : 'Hợp đồng bạn được phân quyền sẽ hiển thị ở đây.'}
             </p>
-            {activeFilters.length > 0 && (
+            {narrowed && (
               <Button variant="secondary" onClick={clearFilters}>
                 Xóa bộ lọc
               </Button>
@@ -490,7 +614,7 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
         )}
         {shown && state.kind !== 'error' && state.kind !== 'forbidden' && shown.total > 0 && (
           <DataTable
-            columns={columns(
+            columns={expiring ? expiringColumns(location.pathname + location.search) : columns(
               cancelled,
               variant === 'tracking' ? location.pathname + location.search : undefined,
             )}

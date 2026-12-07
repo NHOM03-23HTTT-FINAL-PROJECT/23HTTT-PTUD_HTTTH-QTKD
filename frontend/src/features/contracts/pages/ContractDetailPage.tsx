@@ -26,8 +26,9 @@ import './Contracts.css';
 import { DocumentLifecyclePanel } from '../components/DocumentLifecyclePanel';
 import { formatDateTime } from '@/utils/format';
 import { RelatedAppendices } from '../components/RelatedAppendices';
+import { ContractPerformance, CustomerContactCard, RenewalBadge } from '../components/ExpiringContractParts';
 
-export type ContractDetailState = { created?: boolean; replayed?: boolean; updated?: boolean };
+export type ContractDetailState = { created?: boolean; replayed?: boolean; updated?: boolean; backTo?: string };
 export type ContractListState = { cancelled?: string };
 
 type Load =
@@ -93,6 +94,10 @@ export function ContractDetailPage() {
     <nav className="breadcrumb" aria-label="Đường dẫn">
       <Link to={ROUTES.contracts}>Hợp đồng</Link>
       <span className="breadcrumb__separator">/</span>
+      {arrival?.backTo && <>
+        <Link to={arrival.backTo}>Hợp đồng sắp hết hạn</Link>
+        <span className="breadcrumb__separator">/</span>
+      </>}
       <span className="breadcrumb__current" aria-current="page">
         {code}
       </span>
@@ -129,6 +134,7 @@ export function ContractDetailPage() {
     user.permissions.has('contracts.create') &&
     EDITABLE_STATUSES.includes(contract.status);
   const badge = CONTRACT_STATUS_BADGE[contract.status];
+  const inForce = ['signed', 'active', 'expired'].includes(contract.status);
   const suspendedItems = contract.services.filter((item) => item.requiresArea && item.areaCode && item.areaActive === false);
 
   function apply(next: Contract | null, nextNotice: PageNotice | null) {
@@ -243,6 +249,7 @@ export function ContractDetailPage() {
               <div>
                 <h1>{contract.title}</h1>
                 <StatusBadge label={badge.label} tone={badge.tone} />
+                {contract.status === 'active' && <RenewalBadge key={contract.code} code={contract.code} />}
               </div>
               <p>
                 {contract.code} · {contract.customerName} · {contract.contractType}
@@ -345,10 +352,14 @@ export function ContractDetailPage() {
           <div ref={setLifecycleNotices} className="document-lifecycle__notices" />
 
           <div className={`contract-layout contract-detail-layout${reviewCard ? ' contract-detail-layout--review' : ''}`}>
-            <ContractInfoSections contract={contract} />
+            <div className="contract-detail-main">
+              <ContractInfoSections contract={contract} />
+              {inForce && <ContractPerformance key={contract.code} code={contract.code} />}
+            </div>
             <aside className="contract-layout__side">
               {reviewCard}
               <ManagementInfoCard contract={contract} />
+              {inForce && user.permissions.has('customers.view') && <CustomerContactCard key={contract.customerCode} customerCode={contract.customerCode} />}
               {editable ? (
                 <section className="side-card">
                   <h2 className="side-card__title">Tệp đính kèm ({contract.attachments.length})</h2>

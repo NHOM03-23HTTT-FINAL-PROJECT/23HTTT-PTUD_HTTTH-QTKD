@@ -64,6 +64,7 @@ public partial class ContractService
         {
             ["areas"] = DataArray(filters.Areas.Select(a => new { a.Code, a.Name, a.Level })),
             ["contractTypes"] = DataArray(filters.ContractTypes),
+            ["owners"] = DataArray(filters.Owners),
             ["coordinationDepartments"] = new JsonArray()
         };
     }
@@ -77,7 +78,8 @@ public partial class ContractService
         query.ContractType ??= string.Empty;
         string[] statuses = ["", "draft", "submitted", "under-review", "in-progress", "needs-action", "later-step", "revision-requested", "rejected", "approved", "signing", "signed", "active", "expiring", "expired", "cancelled"];
         if (query.Page < 1 || query.Page > 100000 || query.Size is < 1 or > 100 || query.Keyword.Length > 200 || !statuses.Contains(query.Status) ||
-            query.DocumentType is not ("contract" or "appendix" or "all") || query.EffectiveFrom > query.EffectiveTo)
+            query.DocumentType is not ("contract" or "appendix" or "all") || query.EffectiveFrom > query.EffectiveTo ||
+            query.RenewalStatus is not (null or "" or "none" or "appendix-in-progress" or "renewed"))
             throw new BusinessException("VALIDATION", 422);
         var page = await _management.ListAsync(actor, query, ct);
         return Object(new

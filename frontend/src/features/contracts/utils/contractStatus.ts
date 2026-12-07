@@ -10,6 +10,7 @@ import type {
   Contract,
   ContractStatus,
   ContractStatusFilter,
+  RenewalStatus,
 } from '../types/contract';
 
 export const CONTRACT_STATUS_BADGE: Record<ContractStatus, { label: string; tone: BadgeTone }> = {
@@ -43,6 +44,18 @@ export function contractStatusFilterLabel(value: ContractStatusFilter): string {
   if (value === 'expiring') return 'Sắp hết hạn (30 ngày)';
   return value === 'in-progress' ? 'Đang duyệt' : CONTRACT_STATUS_BADGE[value].label;
 }
+
+export const RENEWAL_BADGE: Record<RenewalStatus, { label: string; tone: BadgeTone }> = {
+  none: { label: 'Chưa có đề xuất', tone: 'neutral' },
+  'appendix-in-progress': { label: 'Đang lập phụ lục gia hạn', tone: 'info' },
+  renewed: { label: 'Đã gia hạn', tone: 'success' },
+};
+
+export const RENEWAL_FILTER_OPTIONS: { value: RenewalStatus; label: string }[] = [
+  { value: 'none', label: 'Chưa có phụ lục gia hạn' },
+  { value: 'appendix-in-progress', label: RENEWAL_BADGE['appendix-in-progress'].label },
+  { value: 'renewed', label: RENEWAL_BADGE.renewed.label },
+];
 
 export const STEP_LABELS: Record<ApprovalStepKey, string> = {
   sales: 'Trưởng phòng Kinh doanh',

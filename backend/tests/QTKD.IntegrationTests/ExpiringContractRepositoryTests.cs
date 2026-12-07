@@ -109,6 +109,10 @@ public sealed class ExpiringContractRepositoryTests : IDisposable
 
         Assert.Equal([("NONE", "none"), ("DRAFTING", "appendix-in-progress"), ("CANCELLED", "none"), ("RENEWED", "renewed")],
             page.Items.Select(c => (c.Code, c.RenewalStatus!)));
+        var unrenewed = await Contracts.ListAsync(Staff, new ContractQuery { Status = "expiring", RenewalStatus = "none" }, default);
+        Assert.Equal(["NONE", "CANCELLED"], unrenewed.Items.Select(c => c.Code));
+        Assert.Equal(2, unrenewed.Total);
+        Assert.Equal(["owner"], (await Contracts.FiltersAsync(Staff, default)).Owners.Select(o => o.Name));
     }
 
     [Fact]

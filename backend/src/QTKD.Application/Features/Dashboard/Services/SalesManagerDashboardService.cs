@@ -33,7 +33,8 @@ public sealed class SalesManagerDashboardService(ISalesManagerDashboardRepositor
             Reviewing: tasks.Count(t => t.Kind == "Review"),
             PriceReview: tasks.Count(t => t.Kind == "PriceReview"),
             LaterStep: waitingRows.Count(r => r.Kind == "Review" && r.RecordType != "PriceList"),
-            SuspendedCustomers: suspendedRows.Select(r => r.Total).FirstOrDefault());
+            SuspendedCustomers: suspendedRows.Select(r => r.Total).FirstOrDefault(),
+            Expiring: expiring.Total);
         var byStatus = Statuses.Select(s => new SalesStatusCount(ContractRules.ToClientStatus(s), statusRows.FirstOrDefault(r => r.Status == s)?.Count ?? 0)).ToList();
 
         return new SalesManagerDashboard(now, counts, tasks, waiting, byStatus,
