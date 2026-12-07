@@ -13,7 +13,7 @@ using UserAccount = QTKD.Domain.Identity.UserAccount;
 namespace QTKD.Infrastructure.Repositories;
 
 /// <summary>SYS-PRC-01 data access. Contract scope mirrors the appendix repository: staff see their own contracts, managers their department's.</summary>
-public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : IPriceListRepository
+public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : IPriceListRepository, IAreaPriceListSource
 {
     public const string CancellationNotice = "PriceListCancelled";
     private static readonly PriceListStatus[] Ended = [PriceListStatus.Cancelled, PriceListStatus.Superseded, PriceListStatus.Expired];
@@ -109,6 +109,13 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
     {
         return await Load(ScopedLists(actor), ct);
     }
+
+    // Accounting has no contract scope but needs the unit prices of every approved list.
+    public async Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct) =>
+        actor.Role == "Accountant"
+            ? await Load(db.Set<PriceList>().AsNoTracking().Where(p => p.Status == PriceListStatus.Approved
+                || p.Status == PriceListStatus.Effective || p.Status == PriceListStatus.Expired), ct)
+            : await ListAsync(actor, ct);
 
     public async Task<CustomerContact> CustomerContactAsync(string customerCode, CancellationToken ct)
     {

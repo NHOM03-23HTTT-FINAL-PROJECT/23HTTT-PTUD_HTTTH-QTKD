@@ -68,7 +68,6 @@ public interface IAreaRepository
     Task<IReadOnlyList<AreaHistoryRecord>> HistoryAsync(Guid areaId, CancellationToken ct);
 
     /// <summary>Price lists with at least one line in the area, newest effective date first.</summary>
-    Task<IReadOnlyList<AreaPriceListRecord>> PriceListsAsync(Guid areaId, CancellationToken ct);
 
     /// <summary>Contracts with at least one item in the area, latest start date first.</summary>
     Task<IReadOnlyList<AreaContractRecord>> ContractsAsync(Guid areaId, CancellationToken ct);
@@ -107,10 +106,6 @@ public sealed record AreaAuditEntry(Guid ActorId, string? IpAddress, Guid AreaId
 
 public sealed record AreaHistoryRecord(string Action, DateTime ActedAt, string? StatusBefore, string? StatusAfter,
     string? Note, string? ActorName, UserRole? ActorRole);
-
-/// <summary>ServiceNames joins the names of the price list's lines in this area; null when none has a catalog entry.</summary>
-public sealed record AreaPriceListRecord(Guid PriceListId, int Version, DateOnly EffectiveFrom, DateOnly EffectiveTo,
-    bool Effective, string? ContractTitle, string? CustomerName, string? ServiceNames);
 
 public sealed record AreaContractRecord(string Title, string? CustomerName, DateOnly StartDate, DateOnly EndDate);
 

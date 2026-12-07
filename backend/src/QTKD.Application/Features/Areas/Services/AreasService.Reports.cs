@@ -1,3 +1,4 @@
+using System.Text.Json;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Areas.Dtos;
 using QTKD.Domain.Contracts;
@@ -17,21 +18,40 @@ public sealed partial class AreasService
         return new AreaReferencesDto { PriceLists = references.PriceLists, Contracts = references.Contracts, OutputPeriods = references.OutputPeriods };
     }
 
-    /// <summary>Empty when the area does not exist.</summary>
-    public async Task<List<AreaPriceListDto>> GetPriceListsAsync(Actor actor, string idOrCode, CancellationToken ct)
+    /// <summary>One row per price line of the area; empty when the area does not exist.</summary>
+    public async Task<List<AreaPriceListDto>> GetPriceListsAsync(Actor actor, string idOrCode, AreaPriceListQuery query, CancellationToken ct)
     {
-        if (await repository.FindAsync(idOrCode, ct) is not { } area || !await CanSee(actor, area, ct)) return [];
-        return (await repository.PriceListsAsync(area.AreaId, ct)).Select(p => new AreaPriceListDto
+        PriceListStatus? status = null;
+        if (!string.IsNullOrWhiteSpace(query.Status))
         {
-            Code = $"BG-{p.Version:D3}-{p.PriceListId.ToString()[..4].ToUpper()}",
-            Customer = p.CustomerName ?? "Khách hàng",
-            Contract = p.ContractTitle ?? "Hợp đồng dịch vụ",
-            Services = p.ServiceNames ?? "Dịch vụ cảng",
-            From = p.EffectiveFrom.ToString("yyyy-MM-dd"),
-            To = p.EffectiveTo.ToString("yyyy-MM-dd"),
-            Status = p.Effective ? "active" : "approved",
-        }).ToList();
+            var name = query.Status.Trim();
+            if (name.Equals("active", StringComparison.OrdinalIgnoreCase)) status = PriceListStatus.Effective;
+            else if (Enum.TryParse<PriceListStatus>(name, true, out var parsed) && Enum.IsDefined(parsed)) status = parsed;
+            else throw new BusinessException("VALIDATION", 422, new { fieldErrors = new Dictionary<string, string> { ["status"] = "Trạng thái không hợp lệ." } });
+        }
+        if (await repository.FindAsync(idOrCode, ct) is not { } area || !await CanSee(actor, area, ct)) return [];
+
+        return (from p in await prices!.ViewableAsync(actor, ct)
+                where (status is null || p.Status == status) && (Matches(p.CustomerCode, query.Customer) || Matches(p.CustomerName, query.Customer))
+                from l in p.Lines
+                where l.AreaId == area.AreaId && Matches(l.ServiceName, query.Service)
+                orderby p.Status == PriceListStatus.Effective descending, p.EffectiveFrom descending, p.Code, l.ServiceName
+                select new AreaPriceListDto
+                {
+                    Code = p.Code,
+                    Customer = p.CustomerName,
+                    Contract = p.ContractTitle,
+                    Services = l.ServiceName,
+                    UnitPrice = l.UnitPrice,
+                    Unit = l.Unit,
+                    From = p.EffectiveFrom.ToString("yyyy-MM-dd"),
+                    To = p.EffectiveTo.ToString("yyyy-MM-dd"),
+                    Status = p.Status == PriceListStatus.Effective ? "active" : JsonNamingPolicy.CamelCase.ConvertName(p.Status.ToString()),
+                }).ToList();
     }
+
+    private static bool Matches(string value, string? filter) =>
+        string.IsNullOrWhiteSpace(filter) || value.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Empty when the area does not exist. Volume figures are placeholders until the output module exists.</summary>
     public async Task<AreaContractsDto> GetContractsAsync(Actor actor, string idOrCode, CancellationToken ct)

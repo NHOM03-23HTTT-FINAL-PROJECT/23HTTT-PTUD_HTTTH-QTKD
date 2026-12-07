@@ -289,7 +289,7 @@ export type AreaPriceList = {
   services: string;
   from: string;
   to: string;
-  status: 'active' | 'approved';
+  status: 'active' | 'draft' | 'submitted' | 'underReview' | 'revisionRequested' | 'approved' | 'rejected' | 'expired' | 'superseded' | 'cancelled';
 };
 
 export type AreaContract = {
