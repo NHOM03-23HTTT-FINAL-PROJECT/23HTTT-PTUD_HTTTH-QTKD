@@ -1,0 +1,129 @@
+@startuml SYS-PRC-03-gui-bang-gia-da-duyet
+' SYS-PRC-03 – Gửi bảng giá đã duyệt cho khách hàng và Phòng Kế toán
+' Nguồn: docs/specs/prices/sys-spec-PRC.md (SYS-PRC-03)
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam TitleFontSize 16
+skinparam ArrowColor #32536C
+skinparam ActorBackgroundColor #E7F0F7
+skinparam ActorBorderColor #32536C
+skinparam BoundaryBackgroundColor #E7F0F7
+skinparam BoundaryBorderColor #32536C
+skinparam ControlBackgroundColor #E7F0F7
+skinparam ControlBorderColor #32536C
+skinparam DatabaseBackgroundColor #E7F0F7
+skinparam DatabaseBorderColor #32536C
+skinparam SequenceLifeLineBorderColor #32536C
+skinparam SequenceLifeLineBackgroundColor #D6E8F7
+skinparam SequenceGroupBorderColor #32536C
+skinparam SequenceGroupHeaderFontStyle bold
+
+title <b>SYS-PRC-03 · Gửi bảng giá đã duyệt cho khách hàng và Phòng Kế toán</b>
+hide footbox
+autonumber "<b>[000]"
+
+actor "Nhân viên Kinh doanh" as User
+boundary "Giao diện gửi bảng giá" as UI
+control "Dịch vụ quản lý bảng giá" as Svc
+database "Cơ sở dữ liệu" as Db
+actor "Khách hàng" as Cus
+actor "Phòng Kế toán" as Acc
+
+== Bước 1–2: Mở bảng giá đã duyệt ==
+
+activate User
+User -> UI : Mở bảng giá đã duyệt, chọn chức năng gửi chính thức
+activate UI
+UI -> Svc : Yêu cầu dữ liệu gửi bảng giá
+activate Svc
+Svc -> Db : Kiểm tra quyền, trạng thái; đọc nội dung đã duyệt, ngày bắt đầu áp dụng, nhật ký gửi từng bên
+activate Db
+Db --> Svc : Bảng giá, nhật ký gửi
+deactivate Db
+alt E1 – Bảng giá không ở trạng thái Đã duyệt
+  Svc --> UI : Từ chối kèm trạng thái hiện tại
+  UI --> User : Không cho gửi, thông báo trạng thái hiện tại
+  note over User, Acc : Use case kết thúc
+else Đã duyệt
+  Svc --> UI : Nội dung đã duyệt, ngày bắt đầu áp dụng, lịch sử gửi từng bên
+  UI --> User : Hiển thị nội dung, ngày bắt đầu áp dụng, lịch sử gửi
+end
+deactivate Svc
+
+opt A2 – Đã có nhật ký gửi thành công cho một bên
+  note over User, Db : Giữ nguyên nhật ký đã có; chỉ gửi cho bên còn thiếu (bước 4 hoặc 6)
+end
+
+== Bước 3–5: Gửi khách hàng ==
+
+opt Chưa có nhật ký gửi thành công cho khách hàng
+  alt A1 – Bảng giá thay thế bảng giá cũ
+    UI --> User : Thông báo nêu bảng giá cũ thôi áp dụng từ ngày bắt đầu của bảng giá mới
+  else Bảng giá mới hoàn toàn
+    UI --> User : Thông báo gửi khách hàng nêu rõ ngày bắt đầu áp dụng
+  end
+  User -> UI : Kiểm tra thông tin, yêu cầu gửi bảng giá cho khách hàng
+  UI -> Svc : Yêu cầu gửi email cho khách hàng
+  activate Svc
+  Svc -> Cus : Gửi email đúng nội dung bảng giá đã phê duyệt
+  alt E2 – Gửi thất bại hoặc chưa lưu được nhật ký
+    Svc --> UI : Khách hàng chưa hoàn tất
+    UI --> User : Thông báo bên chưa hoàn tất; bảng giá giữ trạng thái Đã duyệt
+  else Gửi thành công
+    Svc -> Db : Lưu nhật ký gửi khách hàng (bảng giá/phiên bản, người gửi, bên nhận, thời điểm, hình thức, kết quả)
+    activate Db
+    Db --> Svc : Đã lưu
+    deactivate Db
+    Svc --> UI : Gửi khách hàng thành công
+    UI --> User : Thông báo đã gửi khách hàng
+  end
+  deactivate Svc
+end
+
+== Bước 6–7: Gửi Phòng Kế toán ==
+
+opt Chưa có nhật ký gửi thành công cho Phòng Kế toán
+  User -> UI : Yêu cầu gửi bảng giá cho Phòng Kế toán
+  UI -> Svc : Yêu cầu gửi nội bộ
+  activate Svc
+  Svc -> Acc : Gửi bảng giá đã duyệt kèm thông báo ngày bắt đầu áp dụng
+  alt E2 – Gửi thất bại hoặc chưa lưu được nhật ký
+    Svc --> UI : Phòng Kế toán chưa hoàn tất
+    UI --> User : Thông báo bên chưa hoàn tất; bảng giá giữ trạng thái Đã duyệt
+  else Gửi thành công
+    Svc -> Db : Lưu nhật ký gửi Phòng Kế toán (cùng thông tin như bước 5)
+    activate Db
+    Db --> Svc : Đã lưu
+    deactivate Db
+    Svc --> UI : Gửi Phòng Kế toán thành công
+    UI --> User : Thông báo đã gửi Phòng Kế toán
+  end
+  deactivate Svc
+end
+
+== Bước 8: Kiểm tra đủ điều kiện gửi ==
+
+User -> UI : Hoàn tất / kiểm tra điều kiện gửi
+UI -> Svc : Kiểm tra nhật ký gửi của hai bên
+activate Svc
+Svc -> Db : Đọc nhật ký gửi thành công đúng bảng giá/phiên bản
+activate Db
+Db --> Svc : Nhật ký khách hàng, Phòng Kế toán
+deactivate Db
+alt Thiếu nhật ký của một bên (E2)
+  Svc --> UI : Bên còn thiếu
+  UI --> User : Báo chưa hoàn tất điều kiện gửi; bảng giá giữ Đã duyệt, chưa chuyển Đang áp dụng
+else Đủ nhật ký của cả hai bên
+  Svc -> Db : Ghi nhận hoàn tất điều kiện gửi
+  activate Db
+  Db --> Svc : Đã lưu
+  deactivate Db
+  Svc --> UI : Hoàn tất điều kiện gửi
+  UI --> User : Thông báo thành công
+  note over User, Acc : Đưa bảng giá vào áp dụng theo US-PRC-11 (thực hiện ngay nếu đã đến ngày bắt đầu)
+end
+deactivate Svc
+deactivate UI
+deactivate User
+
+@enduml

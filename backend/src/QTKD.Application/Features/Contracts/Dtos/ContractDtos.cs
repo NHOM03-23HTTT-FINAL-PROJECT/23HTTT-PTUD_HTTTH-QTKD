@@ -58,6 +58,7 @@ public class CancellationDecision
 
 public class ContractQuery
 {
+    public const int ExpiryThresholdDays = 30;
     public string? DocumentType { get; set; } = "contract";
     public string? CustomerCode { get; set; }
     public Guid? OwnerId { get; set; }

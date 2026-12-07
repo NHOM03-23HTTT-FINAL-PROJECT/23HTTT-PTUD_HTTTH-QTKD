@@ -51,6 +51,7 @@ public static class QtkdPersistence
         services.AddScoped<IPriceApprovalRepository, PriceApprovalRepository>();
         services.AddScoped<IContractWithdrawalRepository, ContractWithdrawalRepository>();
         services.AddScoped<IContractEffectiveRepository, EffectiveContractRepository>();
+        services.AddScoped<IContractVolumeRepository, ContractVolumeRepository>();
         services.AddScoped<ContractLifecycle>();
         services.AddScoped<ISigningRepository, SigningRepository>();
         services.AddScoped<IApprovalAssignmentRepository, ApprovalAssignmentRepository>();
