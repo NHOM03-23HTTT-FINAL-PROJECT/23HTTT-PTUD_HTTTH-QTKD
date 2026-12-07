@@ -2,6 +2,7 @@ using System.Text.Json;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Areas;
 using QTKD.Application.Features.Areas.Dtos;
+using QTKD.Application.Features.Pricing;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
@@ -601,6 +602,52 @@ public sealed class AreasServiceTests
         Assert.Empty(await Service().GetAreaTreeAsync(Staff(), default));
     }
 
+    private sealed class PriceSource(params PriceListView[] lists) : IAreaPriceListSource
+    {
+        public Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct) => Task.FromResult<IReadOnlyList<PriceListView>>(lists);
+    }
+
+    private static PriceListView Price(string code, PriceListStatus status, int fromMonth, string customer, params PriceListLineView[] lines) =>
+        new(Guid.NewGuid(), code, "HD-1", "Hợp đồng " + code, default, default, "KH-" + customer, customer, 1, status,
+            new DateOnly(2026, fromMonth, 1), new DateOnly(2026, 12, 31), "", default, lines, 1, default, null, Guid.NewGuid(), null, null);
+
+    private PriceListLineView Line(Area area, string service, decimal price) =>
+        new(Guid.NewGuid(), service, area.AreaId, area.AreaName, "TEU", price, 0);
+
+    private AreasService PriceService() => new(repository, TimeProvider.System, prices: new PriceSource(
+        Price("BG-OLD", PriceListStatus.Expired, 1, "An Phát", Line(bai, "Nâng hạ", 100)),
+        Price("BG-NEW", PriceListStatus.Approved, 9, "Bình Minh", Line(bai, "Lưu bãi", 300)),
+        Price("BG-LIVE", PriceListStatus.Effective, 5, "An Phát", Line(bai, "Nâng hạ", 200), Line(bai, "Lưu bãi", 250), Line(kho, "Nâng hạ", 999))));
+
+    [Fact]
+    public async Task Area_price_lines_list_each_line_of_the_area_with_active_first_then_newest()
+    {
+        var rows = await PriceService().GetPriceListsAsync(actor, "KV-BAI", new AreaPriceListQuery(), default);
+
+        Assert.Equal(["BG-LIVE", "BG-LIVE", "BG-NEW", "BG-OLD"], rows.Select(r => r.Code));
+        Assert.Equal(["active", "active", "approved", "expired"], rows.Select(r => r.Status));
+        var first = rows[0];
+        Assert.Equal(("Hợp đồng BG-LIVE", "An Phát", "Lưu bãi", 250m, "TEU", "2026-05-01", "2026-12-31"),
+            (first.Contract, first.Customer, first.Services, first.UnitPrice, first.Unit, first.From, first.To));
+    }
+
+    [Theory]
+    [InlineData("kh-an", null, null, 3)]
+    [InlineData("bình", null, null, 1)]
+    [InlineData(null, "nâng", null, 2)]
+    [InlineData(null, null, "Active", 2)]
+    [InlineData(null, null, "approved", 1)]
+    public async Task Area_price_lines_filter_by_customer_service_and_status(string? customer, string? service, string? status, int expected)
+    {
+        var rows = await PriceService().GetPriceListsAsync(actor, "KV-BAI", new AreaPriceListQuery(customer, service, status), default);
+
+        Assert.Equal(expected, rows.Count);
+    }
+
+    [Fact]
+    public async Task Area_price_lines_reject_an_unknown_status() =>
+        await Fails(() => PriceService().GetPriceListsAsync(actor, "KV-BAI", new AreaPriceListQuery(Status: "nope"), default), "VALIDATION", 422);
+
     private sealed class FakeRepository : IAreaRepository
     {
         public readonly List<Area> Areas = [];
@@ -659,7 +706,6 @@ public sealed class AreasServiceTests
         }
         public Func<Guid, List<AreaHistoryRecord>>? HistoryByArea;
         public Task<IReadOnlyList<AreaHistoryRecord>> HistoryAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaHistoryRecord>>(HistoryByArea?.Invoke(areaId) ?? History);
-        public Task<IReadOnlyList<AreaPriceListRecord>> PriceListsAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaPriceListRecord>>([]);
         public Task<IReadOnlyList<AreaContractRecord>> ContractsAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaContractRecord>>([]);
 
         public readonly List<AffectedContractItem> ContractItems = [];

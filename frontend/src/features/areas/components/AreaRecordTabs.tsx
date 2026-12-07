@@ -299,13 +299,21 @@ export function StaffTab({ state, onAssign, onEnd, onRetry }: StaffTabProps) {
 const PRICE_STATUS: Record<AreaPriceList['status'], { label: string; tone: BadgeTone }> = {
   active: { label: 'Đang áp dụng', tone: 'success' },
   approved: { label: 'Đã duyệt', tone: 'info' },
+  draft: { label: 'Bản nháp', tone: 'neutral' },
+  submitted: { label: 'Đã trình', tone: 'info' },
+  underReview: { label: 'Đang thẩm định', tone: 'info' },
+  revisionRequested: { label: 'Yêu cầu chỉnh sửa', tone: 'warning' },
+  rejected: { label: 'Từ chối', tone: 'danger' },
+  expired: { label: 'Hết hiệu lực', tone: 'neutral' },
+  superseded: { label: 'Đã thay thế', tone: 'neutral' },
+  cancelled: { label: 'Đã hủy', tone: 'neutral' },
 };
 
 export function PriceListsTab({ state, onRetry }: { state: RecordState<AreaPriceList[]>; onRetry: () => void }) {
   return (
     <RecordCard
-      title={(data) => `Bảng giá đang áp dụng tại khu vực${data ? ` (${data.length})` : ''}`}
-      description="Dữ liệu từ module Bảng giá: bảng giá đang hiệu lực và đã duyệt chờ hiệu lực."
+      title={(data) => `Dòng giá tại khu vực${data ? ` (${data.length})` : ''}`}
+      description="Dữ liệu từ module Bảng giá: các dòng giá bạn được xem, dòng đang áp dụng xếp trước."
       state={state}
       source="bảng giá"
       onRetry={onRetry}
@@ -326,8 +334,8 @@ export function PriceListsTab({ state, onRetry }: { state: RecordState<AreaPrice
                 </tr>
               </thead>
               <tbody>
-                {data.map((price) => (
-                  <tr key={price.code}>
+                {data.map((price, index) => (
+                  <tr key={`${price.code}-${index}`}>
                     <td>
                       <span className="area-code" title="Module Bảng giá chưa có trong prototype">
                         {price.code}

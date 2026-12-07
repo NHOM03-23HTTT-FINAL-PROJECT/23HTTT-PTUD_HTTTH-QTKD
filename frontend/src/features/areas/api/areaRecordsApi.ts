@@ -48,7 +48,7 @@ async function priceLists(areaId: string): Promise<AreaPriceList[]> {
     services: p.services,
     from: p.from,
     to: p.to,
-    status: p.status === 'approved' ? 'approved' : 'active',
+    status: p.status as AreaPriceList['status'],
   }));
 }
 

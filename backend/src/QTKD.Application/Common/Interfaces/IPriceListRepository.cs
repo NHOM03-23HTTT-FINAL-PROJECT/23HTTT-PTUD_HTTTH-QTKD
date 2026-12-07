@@ -12,6 +12,12 @@ public interface IPriceMailSender
 }
 
 /// <summary>Data access for SYS-PRC-01 (lập bảng giá dự thảo) and SYS-PRC-02.</summary>
+public interface IAreaPriceListSource
+{
+    /// <summary>Price lists, with their lines, that the actor may view.</summary>
+    Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct);
+}
+
 public interface IPriceListRepository
 {
     /// <summary>The contract with its customer state; null when it is outside the actor's scope.</summary>

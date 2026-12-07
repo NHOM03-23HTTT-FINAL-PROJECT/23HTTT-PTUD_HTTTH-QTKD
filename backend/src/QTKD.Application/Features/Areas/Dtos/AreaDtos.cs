@@ -224,12 +224,16 @@ public class SuspendedAreaDashboardDto
     public string? ChangedAt { get; set; }
 }
 
+public record AreaPriceListQuery(string? Customer = null, string? Service = null, string? Status = null);
+
 public class AreaPriceListDto
 {
     public string Code { get; set; } = string.Empty;
     public string Customer { get; set; } = string.Empty;
     public string Contract { get; set; } = string.Empty;
     public string Services { get; set; } = string.Empty;
+    public decimal UnitPrice { get; set; }
+    public string Unit { get; set; } = string.Empty;
     public string From { get; set; } = string.Empty;
     public string To { get; set; } = string.Empty;
     public string Status { get; set; } = "active";

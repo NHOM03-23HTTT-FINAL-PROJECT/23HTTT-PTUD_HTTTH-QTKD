@@ -10,9 +10,7 @@ using ContractDocumentType = QTKD.Domain.Enums.ContractDocumentType;
 using ContractStatus = QTKD.Domain.Enums.ContractStatus;
 using ContractItem = QTKD.Domain.Entities.ContractItem;
 using Customer = QTKD.Domain.Entities.Customer;
-using PriceList = QTKD.Domain.Entities.PriceList;
 using PriceListLine = QTKD.Domain.Entities.PriceListLine;
-using PriceListStatus = QTKD.Domain.Enums.PriceListStatus;
 using VolumeLine = QTKD.Domain.Entities.VolumeLine;
 
 namespace QTKD.Infrastructure.Repositories;
@@ -164,38 +162,6 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
                select new AreaHistoryRecord(l.Action, l.ActedAt, l.StatusBefore, l.StatusAfter, l.Note,
                    u == null ? null : u.FullName, u == null ? null : u.Role))
             .ToListAsync(ct);
-
-    public async Task<IReadOnlyList<AreaPriceListRecord>> PriceListsAsync(Guid areaId, CancellationToken ct)
-    {
-        var lines = await (from l in db.Set<PriceListLine>().AsNoTracking()
-                           where l.AreaId == areaId
-                           join s in db.Services.AsNoTracking() on l.ServiceId equals s.ServiceId into services
-                           from s in services.DefaultIfEmpty()
-                           select new { l.PriceListId, Name = s == null ? null : s.ServiceName })
-            .ToListAsync(ct);
-        var ids = lines.Select(l => l.PriceListId).Distinct().ToList();
-
-        var lists = await (from p in db.Set<PriceList>().AsNoTracking()
-                           where ids.Contains(p.PriceListId)
-                           join c in db.Set<Contract>().AsNoTracking() on p.ContractId equals c.ContractId into contracts
-                           from c in contracts.DefaultIfEmpty()
-                           join cu in db.Set<Customer>().AsNoTracking() on c.CustomerId equals cu.CustomerId into customers
-                           from cu in customers.DefaultIfEmpty()
-                           orderby p.EffectiveFrom descending
-                           select new
-                           {
-                               p.PriceListId, p.Version, p.EffectiveFrom, p.EffectiveTo, Effective = p.Status == PriceListStatus.Effective,
-                               Title = c == null ? null : c.Title, Customer = cu == null ? null : cu.CustomerName,
-                           })
-            .ToListAsync(ct);
-
-        return lists.Select(p =>
-        {
-            var names = lines.Where(l => l.PriceListId == p.PriceListId && l.Name != null).Select(l => l.Name).ToList();
-            return new AreaPriceListRecord(p.PriceListId, p.Version, p.EffectiveFrom, p.EffectiveTo, p.Effective, p.Title,
-                p.Customer, names.Count == 0 ? null : string.Join(", ", names));
-        }).ToList();
-    }
 
     public async Task<IReadOnlyList<AreaContractRecord>> ContractsAsync(Guid areaId, CancellationToken ct) =>
         await (from c in db.Set<Contract>().AsNoTracking()

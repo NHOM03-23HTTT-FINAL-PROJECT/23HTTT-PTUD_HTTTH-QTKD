@@ -179,13 +179,13 @@ public class AreasController : ControllerBase
         await _service.GetReferencesAsync(await _actor.Get(ct), idOrCode, ct);
 
     /// <summary>
-    /// Danh sách bảng giá áp dụng tại khu vực (UC-ARE-13 tab Bảng giá).
+    /// Các dòng giá áp dụng tại khu vực mà người dùng được xem; lọc theo khách hàng, dịch vụ, trạng thái.
     /// </summary>
     [HttpGet("{idOrCode}/price-lists")]
     [Authorize(Policy = "areas.view")]
     [ProducesResponseType(typeof(List<AreaPriceListDto>), StatusCodes.Status200OK)]
-    public async Task<List<AreaPriceListDto>> GetPriceLists(string idOrCode, CancellationToken ct) =>
-        await _service.GetPriceListsAsync(await _actor.Get(ct), idOrCode, ct);
+    public async Task<List<AreaPriceListDto>> GetPriceLists(string idOrCode, [FromQuery] AreaPriceListQuery query, CancellationToken ct) =>
+        await _service.GetPriceListsAsync(await _actor.Get(ct), idOrCode, query, ct);
 
     /// <summary>
     /// Danh sách hợp đồng và sản lượng tại khu vực (UC-ARE-13 tab Hợp đồng & Sản lượng).
