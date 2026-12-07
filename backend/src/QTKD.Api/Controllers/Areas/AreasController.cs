@@ -193,6 +193,6 @@ public class AreasController : ControllerBase
     [HttpGet("{idOrCode}/contracts")]
     [Authorize(Policy = "areas.view")]
     [ProducesResponseType(typeof(AreaContractsDto), StatusCodes.Status200OK)]
-    public async Task<AreaContractsDto> GetContracts(string idOrCode, CancellationToken ct) =>
-        await _service.GetContractsAsync(await _actor.Get(ct), idOrCode, ct);
+    public async Task<AreaContractsDto> GetContracts(string idOrCode, [FromQuery] AreaContractQuery query, CancellationToken ct) =>
+        await _service.GetContractsAsync(await _actor.Get(ct), idOrCode, query, ct);
 }

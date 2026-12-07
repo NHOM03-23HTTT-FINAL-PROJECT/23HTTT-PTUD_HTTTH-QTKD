@@ -44,6 +44,7 @@ public static class QtkdPersistence
         services.AddScoped<ContractRepository>();
         services.AddScoped<IContractRepository>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IContractManagementRepository>(sp => sp.GetRequiredService<ContractRepository>());
+        services.AddScoped<IAreaContractSource>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IAppendixRepository, AppendixRepository>();
         services.AddScoped<IDocumentDraftRepository, DocumentDraftRepository>();
         services.AddScoped<AppendixEffectivity>();

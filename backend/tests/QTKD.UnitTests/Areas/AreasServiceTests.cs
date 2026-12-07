@@ -648,6 +648,134 @@ public sealed class AreasServiceTests
     public async Task Area_price_lines_reject_an_unknown_status() =>
         await Fails(() => PriceService().GetPriceListsAsync(actor, "KV-BAI", new AreaPriceListQuery(Status: "nope"), default), "VALIDATION", 422);
 
+    private sealed class FakeContracts : IAreaContractSource
+    {
+        public readonly List<AreaLinkedContract> Rows = [];
+        public IReadOnlyCollection<Guid> Queried = [];
+        public Task<IReadOnlyList<AreaLinkedContract>> LinkedAsync(Actor actor, IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
+        {
+            Queried = areaIds;
+            return Task.FromResult<IReadOnlyList<AreaLinkedContract>>(Rows);
+        }
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 11, 15, 5, 0, 0, TimeSpan.Zero);
+    }
+
+    private static readonly DateOnly Today = new(2026, 11, 15);
+    private readonly FakeContracts linked = new();
+    private readonly Actor sales = new(Guid.NewGuid(), "SalesStaff", Guid.NewGuid(), "NV KD");
+
+    private void Linked(string code, int endsIn, string status = "Active", string renewal = "none", bool inScope = true, int startedAgo = 100) =>
+        linked.Rows.Add(new AreaLinkedContract(code, "Kho bãi", status, "KH-1", "Hãng tàu " + code, "0312345678", "NV KD",
+            Today.AddDays(-startedAgo), Today.AddDays(endsIn), renewal, inScope, [new("Lưu bãi", "KV-BAI")]));
+
+    private Task<AreaContractsDto> Contracts(Actor viewer, AreaContractQuery? query = null) =>
+        new AreasService(repository, new FixedClock(), contracts: linked).GetContractsAsync(viewer, "KV-BAI", query ?? new(), default);
+
+    [Fact]
+    public async Task Area_contracts_count_warnings_and_hide_everything_but_counts_outside_the_scope()
+    {
+        Linked("TODAY", 0);
+        Linked("DAY-30", 30, renewal: "appendix-in-progress");
+        Linked("DAY-31", 31);
+        Linked("DRAFT", 5, status: "Draft");
+        Linked("OTHER", 5, inScope: false);
+        Linked("OTHER-LATER", 90, inScope: false);
+        Linked("OTHER-DRAFT", 5, status: "Draft", inScope: false);
+
+        var result = await Contracts(sales);
+
+        Assert.Equal(new AreaContractSummaryDto(3, 2, 1, 2, 1), result.Summary);
+        Assert.Equal(["TODAY", "DAY-30", "DAY-31", "DRAFT"], result.Items.Select(c => c.Code));
+        Assert.Equal([0, 30, null, null], result.Items.Select(c => c.DaysRemaining));
+        Assert.Equal([true, false, false, false], result.Items.Select(c => c.NeedsCoordination));
+        Assert.Equal(["none", "appendix-in-progress", "none", null], result.Items.Select(c => c.RenewalStatus));
+        Assert.Equal(("full", "active", "0312345678", "KH-1"), (result.Level, result.Items[0].Status, result.Items[0].TaxCode, result.Items[0].CustomerCode));
+    }
+
+    [Fact]
+    public async Task Area_contracts_order_other_statuses_by_latest_start()
+    {
+        Linked("OLD", 200, status: "Expired", startedAgo: 300);
+        Linked("NEW", 100, status: "Draft", startedAgo: 1);
+        Linked("ACTIVE", 100);
+
+        Assert.Equal(["ACTIVE", "NEW", "OLD"], (await Contracts(sales)).Items.Select(c => c.Code));
+    }
+
+    [Theory]
+    [InlineData("OperationsManager")]
+    [InlineData("OperationsStaff")]
+    public async Task Operations_users_get_active_contracts_with_limited_fields(string role)
+    {
+        var viewer = new Actor(repository.User.UserId, role, Guid.NewGuid(), "KT");
+        repository.Assigned.Add(bai.AreaId);
+        Linked("ACTIVE", 5, inScope: false);
+        Linked("DRAFT", 5, status: "Draft", inScope: false);
+
+        var result = await Contracts(viewer);
+
+        var row = Assert.Single(result.Items);
+        Assert.Equal(("ACTIVE", null, null, null), (row.Code, row.TaxCode, row.CustomerCode, row.ContractType));
+        Assert.Equal("limited", result.Level);
+        Assert.Equal(new AreaContractSummaryDto(1, 1, 1, null, null), result.Summary);
+        Assert.Empty((await Contracts(viewer, new(Q: "0312345678"))).Items);
+    }
+
+    [Theory]
+    [InlineData("hãng tàu a", null, null, null, false, "A")]
+    [InlineData("0312345678", null, null, null, false, "A,B,C")]
+    [InlineData(null, "draft", null, null, false, "C")]
+    [InlineData(null, null, "Vận chuyển", null, false, "")]
+    [InlineData(null, null, null, "none", false, "A")]
+    [InlineData(null, null, null, null, true, "A,B")]
+    public async Task Area_contracts_filter_rows_but_not_the_summary(string? q, string? status, string? type, string? renewal, bool expiringOnly, string expected)
+    {
+        Linked("A", 1);
+        Linked("B", 2, renewal: "renewed");
+        Linked("C", 3, status: "Draft");
+
+        var result = await Contracts(sales, new(Q: q, Status: status, ContractType: type, RenewalStatus: renewal, ExpiringOnly: expiringOnly));
+
+        Assert.Equal(expected, string.Join(",", result.Items.Select(c => c.Code)));
+        Assert.Equal(result.Items.Count, result.Total);
+        Assert.Equal(2, result.Summary.Active);
+    }
+
+    [Fact]
+    public async Task Area_contracts_are_paged()
+    {
+        for (var i = 1; i <= 12; i++) Linked($"HD-{i:00}", i);
+
+        var result = await Contracts(sales, new(Page: 2));
+
+        Assert.Equal((12, 2, 10), (result.Total, result.Page, result.Size));
+        Assert.Equal(["HD-11", "HD-12"], result.Items.Select(c => c.Code));
+        await Fails(() => Contracts(sales, new(Size: 15)), "VALIDATION", 422);
+        await Fails(() => Contracts(sales, new(Page: 0)), "VALIDATION", 422);
+        await Fails(() => Contracts(sales, new(RenewalStatus: "x")), "VALIDATION", 422);
+    }
+
+    [Fact]
+    public async Task Area_contracts_include_sub_areas_only_on_request_and_within_the_assignment()
+    {
+        await Contracts(sales);
+        Assert.Equal([bai.AreaId], linked.Queried);
+        await Contracts(sales, new(IncludeChildren: true));
+        Assert.Equal([bai.AreaId, block.AreaId], linked.Queried);
+    }
+
+    [Fact]
+    public async Task Area_contracts_reject_unknown_unassigned_and_unauthorised_requests()
+    {
+        await Fails(() => Contracts(new Actor(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "KT")), "FORBIDDEN", 403);
+        await Fails(() => Contracts(new Actor(Guid.NewGuid(), "OperationsStaff", Guid.NewGuid(), "KT")), "NOT_FOUND", 404);
+        await Fails(() => new AreasService(repository, new FixedClock(), contracts: linked).GetContractsAsync(sales, "NOPE", new(), default), "NOT_FOUND", 404);
+    }
+
     private sealed class FakeRepository : IAreaRepository
     {
         public readonly List<Area> Areas = [];
@@ -706,7 +834,6 @@ public sealed class AreasServiceTests
         }
         public Func<Guid, List<AreaHistoryRecord>>? HistoryByArea;
         public Task<IReadOnlyList<AreaHistoryRecord>> HistoryAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaHistoryRecord>>(HistoryByArea?.Invoke(areaId) ?? History);
-        public Task<IReadOnlyList<AreaContractRecord>> ContractsAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaContractRecord>>([]);
 
         public readonly List<AffectedContractItem> ContractItems = [];
         public readonly List<(Guid Recipient, RecordType Type, Guid Record, string Content, string Key)> Notifications = [];

@@ -239,22 +239,31 @@ public class AreaPriceListDto
     public string Status { get; set; } = "active";
 }
 
+public sealed record AreaContractQuery(bool IncludeChildren = false, string? Q = null, string? Status = null,
+    string? ContractType = null, string? RenewalStatus = null, bool ExpiringOnly = false, int Page = 1, int Size = 10);
+
+public sealed record AreaContractServiceDto(string ServiceName, string AreaCode);
+
 public class AreaContractItemDto
 {
     public string Code { get; set; } = string.Empty;
     public string Customer { get; set; } = string.Empty;
+    public string? CustomerCode { get; set; }
+    public string? TaxCode { get; set; }
+    public string? ContractType { get; set; }
+    public IReadOnlyList<AreaContractServiceDto> Services { get; set; } = [];
     public string From { get; set; } = string.Empty;
     public string To { get; set; } = string.Empty;
-    public decimal Volume { get; set; }
-    public string VolumeUnit { get; set; } = "container";
+    public string Status { get; set; } = string.Empty;
+    public string? RenewalStatus { get; set; }
+    public string Owner { get; set; } = string.Empty;
+    /// <summary>Set only for contracts expiring soon.</summary>
+    public int? DaysRemaining { get; set; }
+    public bool NeedsCoordination { get; set; }
 }
 
-public class AreaOutputSummaryDto
-{
-    public string Period { get; set; } = string.Empty;
-    public int Lifts { get; set; }
-    public int StorageTeuDays { get; set; }
-}
+/// <summary>The out-of-scope counts are null for the limited information level.</summary>
+public sealed record AreaContractSummaryDto(int Active, int Expiring, int NeedsCoordination, int? OutOfScopeActive, int? OutOfScopeExpiring);
 
 public class AreaReferencesDto
 {
@@ -265,6 +274,11 @@ public class AreaReferencesDto
 
 public class AreaContractsDto
 {
+    /// <summary>"full" or "limited".</summary>
+    public string Level { get; set; } = "full";
+    public AreaContractSummaryDto Summary { get; set; } = new(0, 0, 0, null, null);
     public List<AreaContractItemDto> Items { get; set; } = new();
-    public AreaOutputSummaryDto? Output { get; set; }
+    public int Total { get; set; }
+    public int Page { get; set; } = 1;
+    public int Size { get; set; } = 10;
 }
