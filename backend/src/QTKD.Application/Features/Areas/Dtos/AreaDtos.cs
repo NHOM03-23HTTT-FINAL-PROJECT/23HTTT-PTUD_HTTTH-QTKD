@@ -260,6 +260,8 @@ public class AreaContractItemDto
     /// <summary>Set only for contracts expiring soon.</summary>
     public int? DaysRemaining { get; set; }
     public bool NeedsCoordination { get; set; }
+    /// <summary>The contract record itself can be opened.</summary>
+    public bool CanOpen { get; set; }
 }
 
 /// <summary>The out-of-scope counts are null for the limited information level.</summary>

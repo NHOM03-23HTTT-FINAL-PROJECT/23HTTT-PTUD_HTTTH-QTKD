@@ -174,7 +174,8 @@ public sealed class DatabaseToolingTests
         // Grants bootstrapped by 0003 plus grants added later in the same `SELECT 'Role', unnest(ARRAY[...])` form.
         var sql = MigrationSql.Read("202611020003_identity") + "\n" + MigrationSql.Read("202611030004_approval_assignment")
             + "\n" + MigrationSql.Read("20261119000500_OutputWorkflow") + "\n" + MigrationSql.Read("20261120000100_PriceEffectivity")
-            + "\n" + MigrationSql.Read("20261125000300_AreaRolePermissions");
+            + "\n" + MigrationSql.Read("20261125000300_AreaRolePermissions")
+            + "\n" + MigrationSql.Read("20261207000100_LegalAreaView");
         var data = Fixture();
         foreach (var role in data.Rows("role_definition").Select(r => r["role"]!.GetValue<string>()))
         {

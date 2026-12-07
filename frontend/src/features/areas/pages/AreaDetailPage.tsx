@@ -14,9 +14,7 @@ import {
   AreaMap,
   ChildrenTab,
   ContractsTab,
-  expiresSoon,
   HistoryTab,
-  isContractActive,
   PriceListsTab,
   ServicesTab,
   StaffTab,
@@ -205,7 +203,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
     if (!group) return undefined;
     const groupState = records.state[group];
     if (groupState.status !== 'ok') return undefined;
-    return group === 'contracts' ? (groupState.data as AreaRecordData['contracts']).items.length : (groupState.data as unknown[]).length;
+    return group === 'contracts' ? (groupState.data as AreaRecordData['contracts'])?.total : (groupState.data as unknown[]).length;
   }
 
   const chainNodes: ChainNode[] = [
@@ -439,7 +437,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
         />
       )}
       {tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
-      {tab === 'hop-dong' && <ContractsTab area={area} state={records.state.contracts} onRetry={() => records.retry('contracts')} />}
+      {tab === 'hop-dong' && <ContractsTab area={area} />}
       {tab === 'hop-dong' && canManage && <AreaOutputHandovers area={area} />}
       {tab === 'lich-su' && <HistoryTab area={area} />}
 
@@ -494,9 +492,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
           area={area}
           parent={parent}
           childCount={children.length}
-          activeContracts={
-            records.state.contracts.status === 'ok' ? records.state.contracts.data.items.filter((c) => isContractActive(c)).length : null
-          }
+          activeContracts={records.state.contracts.status === 'ok' ? (records.state.contracts.data?.summary.active ?? null) : null}
           onClose={() => setOperation(null)}
           onDone={(next) => {
             setOperation(null);
@@ -597,8 +593,7 @@ function OverviewSummary({ items, records }: { items: Area[]; records: AreaRecor
     prices.status === 'ok' ? new Set(prices.data.filter(match).map((p) => p.code)).size : null;
   const activePrices = countLists((p) => p.status === 'active');
   const upcomingPrices = countLists((p) => p.status === 'approved' && p.from > today);
-  const activeContracts = contracts.status === 'ok' ? contracts.data.items.filter((c) => isContractActive(c)) : null;
-  const output = contracts.status === 'ok' ? contracts.data.output : null;
+  const summary = contracts.status === 'ok' ? contracts.data?.summary : undefined;
 
   const pending = (state: { status: string }, value: ReactNode) => (state.status === 'ok' ? value : state.status === 'error' ? '—' : '…');
 
@@ -618,16 +613,11 @@ function OverviewSummary({ items, records }: { items: Area[]; records: AreaRecor
       />
       <SummaryCard
         label="Hợp đồng đang khai thác"
-        value={pending(contracts, activeContracts?.length)}
-        note={`${activeContracts?.filter((c) => expiresSoon(c)).length ?? 0} hợp đồng hết hạn ≤ 30 ngày`}
+        value={pending(contracts, summary?.active ?? '—')}
+        note={summary ? `${summary.expiring} hợp đồng hết hạn ≤ 30 ngày` : 'Không có dữ liệu hợp đồng'}
         icon="list"
       />
-      <SummaryCard
-        label={`Sản lượng kỳ ${output?.period ?? 'gần nhất'}`}
-        value={pending(contracts, output ? output.lifts.toLocaleString('vi-VN') : '0')}
-        note="container nâng hạ"
-        icon="activity"
-      />
+      <SummaryCard label="Sản lượng kỳ gần nhất" value="—" note="Chưa có dữ liệu" icon="activity" />
     </div>
   );
 }

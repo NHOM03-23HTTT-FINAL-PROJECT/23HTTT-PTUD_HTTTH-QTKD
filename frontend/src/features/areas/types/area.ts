@@ -1,3 +1,4 @@
+import type { ContractStatus, RenewalStatus } from '@/features/contracts/types/contract';
 import type { SessionCheck } from '@/features/auth/types/auth';
 
 export type AreaStatus = 'active' | 'suspended';
@@ -297,21 +298,43 @@ export type AreaPriceList = {
 export type AreaContract = {
   code: string;
   customer: string;
+  /** Mức thông tin rút gọn không có mã khách hàng, mã số thuế và loại hợp đồng. */
+  customerCode: string | null;
+  taxCode: string | null;
+  contractType: string | null;
+  services: { serviceName: string; areaCode: string }[];
   from: string;
   to: string;
-  /** Sản lượng của hợp đồng tại khu vực trong kỳ gần nhất. */
-  volume: number;
-  volumeUnit: 'container' | 'TEU-ngày';
+  status: ContractStatus;
+  renewalStatus: RenewalStatus | null;
+  owner: string;
+  daysRemaining: number | null;
+  needsCoordination: boolean;
+  canOpen: boolean;
 };
 
-export type AreaOutput = {
-  /** Kỳ sản lượng gần nhất, ví dụ "09/2026". */
-  period: string;
-  /** Số container nâng hạ trong kỳ. */
-  lifts: number;
-  storageTeuDays: number;
-  /** Số kỳ sản lượng đã ghi nhận tại khu vực (tham chiếu ARE-07). */
-  periods: number;
+export type AreaContractList = {
+  level: 'full' | 'limited';
+  summary: {
+    active: number;
+    expiring: number;
+    needsCoordination: number;
+    outOfScopeActive: number | null;
+    outOfScopeExpiring: number | null;
+  };
+  items: AreaContract[];
+  total: number;
+};
+
+export type AreaContractQuery = {
+  q: string;
+  status: string;
+  contractType: string;
+  renewalStatus: string;
+  expiringOnly: boolean;
+  includeChildren: boolean;
+  page: number;
+  size: number;
 };
 
 export type AreaRecordGroup = 'services' | 'staff' | 'priceLists' | 'contracts';
@@ -320,7 +343,8 @@ export type AreaRecordData = {
   services: AreaService[];
   staff: AreaStaff[];
   priceLists: AreaPriceList[];
-  contracts: { items: AreaContract[]; output: AreaOutput | null };
+  /** null: không có quyền xem hợp đồng. */
+  contracts: AreaContractList | null;
 };
 
 export class AreaRecordsError extends Error {
