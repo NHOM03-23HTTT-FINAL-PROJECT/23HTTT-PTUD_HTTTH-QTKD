@@ -2,6 +2,7 @@ import { PriceVersionsPanel } from '../PriceVersionsPanel';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { Button } from '@/components/button/Button';
 import { Icon } from '@/components/icon/Icon';
 import { ROUTES } from '@/constants/routes';
@@ -42,6 +43,7 @@ export function PriceListDetailPage() {
   const created = (useLocation().state as { created?: boolean } | null)?.created;
   const navigate = useNavigate();
   const { user } = useAuth();
+  const readOnly = !user?.permissions.has('contracts.view');
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState<'send' | 'record' | 'cancel' | null>(null);
@@ -63,6 +65,21 @@ export function PriceListDetailPage() {
       .catch((error) => { if (!controller.signal.aborted) setState({ kind: 'error', error }); });
     return () => controller.abort();
   }, [code]);
+
+  // Chờ khách trả lời qua liên kết: tải ngầm cho đến khi có phản hồi.
+  useAutoRefresh(() => {
+    if (readOnly || editing || dialog || state.kind !== 'ok' || state.data.confirmation.state !== 'Pending') return;
+    void priceListsApi.get(code).then((next) => {
+      if (next.priceList.code !== code) return;
+      setState({ kind: 'ok', data: next });
+      const answer = next.confirmation.state;
+      if (answer !== 'Agreed' && answer !== 'Disagreed') return;
+      const reason = next.history.filter((h) => h.kind === 'Disagreed' && !h.outdated).at(-1)?.detail;
+      setFlash(answer === 'Agreed'
+        ? { tone: 'success', title: 'Khách hàng đã đồng ý bảng giá', body: 'Bạn có thể trình duyệt bảng giá.' }
+        : { tone: 'warning', title: 'Khách hàng không đồng ý bảng giá', body: `Lý do: ${reason ?? '—'}` });
+    }).catch(() => undefined);
+  }, 5000);
 
   if (state.kind === 'loading') return <p role="status">Đang tải bảng giá…</p>;
   if (state.kind === 'error') return <Alert tone="danger" title="Không mở được bảng giá">{priceListErrorMessage(state.error)}</Alert>;
@@ -133,6 +150,7 @@ export function PriceListDetailPage() {
   const services = [...new Set(p.lines.map((l) => l.serviceName))];
   const areas = [...new Set(p.lines.map((l) => l.areaName).filter((a): a is string => Boolean(a)))];
   const basisDoc = data.history.filter((h) => h.kind === 'Agreed' && h.documentName && !h.outdated).at(-1) ?? data.history.filter((h) => h.kind === 'Agreed' && h.documentName).at(-1);
+  const disagreeReason = data.history.filter((h) => h.kind === 'Disagreed' && !h.outdated).at(-1)?.detail;
   const variant = (action: Action) => (next === action ? 'primary' : 'secondary');
   const canEdit = open && c.isOwner;
   const canSendCustomer = open && c.state !== 'Agreed';
@@ -142,6 +160,24 @@ export function PriceListDetailPage() {
   const versions = data.versions ?? [];
   const version = versions.find((v) => v.code === p.code);
   const source = versions.find((v) => v.code === version?.sourceCode);
+  const info = (
+    <section className="price-card">
+      <h2>Thông tin quản lý</h2>
+      <p className="price-card__hint">Do hệ thống ghi nhận khi lưu.</p>
+      <dl className="price-meta">
+        <dt>Mã bảng giá</dt><dd>{p.code}</dd>
+        <dt>Trạng thái</dt><dd><StatusBadge label={badge.label} tone={badge.tone} /></dd>
+        <dt>Người lập</dt><dd>{p.createdBy}</dd>
+        <dt>Thời điểm lập</dt><dd>{formatDateTime(p.createdAt)}</dd>
+        {p.cancellation && <>
+          <dt>Người hủy</dt><dd>{p.cancellation.by}</dd>
+          <dt>Thời điểm hủy</dt><dd>{formatDateTime(p.cancellation.at)}</dd>
+          <dt>Lý do hủy</dt><dd>{p.cancellation.reason}</dd>
+          <dt>Thông báo khách hàng</dt><dd>{cancelNotice?.text ?? 'Không cần – khách hàng chưa từng nhận bảng giá'}</dd>
+        </>}
+      </dl>
+    </section>
+  );
   return (
     <>
       <nav className="breadcrumb" aria-label="Đường dẫn">
@@ -155,7 +191,7 @@ export function PriceListDetailPage() {
           <p>{p.customerCode} · {p.customerName} · {p.contractCode} · Hiệu lực {formatDate(p.effectiveFrom)} – {formatDate(p.effectiveTo)}{versions.length > 1 && ` · Phiên bản ${p.versionNo}`}{source && <> · Tạo từ <Link className="price-link" to={ROUTES.priceListDetail(source.code)}>{source.code}</Link></>}</p>
         </div>
         <div className="page-header__actions">
-          {editing ? <StatusBadge label="Đang chỉnh sửa" tone="warning" /> : <>
+          {readOnly ? <Button variant="secondary" onClick={() => navigate(-1)}>Quay lại</Button> : editing ? <StatusBadge label="Đang chỉnh sửa" tone="warning" /> : <>
           <Button variant="secondary" onClick={() => navigate(ROUTES.priceLists)}>Về danh sách</Button>
           {ov && <div id="price-version-actions"><PriceVersionsPanel versions={[ov]} customerCode={p.customerCode} detail onReload={refresh} /></div>}
           {canSendOfficial && <Button onClick={() => setSending(true)}>Gửi chính thức</Button>}
@@ -174,6 +210,7 @@ export function PriceListDetailPage() {
       {flash && <Alert tone={flash.tone} title={flash.title} action={flash.action}>{flash.body}</Alert>}
       {!flash && !editing && c.state === 'Disagreed' && open && (
         <Alert tone="warning" title="Khách hàng không đồng ý bảng giá">
+          {disagreeReason && <>Lý do: {disagreeReason}<br /></>}
           Trao đổi lại với khách hàng, chỉnh sửa bảng giá (US-PRC-04) rồi gửi lại. Nếu hai bên không thống nhất được giá, hủy bảng giá dự thảo (US-PRC-03) và ghi lý do.
         </Alert>
       )}
@@ -244,7 +281,7 @@ export function PriceListDetailPage() {
                 </table>
               </div>
             </section>
-            <section className="price-section">
+            {!readOnly && <section className="price-section">
               <h2>5. Tài liệu căn cứ</h2>
               {basisDoc ? (
                 <div className="price-doc">
@@ -255,35 +292,20 @@ export function PriceListDetailPage() {
                   </div>
                 </div>
               ) : <p className="price-empty">Chưa có tài liệu xác nhận của khách hàng.</p>}
-            </section>
+            </section>}
           </div>}
           {versions.length > 1 && <RelatedPriceVersions versions={versions} currentCode={p.code} />}
-          <PriceHistoryTable code={p.code} rows={data.history} />
+          {!readOnly && <PriceHistoryTable code={p.code} rows={data.history} />}
         </div>
         <aside className="price-side">
-          <PriceApprovalPanel key={code} price={p}
+          {readOnly ? info : <PriceApprovalPanel key={code} price={p}
             actionTarget={approvalActions} noticeTarget={approvalNotices} submitRequest={submitRequest}
             onCancel={c.canCancel ? () => { setFlash(null); setDialog('cancel'); } : undefined}
             onChanged={async () => { const next = await priceListsApi.get(code); setState({ kind: 'ok', data: next }); }}>
-            <section className="price-card">
-              <h2>Thông tin quản lý</h2>
-              <p className="price-card__hint">Do hệ thống ghi nhận khi lưu.</p>
-              <dl className="price-meta">
-                <dt>Mã bảng giá</dt><dd>{p.code}</dd>
-                <dt>Trạng thái</dt><dd><StatusBadge label={badge.label} tone={badge.tone} /></dd>
-                <dt>Người lập</dt><dd>{p.createdBy}</dd>
-                <dt>Thời điểm lập</dt><dd>{formatDateTime(p.createdAt)}</dd>
-                {p.cancellation && <>
-                  <dt>Người hủy</dt><dd>{p.cancellation.by}</dd>
-                  <dt>Thời điểm hủy</dt><dd>{formatDateTime(p.cancellation.at)}</dd>
-                  <dt>Lý do hủy</dt><dd>{p.cancellation.reason}</dd>
-                  <dt>Thông báo khách hàng</dt><dd>{cancelNotice?.text ?? 'Không cần – khách hàng chưa từng nhận bảng giá'}</dd>
-                </>}
-              </dl>
-            </section>
-          </PriceApprovalPanel>
+            {info}
+          </PriceApprovalPanel>}
           {showOfficial && ov && <ApplyConditionCard version={ov} />}
-          <section className="price-card">
+          {!readOnly && <section className="price-card">
             <h2>Xác nhận của khách hàng</h2>
             <p className="price-card__hint">Căn cứ để trình duyệt bảng giá (US-PRC-05).</p>
             <dl className="price-meta">
@@ -300,7 +322,7 @@ export function PriceListDetailPage() {
             {stillOpen && c.latestSendChannel === 'ExportFile' && c.state === 'Pending' && (
               <p className="price-card__hint">Cần lấy lại file đã trao? <button type="button" className="price-link" onClick={() => void exportAgain('docx')}>Tải Word</button></p>
             )}
-          </section>
+          </section>}
         </aside>
       </div>
       {sending && ov && <OfficialSendDialog version={ov} recipient={data.customerContact} customerName={p.customerName} onClose={() => setSending(false)} onChanged={refresh} />}

@@ -79,7 +79,7 @@ export function RecordResponseDialog({ data, onClose, onSaved }: Props) {
           <Button variant="secondary" onClick={() => input.current?.click()}>Tải tài liệu lên</Button>
           {fields.document && <span className="price-field-error">{fields.document}</span>}
         </div>
-        <TextAreaField label={result === 'Agreed' ? 'Ghi chú' : 'Ý kiến khách hàng'} value={note} onChange={(e) => setNote(e.target.value)} error={fields.note} />
+        <TextAreaField label={result === 'Agreed' ? 'Ghi chú' : 'Lý do không đồng ý'} required={result === 'Disagreed'} value={note} onChange={(e) => setNote(e.target.value)} error={fields.note} />
         <p className="price-card__hint">Nội dung bảng giá tại thời điểm xác nhận được lưu cùng phản hồi; các lần gửi và phản hồi trước giữ nguyên.</p>
       </div>
     </Dialog>

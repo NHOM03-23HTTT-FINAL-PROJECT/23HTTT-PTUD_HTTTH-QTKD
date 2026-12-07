@@ -91,7 +91,7 @@ function buildProfileHtml(area: Area, chain: Area[], children: Area[], records: 
         s.status === 'ok'
           ? table(
               ['Mã bảng giá', 'Khách hàng · Hợp đồng', 'Dịch vụ', 'Hiệu lực'],
-              s.data.map((x) => [x.code, `${x.customer} · ${x.contract}`, x.services, `${formatDate(x.from)} – ${formatDate(x.to)}`]),
+              s.data.filter((x) => x.status === 'active').map((x) => [x.code, `${x.customer} · ${x.contract}`, x.services, `${formatDate(x.from)} – ${formatDate(x.to)}`]),
             )
           : unavailable('bảng giá')
       }`,

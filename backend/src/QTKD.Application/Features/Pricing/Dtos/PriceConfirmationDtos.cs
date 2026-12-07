@@ -55,3 +55,7 @@ public static class PriceConfirmation
 }
 
 public sealed record ExportedFile(byte[] Content, string ContentType, string Name, int Version);
+
+public sealed record PriceLink(PriceListView List, Guid SenderId);
+public sealed record PublicPriceAnswer(string? Result, string? Reason);
+public sealed record PublicPriceView(PriceListView List, string Recipient, DateTime ExpiresAt, string? Result, string? Reason);

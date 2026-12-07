@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import { formatDate, formatDateTime, todayIso } from '@/utils/format';
+import { formatDate, formatDateTime, formatMoney, todayIso } from '@/utils/format';
+import '@/features/pricing/pages/PriceList.css';
 import type { RecordState } from '../hooks/useAreaRecords';
 import type { Area, AreaContract, AreaHistoryEntry, AreaHistoryKind, AreaPriceList, AreaRecordData, AreaService, AreaStaff } from '../types/area';
 import { AREA_FIELD_LABELS } from '../utils/areaChanges';
@@ -310,57 +312,97 @@ const PRICE_STATUS: Record<AreaPriceList['status'], { label: string; tone: Badge
 };
 
 export function PriceListsTab({ state, onRetry }: { state: RecordState<AreaPriceList[]>; onRetry: () => void }) {
+  const { can } = useAuth();
+  const [filter, setFilter] = useState({ customer: '', service: '', status: '' });
+
+  if (!can('prices.view'))
+    return (
+      <section className="area-card">
+        <EmptyRows icon="file" text="Bạn không có quyền xem bảng giá." />
+      </section>
+    );
+
   return (
     <RecordCard
       title={(data) => `Dòng giá tại khu vực${data ? ` (${data.length})` : ''}`}
-      description="Dữ liệu từ module Bảng giá: các dòng giá bạn được xem, dòng đang áp dụng xếp trước."
+      description="Dữ liệu từ module Bảng giá; nhấp mã để mở bảng giá."
       state={state}
       source="bảng giá"
       onRetry={onRetry}
     >
-      {(data) =>
-        data.length === 0 ? (
-          <EmptyRows icon="file" text="Chưa có bảng giá nào áp dụng tại khu vực này." />
-        ) : (
-          <div className="lookup-table__wrap">
-            <table className="lookup-table lookup-table--static">
-              <thead>
-                <tr>
-                  <th scope="col">Mã bảng giá</th>
-                  <th scope="col">Khách hàng · Hợp đồng</th>
-                  <th scope="col">Dịch vụ áp dụng</th>
-                  <th scope="col">Hiệu lực</th>
-                  <th scope="col">Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((price, index) => (
-                  <tr key={`${price.code}-${index}`}>
-                    <td>
-                      <span className="area-code" title="Module Bảng giá chưa có trong prototype">
-                        {price.code}
-                      </span>
-                    </td>
-                    <td>
-                      <span className="lookup-table__stack">
-                        <span>{price.customer}</span>
-                        <small>{price.contract}</small>
-                      </span>
-                    </td>
-                    <td>{price.services}</td>
-                    <td>
-                      {formatDate(price.from)} – {formatDate(price.to)}
-                    </td>
-                    <td>
-                      <StatusBadge label={PRICE_STATUS[price.status].label} tone={PRICE_STATUS[price.status].tone} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )
-      }
+      {(data) => {
+        if (data.length === 0) return <EmptyRows icon="file" text="Chưa có bảng giá nào áp dụng tại khu vực này." />;
+        const rows = data.filter(
+          (p) =>
+            (!filter.customer || p.customer === filter.customer) &&
+            (!filter.service || p.services === filter.service) &&
+            (!filter.status || p.status === filter.status),
+        );
+        const select = (key: keyof typeof filter, label: string, all: string, values: string[], text = (v: string) => v) => (
+          <select className="price-input" aria-label={label} value={filter[key]} onChange={(e) => setFilter({ ...filter, [key]: e.target.value })}>
+            <option value="">{all}</option>
+            {[...new Set(values)].map((v) => (
+              <option key={v} value={v}>
+                {text(v)}
+              </option>
+            ))}
+          </select>
+        );
+        return (
+          <>
+            <div className="price-filter">
+              {select('customer', 'Lọc theo khách hàng', 'Tất cả khách hàng', data.map((p) => p.customer))}
+              {select('service', 'Lọc theo dịch vụ', 'Tất cả dịch vụ', data.map((p) => p.services))}
+              {select('status', 'Lọc theo trạng thái', 'Tất cả trạng thái', data.map((p) => p.status), (v) => PRICE_STATUS[v as AreaPriceList['status']].label)}
+            </div>
+            {rows.length === 0 ? (
+              <EmptyRows icon="file" text="Không có dòng giá phù hợp bộ lọc." />
+            ) : (
+              <div className="lookup-table__wrap">
+                <table className="lookup-table lookup-table--static">
+                  <thead>
+                    <tr>
+                      <th scope="col">Mã bảng giá</th>
+                      <th scope="col">Khách hàng · Hợp đồng</th>
+                      <th scope="col">Dịch vụ áp dụng</th>
+                      <th scope="col">Đơn giá</th>
+                      <th scope="col">Hiệu lực</th>
+                      <th scope="col">Trạng thái</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((price, index) => (
+                      <tr key={`${price.code}-${index}`} className={price.status === 'active' ? 'area-price-active' : undefined}>
+                        <td>
+                          <Link className="area-code" to={ROUTES.priceListDetail(price.code)}>
+                            {price.code}
+                          </Link>
+                        </td>
+                        <td>
+                          <span className="lookup-table__stack">
+                            <span>{price.customer}</span>
+                            <small>{price.contract}</small>
+                          </span>
+                        </td>
+                        <td>{price.services}</td>
+                        <td>
+                          {formatMoney(price.unitPrice)} / {price.unit}
+                        </td>
+                        <td>
+                          {formatDate(price.from)} – {formatDate(price.to)}
+                        </td>
+                        <td>
+                          <StatusBadge label={PRICE_STATUS[price.status].label} tone={PRICE_STATUS[price.status].tone} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        );
+      }}
     </RecordCard>
   );
 }

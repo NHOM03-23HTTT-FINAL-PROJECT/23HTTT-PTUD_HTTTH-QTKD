@@ -9,7 +9,7 @@ using Xunit;
 
 namespace QTKD.UnitTests.Pricing;
 
-public sealed class PriceConfirmationServiceTests
+public sealed partial class PriceConfirmationServiceTests
 {
     private static readonly Actor Staff = new(Guid.NewGuid(), "SalesStaff", Guid.NewGuid(), "Nguyễn Văn An");
 
@@ -22,6 +22,28 @@ public sealed class PriceConfirmationServiceTests
         var repo = new Repo(view ?? View());
         var files = new Files();
         return (new PriceConfirmationService(repo, files, new Mail(), TimeProvider.System), repo, files);
+    }
+
+    private sealed class Viewable(params PriceListView[] lists) : IAreaPriceListSource
+    {
+        public Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct) => Task.FromResult<IReadOnlyList<PriceListView>>(lists);
+    }
+
+    [Fact]
+    public async Task Accounting_reads_a_viewable_list_without_customer_data_or_actions()
+    {
+        var view = View(PriceListStatus.Effective);
+        var service = new PriceConfirmationService(new Repo(view), new Files(), new Mail(), TimeProvider.System, new Viewable(view));
+        var accountant = new Actor(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Kế toán");
+
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(await service.Get(accountant, view.Code, default));
+
+        Assert.Equal(view.Code, json.GetProperty("priceList").GetProperty("Code").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, json.GetProperty("customerContact").GetProperty("Email").ValueKind);
+        Assert.False(json.GetProperty("confirmation").GetProperty("canSend").GetBoolean());
+        Assert.Equal("NOT_FOUND", (await Fails(() => service.Get(accountant, "BG-KHAC", default))).Code);
+        var list = System.Text.Json.JsonSerializer.SerializeToElement(await service.List(accountant, default));
+        Assert.Equal(view.Code, Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("Code").GetString());
     }
 
     private static SendPriceList Email() => new() { Channel = "Email", Recipient = "ha.le@minhphat.vn", Subject = "Bảng giá", Body = "Kính gửi" };
@@ -87,7 +109,7 @@ public sealed class PriceConfirmationServiceTests
         await service.Send(Staff, "BG-000001", Email(), default);
         foreach (var result in new[] { "Agreed", "Disagreed" })
         {
-            var e = await Fails(() => service.Respond(Staff, "BG-000001", new() { Result = result, ResponseDate = Today() }, null, null, 0, default));
+            var e = await Fails(() => service.Respond(Staff, "BG-000001", new() { Result = result, ResponseDate = Today(), Note = "Ý kiến" }, null, null, 0, default));
             Assert.Equal("DOCUMENT_REQUIRED", e.Code);
         }
         Assert.Empty(repo.Responses);
@@ -169,7 +191,8 @@ public sealed class PriceConfirmationServiceTests
 
     private sealed class Mail : IPriceMailSender
     {
-        public Task Send(string recipient, string subject, string body, string htmlBody, string attachmentName, byte[] attachment, CancellationToken ct) => Task.CompletedTask;
+        public string LastHtml { get; private set; } = "";
+        public Task Send(string recipient, string subject, string body, string htmlBody, string attachmentName, byte[] attachment, CancellationToken ct) { LastHtml = htmlBody; return Task.CompletedTask; }
     }
 
     private sealed class Files : IContractFileStorage
@@ -191,14 +214,18 @@ public sealed class PriceConfirmationServiceTests
         public List<MailOutbox> Sends { get; } = [];
         public List<PriceListCustomerResponse> Responses { get; } = [];
         public bool FailResponse { get; set; }
+        public List<string> Notices { get; } = [];
         public Task<PriceListView?> GetAsync(Actor actor, string code, CancellationToken ct) => Task.FromResult<PriceListView?>(view);
         public Task<CustomerContact> CustomerContactAsync(string customerCode, CancellationToken ct) => Task.FromResult(new CustomerContact("Hà", "ha@x.vn"));
+        public Task<PriceLink?> LinkAsync(Guid sendId, CancellationToken ct) =>
+            Task.FromResult(Sends.Where(s => s.Id == sendId).Select(s => new PriceLink(view, s.CreatedBy!.Value)).FirstOrDefault());
         public Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => Task.FromResult(new PriceActivity(
             Sends.Select(m => new PriceListSend(m.Id, view.Id, m.Channel, m.Recipient, m.Subject, m.Body, m.ContentVersion ?? 1, m.Payload, m.CreatedAt, "NV")).ToList(),
             Responses.Select(r => new PriceListResponse(r.PriceListCustomerResponseId, view.Id, r.MailOutboxId, r.Version, r.Result, r.DocumentName, r.DocumentPath, r.DocumentContentType, r.DocumentSize, r.Snapshot, r.RecordedAt, "NV")).ToList()));
         public async Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, Func<Task>? deliver, CancellationToken ct) { if (deliver != null) await deliver(); Sends.Add(send); }
-        public Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct)
+        public Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct, Guid? onlySendId = null, string? notice = null)
         {
+            if (notice != null) Notices.Add(notice);
             if (FailResponse) throw new BusinessException("PRICE_LIST_CHANGED");
             response.MailOutboxId = Sends[^1].Id;
             Responses.Add(response);

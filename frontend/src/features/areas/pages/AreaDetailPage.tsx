@@ -33,6 +33,7 @@ import type {
   AreaField,
   AreaFieldChange,
   AreaPathChange,
+  AreaPriceList,
   AreaRecordData,
   AreaRecordGroup,
   AreaRef,
@@ -592,9 +593,10 @@ function OverviewSummary({ items, records }: { items: Area[]; records: AreaRecor
   const today = todayIso();
   const prices = records.priceLists;
   const contracts = records.contracts;
-  // Như tab Bảng giá (13.5): gồm bảng giá đang áp dụng và đã duyệt chờ hiệu lực.
-  const activePrices = prices.status === 'ok' ? prices.data.length : null;
-  const upcomingPrices = prices.status === 'ok' ? prices.data.filter((p) => p.status === 'approved' && p.from > today).length : null;
+  const countLists = (match: (p: AreaPriceList) => boolean) =>
+    prices.status === 'ok' ? new Set(prices.data.filter(match).map((p) => p.code)).size : null;
+  const activePrices = countLists((p) => p.status === 'active');
+  const upcomingPrices = countLists((p) => p.status === 'approved' && p.from > today);
   const activeContracts = contracts.status === 'ok' ? contracts.data.items.filter((c) => isContractActive(c)) : null;
   const output = contracts.status === 'ok' ? contracts.data.output : null;
 

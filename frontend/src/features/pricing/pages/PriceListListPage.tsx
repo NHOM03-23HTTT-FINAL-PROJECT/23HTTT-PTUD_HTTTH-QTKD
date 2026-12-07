@@ -63,6 +63,7 @@ export function PriceListListPage() {
   const myTasksLabel = isSalesStaff ? 'Cần tôi xử lý' : canApprove ? 'Chờ tôi duyệt' : null;
   const canAssign = user?.primaryRole.code === 'TGD';
   const status = params.get('trang-thai') ?? '';
+  const readOnly = !user?.permissions.has('contracts.view');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -86,18 +87,18 @@ export function PriceListListPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Danh sách bảng giá</h1>
-          <p>Bảng giá theo từng khách hàng và hợp đồng. Chọn một bảng giá để xem chi tiết.</p>
+          <p>{readOnly ? 'Bảng giá đang áp dụng' : 'Bảng giá'} theo từng khách hàng và hợp đồng. Chọn một bảng giá để xem chi tiết.</p>
         </div>
         {user?.permissions.has('contracts.create') && <div className="page-header__actions"><ButtonLink to={ROUTES.priceListCreate}>Lập bảng giá</ButtonLink></div>}
       </div>
       <div className="price-filter">
         <input className="price-input" type="search" placeholder="Tìm mã bảng giá, khách hàng, hợp đồng…" aria-label="Tìm bảng giá" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select className="price-input" aria-label="Lọc theo trạng thái" value={status} onChange={(e) => setParams(e.target.value ? { 'trang-thai': e.target.value } : {}, { replace: true })}>
+        {!readOnly && <select className="price-input" aria-label="Lọc theo trạng thái" value={status} onChange={(e) => setParams(e.target.value ? { 'trang-thai': e.target.value } : {}, { replace: true })}>
           <option value="">Tất cả trạng thái</option>
           {myTasksLabel && <option value={MY_TASKS}>{myTasksLabel}</option>}
           {canAssign && <option value={MY_ASSIGNMENTS}>Chờ tôi phân công</option>}
           {STATUS_LABELS.map((label) => <option key={label} value={label}>{label}</option>)}
-        </select>
+        </select>}
       </div>
       {state.kind === 'loading' && <p role="status">Đang tải danh sách bảng giá…</p>}
       {state.kind === 'error' && <Alert tone="danger" title="Không tải được danh sách bảng giá">{priceListErrorMessage(state.error)}</Alert>}
@@ -110,8 +111,8 @@ export function PriceListListPage() {
               <h3>Hợp đồng {contract.code}</h3>
               <div className="price-table-wrap">
                 <table className="price-table price-table--clickable price-table--list">
-                  <colgroup><col className="c-code" /><col className="c-ver" /><col className="c-period" /><col className="c-lines" /><col className="c-status" /><col className="c-confirm" /><col className="c-by" /></colgroup>
-                  <thead><tr><th>Mã bảng giá</th><th>Phiên bản</th><th>Thời gian hiệu lực</th><th>Số dòng giá</th><th>Trạng thái</th><th>Xác nhận khách hàng</th><th>Người lập</th></tr></thead>
+                  <colgroup><col className="c-code" /><col className="c-ver" /><col className="c-period" /><col className="c-lines" /><col className="c-status" />{!readOnly && <col className="c-confirm" />}<col className="c-by" /></colgroup>
+                  <thead><tr><th>Mã bảng giá</th><th>Phiên bản</th><th>Thời gian hiệu lực</th><th>Số dòng giá</th><th>Trạng thái</th>{!readOnly && <th>Xác nhận khách hàng</th>}<th>Người lập</th></tr></thead>
                   <tbody>
                     {contract.lists.map((l) => {
                       const badge = PRICE_LIST_STATUS_BADGE[l.status] ?? { label: l.status, tone: 'neutral' as const };
@@ -124,7 +125,7 @@ export function PriceListListPage() {
                           <td>{formatDate(l.effectiveFrom)} – {formatDate(l.effectiveTo)}</td>
                           <td>{l.lineCount}</td>
                           <td><StatusBadge label={badge.label} tone={badge.tone} /></td>
-                          <td><StatusBadge label={confirmation.label} tone={confirmation.tone} /></td>
+                          {!readOnly && <td><StatusBadge label={confirmation.label} tone={confirmation.tone} /></td>}
                           <td>{l.createdBy}</td>
                         </tr>
                       );

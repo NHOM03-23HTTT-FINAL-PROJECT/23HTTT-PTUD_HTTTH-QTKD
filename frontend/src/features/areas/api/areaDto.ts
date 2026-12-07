@@ -78,6 +78,8 @@ export type AreaPriceListServerDto = {
   customer: string;
   contract: string;
   services: string;
+  unitPrice: number;
+  unit: string;
   from: string;
   to: string;
   status: string;

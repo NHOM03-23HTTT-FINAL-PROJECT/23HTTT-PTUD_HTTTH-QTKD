@@ -11,7 +11,7 @@ namespace QTKD.Api.Controllers.Pricing;
 
 /// <summary>SYS-PRC-01 – Lập bảng giá dự thảo; SYS-PRC-02 – Gửi bảng giá và ghi nhận xác nhận của khách hàng. Reuses the contract permissions: no price-specific permission exists yet.</summary>
 [ApiController]
-[Authorize(Policy = "contracts.view")]
+[Authorize]
 [Route("api/v1")]
 public sealed class PriceListsController(PriceListService service, PriceConfirmationService confirmation, ICurrentActor actor, IDataProtectionProvider protection) : ControllerBase
 {
@@ -89,6 +89,7 @@ public sealed class PriceListsController(PriceListService service, PriceConfirma
     }
 
     [HttpGet("price-lists/{code}/responses/{id:guid}/document")]
+    [Authorize(Policy = "contracts.view")]
     public async Task<IActionResult> Document(string code, Guid id, CancellationToken ct)
     {
         var (name, content) = await confirmation.Document(await actor.Get(ct), code, id, ct);
@@ -97,6 +98,7 @@ public sealed class PriceListsController(PriceListService service, PriceConfirma
     }
 
     [HttpGet("price-lists/{code}/export")]
+    [Authorize(Policy = "contracts.view")]
     public async Task<IActionResult> Export(string code, [FromQuery] string format, [FromQuery] int? version, [FromQuery] bool handover, CancellationToken ct)
     {
         var sender = await actor.Get(ct);

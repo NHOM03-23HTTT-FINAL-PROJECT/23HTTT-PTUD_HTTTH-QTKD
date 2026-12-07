@@ -3,6 +3,7 @@ using System.Net.Mail;
 using System.Text;
 using System.Text.Json;
 using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Signatures;
 using QTKD.Application.Features.Contracts;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
@@ -11,7 +12,8 @@ using QTKD.Domain.Enums;
 namespace QTKD.Application.Features.Pricing;
 
 /// <summary>SYS-PRC-02 – Gửi bảng giá dự thảo và ghi nhận xác nhận của khách hàng, plus the price list list/detail reads.</summary>
-public sealed class PriceConfirmationService(IPriceListRepository repository, IContractFileStorage files, IPriceMailSender mail, TimeProvider time)
+public sealed partial class PriceConfirmationService(IPriceListRepository repository, IContractFileStorage files, IPriceMailSender mail, TimeProvider time,
+    IAreaPriceListSource? viewable = null, SigningOptions? links = null)
 {
     public const string SendPurpose = "PriceListDraft";
     private static readonly PriceListStatus[] Open = [PriceListStatus.Draft, PriceListStatus.RevisionRequested, PriceListStatus.Rejected];
@@ -20,6 +22,8 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
 
     private static void Require(Actor actor) { if (!actor.IsSalesStaff) throw new BusinessException("FORBIDDEN", 403); }
     private static void View(Actor actor) { if (!actor.CanViewContracts) throw new BusinessException("FORBIDDEN", 403); }
+
+    private static bool IsAccounting(Actor actor) => actor.Role == "Accountant";
 
     private async Task<PriceListView> Find(Actor actor, string code, CancellationToken ct) =>
         await repository.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
@@ -34,9 +38,9 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
 
     public async Task<object> List(Actor actor, CancellationToken ct)
     {
-        View(actor);
-        var lists = await repository.ListAsync(actor, ct);
-        var activity = await repository.ActivityAsync(lists.Select(l => l.Id).ToList(), ct);
+        if (!IsAccounting(actor)) View(actor);
+        var lists = IsAccounting(actor) ? await viewable!.ViewableAsync(actor, ct) : await repository.ListAsync(actor, ct);
+        var activity = IsAccounting(actor) ? new PriceActivity([], []) : await repository.ActivityAsync(lists.Select(l => l.Id).ToList(), ct);
         return new
         {
             items = lists.OrderByDescending(l => l.CreatedAt).Select(l => new
@@ -51,14 +55,20 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
 
     public async Task<object> Get(Actor actor, string code, CancellationToken ct)
     {
-        View(actor);
-        return await Detail(actor, await Find(actor, code, ct), ct);
+        if (!IsAccounting(actor))
+        {
+            View(actor);
+            return await Detail(actor, await Find(actor, code, ct), ct);
+        }
+        var list = (await viewable!.ViewableAsync(actor, ct)).FirstOrDefault(l => l.Code == code) ?? throw new BusinessException("NOT_FOUND", 404);
+        return await Detail(actor, list, ct);
     }
 
     private async Task<object> Detail(Actor actor, PriceListView p, CancellationToken ct)
     {
-        var contact = await repository.CustomerContactAsync(p.CustomerCode, ct);
-        var activity = await repository.ActivityAsync([p.Id], ct);
+        // Accounting reads the prices only, not the exchange with the customer.
+        var contact = IsAccounting(actor) ? new CustomerContact(null, null) : await repository.CustomerContactAsync(p.CustomerCode, ct);
+        var activity = IsAccounting(actor) ? new PriceActivity([], []) : await repository.ActivityAsync([p.Id], ct);
         var state = PriceConfirmation.Compute(p.Version, activity.Sends, activity.Responses);
         var sends = activity.Sends.OrderBy(s => s.At).ToList();
         int Round(Guid? sendId) => sendId == null ? 0 : sends.FindIndex(s => s.Id == sendId) + 1;
@@ -71,7 +81,7 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
             }))
             .Concat(activity.Responses.Select(r => (At: r.RecordedAt, Row: (object)new
             {
-                id = r.Id, round = Round(r.SendId), kind = r.Result.ToString(), channel = (string?)null, r.Version, at = r.RecordedAt, by = r.By, recipient = (string?)null,
+                id = r.Id, round = Round(r.SendId), kind = r.Result.ToString(), channel = (string?)null, r.Version, at = r.RecordedAt, by = r.DocumentContentType == "text/plain" ? "Khách hàng (qua liên kết)" : r.By, recipient = (string?)null,
                 subject = (string?)null, detail = ResponseDetail(r), outdated = r.Version != p.Version, documentName = r.DocumentName
             })))
             .OrderBy(x => x.At).Select(x => x.Row).ToList();
@@ -179,38 +189,41 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
         // The sent content is the version being sent (version changes whenever the lines or dates are edited, US-PRC-04).
         var contentAt = p.UpdatedAt ?? p.CreatedAt;
         var fileName = FileName(p, format);
+        var sendId = handoverId ?? Guid.NewGuid();
+        var link = email ? NewLink(sendId, now) : null;
         var payload = JsonSerializer.Serialize(new
         {
             fileName, format, version = p.Version, contentAt, lineCount = p.Lines.Count,
             effectiveFrom = p.EffectiveFrom.ToString("yyyy-MM-dd"), effectiveTo = p.EffectiveTo.ToString("yyyy-MM-dd"),
-            handoverDate = handover?.ToString("yyyy-MM-dd")
+            handoverDate = handover?.ToString("yyyy-MM-dd"), tokenHash = link?.TokenHash, expiresAt = link?.ExpiresAt
         });
         async Task Deliver()
         {
             var attachment = BuildExport(p, "docx");
-            try { await mail.Send(recipient, subject!, body, EmailHtml(p, body), attachment.Name, attachment.Content, ct); }
+            var text = link == null ? body : $"{body}\n\nXem và trả lời bảng giá tại: {link.Url}\nLiên kết riêng, vui lòng không chia sẻ.";
+            try { await mail.Send(recipient, subject!, text, EmailHtml(p, body, link), attachment.Name, attachment.Content, ct); }
             catch (BusinessException) { throw; }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { throw new BusinessException("MAIL_FAILED", 502); }
         }
         await repository.RecordSendAsync(p.Id, version, new MailOutbox
         {
-            Id = handoverId ?? Guid.NewGuid(), SourceId = email ? request.RecipientContactId : null, RecordType = DocumentRecordType.PriceList, PriceListId = p.Id, Purpose = SendPurpose,
+            Id = sendId, SourceId = email ? request.RecipientContactId : null, RecordType = DocumentRecordType.PriceList, PriceListId = p.Id, Purpose = SendPurpose,
             Channel = email ? "Email" : "ExportFile", Party = "customer", Recipient = recipient, Subject = subject, Body = body, Payload = payload,
             ContentVersion = version, State = "Sent", Attempts = email ? 1 : 0, NextAttemptAt = now, SentAt = now, CreatedBy = actor.Id, CreatedAt = now
         }, email ? Deliver : null, ct);
         return await Detail(actor, await Find(actor, code, ct), ct);
     }
 
-    /// <summary>
-    /// HTML body: the sender's message, a summary, and two reply links. A plain email cannot hold a live form, so the buttons open the
-    /// customer's mail client with a prefilled answer (subject carries the code); staff then attach that reply as the confirmation document.
-    /// </summary>
-    private static string EmailHtml(PriceListView p, string message)
+    /// <summary>HTML body: the sender's message, a summary and the private answer link.</summary>
+    private static string EmailHtml(PriceListView p, string message, ResponseLink? link)
     {
         static string H(string? v) => WebUtility.HtmlEncode(v ?? "");
-        string Link(string answer, string prompt) =>
-            $"mailto:{{{{REPLY_TO}}}}?subject={Uri.EscapeDataString($"[{p.Code}] {answer} bảng giá")}&body={Uri.EscapeDataString($"Kính gửi ABC Logistics,\r\n\r\nChúng tôi {answer.ToLowerInvariant()} bảng giá {p.Code} (hiệu lực {p.EffectiveFrom:dd/MM/yyyy} – {p.EffectiveTo:dd/MM/yyyy}).\r\n\r\n{prompt}: ")}";
+        var answer = link == null ? "" : $"""
+            <p>Vui lòng mở liên kết riêng dưới đây để xem bảng giá và trả lời Đồng ý hoặc Không đồng ý.</p>
+            <p><a href="{H(link.Url)}" style="background:#1d4ed8;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Xem và trả lời bảng giá</a></p>
+            <p style="color:#475569">Không chia sẻ liên kết này.</p>
+            """;
         return $$"""
             <div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#0f172a;max-width:640px">
               <p style="white-space:pre-line">{{H(message)}}</p>
@@ -220,11 +233,8 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
                 <tr><td style="padding:4px 16px 4px 0;color:#475569">Hợp đồng</td><td>{{H(p.ContractCode)}}</td></tr>
                 <tr><td style="padding:4px 16px 4px 0;color:#475569">Hiệu lực</td><td>{{p.EffectiveFrom:dd/MM/yyyy}} – {{p.EffectiveTo:dd/MM/yyyy}}</td></tr>
               </table>
-              <p>Chi tiết bảng giá nằm trong file đính kèm. Vui lòng phản hồi bằng một trong hai nút dưới đây (thư trả lời sẽ được lưu làm tài liệu xác nhận); nếu không đồng ý, xin ghi rõ lý do hoặc nội dung đề nghị điều chỉnh.</p>
-              <p>
-                <a href="{{H(Link("Đồng ý", "Ghi chú"))}}" style="background:#16a34a;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600;margin-right:8px">✔ Đồng ý</a>
-                <a href="{{H(Link("Không đồng ý", "Lý do / đề nghị điều chỉnh"))}}" style="background:#dc2626;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">✖ Không đồng ý</a>
-              </p>
+              <p>Chi tiết bảng giá nằm trong file đính kèm.</p>
+              {{answer}}
             </div>
             """;
     }
@@ -247,6 +257,7 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
         else if (date > ContractCalendar.Today(time)) errors["responseDate"] = "Ngày phản hồi không được sau hôm nay.";
         var note = (request.Note ?? "").Trim();
         if (note.Length > 2000) errors["note"] = "Ghi chú tối đa 2000 ký tự.";
+        else if (note.Length == 0 && result == CustomerResult.Disagreed) errors["note"] = "Nhập lý do khách hàng không đồng ý.";
         // E1 applies to Agree and Disagree alike: no document, no saved response.
         string? documentError = null;
         if (content == null || string.IsNullOrWhiteSpace(filename) || length <= 0)
@@ -264,15 +275,7 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
         var keep = false;
         try
         {
-            var snapshot = JsonSerializer.Serialize(new
-            {
-                responseDate = date.ToString("yyyy-MM-dd"), note = note.Length == 0 ? null : note,
-                content = new
-                {
-                    p.Code, p.Version, effectiveFrom = p.EffectiveFrom.ToString("yyyy-MM-dd"), effectiveTo = p.EffectiveTo.ToString("yyyy-MM-dd"),
-                    lines = p.Lines.Select(l => new { l.ServiceId, l.ServiceName, l.AreaId, l.AreaName, l.Unit, l.UnitPrice, l.TaxRate })
-                }
-            });
+            var snapshot = Snapshot(p, date, note);
             await repository.RecordResponseAsync(p.Id, p.Version, new PriceListCustomerResponse
             {
                 PriceListCustomerResponseId = Guid.NewGuid(), PriceListId = p.Id, Version = p.Version, Result = result, DocumentName = name,
@@ -284,6 +287,16 @@ public sealed class PriceConfirmationService(IPriceListRepository repository, IC
         finally { if (!keep) files.Discard(staged); }
         return await Detail(actor, await Find(actor, code, ct), ct);
     }
+
+    private static string Snapshot(PriceListView p, DateOnly date, string note) => JsonSerializer.Serialize(new
+    {
+        responseDate = date.ToString("yyyy-MM-dd"), note = note.Length == 0 ? null : note,
+        content = new
+        {
+            p.Code, p.Version, effectiveFrom = p.EffectiveFrom.ToString("yyyy-MM-dd"), effectiveTo = p.EffectiveTo.ToString("yyyy-MM-dd"),
+            lines = p.Lines.Select(l => new { l.ServiceId, l.ServiceName, l.AreaId, l.AreaName, l.Unit, l.UnitPrice, l.TaxRate })
+        }
+    });
 
     private static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch
     {

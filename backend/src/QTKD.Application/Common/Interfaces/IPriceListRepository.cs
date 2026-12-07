@@ -7,7 +7,6 @@ namespace QTKD.Application.Common.Interfaces;
 /// <summary>Delivers a price list email with its file attached. Throws <see cref="BusinessException"/> MAIL_NOT_CONFIGURED when SMTP is off.</summary>
 public interface IPriceMailSender
 {
-    /// <param name="htmlBody">May contain the <c>{{REPLY_TO}}</c> placeholder; the sender replaces it with the mailbox customers reply to.</param>
     Task Send(string recipient, string subject, string body, string htmlBody, string attachmentName, byte[] attachment, CancellationToken ct);
 }
 
@@ -50,7 +49,9 @@ public interface IPriceListRepository
     Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> priceListIds, CancellationToken ct);
     /// <summary>Under a per-list lock: checks the list is still open and at <paramref name="version"/>, then logs the send.</summary>
     Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, Func<Task>? deliver, CancellationToken ct);
-    /// <summary>Same lock and checks; links the response to the latest send of that version (NOT_SENT when none).</summary>
-    Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct);
+    /// <summary>Same lock and checks; with <paramref name="onlySendId"/> the send must still be the latest and unanswered; <paramref name="notice"/> notifies the recorder.</summary>
+    Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct, Guid? onlySendId = null, string? notice = null);
+    /// <summary>The price list behind an emailed send, whoever asks; the caller must verify the link token.</summary>
+    Task<PriceLink?> LinkAsync(Guid sendId, CancellationToken ct);
     Task<PriceListResponse?> ResponseAsync(Guid priceListId, Guid responseId, CancellationToken ct);
 }

@@ -199,3 +199,7 @@
   color: var(--text-secondary);
 }
 
+
+.area-price-active td {
+  background: var(--bg-success-subtle, #f0fdf4);
+}
