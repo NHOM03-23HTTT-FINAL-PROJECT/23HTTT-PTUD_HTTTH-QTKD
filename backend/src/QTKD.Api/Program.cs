@@ -183,6 +183,7 @@ builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesManagerDashb
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AccountingDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.LegalDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.BoardDashboardService>();
+builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AdminActivityService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsStaffDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsManagerDashboardService>();
 builder.Services.AddScoped<ICustomerStatusSource, PostgresCustomerStatusSource>();

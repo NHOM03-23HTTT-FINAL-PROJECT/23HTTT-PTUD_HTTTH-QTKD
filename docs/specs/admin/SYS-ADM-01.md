@@ -4,7 +4,7 @@
 |---|---|
 | Tác nhân | Quản trị hệ thống. |
 | Mục tiêu | Xem tổng hợp hoạt động của các tài khoản theo từng phòng ban để nắm tình hình sử dụng hệ thống và phát hiện tài khoản hoạt động bất thường. (US-ADM-01 – Dashboard theo dõi hoạt động của các tài khoản phòng ban) |
-| Kích hoạt | Người dùng chọn "Dashboard hoạt động" trong menu quản trị. |
+| Kích hoạt | Người dùng chọn "Bảng điều khiển" trong menu quản trị. |
 
 ## Tiền điều kiện
 
@@ -46,7 +46,7 @@ Các ngưỡng trên là giá trị tạm, cần xác nhận (xem "Điểm cần
 
 ## Dòng cơ bản
 
-1. Người dùng chọn "Dashboard hoạt động".
+1. Người dùng chọn "Bảng điều khiển".
 2. Hệ thống kiểm tra quyền xem nhật ký truy vết.
 3. Hệ thống hiển thị bộ lọc: khoảng thời gian (mặc định 7 ngày gần nhất) và phòng ban (mặc định tất cả).
 4. Hệ thống tổng hợp nhật ký theo điều kiện lọc.
@@ -116,7 +116,7 @@ Các ngưỡng trên là giá trị tạm, cần xác nhận (xem "Điểm cần
 |---|---|---|
 | Nhật ký truy vết (`GET /audit-logs`, UC-CHUNG-06) | Làm nguồn dữ liệu và đích khi chọn số liệu. | Chưa có bộ lọc theo phòng ban; chưa có API tổng hợp. |
 | Quyền `audit.view` | Dùng làm điều kiện xem. | Không cần. |
-| Vai trò SystemAdmin, phạm vi tài khoản, phòng ban, vai trò, nhật ký | Dùng làm nơi đặt menu và dashboard. | Thêm mục "Dashboard hoạt động" vào trang làm việc của Quản trị hệ thống. |
+| Vai trò SystemAdmin, phạm vi tài khoản, phòng ban, vai trò, nhật ký | Dùng làm nơi đặt menu và dashboard. | Hiển thị tại "Bảng điều khiển", trang làm việc của Quản trị hệ thống. |
 | Hành động nhật ký (đăng nhập, từ chối, tra cứu…) | Dùng để đếm đăng nhập thất bại và thao tác bị từ chối. | Kiểm tra nhật ký đã ghi đủ đăng nhập thất bại và thao tác bị từ chối. |
 
 ## Điểm cần xác nhận

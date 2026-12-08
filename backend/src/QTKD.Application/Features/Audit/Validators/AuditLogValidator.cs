@@ -15,6 +15,7 @@ public static class AuditLogValidator
         var to = Time(request.To, "to");
         var actor = OptionalGuid(request.ActorId, "actorId");
         var entity = OptionalGuid(request.EntityId, "entityId");
+        var department = OptionalGuid(request.DepartmentId, "departmentId");
         var type = OptionalText(request.EntityType, "entityType");
         var action = OptionalText(request.Action, "action");
         var page = request.Page ?? 1;
@@ -33,7 +34,7 @@ public static class AuditLogValidator
             if (to < from) throw Invalid("to", "RANGE_INVERTED");
             if (entity is null && to - from > AuditQuery.MaxRange) throw Invalid("from", "RANGE_TOO_LONG");
         }
-        return new(from, to, actor, type, entity, action, page, size);
+        return new(from, to, actor, type, entity, action, page, size, department);
     }
 
     private static DateTime? Time(string? value, string field)

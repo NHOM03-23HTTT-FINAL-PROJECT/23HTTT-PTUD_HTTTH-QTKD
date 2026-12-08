@@ -47,6 +47,7 @@ export type AuditFilters = {
   actorId: string;
   entityType: string;
   entityId: string;
+  departmentId?: string;
   action: string;
   page: number;
   pageSize: number;
