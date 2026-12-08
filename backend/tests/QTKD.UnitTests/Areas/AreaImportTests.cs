@@ -20,8 +20,9 @@ public sealed class AreaImportTests
     private readonly FakeRepository repository = new([Port, Yard, Block, Closed]);
     private readonly FakeWorkbook workbook = new();
     private readonly FakeStorage storage = new();
+    private readonly FakeGeocoder geocoder = new();
 
-    private AreaImportService Service() => new(repository, workbook, storage, TimeProvider.System);
+    private AreaImportService Service() => new(repository, workbook, storage, TimeProvider.System, geocoder);
 
     private static Area Existing(string code, string name, int level, Area? parent, ActiveStatus status = ActiveStatus.Active) => new()
     {
@@ -30,8 +31,8 @@ public sealed class AreaImportTests
     };
 
     private static AreaImportRow Row(int row, string? code, string? name = null, string? parent = null, string? type = "BAI_CY",
-        string? area = "1000", string? capacity = "50", string? lat = null, string? lng = null) =>
-        new(row, code, name ?? $"Khu {code}", type, parent, lat, lng, null, area, capacity, null);
+        string? area = "1000", string? capacity = "50", string? address = null) =>
+        new(row, code, name ?? $"Khu {code}", type, parent, address, area, capacity, null);
 
     private static AreaImportRowResult At(IReadOnlyList<AreaImportRowResult> rows, int row) => rows.Single(r => r.Row == row);
 
@@ -40,7 +41,7 @@ public sealed class AreaImportTests
     {
         var lines = AreaImportService.Evaluate([
             Row(2, null), Row(3, "kv hp"), Row(4, "KV-T", type: "KHO_X"), Row(5, "KV-A", area: "-5"), Row(6, "KV-C", capacity: "abc"),
-            Row(7, "KV-G", lat: "20.8"), Row(8, "KV-L", lat: "120", lng: "106"), Row(9, "KV-OK", lat: "20.86481", lng: "106.68345", type: "cang"),
+            Row(7, "KV-OK", type: "cang", address: " Đình Vũ, Hải Phòng "),
         ], repository.Areas);
 
         Assert.Equal(["Thiếu mã khu vực"], lines[0].Errors);
@@ -48,10 +49,8 @@ public sealed class AreaImportTests
         Assert.Equal(["Mã loại mặt bằng KHO_X không thuộc danh mục"], lines[2].Errors);
         Assert.Equal(["Diện tích phải là số dương"], lines[3].Errors);
         Assert.Equal(["Sức chứa thiết kế phải là số dương"], lines[4].Errors);
-        Assert.Equal(["Nhập đủ cả vĩ độ và kinh độ"], lines[5].Errors);
-        Assert.Equal(["Vĩ độ phải là số từ -90 đến 90"], lines[6].Errors);
-        Assert.True(lines[7].Valid);
-        Assert.Equal(("CANG", "20.86481, 106.68345", 1), (lines[7].Type, lines[7].Coordinates, lines[7].Level));
+        Assert.True(lines[5].Valid);
+        Assert.Equal(("CANG", "Đình Vũ, Hải Phòng", 1), (lines[5].Type, lines[5].Address, lines[5].Level));
     }
 
     [Fact]
@@ -163,6 +162,53 @@ public sealed class AreaImportTests
         var error = await Assert.ThrowsAsync<BusinessException>(() => Service().CheckAsync(name, new byte[size], CancellationToken.None));
         Assert.Equal(("IMPORT_INVALID_FILE", 400), (error.Code, error.Status));
         Assert.Equal(0, workbook.Reads);
+    }
+
+    [Fact]
+    public async Task Addresses_are_looked_up_once_at_import_and_misses_still_create_the_area()
+    {
+        geocoder.Known["Đình Vũ, Hải Phòng"] = "20.84, 106.77";
+        workbook.Rows = [Row(2, "KV-HP", address: "Đình Vũ, Hải Phòng"), Row(3, "KV-HP-B1", parent: "KV-HP", address: "đình vũ, hải phòng"),
+            Row(4, "KV-HP-B2", parent: "KV-HP", address: "Không có"), Row(5, "KV-HP-B3", parent: "KV-HP")];
+
+        var check = await Service().CheckAsync("f.xlsx", [1], CancellationToken.None);
+        Assert.Empty(geocoder.Asked);
+
+        var result = await Service().ImportAsync(manager, null, "f.xlsx", [1], CancellationToken.None);
+
+        Assert.Equal(["Đình Vũ, Hải Phòng", "Không có"], geocoder.Asked);
+        Assert.Equal(["20.84, 106.77", "20.84, 106.77", null, null], repository.Saved.OrderBy(a => a.AreaCode).Select(a => a.Coordinates));
+        Assert.Equal((4, 0), (result.CreatedCount, result.ErrorCount));
+        Assert.True(At(result.Rows, 4).Valid);
+        Assert.Equal("Không tìm được tọa độ từ địa chỉ", At(result.Rows, 4).Note);
+        Assert.Null(At(result.Rows, 5).Note);
+        Assert.Equal(("Hợp lệ", "Không tìm được tọa độ từ địa chỉ"), workbook.Reported![4]);
+        Assert.All(check.Rows, r => Assert.Null(r.Note));
+    }
+
+    [Fact]
+    public async Task Lookups_stop_after_the_per_import_limit()
+    {
+        workbook.Rows = Enumerable.Range(0, AreaImportService.MaxAddressLookups + 2)
+            .Select(i => Row(i + 2, $"KV-N{i}", address: $"Địa chỉ {i}")).ToList();
+
+        var result = await Service().ImportAsync(manager, null, "f.xlsx", [1], CancellationToken.None);
+
+        Assert.Equal(AreaImportService.MaxAddressLookups, geocoder.Asked.Count);
+        Assert.Contains("quá 60 địa chỉ", result.Rows[^1].Note);
+        Assert.Equal(AreaImportService.MaxAddressLookups + 2, result.CreatedCount);
+    }
+
+    private sealed class FakeGeocoder : IAreaGeocoder
+    {
+        public Dictionary<string, string> Known { get; } = [];
+        public List<string> Asked { get; } = [];
+
+        public Task<string?> CoordinatesAsync(string address, CancellationToken ct)
+        {
+            Asked.Add(address);
+            return Task.FromResult(Known.GetValueOrDefault(address));
+        }
     }
 
     private sealed class FakeRepository(List<Area> areas) : IAreaImportRepository

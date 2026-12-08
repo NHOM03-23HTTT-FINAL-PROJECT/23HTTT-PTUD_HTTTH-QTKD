@@ -13,7 +13,7 @@ public sealed class AreaImportWorkbook : IAreaImportWorkbook
 
     public static readonly string[] Headers =
     [
-        "Mã khu vực*", "Tên khu vực*", "Mã loại mặt bằng*", "Mã khu vực cha", "Vĩ độ", "Kinh độ", "Địa chỉ",
+        "Mã khu vực*", "Tên khu vực*", "Mã loại mặt bằng*", "Mã khu vực cha", "Địa chỉ",
         "Diện tích (m²)*", "Sức chứa thiết kế*", "Mô tả kỹ thuật",
     ];
 
@@ -23,9 +23,7 @@ public sealed class AreaImportWorkbook : IAreaImportWorkbook
         ["Tên khu vực*", "Bắt buộc", "Tối đa 200 ký tự. Không trùng tên khu vực khác cùng khu vực cha, kể cả dòng khác trong tập tin."],
         ["Mã loại mặt bằng*", "Bắt buộc", "Một mã ở trang Loại mặt bằng."],
         ["Mã khu vực cha", "Không", "Để trống với khu vực cấp 1. Là mã khu vực đang hoạt động trong danh mục hoặc mã của dòng khác trong tập tin. Cây tối đa 3 cấp."],
-        ["Vĩ độ", "Không", "Số thập phân từ -90 đến 90, dùng dấu chấm (ví dụ 20.86481). Nhập cùng kinh độ."],
-        ["Kinh độ", "Không", "Số thập phân từ -180 đến 180, dùng dấu chấm (ví dụ 106.68345). Nhập cùng vĩ độ."],
-        ["Địa chỉ", "Không", "Ghi chú địa chỉ để đối chiếu, không lưu vào hồ sơ khu vực."],
+        ["Địa chỉ", "Không", "Địa chỉ đầy đủ (số nhà, đường, phường/xã, tỉnh/thành). Khi nhập, hệ thống tìm tọa độ GPS từ địa chỉ; không tìm được thì khu vực vẫn được tạo và chọn vị trí trên bản đồ sau. Địa chỉ không lưu vào hồ sơ khu vực."],
         ["Diện tích (m²)*", "Bắt buộc", "Số dương."],
         ["Sức chứa thiết kế*", "Bắt buộc", "Số dương."],
         ["Mô tả kỹ thuật", "Không", "Văn bản tự do."],
@@ -44,7 +42,8 @@ public sealed class AreaImportWorkbook : IAreaImportWorkbook
         }
         areas.SheetView.FreezeRows(1);
         areas.Columns(1, Headers.Length).Width = 20;
-        areas.Column(10).Width = 40;
+        areas.Column(5).Width = 40;
+        areas.Column(8).Width = 40;
 
         var guide = book.Worksheets.Add("Hướng dẫn");
         guide.Cell(1, 1).InsertData(new[] { new[] { "Cột", "Bắt buộc", "Định dạng và quy tắc" } }.Concat(Guide));
@@ -91,7 +90,7 @@ public sealed class AreaImportWorkbook : IAreaImportWorkbook
             if (values.All(string.IsNullOrWhiteSpace)) continue;
             if (rows.Count == MaxRows)
                 throw Invalid($"Tập tin có quá {MaxRows} dòng dữ liệu.");
-            rows.Add(new(r, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8], values[9]));
+            rows.Add(new(r, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]));
         }
         if (rows.Count == 0)
             throw Invalid("Trang Khu vực không có dòng dữ liệu.");

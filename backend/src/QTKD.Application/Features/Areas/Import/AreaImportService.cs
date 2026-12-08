@@ -9,9 +9,11 @@ namespace QTKD.Application.Features.Areas.Import;
 
 /// <summary>Checks and imports areas from the xlsx template with the same rules as creating one area.</summary>
 public sealed class AreaImportService(IAreaImportRepository repository, IAreaImportWorkbook workbook, IContractFileStorage storage,
-    TimeProvider clock)
+    TimeProvider clock, IAreaGeocoder geocoder)
 {
     public const long MaxFileSize = 5 * 1024 * 1024;
+    public const int MaxAddressLookups = 60;
+    private const string NoCoordinates = "Không tìm được tọa độ từ địa chỉ";
     private const int MaxLevel = 3;
     private const string Xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static readonly TimeSpan Vietnam = TimeSpan.FromHours(7);
@@ -40,14 +42,14 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
     {
         var lines = Evaluate(Read(fileName, content), await repository.AreasAsync(ct));
         var valid = lines.Where(l => l.Valid).OrderBy(l => l.FileParent is null ? 0 : 1).ThenBy(l => l.Level).ThenBy(l => l.Row).ToList();
-        var rows = lines.Select(Result).ToList();
         if (valid.Count == 0)
             throw new BusinessException("IMPORT_NO_VALID_ROWS", 409, new
             {
                 message = "Không còn dòng hợp lệ để nhập.",
-                rows,
+                rows = lines.Select(Result).ToList(),
             });
 
+        await Locate(valid, ct);
         var now = clock.GetUtcNow().UtcDateTime;
         var code = await repository.NextCodeAsync(now.Add(Vietnam).Year, ct);
         var created = new Dictionary<ImportLine, Area>();
@@ -76,6 +78,7 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
                 $"Tạo mới khu vực {area.AreaCode} - {area.AreaName} (lượt nhập {code})"));
         }
 
+        var rows = lines.Select(Result).ToList();
         var report = workbook.Report(content, ReportCells(lines));
         StagedContractFile? source = null, saved = null;
         var keep = false;
@@ -109,6 +112,26 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
             ?? throw new BusinessException("NOT_FOUND", 404, new { message = $"Không tìm thấy lượt nhập {importCode}." });
         var name = ReportName(import.FileName);
         return (name, storage.Open(new(import.ImportId, name, import.ReportSize, Xlsx, import.ReportKey)));
+    }
+
+    /// <summary>One lookup per distinct address, at most <see cref="MaxAddressLookups"/>; rows left without coordinates get a note.</summary>
+    private async Task Locate(IEnumerable<ImportLine> lines, CancellationToken ct)
+    {
+        var found = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in lines.Where(l => l.Address is not null))
+        {
+            if (!found.TryGetValue(line.Address!, out var coordinates))
+            {
+                if (found.Count >= MaxAddressLookups)
+                {
+                    line.Warning = $"Chưa tra tọa độ vì lượt nhập có quá {MaxAddressLookups} địa chỉ khác nhau";
+                    continue;
+                }
+                found[line.Address!] = coordinates = await geocoder.CoordinatesAsync(line.Address!, ct);
+            }
+            line.Coordinates = coordinates;
+            if (coordinates is null) line.Warning = NoCoordinates;
+        }
     }
 
     private IReadOnlyList<AreaImportRow> Read(string fileName, byte[] content)
@@ -197,18 +220,7 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
         else if (!AreaValidator.TypeAliases.ContainsKey(type)) line.Errors.Add($"Mã loại mặt bằng {Text(row.Type)} không thuộc danh mục");
         else line.Type = type;
 
-        var lat = Text(row.Latitude);
-        var lng = Text(row.Longitude);
-        if (lat is not null || lng is not null)
-        {
-            var latValue = Number(lat);
-            var lngValue = Number(lng);
-            if (lat is null || lng is null) line.Errors.Add("Nhập đủ cả vĩ độ và kinh độ");
-            else if (latValue is not (>= -90 and <= 90)) line.Errors.Add("Vĩ độ phải là số từ -90 đến 90");
-            else if (lngValue is not (>= -180 and <= 180)) line.Errors.Add("Kinh độ phải là số từ -180 đến 180");
-            else line.Coordinates = string.Create(CultureInfo.InvariantCulture, $"{latValue:0.#####}, {lngValue:0.#####}");
-        }
-
+        line.Address = Text(row.Address);
         line.AreaM2 = Positive(row.AreaM2, "Thiếu diện tích", "Diện tích phải là số dương", line.Errors);
         line.Capacity = Positive(row.Capacity, "Thiếu sức chứa thiết kế", "Sức chứa thiết kế phải là số dương", line.Errors);
         line.Description = Text(row.Description);
@@ -233,10 +245,12 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
     private static string? Text(string? raw) => string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
 
     private static AreaImportRowResult Result(ImportLine line) =>
-        new(line.Row, line.Code, line.Name, line.ParentCode, line.Level, line.Valid, line.Valid ? null : string.Join("; ", line.Errors));
+        new(line.Row, line.Code, line.Name, line.ParentCode, line.Level, line.Valid, Note(line));
+
+    private static string? Note(ImportLine line) => line.Valid ? line.Warning : string.Join("; ", line.Errors);
 
     private static Dictionary<int, (string, string?)> ReportCells(IEnumerable<ImportLine> lines) =>
-        lines.ToDictionary(l => l.Row, l => (l.Valid ? "Hợp lệ" : "Lỗi", l.Valid ? null : string.Join("; ", l.Errors)));
+        lines.ToDictionary(l => l.Row, l => (l.Valid ? "Hợp lệ" : "Lỗi", Note(l)));
 
     private static string ReportName(string fileName) => $"{Path.GetFileNameWithoutExtension(fileName)}-ket-qua.xlsx";
 
@@ -256,7 +270,9 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
         public string Name { get; } = name;
         public string? ParentCode { get; } = parentCode;
         public string? Type { get; set; }
+        public string? Address { get; set; }
         public string? Coordinates { get; set; }
+        public string? Warning { get; set; }
         public decimal? AreaM2 { get; set; }
         public decimal? Capacity { get; set; }
         public string? Description { get; set; }

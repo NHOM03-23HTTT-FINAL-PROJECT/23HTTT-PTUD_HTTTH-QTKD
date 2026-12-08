@@ -16,8 +16,15 @@ public interface IAreaImportWorkbook
 
 public sealed record AreaImportType(string Code, string Label);
 
-public sealed record AreaImportRow(int Row, string? Code, string? Name, string? Type, string? Parent, string? Latitude,
-    string? Longitude, string? Address, string? AreaM2, string? Capacity, string? Description);
+public sealed record AreaImportRow(int Row, string? Code, string? Name, string? Type, string? Parent, string? Address,
+    string? AreaM2, string? Capacity, string? Description);
+
+/// <summary>Looks up coordinates for an address.</summary>
+public interface IAreaGeocoder
+{
+    /// <summary>"lat, lng" of the best match, or null when nothing is found or the lookup fails.</summary>
+    Task<string?> CoordinatesAsync(string address, CancellationToken ct);
+}
 
 public interface IAreaImportRepository
 {

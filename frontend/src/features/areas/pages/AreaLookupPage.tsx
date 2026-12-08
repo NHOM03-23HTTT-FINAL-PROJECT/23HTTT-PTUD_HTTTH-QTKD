@@ -696,6 +696,8 @@ function ImportSummary({ result, checked }: { result: AreaImportResult; checked:
   const wasValid = new Set(checked.rows.filter((r) => r.valid).map((r) => r.row));
   const changed = result.rows.filter((r) => !r.valid && wasValid.has(r.row));
   const title = `Đã nhập ${result.createdCount} khu vực, ${result.errorCount} dòng lỗi`;
+  const unlocated = result.rows.filter((r) => r.valid && r.note).length;
+  const located = unlocated > 0 ? ` ${unlocated} khu vực chưa có tọa độ vì không tìm được từ địa chỉ, chọn vị trí trên bản đồ ở màn hình sửa khu vực.` : '';
   const report = (
     <button type="button" className="alert__link" onClick={() => areaImportApi.report(result.importCode).catch(() => undefined)}>
       Tải báo cáo kết quả
@@ -706,14 +708,14 @@ function ImportSummary({ result, checked }: { result: AreaImportResult; checked:
     const more = changed.length > 1 ? ` và ${changed.length - 1} dòng khác` : '';
     return (
       <Alert tone="warning" title={title} action={report}>
-        Dòng {first.row} ({first.code}){more} chuyển sang Lỗi vì {first.note?.toLowerCase()}. Các dòng còn hợp lệ vẫn được tạo.
+        Dòng {first.row} ({first.code}){more} chuyển sang Lỗi vì {first.note?.toLowerCase()}. Các dòng còn hợp lệ vẫn được tạo.{located}
       </Alert>
     );
   }
   return (
     <Alert tone="success" title={title} action={report}>
       Lượt nhập {result.importCode} · {result.fileName} · {result.importedBy} · {formatDateTime(result.importedAt)}. Mỗi khu vực mới có nhật ký
-      "Tạo mới" ghi nguồn là lượt nhập.
+      "Tạo mới" ghi nguồn là lượt nhập.{located}
     </Alert>
   );
 }
