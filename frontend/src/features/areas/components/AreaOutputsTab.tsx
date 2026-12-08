@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
+import { Alert } from '@/components/feedback/Alert';
 import { useToast } from '@/components/feedback/Toast';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
@@ -10,13 +11,13 @@ import '@/features/pricing/pages/PriceList.css';
 import { exportAreaOutputs, fetchAreaOutputs } from '../api/areaOutputsApi';
 import type { Area, AreaOutputPeriodStatus, AreaOutputQuery, AreaOutputRow, AreaOutputs } from '../types/area';
 import { SummaryCard } from './AreaRecordTabs';
+import { ReportExportDialog, type ReportFormat } from './ReportExportDialog';
 
-const PERIOD_STATUS: Record<AreaOutputPeriodStatus, { label: string; tone: BadgeTone }> = {
-  open: { label: 'Mở', tone: 'warning' },
+const PERIOD_STATUS: Record<Exclude<AreaOutputPeriodStatus, 'open'>, { label: string; tone: BadgeTone }> = {
   reconciled: { label: 'Đã đối soát', tone: 'info' },
   locked: { label: 'Đã khóa kỳ', tone: 'success' },
 };
-const NO_FILTER = { ocustomer: '', oservice: '', osub: '', ochildren: '' };
+const NO_FILTER = { ofrom: '', oto: '', ocustomer: '', oservice: '', osub: '', ochildren: '' };
 const quantityFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'forbidden' } | { status: 'ok'; data: AreaOutputs };
@@ -48,8 +49,7 @@ export function AreaOutputsTab({ area }: { area: Area }) {
   };
   const [state, setState] = useState<State>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
-  const [exportFailed, setExportFailed] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const periodError = query.from && query.to && query.from > query.to ? 'Đến kỳ phải sau hoặc bằng từ kỳ.' : '';
   // Khoảng kỳ sai chưa được áp dụng.
   const applied = { ...query, from: periodError ? '' : query.from, to: periodError ? '' : query.to };
@@ -74,165 +74,167 @@ export function AreaOutputsTab({ area }: { area: Area }) {
     setParams(next, { replace: true, state: location.state });
   }
 
-  async function download(format: 'xlsx' | 'pdf') {
-    setExporting(format);
-    setExportFailed(false);
-    try {
-      await exportAreaOutputs(area.code, format, applied);
-      showToast({ title: 'Đã xuất báo cáo', description: `Sản lượng ${area.code} (.${format}).` });
-    } catch {
-      setExportFailed(true);
-    } finally {
-      setExporting(null);
-    }
+  async function download(format: ReportFormat) {
+    await exportAreaOutputs(area.code, format, applied);
+    showToast({ title: 'Đã xuất báo cáo', description: `Sản lượng ${area.code} (.${format}).` });
   }
 
-  if (state.status === 'forbidden')
-    return (
-      <section className="area-card">
-        <div className="area-empty area-empty--inline area-empty--plain">
-          <span className="area-empty__icon"><Icon name="lock" /></span>
-          <h3>Bạn không có quyền xem sản lượng</h3>
-        </div>
-      </section>
-    );
-
   const data = state.status === 'ok' ? state.data : null;
+  const range = data ? `${periodLabel(data.from)} – ${periodLabel(data.to)}` : '';
+  type Chip = { label: string; clear: Record<string, string> };
+  const chips = ([
+    (query.from || query.to) && !periodError && range && { label: range, clear: { ofrom: '', oto: '' } },
+    query.customer && { label: query.customer, clear: { ocustomer: '' } },
+    query.service && { label: query.service, clear: { oservice: '' } },
+    query.subArea && { label: `Phân khu ${query.subArea}`, clear: { osub: '' } },
+    query.includeChildren && { label: 'Bao gồm khu vực con', clear: { ochildren: '' } },
+  ] as (Chip | false | '')[]).filter((chip): chip is Chip => !!chip);
   const filtered = !!(query.customer || query.service || query.subArea || query.includeChildren);
-  const hasOpenPeriod = !!data?.items.some((row) => row.periodStatus === 'open');
 
   return (
     <>
-      {data && data.totals.length > 0 && (
-        <div className="summary-cards">
-          {data.totals.map((total) => (
-            <SummaryCard key={total.unit} label={total.unit} value={quantityFormat.format(total.quantity)}
-              note={`kỳ ${periodLabel(data.from)} – ${periodLabel(data.to)}`} icon="activity" />
-          ))}
-        </div>
-      )}
-      <section className="area-card">
-        <div className="area-card__heading-row">
-          <div className="area-card__heading">
-            <h2>Sản lượng thực hiện{data ? ` (${data.items.length})` : ''}</h2>
-            <p>
-              {data ? `Kỳ ${periodLabel(data.from)} – ${periodLabel(data.to)}. ` : ''}
-              Mỗi dòng là một hợp đồng trong một kỳ; kỳ gần nhất trước. Không cộng chung các đơn vị tính khác nhau.
-            </p>
-          </div>
-          <div className="area-card__actions">
-            <Button variant="secondary" disabled={!data || !!exporting} onClick={() => download('xlsx')}>
-              {exporting === 'xlsx' ? 'Đang xuất…' : 'Xuất .xlsx'}
-            </Button>
-            <Button variant="secondary" disabled={!data || !!exporting} onClick={() => download('pdf')}>
-              {exporting === 'pdf' ? 'Đang xuất…' : 'Xuất .pdf'}
-            </Button>
-          </div>
-        </div>
-        {exportFailed && (
-          <p className="area-inline-error" role="alert">
-            Xuất báo cáo thất bại, chưa có tập tin nào được tạo. Vui lòng thử lại.
-          </p>
-        )}
-
-        <div className="price-filter area-contract-filter">
-          <label>
-            Từ kỳ <input className="price-input" type="month" value={query.from || data?.from || ''} onChange={(e) => apply({ ofrom: e.target.value })} />
-          </label>
-          <label>
-            Đến kỳ <input className="price-input" type="month" value={query.to || data?.to || ''} onChange={(e) => apply({ oto: e.target.value })} />
-          </label>
-          <select className="price-input" aria-label="Lọc theo khách hàng" value={query.customer} onChange={(e) => apply({ ocustomer: e.target.value })}>
-            <option value="">Mọi khách hàng/hãng tàu</option>
+      <div className="area-report-filter">
+        <label className="area-field">
+          <span>Từ kỳ</span>
+          <input className="price-input" type="month" value={query.from || data?.from || ''} onChange={(e) => apply({ ofrom: e.target.value })} />
+        </label>
+        <label className="area-field">
+          <span>Đến kỳ</span>
+          <input className="price-input" type="month" value={query.to || data?.to || ''} aria-invalid={!!periodError} onChange={(e) => apply({ oto: e.target.value })} />
+          {periodError && <small className="area-inline-error" role="alert">{periodError}</small>}
+        </label>
+        <label className="area-field">
+          <span>Khách hàng / hãng tàu</span>
+          <select className="price-input" value={query.customer} onChange={(e) => apply({ ocustomer: e.target.value })}>
+            <option value="">Tất cả</option>
             {data?.customers.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
-          <select className="price-input" aria-label="Lọc theo dịch vụ" value={query.service} onChange={(e) => apply({ oservice: e.target.value })}>
-            <option value="">Mọi loại dịch vụ</option>
+        </label>
+        <label className="area-field">
+          <span>Loại dịch vụ</span>
+          <select className="price-input" value={query.service} onChange={(e) => apply({ oservice: e.target.value })}>
+            <option value="">Tất cả</option>
             {data?.services.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
-          {!!data?.subAreas.length && (
-            <select className="price-input" aria-label="Lọc theo phân khu" value={query.subArea} onChange={(e) => apply({ osub: e.target.value })}>
-              <option value="">Toàn khu vực {area.code}</option>
-              {data.subAreas.map((sub) => <option key={sub.code} value={sub.code}>{sub.code} – {sub.name}</option>)}
-            </select>
-          )}
-          <label>
-            <input type="checkbox" checked={query.includeChildren} onChange={(e) => apply({ ochildren: e.target.checked ? '1' : '' })} /> Bao gồm khu vực con
-          </label>
-          {filtered && (
-            <button type="button" className="area-filters__reset" onClick={() => apply(NO_FILTER)}>Xóa bộ lọc</button>
-          )}
+        </label>
+        <label className="area-field">
+          <span>Phân khu trực thuộc</span>
+          <select className="price-input" value={query.subArea} onChange={(e) => apply({ osub: e.target.value })}>
+            <option value="">Tất cả</option>
+            {data?.subAreas.map((sub) => <option key={sub.code} value={sub.code}>{sub.code} – {sub.name}</option>)}
+          </select>
+        </label>
+        <label className="area-report-filter__check">
+          <input type="checkbox" checked={query.includeChildren} onChange={(e) => apply({ ochildren: e.target.checked ? '1' : '' })} /> Bao gồm khu vực con
+        </label>
+        <Button variant="secondary" className="area-report-filter__export" disabled={!data} onClick={() => setExporting(true)}>
+          Xuất báo cáo
+        </Button>
+      </div>
+      {chips.length > 0 && (
+        <div className="area-chips area-report-chips">
+          <span className="area-chips__label">Đang áp dụng:</span>
+          {chips.map((chip) => (
+            <span key={chip.label} className="area-chip">
+              {chip.label}
+              <button type="button" aria-label={`Bỏ điều kiện ${chip.label}`} onClick={() => apply(chip.clear)}><Icon name="x" size={12} /></button>
+            </span>
+          ))}
+          <button type="button" className="area-filters__reset" onClick={() => apply(NO_FILTER)}>Xóa bộ lọc</button>
         </div>
-        {periodError && <p className="area-inline-error" role="alert">{periodError}</p>}
-        {hasOpenPeriod && (
-          <p className="area-output-note">
-            <Icon name="info" /> Dòng thuộc kỳ Mở là số liệu tạm, có thể thay đổi đến khi khóa kỳ.
-          </p>
-        )}
+      )}
 
-        {state.status === 'loading' && <p className="area-loading">Đang tải sản lượng…</p>}
-        {state.status === 'error' && (
-          <div className="area-empty area-empty--inline area-empty--plain">
-            <span className="area-empty__icon area-empty__icon--danger"><Icon name="x-circle" /></span>
-            <h3>Không tải được sản lượng</h3>
-            <p>Điều kiện lọc được giữ nguyên.</p>
-            <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>
+      {state.status === 'forbidden' && (
+        <Alert tone="warning" title="Bạn không có quyền xem sản lượng">Các thẻ thông tin khác của khu vực vẫn sử dụng được.</Alert>
+      )}
+      {state.status === 'error' && (
+        <Alert tone="danger" title="Không tải được số liệu sản lượng"
+          action={<button type="button" className="alert__link" onClick={() => setAttempt((n) => n + 1)}>Tải lại</button>}>
+          Điều kiện lọc được giữ nguyên. Đây không phải khu vực không có sản lượng.
+        </Alert>
+      )}
+      {state.status === 'loading' && <p className="area-loading">Đang tải sản lượng…</p>}
+      {data && data.items.length === 0 && (filtered ? (
+        <Alert tone="info" title="Không có sản lượng đáp ứng điều kiện lọc"
+          action={<button type="button" className="alert__link" onClick={() => apply(NO_FILTER)}>Xóa bộ lọc</button>}>
+          Bỏ bớt điều kiện hoặc chọn kỳ khác.
+        </Alert>
+      ) : (
+        <Alert tone="info" title="Chưa có sản lượng ghi nhận tại khu vực trong kỳ đã chọn">Chọn kỳ khác để xem số liệu.</Alert>
+      ))}
+
+      {data && data.items.length > 0 && (
+        <>
+          <div className="summary-cards">
+            {data.totals.map((total) => (
+              <SummaryCard key={total.unit} label={total.unit} value={quantityFormat.format(total.quantity)} note={`kỳ ${range}`} icon="activity" />
+            ))}
           </div>
-        )}
-        {data && data.items.length === 0 && (
-          <div className="area-empty area-empty--inline area-empty--plain">
-            <span className="area-empty__icon"><Icon name="activity" /></span>
-            <h3>{filtered ? 'Không có sản lượng đáp ứng điều kiện lọc' : 'Chưa có sản lượng ghi nhận tại khu vực trong kỳ đã chọn'}</h3>
-            {filtered && <button type="button" className="area-filters__reset" onClick={() => apply(NO_FILTER)}>Xóa bộ lọc</button>}
-          </div>
-        )}
-        {data && data.items.length > 0 && (
-          <div className="lookup-table__wrap">
-            <table className="lookup-table lookup-table--static">
-              <thead>
-                <tr>
-                  <th scope="col">Kỳ</th>
-                  <th scope="col">Khách hàng/hãng tàu</th>
-                  <th scope="col">Số hợp đồng</th>
-                  <th scope="col">Dịch vụ</th>
-                  <th scope="col" className="area-output-qty">Số lượng</th>
-                  <th scope="col">Khu vực</th>
-                  <th scope="col">Tình trạng kỳ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((row) => (
-                  <tr key={`${row.period}-${row.contractId}-${row.service}-${row.unit}-${row.areaCode}`}>
-                    <td>{periodLabel(row.period)}</td>
-                    <td>{row.customer}</td>
-                    <td>
-                      {data.canOpenOutputs ? (
-                        <Link to={outputListLink(row)} className="area-code">{row.contract}</Link>
-                      ) : (
-                        <span>{row.contract}</span>
-                      )}
-                    </td>
-                    <td>{row.service}</td>
-                    <td className="area-output-qty">{quantityFormat.format(row.quantity)} {row.unit}</td>
-                    <td>
-                      <span className="lookup-table__stack">
-                        <span>{row.areaCode}</span>
-                        <small>{row.areaName}</small>
-                      </span>
-                    </td>
-                    <td>
-                      <span className="lookup-table__stack lookup-table__stack--badges">
-                        <StatusBadge {...PERIOD_STATUS[row.periodStatus]} />
-                        {row.periodStatus === 'open' && <small>Số liệu tạm</small>}
-                      </span>
-                    </td>
+          <section className="area-card">
+            <div className="area-card__heading">
+              <h2>Chi tiết theo hợp đồng và kỳ</h2>
+              <p>Kỳ gần nhất trước, trong cùng kỳ xếp theo khách hàng · mã và tên khu vực theo snapshot lúc ghi nhận</p>
+            </div>
+            <div className="lookup-table__wrap">
+              <table className="lookup-table lookup-table--static">
+                <thead>
+                  <tr>
+                    <th scope="col">Kỳ</th>
+                    <th scope="col">Khách hàng / hãng tàu</th>
+                    <th scope="col">Số hợp đồng</th>
+                    <th scope="col">Loại dịch vụ</th>
+                    <th scope="col" className="area-output-qty">Số lượng</th>
+                    <th scope="col">Khu vực (snapshot)</th>
+                    <th scope="col">Tình trạng kỳ</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {data.items.map((row) => (
+                    <tr key={`${row.period}-${row.contractId}-${row.service}-${row.unit}-${row.areaCode}`}>
+                      <td>
+                        <span className="lookup-table__stack">
+                          <span>{periodLabel(row.period)}</span>
+                          {row.periodStatus === 'open' && <small className="area-output-open">Mở</small>}
+                        </span>
+                      </td>
+                      <td>{row.customer}</td>
+                      <td>
+                        {data.canOpenOutputs ? (
+                          <Link to={outputListLink(row)} className="area-code">{row.contract}</Link>
+                        ) : (
+                          <span>{row.contract}</span>
+                        )}
+                      </td>
+                      <td>{row.service}</td>
+                      <td className="area-output-qty">{quantityFormat.format(row.quantity)} {row.unit}</td>
+                      <td>{row.areaCode} · {row.areaName}</td>
+                      <td>
+                        {row.periodStatus === 'open' ? (
+                          <span className="lookup-table__stack">
+                            <strong className="area-output-open">Mở</strong>
+                            <small>Số liệu tạm, có thể thay đổi đến khi khóa kỳ</small>
+                          </span>
+                        ) : (
+                          <StatusBadge {...PERIOD_STATUS[row.periodStatus]} />
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+
+      {exporting && data && (
+        <ReportExportDialog
+          title="Xuất báo cáo sản lượng"
+          summary={`${area.code} · ${range} · ${filtered ? chips.filter((c) => c.label !== range).map((c) => c.label).join(', ') : 'Tất cả khách hàng, dịch vụ'}`}
+          onExport={download}
+          onClose={() => setExporting(false)}
+        />
+      )}
     </>
   );
 }
