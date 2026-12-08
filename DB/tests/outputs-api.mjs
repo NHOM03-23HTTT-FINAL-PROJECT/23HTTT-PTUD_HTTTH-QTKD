@@ -410,6 +410,11 @@ try {
   assert.equal(handedOver.billingPeriod, '2027-03');
   assert.equal(handedOver.outputId, null);
   assert.equal((await request(handoverPath, manager, 409, payload(handover))).code, 'OUTPUT_SOURCE_REFERENCE_EXISTS');
+  assert.equal((await request(handoverPath, manager, 409,
+    payload({ ...handover, performedAt: '2027-04-06T09:30:00+07:00' }))).code, 'OUTPUT_SOURCE_REFERENCE_EXISTS');
+  const awaitingReceipt = await request(legacyPeriodPath, staff, 200);
+  assert.deepEqual(awaitingReceipt.blockers, [handedOver.id]);
+  assert.equal((await request(legacyPeriodPath + '/submit', staff, 409, { revision: awaitingReceipt.period.revision })).code, 'OUTPUT_BLOCKED');
   const source = `${sourcePath}/${handedOver.id}`;
   assert.deepEqual((await request(sourcePath, staff, 200)).map(x => x.id), [handedOver.id]);
   assert.match(await request(source + '/files/1', staff, 200), /Disposable test evidence/);

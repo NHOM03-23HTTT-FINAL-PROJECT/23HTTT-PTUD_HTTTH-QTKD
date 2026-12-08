@@ -1,0 +1,236 @@
+using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Audit;
+using QTKD.Application.Features.Contracts;
+using QTKD.Application.Features.Outputs;
+using QTKD.Domain.Contracts;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
+using Xunit;
+
+namespace QTKD.UnitTests.Outputs;
+
+// Area output handover with fake repository, storage and audit: field errors, locked period, duplicate number, stale revision, viewers.
+public sealed class AreaHandoverTests
+{
+    private static readonly Guid Department = Guid.NewGuid();
+    private static readonly Guid AreaId = Guid.NewGuid();
+    private readonly Actor manager = new(Guid.NewGuid(), "OperationsManager", Department, "Trưởng phòng", Department);
+    private readonly FakeRepository repository = new();
+    private readonly FakeStorage storage = new();
+
+    private OutputService Service() => new(repository, storage, new FakeAudit(), new Clock());
+
+    private AreaOutputHandover Request(string reference = "PCN-1", int? revision = null, string? reason = null, bool confirmed = true,
+        decimal? quantity = 612) =>
+        new(repository.Contract.ContractId, repository.ServiceId, quantity, "cont", new DateTimeOffset(2026, 11, 20, 3, 0, 0, TimeSpan.Zero),
+            reference, "KV-B1", "Bãi B1", confirmed, revision, reason);
+
+    private static OutputUpload File() => new(new MemoryStream([1, 2, 3]), "bien-ban.pdf", 3);
+
+    [Fact]
+    public async Task Hand_over_saves_revision_one_with_area_snapshot()
+    {
+        var source = await Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None);
+
+        Assert.Equal(1, source.Revision);
+        var saved = Assert.Single(repository.Sources);
+        Assert.Equal(("PCN-1", "2026-11", "KV-B1", "Bãi B1", 612m), (saved.Reference, saved.BillingPeriod, saved.AreaCode, saved.AreaName, saved.Quantity));
+        Assert.Equal(manager.Id, saved.ConfirmedBy);
+    }
+
+    [Fact]
+    public async Task Missing_fields_are_reported_per_field_and_nothing_is_staged()
+    {
+        var request = Request(reference: " ", confirmed: false, quantity: null) with { Unit = "", AreaCode = "" };
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().HandOverAreaSource(manager, AreaId, null, request, null, CancellationToken.None));
+
+        Assert.Equal(("OUTPUT_INVALID", 422), (error.Code, error.Status));
+        var fields = FieldErrors(error);
+        Assert.Equal(["areaCode", "confirmed", "file", "quantity", "reference", "unit"], fields.Keys.Order());
+        Assert.Equal(0, storage.Staged);
+    }
+
+    [Fact]
+    public async Task Locked_period_is_rejected()
+    {
+        repository.OpenPeriod = new VolumePeriod { VolumePeriodId = Guid.NewGuid(), BillingPeriod = "2026-11", Status = VolumeStatus.Locked };
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None));
+
+        Assert.Equal(("OUTPUT_LOCKED", 409), (error.Code, error.Status));
+        Assert.Equal("Kỳ 11/2026 đã khóa.", FieldErrors(error)["performedAt"]);
+        Assert.Empty(repository.Sources);
+    }
+
+    [Fact]
+    public async Task Document_number_already_handed_over_for_the_contract_in_the_area_is_rejected_in_any_period()
+    {
+        await Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None);
+        var nextMonth = Request(reference: "pcn-1") with { PerformedAt = new DateTimeOffset(2026, 12, 5, 3, 0, 0, TimeSpan.Zero) };
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().HandOverAreaSource(manager, AreaId, null, nextMonth, File(), CancellationToken.None));
+
+        Assert.Equal(("OUTPUT_SOURCE_REFERENCE_EXISTS", 409), (error.Code, error.Status));
+        Assert.Equal("Số chứng từ đã được bàn giao cho hợp đồng tại khu vực này (kỳ 11/2026).", FieldErrors(error)["reference"]);
+        Assert.Single(repository.Sources);
+    }
+
+    [Fact]
+    public async Task New_handover_returns_a_submitted_period_to_draft()
+    {
+        repository.OpenPeriod = new VolumePeriod
+        {
+            VolumePeriodId = Guid.NewGuid(), BillingPeriod = "2026-11", Status = VolumeStatus.Confirmed, Revision = 3, SubmittedRevision = 3,
+        };
+
+        await Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None);
+
+        Assert.Equal((VolumeStatus.Draft, 4, (int?)null), (repository.OpenPeriod.Status, repository.OpenPeriod.Revision, repository.OpenPeriod.SubmittedRevision));
+    }
+
+    [Fact]
+    public async Task Date_outside_contract_term_points_at_the_date_field()
+    {
+        repository.InTerm = false;
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None));
+
+        Assert.Equal(("OUTPUT_OUTSIDE_TERM", 422), (error.Code, error.Status));
+        Assert.Equal("Ngày thực hiện ngoài thời hạn hợp đồng.", FieldErrors(error)["performedAt"]);
+        Assert.Equal(0, storage.Staged);
+    }
+
+    [Fact]
+    public async Task Reconfirming_requires_a_reason_and_the_latest_revision()
+    {
+        var first = await Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None);
+
+        var missing = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().HandOverAreaSource(manager, AreaId, first.Id, Request(revision: 1), File(), CancellationToken.None));
+        Assert.Contains("reason", FieldErrors(missing).Keys);
+
+        var second = await Service().HandOverAreaSource(manager, AreaId, first.Id, Request(revision: 1, reason: "Biên bản bổ sung", quantity: 598),
+            File(), CancellationToken.None);
+        Assert.Equal(2, second.Revision);
+
+        var stale = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().HandOverAreaSource(manager, AreaId, first.Id, Request(revision: 1, reason: "Lại"), File(), CancellationToken.None));
+        Assert.Equal(("OUTPUT_STALE", 409), (stale.Code, stale.Status));
+        Assert.Equal(2, repository.Sources.Count);
+    }
+
+    [Theory]
+    [InlineData("Accountant")]
+    [InlineData("BoardMember")]
+    [InlineData("OperationsStaff")]
+    public async Task Viewers_list_handovers_but_cannot_hand_over(string role)
+    {
+        var viewer = new Actor(Guid.NewGuid(), role, Department, "Người xem");
+        await Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None);
+
+        Assert.Single(await Service().AreaSources(viewer, AreaId, CancellationToken.None));
+        var error = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().HandOverAreaSource(viewer, AreaId, null, Request("PCN-2"), File(), CancellationToken.None));
+        Assert.Equal(403, error.Status);
+    }
+
+    [Fact]
+    public async Task Other_roles_cannot_view_handovers()
+    {
+        var sales = new Actor(Guid.NewGuid(), "SalesStaff", Department, "Kinh doanh");
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().AreaSources(sales, AreaId, CancellationToken.None));
+
+        Assert.Equal(403, error.Status);
+    }
+
+    private static Dictionary<string, string> FieldErrors(BusinessException error) =>
+        (Dictionary<string, string>)error.Details!.GetType().GetProperty("fieldErrors")!.GetValue(error.Details)!;
+
+    private sealed class Clock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 8, 3, 0, 0, TimeSpan.Zero);
+    }
+
+    private sealed class FakeAudit : IAuditLogRepository
+    {
+        public Task AppendAsync(AuditEntry entry, CancellationToken ct) => Task.CompletedTask;
+        public Task<(IReadOnlyList<AuditLogRecord> Items, int Total)> SearchAsync(AuditQuery query, CancellationToken ct) => throw new NotSupportedException();
+        public Task<AuditLogRecord?> FindAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
+        public Task<AuditFilterOptions> OptionsAsync(CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeStorage : IContractFileStorage
+    {
+        public int Staged { get; private set; }
+        public int Discarded { get; private set; }
+
+        public Task<StagedContractFile> StageAsync(Stream content, string filename, long length, CancellationToken ct)
+        {
+            Staged++;
+            return Task.FromResult(new StagedContractFile { Name = filename, Size = length, StorageKey = $"key{Staged}" });
+        }
+
+        public void Discard(StagedContractFile file) => Discarded++;
+        public Stream Open(FileMetadata file) => new MemoryStream();
+    }
+
+    private sealed class FakeRepository : IOutputRepository
+    {
+        public Contract Contract { get; } = new() { ContractId = Guid.NewGuid(), ContractCode = "HD-1", Status = ContractStatus.Active };
+        public Guid ServiceId { get; } = Guid.NewGuid();
+        public List<AreaOutputSource> Sources { get; } = [];
+        public VolumePeriod? OpenPeriod { get; set; }
+        public bool InTerm { get; set; } = true;
+
+        public Task<T> Write<T>(Func<Task<T>> operation, CancellationToken ct) => operation();
+        public Task Save(CancellationToken ct) => Task.CompletedTask;
+        public void AddAreaSource(AreaOutputSource source) => Sources.Add(source);
+        public Task<Contract> AreaHandoverContract(Actor actor, Guid areaId, Guid contractId, DateTime now, CancellationToken ct) => Task.FromResult(Contract);
+        public Task<VolumePeriod?> LockExistingPeriod(Guid contractId, string period, CancellationToken ct) => Task.FromResult(OpenPeriod);
+        public Task<DateTime?> SigningCompletedAt(Contract contract, CancellationToken ct) => Task.FromResult<DateTime?>(new DateTime(2026, 1, 1));
+        public Task<VolumeLine?> ReceivedAreaSource(Guid sourceId, CancellationToken ct) => Task.FromResult<VolumeLine?>(null);
+
+        public Task<OutputValidation> Validate(Actor actor, Contract contract, OutputDraft line, DateOnly date, DateTime now, CancellationToken ct) =>
+            Task.FromResult(new OutputValidation(new Service { ServiceId = ServiceId, Unit = "cont" }, null, true, InTerm, true, true));
+
+        public Task<AreaOutputSource?> AreaSourceWithReference(Guid areaId, Guid contractId, string reference, CancellationToken ct) =>
+            Task.FromResult(Sources.FirstOrDefault(s => s.Revision == 1 && s.AreaId == areaId && s.ContractId == contractId && s.Reference == reference));
+
+        public Task<AreaOutputSource> LockAreaSource(Actor actor, Guid id, Guid? areaId, DateTime now, CancellationToken ct) =>
+            Task.FromResult(Sources.Where(s => s.SourceId == id).MaxBy(s => s.Revision) ?? throw new BusinessException("NOT_FOUND", 404));
+
+        public Task<IReadOnlyList<AreaSourceItem>> AreaSources(Actor actor, Guid? areaId, DateTime now, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<AreaSourceItem>>(Sources.GroupBy(s => s.SourceId).Select(g => g.MaxBy(s => s.Revision)!)
+                .Select(s => new AreaSourceItem(s.SourceId, s.Revision, s.Reference, s.ContractId, Contract.ContractCode, "Khách hàng",
+                    s.BillingPeriod, s.AreaId, s.AreaCode, s.AreaName, s.ServiceId, "Nâng hạ", s.Quantity, s.Unit, s.PerformedAt,
+                    "Trưởng phòng", s.ConfirmedAt, s.EvidenceName, null, null, null, false)).ToList());
+
+        public Task<OutputOptions> Options(Actor actor, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<OutputFilterOptions> FilterOptions(Actor actor, OutputFilter filter, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<OutputInputOptions> InputOptions(Actor actor, OutputInputQuery query, Guid? lineId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<(IReadOnlyList<OutputListItem> Items, int Total)> List(Actor actor, OutputFilter filters, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<OutputListItem> Get(Actor actor, Guid lineId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<FileMetadata> File(Actor actor, Guid lineId, Guid fileId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<OutputPeriodDetail> Period(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> SourceExists(string kind, string key, CancellationToken ct) => throw new NotSupportedException();
+        public Task<OutputOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<AreaOutputSource> AreaSourceEvidence(Actor actor, Guid id, int revision, Guid? areaId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> IsLocked(Guid contractId, string period, CancellationToken ct) => throw new NotSupportedException();
+        public Task<VolumePeriod> LockForEntry(Guid contractId, string period, CancellationToken ct) => throw new NotSupportedException();
+        public Task<VolumePeriod> LockPeriod(Guid id, CancellationToken ct) => throw new NotSupportedException();
+        public Task<VolumeLine> Edit(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public void AddLine(OutputChange change) => throw new NotSupportedException();
+        public void AddAdjustment(Attachment file, VolumeLineVersion version) => throw new NotSupportedException();
+        public void AddSnapshot(VolumePeriodVersion snapshot) => throw new NotSupportedException();
+        public Task Notify(VolumePeriod period, Actor actor, string action, Guid? submitter, string text, bool missingPrice, DateTime now, CancellationToken ct) =>
+            throw new NotSupportedException();
+    }
+}

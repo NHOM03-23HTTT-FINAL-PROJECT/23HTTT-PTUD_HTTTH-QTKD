@@ -173,7 +173,11 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
             AreaSourceVersions.Any(s => s.SourceId == l.AreaSourceId && s.Revision > l.AreaSourceRevision))
             .Select(l => l.VolumeLineId).ToListAsync(ct);
         var good = lines.Where(l => l.Status == "Confirmed" && l.Files.Count > 0 && !pendingRevisions.Contains(l.Id)).ToList();
-        var contract = await AllPeriods.Where(p => p.VolumePeriodId == id).Select(p => p.ContractId).SingleAsync(ct);
+        var (contract, billing) = await AllPeriods.Where(p => p.VolumePeriodId == id)
+            .Select(p => new ValueTuple<Guid, string>(p.ContractId, p.BillingPeriod)).SingleAsync(ct);
+        var unreceived = period.Status == "Locked" ? [] : await AreaSourceVersions
+            .Where(s => s.Revision == 1 && s.ContractId == contract && s.BillingPeriod == billing && !AllLines.Any(l => l.AreaSourceId == s.SourceId))
+            .Select(s => s.SourceId.ToString()).ToListAsync(ct);
         var warnings = new HashSet<string>();
         foreach (var line in good)
             if (line.PerformedAt is DateTime occurred && !await HasPrice(contract, line.ServiceId, line.AreaId, line.Unit!, LocalDate(occurred), ct))
@@ -182,7 +186,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
             .Select(g => new OutputGroup(g.Key.ServiceId, g.Key.AreaId, g.First().Service, g.First().AreaName, g.Key.Unit!, g.Sum(l => l.Quantity), g.Count()))
             .OrderBy(g => g.Service).ThenBy(g => g.AreaName).ThenBy(g => g.Unit).ToList();
         return new(period, lines, warnings.Order().ToArray(),
-            lines.Except(good).Select(l => l.Id.ToString()).ToArray(), groups);
+            lines.Except(good).Select(l => l.Id.ToString()).Concat(unreceived).ToArray(), groups);
     }
 
     public async Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct) =>

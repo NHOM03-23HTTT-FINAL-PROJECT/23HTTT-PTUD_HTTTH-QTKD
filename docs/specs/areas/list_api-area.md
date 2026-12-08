@@ -41,13 +41,26 @@ Nhóm `priceLists` phụ thuộc module Bảng giá. Nên giữ endpoint nhưng 
 
 ## Bàn giao sản lượng khu vực cho OUT (UC-ARE-05)
 
-Các endpoint dưới đây nằm dưới `/api/v1/areas/{areaId}/output-sources`. Trưởng phòng Khai thác cần quyền `areas.manage`, `outputs.view` và quản lý phòng ban được phân công tại khu vực.
+Các endpoint dưới đây nằm dưới `/api/v1/areas/{areaId}/output-sources`. Bàn giao và `/options` cần quyền `areas.manage`, là Trưởng phòng Khai thác quản lý phòng ban được phân công tại khu vực. Danh sách và tải chứng từ cần `areas.view`: Trưởng phòng Khai thác, Kế toán, Ban Giám đốc xem mọi khu vực, Nhân viên Khai thác chỉ khu vực được phân công (ngoài phạm vi 404); vai trò khác nhận 403 `FORBIDDEN`.
 
 | Method | Đường dẫn | Hành vi |
 |---|---|---|
-| GET | Gốc và `/options` | Tra cứu phiên bản nguồn mới nhất và hợp đồng/dịch vụ của khu vực. |
+| GET | Gốc | Phiên bản bàn giao mới nhất của khu vực; `receivedRevision` cho biết tình trạng tiếp nhận (null: Chờ tiếp nhận; bằng `revision`: Đã tiếp nhận; nhỏ hơn: Có phiên bản mới chờ tiếp nhận). |
+| GET | `/options` | Hợp đồng Đã ký hoặc Có hiệu lực có hạng mục tại khu vực và dịch vụ trong danh mục của khu vực. |
 | POST | Gốc và `/{sourceId}` | Bàn giao chứng từ đã ký hoặc một phiên bản xác nhận lại. Gửi multipart với `payload` và `file-0`. |
 | GET | `/{sourceId}/files/{revision}` | Tải chứng từ của phiên bản đã xác nhận. |
+
+Lỗi khi bàn giao:
+
+| HTTP | Mã | Khi nào |
+|---|---|---|
+| 422 | `OUTPUT_INVALID` | Thiếu hoặc sai trường; `details.fieldErrors` theo `contractId`, `serviceId`, `quantity`, `unit`, `performedAt`, `reference`, `areaCode`, `areaName`, `reason`, `file`, `confirmed`. |
+| 422 | `OUTPUT_OUTSIDE_TERM`, `OUTPUT_OUTSIDE_SERVICE`, `OUTPUT_AREA_UNAVAILABLE`… | Kiểm tra hợp đồng/dịch vụ; `details.fieldErrors` chỉ trường liên quan. |
+| 409 | `OUTPUT_LOCKED` | Kỳ ghi nhận (tháng của ngày thực hiện) của hợp đồng đã khóa; `details.period`. |
+| 409 | `OUTPUT_SOURCE_REFERENCE_EXISTS` | Số chứng từ đã bàn giao cho hợp đồng tại khu vực, ở bất kỳ kỳ nào; `details.sourceId` là dòng hiện có để xác nhận lại, `details.period` là kỳ của dòng đó. |
+| 409 | `OUTPUT_STALE` | Xác nhận lại trên phiên bản không còn mới nhất. |
+
+Bàn giao mới chưa được tiếp nhận nằm trong `blockers` của kỳ cùng hợp đồng và tháng, nên kỳ không trình hoặc khóa được cho tới khi tiếp nhận; bàn giao mới vào kỳ đã chuyển xem xét đưa kỳ về nháp.
 
 Tiếp nhận và cập nhật dòng OUT theo [API Sản lượng](../outputs/list_api-output.md).
 

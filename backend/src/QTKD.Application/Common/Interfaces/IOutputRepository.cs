@@ -27,6 +27,8 @@ public interface IOutputRepository
     Task<VolumeLine?> ReceivedAreaSource(Guid sourceId, CancellationToken ct);
     Task<VolumePeriod?> LockExistingPeriod(Guid contractId, string period, CancellationToken ct);
     void AddAreaSource(AreaOutputSource source);
+    /// <summary>The handover already using this document number for the contract in the billing period.</summary>
+    Task<AreaOutputSource?> AreaSourceWithReference(Guid areaId, Guid contractId, string reference, CancellationToken ct);
     Task<bool> IsLocked(Guid contractId, string period, CancellationToken ct);
     Task<VolumePeriod> LockForEntry(Guid contractId, string period, CancellationToken ct);
     Task<VolumePeriod> LockPeriod(Guid id, CancellationToken ct);
