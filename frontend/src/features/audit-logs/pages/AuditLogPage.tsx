@@ -10,6 +10,7 @@ import { InputField } from '@/components/form/InputField';
 import { SelectField } from '@/components/form/SelectField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { adminDashboardApi, type AdminDepartment, type AdminUser } from '@/features/dashboard/api/adminDashboardApi';
 import { ApiError } from '@/lib/http/client';
 import { formatDateTime } from '@/utils/format';
 import { auditLogApi } from '../api/auditLogApi';
@@ -55,10 +56,14 @@ export function AuditLogPage() {
   const [filterError, setFilterError] = useState<AuditFilterError | null>(null);
   const [retry, setRetry] = useState(0);
   const [detail, setDetail] = useState<AuditLogItem | null>(null);
+  const [departments, setDepartments] = useState<AdminDepartment[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
     auditLogApi.options(controller.signal).then(setOptions).catch(() => setOptions(null));
+    adminDashboardApi.departments(controller.signal).then(setDepartments).catch(() => setDepartments([]));
+    adminDashboardApi.users(controller.signal).then(setUsers).catch(() => setUsers([]));
     return () => controller.abort();
   }, []);
 
@@ -95,6 +100,18 @@ export function AuditLogPage() {
     setFilterError(null);
   }
 
+  function showHistory(item: AuditLogItem) {
+    const history: AuditFilters = {
+      ...EMPTY_AUDIT_FILTERS,
+      entityType: item.entityType,
+      entityId: item.entityId ?? '',
+    };
+    setDraft(history);
+    setApplied(history);
+    setFilterError(null);
+    setDetail(null);
+  }
+
   const error = (field: AuditFilterError['field']) => (filterError?.field === field ? auditFilterMessage(filterError.reason) : undefined);
 
   const columns: Column<AuditLogItem>[] = [
@@ -116,8 +133,19 @@ export function AuditLogPage() {
   ];
 
   const entityOptions = (options?.entityTypes ?? []).map((value) => ({ value, label: entityTypeLabel(value) }));
-  const actionOptions = (options?.actions ?? []).map((value) => ({ value, label: actionLabel(value) }));
   const actorOptions = (options?.actors ?? []).map((actor) => ({ value: actor.id, label: actor.name }));
+  // Tài khoản chưa có dòng nhật ký không nằm trong options nhưng vẫn phải hiện trong ô lọc.
+  const presetActor = params.get('actorId');
+  if (presetActor && !actorOptions.some((option) => option.value === presetActor)) {
+    actorOptions.push({ value: presetActor, label: params.get('actorName') || presetActor });
+  }
+  /** Danh sách tài khoản chưa tải được thì không thu hẹp người thực hiện. */
+  function inDepartment(actorId: string, departmentId: string | undefined) {
+    const code = departments.find((d) => d.departmentId === departmentId)?.code;
+    return !code || users.length === 0 || users.some((user) => user.id === actorId && user.department === code);
+  }
+
+  const departmentOptions = departments.map((d) => ({ value: d.departmentId, label: d.departmentName }));
 
   return (
     <>
@@ -135,22 +163,23 @@ export function AuditLogPage() {
              onChange={(event) => setDraft((d) => ({ ...d, fromDate: event.target.value }))} />
           <InputField label="Đến ngày" type="date" value={draft.toDate} error={error('toDate')}
             onChange={(event) => setDraft((d) => ({ ...d, toDate: event.target.value }))} />
-          <SelectField label="Người thực hiện" placeholder="Tất cả" options={actorOptions} value={draft.actorId}
+          <SelectField label="Phòng ban" placeholder="Tất cả" options={departmentOptions} value={draft.departmentId ?? ''}
+            onChange={(value) => setDraft((d) => ({ ...d, departmentId: value, actorId: inDepartment(d.actorId, value) ? d.actorId : '' }))} />
+          <SelectField label="Người thực hiện" placeholder="Tất cả" options={actorOptions.filter((option) => inDepartment(option.value, draft.departmentId))} value={draft.actorId}
             onChange={(value) => setDraft((d) => ({ ...d, actorId: value }))} />
           <SelectField label="Loại đối tượng" placeholder="Tất cả" options={entityOptions} value={draft.entityType}
-            onChange={(value) => setDraft((d) => ({ ...d, entityType: value }))} />
-          <InputField label="Mã đối tượng (UUID)" value={draft.entityId} error={error('entityId')}
-            onChange={(event) => setDraft((d) => ({ ...d, entityId: event.target.value }))} />
-          <SelectField label="Hành động" placeholder="Tất cả" options={actionOptions} value={draft.action}
-            onChange={(value) => setDraft((d) => ({ ...d, action: value }))} />
+            onChange={(value) => setDraft((d) => ({ ...d, entityType: value, entityId: '' }))} />
           <div className="audit-filters__actions">
             <Button type="submit">Tìm</Button>
             <Button variant="secondary" onClick={reset}>Đặt lại</Button>
           </div>
         </form>
 
-        {applied.departmentId && (
-          <Alert tone="info" title={`Đang lọc theo ${params.get('departmentName') || 'một phòng ban'}`}>Chọn Đặt lại để bỏ lọc.</Alert>
+        {applied.entityId && (
+          <Alert tone="info" title="Đang xem lịch sử của một đối tượng">Chọn Đặt lại để bỏ lọc.</Alert>
+        )}
+        {applied.action && (
+          <Alert tone="info" title={`Đang lọc theo hành động: ${actionLabel(applied.action)}`}>Chọn Đặt lại để bỏ lọc.</Alert>
         )}
 
         {loadError && (
@@ -160,6 +189,8 @@ export function AuditLogPage() {
             </Alert>
           </div>
         )}
+
+        {!loadError && loading && !data && <p role="status">Đang tải…</p>}
 
         {!loadError && data && data.items.length === 0 && (
           <div className="contract-results__message">
@@ -180,39 +211,47 @@ export function AuditLogPage() {
         )}
       </>
 
-      {detail && <AuditDetailDialog item={detail} onClose={() => setDetail(null)} />}
+      {detail && <AuditDetailDialog item={detail} onClose={() => setDetail(null)} onShowHistory={showHistory} />}
     </>
   );
 }
 
-function AuditDetailDialog({ item, onClose }: { item: AuditLogItem; onClose: () => void }) {
+function AuditDetailDialog({ item, onClose, onShowHistory }: { item: AuditLogItem; onClose: () => void; onShowHistory: (item: AuditLogItem) => void }) {
   const { can } = useAuth();
   const [full, setFull] = useState<AuditLogDetail | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     auditLogApi.detail(item.id, controller.signal)
       .then(setFull)
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setFailure(error instanceof ApiError && error.status === 404 ? 'Không tìm thấy dòng nhật ký' : 'Không tải được chi tiết');
+      });
     return () => controller.abort();
   }, [item.id]);
 
-  // A2: mở đối tượng liên quan nếu còn tồn tại và người xem có quyền xem loại đó.
+  // Mở đối tượng liên quan nếu còn tồn tại và người xem có quyền xem loại đó.
   function entityLink() {
-    if (!item.entityCode) {
-      return item.entityType === 'Contract' || item.entityType === 'Area' || item.entityType === 'Customer'
-        ? <span>Đối tượng không còn tồn tại.</span>
-        : <span>—</span>;
-    }
-    if (item.entityType === 'Contract' && can('contracts.view')) return <Link to={ROUTES.contractDetail(item.entityCode)}>{item.entityCode}</Link>;
-    if (item.entityType === 'Area' && can('areas.view')) return <Link to={ROUTES.areaDetail(item.entityCode)}>{item.entityCode}</Link>;
-    if (item.entityType === 'Customer' && can('customers.view')) return <Link to={ROUTES.customerDetail(item.entityCode)}>{item.entityCode}</Link>;
-    return <span>{item.entityCode}</span>;
+    const target = {
+      Contract: { path: ROUTES.contractDetail, allowed: can('contracts.view') },
+      Area: { path: ROUTES.areaDetail, allowed: can('areas.view') },
+      Customer: { path: ROUTES.customerDetail, allowed: can('customers.view') },
+      PriceList: { path: ROUTES.priceListDetail, allowed: can('contracts.view') || can('prices.view') },
+    }[item.entityType];
+    if (!item.entityCode) return <span>{target ? 'Đối tượng không còn tồn tại.' : '—'}</span>;
+    if (!target) return <span>{item.entityCode}</span>;
+    return target.allowed
+      ? <Link to={target.path(item.entityCode)}>{item.entityCode} (mở chi tiết)</Link>
+      : <span>{item.entityCode} (bạn không có quyền mở)</span>;
   }
 
   return (
-    <Dialog title="Chi tiết nhật ký" width={960} onClose={onClose} actions={<Button variant="secondary" onClick={onClose}>Đóng</Button>}>
+    <Dialog title="Chi tiết nhật ký" width={960} onClose={onClose} actions={<>
+      {item.entityId && <Button variant="secondary" onClick={() => onShowHistory(item)}>Xem toàn bộ lịch sử đối tượng</Button>}
+      <Button variant="secondary" onClick={onClose}>Đóng</Button>
+    </>}>
       <dl className="audit-detail">
         <dt>Thời điểm</dt><dd>{formatDateTime(item.actedAt)}</dd>
         <dt>Người thực hiện</dt><dd>{item.actorName ?? '—'}</dd>
@@ -221,7 +260,7 @@ function AuditDetailDialog({ item, onClose }: { item: AuditLogItem; onClose: () 
         <dt>Trạng thái</dt><dd>{item.statusBefore || item.statusAfter ? <><StatusBadge label={auditStatusLabel(item.entityType, item.statusBefore)} /> → <StatusBadge label={auditStatusLabel(item.entityType, item.statusAfter)} /></> : '—'}</dd>
         <dt>IP</dt><dd>{item.ipAddress ?? '—'}</dd>
       </dl>
-      {failed && <Alert tone="danger" title="Không tải được chi tiết">Thử mở lại dòng nhật ký.</Alert>}
+      {failure && <Alert tone="danger" title={failure}>Đóng hộp thoại để quay lại danh sách.</Alert>}
       {full && (
         <>
           {full.note && <p className="audit-detail__note"><strong>Ghi chú:</strong> {full.note}</p>}
