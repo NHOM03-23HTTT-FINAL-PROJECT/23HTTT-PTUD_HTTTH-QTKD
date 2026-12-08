@@ -2,6 +2,14 @@
 
 Tài liệu bàn giao các thay đổi schema cho thành viên tích hợp API, báo cáo và dữ liệu. Nguồn chuẩn là migration EF Core trong `backend/src/QTKD.Infrastructure/Persistence/Migrations`; tài liệu này không thay thế migration.
 
+## 08/12/2026 — Lượt nhập khu vực từ bảng tính
+
+| Thứ tự | Migration | Thay đổi chính |
+| --- | --- | --- |
+| 1 | [`20261208000200_AreaImport`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000200_AreaImport.cs) · [SQL](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261208000200_AreaImport.sql) | Thêm bảng `qtkd.area_import` lưu mỗi lượt nhập khu vực đã ghi nhận. |
+
+Bảng `qtkd.area_import`: `import_code` dạng `NK-yyyy-NNN` (unique), tập tin nguồn (`file_name`, `file_key`, `file_size` tối đa 5 MB), báo cáo kết quả (`report_key`, `report_size`), `imported_by` → `user_account`, `imported_at`, `created_count` (> 0) và `error_count`. Lượt kiểm tra hoặc hủy không ghi dòng nào; mỗi khu vực được tạo có nhật ký `AREA_CREATED` ghi mã lượt nhập trong `note`.
+
 ## 28/11/2026 — Tiếp nhận sản lượng từ khu vực và bỏ ngoại lệ OUT
 
 Phạm vi: bàn giao ARE-05 → tiếp nhận OUT → xác nhận lại nguồn → trình và khóa kỳ; kèm thay đổi từ commit `7570540` về từ chối ghi nhận không hợp lệ. Hai migration bên dưới mang mốc ngày 27/11/2026; ngày trên là ngày ghi chú bàn giao.

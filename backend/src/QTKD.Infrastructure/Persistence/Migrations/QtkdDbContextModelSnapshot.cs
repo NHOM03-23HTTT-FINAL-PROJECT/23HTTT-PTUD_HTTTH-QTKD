@@ -416,6 +416,71 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("area_assignment", "qtkd");
                 });
 
+            modelBuilder.Entity("QTKD.Domain.Entities.AreaImport", b =>
+                {
+                    b.Property<Guid>("ImportId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("import_id");
+
+                    b.Property<int>("CreatedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("created_count");
+
+                    b.Property<int>("ErrorCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("error_count");
+
+                    b.Property<string>("FileKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("file_key");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("file_name");
+
+                    b.Property<long>("FileSize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size");
+
+                    b.Property<string>("ImportCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("import_code");
+
+                    b.Property<DateTime>("ImportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("imported_at");
+
+                    b.Property<Guid>("ImportedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("imported_by");
+
+                    b.Property<string>("ReportKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("report_key");
+
+                    b.Property<long>("ReportSize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("report_size");
+
+                    b.HasKey("ImportId")
+                        .HasName("area_import_pkey");
+
+                    b.HasIndex("ImportCode")
+                        .IsUnique()
+                        .HasDatabaseName("area_import_import_code_key");
+
+                    b.ToTable("area_import", "qtkd");
+                });
+
             modelBuilder.Entity("QTKD.Domain.Entities.AreaOutputSource", b =>
                 {
                     b.Property<string>("AreaCode")
@@ -3037,6 +3102,16 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("area_assignment_user_account_id_fkey");
 
                     b.Navigation("Area");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.AreaImport", b =>
+                {
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ImportedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("area_import_imported_by_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.AreaOutputSource", b =>
