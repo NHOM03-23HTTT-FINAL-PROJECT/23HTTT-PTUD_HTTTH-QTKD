@@ -6,7 +6,7 @@ Tài liệu bàn giao các thay đổi schema cho thành viên tích hợp API, 
 
 | Thứ tự | Migration | Thay đổi chính |
 | --- | --- | --- |
-| 1 | [`20261208000100_AreaImport`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000100_AreaImport.cs) · [SQL](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261208000100_AreaImport.sql) | Thêm bảng `qtkd.area_import` lưu mỗi lượt nhập khu vực đã ghi nhận. |
+| 1 | [`20261208000200_AreaImport`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000200_AreaImport.cs) · [SQL](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261208000200_AreaImport.sql) | Thêm bảng `qtkd.area_import` lưu mỗi lượt nhập khu vực đã ghi nhận. |
 
 Bảng `qtkd.area_import`: `import_code` dạng `NK-yyyy-NNN` (unique), tập tin nguồn (`file_name`, `file_key`, `file_size` tối đa 5 MB), báo cáo kết quả (`report_key`, `report_size`), `imported_by` → `user_account`, `imported_at`, `created_count` (> 0) và `error_count`. Lượt kiểm tra hoặc hủy không ghi dòng nào; mỗi khu vực được tạo có nhật ký `AREA_CREATED` ghi mã lượt nhập trong `note`.
 
