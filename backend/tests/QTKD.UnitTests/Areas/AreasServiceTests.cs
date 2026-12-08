@@ -23,7 +23,7 @@ public sealed class AreasServiceTests
     {
         public readonly List<string> Keys = [];
         public Task<StoredDocumentDraft?> GetAsync(Guid userId, string formKey, CancellationToken ct) => Task.FromResult<StoredDocumentDraft?>(null);
-        public Task SaveAsync(Guid userId, StoredDocumentDraft draft, CancellationToken ct) => Task.CompletedTask;
+        public Task<bool> SaveAsync(Guid userId, StoredDocumentDraft draft, int? expectedVersion, CancellationToken ct) => Task.FromResult(true);
         public Task DeleteAsync(Guid userId, string formKey, CancellationToken ct) { Keys.Add(formKey); return Task.CompletedTask; }
     }
 

@@ -196,7 +196,8 @@ public sealed class DatabaseToolingTests
         var tables = source["tables"]!.AsObject().ToDictionary(t => t.Key, t => t.Value!.AsArray().Select(c => c!.GetValue<string>()).ToList());
         var entities = Model.GetEntityTypes().ToDictionary(e => e.GetTableName()!);
         Assert.Equal(231, tables.Values.Sum(c => c.Count));
-        Assert.Equal(["area_output_source", "contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "customer_contact", "document_draft", "idempotency_request", "mail_outbox", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence",
+        Assert.Equal(["area_output_source", "contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "customer_contact", "document_draft", "idempotency_request", "mail_outbox", "output_reconciliation_hold",
+            "output_unlock", "output_unlock_evidence", "output_unlock_line", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence",
             "volume_line_version", "volume_period_version"],
             entities.Keys.Where(t => !tables.ContainsKey(t)).Order().ToArray());
         var additions = new Dictionary<string, string[]>
@@ -207,7 +208,8 @@ public sealed class DatabaseToolingTests
             ["attachment"] = ["content_type", "file_size", "volume_line_id"],
             ["volume_line"] = ["area_code_snapshot", "area_name_snapshot", "area_source_id", "area_source_revision", "confirmation_status", "confirmed_at", "confirmed_by",
                 "performed_at", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
-            ["volume_period"] = ["return_reason", "revision", "submitted_at", "submitted_by", "submitted_revision"],
+            ["volume_period"] = ["active_unlock_id", "return_reason", "revision", "submitted_at", "submitted_by", "submitted_revision"],
+            ["payment_statement"] = ["volume_period_version_id"],
             ["customer"] = ["created_at", "created_by", "customer_code", "flow_revision", "profile_updated_at", "service_groups", "status_basis",
                 "status_confirmed_by", "status_decided_at", "status_decision_id", "status_decision_type", "status_follow_up_plan",
                 "status_reason", "status_review_metadata", "updated_at"],
@@ -232,7 +234,8 @@ public sealed class DatabaseToolingTests
         var later = new HashSet<string> { "user_account.role", "contract.owning_department_id", "contract.cancelled_by", "customer.created_by", "customer.status_confirmed_by",
             "price_list.owner_id", "price_list.recipient_contact_id", "price_list.parent_price_list_id", "price_list.appendix_contract_id", "price_list.cancelled_by",
             "price_list_line.contract_item_id", "price_list_line.contract_id", "approval_round.price_list_id", "approval_step.assigned_by",
-            "attachment.volume_line_id", "volume_line.area_source_id", "volume_line.confirmed_by", "volume_line.recorded_by", "volume_period.submitted_by" };
+            "attachment.volume_line_id", "volume_line.area_source_id", "volume_line.confirmed_by", "volume_line.recorded_by",
+            "volume_period.submitted_by", "volume_period.active_unlock_id", "payment_statement.volume_period_version_id" };
         var fks = source["foreignKeys"]!.AsArray().Select(f => $"{f!["table"]}.{f["column"]}->{f["target"]}").Order().ToArray();
         var actualFks = entities.Where(e => tables.ContainsKey(e.Key)).SelectMany(e => e.Value.GetForeignKeys()
                 .Select(fk => (Column: $"{e.Key}.{fk.Properties[0].GetColumnName()}", Target: fk.PrincipalEntityType.GetTableName())))

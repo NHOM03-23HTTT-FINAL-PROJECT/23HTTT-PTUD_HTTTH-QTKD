@@ -186,10 +186,11 @@ public sealed class DocumentDraftServiceTests
         public Task<StoredDocumentDraft?> GetAsync(Guid userId, string formKey, CancellationToken ct) =>
             Task.FromResult(Rows.GetValueOrDefault((userId, formKey)));
 
-        public Task SaveAsync(Guid userId, StoredDocumentDraft draft, CancellationToken ct)
+        public Task<bool> SaveAsync(Guid userId, StoredDocumentDraft draft, int? expectedVersion, CancellationToken ct)
         {
+            if (Rows.GetValueOrDefault((userId, draft.FormKey))?.Version != expectedVersion) return Task.FromResult(false);
             Rows[(userId, draft.FormKey)] = draft;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
 
         public Task DeleteAsync(Guid userId, string formKey, CancellationToken ct)

@@ -3,11 +3,13 @@ import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
+import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { outputsApi } from '../api/outputsApi';
 import { Facts, Notice, OutputHeader, Panel, RequestState } from '../components/OutputLayout';
 import { PeriodBadge } from '../components/OutputStatus';
 import { OutputTable } from '../components/OutputTable';
+import { LockBlockers, paymentStatus, S3Card, UnlockLines } from '../components/OutputUnlockParts';
 import { useOutputRequest } from '../hooks/useOutputRequest';
 import type { PeriodDetail } from '../types/output';
 import { outputError } from '../utils/outputErrors';
@@ -46,15 +48,24 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
   }
   const group = hasMultipleGroups && selectedGroup !== undefined ? groups[selectedGroup] : undefined;
   const displayed = group ? lines.filter(line => line.serviceId === group.serviceId && line.areaId === group.areaId && line.unit === group.unit) : lines;
+  if (manager && period.status === 'Locked' && period.lockedRevision != null) return <LockedOutputPeriod detail={data} />;
   return <>
-    <OutputHeader title={period.status === 'Locked' ? 'Kỳ sản lượng đã khóa' : manager ? 'Xem xét khóa kỳ' : 'Chuẩn bị khóa kỳ'}
+    <OutputHeader title={period.status === 'Locked' ? 'Kỳ sản lượng đã khóa' : period.status === 'Adjusting' ? 'Kỳ đang mở khóa đặc biệt' : manager ? 'Xem xét khóa kỳ' : 'Chuẩn bị khóa kỳ'}
       trail="Kỳ sản lượng" subtitle={`${period.contractCode} · Kỳ ${formatPeriod(period.billingPeriod)}`}
       actions={<><ButtonLink to={manager ? ROUTES.outputReviewQueue : ROUTES.outputPeriods} variant="secondary">Về danh sách</ButtonLink>
+        <ButtonLink to={ROUTES.outputHistory(period.id)} variant="secondary">Lịch sử điều chỉnh và phiên bản</ButtonLink>
+        {manager && period.status === 'Locked' && period.lockedRevision != null &&
+          <ButtonLink to={ROUTES.outputUnlockForm(period.id)}>Lập đề nghị mở khóa</ButtonLink>}
+        {manager && data.activeUnlockId && <ButtonLink to={ROUTES.outputUnlock(data.activeUnlockId)}>Xem đề nghị và khóa lại</ButtonLink>}
+        {manager && <ButtonLink to={`${ROUTES.outputUnlocks}?period=${period.id}`} variant="secondary">Đề nghị của kỳ</ButtonLink>}
         {canSubmit && <Button disabled={busy || blockers.length > 0} onClick={() => transition('submit')}>Hoàn tất và chuyển xem xét</Button>}
         {canDecide && <><Button variant="secondary" onClick={() => setAction('return')}>Yêu cầu hoàn thiện</Button>
           <Button disabled={blockers.length > 0} onClick={() => setAction('lock')}>Xác nhận khóa kỳ</Button></>}
       </>} />
     {error && <Notice tone="danger">{error} <Button variant="secondary" onClick={reload}>Tải lại</Button></Notice>}
+    {period.status === 'Adjusting' && <Notice tone="warning">
+      Kỳ đang điều chỉnh. Số liệu đang xử lý chưa chốt để thanh toán. {period.lockedRevision != null && `Bản đã chốt gần nhất là v${period.lockedRevision}.`}
+    </Notice>}
     <Panel title="Khách hàng, hợp đồng và kỳ"><Facts values={[
       ['Khách hàng', period.customer], ['Hợp đồng', period.contractCode], ['Kỳ ghi nhận', formatPeriod(period.billingPeriod)],
       ['Tình trạng kỳ', <PeriodBadge status={period.status} />],
@@ -64,7 +75,8 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
     ]} /></Panel>
     {period.returnReason && <Notice tone="warning">Yêu cầu hoàn thiện: {period.returnReason}</Notice>}
     {warnings.length > 0 && <Notice tone="warning"><strong>Thiếu bảng giá Effective</strong><p>{warnings.join(', ')}. Sản lượng hợp lệ vẫn có thể được khóa.</p></Notice>}
-    {blockers.length > 0 && period.status !== 'Locked' && <Notice tone="danger">
+    {Boolean(data.blockerDetails?.length) && period.status !== 'Locked' && <LockBlockers blockers={data.blockerDetails ?? []} lines={lines} />}
+    {blockers.length > 0 && !data.blockerDetails?.length && period.status !== 'Locked' && <Notice tone="danger">
       {lines.length ? `Còn ${blockers.length} dòng chưa đủ điều kiện khóa kỳ.` : 'Kỳ chưa có bản ghi sản lượng.'}
       <ul>{lines.filter(line => blockers.includes(line.id)).map(line => {
         const waitingForArea = line.areaSourceId && line.status === 'Confirmed' && line.files.length > 0;
@@ -96,4 +108,41 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
         : <label className="out-dialog-field">Lý do yêu cầu hoàn thiện<textarea rows={4} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></label>}
     </Dialog>}
   </>;
+}
+
+function LockedOutputPeriod({ detail }: { detail: PeriodDetail }) {
+  const { period, lines } = detail;
+  const [selected, setSelected] = useState<string[]>([]);
+  const references = useOutputRequest(async () => {
+    const [snapshot, requests] = await Promise.all([
+      outputsApi.unlockPreview(period.id), outputsApi.unlockRequests(period.id),
+    ]);
+    const impact = snapshot.lines.length ? await outputsApi.unlockImpact(period.id, snapshot.baseVersion.id, snapshot.lines.map(line => line.id)) : undefined;
+    return { impact, requests };
+  }, `${period.id}:${period.lockedRevision}`);
+  const requests = references.result?.requests.filter(request => ['Pending', 'Approved', 'Adjusting'].includes(request.status));
+  const query = new URLSearchParams();
+  selected.forEach(line => query.append('line', line));
+  const periodLabel = `${period.contractCode} · Kỳ ${formatPeriod(period.billingPeriod)}`;
+  return <div className="out-page out-s3">
+    <OutputHeader title={periodLabel} trail={`Kỳ sản lượng / ${periodLabel}`}
+      subtitle={`${period.customer} · khóa bởi ${period.lockedBy ?? '—'} lúc ${outputDate(period.lockedAt)}`}
+      badge={<StatusBadge tone="success" label={`Đã khóa · phiên bản ${period.lockedRevision}`} />}
+      actions={<><ButtonLink to={ROUTES.outputHistory(period.id)} variant="secondary">Lịch sử điều chỉnh và phiên bản</ButtonLink>
+        <ButtonLink to={`${ROUTES.outputUnlockForm(period.id)}${query.size ? `?${query}` : ''}`}>Lập đề nghị mở khóa</ButtonLink></>} />
+    <S3Card title={`Phiên bản đã khóa v${period.lockedRevision} · ${lines.length} dòng sản lượng`} subtitle="Chọn các bản ghi cần sửa">
+      <UnlockLines lines={lines} choices={{ selected, toggle: id =>
+        setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]) }} />
+    </S3Card>
+    <S3Card title="Thông tin chốt kỳ" body>
+      <div className="out-s3-facts-four"><Facts values={[
+        ['Phiên bản hiện hành', `v${period.lockedRevision} · chốt ${outputDate(period.lockedAt)}`], ['Người khóa', period.lockedBy],
+        ['Bảng thanh toán dùng dữ liệu', references.result?.impact?.payments.map(payment => `${payment.id} (${paymentStatus(payment.status)})`).join(', ')
+          || (references.result ? 'Chưa có bảng thanh toán' : '—')],
+        ['Đề nghị đang xử lý', requests?.length ? <Link to={`${ROUTES.outputUnlocks}?period=${period.id}`}>{requests.length} đề nghị</Link>
+          : requests ? 'Không có' : '—'],
+      ]} /></div>
+      {references.error && <RequestState error={references.error} retry={references.retry} />}
+    </S3Card>
+  </div>;
 }

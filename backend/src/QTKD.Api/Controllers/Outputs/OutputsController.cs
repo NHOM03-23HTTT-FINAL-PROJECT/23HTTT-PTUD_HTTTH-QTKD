@@ -11,7 +11,7 @@ namespace QTKD.Api.Controllers.Outputs;
 [ApiController]
 [Route("api/v1/outputs")]
 [Authorize(Policy = "outputs.view")]
-public sealed class OutputsController(OutputService service, ICurrentActor actor) : ControllerBase
+public sealed partial class OutputsController(OutputService service, ICurrentActor actor) : ControllerBase
 {
     private const long MaxRequest = 50 * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

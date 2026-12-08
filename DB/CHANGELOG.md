@@ -2,6 +2,23 @@
 
 Tài liệu bàn giao các thay đổi schema cho thành viên tích hợp API, báo cáo và dữ liệu. Nguồn chuẩn là migration EF Core trong `backend/src/QTKD.Infrastructure/Persistence/Migrations`; tài liệu này không thay thế migration.
 
+## 08/12/2026 — Mã nghiệp vụ ngắn cho OUT Sprint 3
+
+Migration [`20261208000200_OutputPublicCodes`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000200_OutputPublicCodes.cs) chạy sau [`20261208000100_OutputUnlock`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000100_OutputUnlock.cs). [SQL migration](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261208000200_OutputPublicCodes.sql)
+
+| Bảng | Cột mới | Quy tắc cấp mã |
+| --- | --- | --- |
+| `qtkd.volume_line` | `public_code varchar(27) NOT NULL` | `SL-2027-000036`. Sequence `qtkd.output_line_code_seq`, lấy năm từ kỳ sản lượng. Cấp khi tạo dòng nhập tay hoặc tiếp nhận dòng mới từ ARE. |
+| `qtkd.output_unlock` | `public_code varchar(27) NOT NULL` | `MK-2026-000006`. Sequence `qtkd.output_unlock_code_seq`, lấy năm trình theo giờ Việt Nam. Cấp khi trình thành công. |
+
+- Mỗi bảng có unique index trên `public_code`. Trigger PostgreSQL cấp mã khi tạo và khóa mã sau khi cấp. Sequence chạy liên tục qua các năm. Phần số có tối thiểu 6 chữ số và có thể nhảy số khi giao dịch rollback.
+- Migration cấp mã cho cả dữ liệu cũ, kể cả dòng lịch sử chưa xác nhận. UUID, `volume_line.record_code` cũ và snapshot đã chốt được bảo toàn.
+- Tích hợp báo cáo dùng `public_code` làm nhãn hiển thị và dùng UUID để liên kết dữ liệu. API trả mã ngắn ở trường `code` và nhận cả mã cũ khi tra cứu. [Hướng dẫn API OUT](../docs/specs/outputs/list_api-output.md#tra-cứu-bằng-mã-nghiệp-vụ-out-sprint-3)
+
+Đã kiểm tra build .NET và frontend, `npm run test:ef-parity --prefix DB`, DbTool migrate và seed lại trên DB tách biệt, cùng `npm run test:outputs --prefix DB` trên PostgreSQL local với Edge. Các ca backfill, giữ snapshot, tra cứu mã cũ và cấp mã đồng thời đều đạt.
+
+Migration đã được kiểm chứng trên DB test local. DB dùng chung chưa được áp migration trong lượt này. Khi bàn giao môi trường, kiểm tra đúng kết nối bằng `npm run migrate:status --prefix DB` và áp migration trước khi chạy bản API mới. [Hướng dẫn migration](README.md#chạy-với-supabase)
+
 ## 28/11/2026 — Tiếp nhận sản lượng từ khu vực và bỏ ngoại lệ OUT
 
 Phạm vi: bàn giao ARE-05 → tiếp nhận OUT → xác nhận lại nguồn → trình và khóa kỳ; kèm thay đổi từ commit `7570540` về từ chối ghi nhận không hợp lệ. Hai migration bên dưới mang mốc ngày 27/11/2026; ngày trên là ngày ghi chú bàn giao.

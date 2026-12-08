@@ -4,13 +4,13 @@ import { Button } from '@/components/button/Button';
 import { ROUTES } from '@/constants/routes';
 import './outputs.css';
 
-export function OutputHeader({ title, subtitle, actions, trail = 'Tra cứu' }: {
-  title: string; subtitle?: string; actions?: ReactNode; trail?: string;
+export function OutputHeader({ title, subtitle, actions, badge, trail = 'Tra cứu' }: {
+  title: string; subtitle?: string; actions?: ReactNode; badge?: ReactNode; trail?: ReactNode;
 }) {
   return <header className="out-header">
     <nav aria-label="Đường dẫn"><Link to={ROUTES.outputs}>Sản lượng</Link> / {trail}</nav>
     <div className="out-heading">
-      <div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+      <div><div className={badge ? 'out-title-line' : undefined}><h1>{title}</h1>{badge}</div>{subtitle && <p>{subtitle}</p>}</div>
       {actions && <div className="out-actions">{actions}</div>}
     </div>
   </header>;

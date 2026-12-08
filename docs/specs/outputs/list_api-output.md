@@ -1,12 +1,12 @@
-# API sản lượng Sprint 2
+# API sản lượng
 
-Module triển khai US-OUT-01 đến US-OUT-07 và US-OUT-13. Thiết kế giao diện lấy từ [trang Sản lượng trong Figma](https://www.figma.com/design/BF3HZlqrRjne0QChadhzJV/PTUD-ERP---App-shell---Dashboard-theo-vai-tr%C3%B2?node-id=437-25190).
+Tài liệu ghi các API Sprint 2 của US-OUT-01 đến US-OUT-07 và US-OUT-13, cùng cập nhật tra cứu bằng mã nghiệp vụ của Sprint 3. Thiết kế giao diện lấy từ [trang Sản lượng trong Figma](https://www.figma.com/design/BF3HZlqrRjne0QChadhzJV/PTUD-ERP---App-shell---Dashboard-theo-vai-tr%C3%B2?node-id=437-25190).
 
 | Phương thức và đường dẫn dưới `/api/v1/outputs` | Quyền | Nội dung |
 | --- | --- | --- |
-| `GET /` | `outputs.view` | Danh sách 20 dòng/trang. Bộ lọc gồm `customerId`, `contractId`, `serviceId`, `areaId`, `from`, `to`, `status` và `page`. |
+| `GET /` | `outputs.view` | Danh sách 20 dòng/trang. Bộ lọc gồm `customerId`, `contractId`, `serviceId`, `areaId`, `from`, `to`, `status`, `code` và `page`. |
 | `GET /options` | `outputs.view` | API danh mục cũ được giữ để tương thích; UI OUT mới dùng các endpoint lựa chọn riêng bên dưới. |
-| `GET /filter-options` | `outputs.view` | Khách hàng, hợp đồng, dịch vụ, khu vực và các trạng thái khóa có dữ liệu trong phạm vi xem; nhận bộ lọc như danh sách. |
+| `GET /filter-options` | `outputs.view` | Khách hàng, hợp đồng, dịch vụ, khu vực và các trạng thái khóa có dữ liệu trong phạm vi xem. Tra cứu theo `code` chỉ lọc danh sách kết quả. |
 | `GET /entry-options` | `outputs.create` | Hợp đồng có căn cứ ký đủ; nhận `contractId`, `performedAt` để trả các cặp dịch vụ/khu vực hợp lệ tại thời điểm phát sinh. |
 | `GET /{id}/entry-options` | `outputs.adjust` | Lựa chọn điều chỉnh theo hợp đồng/kỳ của dòng được phép xem; kiểm tra lại thời điểm, phạm vi và khóa kỳ. |
 | `GET /{id}`, `GET /{id}/files/{file}` | `outputs.view` | Chi tiết, điều chỉnh và tải chứng từ. API kiểm tra lại phạm vi của bản ghi. |
@@ -19,6 +19,7 @@ Module triển khai US-OUT-01 đến US-OUT-07 và US-OUT-13. Thiết kế giao 
 | `GET /area-sources/{id}/files/{revision}` | `outputs.create` | Tải chứng từ xác nhận của phiên bản nguồn trong phạm vi phụ trách. |
 | `POST /area-sources/{id}/receive` | `outputs.create` | Nhận `revision` và tạo một dòng OUT từ phiên bản nguồn. |
 | `POST /area-sources/{id}/revise` | `outputs.adjust` | Nhận `revision` và `outputVersion` để cập nhật dòng OUT hiện có bằng bản nguồn xác nhận lại. |
+| `GET /unlock-requests` | Trưởng phòng Khai thác hoặc Ban Giám đốc có quyền tương ứng | Danh sách đề nghị theo thẩm quyền. Có thể lọc đồng thời bằng UUID kỳ `period` và mã đề nghị `code`. |
 
 Theo [ADR 0004](../../decisions/0004-output-recording-and-filtering.md), API chặn ghi nhận và điều chỉnh khi hợp đồng chưa ký đủ, thiếu căn cứ xác minh mốc ký hoặc dịch vụ phát sinh trước lúc hai bên ký đủ. Hợp đồng ngoài hiệu lực, dịch vụ ngoài phạm vi và khu vực chưa đủ điều kiện cũng bị từ chối ghi. `/check` trả mã trong `error` theo từng dòng, còn yêu cầu ghi bị từ chối trả HTTP 422. Trùng nguồn vẫn trả HTTP 409.
 
@@ -35,6 +36,17 @@ Tại tab **Hợp đồng & Sản lượng** của khu vực, Trưởng phòng K
 Màn **Tiếp nhận dữ liệu khu vực** dùng lại chứng từ và xác nhận của ARE-05. OUT xác định kỳ từ thời điểm phát sinh theo giờ Việt Nam, kiểm tra mốc ký, hiệu lực, phạm vi và khóa kỳ, rồi lưu liên kết ID và phiên bản nguồn trên dòng. Mỗi nguồn chỉ tạo một dòng OUT. Khi ARE-05 bàn giao phiên bản mới cho dòng đã tiếp nhận, số liệu cũ vẫn truy vết được và kỳ chờ tiếp nhận phiên bản mới trước khi trình khóa.
 
 Kiểm tra bằng `npm run test:outputs --prefix DB` sau khi build API. Test mặc định dùng PostgreSQL WASM tách biệt. Với PostgreSQL cục bộ dành riêng cho test, đặt `QTKD_OUTPUTS_POSTGRES_PORT` để kiểm tra ghi đồng thời với khóa. Có thể đặt `QTKD_PLAYWRIGHT_MODULE` và `QTKD_BROWSER_EXECUTABLE` để chạy luồng qua trình duyệt.
+
+## Tra cứu bằng mã nghiệp vụ OUT Sprint 3
+
+Trường `code` trong phản hồi dùng để hiển thị và tra cứu. Trường `id` giữ UUID dùng cho chi tiết, thao tác, liên kết dữ liệu và URL. Ở phản hồi chi tiết đề nghị, đọc mã tại `request.code` và UUID tại `request.id`.
+
+| Tra cứu | Ví dụ mã ngắn | Ví dụ mã cũ |
+| --- | --- | --- |
+| Sản lượng | `GET /api/v1/outputs?code=SL-2027-000036` | `GET /api/v1/outputs?code=SL-2027-d21f0c08b11a4d40a996f81fba1f9062` |
+| Đề nghị mở khóa | `GET /api/v1/outputs/unlock-requests?code=MK-2026-000006` | `GET /api/v1/outputs/unlock-requests?code=MK-2026-D21F0C08B11A4D40A996F81FBA1F9062` |
+
+Hai ô tìm kiếm khớp theo **toàn bộ mã** và giữ phạm vi dữ liệu theo quyền. Người dùng có thể dán mã cũ để tìm, còn kết quả trả mã ngắn. Mã sản lượng giữ nguyên sau điều chỉnh hoặc khóa lại kỳ. Nháp đề nghị được cấp mã khi trình thành công. [Changelog database](../../../DB/CHANGELOG.md#08122026--mã-nghiệp-vụ-ngắn-cho-out-sprint-3)
 
 ## Bộ lọc và UI đồng bộ Figma ngày 28/11/2026
 

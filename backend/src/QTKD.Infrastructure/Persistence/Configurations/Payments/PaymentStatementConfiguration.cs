@@ -23,6 +23,10 @@ public sealed class PaymentStatementConfiguration : IEntityTypeConfiguration<Pay
         b.Property(x => x.BillingPeriod).HasColumnName("billing_period").HasColumnType("character varying(7)");
         b.Property(x => x.PriceListId).HasColumnName("price_list_id").HasColumnType("uuid");
         b.Property(x => x.VolumePeriodId).HasColumnName("volume_period_id").HasColumnType("uuid");
+        b.Property(x => x.VolumePeriodVersionId).HasColumnName("volume_period_version_id");
+        b.HasIndex(x => x.VolumePeriodVersionId).HasDatabaseName("payment_statement_volume_version_idx");
+        b.HasOne<VolumePeriodVersion>().WithMany().HasForeignKey(x => x.VolumePeriodVersionId)
+            .HasConstraintName("payment_statement_volume_period_version_id_fkey").OnDelete(DeleteBehavior.NoAction);
         b.Property(x => x.CustomerNameSnapshot).HasColumnName("customer_name_snapshot").HasColumnType("character varying(250)");
         b.Property(x => x.TaxCodeSnapshot).HasColumnName("tax_code_snapshot").HasColumnType("character varying(13)");
         b.Property(x => x.AddressSnapshot).HasColumnName("address_snapshot").HasColumnType("text");

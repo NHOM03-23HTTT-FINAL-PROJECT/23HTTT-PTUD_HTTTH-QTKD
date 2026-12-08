@@ -14,7 +14,9 @@ export function OutputTable({ lines, showAdjustment = false, lookup = false }: {
       <td>{line.service}<small>{[line.areaCode, line.areaName].filter(Boolean).join(' · ') || '—'}</small></td>
       <td><strong>{outputQuantity(line.quantity, line.unit)}</strong></td>
       <td>{line.sourceKind === 'Area' ? 'Dữ liệu khu vực' : line.sourceKind ? 'Chứng từ vận hành' : '—'}<small>{line.files.at(-1)?.name ?? line.sourceKey}</small></td>
-      <td><div className="out-table-badges"><LineBadge status={line.status} /><StatusBadge label={line.periodStatus === 'Locked' ? 'Đã khóa' : 'Chưa khóa'} tone={line.periodStatus === 'Locked' ? 'neutral' : 'info'} /></div></td>
+      <td><div className="out-table-badges"><LineBadge status={line.status} />{line.periodStatus === 'Adjusting'
+        ? <PeriodBadge status={line.periodStatus} />
+        : <StatusBadge label={line.periodStatus === 'Locked' ? 'Đã khóa' : 'Chưa khóa'} tone={line.periodStatus === 'Locked' ? 'neutral' : 'info'} />}</div></td>
       <td><Link to={ROUTES.outputDetail(line.id)} aria-label={`Xem chi tiết ${line.code ?? 'bản ghi'}`}>Xem chi tiết</Link></td>
     </tr>)}</tbody>
   </table></div>;

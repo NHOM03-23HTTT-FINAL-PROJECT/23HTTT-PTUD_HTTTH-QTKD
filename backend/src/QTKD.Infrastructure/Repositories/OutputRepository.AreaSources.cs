@@ -28,7 +28,9 @@ public sealed partial class OutputRepository
                       join service in db.Services.AsNoTracking() on s.ServiceId equals service.ServiceId
                       join managerUser in db.UserAccounts.AsNoTracking() on s.ConfirmedBy equals managerUser.UserId
                       from line in AllLines.Where(l => l.AreaSourceId == s.SourceId).DefaultIfEmpty()
-                      let locked = AllPeriods.Any(p => p.ContractId == s.ContractId && p.BillingPeriod == s.BillingPeriod && p.Status == VolumeStatus.Locked)
+                      let locked = AllPeriods.Any(p => p.ContractId == s.ContractId && p.BillingPeriod == s.BillingPeriod &&
+                          p.Status == VolumeStatus.Locked && (p.ActiveUnlockId == null || line == null ||
+                          !db.Set<OutputUnlockLine>().Any(l => l.UnlockId == p.ActiveUnlockId && l.LineId == line.VolumeLineId)))
                       where manager || (!locked && (line == null || line.AreaSourceRevision < s.Revision))
                       orderby s.ConfirmedAt descending, s.SourceId
                       select new AreaSourceItem(s.SourceId, s.Revision, s.Reference, s.ContractId, contract.ContractCode,

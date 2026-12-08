@@ -13,7 +13,7 @@ public sealed record AreaSourceItem(Guid Id, int Revision, string Reference, Gui
     string Customer, string BillingPeriod, Guid AreaId, string AreaCode, string AreaName, Guid ServiceId, string Service,
     decimal Quantity, string Unit, DateTime PerformedAt, string ConfirmedBy, DateTime ConfirmedAt, string EvidenceName,
     Guid? OutputId, int? OutputVersion, int? ReceivedRevision, bool Locked);
-public sealed record OutputFilter(Guid? CustomerId, Guid? ContractId, Guid? ServiceId, Guid? AreaId, DateOnly? From, DateOnly? To, string? Status, int Page = 1);
+public sealed record OutputFilter(Guid? CustomerId, Guid? ContractId, Guid? ServiceId, Guid? AreaId, DateOnly? From, DateOnly? To, string? Status, int Page = 1, string? Code = null);
 public sealed record OutputUpload(Stream Content, string Name, long Length);
 public sealed record OutputChoice(Guid Id, string Label, string? Unit = null, bool RequiresArea = false);
 public sealed record OutputContract(Guid Id, string Code, Guid CustomerId, string Customer, DateTime? SignedAt = null);
@@ -35,6 +35,7 @@ public sealed record OutputListItem(Guid Id, string? Code, Guid PeriodId, string
     string? RecordedBy, DateTime? RecordedAt, int? Version, Guid? AreaSourceId, int? AreaSourceRevision)
 {
     public Guid ContractId { get; init; }
+    public bool InUnlockScope { get; init; } = true;
     public int? LockedRevision { get; init; }
     public IReadOnlyList<OutputFile> Files { get; init; } = [];
     public IReadOnlyList<OutputHistory> Adjustments { get; init; } = [];
@@ -44,6 +45,10 @@ public sealed record OutputPeriodItem(Guid Id, string ContractCode, string Custo
     DateTime? LockedAt, string? LockedBy, int? LockedRevision);
 public sealed record OutputGroup(Guid ServiceId, Guid? AreaId, string Service, string? AreaName, string Unit, decimal Quantity, int Count);
 public sealed record OutputPeriodDetail(OutputPeriodItem Period, IReadOnlyList<OutputListItem> Lines, IReadOnlyList<string> Warnings,
-    IReadOnlyList<string> Blockers, IReadOnlyList<OutputGroup> Groups);
+    IReadOnlyList<string> Blockers, IReadOnlyList<OutputGroup> Groups)
+{
+    public Guid? ActiveUnlockId { get; init; }
+    public IReadOnlyList<OutputLockBlocker> BlockerDetails { get; init; } = [];
+}
 public sealed record OutputValidation(Service? Service, Area? Area, bool AreaPermitted, bool InTerm, bool Offered, bool HasPrice);
 public sealed record OutputChange(VolumeLine Line, Attachment File, VolumeLineVersion Version);

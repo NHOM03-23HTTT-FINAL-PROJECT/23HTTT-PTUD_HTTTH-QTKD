@@ -44,6 +44,7 @@ export type Permission =
   | 'areas.manage'
   | 'payments.view'
   | 'outputs.view'
+  | 'outputs.unlock.decide'
   | 'outputs.create'
   | 'outputs.adjust'
   | 'outputs.submit'

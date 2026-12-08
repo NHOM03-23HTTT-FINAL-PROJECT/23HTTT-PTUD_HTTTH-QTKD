@@ -48,6 +48,15 @@ export const ROUTES = {
   outputCreate: '/san-luong/ghi-nhan',
   outputSources: '/san-luong/tiep-nhan',
   outputPeriods: '/san-luong/ky',
+  outputUnlocks: '/san-luong/de-nghi-mo-khoa',
+  outputUnlock: (id: string) => `/san-luong/de-nghi-mo-khoa/${id}`,
+  outputUnlockForm: (id: string) => `/san-luong/ky/${id}/de-nghi-mo-khoa`,
+  outputHistory: (period: string, line?: string, version?: string) => {
+    const query = new URLSearchParams();
+    if (line) query.set('line', line);
+    if (version) query.set('version', version);
+    return `/san-luong/ky/${period}/lich-su${query.size ? `?${query}` : ''}`;
+  },
   outputReviewQueue: '/san-luong/ky/cho-xem-xet',
   outputPeriod: (id: string) => `/san-luong/ky/${id}`,
   outputDetail: (id: string) => `/san-luong/${id}`,

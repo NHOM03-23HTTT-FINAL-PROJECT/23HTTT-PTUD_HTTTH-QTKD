@@ -17,6 +17,9 @@ public sealed class VolumePeriodConfiguration : IEntityTypeConfiguration<VolumeP
     public void Configure(EntityTypeBuilder<VolumePeriod> b)
     {
         b.ToTable("volume_period");
+        b.Property(x => x.ActiveUnlockId).HasColumnName("active_unlock_id");
+        b.HasOne<OutputUnlock>().WithMany().HasForeignKey(x => x.ActiveUnlockId)
+            .HasConstraintName("volume_period_active_unlock_id_fkey").OnDelete(DeleteBehavior.NoAction);
         b.HasKey(x => x.VolumePeriodId).HasName("volume_period_pkey");
         b.Property(x => x.VolumePeriodId).HasColumnName("volume_period_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");

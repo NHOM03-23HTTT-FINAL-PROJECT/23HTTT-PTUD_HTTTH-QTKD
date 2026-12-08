@@ -32,7 +32,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
     private IQueryable<VolumeLine> ScopedLines(Actor actor, DateTime now)
     {
         if (actor.Role == nameof(UserRole.Accountant))
-            return AllLines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && p.Status == VolumeStatus.Locked));
+            return AllLines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && p.Status == VolumeStatus.Locked && p.ActiveUnlockId == null));
         if (actor.Role is not (nameof(UserRole.OperationsStaff) or nameof(UserRole.OperationsManager)))
             return AllLines.Where(l => false);
         var areaIds = AssignedAreas(actor, now);
@@ -89,13 +89,14 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
         join service in db.Services.AsNoTracking() on l.ServiceId equals service.ServiceId
         from area in db.Areas.AsNoTracking().Where(a => a.AreaId == l.AreaId).DefaultIfEmpty()
         from user in db.UserAccounts.AsNoTracking().Where(u => u.UserId == l.RecordedBy).DefaultIfEmpty()
-        select new OutputListItem(l.VolumeLineId, l.RecordCode, p.VolumePeriodId, c.ContractCode, customer.CustomerName,
-            p.BillingPeriod, p.Status.ToString(), service.ServiceId, service.ServiceName, l.AreaId,
+        select new OutputListItem(l.VolumeLineId, l.PublicCode, p.VolumePeriodId, c.ContractCode, customer.CustomerName,
+            p.BillingPeriod, p.ActiveUnlockId != null ? "Adjusting" : p.Status.ToString(), service.ServiceId, service.ServiceName, l.AreaId,
             l.AreaCodeSnapshot ?? (area == null ? null : area.AreaCode), l.AreaNameSnapshot ?? (area == null ? null : area.AreaName),
              l.Quantity, l.Unit, l.PerformedAt, l.SourceKind, l.SourceKey, l.ConfirmationStatus,
             user == null ? null : user.FullName, l.RecordedAt, l.Version, l.AreaSourceId, l.AreaSourceRevision)
         {
             ContractId = c.ContractId,
+            InUnlockScope = p.ActiveUnlockId == null || db.Set<OutputUnlockLine>().Any(x => x.UnlockId == p.ActiveUnlockId && x.LineId == l.VolumeLineId),
             LockedRevision = p.Status == VolumeStatus.Locked
                 ? db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == p.VolumePeriodId).Max(v => (int?)v.Revision)
                 : null,
@@ -157,7 +158,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
         orderby p.SubmittedRevision.HasValue descending, p.SubmittedAt descending, p.BillingPeriod descending, c.ContractCode
         select new OutputPeriodItem(p.VolumePeriodId, c.ContractCode, customer.CustomerName, p.BillingPeriod, p.Revision,
             p.SubmittedRevision, submitter == null ? null : submitter.FullName, p.SubmittedAt,
-            p.Status.ToString(), p.ReturnReason, p.LockedAt, user == null ? null : user.FullName,
+            p.ActiveUnlockId != null ? "Adjusting" : p.Status.ToString(), p.ReturnReason, p.LockedAt, user == null ? null : user.FullName,
             db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == p.VolumePeriodId).Max(v => (int?)v.Revision));
 
     public async Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, CancellationToken ct) =>
@@ -167,12 +168,29 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
     {
         var period = await PeriodViews(ScopedPeriods(actor, now).Where(p => p.VolumePeriodId == id)).SingleOrDefaultAsync(ct)
             ?? throw new BusinessException("NOT_FOUND", 404);
+        var active = await ActiveUnlock(id, ct);
+        if (actor.Role == nameof(UserRole.Accountant) && active.HasValue)
+        {
+            var latest = (await LockedVersions(id, ct)).First();
+            using var snapshot = JsonDocument.Parse(await LockedSnapshot(id, latest.Id, ct));
+            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            var linesAtLock = snapshot.RootElement.GetProperty("lines").Deserialize<OutputListItem[]>(options) ?? [];
+            var groupsAtLock = snapshot.RootElement.GetProperty("groups").Deserialize<OutputGroup[]>(options) ?? [];
+            return new(period, linesAtLock, [], [], groupsAtLock);
+        }
         var periodLines = await Views(ScopedLines(actor, now).Where(l => l.VolumePeriodId == id)).ToListAsync(ct);
         var lines = await WithDetails(periodLines.OrderBy(l => l.PerformedAt).ThenBy(l => l.Id).ToList(), ct);
         var pendingRevisions = period.Status == "Locked" ? [] : await AllLines.Where(l => l.VolumePeriodId == id &&
             AreaSourceVersions.Any(s => s.SourceId == l.AreaSourceId && s.Revision > l.AreaSourceRevision))
             .Select(l => l.VolumeLineId).ToListAsync(ct);
-        var good = lines.Where(l => l.Status == "Confirmed" && l.Files.Count > 0 && !pendingRevisions.Contains(l.Id)).ToList();
+        var holdBlockers = await LockBlockers(id, ct);
+        var blockerDetails = holdBlockers.Concat(lines.SelectMany(l => new[]
+        {
+            l.Files.Count == 0 ? new OutputLockBlocker(l.Id, "EVIDENCE_MISSING") : null,
+            l.Status != "Confirmed" ? new OutputLockBlocker(l.Id, "NOT_CONFIRMED") : null,
+            pendingRevisions.Contains(l.Id) ? new OutputLockBlocker(l.Id, "AREA_RECHECK_PENDING") : null,
+        }.OfType<OutputLockBlocker>())).ToArray();
+        var good = lines.Where(l => !blockerDetails.Any(b => b.LineId == l.Id)).ToList();
         var contract = await AllPeriods.Where(p => p.VolumePeriodId == id).Select(p => p.ContractId).SingleAsync(ct);
         var warnings = new HashSet<string>();
         foreach (var line in good)
@@ -182,7 +200,8 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
             .Select(g => new OutputGroup(g.Key.ServiceId, g.Key.AreaId, g.First().Service, g.First().AreaName, g.Key.Unit!, g.Sum(l => l.Quantity), g.Count()))
             .OrderBy(g => g.Service).ThenBy(g => g.AreaName).ThenBy(g => g.Unit).ToList();
         return new(period, lines, warnings.Order().ToArray(),
-            lines.Except(good).Select(l => l.Id.ToString()).ToArray(), groups);
+            blockerDetails.Select(l => l.LineId.ToString()).Distinct().ToArray(), groups)
+        { ActiveUnlockId = active, BlockerDetails = blockerDetails };
     }
 
     public async Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct) =>
