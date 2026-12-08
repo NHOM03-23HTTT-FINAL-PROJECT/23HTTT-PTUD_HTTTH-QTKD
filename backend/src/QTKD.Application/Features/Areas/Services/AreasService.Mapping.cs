@@ -107,7 +107,7 @@ public sealed partial class AreasService
         foreach (var row in await repository.HistoryAsync(areaId, ct))
         {
             var action = CurrentAction(row.Action);
-            if (action == HistoryExported) continue;
+            if (action is HistoryExported or OutputExported) continue;
             if (action is StatusChanged or Updated or ParentChanged) version++;
             var (kind, title, detail) = action switch
             {

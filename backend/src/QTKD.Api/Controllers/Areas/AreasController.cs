@@ -220,4 +220,29 @@ public class AreasController : ControllerBase
         var file = await _service.ExportHistoryAsync(await _actor.Get(ct), Ip, idOrCode, request, ct);
         return File(file.Content, file.ContentType, file.FileName);
     }
+
+    /// <summary>
+    /// Sản lượng ghi nhận tại khu vực theo kỳ: tổng theo đơn vị tính và bảng chi tiết, mặc định 3 kỳ gần nhất.
+    /// </summary>
+    [HttpGet("{idOrCode}/outputs")]
+    [Authorize(Policy = "areas.view")]
+    [ProducesResponseType(typeof(AreaOutputsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<AreaOutputsDto> GetOutputs(string idOrCode, [FromQuery] AreaOutputQuery query, CancellationToken ct) =>
+        await _service.GetOutputsAsync(await _actor.Get(ct), idOrCode, query, ct);
+
+    /// <summary>
+    /// Xuất sản lượng khu vực theo điều kiện lọc ra .xlsx hoặc .pdf và ghi nhận lượt xuất.
+    /// </summary>
+    [HttpPost("{idOrCode}/outputs/exports")]
+    [Authorize(Policy = "areas.view")]
+    [RequireCsrf]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ExportOutputs(string idOrCode, [FromBody] AreaOutputExportRequest request, CancellationToken ct)
+    {
+        var file = await _service.ExportOutputsAsync(await _actor.Get(ct), Ip, idOrCode, request, ct);
+        return File(file.Content, file.ContentType, file.FileName);
+    }
 }

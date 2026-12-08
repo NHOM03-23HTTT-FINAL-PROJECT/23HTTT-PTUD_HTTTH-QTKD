@@ -901,6 +901,98 @@ public sealed class AreasServiceTests
         Assert.Equal("AREA_HISTORY_EXPORTED", Assert.Single(repository.Saved)!.Action);
     }
 
+    private sealed class FakeOutputs : IAreaOutputSource
+    {
+        public readonly List<AreaOutputLine> Lines = [];
+        public (IReadOnlyCollection<Guid> AreaIds, string From, string To) Queried;
+        public Task<IReadOnlyList<AreaOutputLine>> LinesAsync(IReadOnlyCollection<Guid> areaIds, string from, string to, CancellationToken ct)
+        {
+            Queried = (areaIds, from, to);
+            return Task.FromResult<IReadOnlyList<AreaOutputLine>>(Lines);
+        }
+    }
+
+    private readonly FakeOutputs outputs = new();
+
+    private void Output(string period, string contract, string customer, string service, decimal quantity, string unit,
+        VolumeStatus status = VolumeStatus.Locked, string areaCode = "KV-BAI") =>
+        outputs.Lines.Add(new(period, status, contract, customer, service, quantity, unit, bai.AreaId, areaCode, "Bãi " + areaCode));
+
+    private AreasService OutputService(IReportWriter? reports = null) =>
+        new(repository, new FixedClock(), reports: reports, outputs: outputs);
+
+    [Fact]
+    public async Task Outputs_default_to_the_last_three_periods_and_total_each_unit_separately()
+    {
+        Output("2026-10", "HD-2", "Hãng B", "Lưu bãi", 10, "ngày");
+        Output("2026-11", "HD-1", "Hãng A", "Nâng hạ", 4, "cont 20ft", VolumeStatus.Draft);
+        Output("2026-11", "HD-1", "Hãng A", "Nâng hạ", 6, "cont 20ft", VolumeStatus.Draft);
+        Output("2026-11", "HD-3", "Hãng A", "Nâng hạ", 2, "cont 40ft", VolumeStatus.Confirmed);
+
+        var result = await OutputService().GetOutputsAsync(actor, "KV-BAI", new(), default);
+
+        Assert.Equal(("2026-09", "2026-11"), (outputs.Queried.From, outputs.Queried.To));
+        Assert.Equal([bai.AreaId], outputs.Queried.AreaIds);
+        Assert.Equal([new("cont 20ft", 10), new("cont 40ft", 2), new AreaOutputTotalDto("ngày", 10)], result.Totals);
+        Assert.Equal([("2026-11", "HD-1", 10m, "open"), ("2026-11", "HD-3", 2m, "reconciled"), ("2026-10", "HD-2", 10m, "locked")],
+            result.Items.Select(r => (r.Period, r.Contract, r.Quantity, r.PeriodStatus)));
+        Assert.True(result.CanOpenOutputs);
+    }
+
+    [Fact]
+    public async Task Outputs_filter_rows_and_totals_but_offer_every_customer_and_service_in_scope()
+    {
+        Output("2026-11", "HD-1", "Hãng A", "Nâng hạ", 4, "cont 20ft");
+        Output("2026-11", "HD-2", "Hãng B", "Lưu bãi", 10, "ngày");
+
+        var result = await OutputService().GetOutputsAsync(actor, "KV-BAI", new(Customer: "hãng b", From: "2026-01", To: "2026-11"), default);
+
+        Assert.Equal(["HD-2"], result.Items.Select(r => r.Contract));
+        Assert.Equal([new AreaOutputTotalDto("ngày", 10)], result.Totals);
+        Assert.Equal(["Hãng A", "Hãng B"], result.Customers);
+        Assert.Equal(["Lưu bãi", "Nâng hạ"], result.Services);
+        Assert.Equal(["KV-BLOCK"], result.SubAreas.Select(a => a.Code));
+        Assert.Equal("2026-01", outputs.Queried.From);
+    }
+
+    [Fact]
+    public async Task Outputs_include_sub_areas_on_request_or_narrow_to_one_sub_area()
+    {
+        await OutputService().GetOutputsAsync(actor, "KV-BAI", new(IncludeChildren: true), default);
+        Assert.Equal([bai.AreaId, block.AreaId], outputs.Queried.AreaIds);
+        await OutputService().GetOutputsAsync(actor, "KV-BAI", new(SubArea: "kv-block"), default);
+        Assert.Equal([block.AreaId], outputs.Queried.AreaIds);
+        await Fails(() => OutputService().GetOutputsAsync(actor, "KV-BAI", new(SubArea: "KV-KHO"), default), "VALIDATION", 422);
+    }
+
+    [Fact]
+    public async Task Outputs_reject_bad_periods_unauthorised_roles_and_unassigned_staff()
+    {
+        await Fails(() => OutputService().GetOutputsAsync(actor, "KV-BAI", new(From: "2026-13"), default), "VALIDATION", 422);
+        await Fails(() => OutputService().GetOutputsAsync(actor, "KV-BAI", new(From: "2026-11", To: "2026-10"), default), "VALIDATION", 422);
+        await Fails(() => OutputService().GetOutputsAsync(sales, "KV-BAI", new(), default), "FORBIDDEN", 403);
+        await Fails(() => OutputService().GetOutputsAsync(new Actor(Guid.NewGuid(), "OperationsStaff", Guid.NewGuid(), "KT"), "KV-BAI", new(), default),
+            "NOT_FOUND", 404);
+
+        var board = await OutputService().GetOutputsAsync(new Actor(Guid.NewGuid(), "BoardChair", Guid.NewGuid(), "GĐ"), "KV-BAI", new(), default);
+        Assert.False(board.CanOpenOutputs);
+    }
+
+    [Fact]
+    public async Task Output_export_writes_the_applied_filter_and_records_the_export()
+    {
+        Output("2026-11", "HD-1", "Hãng A", "Nâng hạ", 1234.5m, "tấn");
+        var reports = new CapturingReports();
+
+        var file = await OutputService(reports).ExportOutputsAsync(actor, null, "KV-BAI", new("xlsx", Service: "nâng"), default);
+
+        Assert.EndsWith(".xlsx", file.FileName);
+        Assert.Contains("Kỳ: 09/2026 – 11/2026", reports.Document!.Meta);
+        Assert.Contains(reports.Document.Meta, m => m.Contains("dịch vụ nâng"));
+        Assert.Equal(["11/2026", "1.234,5", "Đã khóa kỳ"], new[] { reports.Document.Rows[0][0], reports.Document.Rows[0][4], reports.Document.Rows[0][7] });
+        Assert.Equal("AREA_OUTPUT_EXPORTED", Assert.Single(repository.Saved)!.Action);
+    }
+
     private sealed class FakeRepository : IAreaRepository
     {
         public readonly List<Area> Areas = [];

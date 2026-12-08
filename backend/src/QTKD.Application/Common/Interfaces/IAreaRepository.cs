@@ -114,6 +114,15 @@ public interface IAreaContractSource
     Task<IReadOnlyList<AreaLinkedContract>> LinkedAsync(Actor actor, IReadOnlyCollection<Guid> areaIds, CancellationToken ct);
 }
 
+public interface IAreaOutputSource
+{
+    /// <summary>Output lines recorded at any of the areas within the billing periods (yyyy-MM, inclusive).</summary>
+    Task<IReadOnlyList<AreaOutputLine>> LinesAsync(IReadOnlyCollection<Guid> areaIds, string from, string to, CancellationToken ct);
+}
+
+public sealed record AreaOutputLine(string Period, VolumeStatus PeriodStatus, string ContractCode, string CustomerName, string ServiceName,
+    decimal Quantity, string Unit, Guid AreaId, string AreaCode, string AreaName);
+
 /// <summary>EndDate counts signed extensions; InScope follows the contract module's visibility.</summary>
 public sealed record AreaLinkedContract(string Code, string ContractType, string Status, string CustomerCode, string CustomerName,
     string TaxCode, string OwnerName, DateOnly StartDate, DateOnly EndDate, string RenewalStatus, bool InScope,

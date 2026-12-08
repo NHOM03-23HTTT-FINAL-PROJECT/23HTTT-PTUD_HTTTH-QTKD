@@ -324,3 +324,31 @@ public class AreaHistoryPageDto
 }
 
 public sealed record AreaReportFile(byte[] Content, string FileName, string ContentType);
+
+/// <summary>From/To are billing periods (yyyy-MM), both inclusive; SubArea is the code of a sub-area of the area.</summary>
+public sealed record AreaOutputQuery(string? From = null, string? To = null, string? Customer = null, string? Service = null,
+    string? SubArea = null, bool IncludeChildren = false);
+
+public sealed record AreaOutputExportRequest(string Format, string? From = null, string? To = null, string? Customer = null,
+    string? Service = null, string? SubArea = null, bool IncludeChildren = false);
+
+public sealed record AreaOutputTotalDto(string Unit, decimal Quantity);
+
+public sealed record AreaOutputAreaOptionDto(string Code, string Name);
+
+/// <summary>PeriodStatus: open, reconciled or locked.</summary>
+public sealed record AreaOutputRowDto(string Period, string Customer, string Contract, string Service, decimal Quantity, string Unit,
+    string AreaCode, string AreaName, string PeriodStatus);
+
+public class AreaOutputsDto
+{
+    public string From { get; set; } = string.Empty;
+    public string To { get; set; } = string.Empty;
+    /// <summary>False when the viewer has no access to the output module, so contract numbers are not links.</summary>
+    public bool CanOpenOutputs { get; set; }
+    public List<AreaOutputTotalDto> Totals { get; set; } = [];
+    public List<string> Customers { get; set; } = [];
+    public List<string> Services { get; set; } = [];
+    public List<AreaOutputAreaOptionDto> SubAreas { get; set; } = [];
+    public List<AreaOutputRowDto> Items { get; set; } = [];
+}

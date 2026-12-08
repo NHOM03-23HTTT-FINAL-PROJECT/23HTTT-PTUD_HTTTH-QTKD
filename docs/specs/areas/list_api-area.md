@@ -50,3 +50,12 @@ Các endpoint dưới đây nằm dưới `/api/v1/areas/{areaId}/output-sources
 | GET | `/{sourceId}/files/{revision}` | Tải chứng từ của phiên bản đã xác nhận. |
 
 Tiếp nhận và cập nhật dòng OUT theo [API Sản lượng](../outputs/list_api-output.md).
+
+## Sản lượng theo khu vực (SYS-ARE-14)
+
+Nhân viên Khai thác chỉ xem khu vực được phân công và phân khu con (ngoài phạm vi trả 404); Trưởng phòng Khai thác, Kế toán và Ban Giám đốc xem mọi khu vực; vai trò khác nhận 403 `FORBIDDEN`.
+
+| Method | Endpoint | Ghi chú |
+|---|---|---|
+| GET | `/areas/{code}/outputs?from&to&customer&service&subArea&includeChildren` | `from`/`to` dạng `yyyy-MM`, mặc định 3 kỳ gần nhất. Trả `totals` theo từng đơn vị tính (không cộng chéo), `items` (kỳ mới nhất trước, rồi theo khách hàng) với `periodStatus` = `open \| reconciled \| locked`, danh sách chọn `customers`, `services`, `subAreas` và `canOpenOutputs` |
+| POST | `/areas/{code}/outputs/exports` | CSRF; `{format: xlsx \| pdf, ...điều kiện lọc}` → tập tin; ghi audit `AREA_OUTPUT_EXPORTED` |
