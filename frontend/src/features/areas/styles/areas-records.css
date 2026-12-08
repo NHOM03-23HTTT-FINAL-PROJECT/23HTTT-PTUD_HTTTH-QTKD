@@ -312,3 +312,17 @@
   padding-left: 18px;
   font-size: 13px;
 }
+
+.area-output-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--status-warning);
+}
+
+.area-output-qty {
+  text-align: right;
+  white-space: nowrap;
+}

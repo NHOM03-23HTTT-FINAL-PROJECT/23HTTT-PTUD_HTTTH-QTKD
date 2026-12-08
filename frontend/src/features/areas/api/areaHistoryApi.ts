@@ -1,6 +1,6 @@
-import { getContractAccessToken } from '@/features/contracts/api/contractHttp';
-import { ApiError, apiRequest } from '@/lib/http/client';
+import { apiRequest } from '@/lib/http/client';
 import type { AreaHistoryPage, AreaHistoryQuery } from '../types/area';
+import { downloadAreaReport } from './areaReportDownload';
 
 const path = (code: string) => `/areas/${encodeURIComponent(code)}/history`;
 
@@ -16,26 +16,6 @@ export function fetchAreaHistory(code: string, query: AreaHistoryQuery): Promise
 }
 
 /** Tải báo cáo theo đúng điều kiện lọc đang áp dụng; máy chủ ghi nhận lượt xuất. */
-export async function exportAreaHistory(code: string, format: 'xlsx' | 'pdf', filter: Filter): Promise<void> {
-  const response = await fetch(`/api/v1${path(code)}/exports`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      Authorization: `Bearer ${(await getContractAccessToken()) ?? ''}`,
-      'Content-Type': 'application/json',
-      'X-QTKD-CSRF': '1',
-    },
-    body: JSON.stringify({ format, ...present(filter) }),
-  });
-  if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { code?: string };
-    throw new ApiError(response.status, body.code ?? 'EXPORT_FAILED', body);
-  }
-  const name = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? `lich-su-${code}.${format}`;
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+export function exportAreaHistory(code: string, format: 'xlsx' | 'pdf', filter: Filter): Promise<void> {
+  return downloadAreaReport(`${path(code)}/exports`, { format, ...present(filter) }, `lich-su-${code}.${format}`);
 }

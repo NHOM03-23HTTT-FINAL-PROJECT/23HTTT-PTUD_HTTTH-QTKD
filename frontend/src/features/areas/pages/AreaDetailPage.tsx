@@ -10,6 +10,7 @@ import { ROUTES } from '@/constants/routes';
 import { formatDateTime, todayIso } from '@/utils/format';
 import { areasApi } from '../api/areasApi';
 import { AreaHistoryTab } from '../components/AreaHistoryTab';
+import { AreaOutputsTab } from '../components/AreaOutputsTab';
 import { AreaOutputHandovers } from '../components/AreaOutputHandovers';
 import {
   AreaMap,
@@ -57,7 +58,7 @@ export type AreaDetailState = {
 /** Hộp thoại thao tác chỉ dành cho Trưởng phòng Khai thác. */
 type Operation = { kind: 'staff' } | { kind: 'end-staff'; person: AreaStaff } | { kind: 'services' } | { kind: 'status' };
 
-type TabKey = 'tong-quan' | 'phan-khu-con' | 'dich-vu' | 'nhan-su' | 'bang-gia' | 'hop-dong' | 'lich-su';
+type TabKey = 'tong-quan' | 'phan-khu-con' | 'dich-vu' | 'nhan-su' | 'bang-gia' | 'hop-dong' | 'san-luong' | 'lich-su';
 
 const TABS: { key: TabKey; label: string; group?: AreaRecordGroup }[] = [
   { key: 'tong-quan', label: 'Tổng quan' },
@@ -66,6 +67,7 @@ const TABS: { key: TabKey; label: string; group?: AreaRecordGroup }[] = [
   { key: 'nhan-su', label: 'Nhân sự phụ trách', group: 'staff' },
   { key: 'bang-gia', label: 'Bảng giá dịch vụ', group: 'priceLists' },
   { key: 'hop-dong', label: 'Hợp đồng & Sản lượng', group: 'contracts' },
+  { key: 'san-luong', label: 'Sản lượng' },
   { key: 'lich-su', label: 'Lịch sử biến động' },
 ];
 
@@ -439,6 +441,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       {tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
       {tab === 'hop-dong' && <ContractsTab area={area} />}
       {tab === 'hop-dong' && canManage && <AreaOutputHandovers area={area} />}
+      {tab === 'san-luong' && <AreaOutputsTab area={area} />}
       {tab === 'lich-su' && <AreaHistoryTab area={area} />}
 
       {changingParent && (
