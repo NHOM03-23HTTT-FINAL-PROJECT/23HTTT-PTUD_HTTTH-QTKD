@@ -308,7 +308,89 @@
 }
 
 .area-history-changes {
-  margin: 0 0 8px;
-  padding-left: 18px;
+  margin-bottom: 8px;
+}
+
+.area-report-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.area-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   font-size: 13px;
+  font-weight: 500;
+}
+
+.area-field .price-input {
+  width: auto;
+  min-width: 140px;
+}
+
+.area-field .price-input[aria-invalid='true'] {
+  border-color: var(--status-danger);
+}
+
+.area-report-filter__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  font-size: 14px;
+}
+
+.area-report-filter__export {
+  margin-left: auto;
+}
+
+.area-report-chips {
+  margin-bottom: 16px;
+}
+
+.area-output-open {
+  color: var(--status-warning);
+}
+
+.audit-timeline__reason {
+  color: var(--text-secondary);
+}
+
+.report-formats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+}
+
+.report-formats legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.report-formats label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.report-formats__note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.area-output-qty {
+  text-align: right;
+  white-space: nowrap;
 }

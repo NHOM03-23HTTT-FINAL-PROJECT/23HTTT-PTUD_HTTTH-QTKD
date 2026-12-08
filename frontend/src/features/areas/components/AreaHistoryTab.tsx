@@ -2,35 +2,52 @@ import { useEffect, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { Pagination } from '@/components/data-table/Pagination';
+import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
-import { Icon } from '@/components/icon/Icon';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ApiError } from '@/lib/http/client';
-import { formatDateTime } from '@/utils/format';
+import { formatDate, formatDateTime } from '@/utils/format';
 import '@/features/pricing/pages/PriceList.css';
 import { exportAreaHistory, fetchAreaHistory } from '../api/areaHistoryApi';
 import type { Area, AreaHistoryAction, AreaHistoryEvent, AreaHistoryPage, AreaHistoryQuery } from '../types/area';
+import { ReportExportDialog, type ReportFormat } from './ReportExportDialog';
 
-const ACTIONS: { value: AreaHistoryAction; label: string; tone: BadgeTone }[] = [
-  { value: 'create', label: 'Tạo mới', tone: 'neutral' },
-  { value: 'update', label: 'Cập nhật', tone: 'info' },
-  { value: 'parent', label: 'Đổi phân cấp', tone: 'info' },
-  { value: 'suspend', label: 'Tạm ngưng', tone: 'warning' },
-  { value: 'reactivate', label: 'Kích hoạt lại', tone: 'success' },
-  { value: 'services', label: 'Gán dịch vụ', tone: 'accent' },
-  { value: 'staff', label: 'Phân công nhân sự', tone: 'accent' },
+const ACTIONS: { value: AreaHistoryAction; label: string }[] = [
+  { value: 'create', label: 'Tạo mới' },
+  { value: 'update', label: 'Cập nhật' },
+  { value: 'parent', label: 'Đổi phân cấp' },
+  { value: 'suspend', label: 'Tạm ngưng' },
+  { value: 'reactivate', label: 'Kích hoạt lại' },
+  { value: 'services', label: 'Gán dịch vụ' },
+  { value: 'staff', label: 'Phân công nhân sự' },
 ];
+const EDIT = { label: 'Chỉnh sửa', tone: 'info' } as const;
+const STATUS = { label: 'Đổi trạng thái', tone: 'warning' } as const;
+const LINKS = { label: 'Nhân sự & dịch vụ', tone: 'accent' } as const;
+const CATEGORY: Record<AreaHistoryAction, { label: string; tone: BadgeTone }> = {
+  create: { label: 'Tạo mới', tone: 'neutral' },
+  update: EDIT,
+  parent: EDIT,
+  suspend: STATUS,
+  reactivate: STATUS,
+  services: LINKS,
+  staff: LINKS,
+};
 const SIZES = [10, 20, 50] as const;
 const NO_FILTER = { hfrom: '', hto: '', hactor: '', haction: '' };
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'forbidden' } | { status: 'ok'; data: AreaHistoryPage };
 
+function actorLine(event: AreaHistoryEvent) {
+  return [formatDateTime(event.at), event.actorCode, event.actorName].filter(Boolean).join(' · ');
+}
+
+/** Các dòng gạch đầu dòng dưới mỗi sự kiện; dòng trạng thái hiển thị riêng. */
 function changeLines(event: AreaHistoryEvent): string[] {
-  if (event.beforeMissing) return ['Không có dữ liệu trước thay đổi'];
-  const lines = event.changes.map((c) => `${c.label}: ${c.before ?? '(trống)'} → ${c.after ?? '(trống)'}`);
-  if (event.statusBefore) lines.unshift(`Trạng thái: ${event.statusBefore} → ${event.statusAfter}`);
-  if (lines.length === 0 && event.detail) lines.push(event.detail);
+  const lines = event.beforeMissing ? ['Không có dữ liệu trước thay đổi'] : event.changes.map((c) => `${c.label}: ${c.before ?? '(trống)'} → ${c.after ?? '(trống)'}`);
+  if (event.inheritedFrom) lines.unshift(`Theo khu vực cha ${event.inheritedFrom}`);
+  if (lines.length === 0 && !event.statusBefore && event.detail) lines.push(event.detail);
   return lines;
 }
 
@@ -49,9 +66,8 @@ export function AreaHistoryTab({ area }: { area: Area }) {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<AreaHistoryEvent | null>(null);
-  const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
-  const [exportFailed, setExportFailed] = useState(false);
-  const dateError = query.from && query.to && query.from > query.to ? 'Đến ngày phải sau hoặc bằng từ ngày.' : '';
+  const [exporting, setExporting] = useState(false);
+  const dateError = query.from && query.to && query.from > query.to ? 'Từ ngày phải trước Đến ngày.' : '';
   // Khoảng thời gian sai chưa được áp dụng.
   const applied = { ...query, from: dateError ? '' : query.from, to: dateError ? '' : query.to };
   const key = JSON.stringify(applied);
@@ -77,115 +93,99 @@ export function AreaHistoryTab({ area }: { area: Area }) {
     setParams(next, { replace: true, state: location.state });
   }
 
-  async function download(format: 'xlsx' | 'pdf') {
-    setExporting(format);
-    setExportFailed(false);
-    try {
-      await exportAreaHistory(area.code, format, { from: applied.from, to: applied.to, actorId: applied.actorId, action: applied.action });
-      showToast({ title: 'Đã xuất báo cáo', description: `Lịch sử biến động ${area.code} (.${format}).` });
-    } catch {
-      setExportFailed(true);
-    } finally {
-      setExporting(null);
-    }
+  async function download(format: ReportFormat) {
+    await exportAreaHistory(area.code, format, { from: applied.from, to: applied.to, actorId: applied.actorId, action: applied.action });
+    showToast({ title: 'Đã xuất báo cáo', description: `Lịch sử biến động ${area.code} (.${format}).` });
   }
 
   if (state.status === 'forbidden')
     return (
-      <section className="area-card">
-        <div className="area-empty area-empty--inline area-empty--plain">
-          <span className="area-empty__icon"><Icon name="lock" /></span>
-          <h3>Bạn không có quyền xem lịch sử biến động</h3>
-        </div>
-      </section>
+      <Alert tone="warning" title="Bạn không có quyền xem lịch sử biến động">
+        Chỉ Trưởng phòng Khai thác và Ban Giám đốc được xem nhật ký kiểm toán khu vực.
+      </Alert>
     );
 
   const data = state.status === 'ok' ? state.data : null;
   const filtered = !!(query.from || query.to || query.actorId || query.action);
+  const actionLabel = ACTIONS.find((a) => a.value === query.action)?.label;
 
   return (
     <section className="area-card">
       <div className="area-card__heading-row">
         <div className="area-card__heading">
           <h2>Lịch sử biến động{data ? ` (${data.total})` : ''}</h2>
-          <p>Nhật ký chỉ xem, giá trị hiển thị đúng như lúc ghi nhận. Sự kiện mới nhất trước.</p>
+          <p>Dòng thời gian từ khi khởi tạo · mới nhất trước · chỉ xem, không sửa hay xóa</p>
         </div>
-        <div className="area-card__actions">
-          <Button variant="secondary" disabled={!data || !!exporting} onClick={() => download('xlsx')}>
-            {exporting === 'xlsx' ? 'Đang xuất…' : 'Xuất .xlsx'}
-          </Button>
-          <Button variant="secondary" disabled={!data || !!exporting} onClick={() => download('pdf')}>
-            {exporting === 'pdf' ? 'Đang xuất…' : 'Xuất .pdf'}
-          </Button>
-        </div>
+        <Button variant="secondary" disabled={!data} onClick={() => setExporting(true)}>Xuất báo cáo</Button>
       </div>
-      {exportFailed && (
-        <p className="area-inline-error" role="alert">
-          Xuất báo cáo thất bại, chưa có tập tin nào được tạo. Vui lòng thử lại.
-        </p>
-      )}
 
-      <div className="price-filter area-contract-filter">
-        <label>
-          Từ ngày <input className="price-input" type="date" value={query.from} onChange={(e) => apply({ hfrom: e.target.value })} />
+      <div className="area-report-filter">
+        <label className="area-field">
+          <span>Từ ngày</span>
+          <input className="price-input" type="date" value={query.from} aria-invalid={!!dateError} onChange={(e) => apply({ hfrom: e.target.value })} />
+          {dateError && <small className="area-inline-error" role="alert">{dateError}</small>}
         </label>
-        <label>
-          Đến ngày <input className="price-input" type="date" value={query.to} onChange={(e) => apply({ hto: e.target.value })} />
+        <label className="area-field">
+          <span>Đến ngày</span>
+          <input className="price-input" type="date" value={query.to} onChange={(e) => apply({ hto: e.target.value })} />
         </label>
-        <select className="price-input" aria-label="Lọc theo người thực hiện" value={query.actorId} onChange={(e) => apply({ hactor: e.target.value })}>
-          <option value="">Mọi người thực hiện</option>
-          {data?.actors.map((actor) => (
-            <option key={actor.id} value={actor.id}>{actor.code ? `${actor.code} – ${actor.name}` : actor.name}</option>
-          ))}
-        </select>
-        <select className="price-input" aria-label="Lọc theo loại hành động" value={query.action} onChange={(e) => apply({ haction: e.target.value })}>
-          <option value="">Mọi hành động</option>
-          {ACTIONS.map((action) => (
-            <option key={action.value} value={action.value}>{action.label}</option>
-          ))}
-        </select>
+        <label className="area-field">
+          <span>Người thực hiện</span>
+          <select className="price-input" value={query.actorId} onChange={(e) => apply({ hactor: e.target.value })}>
+            <option value="">Tất cả</option>
+            {data?.actors.map((actor) => (
+              <option key={actor.id} value={actor.id}>{actor.code ? `${actor.code} – ${actor.name}` : actor.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="area-field">
+          <span>Loại hành động</span>
+          <select className="price-input" value={query.action} onChange={(e) => apply({ haction: e.target.value })}>
+            <option value="">Tất cả</option>
+            {ACTIONS.map((action) => (
+              <option key={action.value} value={action.value}>{action.label}</option>
+            ))}
+          </select>
+        </label>
         {filtered && (
           <button type="button" className="area-filters__reset" onClick={() => apply(NO_FILTER)}>Xóa bộ lọc</button>
         )}
       </div>
-      {dateError && <p className="area-inline-error" role="alert">{dateError}</p>}
 
       {state.status === 'loading' && <p className="area-loading">Đang tải nhật ký…</p>}
       {state.status === 'error' && (
-        <div className="area-empty area-empty--inline area-empty--plain">
-          <span className="area-empty__icon area-empty__icon--danger"><Icon name="x-circle" /></span>
-          <h3>Không tải được nhật ký</h3>
-          <p>Điều kiện lọc được giữ nguyên.</p>
-          <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>
-        </div>
+        <Alert tone="danger" title="Không tải được nhật ký"
+          action={<button type="button" className="alert__link" onClick={() => setAttempt((n) => n + 1)}>Tải lại</button>}>
+          Điều kiện lọc được giữ nguyên.
+        </Alert>
       )}
-      {data && data.items.length === 0 && (
-        <div className="area-empty area-empty--inline area-empty--plain">
-          <span className="area-empty__icon"><Icon name="history" /></span>
-          <h3>{filtered ? 'Không có sự kiện đáp ứng điều kiện lọc' : 'Khu vực chưa có sự kiện nào'}</h3>
-          {filtered && <button type="button" className="area-filters__reset" onClick={() => apply(NO_FILTER)}>Xóa bộ lọc</button>}
-        </div>
-      )}
+      {data && data.items.length === 0 && (filtered ? (
+        <Alert tone="info" title="Không có sự kiện đáp ứng điều kiện lọc"
+          action={<button type="button" className="alert__link" onClick={() => apply(NO_FILTER)}>Xóa bộ lọc</button>}>
+          {dateError ? 'Điều kiện thời gian chưa được áp dụng do không hợp lệ.' : 'Bỏ bớt điều kiện hoặc chọn khoảng thời gian khác.'}
+        </Alert>
+      ) : (
+        <Alert tone="info" title="Khu vực chưa có sự kiện nào" />
+      ))}
       {data && data.items.length > 0 && (
         <ol className="audit-timeline">
           {data.items.map((event, index) => {
-            const tone = ACTIONS.find((a) => a.value === event.action)?.tone ?? 'neutral';
-            const lines = changeLines(event);
+            const category = CATEGORY[event.action];
             return (
-              <li key={`${event.at}-${index}`} className={`audit-timeline__item audit-timeline__item--${tone}`}>
+              <li key={`${event.at}-${index}`} className={`audit-timeline__item audit-timeline__item--${category.tone}`}>
                 <button type="button" className="audit-timeline__open" onClick={() => setSelected(event)}>
                   <span className="audit-timeline__title">
                     {event.actionLabel}
-                    <StatusBadge label={ACTIONS.find((a) => a.value === event.action)?.label ?? event.actionLabel} tone={tone} />
-                    {event.inheritedFrom && <StatusBadge label={`Theo khu vực cha ${event.inheritedFrom}`} tone="neutral" />}
+                    <StatusBadge label={category.label} tone={category.tone} />
                   </span>
-                  <span className="audit-timeline__meta">
-                    {formatDateTime(event.at)} · {event.actorCode ? `${event.actorCode} – ` : ''}{event.actorName}
-                  </span>
-                  <span className="audit-timeline__detail">
-                    {lines[0]}{lines.length > 1 ? ` (+${lines.length - 1} thay đổi)` : ''}
-                    {event.reason ? ` · Lý do: ${event.reason}` : ''}
-                  </span>
+                  <span className="audit-timeline__meta">{actorLine(event)}</span>
+                  {event.statusBefore && !event.beforeMissing && (
+                    <span className="audit-timeline__detail">Trạng thái: {event.statusBefore} → {event.statusAfter}</span>
+                  )}
+                  {changeLines(event).map((line) => (
+                    <span key={line} className="audit-timeline__detail">• {line}</span>
+                  ))}
+                  {event.reason && <span className="audit-timeline__detail audit-timeline__reason">Lý do: {event.reason}</span>}
                 </button>
               </li>
             );
@@ -207,22 +207,41 @@ export function AreaHistoryTab({ area }: { area: Area }) {
       {selected && (
         <Dialog
           title={`${selected.actionLabel} · ${formatDateTime(selected.at)}`}
-          description={`${selected.actorCode ? `${selected.actorCode} – ` : ''}${selected.actorName}`}
-          icon="history"
-          tone="info"
-          width={560}
+          description={[selected.actorCode, selected.actorName, selected.reason && `Lý do: ${selected.reason}`].filter(Boolean).join(' · ')}
+          width={640}
           onClose={() => setSelected(null)}
           actions={<Button variant="secondary" onClick={() => setSelected(null)}>Đóng</Button>}
         >
+          {selected.changes.length > 0 || selected.statusBefore ? (
+            <table className="lookup-table lookup-table--static area-history-changes">
+              <thead>
+                <tr><th scope="col">Trường</th><th scope="col">Giá trị cũ</th><th scope="col">Giá trị mới</th></tr>
+              </thead>
+              <tbody>
+                {selected.statusBefore && (
+                  <tr><td>Trạng thái</td><td>{selected.beforeMissing ? '—' : selected.statusBefore}</td><td>{selected.statusAfter}</td></tr>
+                )}
+                {selected.changes.map((c) => (
+                  <tr key={c.field}><td>{c.label}</td><td>{selected.beforeMissing ? '—' : c.before ?? '(trống)'}</td><td>{c.after ?? '(trống)'}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p>{selected.detail ?? 'Không có trường nào thay đổi.'}</p>
+          )}
           {selected.inheritedFrom && <p>Theo khu vực cha {selected.inheritedFrom}.</p>}
-          <ul className="area-history-changes">
-            {changeLines(selected).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-          {selected.detail && selected.changes.length > 0 && <p>{selected.detail}</p>}
-          <p>Lý do: {selected.reason ?? '—'}</p>
+          {selected.beforeMissing && <p>Không có dữ liệu trước thay đổi.</p>}
         </Dialog>
+      )}
+
+      {exporting && (
+        <ReportExportDialog
+          title="Xuất lịch sử biến động"
+          summary={[area.code, applied.from || applied.to ? `${applied.from ? formatDate(applied.from) : '…'} – ${applied.to ? formatDate(applied.to) : '…'}` : 'toàn bộ thời gian',
+            actionLabel ?? 'tất cả hành động'].join(' · ')}
+          onExport={download}
+          onClose={() => setExporting(false)}
+        />
       )}
     </section>
   );

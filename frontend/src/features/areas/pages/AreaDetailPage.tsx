@@ -10,6 +10,7 @@ import { ROUTES } from '@/constants/routes';
 import { formatDateTime, todayIso } from '@/utils/format';
 import { areasApi } from '../api/areasApi';
 import { AreaHistoryTab } from '../components/AreaHistoryTab';
+import { AreaOutputsTab } from '../components/AreaOutputsTab';
 import { AreaOutputHandovers } from '../components/AreaOutputHandovers';
 import {
   AreaMap,
@@ -128,8 +129,7 @@ export function AreaNotFound() {
 function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next: Area) => void }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { can, user } = useAuth();
-  const canViewHistory = ['TP_KT', 'GD', 'TGD'].includes(user?.primaryRole.code ?? '');
+  const { can } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [changingParent, setChangingParent] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -270,7 +270,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       )}
 
       <div className="area-tabs" role="tablist" aria-label="Nhóm thông tin">
-        {TABS.filter((item) => item.key !== 'lich-su' || canViewHistory).map((item) => {
+        {TABS.map((item) => {
           const count = tabCount(item.key, item.group);
           return (
             <button
@@ -438,6 +438,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       )}
       {tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
       {tab === 'hop-dong' && <ContractsTab area={area} />}
+      {tab === 'hop-dong' && <AreaOutputsTab area={area} />}
       {tab === 'hop-dong' && canManage && <AreaOutputHandovers area={area} />}
       {tab === 'lich-su' && <AreaHistoryTab area={area} />}
 

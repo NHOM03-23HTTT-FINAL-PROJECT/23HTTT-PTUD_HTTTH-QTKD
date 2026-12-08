@@ -492,3 +492,40 @@ export class AreaSearchError extends Error {
     this.sessionStatus = extra.sessionStatus;
   }
 }
+
+/** Kỳ dạng yyyy-MM, chuỗi rỗng là chưa chọn. */
+export interface AreaOutputQuery {
+  from: string;
+  to: string;
+  customer: string;
+  service: string;
+  subArea: string;
+  includeChildren: boolean;
+}
+
+export type AreaOutputPeriodStatus = 'open' | 'reconciled' | 'locked';
+
+export interface AreaOutputRow {
+  period: string;
+  customer: string;
+  contractId: string;
+  contract: string;
+  service: string;
+  quantity: number;
+  unit: string;
+  areaId: string;
+  areaCode: string;
+  areaName: string;
+  periodStatus: AreaOutputPeriodStatus;
+}
+
+export interface AreaOutputs {
+  from: string;
+  to: string;
+  canOpenOutputs: boolean;
+  totals: { unit: string; quantity: number }[];
+  customers: string[];
+  services: string[];
+  subAreas: { code: string; name: string }[];
+  items: AreaOutputRow[];
+}
