@@ -36,8 +36,9 @@ function localDate(utc: string) {
   return new Date(new Date(utc).getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
 }
 
-export function AreaOutputHandovers({ area, canHandOver }: { area: Area; canHandOver: boolean }) {
+export function AreaOutputHandovers({ area, canHandOver: isManager }: { area: Area; canHandOver: boolean }) {
   const [state, setState] = useState<ListState>({ status: 'loading' });
+  const [manages, setManages] = useState<boolean | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [editing, setEditing] = useState<Editing>();
   const [saved, setSaved] = useState<AreaSource | null>(null);
@@ -53,6 +54,19 @@ export function AreaOutputHandovers({ area, canHandOver }: { area: Area; canHand
       current = false;
     };
   }, [area.id, attempt]);
+
+  // Chỉ Trưởng phòng quản lý phòng được phân công tại khu vực mới bàn giao; máy chủ trả 404/403 với người khác.
+  useEffect(() => {
+    if (!isManager) return;
+    let current = true;
+    outputsApi.handoverOptions(area.id)
+      .then(() => current && setManages(true))
+      .catch((error) => current && setManages(!(error instanceof ApiError && (error.status === 404 || error.status === 403))));
+    return () => {
+      current = false;
+    };
+  }, [area.id, isManager]);
+  const canHandOver = isManager && manages === true;
 
   function download(source: AreaSource, revision = source.revision) {
     setDownloadError('');
@@ -96,6 +110,11 @@ export function AreaOutputHandovers({ area, canHandOver }: { area: Area; canHand
         </Alert>
       )}
       {downloadError && <Alert tone="danger" title="Không tải được chứng từ">{downloadError}</Alert>}
+      {isManager && manages === false && (
+        <Alert tone="info" title="Bạn chỉ xem được bàn giao của khu vực này">
+          Khu vực chưa có nhân sự thuộc phòng của bạn được phân công phụ trách. Phân công nhân sự ở thẻ "Nhân sự phụ trách" để bàn giao sản lượng.
+        </Alert>
+      )}
       <section className="area-card">
         <div className="area-card__heading-row">
           <div className="area-card__heading">
