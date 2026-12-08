@@ -43,6 +43,7 @@ const ACTIONS: Record<string, string> = {
   AUDIT_SEARCHED: 'Tra cứu nhật ký',
   AUDIT_VIEWED: 'Xem chi tiết nhật ký',
   AUDIT_MUTATION_REJECTED: 'Từ chối sửa nhật ký',
+  DASHBOARD_VIEWED: 'Xem dashboard hoạt động',
   // Tên cũ: audit_log chỉ ghi thêm, các dòng ghi trước khi đổi tên vẫn giữ mã này.
   CREATE: 'Tạo khu vực',
   UPDATE: 'Cập nhật khu vực',
@@ -77,6 +78,7 @@ const ENTITY_TYPES: Record<string, string> = {
   Area: 'Khu vực',
   UserAccount: 'Tài khoản',
   AuditLog: 'Nhật ký',
+  Dashboard: 'Dashboard',
 };
 
 export function actionLabel(action: string): string {

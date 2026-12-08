@@ -4,10 +4,11 @@ Nguồn: `backend/src/QTKD.Api/Controllers/Audit/AuditLogsController.cs`. Tiền
 
 | Method | Endpoint | UC | Quyền | Ghi chú |
 |---|---|---|---|---|
-| GET | `/audit-logs?from&to&actorId&entityType&entityId&action&page&pageSize` | Bước 2–6, A1, A3, A4 | `audit.view` | Mới nhất trước. Mỗi lần tra cứu ghi thêm một dòng `AUDIT_SEARCHED` kèm điều kiện lọc (bước 9). |
+| GET | `/audit-logs?from&to&actorId&departmentId&entityType&entityId&action&page&pageSize` | Bước 2–6, A1, A3, A4 | `audit.view` | Mới nhất trước. Mỗi lần tra cứu ghi thêm một dòng `AUDIT_SEARCHED` kèm điều kiện lọc (bước 9). |
 | GET | `/audit-logs/options` | Bước 2 | `audit.view` | Giá trị cho dropdown lọc: loại đối tượng, hành động, người thực hiện. |
 | GET | `/audit-logs/{id}` | Bước 7–8 | `audit.view` | Chi tiết một dòng và các trường thay đổi. Mỗi lần xem ghi thêm một dòng `AUDIT_VIEWED`. |
 | POST, PUT, PATCH, DELETE | `/audit-logs`, `/audit-logs/{id}` | E3 | Đã đăng nhập | Luôn trả 405 `AUDIT_IMMUTABLE` và ghi một dòng `AUDIT_MUTATION_REJECTED` (method, id). Nhật ký không bị đổi. |
+| GET | `/dashboard/admin/activity?from&to&departmentId` | SYS-ADM-04 | `audit.view` | Tổng hợp hoạt động theo phòng ban. Khoảng thời gian theo quy tắc của `/audit-logs`. Mỗi lần xem ghi một dòng `DASHBOARD_VIEWED`. Thao tác ghi dữ liệu = mọi hành động trừ đăng nhập, đăng xuất và tra cứu/xem. Cảnh báo: `FAILED_LOGINS` (từ 5 lần), `OFF_HOURS` (ngoài 06:00–22:00 giờ Việt Nam), `HIGH_VOLUME` (từ 3 lần trung bình mỗi tài khoản), `INACTIVE` (quá 30 ngày không đăng nhập). |
 
 ## Tham số lọc (`GET /audit-logs`)
 
@@ -16,6 +17,7 @@ Nguồn: `backend/src/QTKD.Api/Controllers/Audit/AuditLogsController.cs`. Tiền
 | `from`, `to` | ISO 8601 | 7 ngày gần nhất, tính đến hiện tại | Không ghi múi giờ thì hiểu là UTC. Chỉ có `to` thì `from` = `to` − 7 ngày. Khoảng tối đa 366 ngày (nhóm tự đặt, cần xác nhận). |
 | `entityId` | uuid | — | Có `entityId` mà không truyền ngày thì không giới hạn thời gian và không giới hạn khoảng (A1). |
 | `actorId` | uuid | — | |
+| `departmentId` | uuid | — | Theo phòng ban hiện tại của người thực hiện. |
 | `entityType` | chuỗi ≤ 100 | — | Giá trị `entity_type` lưu trong nhật ký, ví dụ `Contract`, `ContractApproval`, `ContractApprovalAssignment`, `AuditLog`. |
 | `action` | chuỗi ≤ 100 | — | Ví dụ `CONTRACT_SUBMITTED`, `APPROVER_ASSIGNED`, `AUDIT_SEARCHED`. Xem [Danh mục hành động](#danh-mục-hành-động). |
 | `page` | số ≥ 1 | 1 | |

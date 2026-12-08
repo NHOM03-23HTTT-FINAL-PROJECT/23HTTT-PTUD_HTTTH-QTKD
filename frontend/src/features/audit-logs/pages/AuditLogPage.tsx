@@ -36,7 +36,16 @@ function serverFilterError(error: unknown): AuditFilterError | null {
 export function AuditLogPage() {
   const [params] = useSearchParams();
   // A1: mở từ chi tiết hồ sơ với mã đối tượng có sẵn; BE bỏ giới hạn thời gian mặc định khi có entityId.
-  const initial = useMemo<AuditFilters>(() => ({ ...EMPTY_AUDIT_FILTERS, entityId: params.get('entityId') ?? '' }), [params]);
+  const initial = useMemo<AuditFilters>(() => ({
+    ...EMPTY_AUDIT_FILTERS,
+    entityId: params.get('entityId') ?? '',
+    // Mở từ dashboard hoạt động với điều kiện lọc điền sẵn.
+    fromDate: params.get('fromDate') ?? '',
+    toDate: params.get('toDate') ?? '',
+    actorId: params.get('actorId') ?? '',
+    action: params.get('action') ?? '',
+    departmentId: params.get('departmentId') ?? '',
+  }), [params]);
   const [draft, setDraft] = useState<AuditFilters>(initial);
   const [applied, setApplied] = useState<AuditFilters>(initial);
   const [options, setOptions] = useState<AuditFilterOptions | null>(null);
@@ -139,6 +148,10 @@ export function AuditLogPage() {
             <Button variant="secondary" onClick={reset}>Đặt lại</Button>
           </div>
         </form>
+
+        {applied.departmentId && (
+          <Alert tone="info" title={`Đang lọc theo ${params.get('departmentName') || 'một phòng ban'}`}>Chọn Đặt lại để bỏ lọc.</Alert>
+        )}
 
         {loadError && (
           <div className="contract-results__message">

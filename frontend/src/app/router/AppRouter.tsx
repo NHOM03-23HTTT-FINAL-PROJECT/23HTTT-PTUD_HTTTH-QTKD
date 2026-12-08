@@ -352,6 +352,7 @@ export function AppRoutes() {
             <Route path={ROUTES.users} element={<BusinessRoute apiReady permission="users.manage" label="Tài khoản người dùng"><UserListPage /></BusinessRoute>} />
             <Route path={ROUTES.departments} element={<BusinessRoute apiReady permission="users.manage" label="Phòng ban"><DepartmentListPage /></BusinessRoute>} />
             <Route path={ROUTES.failedNotifications} element={<BusinessRoute apiReady permission="users.manage" label="Thông báo gửi lỗi"><FailedNotificationsPage /></BusinessRoute>} />
+            <Route path={ROUTES.activityDashboard} element={<Navigate to={ROUTES.dashboard} replace />} />
             <Route
               path={ROUTES.auditLogs}
               element={
