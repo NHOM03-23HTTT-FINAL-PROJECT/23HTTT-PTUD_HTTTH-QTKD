@@ -109,9 +109,9 @@ public sealed partial class AreasService
         var lines = await outputs!.LinesAsync(areaIds, from, to, ct);
         var rows = lines
             .Where(l => Matches(l.CustomerName, query.Customer) && Matches(l.ServiceName, query.Service))
-            .GroupBy(l => (l.Period, l.PeriodStatus, l.ContractCode, l.CustomerName, l.ServiceName, l.Unit, l.AreaCode, l.AreaName))
-            .Select(g => new AreaOutputRowDto(g.Key.Period, g.Key.CustomerName, g.Key.ContractCode, g.Key.ServiceName, g.Sum(l => l.Quantity),
-                g.Key.Unit, g.Key.AreaCode, g.Key.AreaName, PeriodStatuses[g.Key.PeriodStatus].Key))
+            .GroupBy(l => (l.Period, l.PeriodStatus, l.ContractId, l.ContractCode, l.CustomerName, l.ServiceName, l.Unit, l.AreaId, l.AreaCode, l.AreaName))
+            .Select(g => new AreaOutputRowDto(g.Key.Period, g.Key.CustomerName, g.Key.ContractId, g.Key.ContractCode, g.Key.ServiceName,
+                g.Sum(l => l.Quantity), g.Key.Unit, g.Key.AreaId, g.Key.AreaCode, g.Key.AreaName, PeriodStatuses[g.Key.PeriodStatus].Key))
             .OrderByDescending(r => r.Period, StringComparer.Ordinal).ThenBy(r => r.Customer).ThenBy(r => r.Contract)
             .ThenBy(r => r.Service).ThenBy(r => r.AreaCode)
             .ToList();

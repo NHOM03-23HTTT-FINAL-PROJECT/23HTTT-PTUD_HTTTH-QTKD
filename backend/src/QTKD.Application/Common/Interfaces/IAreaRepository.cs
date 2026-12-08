@@ -120,7 +120,7 @@ public interface IAreaOutputSource
     Task<IReadOnlyList<AreaOutputLine>> LinesAsync(IReadOnlyCollection<Guid> areaIds, string from, string to, CancellationToken ct);
 }
 
-public sealed record AreaOutputLine(string Period, VolumeStatus PeriodStatus, string ContractCode, string CustomerName, string ServiceName,
+public sealed record AreaOutputLine(string Period, VolumeStatus PeriodStatus, Guid ContractId, string ContractCode, string CustomerName, string ServiceName,
     decimal Quantity, string Unit, Guid AreaId, string AreaCode, string AreaName);
 
 /// <summary>EndDate counts signed extensions; InScope follows the contract module's visibility.</summary>

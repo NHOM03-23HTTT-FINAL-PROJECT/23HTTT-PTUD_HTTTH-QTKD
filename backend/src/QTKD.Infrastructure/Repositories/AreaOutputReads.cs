@@ -16,7 +16,7 @@ public sealed class AreaOutputReads(QtkdDbContext db) : IAreaOutputSource
                join a in db.Areas.AsNoTracking() on l.AreaId equals a.AreaId
                where l.AreaId != null && areaIds.Contains(l.AreaId.Value)
                    && string.Compare(p.BillingPeriod, firstPeriod) >= 0 && string.Compare(p.BillingPeriod, lastPeriod) <= 0
-               select new AreaOutputLine(p.BillingPeriod, p.Status, c.ContractCode, customer.CustomerName, s.ServiceName, l.Quantity,
+               select new AreaOutputLine(p.BillingPeriod, p.Status, c.ContractId, c.ContractCode, customer.CustomerName, s.ServiceName, l.Quantity,
                    l.Unit ?? s.Unit, a.AreaId, l.AreaCodeSnapshot ?? a.AreaCode, l.AreaNameSnapshot ?? a.AreaName))
             .ToListAsync(ct);
 }

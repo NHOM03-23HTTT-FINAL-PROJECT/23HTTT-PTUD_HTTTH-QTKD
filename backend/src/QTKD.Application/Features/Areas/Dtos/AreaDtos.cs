@@ -337,8 +337,8 @@ public sealed record AreaOutputTotalDto(string Unit, decimal Quantity);
 public sealed record AreaOutputAreaOptionDto(string Code, string Name);
 
 /// <summary>PeriodStatus: open, reconciled or locked.</summary>
-public sealed record AreaOutputRowDto(string Period, string Customer, string Contract, string Service, decimal Quantity, string Unit,
-    string AreaCode, string AreaName, string PeriodStatus);
+public sealed record AreaOutputRowDto(string Period, string Customer, Guid ContractId, string Contract, string Service, decimal Quantity,
+    string Unit, Guid AreaId, string AreaCode, string AreaName, string PeriodStatus);
 
 public class AreaOutputsDto
 {

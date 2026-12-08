@@ -913,10 +913,11 @@ public sealed class AreasServiceTests
     }
 
     private readonly FakeOutputs outputs = new();
+    private readonly Dictionary<string, Guid> contractIds = [];
 
     private void Output(string period, string contract, string customer, string service, decimal quantity, string unit,
         VolumeStatus status = VolumeStatus.Locked, string areaCode = "KV-BAI") =>
-        outputs.Lines.Add(new(period, status, contract, customer, service, quantity, unit, bai.AreaId, areaCode, "Bãi " + areaCode));
+        outputs.Lines.Add(new(period, status, contractIds.TryGetValue(contract, out var id) ? id : contractIds[contract] = Guid.NewGuid(), contract, customer, service, quantity, unit, bai.AreaId, areaCode, "Bãi " + areaCode));
 
     private AreasService OutputService(IReportWriter? reports = null) =>
         new(repository, new FixedClock(), reports: reports, outputs: outputs);
