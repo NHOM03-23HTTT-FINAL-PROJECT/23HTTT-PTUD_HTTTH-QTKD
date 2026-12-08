@@ -91,7 +91,7 @@ public sealed partial class OutputService
                 var source = new AreaOutputSource
                 {
                     SourceId = id, Revision = (previous?.Revision ?? 0) + 1, Reference = reference,
-                    ContractId = contract.ContractId, BillingPeriod = billing, AreaId = areaId, AreaCode = areaCode, AreaName = areaName,
+                    ContractId = contract.ContractId, BillingPeriod = billing, AreaId = areaId, AreaCode = areaCode!, AreaName = areaName!,
                     ServiceId = input.ServiceId, Quantity = input.Quantity!.Value, Unit = input.Unit!.Trim(),
                     PerformedAt = input.PerformedAt.UtcDateTime, ConfirmedBy = actor.Id, ConfirmedAt = now,
                     EvidenceName = staged.Name, EvidenceKey = staged.StorageKey, EvidenceSize = staged.Size, Reason = reason,
