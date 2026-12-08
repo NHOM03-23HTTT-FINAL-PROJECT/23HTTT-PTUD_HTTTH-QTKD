@@ -9,12 +9,11 @@ import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBad
 import { ROUTES } from '@/constants/routes';
 import type { ContractStatus } from '@/features/contracts/types/contract';
 import { CONTRACT_STATUS_BADGE, RENEWAL_BADGE, RENEWAL_FILTER_OPTIONS } from '@/features/contracts/utils/contractStatus';
-import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
+import { formatDate, formatMoney } from '@/utils/format';
 import '@/features/pricing/pages/PriceList.css';
 import { fetchAllAreaContracts, fetchAreaContracts } from '../api/areaRecordsApi';
 import type { RecordState } from '../hooks/useAreaRecords';
-import type { Area, AreaContractList, AreaContractQuery, AreaHistoryEntry, AreaHistoryKind, AreaPriceList, AreaService, AreaStaff } from '../types/area';
-import { AREA_FIELD_LABELS } from '../utils/areaChanges';
+import type { Area, AreaContractList, AreaContractQuery, AreaPriceList, AreaService, AreaStaff } from '../types/area';
 import { areaTypeLabel, formatAreaNumber, formatCapacity, getAreaStatusBadge } from '../utils/areaFormat';
 import { LevelBadge } from './HierarchyChain';
 
@@ -641,103 +640,6 @@ export function SummaryCard({ label, value, note, icon, onClick }: { label: stri
     </button>
   ) : (
     <div className="summary-card">{content}</div>
-  );
-}
-
-/* ---------- 13.7 · Lịch sử biến động ---------- */
-
-const KIND_FILTERS: { value: AreaHistoryKind | 'all'; label: string }[] = [
-  { value: 'all', label: 'Tất cả' },
-  { value: 'create', label: 'Tạo mới' },
-  { value: 'update', label: 'Chỉnh sửa' },
-  { value: 'status', label: 'Đổi trạng thái' },
-  { value: 'assignment', label: 'Nhân sự & dịch vụ' },
-];
-
-function historyTag(entry: AreaHistoryEntry): { label: string; tone: BadgeTone } {
-  switch (entry.kind) {
-    case 'create':
-      return { label: 'Tạo mới', tone: 'neutral' };
-    case 'update':
-      return { label: 'Chỉnh sửa', tone: 'info' };
-    case 'status':
-      return { label: 'Đổi trạng thái', tone: entry.detail.startsWith('Hoạt động →') ? 'warning' : 'success' };
-    case 'assignment':
-      return { label: 'Nhân sự & dịch vụ', tone: 'accent' };
-  }
-}
-
-const HISTORY_PAGE = 6;
-
-export function HistoryTab({ area }: { area: Area }) {
-  const [kind, setKind] = useState<AreaHistoryKind | 'all'>('all');
-  const [limit, setLimit] = useState(HISTORY_PAGE);
-  const entries = [...area.history].reverse().filter((h) => kind === 'all' || h.kind === kind);
-  const shown = entries.slice(0, limit);
-
-  return (
-    <section className="area-card">
-      <div className="area-card__heading-row">
-        <div className="area-card__heading">
-          <h2>Lịch sử biến động ({area.history.length})</h2>
-          <p>Nhật ký Audit log: người thao tác, thời điểm, hành động và giá trị trước/sau (ARE-11).</p>
-        </div>
-        <div className="area-segmented" role="radiogroup" aria-label="Loại hành động">
-          {KIND_FILTERS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={kind === option.value}
-              className={kind === option.value ? 'area-segmented__option area-segmented__option--active' : 'area-segmented__option'}
-              onClick={() => {
-                setKind(option.value);
-                setLimit(HISTORY_PAGE);
-              }}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      {shown.length === 0 ? (
-        <EmptyRows icon="history" text="Chưa có sự kiện nào thuộc loại hành động này." />
-      ) : (
-        <ol className="audit-timeline">
-          {shown.map((entry, index) => {
-            const tag = historyTag(entry);
-            const detail = entry.changes?.length
-              ? entry.changes.map((c) => `${AREA_FIELD_LABELS[c.field]} ${c.before} → ${c.after}`).join(' · ')
-              : entry.detail;
-            return (
-              <li key={`${entry.at}-${index}`} className={`audit-timeline__item audit-timeline__item--${tag.tone}`}>
-                <span className="audit-timeline__title">
-                  {entry.action}
-                  <StatusBadge label={tag.label} tone={tag.tone} />
-                </span>
-                <span className="audit-timeline__meta">
-                  {formatDateTime(entry.at)} · {entry.by}
-                  {entry.byTitle && ` · ${entry.byTitle}`}
-                </span>
-                <span className="audit-timeline__detail">
-                  {entry.reason ? `${detail.replace(/\.?$/, '.')} Lý do: ${entry.reason}` : detail}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-      <div className="area-card__footer">
-        <span>
-          Hiển thị {shown.length} / {entries.length} sự kiện{kind === 'all' ? ' gần nhất' : ''}
-        </span>
-        {shown.length < entries.length && (
-          <button type="button" className="area-filters__reset" onClick={() => setLimit((n) => n + HISTORY_PAGE)}>
-            Xem thêm
-          </button>
-        )}
-      </div>
-    </section>
   );
 }
 

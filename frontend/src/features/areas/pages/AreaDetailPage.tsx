@@ -9,12 +9,12 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { formatDateTime, todayIso } from '@/utils/format';
 import { areasApi } from '../api/areasApi';
+import { AreaHistoryTab } from '../components/AreaHistoryTab';
 import { AreaOutputHandovers } from '../components/AreaOutputHandovers';
 import {
   AreaMap,
   ChildrenTab,
   ContractsTab,
-  HistoryTab,
   PriceListsTab,
   ServicesTab,
   StaffTab,
@@ -128,7 +128,8 @@ export function AreaNotFound() {
 function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next: Area) => void }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const canViewHistory = ['TP_KT', 'GD', 'TGD'].includes(user?.primaryRole.code ?? '');
   const [searchParams, setSearchParams] = useSearchParams();
   const [changingParent, setChangingParent] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -199,7 +200,6 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
 
   function tabCount(key: TabKey, group?: AreaRecordGroup): number | undefined {
     if (key === 'phan-khu-con') return children.length;
-    if (key === 'lich-su') return area.history.length;
     if (!group) return undefined;
     const groupState = records.state[group];
     if (groupState.status !== 'ok') return undefined;
@@ -270,7 +270,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       )}
 
       <div className="area-tabs" role="tablist" aria-label="Nhóm thông tin">
-        {TABS.map((item) => {
+        {TABS.filter((item) => item.key !== 'lich-su' || canViewHistory).map((item) => {
           const count = tabCount(item.key, item.group);
           return (
             <button
@@ -439,7 +439,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       {tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
       {tab === 'hop-dong' && <ContractsTab area={area} />}
       {tab === 'hop-dong' && canManage && <AreaOutputHandovers area={area} />}
-      {tab === 'lich-su' && <HistoryTab area={area} />}
+      {tab === 'lich-su' && <AreaHistoryTab area={area} />}
 
       {changingParent && (
         <ChangeParentFlow
