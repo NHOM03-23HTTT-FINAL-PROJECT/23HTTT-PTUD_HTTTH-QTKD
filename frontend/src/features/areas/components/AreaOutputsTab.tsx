@@ -27,6 +27,18 @@ function periodLabel(period: string) {
   return `${month}/${year}`;
 }
 
+const PERIOD_MONTHS = 36;
+
+/** Các kỳ yyyy-MM từ tháng hiện tại lùi lại 36 tháng, kèm kỳ đang chọn nếu nằm ngoài khoảng đó. */
+function periodOptions(...selected: string[]) {
+  const now = new Date();
+  const periods = Array.from({ length: PERIOD_MONTHS }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  return [...new Set([...periods, ...selected.filter(Boolean)])].sort().reverse();
+}
+
 /** Danh sách sản lượng của hợp đồng trong đúng kỳ của dòng. */
 function outputListLink(row: AreaOutputRow) {
   const [year, month] = row.period.split('-').map(Number);
@@ -89,6 +101,9 @@ export function AreaOutputsTab({ area }: { area: Area }) {
     query.subArea && { label: `Phân khu ${query.subArea}`, clear: { osub: '' } },
     query.includeChildren && { label: 'Bao gồm khu vực con', clear: { ochildren: '' } },
   ] as (Chip | false | '')[]).filter((chip): chip is Chip => !!chip);
+  const from = query.from || data?.from || '';
+  const to = query.to || data?.to || '';
+  const periods = periodOptions(from, to);
   const filtered = !!(query.customer || query.service || query.subArea || query.includeChildren);
 
   return (
@@ -96,11 +111,15 @@ export function AreaOutputsTab({ area }: { area: Area }) {
       <div className="area-report-filter">
         <label className="area-field">
           <span>Từ kỳ</span>
-          <input className="price-input" type="month" value={query.from || data?.from || ''} onChange={(e) => apply({ ofrom: e.target.value })} />
+          <select className="price-input" value={from} onChange={(e) => apply({ ofrom: e.target.value })}>
+            {periods.map((period) => <option key={period} value={period}>{periodLabel(period)}</option>)}
+          </select>
         </label>
         <label className="area-field">
           <span>Đến kỳ</span>
-          <input className="price-input" type="month" value={query.to || data?.to || ''} aria-invalid={!!periodError} onChange={(e) => apply({ oto: e.target.value })} />
+          <select className="price-input" value={to} aria-invalid={!!periodError} onChange={(e) => apply({ oto: e.target.value })}>
+            {periods.map((period) => <option key={period} value={period}>{periodLabel(period)}</option>)}
+          </select>
           {periodError && <small className="area-inline-error" role="alert">{periodError}</small>}
         </label>
         <label className="area-field">
