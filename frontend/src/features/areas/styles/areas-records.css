@@ -251,3 +251,28 @@
   text-decoration: underline;
 }
 
+
+.summary-card--action {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.summary-card--action:hover,
+.summary-card--action:focus-visible {
+  border-color: var(--accent-strong, #1d4ed8);
+}
+
+.area-contract-filter {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.area-contract-filter .price-input {
+  width: auto;
+}
+
+.lookup-table .area-code {
+  white-space: nowrap;
+}

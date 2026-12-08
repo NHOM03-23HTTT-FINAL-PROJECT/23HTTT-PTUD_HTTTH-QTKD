@@ -1,33 +1,24 @@
-import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
+import { readsCustomerSummary } from '@/features/customers/utils/contractReaders';
 import { Button } from '@/components/button/Button';
+import { Pagination } from '@/components/data-table/Pagination';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import { formatDate, formatDateTime, formatMoney, todayIso } from '@/utils/format';
+import type { ContractStatus } from '@/features/contracts/types/contract';
+import { CONTRACT_STATUS_BADGE, RENEWAL_BADGE, RENEWAL_FILTER_OPTIONS } from '@/features/contracts/utils/contractStatus';
+import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
 import '@/features/pricing/pages/PriceList.css';
+import { fetchAllAreaContracts, fetchAreaContracts } from '../api/areaRecordsApi';
 import type { RecordState } from '../hooks/useAreaRecords';
-import type { Area, AreaContract, AreaHistoryEntry, AreaHistoryKind, AreaPriceList, AreaRecordData, AreaService, AreaStaff } from '../types/area';
+import type { Area, AreaContractList, AreaContractQuery, AreaHistoryEntry, AreaHistoryKind, AreaPriceList, AreaService, AreaStaff } from '../types/area';
 import { AREA_FIELD_LABELS } from '../utils/areaChanges';
 import { areaTypeLabel, formatAreaNumber, formatCapacity, getAreaStatusBadge } from '../utils/areaFormat';
 import { LevelBadge } from './HierarchyChain';
 
 const numberFormat = new Intl.NumberFormat('vi-VN');
-
-/** Số ngày từ hôm nay tới ngày "YYYY-MM-DD" (âm khi đã qua). */
-export function daysUntil(date: string, today = todayIso()): number {
-  return Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
-}
-
-export function isContractActive(contract: AreaContract, today = todayIso()): boolean {
-  return contract.from <= today && today <= contract.to;
-}
-
-/** Hợp đồng còn hiệu lực dưới 30 ngày được cảnh báo (13.6). */
-export function expiresSoon(contract: AreaContract, today = todayIso()): boolean {
-  return isContractActive(contract, today) && daysUntil(contract.to, today) <= 30;
-}
 
 /* ---------- Khung chung của tab liên kết ---------- */
 
@@ -409,116 +400,247 @@ export function PriceListsTab({ state, onRetry }: { state: RecordState<AreaPrice
 
 /* ---------- 13.6 · Hợp đồng & Sản lượng ---------- */
 
-const TOP_CONTRACTS = 3;
+const CONTRACT_SIZES = [10, 20] as const;
+const HIDDEN_STATUSES: ContractStatus[] = ['rejected', 'cancelled'];
+const NO_FILTER = { q: '', status: '', type: '', renewal: '', expiring: '' };
 
-export function ContractsTab({ area, state, onRetry }: { area: Area; state: RecordState<AreaRecordData['contracts']>; onRetry: () => void }) {
-  const [showAll, setShowAll] = useState(false);
+export function ContractsTab({ area }: { area: Area }) {
+  const { can, user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const query: AreaContractQuery = {
+    q: params.get('q') ?? '',
+    status: params.get('status') ?? '',
+    contractType: params.get('type') ?? '',
+    renewalStatus: params.get('renewal') ?? '',
+    expiringOnly: params.get('expiring') === '1',
+    includeChildren: params.get('children') === '1',
+    page: Math.max(1, Math.floor(Number(params.get('page'))) || 1),
+    size: params.get('size') === '20' ? 20 : 10,
+  };
+  const [state, setState] = useState<RecordState<AreaContractList | null>>({ status: 'loading' });
+  const [types, setTypes] = useState<string[]>([]);
+  const [attempt, setAttempt] = useState(0);
+  const key = JSON.stringify(query);
+
+  useEffect(() => {
+    let current = true;
+    setState({ status: 'loading' });
+    fetchAreaContracts(area.id, query)
+      .then((data) => current && setState({ status: 'ok', data }))
+      .catch(() => current && setState({ status: 'error' }));
+    return () => {
+      current = false;
+    };
+    // key thay cho query vì query là đối tượng mới ở mỗi lần dựng.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [area.id, key, attempt]);
+
+  useEffect(() => {
+    let current = true;
+    fetchAllAreaContracts(area.id, query.includeChildren)
+      .then((data) => current && setTypes([...new Set((data?.items ?? []).flatMap((c) => c.contractType ?? []))].sort()))
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [area.id, query.includeChildren]);
+
+  /** Mọi thay đổi điều kiện trở về trang đầu. */
+  function apply(changes: Record<string, string>) {
+    const next = new URLSearchParams(params);
+    next.delete('page');
+    Object.entries(changes).forEach(([name, value]) => (value ? next.set(name, value) : next.delete(name)));
+    setParams(next, { replace: true, state: location.state });
+  }
+
   const data = state.status === 'ok' ? state.data : null;
-  const active = data ? data.items.filter((c) => isContractActive(c)) : [];
-  const expiring = active.filter((c) => expiresSoon(c));
+  const filtered = !!(query.q || query.status || query.contractType || query.renewalStatus || query.expiringOnly);
+
+  if (state.status === 'ok' && !state.data)
+    return (
+      <section className="area-card">
+        <EmptyRows icon="file" text="Bạn không có quyền xem hợp đồng." />
+      </section>
+    );
 
   return (
     <>
       {data && (
         <div className="summary-cards">
-          <SummaryCard label="Hợp đồng đang khai thác" value={active.length} note={`tại khu vực ${area.code}`} icon="list" />
-          <SummaryCard label="Sắp hết hạn" value={expiring.length} note="trong 30 ngày tới" icon="clock" />
-          <SummaryCard
-            label={`Nâng hạ kỳ ${data.output?.period ?? '—'}`}
-            value={data.output ? numberFormat.format(data.output.lifts) : '—'}
-            note="container"
-            icon="activity"
-          />
-          <SummaryCard
-            label={`Lưu bãi kỳ ${data.output?.period ?? '—'}`}
-            value={data.output ? numberFormat.format(data.output.storageTeuDays) : '—'}
-            note="TEU-ngày"
-            icon="grid"
-          />
+          <SummaryCard label="Hợp đồng đang khai thác" value={data.summary.active} note={`tại khu vực ${area.code}`} icon="list"
+            onClick={() => apply({ ...NO_FILTER, status: 'active' })} />
+          <SummaryCard label="Sắp hết hạn" value={data.summary.expiring} note="trong 30 ngày tới" icon="clock"
+            onClick={() => apply({ ...NO_FILTER, expiring: '1' })} />
+          <SummaryCard label="Cần phối hợp" value={data.summary.needsCoordination} note="sắp hết hạn, chưa có phụ lục gia hạn" icon="users"
+            onClick={() => apply({ ...NO_FILTER, expiring: '1', renewal: 'none' })} />
+          {!!data.summary.outOfScopeActive && (
+            <SummaryCard label="Ngoài phạm vi của bạn" value={data.summary.outOfScopeActive}
+              note={`${data.summary.outOfScopeExpiring} hợp đồng sắp hết hạn`} icon="file" />
+          )}
         </div>
       )}
-      <RecordCard
-        title={(d) => `Hợp đồng có chỉ định khu vực${d ? ` (${d.items.length})` : ''}`}
-        description={
-          showAll || (data?.items.length ?? 0) <= TOP_CONTRACTS
-            ? 'Toàn bộ hợp đồng có chỉ định khu vực, sắp theo sản lượng kỳ gần nhất.'
-            : `Hiển thị ${TOP_CONTRACTS} hợp đồng có sản lượng lớn nhất kỳ gần nhất.`
-        }
-        state={state}
-        source="hợp đồng và sản lượng"
-        action={
-          data && data.items.length > TOP_CONTRACTS && (
-            <button type="button" className="area-filters__reset" onClick={() => setShowAll((v) => !v)}>
-              {showAll ? 'Thu gọn' : `Xem tất cả ${data.items.length} hợp đồng`}
-            </button>
-          )
-        }
-        onRetry={onRetry}
-      >
-        {(d) => {
-          if (d.items.length === 0) return <EmptyRows icon="file" text="Chưa có hợp đồng nào chỉ định khu vực này." />;
-          // Sản lượng nâng hạ (container) trước, lưu bãi (TEU-ngày) sau – hai đơn vị không so sánh trực tiếp.
-          const sorted = [...d.items].sort((a, b) => a.volumeUnit.localeCompare(b.volumeUnit) || b.volume - a.volume);
-          const rows = showAll ? sorted : sorted.slice(0, TOP_CONTRACTS);
-          return (
-            <div className="lookup-table__wrap">
-              <table className="lookup-table lookup-table--static">
-                <thead>
-                  <tr>
-                    <th scope="col">Số hợp đồng</th>
-                    <th scope="col">Khách hàng</th>
-                    <th scope="col">Hiệu lực</th>
-                    <th scope="col">Sản lượng kỳ {d.output?.period ?? 'gần nhất'}</th>
-                    <th scope="col">Trạng thái</th>
+      <section className="area-card">
+        <div className="area-card__heading">
+          <h2>Hợp đồng có chỉ định khu vực{data ? ` (${data.total})` : ''}</h2>
+          <p>Hợp đồng sắp hết hạn xếp trước.</p>
+        </div>
+        <form
+          key={query.q}
+          className="price-filter area-contract-filter"
+          onSubmit={(e) => {
+            e.preventDefault();
+            apply({ q: String(new FormData(e.currentTarget).get('q')).trim() });
+          }}
+        >
+          <input className="price-input" name="q" maxLength={200} defaultValue={query.q} aria-label="Tìm hợp đồng"
+            placeholder={data?.level === 'limited' ? 'Khách hàng, số hợp đồng' : 'Khách hàng, số hợp đồng, mã số thuế'} />
+          <Button type="submit" variant="secondary">Tìm</Button>
+          {data?.level !== 'limited' && (
+            <>
+              <select className="price-input" aria-label="Lọc theo trạng thái" value={query.status} onChange={(e) => apply({ status: e.target.value })}>
+                <option value="">Tất cả trạng thái</option>
+                {(Object.keys(CONTRACT_STATUS_BADGE) as ContractStatus[]).filter((s) => !HIDDEN_STATUSES.includes(s)).map((s) => (
+                  <option key={s} value={s}>{CONTRACT_STATUS_BADGE[s].label}</option>
+                ))}
+              </select>
+              <select className="price-input" aria-label="Lọc theo loại hợp đồng" value={query.contractType} onChange={(e) => apply({ type: e.target.value })}>
+                <option value="">Tất cả loại hợp đồng</option>
+                {types.map((type) => (
+                  <option key={type} value={type}>{type}</option>
+                ))}
+              </select>
+            </>
+          )}
+          <select className="price-input" aria-label="Lọc theo tình trạng gia hạn" value={query.renewalStatus} onChange={(e) => apply({ renewal: e.target.value })}>
+            <option value="">Mọi tình trạng gia hạn</option>
+            {RENEWAL_FILTER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+          <label>
+            <input type="checkbox" checked={query.expiringOnly} onChange={(e) => apply({ expiring: e.target.checked ? '1' : '' })} /> Chỉ sắp hết hạn
+          </label>
+          <label>
+            <input type="checkbox" checked={query.includeChildren} onChange={(e) => apply({ children: e.target.checked ? '1' : '' })} /> Bao gồm khu vực con
+          </label>
+          {filtered && (
+            <button type="button" className="area-filters__reset" onClick={() => apply(NO_FILTER)}>Xóa bộ lọc</button>
+          )}
+        </form>
+
+        {state.status === 'loading' && <p className="area-loading">Đang tải dữ liệu hợp đồng…</p>}
+        {state.status === 'error' && (
+          <div className="area-empty area-empty--inline area-empty--plain">
+            <span className="area-empty__icon area-empty__icon--danger"><Icon name="x-circle" /></span>
+            <h3>Không tải được dữ liệu hợp đồng</h3>
+            <p>Điều kiện lọc được giữ nguyên.</p>
+            <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>
+          </div>
+        )}
+        {data && data.items.length === 0 && (
+          <EmptyRows icon="file" text={filtered ? 'Không có hợp đồng đáp ứng điều kiện lọc.' : 'Không có hợp đồng gắn với khu vực trong phạm vi bạn được xem.'} />
+        )}
+        {data && data.items.length > 0 && (
+          <div className="lookup-table__wrap">
+            <table className="lookup-table lookup-table--static">
+              <thead>
+                <tr>
+                  <th scope="col">Số hợp đồng</th>
+                  <th scope="col">Khách hàng</th>
+                  <th scope="col">Dịch vụ tại khu vực</th>
+                  <th scope="col">Hiệu lực</th>
+                  <th scope="col">Trạng thái</th>
+                  <th scope="col">Gia hạn</th>
+                  <th scope="col">Phụ trách</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((contract) => (
+                  <tr key={contract.code}>
+                    <td>
+                      <span className="lookup-table__stack">
+                        {contract.canOpen && can('contracts.view') ? (
+                          <Link to={ROUTES.contractDetail(contract.code)} className="area-code">{contract.code}</Link>
+                        ) : (
+                          <span>{contract.code}</span>
+                        )}
+                        {contract.contractType && <small>{contract.contractType}</small>}
+                      </span>
+                    </td>
+                    <td>
+                      <span className="lookup-table__stack">
+                        {contract.customerCode && (can('customers.view') || readsCustomerSummary(user?.roles)) ? (
+                          <Link to={ROUTES.customerDetail(contract.customerCode)} className="area-detail__link">{contract.customer}</Link>
+                        ) : (
+                          <span>{contract.customer}</span>
+                        )}
+                        {contract.taxCode && <small>MST {contract.taxCode}</small>}
+                      </span>
+                    </td>
+                    <td>
+                      <span className="lookup-table__stack">
+                        {contract.services.map((service) => (
+                          <span key={`${service.serviceName}-${service.areaCode}`}>
+                            {service.serviceName}
+                            {query.includeChildren && ` · ${service.areaCode}`}
+                          </span>
+                        ))}
+                      </span>
+                    </td>
+                    <td>{formatDate(contract.from)} – {formatDate(contract.to)}</td>
+                    <td>
+                      <span className="lookup-table__stack lookup-table__stack--badges">
+                        <StatusBadge {...CONTRACT_STATUS_BADGE[contract.status]} />
+                        {contract.daysRemaining !== null && (
+                          <StatusBadge label={contract.daysRemaining === 0 ? 'Hết hạn hôm nay' : `Hết hạn sau ${contract.daysRemaining} ngày`} tone="warning" />
+                        )}
+                        {contract.needsCoordination && <StatusBadge label="Cần phối hợp" tone="danger" />}
+                      </span>
+                    </td>
+                    <td>{contract.renewalStatus ? <StatusBadge {...RENEWAL_BADGE[contract.renewalStatus]} /> : '—'}</td>
+                    <td>{contract.owner}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {rows.map((contract) => (
-                    <tr key={contract.code}>
-                      <td>
-                        <Link to={ROUTES.contractDetail(contract.code)} className="area-code">
-                          {contract.code}
-                        </Link>
-                      </td>
-                      <td>{contract.customer}</td>
-                      <td>
-                        {formatDate(contract.from)} – {formatDate(contract.to)}
-                      </td>
-                      <td>{contract.volume ? `${numberFormat.format(contract.volume)} ${contract.volumeUnit}` : 'Chưa phát sinh'}</td>
-                      <td>
-                        <span className="lookup-table__stack lookup-table__stack--badges">
-                          {isContractActive(contract) ? (
-                            <StatusBadge label="Có hiệu lực" tone="success" />
-                          ) : (
-                            <StatusBadge label="Chưa hiệu lực" tone="neutral" />
-                          )}
-                          {expiresSoon(contract) && <StatusBadge label={`Hết hạn sau ${daysUntil(contract.to)} ngày`} tone="warning" />}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          );
-        }}
-      </RecordCard>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {data && data.total > 0 && (
+          <Pagination
+            page={query.page}
+            total={data.total}
+            size={query.size}
+            sizes={CONTRACT_SIZES}
+            unit="hợp đồng"
+            onPageChange={(page) => apply({ page: String(page) })}
+            onSizeChange={(size) => apply({ size: String(size) })}
+          />
+        )}
+      </section>
     </>
   );
 }
 
-export function SummaryCard({ label, value, note, icon }: { label: string; value: ReactNode; note: string; icon: IconName }) {
-  return (
-    <div className="summary-card">
-      <div className="summary-card__text">
+export function SummaryCard({ label, value, note, icon, onClick }: { label: string; value: ReactNode; note: string; icon: IconName; onClick?: () => void }) {
+  const content = (
+    <>
+      <span className="summary-card__text">
         <span className="summary-card__label">{label}</span>
         <span className="summary-card__value">{value}</span>
         <span className="summary-card__note">{note}</span>
-      </div>
+      </span>
       <span className="summary-card__icon">
         <Icon name={icon} />
       </span>
-    </div>
+    </>
+  );
+  return onClick ? (
+    <button type="button" className="summary-card summary-card--action" onClick={onClick}>
+      {content}
+    </button>
+  ) : (
+    <div className="summary-card">{content}</div>
   );
 }
 

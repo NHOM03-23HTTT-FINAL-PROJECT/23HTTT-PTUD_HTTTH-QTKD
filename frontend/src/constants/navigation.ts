@@ -148,11 +148,9 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         { label: 'Đã rà soát', path: '/phe-duyet/da-ra-soat', icon: 'check', permission: 'approvals.review-legal', module: 'Phê duyệt (APR)' },
       ],
     },
-    {
-      title: 'HỢP ĐỒNG',
-      items: [CONTRACT_LIST, { label: 'Tra cứu hợp đồng · phụ lục', path: '/phap-che/tra-cuu-hop-dong', icon: 'search', permission: 'contracts.view', module: 'Hợp đồng (CTR)' }],
-    },
-    { title: 'PHÊ DUYỆT', items: [TRACK_PROGRESS, APPROVAL_HISTORY] },
+    { title: 'HỢP ĐỒNG', items: [CONTRACT_LIST] },
+    { title: 'PHÊ DUYỆT', items: [TRACK_PROGRESS] },
+    { title: 'KHU VỰC', items: [AREA_LOOKUP] },
   ],
   bgd: [
     {
@@ -161,7 +159,6 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         APPROVAL_ASSIGNMENTS,
         { label: 'Hồ sơ chờ phê duyệt', path: '/phe-duyet/cho-phe-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'board', module: 'Phê duyệt (APR)' },
         { label: 'Chờ ký', path: '/hop-dong/cho-ky', icon: 'edit', permission: 'contracts.view', module: 'Hợp đồng (CTR)' },
-        APPROVAL_HISTORY,
       ],
     },
     {
@@ -174,6 +171,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         TRACK_PROGRESS,
       ],
     },
+    { title: 'KHU VỰC', items: [AREA_LOOKUP] },
   ],
   'quan-tri': [
     {

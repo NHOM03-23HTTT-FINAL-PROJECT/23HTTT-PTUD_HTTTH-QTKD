@@ -119,14 +119,14 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'NV_PC',
     name: 'Nhân viên Pháp chế',
     department: 'PC',
-    permissions: ['contracts.view', 'approvals.track', 'approvals.review-legal'],
+    permissions: ['contracts.view', 'approvals.track', 'approvals.review-legal', 'areas.view'],
   },
   TP_PC: {
     code: 'TP_PC',
     name: 'Trưởng phòng Pháp chế',
     department: 'PC',
     // Giao diện như Nhân viên Pháp chế, thêm tab "Phân công người duyệt" (SYS-CTR-10).
-    permissions: ['contracts.view', 'approvals.track', 'approvals.review-legal', 'approvals.assign'],
+    permissions: ['contracts.view', 'approvals.track', 'approvals.review-legal', 'approvals.assign', 'areas.view'],
   },
   GD: {
     code: 'GD',

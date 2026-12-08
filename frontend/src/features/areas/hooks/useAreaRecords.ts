@@ -24,10 +24,12 @@ const _cache = new Map<string, AreaRecordsState>();
  */
 export function useAreaRecords(areaId: string) {
   const { user } = useAuth();
-  const [state, setState] = useState<AreaRecordsState>(() => _cache.get(areaId) || LOADING);
-  const generation = useRef(0);
   const userId = user?.id;
   const signedInAt = user?.signedInAt;
+  // Theo phiên đăng nhập: tài khoản khác không được thấy dữ liệu và số đếm đã tải của người trước.
+  const cacheKey = `${userId}:${signedInAt}:${areaId}`;
+  const [state, setState] = useState<AreaRecordsState>(() => _cache.get(cacheKey) || LOADING);
+  const generation = useRef(0);
 
   const load = useCallback(
     (group: AreaRecordGroup, retry = false) => {
@@ -35,7 +37,7 @@ export function useAreaRecords(areaId: string) {
       const current = generation.current;
       setState((s) => {
         const next = { ...s, [group]: { status: 'loading' } };
-        _cache.set(areaId, next);
+        _cache.set(cacheKey, next);
         return next;
       });
       areasApi
@@ -44,7 +46,7 @@ export function useAreaRecords(areaId: string) {
           if (current === generation.current) {
             setState((s) => {
               const next = { ...s, [group]: { status: 'ok', data } };
-              _cache.set(areaId, next);
+              _cache.set(cacheKey, next);
               return next;
             });
           }
@@ -53,17 +55,17 @@ export function useAreaRecords(areaId: string) {
           if (current === generation.current) {
             setState((s) => {
               const next = { ...s, [group]: { status: 'error' } };
-              _cache.set(areaId, next);
+              _cache.set(cacheKey, next);
               return next;
             });
           }
         });
     },
-    [areaId, userId, signedInAt],
+    [areaId, cacheKey, userId, signedInAt],
   );
 
   useEffect(() => {
-    const cached = _cache.get(areaId);
+    const cached = _cache.get(cacheKey);
     if (cached && GROUPS.every((g) => cached[g].status === 'ok')) {
       setState(cached);
       return;
@@ -71,7 +73,7 @@ export function useAreaRecords(areaId: string) {
     generation.current += 1;
     setState(LOADING);
     GROUPS.forEach((group) => load(group));
-  }, [areaId, load]);
+  }, [cacheKey, load]);
 
   return { state, retry: (group: AreaRecordGroup) => load(group, true) };
 }

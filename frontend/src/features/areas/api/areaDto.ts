@@ -85,20 +85,6 @@ export type AreaPriceListServerDto = {
   status: string;
 };
 
-export type AreaContractItemServerDto = {
-  code: string;
-  customer: string;
-  from: string;
-  to: string;
-  volume: number;
-  volumeUnit: string;
-};
-
-export type AreaContractsServerDto = {
-  items?: AreaContractItemServerDto[];
-  output?: { period: string; lifts: number; storageTeuDays: number; periods?: number } | null;
-};
-
 export type OperationCatalogsServerDto = {
   services: Array<{ serviceId: string; name: string; group: string; unit: string }>;
   staff: Array<{ userId: string; name: string; staffCode: string; phone: string; defaultTitle: string }>;

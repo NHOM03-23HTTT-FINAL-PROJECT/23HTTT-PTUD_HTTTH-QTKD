@@ -109,6 +109,17 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
     public Task<CustomerRecord?> Find(CustomerActor viewer, Guid id, CancellationToken ct) =>
         Records(Scoped(viewer).Where(c => c.CustomerId == id)).SingleOrDefaultAsync(ct);
 
+    public async Task<CustomerRecord?> FindForContractReader(QTKD.Domain.Contracts.Actor reader, string code, CancellationToken ct)
+    {
+        var contracts = reader.Role switch
+        {
+            "LegalStaff" or "LegalManager" or "BoardMember" or "BoardChair" => ContractReadScope.Query(db, reader),
+            _ => null
+        };
+        return contracts is null ? null : await Records(Customers.Where(c => c.CustomerCode == code &&
+            contracts.Any(x => x.CustomerId == c.CustomerId))).SingleOrDefaultAsync(ct);
+    }
+
     // Built as LINQ string.Replace calls so PostgreSQL can filter/sort folded text
     // without a new DB extension, function, client-side scan or schema migration.
     private static Expression Folded(Expression value)

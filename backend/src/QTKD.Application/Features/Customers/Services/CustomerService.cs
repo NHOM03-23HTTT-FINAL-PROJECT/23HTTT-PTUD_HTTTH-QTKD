@@ -138,6 +138,15 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
     public async Task<CustomerView> Get(Guid actorId, string code, CancellationToken ct) =>
         await View(await Find(await Actor(actorId, ct), code, ct), ct);
 
+    /// <summary>Identity and contact only, without history or status decisions.</summary>
+    public async Task<CustomerView> GetForContractReader(QTKD.Domain.Contracts.Actor reader, string code, CancellationToken ct)
+    {
+        var row = await repository.FindForContractReader(reader, Code(code), ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        return new(row.Code, row.Name, row.TaxCode, row.Address, row.Representative, row.ContactName, row.ContactTitle,
+            row.Phone, row.Email, row.Group, row.Services, Status(row.Status), row.OwnerId, row.OwnerName, row.Version,
+            row.CreatedAt, row.CreatedBy, [], row.LegacyInterestedServices, []);
+    }
+
     public async Task<CustomerSearchResult> Search(Guid actorId, string? keyword, string? status, string? sort, int page, int size, CancellationToken ct)
     {
         if (page < 1 || !new[] { 8, 20, 50 }.Contains(size) || !new[] { "all", "active", "suspended" }.Contains(status)
