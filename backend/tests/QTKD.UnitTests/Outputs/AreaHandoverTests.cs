@@ -66,16 +66,30 @@ public sealed class AreaHandoverTests
     }
 
     [Fact]
-    public async Task Document_number_already_handed_over_for_the_contract_in_the_period_is_rejected()
+    public async Task Document_number_already_handed_over_for_the_contract_in_the_area_is_rejected_in_any_period()
     {
         await Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None);
+        var nextMonth = Request(reference: "pcn-1") with { PerformedAt = new DateTimeOffset(2026, 12, 5, 3, 0, 0, TimeSpan.Zero) };
 
         var error = await Assert.ThrowsAsync<BusinessException>(() =>
-            Service().HandOverAreaSource(manager, AreaId, null, Request(reference: "pcn-1"), File(), CancellationToken.None));
+            Service().HandOverAreaSource(manager, AreaId, null, nextMonth, File(), CancellationToken.None));
 
         Assert.Equal(("OUTPUT_SOURCE_REFERENCE_EXISTS", 409), (error.Code, error.Status));
-        Assert.Equal("Số chứng từ đã được bàn giao trong kỳ 11/2026.", FieldErrors(error)["reference"]);
+        Assert.Equal("Số chứng từ đã được bàn giao cho hợp đồng tại khu vực này (kỳ 11/2026).", FieldErrors(error)["reference"]);
         Assert.Single(repository.Sources);
+    }
+
+    [Fact]
+    public async Task New_handover_returns_a_submitted_period_to_draft()
+    {
+        repository.OpenPeriod = new VolumePeriod
+        {
+            VolumePeriodId = Guid.NewGuid(), BillingPeriod = "2026-11", Status = VolumeStatus.Confirmed, Revision = 3, SubmittedRevision = 3,
+        };
+
+        await Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None);
+
+        Assert.Equal((VolumeStatus.Draft, 4, (int?)null), (repository.OpenPeriod.Status, repository.OpenPeriod.Revision, repository.OpenPeriod.SubmittedRevision));
     }
 
     [Fact]
@@ -185,9 +199,8 @@ public sealed class AreaHandoverTests
         public Task<OutputValidation> Validate(Actor actor, Contract contract, OutputDraft line, DateOnly date, DateTime now, CancellationToken ct) =>
             Task.FromResult(new OutputValidation(new Service { ServiceId = ServiceId, Unit = "cont" }, null, true, InTerm, true, true));
 
-        public Task<Guid?> AreaSourceWithReference(Guid contractId, string period, string reference, CancellationToken ct) =>
-            Task.FromResult(Sources.Where(s => s.Revision == 1 && s.ContractId == contractId && s.BillingPeriod == period && s.Reference == reference)
-                .Select(s => (Guid?)s.SourceId).FirstOrDefault());
+        public Task<AreaOutputSource?> AreaSourceWithReference(Guid areaId, Guid contractId, string reference, CancellationToken ct) =>
+            Task.FromResult(Sources.FirstOrDefault(s => s.Revision == 1 && s.AreaId == areaId && s.ContractId == contractId && s.Reference == reference));
 
         public Task<AreaOutputSource> LockAreaSource(Actor actor, Guid id, Guid? areaId, DateTime now, CancellationToken ct) =>
             Task.FromResult(Sources.Where(s => s.SourceId == id).MaxBy(s => s.Revision) ?? throw new BusinessException("NOT_FOUND", 404));

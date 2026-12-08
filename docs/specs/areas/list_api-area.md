@@ -57,8 +57,10 @@ Lỗi khi bàn giao:
 | 422 | `OUTPUT_INVALID` | Thiếu hoặc sai trường; `details.fieldErrors` theo `contractId`, `serviceId`, `quantity`, `unit`, `performedAt`, `reference`, `areaCode`, `areaName`, `reason`, `file`, `confirmed`. |
 | 422 | `OUTPUT_OUTSIDE_TERM`, `OUTPUT_OUTSIDE_SERVICE`, `OUTPUT_AREA_UNAVAILABLE`… | Kiểm tra hợp đồng/dịch vụ; `details.fieldErrors` chỉ trường liên quan. |
 | 409 | `OUTPUT_LOCKED` | Kỳ ghi nhận (tháng của ngày thực hiện) của hợp đồng đã khóa; `details.period`. |
-| 409 | `OUTPUT_SOURCE_REFERENCE_EXISTS` | Số chứng từ đã bàn giao cho hợp đồng trong kỳ; `details.sourceId` là dòng hiện có để xác nhận lại. |
+| 409 | `OUTPUT_SOURCE_REFERENCE_EXISTS` | Số chứng từ đã bàn giao cho hợp đồng tại khu vực, ở bất kỳ kỳ nào; `details.sourceId` là dòng hiện có để xác nhận lại, `details.period` là kỳ của dòng đó. |
 | 409 | `OUTPUT_STALE` | Xác nhận lại trên phiên bản không còn mới nhất. |
+
+Bàn giao mới chưa được tiếp nhận nằm trong `blockers` của kỳ cùng hợp đồng và tháng, nên kỳ không trình hoặc khóa được cho tới khi tiếp nhận; bàn giao mới vào kỳ đã chuyển xem xét đưa kỳ về nháp.
 
 Tiếp nhận và cập nhật dòng OUT theo [API Sản lượng](../outputs/list_api-output.md).
 

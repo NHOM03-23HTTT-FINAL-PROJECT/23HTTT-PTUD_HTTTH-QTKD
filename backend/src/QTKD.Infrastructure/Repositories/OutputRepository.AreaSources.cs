@@ -70,9 +70,8 @@ public sealed partial class OutputRepository
 
     public void AddAreaSource(AreaOutputSource source) => db.Add(source);
 
-    public async Task<Guid?> AreaSourceWithReference(Guid contractId, string period, string reference, CancellationToken ct) =>
-        await AreaSourceVersions.Where(s => s.Revision == 1 && s.ContractId == contractId && s.BillingPeriod == period && s.Reference == reference)
-            .Select(s => (Guid?)s.SourceId).FirstOrDefaultAsync(ct);
+    public Task<AreaOutputSource?> AreaSourceWithReference(Guid areaId, Guid contractId, string reference, CancellationToken ct) =>
+        AreaSourceVersions.FirstOrDefaultAsync(s => s.Revision == 1 && s.AreaId == areaId && s.ContractId == contractId && s.Reference == reference, ct);
 
     public async Task<OutputOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct)
     {

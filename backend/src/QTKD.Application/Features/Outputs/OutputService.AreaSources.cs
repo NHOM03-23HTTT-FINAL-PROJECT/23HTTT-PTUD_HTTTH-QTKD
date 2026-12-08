@@ -78,12 +78,15 @@ public sealed partial class OutputService
                         period = billing,
                         fieldErrors = new Dictionary<string, string> { ["performedAt"] = $"Kỳ {PeriodText(billing)} đã khóa." },
                     });
-                if (previous == null && await repository.AreaSourceWithReference(contract.ContractId, billing, reference, ct) is { } existing)
+                if (previous == null && await repository.AreaSourceWithReference(areaId, contract.ContractId, reference, ct) is { } existing)
                     throw new BusinessException("OUTPUT_SOURCE_REFERENCE_EXISTS", 409, new
                     {
-                        sourceId = existing,
-                        period = billing,
-                        fieldErrors = new Dictionary<string, string> { ["reference"] = $"Số chứng từ đã được bàn giao trong kỳ {PeriodText(billing)}." },
+                        sourceId = existing.SourceId,
+                        period = existing.BillingPeriod,
+                        fieldErrors = new Dictionary<string, string>
+                        {
+                            ["reference"] = $"Số chứng từ đã được bàn giao cho hợp đồng tại khu vực này (kỳ {PeriodText(existing.BillingPeriod)}).",
+                        },
                     });
                 now = Now;
                 await ValidateAreaSource(actor, contract, billing, input, now, ct);
@@ -97,7 +100,7 @@ public sealed partial class OutputService
                     EvidenceName = staged.Name, EvidenceKey = staged.StorageKey, EvidenceSize = staged.Size, Reason = reason,
                 };
                 repository.AddAreaSource(source);
-                if (period != null && previous != null && await repository.ReceivedAreaSource(id, ct) != null)
+                if (period != null && (previous == null || await repository.ReceivedAreaSource(id, ct) != null))
                     InvalidateReview(period);
                 await repository.Save(ct);
                 await RecordAreaSource(actor, "AREA_OUTPUT_HANDED_OVER", source, null, ct);
