@@ -72,3 +72,17 @@ Nhân viên Khai thác chỉ xem khu vực được phân công và phân khu co
 |---|---|---|
 | GET | `/areas/{code}/outputs?from&to&customer&service&subArea&includeChildren` | `from`/`to` dạng `yyyy-MM`, mặc định 3 kỳ gần nhất. Trả `totals` theo từng đơn vị tính (không cộng chéo), `items` (kỳ mới nhất trước, rồi theo khách hàng) với `periodStatus` = `open \| reconciled \| locked`, danh sách chọn `customers`, `services`, `subAreas` và `canOpenOutputs` |
 | POST | `/areas/{code}/outputs/exports` | CSRF; `{format: xlsx \| pdf, ...điều kiện lọc}` → tập tin; ghi audit `AREA_OUTPUT_EXPORTED` |
+
+## Nhập khu vực từ tập tin (SYS-ARE-13)
+
+Quyền `areas.create` (Trưởng phòng Khai thác); vai trò khác nhận 403. Các lệnh POST gửi CSRF và `multipart/form-data` với trường `file` (.xlsx, tối đa 5 MB, trang "Khu vực" đủ tiêu đề cột, 1–500 dòng dữ liệu).
+
+| Method | Endpoint | Ghi chú |
+|---|---|---|
+| GET | `/areas/import-template` | Biểu mẫu .xlsx gồm trang Khu vực, Hướng dẫn, Loại mặt bằng |
+| POST | `/areas/import/check` | Không ghi dữ liệu. Trả `{fileName, total, validCount, errorCount, rows}`; mỗi dòng `{row, code, name, parentCode, level, valid, note}` theo thứ tự trong tập tin, `level` là cấp dự kiến (null khi chưa xác định được khu vực cha) |
+| POST | `/areas/import/check-report` | Tập tin gốc thêm cột Kết quả và Ghi chú |
+| POST | `/areas/import` | Kiểm tra lại với dữ liệu mới nhất, tạo các dòng còn hợp lệ (khu vực cha trước khu vực con), lưu lượt nhập kèm tập tin nguồn và báo cáo; mỗi khu vực có nhật ký `AREA_CREATED` ghi mã lượt nhập. Trả `{importCode, fileName, importedAt, importedBy, createdCount, errorCount, rows}` |
+| GET | `/areas/imports/{importCode}/report` | Báo cáo kết quả đã lưu của lượt nhập |
+
+Lỗi: 400 `IMPORT_INVALID_FILE` `{message, problems, missingHeaders}` (sai định dạng, quá 5 MB, thiếu trang hoặc tiêu đề cột, quá 500 dòng, không có dòng dữ liệu); 400 `IMPORT_UNREADABLE` (tập tin hỏng hoặc có mật khẩu); 409 `IMPORT_NO_VALID_ROWS` `{rows}` khi lúc lưu không còn dòng hợp lệ; 409 `IMPORT_SAVE_FAILED` khi lưu thất bại, không khu vực nào được tạo. Cột Địa chỉ chỉ để đối chiếu, không lưu vào hồ sơ khu vực (giống màn hình tạo khu vực).

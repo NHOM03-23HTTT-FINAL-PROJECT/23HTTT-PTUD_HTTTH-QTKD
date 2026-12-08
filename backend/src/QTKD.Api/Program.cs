@@ -199,6 +199,9 @@ builder.Services.AddOptions<NotificationDeliveryOptions>().BindConfiguration("No
 builder.Services.AddHostedService<NotificationDeliveryWorker>();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<AreasService>();
+builder.Services.AddScoped<QTKD.Application.Features.Areas.Import.AreaImportService>();
+builder.Services.AddScoped<IAreaImportRepository, QTKD.Infrastructure.Repositories.AreaImportRepository>();
+builder.Services.AddSingleton<IAreaImportWorkbook, QTKD.Infrastructure.Reports.AreaImportWorkbook>();
 
 var app = builder.Build();
 app.Use(async (context, next) =>
