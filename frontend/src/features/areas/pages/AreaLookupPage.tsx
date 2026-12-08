@@ -10,6 +10,8 @@ import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { areasApi } from '../api/areasApi';
+import { areaImportApi, type AreaImportCheck, type AreaImportResult } from '../api/areaImportApi';
+import { AreaImportDialog } from '../components/AreaImportDialog';
 import { LevelBadge } from '../components/HierarchyChain';
 import {
   AREA_PAGE_SIZE,
@@ -24,6 +26,7 @@ import {
 } from '../types/area';
 import { AREA_TYPES, areaIcon, areaTypeLabel, formatAreaNumber, formatCapacity, getAreaStatusBadge } from '../utils/areaFormat';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { formatDateTime } from '@/utils/format';
 import './Areas.css';
 
 
@@ -153,6 +156,8 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
   const [contractDraft, setContractDraft] = useState(query.contract ?? '');
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [retryCount, setRetryCount] = useState(0);
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState<{ result: AreaImportResult; checked: AreaImportCheck } | null>(null);
   const lastResult = useRef<AreaSearchResult | null>(null);
   const requestId = useRef(0);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -267,9 +272,25 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
               ))}
             </div>
           )}
+          {canCreate && !managerAction && <Button variant="secondary" onClick={() => setImporting(true)}>Nhập từ tập tin</Button>}
           {canCreate && !managerAction && <ButtonLink to={ROUTES.areaCreate}>Thêm mới khu vực</ButtonLink>}
         </div>
       </div>
+
+      {imported && <ImportSummary {...imported} />}
+      {importing && (
+        <AreaImportDialog
+          onClose={() => setImporting(false)}
+          onImported={(result, checked) => {
+            setImporting(false);
+            setImported({ result, checked });
+            setRetryCount((n) => n + 1);
+            areasApi.fetchTreeAsync?.().then((t) => {
+              if (t?.length) setTree(t);
+            });
+          }}
+        />
+      )}
 
       <form className="area-filters" role="search" onSubmit={handleSearch}>
         <div className="area-filters__row">
@@ -667,5 +688,32 @@ function LookupTree({ result, expandAll, onOpen }: LookupTreeProps) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Kết quả lượt nhập; dòng hợp lệ lúc kiểm tra nhưng lỗi lúc lưu được nêu riêng. */
+function ImportSummary({ result, checked }: { result: AreaImportResult; checked: AreaImportCheck }) {
+  const wasValid = new Set(checked.rows.filter((r) => r.valid).map((r) => r.row));
+  const changed = result.rows.filter((r) => !r.valid && wasValid.has(r.row));
+  const title = `Đã nhập ${result.createdCount} khu vực, ${result.errorCount} dòng lỗi`;
+  const report = (
+    <button type="button" className="alert__link" onClick={() => areaImportApi.report(result.importCode).catch(() => undefined)}>
+      Tải báo cáo kết quả
+    </button>
+  );
+  if (changed.length > 0) {
+    const [first] = changed;
+    const more = changed.length > 1 ? ` và ${changed.length - 1} dòng khác` : '';
+    return (
+      <Alert tone="warning" title={title} action={report}>
+        Dòng {first.row} ({first.code}){more} chuyển sang Lỗi vì {first.note?.toLowerCase()}. Các dòng còn hợp lệ vẫn được tạo.
+      </Alert>
+    );
+  }
+  return (
+    <Alert tone="success" title={title} action={report}>
+      Lượt nhập {result.importCode} · {result.fileName} · {result.importedBy} · {formatDateTime(result.importedAt)}. Mỗi khu vực mới có nhật ký
+      "Tạo mới" ghi nguồn là lượt nhập.
+    </Alert>
   );
 }
