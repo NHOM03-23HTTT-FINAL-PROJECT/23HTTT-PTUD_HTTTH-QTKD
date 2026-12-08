@@ -3,6 +3,7 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
 using QTKD.Domain.Identity;
 
 namespace QTKD.Application.Features.Outputs;
@@ -17,14 +18,14 @@ public sealed partial class OutputService
 
     public Task<IReadOnlyList<AreaSourceItem>> AreaSources(Actor actor, Guid? areaId, CancellationToken ct)
     {
-        if (areaId.HasValue) RequireAreaManager(actor);
+        if (areaId.HasValue) RequireHandoverViewer(actor);
         else Staff(actor);
         return repository.AreaSources(actor, areaId, Now, ct);
     }
 
     public async Task<(string Name, Stream Content)> AreaSourceFile(Actor actor, Guid id, int revision, Guid? areaId, CancellationToken ct)
     {
-        if (areaId.HasValue) RequireAreaManager(actor);
+        if (areaId.HasValue) RequireHandoverViewer(actor);
         else Staff(actor);
         var source = await repository.AreaSourceEvidence(actor, id, revision, areaId, Now, ct);
         return (source.EvidenceName, storage.Open(new(id, source.EvidenceName, source.EvidenceSize, "application/octet-stream", source.EvidenceKey)));
@@ -37,12 +38,22 @@ public sealed partial class OutputService
         var reference = SourceKey(request.Reference);
         var areaCode = request.AreaCode?.Trim();
         var areaName = request.AreaName?.Trim();
-        if (!request.Confirmed || reference.Length is < 1 or > 120 || reference.Any(char.IsControl) ||
-            areaCode is not { Length: > 0 and <= 50 } || areaName is not { Length: > 0 and <= 200 } ||
-            areaCode.Any(char.IsControl) || areaName.Any(char.IsControl) ||
-            (sourceId.HasValue ? request.Revision is not > 0 : request.Revision.HasValue))
+        if (sourceId.HasValue ? request.Revision is not > 0 : request.Revision.HasValue)
             throw new BusinessException("OUTPUT_INVALID", 422);
-        if (!ValidFile(upload)) throw new BusinessException("INVALID_FILE", 422);
+        var errors = new Dictionary<string, string>();
+        if (request.ContractId == Guid.Empty) errors["contractId"] = "Chọn hợp đồng.";
+        if (request.ServiceId == Guid.Empty) errors["serviceId"] = "Chọn dịch vụ.";
+        if (request.Quantity is not { } quantity || quantity is < 0 or > 999999999999999.9999m || decimal.Round(quantity, 4) != quantity)
+            errors["quantity"] = "Số lượng phải là số không âm, tối đa 4 chữ số thập phân.";
+        if (request.Unit?.Trim() is not { Length: > 0 and <= 50 }) errors["unit"] = "Chọn đơn vị tính.";
+        if (request.PerformedAt.UtcDateTime.Year is < 1900 or > 9998) errors["performedAt"] = "Nhập ngày thực hiện.";
+        if (reference.Length is < 1 or > 120 || reference.Any(char.IsControl)) errors["reference"] = "Nhập số chứng từ, tối đa 120 ký tự.";
+        if (areaCode is not { Length: > 0 and <= 50 } || areaCode.Any(char.IsControl)) errors["areaCode"] = "Nhập mã khu vực, tối đa 50 ký tự.";
+        if (areaName is not { Length: > 0 and <= 200 } || areaName.Any(char.IsControl)) errors["areaName"] = "Nhập tên khu vực, tối đa 200 ký tự.";
+        if (sourceId.HasValue && request.Reason?.Trim() is not { Length: > 0 and <= 1000 }) errors["reason"] = "Nhập lý do xác nhận lại.";
+        if (!ValidFile(upload)) errors["file"] = "Đính kèm chứng từ đã ký: PDF, Office hoặc ảnh, tối đa 20 MB.";
+        if (!request.Confirmed) errors["confirmed"] = "Xác nhận đã đối chiếu với nhật ký khai thác và chứng từ gốc.";
+        if (errors.Count > 0) throw new BusinessException("OUTPUT_INVALID", 422, new { fieldErrors = errors });
         var reason = sourceId.HasValue ? Reason(request.Reason) : null;
         var id = sourceId ?? Guid.NewGuid();
         var input = new OutputDraft(request.ServiceId, areaId, request.Quantity, request.Unit, request.PerformedAt, reference);
@@ -61,7 +72,19 @@ public sealed partial class OutputService
                     throw new BusinessException("OUTPUT_SOURCE_IDENTITY", 422);
                 var contract = await repository.AreaHandoverContract(actor, areaId, request.ContractId, now, ct);
                 var period = await repository.LockExistingPeriod(contract.ContractId, billing, ct);
-                if (period != null) Open(period);
+                if (period?.Status == VolumeStatus.Locked)
+                    throw new BusinessException("OUTPUT_LOCKED", 409, new
+                    {
+                        period = billing,
+                        fieldErrors = new Dictionary<string, string> { ["performedAt"] = $"Kỳ {PeriodText(billing)} đã khóa." },
+                    });
+                if (previous == null && await repository.AreaSourceWithReference(contract.ContractId, billing, reference, ct) is { } existing)
+                    throw new BusinessException("OUTPUT_SOURCE_REFERENCE_EXISTS", 409, new
+                    {
+                        sourceId = existing,
+                        period = billing,
+                        fieldErrors = new Dictionary<string, string> { ["reference"] = $"Số chứng từ đã được bàn giao trong kỳ {PeriodText(billing)}." },
+                    });
                 now = Now;
                 await ValidateAreaSource(actor, contract, billing, input, now, ct);
                 staged = await Stage(upload!, ct);
@@ -137,9 +160,24 @@ public sealed partial class OutputService
     {
         var signedAt = await repository.SigningCompletedAt(contract, ct);
         var (check, facts) = await Validate(actor, contract, billing, input, signedAt, now, 0, ct);
-        if (check.Error != null) throw new BusinessException(check.Error, 422);
+        if (check.Error != null)
+            throw new BusinessException(check.Error, 422, SourceFieldErrors.TryGetValue(check.Error, out var field)
+                ? new { fieldErrors = new Dictionary<string, string> { [field.Field] = field.Message } } : null);
         return facts!;
     }
+
+    private static readonly Dictionary<string, (string Field, string Message)> SourceFieldErrors = new()
+    {
+        ["OUTPUT_INVALID"] = ("serviceId", "Dịch vụ hoặc đơn vị tính không hợp lệ."),
+        ["OUTPUT_CONTRACT_NOT_SIGNED"] = ("contractId", "Hợp đồng chưa hoàn tất ký đủ hai bên."),
+        ["OUTPUT_SIGNING_EVIDENCE_MISSING"] = ("contractId", "Chưa đủ căn cứ xác minh thời điểm hợp đồng ký đủ hai bên."),
+        ["OUTPUT_BEFORE_CONTRACT_SIGNING"] = ("performedAt", "Ngày thực hiện sớm hơn thời điểm hợp đồng ký đủ hai bên."),
+        ["OUTPUT_OUTSIDE_TERM"] = ("performedAt", "Ngày thực hiện ngoài thời hạn hợp đồng."),
+        ["OUTPUT_AREA_UNAVAILABLE"] = ("serviceId", "Dịch vụ không được phép tại khu vực."),
+        ["OUTPUT_OUTSIDE_SERVICE"] = ("serviceId", "Dịch vụ không có trong hợp đồng tại khu vực."),
+    };
+
+    private static string PeriodText(string billing) => $"{billing[5..]}/{billing[..4]}";
 
     private Task RecordAreaSource(Actor actor, string action, AreaOutputSource source, Guid? outputId, CancellationToken ct) =>
         audit.AppendAsync(new AuditEntry(actor.Id, action, "AreaOutputSource", source.SourceId,
@@ -160,6 +198,13 @@ public sealed partial class OutputService
             SourceKind = AreaSource, SourceKey = source.SourceId.ToString("D").ToUpperInvariant(), AreaSourceId = source.SourceId,
             RecordedBy = actor.Id, RecordedAt = now,
         };
+    }
+
+    private static void RequireHandoverViewer(Actor actor)
+    {
+        if (actor.Role is not (nameof(UserRole.OperationsManager) or nameof(UserRole.OperationsStaff) or nameof(UserRole.Accountant)
+            or nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair)))
+            throw new BusinessException("FORBIDDEN", 403);
     }
 
     private static void RequireAreaManager(Actor actor)
