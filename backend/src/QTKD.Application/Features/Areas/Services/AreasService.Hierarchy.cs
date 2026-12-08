@@ -69,6 +69,7 @@ public sealed partial class AreasService
             throw new BusinessException("VALIDATION", 400, new { field = nameof(dto.Reason), message = "Vui lòng nhập lý do cập nhật." });
         var name = dto.AreaName.Trim();
         await CheckName(area.ParentAreaId, name, area.AreaId, ct);
+        var before = TrackedFields(area);
 
         // ARE-07: the code can change only while no price list, contract or output period references the area.
         var code = AreaValidator.Code(dto.AreaCode) ?? area.AreaCode;
@@ -104,7 +105,8 @@ public sealed partial class AreasService
         area.Capacity = dto.Capacity;
         area.TechnicalDescription = dto.TechnicalDescription;
         area.RowVersion++;
-        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Updated, null, null, dto.Reason.Trim()), ct,
+        var (valueBefore, valueAfter) = FieldChanges(before, TrackedFields(area));
+        await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Updated, null, null, dto.Reason.Trim(), valueBefore, valueAfter), ct,
             DiscardDraft(actor, draftKey, ct));
 
         return await WithHistory(area, ct);
@@ -166,7 +168,8 @@ public sealed partial class AreasService
             sub.RowVersion++;
         }
         await repository.SaveAsync(new(actor.Id, ip, area.AreaId, ParentChanged, null, null,
-            $"Điều chuyển khu vực cấp cha từ '{oldPath}' sang '{newPath}'"), ct);
+            $"Điều chuyển khu vực cấp cha từ '{oldPath}' sang '{newPath}'",
+            Json(new Dictionary<string, string?> { [PathField] = oldPath }), Json(new Dictionary<string, string?> { [PathField] = newPath })), ct);
 
         return await WithHistory(area, ct);
     }

@@ -776,6 +776,131 @@ public sealed class AreasServiceTests
         await Fails(() => new AreasService(repository, new FixedClock(), contracts: linked).GetContractsAsync(sales, "NOPE", new(), default), "NOT_FOUND", 404);
     }
 
+    [Fact]
+    public async Task Update_records_only_the_changed_fields_with_old_and_new_values()
+    {
+        var dto = new UpdateAreaDto { AreaName = "Kho tổng", AreaType = "CANG", AreaM2 = 120, Capacity = 10, RowVersion = 1, Reason = "Đo lại" };
+        await Service().UpdateAreaAsync(actor, null, "KV-KHO", dto, default);
+
+        var audit = Assert.Single(repository.Saved)!;
+        Assert.Equal("""{"areaName":"KV-KHO","areaM2":"100"}""", audit.ValueBefore);
+        Assert.Equal("""{"areaName":"Kho tổng","areaM2":"120"}""", audit.ValueAfter);
+    }
+
+    private static DateTime At(int day, int hour = 3) => new(2026, 11, day, hour, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public async Task History_lists_newest_first_with_field_changes_and_marks_rows_without_old_values()
+    {
+        var an = Guid.NewGuid();
+        repository.History =
+        [
+            new("AREA_CREATED", At(1), null, null, null, "An", UserRole.OperationsManager, an, "nv01"),
+            new("AREA_UPDATED", At(2), null, null, "Cũ", "An", UserRole.OperationsManager, an, "nv01"),
+            new("AREA_UPDATED", At(3), null, null, "Đo lại", "An", UserRole.OperationsManager, an, "nv01",
+                """{"areaM2":"100"}""", """{"areaM2":"120"}"""),
+            new("AREA_HISTORY_EXPORTED", At(4), null, null, "Xuất", "An", UserRole.OperationsManager, an, "nv01"),
+        ];
+
+        var page = await Service().GetHistoryAsync(actor, "KV-KHO", new(), default);
+
+        Assert.Equal(3, page.Total);
+        Assert.Equal(["update", "update", "create"], page.Items.Select(i => i.Action));
+        var change = Assert.Single(page.Items[0].Changes);
+        Assert.Equal(("Diện tích (m²)", "100", "120"), (change.Label, change.Before, change.After));
+        Assert.Equal(("nv01", "Đo lại"), (page.Items[0].ActorCode, page.Items[0].Reason));
+        Assert.True(page.Items[1].BeforeMissing);
+        Assert.Equal(an, Assert.Single(page.Actors).Id);
+    }
+
+    [Fact]
+    public async Task History_includes_parent_suspensions_and_moves_that_reached_the_area()
+    {
+        repository.HistoryByArea = id =>
+            id == block.AreaId ? [new("AREA_CREATED", At(2), null, null, null, "An", UserRole.OperationsManager)]
+            : id == bai.AreaId ? [new("AREA_STATUS_CHANGED", At(1), "Active", "Suspended", "Trước khi tạo", "An", UserRole.OperationsManager),
+                new("AREA_STATUS_CHANGED", At(3), "Active", "Suspended", "Bảo trì", "An", UserRole.OperationsManager),
+                new("AREA_STATUS_CHANGED", At(4), "Suspended", "Active", "Xong", "An", UserRole.OperationsManager)]
+            : id == cang.AreaId ? [new("AREA_PARENT_CHANGED", At(5), null, null, "Điều chuyển", "An", UserRole.OperationsManager)]
+            : [];
+
+        var items = (await Service().GetHistoryAsync(actor, "KV-BLOCK", new(), default)).Items;
+
+        Assert.Equal([("parent", "KV-CANG"), ("suspend", "KV-BAI"), ("create", null)],
+            items.Select(i => (i.Action, i.InheritedFrom)));
+        Assert.Equal(("Hoạt động", "Tạm ngưng"), (items[1].StatusBefore, items[1].StatusAfter));
+    }
+
+    [Fact]
+    public async Task History_filters_by_business_date_actor_and_action()
+    {
+        Guid an = Guid.NewGuid(), binh = Guid.NewGuid();
+        repository.History =
+        [
+            new("AREA_CREATED", At(1), null, null, null, "An", UserRole.OperationsManager, an),
+            // 18:00 UTC on the 2nd is already the 3rd in Vietnam.
+            new("AREA_UPDATED", At(2, 18), null, null, "Sửa", "Bình", UserRole.OperationsManager, binh),
+            new("AREA_SERVICES_UPDATED", At(5), null, null, "Dịch vụ", "An", UserRole.OperationsManager, an),
+        ];
+        Task<AreaHistoryPageDto> Query(AreaHistoryQuery q) => Service().GetHistoryAsync(actor, "KV-KHO", q, default);
+
+        Assert.Equal(["update"], (await Query(new(From: new DateOnly(2026, 11, 3), To: new DateOnly(2026, 11, 3)))).Items.Select(i => i.Action));
+        Assert.Equal(["services", "create"], (await Query(new(ActorId: an))).Items.Select(i => i.Action));
+        Assert.Equal(["services"], (await Query(new(Action: "services"))).Items.Select(i => i.Action));
+        Assert.Equal(2, (await Query(new(ActorId: an))).Actors.Count);
+        await Fails(() => Query(new(From: new DateOnly(2026, 11, 5), To: new DateOnly(2026, 11, 1))), "VALIDATION", 422);
+        await Fails(() => Query(new(Action: "delete")), "VALIDATION", 422);
+    }
+
+    [Theory]
+    [InlineData("OperationsStaff")]
+    [InlineData("Accountant")]
+    [InlineData("SalesManager")]
+    public async Task Only_operations_manager_and_board_see_or_export_history(string role)
+    {
+        var other = new Actor(Guid.NewGuid(), role, Guid.NewGuid(), "X");
+        await Fails(() => Service().GetHistoryAsync(other, "KV-KHO", new(), default), "FORBIDDEN", 403);
+        await Fails(() => Service().ExportHistoryAsync(other, null, "KV-KHO", new("xlsx"), default), "FORBIDDEN", 403);
+        Assert.Empty(repository.Saved);
+
+        var board = new Actor(Guid.NewGuid(), "BoardMember", Guid.NewGuid(), "GĐ");
+        Assert.Equal(0, (await Service().GetHistoryAsync(board, "KV-KHO", new(), default)).Total);
+    }
+
+    private sealed class CapturingReports : IReportWriter
+    {
+        public ReportDocument? Document;
+        public ReportFormat Format;
+        public byte[] Write(ReportDocument document, ReportFormat format)
+        {
+            (Document, Format) = (document, format);
+            return [1, 2, 3];
+        }
+    }
+
+    [Fact]
+    public async Task Export_uses_the_filter_and_records_the_export()
+    {
+        repository.History =
+        [
+            new("AREA_CREATED", At(1), null, null, null, "An", UserRole.OperationsManager),
+            new("AREA_STATUS_CHANGED", At(2), "Active", "Suspended", "Bảo trì", "An", UserRole.OperationsManager),
+        ];
+        var reports = new CapturingReports();
+        var service = new AreasService(repository, TimeProvider.System, reports: reports);
+
+        await Fails(() => service.ExportHistoryAsync(actor, null, "KV-KHO", new("docx"), default), "VALIDATION", 422);
+        var file = await service.ExportHistoryAsync(actor, "10.0.0.1", "KV-KHO", new("PDF", Action: "suspend"), default);
+
+        Assert.Equal(ReportFormat.Pdf, reports.Format);
+        Assert.Equal("application/pdf", file.ContentType);
+        Assert.EndsWith(".pdf", file.FileName);
+        var row = Assert.Single(reports.Document!.Rows);
+        Assert.Equal(["Tạm ngưng", "Hoạt động → Tạm ngưng", "Bảo trì"], new[] { row[2], row[3], row[5] });
+        Assert.Contains(reports.Document.Meta, m => m.Contains("hành động Tạm ngưng"));
+        Assert.Equal("AREA_HISTORY_EXPORTED", Assert.Single(repository.Saved)!.Action);
+    }
+
     private sealed class FakeRepository : IAreaRepository
     {
         public readonly List<Area> Areas = [];

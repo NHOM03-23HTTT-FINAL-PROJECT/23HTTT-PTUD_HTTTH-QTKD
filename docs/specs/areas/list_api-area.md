@@ -26,6 +26,15 @@ Nguồn: `frontend/src/features/areas/api/areasApi.ts` và `frontend/src/mocks/a
 | PUT | `/areas/{code}/services` | `areasApi.setServices` | `{serviceNames, since, reason}` |
 | POST | `/areas/{code}/status` | `areasApi.changeStatus` | `{baseVersion, status, reason}` |
 
+## Lịch sử biến động (SYS-ARE-16)
+
+Chỉ Trưởng phòng Khai thác và Ban Giám đốc; vai trò khác nhận 403 `FORBIDDEN`.
+
+| Method | Endpoint | Ghi chú |
+|---|---|---|
+| GET | `/areas/{code}/history?from&to&actorId&action&page&size` | `action` = `create \| update \| parent \| suspend \| reactivate \| services \| staff`; `size` 10/20/50. Trả `actors` (người đã thao tác) và `items` mới nhất trước, gồm `changes` (cũ → mới), `beforeMissing`, `inheritedFrom` (sự kiện của khu vực cha) |
+| POST | `/areas/{code}/history/exports` | CSRF; `{format: xlsx \| pdf, from, to, actorId, action}` → tập tin; ghi audit `AREA_HISTORY_EXPORTED` |
+
 ## Phụ thuộc module Sprint 2/3
 
 Nhóm `priceLists` phụ thuộc module Bảng giá. Nên giữ endpoint nhưng trả rỗng ở Sprint 1.

@@ -100,11 +100,13 @@ public sealed record AreaReferenceCounts(int PriceLists, int Contracts, int Outp
 public sealed record AreaUserRecord(Guid UserId, string FullName, string Username, UserRole Role, UserStatus Status);
 
 /// <summary>A new qtkd.audit_log row for entity_type 'Area'. acted_at is set by the database.</summary>
+/// <remarks>ValueBefore/ValueAfter hold a JSON object of the changed fields.</remarks>
 public sealed record AreaAuditEntry(Guid ActorId, string? IpAddress, Guid AreaId, string Action,
-    string? StatusBefore, string? StatusAfter, string? Note);
+    string? StatusBefore, string? StatusAfter, string? Note, string? ValueBefore = null, string? ValueAfter = null);
 
 public sealed record AreaHistoryRecord(string Action, DateTime ActedAt, string? StatusBefore, string? StatusAfter,
-    string? Note, string? ActorName, UserRole? ActorRole);
+    string? Note, string? ActorName, UserRole? ActorRole, Guid? ActorId = null, string? ActorUsername = null,
+    string? ValueBefore = null, string? ValueAfter = null);
 
 public interface IAreaContractSource
 {

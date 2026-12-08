@@ -195,4 +195,29 @@ public class AreasController : ControllerBase
     [ProducesResponseType(typeof(AreaContractsDto), StatusCodes.Status200OK)]
     public async Task<AreaContractsDto> GetContracts(string idOrCode, [FromQuery] AreaContractQuery query, CancellationToken ct) =>
         await _service.GetContractsAsync(await _actor.Get(ct), idOrCode, query, ct);
+
+    /// <summary>
+    /// Dòng thời gian biến động của khu vực, mới nhất trước; chỉ Trưởng phòng Khai thác và Ban Giám đốc.
+    /// </summary>
+    [HttpGet("{idOrCode}/history")]
+    [Authorize(Policy = "areas.view")]
+    [ProducesResponseType(typeof(AreaHistoryPageDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<AreaHistoryPageDto> GetHistory(string idOrCode, [FromQuery] AreaHistoryQuery query, CancellationToken ct) =>
+        await _service.GetHistoryAsync(await _actor.Get(ct), idOrCode, query, ct);
+
+    /// <summary>
+    /// Xuất lịch sử biến động theo điều kiện lọc ra .xlsx hoặc .pdf và ghi nhận lượt xuất.
+    /// </summary>
+    [HttpPost("{idOrCode}/history/exports")]
+    [Authorize(Policy = "areas.view")]
+    [RequireCsrf]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ExportHistory(string idOrCode, [FromBody] AreaHistoryExportRequest request, CancellationToken ct)
+    {
+        var file = await _service.ExportHistoryAsync(await _actor.Get(ct), Ip, idOrCode, request, ct);
+        return File(file.Content, file.ContentType, file.FileName);
+    }
 }
