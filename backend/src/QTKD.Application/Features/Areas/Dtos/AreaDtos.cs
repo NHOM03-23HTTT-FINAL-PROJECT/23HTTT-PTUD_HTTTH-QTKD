@@ -284,3 +284,43 @@ public class AreaContractsDto
     public int Page { get; set; } = 1;
     public int Size { get; set; } = 10;
 }
+
+/// <summary>From/To are business-calendar dates, both inclusive.</summary>
+public sealed record AreaHistoryQuery(DateOnly? From = null, DateOnly? To = null, Guid? ActorId = null, string? Action = null,
+    int Page = 1, int Size = 20);
+
+public sealed record AreaHistoryExportRequest(string Format, DateOnly? From = null, DateOnly? To = null, Guid? ActorId = null,
+    string? Action = null);
+
+public sealed record AreaFieldChangeDto(string Field, string Label, string? Before, string? After);
+
+public sealed record AreaHistoryActorDto(Guid Id, string Code, string Name);
+
+public class AreaHistoryEventDto
+{
+    public string At { get; set; } = string.Empty;
+    public string? ActorCode { get; set; }
+    public string ActorName { get; set; } = string.Empty;
+    public string Action { get; set; } = string.Empty;
+    public string ActionLabel { get; set; } = string.Empty;
+    public string? StatusBefore { get; set; }
+    public string? StatusAfter { get; set; }
+    public List<AreaFieldChangeDto> Changes { get; set; } = [];
+    /// <summary>True for rows written before the old values were recorded.</summary>
+    public bool BeforeMissing { get; set; }
+    public string? Detail { get; set; }
+    public string? Reason { get; set; }
+    /// <summary>Code of the parent area whose change reached this area.</summary>
+    public string? InheritedFrom { get; set; }
+}
+
+public class AreaHistoryPageDto
+{
+    public int Total { get; set; }
+    public int Page { get; set; }
+    public int Size { get; set; }
+    public List<AreaHistoryActorDto> Actors { get; set; } = [];
+    public List<AreaHistoryEventDto> Items { get; set; } = [];
+}
+
+public sealed record AreaReportFile(byte[] Content, string FileName, string ContentType);

@@ -57,6 +57,34 @@ export type AreaHistoryEntry = {
   requestId?: string;
 };
 
+export type AreaHistoryAction = 'create' | 'update' | 'parent' | 'suspend' | 'reactivate' | 'services' | 'staff';
+
+/** Một sự kiện trên tab Lịch sử biến động, giá trị đúng như lúc ghi nhật ký. */
+export type AreaHistoryEvent = {
+  at: string;
+  actorCode: string | null;
+  actorName: string;
+  action: AreaHistoryAction;
+  actionLabel: string;
+  statusBefore: string | null;
+  statusAfter: string | null;
+  changes: { field: string; label: string; before: string | null; after: string | null }[];
+  beforeMissing: boolean;
+  detail: string | null;
+  reason: string | null;
+  inheritedFrom: string | null;
+};
+
+export type AreaHistoryQuery = { from: string; to: string; actorId: string; action: AreaHistoryAction | ''; page: number; size: number };
+
+export type AreaHistoryPage = {
+  total: number;
+  page: number;
+  size: number;
+  actors: { id: string; code: string; name: string }[];
+  items: AreaHistoryEvent[];
+};
+
 /** Hồ sơ khu vực đã lưu: cấp và đường dẫn phân cấp do hệ thống tính. */
 export type Area = {
   /** AreaId bất biến; mã khu vực có thể đổi khi chưa phát sinh giao dịch (04.8). */

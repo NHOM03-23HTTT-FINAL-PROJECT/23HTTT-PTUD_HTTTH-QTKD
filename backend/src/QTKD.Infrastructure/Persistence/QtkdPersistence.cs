@@ -62,6 +62,7 @@ public static class QtkdPersistence
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IIdentityRepository, IdentityRepository>();
         services.AddScoped<IAreaRepository, AreaRepository>();
+        services.AddSingleton<IReportWriter, QTKD.Infrastructure.Reports.ReportWriter>();
         return services;
     }
 
