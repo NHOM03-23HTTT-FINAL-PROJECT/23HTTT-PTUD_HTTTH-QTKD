@@ -58,7 +58,7 @@ export type AreaDetailState = {
 /** Hộp thoại thao tác chỉ dành cho Trưởng phòng Khai thác. */
 type Operation = { kind: 'staff' } | { kind: 'end-staff'; person: AreaStaff } | { kind: 'services' } | { kind: 'status' };
 
-type TabKey = 'tong-quan' | 'phan-khu-con' | 'dich-vu' | 'nhan-su' | 'bang-gia' | 'hop-dong' | 'lich-su';
+type TabKey = 'tong-quan' | 'phan-khu-con' | 'dich-vu' | 'nhan-su' | 'bang-gia' | 'hop-dong' | 'ban-giao' | 'lich-su';
 
 const TABS: { key: TabKey; label: string; group?: AreaRecordGroup }[] = [
   { key: 'tong-quan', label: 'Tổng quan' },
@@ -67,6 +67,7 @@ const TABS: { key: TabKey; label: string; group?: AreaRecordGroup }[] = [
   { key: 'nhan-su', label: 'Nhân sự phụ trách', group: 'staff' },
   { key: 'bang-gia', label: 'Bảng giá dịch vụ', group: 'priceLists' },
   { key: 'hop-dong', label: 'Hợp đồng & Sản lượng', group: 'contracts' },
+  { key: 'ban-giao', label: 'Bàn giao sản lượng' },
   { key: 'lich-su', label: 'Lịch sử biến động' },
 ];
 
@@ -129,7 +130,7 @@ export function AreaNotFound() {
 function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next: Area) => void }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [changingParent, setChangingParent] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -142,6 +143,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
   const canUpdate = can('areas.update');
   // Phân công nhân sự, gán dịch vụ, tạm ngưng: chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4).
   const canManage = can('areas.manage');
+  const canHandOver = user?.primaryRole.code === 'TP_KT';
 
   // Các lối tắt quản lý mở đúng hộp thoại sau khi Trưởng phòng chọn khu vực từ sidebar.
   const requestedAction = searchParams.get('action');
@@ -439,7 +441,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       {tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
       {tab === 'hop-dong' && <ContractsTab area={area} />}
       {tab === 'hop-dong' && <AreaOutputsTab area={area} />}
-      {tab === 'hop-dong' && canManage && <AreaOutputHandovers area={area} />}
+      {tab === 'ban-giao' && <AreaOutputHandovers area={area} canHandOver={canHandOver} />}
       {tab === 'lich-su' && <AreaHistoryTab area={area} />}
 
       {changingParent && (
