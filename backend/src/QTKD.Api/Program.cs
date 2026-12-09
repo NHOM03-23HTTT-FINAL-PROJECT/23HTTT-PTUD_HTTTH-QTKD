@@ -184,6 +184,7 @@ builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesManagerDashb
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AccountingDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.LegalDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.BoardDashboardService>();
+builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AdminActivityService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsStaffDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsManagerDashboardService>();
 builder.Services.AddScoped<ICustomerStatusSource, PostgresCustomerStatusSource>();
@@ -199,6 +200,15 @@ builder.Services.AddOptions<NotificationDeliveryOptions>().BindConfiguration("No
 builder.Services.AddHostedService<NotificationDeliveryWorker>();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<AreasService>();
+builder.Services.AddScoped<QTKD.Application.Features.Areas.Import.AreaImportService>();
+builder.Services.AddScoped<IAreaImportRepository, QTKD.Infrastructure.Repositories.AreaImportRepository>();
+builder.Services.AddSingleton<IAreaImportWorkbook, QTKD.Infrastructure.Reports.AreaImportWorkbook>();
+builder.Services.AddHttpClient<IAreaGeocoder, QTKD.Infrastructure.Reports.NominatimGeocoder>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Geocoding:BaseUrl"] ?? "https://nominatim.openstreetmap.org/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("QTKD-ERP/1.0");
+});
 
 var app = builder.Build();
 app.Use(async (context, next) =>

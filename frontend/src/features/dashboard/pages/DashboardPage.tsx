@@ -5,12 +5,12 @@ import { ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { ROUTES } from '@/constants/routes';
 import { useNotifications } from '@/features/notifications/hooks/useNotifications';
+import { ActivityDashboardPage } from './ActivityDashboardPage';
 import { DashboardHeader, PendingTasksCard, StatGrid } from '../components/DashboardCards';
 import {
   AccountingWorkspace,
   LegalWorkspace,
   BoardWorkspace,
-  AdminWorkspace,
   OperationsManagerWorkspace,
   OperationsStaffWorkspace,
   OperationsWorkspace,
@@ -210,7 +210,7 @@ export function DashboardPage() {
   }
 
   if (user.primaryRole.code === 'QTHT') {
-    return <AdminWorkspace user={user} forbidden={forbidden} />;
+    return <ActivityDashboardPage forbidden={forbidden} />;
   }
 
   const greeting = opsData

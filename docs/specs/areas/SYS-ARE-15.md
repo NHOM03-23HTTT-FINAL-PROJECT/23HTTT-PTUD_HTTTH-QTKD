@@ -23,7 +23,9 @@
 |---|---|---|
 | Nhân viên Kinh doanh | Hợp đồng do mình phụ trách. | Đầy đủ. |
 | Trưởng phòng Kinh doanh | Hợp đồng của phòng mình quản lý. | Đầy đủ. |
-| Nhân viên, Trưởng phòng Pháp chế; Ban Giám đốc | Hợp đồng trong phạm vi được giao duyệt hoặc theo dõi. | Đầy đủ. |
+| Trưởng phòng Pháp chế | Mọi hợp đồng, mở được hồ sơ ở chế độ đọc. | Đầy đủ. |
+| Nhân viên Pháp chế | Hợp đồng trong phạm vi được giao duyệt hoặc theo dõi. | Đầy đủ. |
+| Ban Giám đốc | Mọi hợp đồng, mở được hồ sơ ở chế độ đọc. Mở hồ sơ khách hàng ở chế độ chỉ đọc (định danh và liên hệ); Pháp chế cũng vậy. | Đầy đủ. |
 | Nhân viên Khai thác | Hợp đồng Có hiệu lực tại khu vực được phân công và khu vực con của khu vực đó. | Rút gọn. |
 | Trưởng phòng Khai thác | Hợp đồng Có hiệu lực tại khu vực. | Rút gọn. |
 

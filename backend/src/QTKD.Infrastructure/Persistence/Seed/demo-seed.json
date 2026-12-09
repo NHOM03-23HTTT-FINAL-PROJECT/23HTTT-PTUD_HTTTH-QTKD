@@ -355,6 +355,10 @@
       },
       {
         "role": "LegalStaff",
+        "permission_code": "areas.view"
+      },
+      {
+        "role": "LegalStaff",
         "permission_code": "contracts.view"
       },
       {
@@ -364,6 +368,10 @@
       {
         "role": "LegalStaff",
         "permission_code": "approvals.review-legal"
+      },
+      {
+        "role": "LegalManager",
+        "permission_code": "areas.view"
       },
       {
         "role": "LegalManager",

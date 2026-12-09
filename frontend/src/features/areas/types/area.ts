@@ -1,3 +1,4 @@
+import type { ContractStatus, RenewalStatus } from '@/features/contracts/types/contract';
 import type { SessionCheck } from '@/features/auth/types/auth';
 
 export type AreaStatus = 'active' | 'suspended';
@@ -54,6 +55,34 @@ export type AreaHistoryEntry = {
   reason?: string;
   /** Idempotency-Key của yêu cầu, để trả lại đúng kết quả khi thử lại. */
   requestId?: string;
+};
+
+export type AreaHistoryAction = 'create' | 'update' | 'parent' | 'suspend' | 'reactivate' | 'services' | 'staff';
+
+/** Một sự kiện trên tab Lịch sử biến động, giá trị đúng như lúc ghi nhật ký. */
+export type AreaHistoryEvent = {
+  at: string;
+  actorCode: string | null;
+  actorName: string;
+  action: AreaHistoryAction;
+  actionLabel: string;
+  statusBefore: string | null;
+  statusAfter: string | null;
+  changes: { field: string; label: string; before: string | null; after: string | null }[];
+  beforeMissing: boolean;
+  detail: string | null;
+  reason: string | null;
+  inheritedFrom: string | null;
+};
+
+export type AreaHistoryQuery = { from: string; to: string; actorId: string; action: AreaHistoryAction | ''; page: number; size: number };
+
+export type AreaHistoryPage = {
+  total: number;
+  page: number;
+  size: number;
+  actors: { id: string; code: string; name: string }[];
+  items: AreaHistoryEvent[];
 };
 
 /** Hồ sơ khu vực đã lưu: cấp và đường dẫn phân cấp do hệ thống tính. */
@@ -297,21 +326,43 @@ export type AreaPriceList = {
 export type AreaContract = {
   code: string;
   customer: string;
+  /** Mức thông tin rút gọn không có mã khách hàng, mã số thuế và loại hợp đồng. */
+  customerCode: string | null;
+  taxCode: string | null;
+  contractType: string | null;
+  services: { serviceName: string; areaCode: string }[];
   from: string;
   to: string;
-  /** Sản lượng của hợp đồng tại khu vực trong kỳ gần nhất. */
-  volume: number;
-  volumeUnit: 'container' | 'TEU-ngày';
+  status: ContractStatus;
+  renewalStatus: RenewalStatus | null;
+  owner: string;
+  daysRemaining: number | null;
+  needsCoordination: boolean;
+  canOpen: boolean;
 };
 
-export type AreaOutput = {
-  /** Kỳ sản lượng gần nhất, ví dụ "09/2026". */
-  period: string;
-  /** Số container nâng hạ trong kỳ. */
-  lifts: number;
-  storageTeuDays: number;
-  /** Số kỳ sản lượng đã ghi nhận tại khu vực (tham chiếu ARE-07). */
-  periods: number;
+export type AreaContractList = {
+  level: 'full' | 'limited';
+  summary: {
+    active: number;
+    expiring: number;
+    needsCoordination: number;
+    outOfScopeActive: number | null;
+    outOfScopeExpiring: number | null;
+  };
+  items: AreaContract[];
+  total: number;
+};
+
+export type AreaContractQuery = {
+  q: string;
+  status: string;
+  contractType: string;
+  renewalStatus: string;
+  expiringOnly: boolean;
+  includeChildren: boolean;
+  page: number;
+  size: number;
 };
 
 export type AreaRecordGroup = 'services' | 'staff' | 'priceLists' | 'contracts';
@@ -320,7 +371,8 @@ export type AreaRecordData = {
   services: AreaService[];
   staff: AreaStaff[];
   priceLists: AreaPriceList[];
-  contracts: { items: AreaContract[]; output: AreaOutput | null };
+  /** null: không có quyền xem hợp đồng. */
+  contracts: AreaContractList | null;
 };
 
 export class AreaRecordsError extends Error {
@@ -439,4 +491,41 @@ export class AreaSearchError extends Error {
     this.code = code;
     this.sessionStatus = extra.sessionStatus;
   }
+}
+
+/** Kỳ dạng yyyy-MM, chuỗi rỗng là chưa chọn. */
+export interface AreaOutputQuery {
+  from: string;
+  to: string;
+  customer: string;
+  service: string;
+  subArea: string;
+  includeChildren: boolean;
+}
+
+export type AreaOutputPeriodStatus = 'open' | 'reconciled' | 'locked';
+
+export interface AreaOutputRow {
+  period: string;
+  customer: string;
+  contractId: string;
+  contract: string;
+  service: string;
+  quantity: number;
+  unit: string;
+  areaId: string;
+  areaCode: string;
+  areaName: string;
+  periodStatus: AreaOutputPeriodStatus;
+}
+
+export interface AreaOutputs {
+  from: string;
+  to: string;
+  canOpenOutputs: boolean;
+  totals: { unit: string; quantity: number }[];
+  customers: string[];
+  services: string[];
+  subAreas: { code: string; name: string }[];
+  items: AreaOutputRow[];
 }

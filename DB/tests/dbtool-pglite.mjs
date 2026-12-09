@@ -103,17 +103,17 @@ try {
     assert.match(r.out, new RegExp(`${migrationCount} applied, 0 pending`));
     r = await run(port, 'check');
     assert.equal(r.code, 0, r.out);
-    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 45);
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 46);
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('customer_profile_data','customer_operation','customer_status_outbox','customer_status_delegation')"), 0);
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('contract_appendix_detail','signing_evidence','mail_outbox') AND rowsecurity"), 3, 'appendix and signing tables exist with RLS enabled');
     for (const role of ['anon', 'authenticated'])
       for (const table of ['customer', 'notification', 'idempotency_request', 'contract_appendix_detail', 'signing_evidence', 'mail_outbox',
-        'area_output_source', 'volume_line_version', 'volume_period_version',
+        'area_import', 'area_output_source', 'volume_line_version', 'volume_period_version',
         'output_reconciliation_hold', 'output_unlock', 'output_unlock_evidence', 'output_unlock_line']) {
         const result = await db.query('SELECT has_table_privilege($1, $2, $3) AS allowed', [role, 'qtkd.' + table, 'SELECT,INSERT,UPDATE,DELETE']);
         assert.equal(result.rows[0].allowed, false, role + ' must not have direct access to ' + table);
       }
-    assert.equal(await count(db, "SELECT count(*) n FROM qtkd.role_permission"), 64, 'grants bootstrapped by migration');
+    assert.equal(await count(db, "SELECT count(*) n FROM qtkd.role_permission"), 66, 'grants bootstrapped by migration');
     assert.equal(await count(db, `SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename='ef_migrations_history' AND rowsecurity`), 1);
     r = await run(port, 'seed');
     assert.equal(r.code, 0, r.out);

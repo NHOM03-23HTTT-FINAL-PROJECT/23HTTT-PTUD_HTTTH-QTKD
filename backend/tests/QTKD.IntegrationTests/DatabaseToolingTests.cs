@@ -174,7 +174,8 @@ public sealed class DatabaseToolingTests
         // Grants bootstrapped by 0003 plus grants added later in the same `SELECT 'Role', unnest(ARRAY[...])` form.
         var sql = MigrationSql.Read("202611020003_identity") + "\n" + MigrationSql.Read("202611030004_approval_assignment")
             + "\n" + MigrationSql.Read("20261119000500_OutputWorkflow") + "\n" + MigrationSql.Read("20261120000100_PriceEffectivity")
-            + "\n" + MigrationSql.Read("20261125000300_AreaRolePermissions");
+            + "\n" + MigrationSql.Read("20261125000300_AreaRolePermissions")
+            + "\n" + MigrationSql.Read("20261207000100_LegalAreaView");
         var data = Fixture();
         foreach (var role in data.Rows("role_definition").Select(r => r["role"]!.GetValue<string>()))
         {
@@ -196,7 +197,7 @@ public sealed class DatabaseToolingTests
         var tables = source["tables"]!.AsObject().ToDictionary(t => t.Key, t => t.Value!.AsArray().Select(c => c!.GetValue<string>()).ToList());
         var entities = Model.GetEntityTypes().ToDictionary(e => e.GetTableName()!);
         Assert.Equal(231, tables.Values.Sum(c => c.Count));
-        Assert.Equal(["area_output_source", "contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "customer_contact", "document_draft", "idempotency_request", "mail_outbox", "output_reconciliation_hold",
+        Assert.Equal(["area_import", "area_output_source", "contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "customer_contact", "document_draft", "idempotency_request", "mail_outbox", "output_reconciliation_hold",
             "output_unlock", "output_unlock_evidence", "output_unlock_line", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence",
             "volume_line_version", "volume_period_version"],
             entities.Keys.Where(t => !tables.ContainsKey(t)).Order().ToArray());
@@ -207,7 +208,7 @@ public sealed class DatabaseToolingTests
             ["login_session"] = ["last_activity_at", "logout_token_hash", "remember", "revocation_reason"],
             ["attachment"] = ["content_type", "file_size", "volume_line_id"],
             ["volume_line"] = ["area_code_snapshot", "area_name_snapshot", "area_source_id", "area_source_revision", "confirmation_status", "confirmed_at", "confirmed_by",
-                "performed_at", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
+                "performed_at", "public_code", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
             ["volume_period"] = ["active_unlock_id", "return_reason", "revision", "submitted_at", "submitted_by", "submitted_revision"],
             ["payment_statement"] = ["volume_period_version_id"],
             ["customer"] = ["created_at", "created_by", "customer_code", "flow_revision", "profile_updated_at", "service_groups", "status_basis",
@@ -286,7 +287,12 @@ public sealed class DatabaseToolingTests
             var metadata = assembly.CreateMigration(assembly.Migrations[metadataId], db.Database.ProviderName!);
             Assert.Empty(metadata.UpOperations); Assert.Empty(metadata.DownOperations);
         }
-        Assert.Equal(names.Select(name => name.Split('_')[0]).Distinct().Count() + metadataNames.Length, ids.Count);
+        var migrationSql = ids.Select(id => assembly.CreateMigration(assembly.Migrations[id], db.Database.ProviderName!))
+            .SelectMany(migration => migration.UpOperations)
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>()
+            .Select(operation => operation.Sql)
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(names.Select(MigrationSql.Read).Order(StringComparer.Ordinal), migrationSql);
     }
 
     [Fact]

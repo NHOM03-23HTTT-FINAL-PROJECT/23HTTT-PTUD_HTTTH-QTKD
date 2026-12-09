@@ -10,7 +10,7 @@ public static class AreaValidator
     private const int DefaultPageSize = 20;
 
     // A filter value is either a type code or its Vietnamese label; rows store both spellings.
-    private static readonly Dictionary<string, string[]> TypeAliases = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, string[]> TypeAliases = new(StringComparer.Ordinal)
     {
         ["CANG"] = ["CANG", "Cảng"],
         ["CAU_BEN"] = ["CAU_BEN", "Cầu bến"],

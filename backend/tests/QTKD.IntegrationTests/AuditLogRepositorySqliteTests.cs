@@ -55,6 +55,22 @@ public sealed class AuditLogRepositorySqliteTests : IDisposable
         Guid? entity = null, string? action = null, int page = 1, int size = 20) => new(from, to, actor, type, entity, action, page, size);
 
     [Fact]
+    public async Task Department_filter_uses_the_actors_current_department()
+    {
+        var sales = Guid.NewGuid();
+        db.Set<UserAccount>().Single(u => u.UserId == alice).DepartmentId = sales;
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        Add(alice, "LOGIN_SUCCESS", 1);
+        Add(bob, "LOGIN_SUCCESS", 2);
+
+        var (items, total) = await new AuditLogRepository(db)
+            .SearchAsync(new AuditQuery(null, null, null, null, null, null, 1, 20, sales), default);
+
+        Assert.Equal((1, alice), (total, items.Single().ActorId));
+    }
+
+    [Fact]
     public async Task Search_filters_newest_first_with_actor_name_and_pages()
     {
         var old = Add(alice, "CONTRACT_CREATED", 1);

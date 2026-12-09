@@ -13,7 +13,8 @@ namespace QTKD.Application.Features.Areas;
 /// every write in the audit log in the same save as the change.
 /// </summary>
 public sealed partial class AreasService(IAreaRepository repository, TimeProvider clock, IDocumentDraftRepository? drafts = null,
-    IAreaPriceListSource? prices = null, IAreaContractSource? contracts = null)
+    IAreaPriceListSource? prices = null, IAreaContractSource? contracts = null, IReportWriter? reports = null,
+    IAreaOutputSource? outputs = null)
 {
     private const int MaxLevel = 3;
 

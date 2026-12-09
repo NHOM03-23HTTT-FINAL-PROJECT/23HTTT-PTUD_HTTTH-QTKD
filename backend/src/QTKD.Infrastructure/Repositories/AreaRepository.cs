@@ -139,7 +139,7 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
             {
                 LogId = Guid.NewGuid(), EntityType = AuditEntityType, EntityId = audit.AreaId, Action = audit.Action,
                 ActorId = audit.ActorId, StatusBefore = audit.StatusBefore, StatusAfter = audit.StatusAfter,
-                Note = audit.Note, IpAddress = audit.IpAddress,
+                Note = audit.Note, IpAddress = audit.IpAddress, ValueBefore = audit.ValueBefore, ValueAfter = audit.ValueAfter,
             });
         }
         if (alongside is null)
@@ -160,7 +160,8 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
                from u in users.DefaultIfEmpty()
                orderby l.ActedAt
                select new AreaHistoryRecord(l.Action, l.ActedAt, l.StatusBefore, l.StatusAfter, l.Note,
-                   u == null ? null : u.FullName, u == null ? null : u.Role))
+                   u == null ? null : u.FullName, u == null ? null : u.Role, l.ActorId, u == null ? null : u.Username,
+                   l.ValueBefore, l.ValueAfter))
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<AffectedContractItem>> AffectedContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct)

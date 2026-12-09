@@ -28,6 +28,7 @@ public sealed class AuditLogRepository(QtkdDbContext db) : IAuditLogRepository
         if (query.EntityType is { } type) logs = logs.Where(l => l.EntityType == type);
         if (query.EntityId is { } entity) logs = logs.Where(l => l.EntityId == entity);
         if (query.Action is { } action) logs = logs.Where(l => l.Action == action);
+        if (query.DepartmentId is { } department) logs = logs.Where(l => Users.Any(u => u.UserId == l.ActorId && u.DepartmentId == department));
 
         var total = await logs.CountAsync(ct);
         var items = await WithActor(logs

@@ -33,6 +33,9 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
   const [error, setError] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<number>();
   const { period, lines, groups, blockers, warnings } = data;
+  const blockerIds = new Set(blockers);
+  const blockedLines = lines.filter(line => blockerIds.has(line.id));
+  const unreceivedSourceCount = blockers.length - blockedLines.length;
   const hasMultipleGroups = groups.length > 1;
   const review = period.status === 'Confirmed';
   const manager = user?.permissions.has('outputs.lock');
@@ -75,10 +78,14 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
     ]} /></Panel>
     {period.returnReason && <Notice tone="warning">Yêu cầu hoàn thiện: {period.returnReason}</Notice>}
     {warnings.length > 0 && <Notice tone="warning"><strong>Thiếu bảng giá Effective</strong><p>{warnings.join(', ')}. Sản lượng hợp lệ vẫn có thể được khóa.</p></Notice>}
+    {unreceivedSourceCount > 0 && period.status !== 'Locked' && <Notice tone="danger">
+      Còn {unreceivedSourceCount} nguồn ARE chờ tiếp nhận trước khi trình hoặc khóa kỳ.
+      {user?.permissions.has('outputs.create') && <> <Link to={ROUTES.outputSources}>Xem nguồn bàn giao</Link></>}
+    </Notice>}
     {Boolean(data.blockerDetails?.length) && period.status !== 'Locked' && <LockBlockers blockers={data.blockerDetails ?? []} lines={lines} />}
-    {blockers.length > 0 && !data.blockerDetails?.length && period.status !== 'Locked' && <Notice tone="danger">
-      {lines.length ? `Còn ${blockers.length} dòng chưa đủ điều kiện khóa kỳ.` : 'Kỳ chưa có bản ghi sản lượng.'}
-      <ul>{lines.filter(line => blockers.includes(line.id)).map(line => {
+    {blockedLines.length > 0 && !data.blockerDetails?.length && period.status !== 'Locked' && <Notice tone="danger">
+      Còn {blockedLines.length} dòng chưa đủ điều kiện khóa kỳ.
+      <ul>{blockedLines.map(line => {
         const waitingForArea = line.areaSourceId && line.status === 'Confirmed' && line.files.length > 0;
         return <li key={line.id}>
           <Link to={ROUTES.outputDetail(line.id)}>{line.code ?? line.service}</Link>

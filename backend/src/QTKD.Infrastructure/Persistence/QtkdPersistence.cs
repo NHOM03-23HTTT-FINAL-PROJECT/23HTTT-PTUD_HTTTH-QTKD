@@ -45,6 +45,7 @@ public static class QtkdPersistence
         services.AddScoped<IContractRepository>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IContractManagementRepository>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IAreaContractSource>(sp => sp.GetRequiredService<ContractRepository>());
+        services.AddScoped<IAreaOutputSource, AreaOutputReads>();
         services.AddScoped<IAppendixRepository, AppendixRepository>();
         services.AddScoped<IDocumentDraftRepository, DocumentDraftRepository>();
         services.AddScoped<AppendixEffectivity>();
@@ -62,6 +63,7 @@ public static class QtkdPersistence
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<IIdentityRepository, IdentityRepository>();
         services.AddScoped<IAreaRepository, AreaRepository>();
+        services.AddSingleton<IReportWriter, QTKD.Infrastructure.Reports.ReportWriter>();
         return services;
     }
 

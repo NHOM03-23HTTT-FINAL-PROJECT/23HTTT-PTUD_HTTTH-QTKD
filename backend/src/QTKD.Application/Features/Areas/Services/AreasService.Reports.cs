@@ -111,6 +111,7 @@ public sealed partial class AreasService
                 Owner = c.OwnerName,
                 DaysRemaining = DaysLeft(c),
                 NeedsCoordination = NeedsCoordination(c),
+                CanOpen = !limited && c.InScope,
             }).ToList(),
         };
     }

@@ -11,7 +11,7 @@ import { AreaLookupPage } from '@/features/areas/pages/AreaLookupPage';
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { CustomerCreatePage } from '@/features/customers/pages/CustomerCreatePage';
-import { CustomerDetailPage } from '@/features/customers/pages/CustomerDetailPage';
+import { CustomerProfileRoute } from '@/features/customers/pages/CustomerProfileRoute';
 import { CustomerEditPage } from '@/features/customers/pages/CustomerEditPage';
 import { CustomerListPage } from '@/features/customers/pages/CustomerListPage';
 import { CustomerReactivatePage } from '@/features/customers/pages/CustomerReactivatePage';
@@ -163,9 +163,7 @@ export function AppRoutes() {
             <Route
               path="/khach-hang/:code"
               element={
-                <BusinessRoute permission="customers.view" label="Hồ sơ khách hàng" apiReady>
-                  <CustomerDetailPage />
-                </BusinessRoute>
+                <CustomerProfileRoute />
               }
             />
             <Route
@@ -361,6 +359,7 @@ export function AppRoutes() {
             <Route path={ROUTES.users} element={<BusinessRoute apiReady permission="users.manage" label="Tài khoản người dùng"><UserListPage /></BusinessRoute>} />
             <Route path={ROUTES.departments} element={<BusinessRoute apiReady permission="users.manage" label="Phòng ban"><DepartmentListPage /></BusinessRoute>} />
             <Route path={ROUTES.failedNotifications} element={<BusinessRoute apiReady permission="users.manage" label="Thông báo gửi lỗi"><FailedNotificationsPage /></BusinessRoute>} />
+            <Route path={ROUTES.activityDashboard} element={<Navigate to={ROUTES.dashboard} replace />} />
             <Route
               path={ROUTES.auditLogs}
               element={

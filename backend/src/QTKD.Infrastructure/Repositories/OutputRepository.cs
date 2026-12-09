@@ -192,6 +192,10 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
         }.OfType<OutputLockBlocker>())).ToArray();
         var good = lines.Where(l => !blockerDetails.Any(b => b.LineId == l.Id)).ToList();
         var contract = await AllPeriods.Where(p => p.VolumePeriodId == id).Select(p => p.ContractId).SingleAsync(ct);
+        var unreceived = period.Status is "Draft" or "Confirmed" ? await AreaSourceVersions
+            .Where(s => s.Revision == 1 && s.ContractId == contract && s.BillingPeriod == period.BillingPeriod
+                && !AllLines.Any(l => l.AreaSourceId == s.SourceId))
+            .Select(s => s.SourceId.ToString()).ToListAsync(ct) : [];
         var warnings = new HashSet<string>();
         foreach (var line in good)
             if (line.PerformedAt is DateTime occurred && !await HasPrice(contract, line.ServiceId, line.AreaId, line.Unit!, LocalDate(occurred), ct))
@@ -200,7 +204,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
             .Select(g => new OutputGroup(g.Key.ServiceId, g.Key.AreaId, g.First().Service, g.First().AreaName, g.Key.Unit!, g.Sum(l => l.Quantity), g.Count()))
             .OrderBy(g => g.Service).ThenBy(g => g.AreaName).ThenBy(g => g.Unit).ToList();
         return new(period, lines, warnings.Order().ToArray(),
-            blockerDetails.Select(l => l.LineId.ToString()).Distinct().ToArray(), groups)
+            blockerDetails.Select(l => l.LineId.ToString()).Concat(unreceived).Distinct().ToArray(), groups)
         { ActiveUnlockId = active, BlockerDetails = blockerDetails };
     }
 

@@ -64,6 +64,7 @@ export function buildAuditQuery(filters: AuditFilters): string {
   if (filters.entityType) params.set('entityType', filters.entityType);
   if (filters.entityId.trim()) params.set('entityId', filters.entityId.trim());
   if (filters.action) params.set('action', filters.action);
+  if (filters.departmentId) params.set('departmentId', filters.departmentId);
   params.set('page', String(filters.page));
   params.set('pageSize', String(filters.pageSize));
   return params.toString();

@@ -97,6 +97,43 @@ public sealed class AreaContractRepositoryTests : IDisposable
         Assert.Equal([("Storage", "KV-A")], row.Services.Select(s => (s.ServiceName, s.AreaCode)));
     }
 
+    [Theory]
+    [InlineData("BoardMember")]
+    [InlineData("BoardChair")]
+    [InlineData("LegalManager")]
+    public async Task The_board_and_the_legal_manager_read_every_document_without_an_assignment(string role)
+    {
+        var contract = Add("HD-1", area: areaA, by: colleague);
+        Add("PL-1", ContractStatus.Draft, parent: contract, by: colleague, details: new AppendixDetails { EffectiveFrom = Today });
+        var board = new Actor(Guid.NewGuid(), role, Guid.NewGuid(), "board");
+
+        var row = Assert.Single(await Linked(areaA, board));
+
+        Assert.True(row.InScope);
+        var repository = new ContractRepository(db, clock: new Clock());
+        Assert.NotNull(await repository.FindAsync(board, "HD-1", default));
+        Assert.Equal(2, (await repository.ListAsync(board, new QTKD.Application.Features.Contracts.ContractQuery { DocumentType = "all" }, default)).Total);
+        Assert.False((await Linked(areaA, new Actor(Guid.NewGuid(), "LegalStaff", department, "legal")))[0].InScope);
+    }
+
+    [Theory]
+    [InlineData("BoardMember", true)]
+    [InlineData("BoardChair", true)]
+    [InlineData("LegalManager", true)]
+    [InlineData("LegalStaff", false)]
+    [InlineData("SalesStaff", false)]
+    [InlineData("Accountant", false)]
+    public async Task Contract_readers_open_only_customers_of_contracts_they_may_see(string role, bool expected)
+    {
+        Add("HD-1", area: areaA, by: colleague);
+        var code = db.Set<Customer>().Single().CustomerCode!;
+
+        var found = await new QTKD.Infrastructure.Repositories.CustomerRepository(db, null!)
+            .FindForContractReader(new Actor(Guid.NewGuid(), role, Guid.NewGuid(), "viewer"), code, default);
+
+        Assert.Equal(expected, found is not null);
+    }
+
     [Fact]
     public async Task Active_contracts_follow_the_signed_appendices_that_apply_today()
     {

@@ -62,7 +62,7 @@ export const outputsApi = {
     { method: 'POST', body: json({ revision: source.revision, outputVersion: source.outputVersion }) }),
   handovers: (id: string) => api<AreaSource[]>(areaHandovers(id)),
   handoverOptions: (id: string) => api<OutputOptions>(`${areaHandovers(id)}/options`),
-  handOver: (areaId: string, handover: AreaHandover, file: File, sourceId?: string) =>
+  handOver: (areaId: string, handover: AreaHandover, file: File | null, sourceId?: string) =>
     api<AreaSource>(sourceId ? `${areaHandovers(areaId)}/${sourceId}` : areaHandovers(areaId),
       { method: 'POST', body: form(handover, [file]) }),
   downloadSource: (source: AreaSource, areaId?: string) =>

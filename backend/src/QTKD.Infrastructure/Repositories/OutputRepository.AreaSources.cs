@@ -3,6 +3,7 @@ using QTKD.Application.Features.Outputs;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 
 namespace QTKD.Infrastructure.Repositories;
 
@@ -16,11 +17,17 @@ public sealed partial class OutputRepository
         return AreaSourceVersions.Where(s => areas.Contains(s.AreaId) && (!areaId.HasValue || s.AreaId == areaId));
     }
 
+    /// <summary>Viewing one area's handovers: only Operations Staff are limited to their assigned areas.</summary>
+    private IQueryable<AreaOutputSource> ViewedAreaSources(Actor actor, Guid? areaId, DateTime now) =>
+        areaId.HasValue && actor.Role != nameof(UserRole.OperationsStaff)
+            ? AreaSourceVersions.Where(s => s.AreaId == areaId)
+            : ScopedAreaSources(actor, areaId, now);
+
     public async Task<IReadOnlyList<AreaSourceItem>> AreaSources(Actor actor, Guid? areaId, DateTime now, CancellationToken ct)
     {
         var manager = areaId.HasValue;
-        if (manager) await RequireAssignedArea(actor, areaId!.Value, now, ct);
-        var sources = ScopedAreaSources(actor, areaId, now)
+        if (manager && actor.Role == nameof(UserRole.OperationsStaff)) await RequireAssignedArea(actor, areaId!.Value, now, ct);
+        var sources = ViewedAreaSources(actor, areaId, now)
             .Where(s => !AreaSourceVersions.Any(next => next.SourceId == s.SourceId && next.Revision > s.Revision));
         return await (from s in sources
                       join contract in db.Contracts.AsNoTracking() on s.ContractId equals contract.ContractId
@@ -52,7 +59,7 @@ public sealed partial class OutputRepository
     }
 
     public async Task<AreaOutputSource> AreaSourceEvidence(Actor actor, Guid id, int revision, Guid? areaId, DateTime now, CancellationToken ct) =>
-        await ScopedAreaSources(actor, areaId, now).SingleOrDefaultAsync(s => s.SourceId == id && s.Revision == revision, ct)
+        await ViewedAreaSources(actor, areaId, now).SingleOrDefaultAsync(s => s.SourceId == id && s.Revision == revision, ct)
         ?? throw new BusinessException("NOT_FOUND", 404);
 
     public Task<VolumeLine?> ReceivedAreaSource(Guid sourceId, CancellationToken ct) =>
@@ -65,12 +72,15 @@ public sealed partial class OutputRepository
 
     public void AddAreaSource(AreaOutputSource source) => db.Add(source);
 
+    public Task<AreaOutputSource?> AreaSourceWithReference(Guid areaId, Guid contractId, string reference, CancellationToken ct) =>
+        AreaSourceVersions.FirstOrDefaultAsync(s => s.Revision == 1 && s.AreaId == areaId && s.ContractId == contractId && s.Reference == reference, ct);
+
     public async Task<OutputOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct)
     {
         await RequireAssignedArea(actor, areaId, now, ct);
         var contracts = await (from c in AreaHandoverContracts(areaId)
                                join customer in db.Set<Customer>() on c.CustomerId equals customer.CustomerId
-                               where c.Status == ContractStatus.Signed || c.Status == ContractStatus.Active || c.Status == ContractStatus.Expired
+                               where c.Status == ContractStatus.Signed || c.Status == ContractStatus.Active
                                orderby c.ContractCode
                                select new OutputContract(c.ContractId, c.ContractCode, customer.CustomerId, customer.CustomerName)).ToListAsync(ct);
         var services = await (from s in db.Services.AsNoTracking()

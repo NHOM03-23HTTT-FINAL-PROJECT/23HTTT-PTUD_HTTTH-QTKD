@@ -100,17 +100,28 @@ public sealed record AreaReferenceCounts(int PriceLists, int Contracts, int Outp
 public sealed record AreaUserRecord(Guid UserId, string FullName, string Username, UserRole Role, UserStatus Status);
 
 /// <summary>A new qtkd.audit_log row for entity_type 'Area'. acted_at is set by the database.</summary>
+/// <remarks>ValueBefore/ValueAfter hold a JSON object of the changed fields.</remarks>
 public sealed record AreaAuditEntry(Guid ActorId, string? IpAddress, Guid AreaId, string Action,
-    string? StatusBefore, string? StatusAfter, string? Note);
+    string? StatusBefore, string? StatusAfter, string? Note, string? ValueBefore = null, string? ValueAfter = null);
 
 public sealed record AreaHistoryRecord(string Action, DateTime ActedAt, string? StatusBefore, string? StatusAfter,
-    string? Note, string? ActorName, UserRole? ActorRole);
+    string? Note, string? ActorName, UserRole? ActorRole, Guid? ActorId = null, string? ActorUsername = null,
+    string? ValueBefore = null, string? ValueAfter = null);
 
 public interface IAreaContractSource
 {
     /// <summary>Contracts, except rejected and cancelled ones, that use any of the areas today.</summary>
     Task<IReadOnlyList<AreaLinkedContract>> LinkedAsync(Actor actor, IReadOnlyCollection<Guid> areaIds, CancellationToken ct);
 }
+
+public interface IAreaOutputSource
+{
+    /// <summary>Output lines recorded at any of the areas within the billing periods (yyyy-MM, inclusive).</summary>
+    Task<IReadOnlyList<AreaOutputLine>> LinesAsync(IReadOnlyCollection<Guid> areaIds, string from, string to, CancellationToken ct);
+}
+
+public sealed record AreaOutputLine(string Period, VolumeStatus PeriodStatus, Guid ContractId, string ContractCode, string CustomerName, string ServiceName,
+    decimal Quantity, string Unit, Guid AreaId, string AreaCode, string AreaName);
 
 /// <summary>EndDate counts signed extensions; InScope follows the contract module's visibility.</summary>
 public sealed record AreaLinkedContract(string Code, string ContractType, string Status, string CustomerCode, string CustomerName,

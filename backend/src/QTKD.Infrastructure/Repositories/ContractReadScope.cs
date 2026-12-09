@@ -17,7 +17,9 @@ internal static class ContractReadScope
             "SalesStaff" => documents.Where(c => c.OwnerId == id),
             "SalesManager" when actor.ManagedDepartmentId is Guid department =>
                 documents.Where(c => c.OwningDepartmentId == department),
-            "LegalStaff" or "LegalManager" or "BoardMember" or "BoardChair" => documents.Where(c =>
+            // The board and the legal manager read every document; writing still needs ownership or an assignment.
+            "BoardMember" or "BoardChair" or "LegalManager" => documents,
+            "LegalStaff" => documents.Where(c =>
                 db.Set<ApprovalRound>().Any(r => r.ContractId == c.ContractId &&
                     db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.AssigneeId == id)) ||
                 c.DocumentType == ContractDocumentType.Contract &&
