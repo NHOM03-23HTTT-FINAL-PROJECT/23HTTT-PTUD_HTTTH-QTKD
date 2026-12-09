@@ -187,6 +187,7 @@ builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AdminActivityServ
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsStaffDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsManagerDashboardService>();
 builder.Services.AddScoped<ICustomerStatusSource, PostgresCustomerStatusSource>();
+builder.Services.AddScoped<CustomerContractLookupService>();
 builder.Services.AddScoped<CustomerService>();
 builder.Services.AddScoped<QTKD.Application.Features.Prices.PriceVersionService>();
 builder.Services.AddScoped<QTKD.Application.Features.Prices.IPriceRepository, QTKD.Infrastructure.Repositories.PriceRepository>();

@@ -16,6 +16,8 @@ import { CustomerEditPage } from '@/features/customers/pages/CustomerEditPage';
 import { CustomerListPage } from '@/features/customers/pages/CustomerListPage';
 import { CustomerReactivatePage } from '@/features/customers/pages/CustomerReactivatePage';
 import { CustomerSuspendPage } from '@/features/customers/pages/CustomerSuspendPage';
+import { ContractCustomerDetailPage } from '@/features/customers/pages/ContractCustomerDetailPage';
+import { ContractCustomerListPage } from '@/features/customers/pages/ContractCustomerListPage';
 import { ApprovalInboxPage } from '@/features/contracts/pages/ApprovalInboxPage';
 import { ContractCreatePage } from '@/features/contracts/pages/ContractCreatePage';
 import { ContractDetailPage } from '@/features/contracts/pages/ContractDetailPage';
@@ -70,6 +72,7 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.areaAssignStaff,
   ROUTES.priceLists,
   ROUTES.priceListCreate,
+  ROUTES.contractCustomers,
   ROUTES.contractCreate,
   ROUTES.contracts,
   ROUTES.contractRevision,
@@ -121,6 +124,8 @@ export function AppRoutes() {
             <Route path="/phu-luc/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady label="Theo dõi ký phụ lục"><SigningProgressPage kind="appendix" /></BusinessRoute>} />
             <Route path="/hop-dong/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady label="Theo dõi ký hợp đồng"><SigningProgressPage /></BusinessRoute>} />
             <Route path={ROUTES.priceLists} element={<BusinessRoute permission={can('contracts.view') ? 'contracts.view' : 'prices.view'} apiReady label="Danh sách bảng giá"><PriceListListPage /></BusinessRoute>} />
+            <Route path={ROUTES.contractCustomers} element={<BusinessRoute permission="contracts.view" apiReady label="Tra cứu khách hàng"><ContractCustomerListPage /></BusinessRoute>} />
+            <Route path="/phap-che/khach-hang/:code" element={<BusinessRoute permission="contracts.view" apiReady label="Hợp đồng của khách hàng"><ContractCustomerDetailPage /></BusinessRoute>} />
             <Route path={ROUTES.priceListCreate} element={<BusinessRoute permission="contracts.create" apiReady label="Lập bảng giá"><PriceListCreatePage /></BusinessRoute>} />
             <Route path="/bang-gia/:code" element={<BusinessRoute permission={can('contracts.view') ? 'contracts.view' : 'prices.view'} apiReady label="Chi tiết bảng giá"><PriceListDetailPage /></BusinessRoute>} />
             <Route path={ROUTES.outputs} element={<BusinessRoute permission="outputs.view" apiReady label="Tra cứu sản lượng"><OutputListPage /></BusinessRoute>} />
