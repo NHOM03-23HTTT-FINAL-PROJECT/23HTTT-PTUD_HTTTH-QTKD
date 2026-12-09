@@ -1,5 +1,6 @@
 import { cloneElement, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { renewalsApi } from '../api/renewalsApi';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
@@ -24,6 +25,7 @@ import './Contracts.css';
 
 type Load = { kind: 'loading' } | { kind: 'ok'; options: AppendixFormOptions } | { kind: 'forbidden' | 'not-found' | 'error'; error: unknown };
 const FORM_ID = 'create-appendix-form';
+type RenewalPrefill = { code: string; version: number; newEndDate: string; adjustPrice: boolean; adjustTerms: boolean; note: string | null };
 export function AppendixCreatePage() {
   const { parentCode = '' } = useParams();
   const { user } = useAuth();
@@ -48,7 +50,18 @@ export function AppendixCreatePage() {
 
 function CreateForm({ options, owner, canCreate, breadcrumb, reload }: { options: AppendixFormOptions; owner: string; canCreate: boolean; breadcrumb: JSX.Element; reload: () => void }) {
   const navigate = useNavigate();
-  const [blank] = useState<AppendixDraft>(() => ({ ...EMPTY_APPENDIX_DRAFT, extensionBaseEndDate: appendixExtensionBase(options).value }));
+  const renewal = (useLocation().state as { renewal?: RenewalPrefill } | null)?.renewal;
+  const [blank] = useState<AppendixDraft>(() => ({
+    ...EMPTY_APPENDIX_DRAFT, extensionBaseEndDate: appendixExtensionBase(options).value,
+    ...(renewal && {
+      title: `Gia hạn hợp đồng ${options.parent.code}`,
+      effectiveFrom: appendixExtensionBase(options).value ?? '',
+      reason: `Gia hạn theo đề xuất ${renewal.code}${renewal.note ? `: ${renewal.note}` : ''}`,
+      adjustmentTypes: ['extension', ...(renewal.adjustTerms ? ['terms' as const] : []), ...(renewal.adjustPrice ? ['other' as const] : [])],
+      newContractEndDate: renewal.newEndDate,
+      otherName: renewal.adjustPrice ? 'Đơn giá' : null,
+    }),
+  }));
   const form = useAppendixDraftForm(blank);
   const formRef = useRef<HTMLFormElement>(null);
   const request = useRef<{ payload: string; key: string } | null>(null);
@@ -88,6 +101,7 @@ function CreateForm({ options, owner, canCreate, breadcrumb, reload }: { options
     try {
       await autosave.flush();
       const result = await appendicesApi.create(options.parent.code, options.parent.version, draft, request.current.key);
+      if (renewal) await renewalsApi.linkAppendix(renewal.code, renewal.version, result.appendix.code).catch(() => undefined);
       autosave.done();
       form.reset(form.draft);
       navigate(ROUTES.appendixDetail(result.appendix.code), { replace: true, state: { created: true, replayed: result.replayed } });
