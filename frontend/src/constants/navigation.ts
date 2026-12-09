@@ -130,8 +130,8 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
     {
       title: 'THANH TOÁN',
       items: [
-        { label: 'Bảng thanh toán', path: '/bang-thanh-toan', icon: 'list', module: 'Thanh toán (PAY)' },
-        { label: 'Lập bảng thanh toán', path: '/bang-thanh-toan/lap-moi', icon: 'file-plus', module: 'Thanh toán (PAY)' },
+        { label: 'Bảng thanh toán', path: ROUTES.payments, icon: 'list', permission: 'payments.view', module: 'Thanh toán (PAY)' },
+        { label: 'Lập bảng thanh toán', path: ROUTES.paymentCreate, icon: 'file-plus', permission: 'payments.create', module: 'Thanh toán (PAY)' },
         { label: 'Yêu cầu chỉnh sửa', path: '/bang-thanh-toan/yeu-cau-chinh-sua', icon: 'edit', module: 'Thanh toán (PAY)' },
       ],
     },

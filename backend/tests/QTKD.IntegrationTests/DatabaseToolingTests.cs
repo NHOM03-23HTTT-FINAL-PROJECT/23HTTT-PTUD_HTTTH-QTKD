@@ -210,7 +210,7 @@ public sealed class DatabaseToolingTests
             ["volume_line"] = ["area_code_snapshot", "area_name_snapshot", "area_source_id", "area_source_revision", "confirmation_status", "confirmed_at", "confirmed_by",
                 "performed_at", "public_code", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
             ["volume_period"] = ["active_unlock_id", "return_reason", "revision", "submitted_at", "submitted_by", "submitted_revision"],
-            ["payment_statement"] = ["volume_period_version_id"],
+            ["payment_statement"] = ["payment_statement_code", "volume_period_version_id", "volume_revision"],
             ["customer"] = ["created_at", "created_by", "customer_code", "flow_revision", "profile_updated_at", "service_groups", "status_basis",
                 "status_confirmed_by", "status_decided_at", "status_decision_id", "status_decision_type", "status_follow_up_plan",
                 "status_reason", "status_review_metadata", "updated_at"],

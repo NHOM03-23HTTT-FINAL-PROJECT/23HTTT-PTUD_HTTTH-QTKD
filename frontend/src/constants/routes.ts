@@ -61,6 +61,8 @@ export const ROUTES = {
   outputPeriod: (id: string) => `/san-luong/ky/${id}`,
   outputDetail: (id: string) => `/san-luong/${id}`,
   outputEdit: (id: string) => `/san-luong/${id}/dieu-chinh`,
+  payments: '/bang-thanh-toan',
+  paymentCreate: '/bang-thanh-toan/lap-moi',
   paymentDetail: (code: string) => `/bang-thanh-toan/${code}`,
   notifications: '/thong-bao',
   notificationOpen: (id: string) => `/thong-bao/${encodeURIComponent(id)}`,

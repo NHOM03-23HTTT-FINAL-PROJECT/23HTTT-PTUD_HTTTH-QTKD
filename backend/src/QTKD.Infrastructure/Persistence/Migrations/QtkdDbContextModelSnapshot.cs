@@ -1826,6 +1826,11 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(7)")
                         .HasColumnName("billing_period");
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("payment_statement_code");
+
                     b.Property<Guid>("ContractId")
                         .HasColumnType("uuid")
                         .HasColumnName("contract_id");
@@ -1899,8 +1904,16 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("volume_period_version_id");
 
+                    b.Property<int>("VolumeRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("volume_revision");
+
                     b.HasKey("StatementId")
                         .HasName("payment_statement_pkey");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("payment_statement_code_key");
 
                     b.HasIndex("ContractId")
                         .HasDatabaseName("payment_statement_contract_id_idx");
