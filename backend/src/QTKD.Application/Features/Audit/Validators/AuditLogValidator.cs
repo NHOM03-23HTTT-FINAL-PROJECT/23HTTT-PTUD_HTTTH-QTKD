@@ -6,7 +6,7 @@ namespace QTKD.Application.Features.Audit;
 public static class AuditLogValidator
 {
     /// <summary>
-    /// Defaults to the last 7 days, first page, 20 rows. A record-scoped search (entityId) has no default window;
+    /// Defaults to the last 7 days, first page, 20 rows. A record-scoped search (entityId or objectCode) has no default window;
     /// explicit dates still apply. Any invalid field is 400 VALIDATION with { field, reason }.
     /// </summary>
     public static AuditQuery Query(AuditLogListQuery request, DateTime now)
@@ -16,6 +16,7 @@ public static class AuditLogValidator
         var actor = OptionalGuid(request.ActorId, "actorId");
         var entity = OptionalGuid(request.EntityId, "entityId");
         var department = OptionalGuid(request.DepartmentId, "departmentId");
+        var code = OptionalText(request.ObjectCode, "objectCode");
         var type = OptionalText(request.EntityType, "entityType");
         var action = OptionalText(request.Action, "action");
         var page = request.Page ?? 1;
@@ -23,7 +24,8 @@ public static class AuditLogValidator
         if (page < 1) throw Invalid("page", "OUT_OF_RANGE");
         if (size < 1 || size > AuditQuery.MaxPageSize) throw Invalid("pageSize", "OUT_OF_RANGE");
 
-        if (entity is null)
+        var recordScoped = entity is not null || code is not null;
+        if (!recordScoped)
         {
             // Missing end means "until now"; missing start means 7 days before the end.
             to ??= now;
@@ -32,9 +34,9 @@ public static class AuditLogValidator
         if (from is not null && to is not null)
         {
             if (to < from) throw Invalid("to", "RANGE_INVERTED");
-            if (entity is null && to - from > AuditQuery.MaxRange) throw Invalid("from", "RANGE_TOO_LONG");
+            if (!recordScoped && to - from > AuditQuery.MaxRange) throw Invalid("from", "RANGE_TOO_LONG");
         }
-        return new(from, to, actor, type, entity, action, page, size, department);
+        return new(from, to, actor, type, entity, action, page, size, department, code);
     }
 
     private static DateTime? Time(string? value, string field)

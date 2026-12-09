@@ -27,6 +27,15 @@ public sealed class AuditLogRepository(QtkdDbContext db) : IAuditLogRepository
         if (query.ActorId is { } actor) logs = logs.Where(l => l.ActorId == actor);
         if (query.EntityType is { } type) logs = logs.Where(l => l.EntityType == type);
         if (query.EntityId is { } entity) logs = logs.Where(l => l.EntityId == entity);
+        if (query.ObjectCode is { } objectCode)
+        {
+            var code = objectCode.ToUpper();
+            logs = logs.Where(l =>
+                Contracts.Any(c => c.ContractId == l.EntityId && c.ContractCode.ToUpper() == code)
+                || Areas.Any(a => a.AreaId == l.EntityId && a.AreaCode.ToUpper() == code)
+                || db.Set<Customer>().Any(c => c.CustomerId == l.EntityId && c.CustomerCode.ToUpper() == code)
+                || db.Set<PriceList>().Any(p => p.PriceListId == l.EntityId && p.PriceListCode.ToUpper() == code));
+        }
         if (query.Action is { } action) logs = logs.Where(l => l.Action == action);
         if (query.DepartmentId is { } department) logs = logs.Where(l => Users.Any(u => u.UserId == l.ActorId && u.DepartmentId == department));
 
@@ -66,12 +75,13 @@ public sealed class AuditLogRepository(QtkdDbContext db) : IAuditLogRepository
         await db.SaveChangesAsync(ct);
     }
 
-    // Entity ids are UUIDs, so a contract id never matches an area row: the first non-null lookup is the right one.
+    // Entity ids are UUIDs, so a contract id never matches a row of another type: the first non-null lookup is the right one.
     private IQueryable<AuditLogRecord> WithActor(IQueryable<AuditLog> source) => source.Select(l => new AuditLogRecord(
         l.LogId, l.ActedAt, l.ActorId,
         Users.Where(u => u.UserId == l.ActorId).Select(u => u.FullName).FirstOrDefault(),
         l.Action, l.EntityType, l.EntityId, l.StatusBefore, l.StatusAfter, l.ValueBefore, l.ValueAfter, l.Note, l.IpAddress,
         Contracts.Where(c => c.ContractId == l.EntityId).Select(c => c.ContractCode).FirstOrDefault()
             ?? Areas.Where(a => a.AreaId == l.EntityId).Select(a => a.AreaCode).FirstOrDefault()
-            ?? db.Set<Customer>().Where(c => c.CustomerId == l.EntityId).Select(c => c.CustomerCode).FirstOrDefault()));
+            ?? db.Set<Customer>().Where(c => c.CustomerId == l.EntityId).Select(c => c.CustomerCode).FirstOrDefault()
+            ?? db.Set<PriceList>().Where(p => p.PriceListId == l.EntityId).Select(p => p.PriceListCode).FirstOrDefault()));
 }

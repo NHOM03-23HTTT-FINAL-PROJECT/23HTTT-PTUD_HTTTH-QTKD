@@ -112,10 +112,7 @@ export function ActivityDashboardPage({ forbidden }: { forbidden?: string }) {
   function logs(extra: { actorId?: string; action?: string; departmentId?: string } = {}) {
     const params = new URLSearchParams({ fromDate: applied.fromDate, toDate: applied.toDate });
     const departmentId = extra.actorId ? '' : extra.departmentId ?? applied.departmentId;
-    if (departmentId) {
-      params.set('departmentId', departmentId);
-      params.set('departmentName', departments.find((d) => d.departmentId === departmentId)?.departmentName ?? '');
-    }
+    if (departmentId) params.set('departmentId', departmentId);
     if (extra.actorId) params.set('actorId', extra.actorId);
     if (extra.action) params.set('action', extra.action);
     return `${ROUTES.auditLogs}?${params}`;

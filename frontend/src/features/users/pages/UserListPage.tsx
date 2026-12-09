@@ -1,7 +1,10 @@
 import { useSearchParams } from 'react-router-dom';
+import { useAuth } from '@/app/providers/AuthProvider';
+import { ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { ROUTES } from '@/constants/routes';
 import { adminDashboardApi, type AdminUser } from '@/features/dashboard/api/adminDashboardApi';
 import { AdminListLayout } from '../components/AdminListLayout';
 import { USER_STATUS_BADGE, departmentName, roleName } from '../utils/userPresentation';
@@ -14,10 +17,17 @@ const COLUMNS: Column<AdminUser>[] = [
   { key: 'status', header: 'Trạng thái', width: 160, render: (row) => <StatusBadge {...(USER_STATUS_BADGE[row.status] ?? { label: row.status, tone: 'neutral' })} /> },
 ];
 
+const ACTIVITY_COLUMN: Column<AdminUser> = {
+  key: 'activity', header: '', width: 110, align: 'end',
+  render: (row) => <ButtonLink variant="secondary" to={`${ROUTES.auditLogs}?${new URLSearchParams({ actorId: row.id, actorName: row.fullName })}`}>Nhật ký</ButtonLink>,
+};
+
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
 export function UserListPage() {
   const [params, setParams] = useSearchParams();
+  const { can } = useAuth();
+  const columns = can('audit.view') ? [...COLUMNS, ACTIVITY_COLUMN] : COLUMNS;
   const status = params.get('trang-thai') ?? '';
   const keyword = params.get('q') ?? '';
 
@@ -52,7 +62,7 @@ export function UserListPage() {
             </form>
             <section className="contract-results">
               <div className="contract-results__header"><h2>{rows.length} tài khoản</h2></div>
-              <DataTable columns={COLUMNS} rows={rows} rowKey={(row) => row.id} emptyText="Không có tài khoản phù hợp bộ lọc." />
+              <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} emptyText="Không có tài khoản phù hợp bộ lọc." />
             </section>
           </>
         );
