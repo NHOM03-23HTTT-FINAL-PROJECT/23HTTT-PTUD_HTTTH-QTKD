@@ -81,7 +81,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         string? reason, CancellationToken ct, object? decision = null) =>
         repository.Audit(new(actor, after.Id, "Customer", action, before?.Status, after.Status,
             before is null ? null : Snapshot(before), Snapshot(after, decision), reason), ct);
-    private static CustomerHistory ReadHistory(CustomerAuditRecord record)
+    internal static CustomerHistory ReadHistory(CustomerAuditRecord record)
     {
         using var afterDocument = JsonDocument.Parse(record.ValueAfter!);
         var after = afterDocument.RootElement;

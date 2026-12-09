@@ -33,6 +33,7 @@ import { CUSTOMER_FIELD_LABELS, CUSTOMER_HISTORY_LABELS } from '../utils/custome
 import { contractStatusAt, priceApplies } from '../utils/customerRecords';
 import './CustomerPages.css';
 import { CustomerCoordinationCard } from '../components/CustomerCoordinationPanels';
+import { CustomerHistoryPanel } from '../components/CustomerHistoryPanel';
 import './CustomerStatus.css';
 import './CustomerList.css';
 import './CustomerRecords.css';
@@ -199,7 +200,7 @@ function CustomerProfile({ customer }: { customer: Customer }) {
       )}
       {tab === 'lich-su' && (
         <div className="customer-layout">
-          <section className="customer-card customer-layout__main">
+          {can('customers.history') ? <CustomerHistoryPanel code={customer.code} catalogs={catalogs} /> : <section className="customer-card customer-layout__main">
             <div className="customer-card__heading">
               <h2>Lịch sử thay đổi</h2>
               <p>Thông tin tạo và cập nhật, mới nhất trước. Lịch sử trạng thái được hiển thị riêng.</p>
@@ -209,7 +210,7 @@ function CustomerProfile({ customer }: { customer: Customer }) {
                 <HistoryItem key={`${entry.action}-${entry.at}`} entry={entry} latest={index === 0} catalogs={catalogs} />
               ))}
             </ol>}
-          </section>
+          </section>}
           <aside className="customer-layout__side">
             <StatusHistoryCard customer={customer} />
           </aside>
