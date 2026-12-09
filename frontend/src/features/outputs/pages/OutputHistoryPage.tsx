@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { outputsApi } from '../api/outputsApi';
 import { OutputHeader, RequestState } from '../components/OutputLayout';
+import { OutputHistoryPaymentDialog } from '../components/OutputHistoryPaymentDialog';
 import { DownloadOutputFile, PaymentReferences, S3Card, S3Table, UnlockLines, VersionTable } from '../components/OutputUnlockParts';
 import { useOutputRequest } from '../hooks/useOutputRequest';
 import type { HistoryIndex } from '../types/unlock';
@@ -34,17 +35,20 @@ function HistoryWorkspace({ period, line, index }: { period: string; line: strin
   const [params, setParams] = useSearchParams();
   const { user } = useAuth();
   const [fileError, setFileError] = useState('');
+  const [paymentSelection, setPaymentSelection] = useState<{ version: string; line: string; id: string }>();
   const version = params.get('version') ?? index.latestVersionId ?? '';
   const versionId = version === 'working' ? '' : version;
   const accountant = user?.roles.includes('NV_KTOAN');
   const details = useOutputRequest(() => outputsApi.versionDetail(period, versionId, line), `${period}:${version}:${line}`);
   const current = index.versions.find(v => v.id === index.latestVersionId);
+  const firstVersionId = index.versions.at(-1)?.id;
   const selectVersion = (id: string) => setParams(previous => {
     const next = new URLSearchParams(previous);
     next.set('version', id);
     return next;
   });
   const data = details.result;
+  const emptyAccountantJournal = accountant && data?.changes.length === 0;
   const info = (data ?? details.previousResult)?.lines.find(item => item.periodId === period);
   const code = info ? `${info.contractCode} · Kỳ ${formatPeriod(info.billingPeriod)}` : undefined;
   const requestedLine = data?.lines.find(item => item.id === line) ?? (data?.lines.length === 1 ? data.lines[0] : undefined);
@@ -70,8 +74,9 @@ function HistoryWorkspace({ period, line, index }: { period: string; line: strin
       {!index.versions.length && <div className="out-s3-card__body"><p>Chưa có phiên bản chốt.</p></div>}
       {index.versions.length > 0 && <VersionTable versions={index.versions} current={index.latestVersionId} selected={version}
         onSelect={selectVersion} basis={item => {
-          const unlock = data?.requests.find(request => request.resultVersionId === item.id);
-          return unlock ? `Khóa lại sau ${unlock.code}` : '—';
+          if (item.relockRequestCode) return `Khóa lại sau ${item.relockRequestCode}`;
+          if (item.isRelock) return 'Khóa lại sau điều chỉnh';
+          return item.id === firstVersionId ? 'Khóa kỳ lần đầu' : 'Khóa kỳ';
         }} />}
       {index.status !== 'Locked' && !accountant && <div className="out-s3-card__footer"><label className="out-s3-working-choice">
         <input className="out-s3-choice" type="radio" name="output-version" checked={!versionId}
@@ -83,13 +88,13 @@ function HistoryWorkspace({ period, line, index }: { period: string; line: strin
       : <RequestState pending={details.pending} />}
     {fileError && <Alert tone="danger" title={fileError} />}
     {data && <>
-      {(!accountant || data.changes.length > 0) && <S3Card title={`Nhật ký điều chỉnh${requestedLine?.code ? ` · ${requestedLine.code}` : ''}`}
-        subtitle="Giá trị trước/sau theo từng lần sửa"
+      <S3Card title={`Nhật ký điều chỉnh${!emptyAccountantJournal && requestedLine?.code ? ` · ${requestedLine.code}` : ''}`}
+        subtitle={emptyAccountantJournal ? undefined : 'Giá trị trước/sau theo từng lần sửa'}
         action={!line && data.lines.length > 1 ? <select aria-label="Lọc theo bản ghi" value="" onChange={event => chooseLine(event.target.value)}>
           <option value="">Chọn bản ghi</option>
           {data.lines.map(item => <option key={item.id} value={item.id}>{item.code ?? item.service}</option>)}
         </select> : line ? <Link to={ROUTES.outputHistory(period, undefined, version)}>Xem cả kỳ</Link> : undefined}>
-        {!data.changes.length ? <div className="out-s3-card__body"><p>Chưa có lịch sử điều chỉnh ở phiên bản này.</p></div> : <S3Table>
+        {!data.changes.length ? <div className="out-s3-card__body"><p className={emptyAccountantJournal ? 'out-s3-history-empty' : undefined}>Chưa có lịch sử điều chỉnh ở phiên bản này.</p></div> : <S3Table>
           <thead><tr><th>Thời điểm</th><th>Người thực hiện</th><th>Trường</th><th className="out-s3-number">Trước</th>
             <th className="out-s3-number">Sau</th><th>Lý do · chứng từ</th><th>Căn cứ</th></tr></thead>
           <tbody>{data.changes.flatMap(change => {
@@ -111,10 +116,11 @@ function HistoryWorkspace({ period, line, index }: { period: string; line: strin
             </tr>);
           })}</tbody>
         </S3Table>}
-      </S3Card>}
+      </S3Card>
       {data.version && <S3Card title={`Bảng thanh toán đã dùng phiên bản v${data.version.revision}`}>
         {data.paymentsRestricted ? <div className="out-s3-card__body"><p>Thông tin bảng thanh toán được giới hạn theo quyền.</p></div>
-          : <PaymentReferences payments={data.payments} lines={data.lines} currentRevision={current?.revision} />}
+          : <PaymentReferences payments={data.payments} lines={data.lines} currentRevision={current?.revision}
+            onOpen={payment => setPaymentSelection({ version: versionId, line, id: payment.id })} />}
       </S3Card>}
       {data.lines.length > 0 && <details className="out-s3-history-details">
         <summary>{data.version ? `Sản lượng đã chốt v${data.version.revision}` : 'Sản lượng đang xử lý'}</summary>
@@ -123,6 +129,9 @@ function HistoryWorkspace({ period, line, index }: { period: string; line: strin
           onError={failure => setFileError(outputError(failure))} />} />
       </details>}
     </>}
+    {data?.version && paymentSelection?.version === versionId && paymentSelection.line === line &&
+      <OutputHistoryPaymentDialog period={period} version={data.version} line={line} statement={paymentSelection.id} title={code}
+        onClose={refresh => { setPaymentSelection(undefined); if (refresh) details.retry(); }} />}
   </div>;
 }
 

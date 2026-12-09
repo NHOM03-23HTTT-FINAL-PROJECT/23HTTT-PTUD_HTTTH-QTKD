@@ -1,6 +1,6 @@
 import { api, ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
 import type { AreaHandover, AreaSource, Evidence, OutputDraft, OutputLine, OutputOptions, OutputPeriod, PeriodDetail, OutputFilterOptions, OutputInputOptions } from '../types/output';
-import type { HistoryIndex, LockedVersion, PaymentImpact, ReconciliationHold, RelockPreview, UnlockDetail, UnlockForm, UnlockPreview, UnlockSummary, VersionDetail } from '../types/unlock';
+import type { HistoryIndex, HistoryPayment, LockedVersion, PaymentImpact, ReconciliationHold, RelockPreview, UnlockDetail, UnlockForm, UnlockPreview, UnlockSummary, VersionDetail } from '../types/unlock';
 
 type NewDraft = OutputDraft & { sourceKey: string; file: File | null };
 const base = '/outputs';
@@ -73,11 +73,12 @@ export const outputsApi = {
     api<PeriodDetail>(`${base}/periods/${period.id}/${action}`, { method: 'POST', body: json({ revision: period.revision, reason }) }),
   download: (line: string, evidence: Evidence) => download(`${base}/${line}/files/${evidence.id}`, evidence.name),
   preview: (line: string, evidence: Evidence) => fileBlob(`${base}/${line}/files/${evidence.id}`),
-  unlockRequests: (period = '', code = '') => {
+  unlockRequests: (period = '', code = '', status?: 'Pending', signal?: AbortSignal) => {
     const query = new URLSearchParams();
     if (period) query.set('period', period);
     if (code) query.set('code', code);
-    return api<UnlockSummary[]>(`${base}/unlock-requests${query.size ? `?${query}` : ''}`);
+    if (status) query.set('status', status);
+    return api<UnlockSummary[]>(`${base}/unlock-requests${query.size ? `?${query}` : ''}`, { signal });
   },
   unlockPreview: (period: string) => api<UnlockPreview>(`${periodPath(period)}/unlock-preview`),
   unlockImpact: (period: string, baseVersionId: string, lineIds: string[]) =>
@@ -100,6 +101,10 @@ export const outputsApi = {
   },
   historyEvidence: (period: string, version: string, line: string, file: Evidence) =>
     download(`${periodPath(period)}/history/${version}/lines/${line}/files/${file.id}`, file.name),
+  historyPayment: (period: string, version: string, statement: string, line: string, signal?: AbortSignal) => {
+    const query = line ? `?${new URLSearchParams({ line })}` : '';
+    return api<HistoryPayment>(`${periodPath(period)}/history/${version}/payments/${statement}${query}`, { signal });
+  },
   hold: (line: string) => api<ReconciliationHold | undefined>(`${base}/${line}/reconciliation`),
   startHold: (line: string, data: { reason: string; reportedBy: string; evidenceId?: string }) =>
     post<ReconciliationHold>(`${base}/${line}/reconciliation`, data),

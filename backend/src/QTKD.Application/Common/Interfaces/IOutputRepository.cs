@@ -40,12 +40,14 @@ public interface IOutputRepository
     Task Save(CancellationToken ct);
     Task<Guid?> ActiveUnlock(Guid period, CancellationToken ct);
     Task<bool> UnlockIncludes(Guid unlock, Guid line, CancellationToken ct);
-    Task<IReadOnlyList<OutputUnlockSummary>> UnlockRequests(Actor actor, Guid? period, Guid? id, DateTime now, CancellationToken ct, string? code = null);
+    Task<IReadOnlyList<OutputUnlockSummary>> UnlockRequests(Actor actor, Guid? period, Guid? id, DateTime now, CancellationToken ct,
+        string? code = null, string? status = null, bool includeQueue = false);
     Task<OutputUnlock> Unlock(Guid id, bool tracking, CancellationToken ct);
-    Task<OutputLockedVersion[]> LockedVersions(Guid period, CancellationToken ct);
+    Task<OutputLockedVersion[]> LockedVersions(Guid period, CancellationToken ct, Actor? unlockViewer = null, DateTime? asOf = null);
     Task<string> LockedSnapshot(Guid period, Guid version, CancellationToken ct);
     Task<Dictionary<Guid, string>> PublicLineCodes(Guid[] ids, CancellationToken ct);
     Task<OutputPaymentReference[]> PaymentReferences(Guid period, Guid[]? lines, CancellationToken ct);
+    Task<OutputPaymentReference[]> HistoryPaymentReferences(Actor actor, Guid period, Guid version, Guid? line, Guid? statement, CancellationToken ct);
     Task<bool> HasPermission(Actor actor, string permission, CancellationToken ct);
     Task<(Guid Id, Guid[] Lines)?> OverlappingUnlock(Guid period, Guid[] lines, CancellationToken ct);
     Task<OutputUnlock[]> CurrentUnlocks(Guid period, Guid except, CancellationToken ct);

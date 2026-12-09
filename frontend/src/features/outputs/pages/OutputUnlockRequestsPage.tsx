@@ -4,6 +4,7 @@ import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Alert } from '@/components/feedback/Alert';
+import { useToast } from '@/components/feedback/Toast';
 import { InputField } from '@/components/form/InputField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
@@ -11,7 +12,8 @@ import { ROUTES } from '@/constants/routes';
 import { ApiError } from '@/features/contracts/api/contractHttp';
 import { outputsApi } from '../api/outputsApi';
 import { Facts, OutputHeader, RequestState } from '../components/OutputLayout';
-import { DownloadOutputFile, LockBlockers, OutputActionError, PaymentReferences, paymentStatus, S3Card, S3Table, ScopedRows, UnlockBadge, UnlockLines, VersionTable } from '../components/OutputUnlockParts';
+import { DownloadOutputFile, LockBlockers, OutputActionError, PaymentReferences, paymentStatus, S3Card, ScopedRows, UnlockBadge, UnlockLines, VersionTable } from '../components/OutputUnlockParts';
+import { OutputUnlockQueueTable } from '../components/OutputUnlockQueueCard';
 import { useOutputRequest } from '../hooks/useOutputRequest';
 import type { LockedVersion, RelockPreview, UnlockDetail, UnlockSummary } from '../types/unlock';
 import type { OutputLine } from '../types/output';
@@ -31,7 +33,7 @@ export function OutputUnlockRequestsPage() {
   const period = params.get('period') ?? '';
   const code = params.get('code')?.trim() ?? '';
   const [tab, setTab] = useState<typeof queueTabs[number][0]>('pending');
-  const query = useOutputRequest(() => outputsApi.unlockRequests(period, code), `${period}:${code}`);
+  const query = useOutputRequest(signal => outputsApi.unlockRequests(period, code, undefined, signal), `${period}:${code}`);
   const requests = code ? query.result : query.result?.filter(r => queueGroup(r) === tab);
   function find(value: string) {
     const next = new URLSearchParams(params);
@@ -40,11 +42,6 @@ export function OutputUnlockRequestsPage() {
     if (next.toString() === params.toString()) query.retry();
     else setParams(next);
   }
-  const rows = useOutputRequest(async () => {
-    const details = await Promise.allSettled((requests ?? []).map(r => outputsApi.unlockDetail(r.id)));
-    return new Map(details.flatMap((result, index) => result.status === 'fulfilled'
-      ? [[(requests ?? [])[index].id, result.value] as const] : []));
-  }, requests?.map(r => r.id).join(',') ?? '');
   return <div className="out-page out-s3">
     <OutputHeader title="Đề nghị mở khóa kỳ sản lượng" trail="Đề nghị mở khóa"
       subtitle="Đề nghị do Trưởng phòng Khai thác trình · chỉ quyết định trong thẩm quyền"
@@ -76,19 +73,8 @@ export function OutputUnlockRequestsPage() {
       </div>}
       <div role={code ? undefined : 'tabpanel'} id="unlock-tab-panel" aria-labelledby={code ? undefined : `unlock-tab-${tab}`}>
         <S3Card title={code ? `Kết quả tra cứu · ${requests.length} đề nghị` : `${requests.length} đề nghị ${queueTabs.find(([key]) => key === tab)?.[1].toLowerCase()}`}>
-          {requests.length ? <S3Table>
-            <thead><tr><th>Mã đề nghị</th><th>Hợp đồng · kỳ</th><th>Phạm vi</th><th>Ảnh hưởng thanh toán</th><th>Trình lúc</th><th>Trạng thái</th></tr></thead>
-            <tbody>{requests.map(r => {
-              const detail = rows.result?.get(r.id);
-              return <tr key={r.id}>
-                <td className="out-s3-id"><Link to={ROUTES.outputUnlock(r.id)}>{r.code}</Link></td>
-                <td>{r.contract} · {formatPeriod(r.period)}{detail?.lines[0]?.customer && <small>{detail.lines[0].customer}</small>}</td>
-                <td>{detail ? `${detail.lines.length} bản ghi · ${detail.scope}` : '—'}</td>
-                <td>{detail ? detail.payments.map(p => `${p.id} (${paymentStatus(p.status)})`).join(', ') || 'Chưa có bảng thanh toán' : '—'}</td>
-                <td>{outputDate(r.submittedAt)}</td><td><UnlockBadge status={r.status} /></td>
-              </tr>;
-            })}</tbody>
-          </S3Table> : <div className="out-s3-card__body"><p>Chưa có đề nghị phù hợp.</p></div>}
+          {requests.length ? <OutputUnlockQueueTable requests={requests} />
+            : <div className="out-s3-card__body"><p>Chưa có đề nghị phù hợp.</p></div>}
         </S3Card>
       </div>
     </>}
@@ -106,28 +92,49 @@ export function OutputUnlockDetailPage() {
 
 function UnlockWorkspace({ initial, reload }: { initial: UnlockDetail; reload: () => void }) {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [data, setData] = useState(initial);
   const [decision, setDecision] = useState<'approve' | 'reject' | 'open'>();
   const [note, setNote] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [recorded, setRecorded] = useState(false);
+  const [recorded, setRecorded] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const request = data.request;
   const manager = user?.permissions.has('outputs.lock');
-  const canDecide = user?.permissions.has('outputs.unlock.decide') && request.status === 'Pending';
+  const canDecide = recorded === 'idle' && user?.permissions.has('outputs.unlock.decide') && request.status === 'Pending';
+  const awaitingDecision = recorded === 'loading' || recorded === 'error';
+
+  async function readRecordedDecision() {
+    setRecorded('loading');
+    try {
+      const latest = await outputsApi.unlockDetail(request.id);
+      if (!latest.request.decidedAt) { setRecorded('error'); return; }
+      setData(latest);
+      setRecorded('ready');
+    } catch {
+      setRecorded('error');
+    }
+  }
 
   async function confirm() {
-    setBusy(true); setError(''); setRecorded(false);
+    if (!decision || busy) return;
+    setBusy(true); setError('');
     try {
       const result = decision === 'open' ? await outputsApi.openUnlock(request.id)
         : await outputsApi.decideUnlock(request.id, decision === 'approve', (decision === 'reject' ? rejectReason : note).trim());
-      if (decision !== 'open' && (result.request.decidedBy !== user?.fullName ||
-          result.request.status !== (decision === 'approve' ? 'Approved' : 'Rejected')))
-        setRecorded(true);
-      setData(result); setDecision(undefined);
-    } catch (failure) { setError(outputError(failure)); setDecision(undefined); }
-    finally { setBusy(false); }
+      setData(result);
+      if (decision !== 'open') showToast({
+        appearance: 'output-decision',
+        title: decision === 'approve' ? 'Đã chấp thuận đề nghị' : 'Đã lưu quyết định từ chối',
+        description: 'Trưởng phòng Khai thác đã được thông báo.',
+      });
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 409 && failure.code === 'OUTPUT_UNLOCK_ALREADY_DECIDED') {
+        setDecision(undefined);
+        await readRecordedDecision();
+      } else setError(outputError(failure));
+    } finally { setDecision(undefined); setBusy(false); }
   }
 
   if (manager && request.status === 'Adjusting') return <RelockWorkspace detail={data} reload={reload} />;
@@ -148,7 +155,7 @@ function UnlockWorkspace({ initial, reload }: { initial: UnlockDetail; reload: (
     ['Phạm vi', data.scope], ['Bảng thanh toán bị ảnh hưởng', data.payments.map(p => `${p.id} (${paymentStatus(p.status)})`).join(', ') || 'Chưa có bảng thanh toán'],
   ];
   return <>
-    <OutputHeader title={`Đề nghị mở khóa ${request.code}`} badge={<UnlockBadge status={request.status} />}
+    <OutputHeader title={`Đề nghị mở khóa ${request.code}`} badge={!awaitingDecision && <UnlockBadge status={request.status} />}
       subtitle={opening ? [customer, `đề nghị ${request.code} đã được Ban Giám đốc chấp thuận`].filter(Boolean).join(' · ')
         : [periodTitle, customer, submitted].filter(Boolean).join(' · ')}
       trail={opening || pendingReceipt ? `Kỳ sản lượng / ${periodTitle}` : `Đề nghị mở khóa kỳ / ${request.code}`}
@@ -157,11 +164,20 @@ function UnlockWorkspace({ initial, reload }: { initial: UnlockDetail; reload: (
         {opening && <Button onClick={() => setDecision('open')}>Thực hiện mở khóa</Button>}
       </>} />
     <OutputActionError message={error}><button type="button" onClick={reload}>Tải lại hồ sơ</button></OutputActionError>
-    {recorded && <Alert tone="info" title="Đề nghị đã có quyết định">Kết quả đang hiển thị là quyết định đã được ghi.</Alert>}
-    {request.status === 'Approved' && !opening && <Alert tone="success" title={`Đã chấp thuận đề nghị ${request.code}`}>
+    {recorded === 'loading' && <RequestState pending />}
+    {recorded === 'error' && <Alert tone="danger" title="Đề nghị đã có quyết định · chưa tải được kết quả"
+      action={<button type="button" onClick={() => void readRecordedDecision()}>Tải lại hồ sơ</button>}>
+      Thử lại để xem quyết định đã ghi. Thao tác quyết định tạm thời bị khóa.
+    </Alert>}
+    {recorded === 'ready' && <Alert tone="info" title={`Đề nghị đã được ${request.decidedBy} ${request.status === 'Rejected' ? 'từ chối' : 'chấp thuận'} lúc ${outputDate(request.decidedAt)}`}>
+      Quyết định của bạn không được ghi thêm.
+    </Alert>}
+    {recorded === 'idle' && request.status === 'Approved' && !opening && <Alert tone="success" title={`Đã chấp thuận đề nghị ${request.code}`}>
       Trưởng phòng Khai thác đã được thông báo để thực hiện mở khóa trong phạm vi được duyệt.
     </Alert>}
-    {request.status === 'Rejected' && <Alert tone="warning" title="Đề nghị bị từ chối. Kỳ vẫn khóa." />}
+    {recorded === 'idle' && request.status === 'Rejected' && <Alert tone="warning" title="Đề nghị bị từ chối. Kỳ vẫn khóa.">
+      Quyết định và lý do đã được ghi nhận.
+    </Alert>}
     {request.status === 'Stale' && <Alert tone="warning" title="Phiên bản gốc đã thay đổi. Rà soát và trình đề nghị mới theo phiên bản hiện hành."
       action={manager && <Link to={ROUTES.outputUnlockForm(request.periodId)}>Lập đề nghị mới</Link>} />}
     {pendingReceipt ? <>
@@ -192,7 +208,11 @@ function UnlockWorkspace({ initial, reload }: { initial: UnlockDetail; reload: (
           impact={<span className="out-s3-readonly-field">{data.impact}</span>} />
       </S3Card>
       {(request.decidedBy || canDecide) && <S3Card title="Quyết định" body>
-        {request.decidedBy ? <Facts values={decisionFacts(request)} />
+        {request.decidedBy ? <div className="out-s3-decision-facts"><Facts values={[
+          ['Kết quả', request.status === 'Rejected' ? 'Bị từ chối' : 'Đã chấp thuận'],
+          ['Người quyết định', request.decidedBy], ['Thời điểm', outputDate(request.decidedAt)],
+          [request.status === 'Rejected' ? 'Lý do từ chối' : 'Ý kiến', request.decisionNote],
+        ]} /></div>
           : <><TextAreaField label="Ý kiến" value={note} maxLength={1000} onChange={event => setNote(event.target.value)} />
             <div className="out-s3-actions"><Button variant="secondary" className="out-s3-reject"
               onClick={() => { setRejectReason(''); setDecision('reject'); }}>Từ chối</Button><Button onClick={() => setDecision('approve')}>Chấp thuận</Button></div></>}

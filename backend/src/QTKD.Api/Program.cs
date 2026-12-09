@@ -59,6 +59,7 @@ builder.Services.AddSingleton<IPasswordRecoveryMailSender, SmtpPasswordRecoveryM
 builder.Services.AddSingleton<PasswordRecoveryQueue>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PasswordRecoveryQueue>());
 builder.Services.AddAuthOpenApi();
+builder.Services.AddOutputsOpenApi();
 builder.Services.AddScoped<ContractApprovalService>();
 builder.Services.AddSingleton<WorkflowEngine>();
 builder.Services.AddScoped<ContractCoordinationService>();
@@ -260,7 +261,11 @@ app.Use(async (context, next) =>
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();
-    app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "QTKD Authentication API"));
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "QTKD Authentication API");
+        options.SwaggerEndpoint("/openapi/outputs.json", "QTKD Outputs API");
+    });
 }
 app.UseCors();
 app.UseAuthentication();

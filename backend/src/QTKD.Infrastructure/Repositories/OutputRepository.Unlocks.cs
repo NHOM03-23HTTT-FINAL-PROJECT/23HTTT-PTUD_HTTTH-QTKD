@@ -11,6 +11,7 @@ namespace QTKD.Infrastructure.Repositories;
 
 public sealed partial class OutputRepository
 {
+    private static readonly JsonSerializerOptions UnlockJson = new(JsonSerializerDefaults.Web);
     private IQueryable<OutputUnlock> Unlocks => db.Set<OutputUnlock>();
     private IQueryable<VolumePeriodVersion> Snapshots => db.Set<VolumePeriodVersion>().AsNoTracking();
 
@@ -30,13 +31,15 @@ public sealed partial class OutputRepository
             ? db.Grants.AnyAsync(x => x.Role == role && x.PermissionCode == permission, ct)
             : Task.FromResult(false);
 
-    public async Task<IReadOnlyList<OutputUnlockSummary>> UnlockRequests(Actor actor, Guid? period, Guid? id, DateTime now, CancellationToken ct, string? code = null)
+    public async Task<IReadOnlyList<OutputUnlockSummary>> UnlockRequests(Actor actor, Guid? period, Guid? id, DateTime now, CancellationToken ct,
+        string? code = null, string? status = null, bool includeQueue = false)
     {
         var allowed = actor.Role is nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair)
             && await HasPermission(actor, "outputs.unlock.decide", ct);
         var visible = ScopedPeriods(actor, now);
         var query = Unlocks.AsNoTracking().Where(x => (!period.HasValue || x.PeriodId == period)
             && (!id.HasValue || x.Id == id));
+        if (status != null) query = query.Where(x => x.Status == status);
         if (!allowed)
         {
             if (actor.Role != nameof(UserRole.OperationsManager) || actor.ManagedDepartmentId != actor.DepartmentId
@@ -59,12 +62,21 @@ public sealed partial class OutputRepository
                           from o in db.UserAccounts.Where(u => u.UserId == x.OpenedBy).DefaultIfEmpty()
                           orderby x.SubmittedAt descending
                           select new { x, c.ContractCode, p.BillingPeriod, Submitter = s.FullName,
+                              Customer = includeQueue
+                                  ? db.Set<Customer>().Where(customer => customer.CustomerId == c.CustomerId).Select(customer => customer.CustomerName).FirstOrDefault()
+                                  : null,
+                              LineCount = includeQueue ? x.Lines.Count : 0,
                               Decider = d == null ? null : d.FullName, Opener = o == null ? null : o.FullName }).ToListAsync(ct);
         return rows.Where(v => string.IsNullOrEmpty(requestedCode) || v.x.PublicCode == requestedCode ||
             $"MK-{v.x.SubmittedAt.AddHours(7).Year}-{v.x.Id:N}".Equals(requestedCode, StringComparison.OrdinalIgnoreCase))
             .Select(v => new OutputUnlockSummary(v.x.Id, v.x.PeriodId, v.x.PublicCode,
-            v.ContractCode, v.BillingPeriod, v.x.Status, v.x.BaseVersionId, v.x.ResultVersionId, v.Submitter, v.x.SubmittedAt,
-            v.Decider, v.x.DecidedAt, v.x.DecisionNote, v.Opener, v.x.OpenedAt)).ToArray();
+                v.ContractCode, v.BillingPeriod, v.x.Status, v.x.BaseVersionId, v.x.ResultVersionId, v.Submitter, v.x.SubmittedAt,
+                v.Decider, v.x.DecidedAt, v.x.DecisionNote, v.Opener, v.x.OpenedAt)
+            {
+                Queue = includeQueue ? new(v.Customer ?? "", v.x.Scope, v.LineCount,
+                    (JsonSerializer.Deserialize<OutputPaymentReference[]>(v.x.PaymentReferences, UnlockJson) ?? [])
+                        .Select(payment => new OutputUnlockQueuePayment(payment.Id, payment.Status)).ToArray()) : null,
+            }).ToArray();
     }
 
     public async Task<OutputUnlock> Unlock(Guid id, bool tracking, CancellationToken ct)
@@ -74,12 +86,23 @@ public sealed partial class OutputRepository
             ?? throw new BusinessException("NOT_FOUND", 404);
     }
 
-    public Task<OutputLockedVersion[]> LockedVersions(Guid period, CancellationToken ct) =>
-        (from v in Snapshots
-         join u in db.UserAccounts on v.LockedBy equals u.UserId
-         where v.VolumePeriodId == period
-         orderby v.Revision descending
-         select new OutputLockedVersion(v.VolumePeriodVersionId, v.Revision, v.LockedAt, u.FullName)).ToArrayAsync(ct);
+    public Task<OutputLockedVersion[]> LockedVersions(Guid period, CancellationToken ct, Actor? unlockViewer = null, DateTime? asOf = null)
+    {
+        var visible = unlockViewer == null ? AllPeriods.Where(p => false) : ScopedPeriods(unlockViewer, asOf ?? DateTime.UtcNow);
+        var relocks = Unlocks.AsNoTracking().Where(x => x.PeriodId == period && x.ResultVersionId != null);
+        return (from v in Snapshots
+                join u in db.UserAccounts on v.LockedBy equals u.UserId
+                where v.VolumePeriodId == period
+                orderby v.Revision descending
+                select new OutputLockedVersion(v.VolumePeriodVersionId, v.Revision, v.LockedAt, u.FullName)
+                {
+                    IsRelock = relocks.Any(x => x.ResultVersionId == v.VolumePeriodVersionId),
+                    RelockRequestCode = (from request in relocks
+                                         where request.ResultVersionId == v.VolumePeriodVersionId
+                                             && visible.Any(p => p.VolumePeriodId == period)
+                                         select request.PublicCode).FirstOrDefault(),
+                }).ToArrayAsync(ct);
+    }
 
     public async Task<string> LockedSnapshot(Guid period, Guid version, CancellationToken ct) =>
         await Snapshots.Where(x => x.VolumePeriodId == period && x.VolumePeriodVersionId == version)
@@ -88,10 +111,33 @@ public sealed partial class OutputRepository
     public Task<Dictionary<Guid, string>> PublicLineCodes(Guid[] ids, CancellationToken ct) =>
         AllLines.Where(line => ids.Contains(line.VolumeLineId)).ToDictionaryAsync(line => line.VolumeLineId, line => line.PublicCode, ct);
 
-    public async Task<OutputPaymentReference[]> PaymentReferences(Guid period, Guid[]? lines, CancellationToken ct)
+    public Task<OutputPaymentReference[]> PaymentReferences(Guid period, Guid[]? lines, CancellationToken ct) =>
+        ReadPaymentReferences(db.Set<PaymentStatement>().AsNoTracking().Where(p => p.VolumePeriodId == period), lines, ct);
+
+    public async Task<OutputPaymentReference[]> HistoryPaymentReferences(Actor actor, Guid period, Guid version, Guid? line, Guid? statement,
+        CancellationToken ct)
     {
-        var payments = await (from p in db.Set<PaymentStatement>().AsNoTracking()
-                              where p.VolumePeriodId == period
+        var query = db.Set<PaymentStatement>().AsNoTracking().Where(p => p.VolumePeriodId == period && p.VolumePeriodVersionId == version);
+        if (statement is { } statementId) query = query.Where(p => p.StatementId == statementId);
+        if (line is { } lineId)
+            query = query.Where(p => db.Set<PaymentStatementLine>().Any(row => row.StatementId == p.StatementId && row.VolumeLineId == lineId));
+
+        var managesAccounting = actor.ManagedDepartmentId == actor.DepartmentId &&
+            await db.Departments.AnyAsync(d => d.DepartmentId == actor.DepartmentId && d.Code == "KTOAN" && d.ManagerId == actor.Id, ct);
+        if (!managesAccounting)
+        {
+            var rounds = db.Set<ApprovalRound>().Where(r => r.RecordType == QTKD.Domain.Enums.DocumentRecordType.PaymentStatement);
+            var steps = db.Set<ApprovalStep>();
+            query = query.Where(p => p.CreatedBy == actor.Id || rounds.Any(r => r.StatementId == p.StatementId
+                && !rounds.Any(later => later.StatementId == p.StatementId && later.RoundNo > r.RoundNo)
+                && steps.Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id)));
+        }
+        return await ReadPaymentReferences(query, line is { } selectedLine ? [selectedLine] : null, ct);
+    }
+
+    private async Task<OutputPaymentReference[]> ReadPaymentReferences(IQueryable<PaymentStatement> source, Guid[]? lines, CancellationToken ct)
+    {
+        var payments = await (from p in source
                               from v in Snapshots.Where(v => v.VolumePeriodVersionId == p.VolumePeriodVersionId).DefaultIfEmpty()
                               orderby p.StatementId
                               select new { p.StatementId, p.VolumePeriodVersionId, p.Status, Revision = v == null ? (int?)null : v.Revision })

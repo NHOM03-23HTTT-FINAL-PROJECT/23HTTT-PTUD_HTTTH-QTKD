@@ -1,7 +1,8 @@
 import type { Evidence, OutputLine } from './output';
 
-export type LockedVersion = { id: string; revision: number; lockedAt: string; lockedBy: string };
+export type LockedVersion = { id: string; revision: number; lockedAt: string; lockedBy: string; isRelock?: boolean; relockRequestCode?: string };
 export type PaymentReference = { id: string; versionId: string | null; revision: number | null; status: string; lineIds: string[] };
+export type HistoryPayment = { payment: PaymentReference; currentRevision: number };
 export type PaymentImpact = { token: string; payments: PaymentReference[]; hasUnknownVersion: boolean };
 export type UnlockFields = { discrepancy: string; reason: string; basis: string; scope: string; impact: string };
 export type UnlockForm = UnlockFields & { baseVersionId: string; lineIds: string[]; fileNames: string[]; impactToken?: string };
@@ -9,6 +10,7 @@ export type UnlockSummary = {
   id: string; periodId: string; code: string; contract: string; period: string; status: string;
   baseVersionId: string; resultVersionId: string | null; submittedBy: string; submittedAt: string;
   decidedBy: string | null; decidedAt: string | null; decisionNote: string | null; openedBy: string | null; openedAt: string | null;
+  queue?: { customer: string; scope: string; lineCount: number; payments: Pick<PaymentReference, 'id' | 'status'>[] } | null;
 };
 export type UnlockPreview = { baseVersion: LockedVersion; lines: OutputLine[] };
 export type UnlockDetail = UnlockPreview & UnlockFields & { request: UnlockSummary; payments: PaymentReference[]; evidence: Evidence[] };

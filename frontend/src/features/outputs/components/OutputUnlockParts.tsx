@@ -29,7 +29,7 @@ export function S3Table({ className, ...props }: TableHTMLAttributes<HTMLTableEl
 export function UnlockBadge({ status }: { status: string }) {
   return <StatusBadge label={statuses[status] ?? status}
     tone={status === 'Approved' || status === 'Completed' ? 'success' : status === 'Pending' ? 'info' :
-      status === 'Adjusting' || status === 'Stale' ? 'warning' : status === 'Rejected' ? 'danger' : 'neutral'} />;
+      status === 'Adjusting' || status === 'Stale' || status === 'Rejected' ? 'warning' : 'neutral'} />;
 }
 
 export function UnlockLines({ lines, choices, evidence, selectionColumn }: {
@@ -43,7 +43,7 @@ export function UnlockLines({ lines, choices, evidence, selectionColumn }: {
     <thead><tr>{showChoice && <th aria-label="Chọn bản ghi" className="out-s3-choice-cell" />}<th>Mã sản lượng</th><th>Dịch vụ</th>
       <th>Ngày thực hiện</th><th>Khu vực</th><th className="out-s3-number">Số lượng</th><th>Chứng từ</th></tr></thead>
     <tbody>{lines.map(line => {
-      const selected = choices?.selected.includes(line.id) ?? false;
+      const selected = choices?.selected.includes(line.id) ?? Boolean(selectionColumn);
       return <tr key={line.id} className={selected ? 'out-s3-row-selected' : undefined}>
         {showChoice && <td className="out-s3-choice-cell"><input type="checkbox" className="out-s3-choice"
           aria-label={line.code ?? line.service} checked={selected} disabled={!choices}
@@ -67,8 +67,9 @@ const paymentStates: Record<string, string> = {
 
 export const paymentStatus = (status: string) => paymentStates[status] ?? status;
 
-export function PaymentReferences({ payments, lines, currentRevision, impact }: {
+export function PaymentReferences({ payments, lines, currentRevision, impact, onOpen }: {
   payments: PaymentReference[]; lines: OutputLine[]; currentRevision?: number; impact?: ReactNode;
+  onOpen?: (payment: PaymentReference) => void;
 }) {
   const history = currentRevision !== undefined;
   if (!payments.length) return <div className="out-s3-card__body"><p>Chưa có bảng thanh toán dùng dữ liệu này.</p>{impact}</div>;
@@ -77,7 +78,9 @@ export function PaymentReferences({ payments, lines, currentRevision, impact }: 
       {history && <th>Phiên bản hiện hành</th>}<th>Trạng thái</th>{!history && <th>Dòng liên quan</th>}
       {(history || impact) && <th>{history ? 'Đối chiếu' : 'Ảnh hưởng dự kiến'}</th>}</tr></thead>
     <tbody>{payments.map((payment, i) => <tr key={payment.id}>
-      <td className="out-s3-id">{payment.id}</td><td>{payment.revision == null ? 'Chưa xác định' : `v${payment.revision}`}</td>
+      <td className="out-s3-id">{onOpen ? <button type="button" className="out-s3-inline-action out-s3-payment-link"
+        aria-label={`Mở tham chiếu bảng thanh toán ${payment.id}`} onClick={() => onOpen(payment)}>{payment.id}</button> : payment.id}</td>
+      <td>{payment.revision == null ? 'Chưa xác định' : `v${payment.revision}`}</td>
       {history && <td>v{currentRevision}</td>}
       <td><StatusBadge label={paymentStatus(payment.status)}
         tone={['Signed', 'Approved', 'Issued'].includes(payment.status) ? 'success' : 'neutral'} /></td>

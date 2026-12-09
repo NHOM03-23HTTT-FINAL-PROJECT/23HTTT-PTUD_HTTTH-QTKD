@@ -18,8 +18,11 @@ public sealed partial class OutputService
         return (await repository.Period(actor, period, Now, ct)).Period.Revision;
     }
 
-    public Task<IReadOnlyList<OutputUnlockSummary>> UnlockRequests(Actor actor, Guid? period, string? code, CancellationToken ct) =>
-        repository.UnlockRequests(actor, period, null, Now, ct, code);
+    public Task<IReadOnlyList<OutputUnlockSummary>> UnlockRequests(Actor actor, Guid? period, string? code, string? status, CancellationToken ct)
+    {
+        if (status != null && status != "Pending") throw new BusinessException("OUTPUT_UNLOCK_STATUS", 422);
+        return repository.UnlockRequests(actor, period, null, Now, ct, code, status, includeQueue: true);
+    }
 
     public async Task<OutputUnlockPreview> UnlockPreview(Actor actor, Guid id, CancellationToken ct)
     {
@@ -128,15 +131,15 @@ public sealed partial class OutputService
         if (actor.Role is not (nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair)) ||
             !await repository.HasPermission(actor, "outputs.unlock.decide", ct)) throw new BusinessException("FORBIDDEN", 403);
         var summary = await VisibleUnlock(actor, id, ct);
-        var note = Reason(decision.Note);
         await repository.Write(async () =>
         {
             var period = await repository.LockPeriod(summary.PeriodId, ct);
             var request = await repository.Unlock(id, true, ct);
-            if (request.DecidedAt != null) return false;
+            if (request.DecidedAt != null) throw new BusinessException("OUTPUT_UNLOCK_ALREADY_DECIDED");
             if (request.Status != "Pending") throw new BusinessException("OUTPUT_UNLOCK_STALE");
             if (period.ActiveUnlockId.HasValue) throw new BusinessException("OUTPUT_UNLOCK_BUSY");
             await RequireUnlockBase(period, request, ct);
+            var note = Reason(decision.Note);
             request.Status = decision.Approve ? "Approved" : "Rejected";
             request.DecidedAt = Now;
             request.DecidedBy = actor.Id;

@@ -9,8 +9,9 @@ public sealed partial class OutputService
 {
     public async Task<OutputHistoryIndex> History(Actor actor, Guid period, Guid? line, CancellationToken ct)
     {
-        var status = await repository.HistoryAccess(actor, period, line, Now, ct);
-        var versions = await repository.LockedVersions(period, ct);
+        var now = Now;
+        var status = await repository.HistoryAccess(actor, period, line, now, ct);
+        var versions = await repository.LockedVersions(period, ct, await CanViewUnlockHistory(actor, ct) ? actor : null, now);
         return new(status, versions.FirstOrDefault()?.Id, versions);
     }
 
@@ -29,20 +30,36 @@ public sealed partial class OutputService
         var lines = source.Where(l => visible.Contains(l.Id)).ToArray();
         var changeRows = await repository.VersionChanges(lines.ToDictionary(l => l.Id, l => l.Version ?? 0), ct);
         var requests = Array.Empty<OutputUnlockSummary>();
-        if (actor.Role == nameof(UserRole.OperationsManager) && actor.ManagedDepartmentId == actor.DepartmentId &&
-            await repository.HasPermission(actor, "outputs.lock", ct))
+        if (await CanViewUnlockHistory(actor, ct))
         {
             var changedThrough = changeRows.Select(c => c.UnlockId).OfType<Guid>().ToHashSet();
             requests = (await repository.UnlockRequests(actor, period, null, Now, ct))
                 .Where(r => changedThrough.Contains(r.Id) || (selected != null && r.ResultVersionId == selected.Id)).ToArray();
         }
-        var canSeePay = await repository.HasPermission(actor, "payments.view", ct) && actor.Role == nameof(UserRole.Accountant);
-        var payments = canSeePay && selected != null ? (await repository.PaymentReferences(period, line.HasValue ? [line.Value] : null, ct))
-            .Where(p => p.VersionId == version && (!line.HasValue || p.LineIds.Length != 0)).ToArray() : [];
+        var canSeePay = await CanViewHistoryPayments(actor, ct);
+        var payments = canSeePay && selected != null
+            ? await repository.HistoryPaymentReferences(actor, period, selected.Id, line, null, ct) : [];
         var visibleRequestIds = requests.Select(r => r.Id).ToHashSet();
         return new(selected, lines, changeRows.Select(c => c.UnlockId is { } id && !visibleRequestIds.Contains(id)
             ? c with { UnlockId = null } : c).ToArray(), requests, payments, !canSeePay);
     }
+
+    public async Task<OutputHistoryPayment> HistoryPayment(Actor actor, Guid period, Guid version, Guid? line, Guid statement, CancellationToken ct)
+    {
+        if (!await CanViewHistoryPayments(actor, ct)) throw new BusinessException("FORBIDDEN", 403);
+        var index = await History(actor, period, line, ct);
+        if (!index.Versions.Any(item => item.Id == version)) throw new BusinessException("NOT_FOUND", 404);
+        var payments = await repository.HistoryPaymentReferences(actor, period, version, line, statement, ct);
+        var payment = payments.SingleOrDefault() ?? throw new BusinessException("NOT_FOUND", 404);
+        return new(payment, index.Versions.First(item => item.Id == index.LatestVersionId).Revision);
+    }
+
+    private async Task<bool> CanViewHistoryPayments(Actor actor, CancellationToken ct) =>
+        actor.Role == nameof(UserRole.Accountant) && await repository.HasPermission(actor, "payments.view", ct);
+
+    private async Task<bool> CanViewUnlockHistory(Actor actor, CancellationToken ct) =>
+        actor.Role == nameof(UserRole.OperationsManager) && actor.ManagedDepartmentId == actor.DepartmentId &&
+        await repository.HasPermission(actor, "outputs.lock", ct);
 
     public async Task<(string Name, Stream Content)> HistoricalEvidence(Actor actor, Guid period, Guid version, Guid line, Guid file, CancellationToken ct)
     {

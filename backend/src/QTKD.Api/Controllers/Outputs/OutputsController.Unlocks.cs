@@ -10,8 +10,8 @@ namespace QTKD.Api.Controllers.Outputs;
 public sealed partial class OutputsController
 {
     [HttpGet("unlock-requests")]
-    public async Task<IReadOnlyList<OutputUnlockSummary>> UnlockRequests([FromQuery] Guid? period, [FromQuery] string? code, CancellationToken ct) =>
-        await service.UnlockRequests(await actor.Get(ct), period, code, ct);
+    public async Task<IReadOnlyList<OutputUnlockSummary>> UnlockRequests([FromQuery] Guid? period, [FromQuery] string? code, [FromQuery] string? status,
+        CancellationToken ct) => await service.UnlockRequests(await actor.Get(ct), period, code, status, ct);
 
     [HttpGet("unlock-requests/{id:guid}")]
     public async Task<OutputUnlockDetail> UnlockDetail(Guid id, CancellationToken ct) => await service.UnlockDetail(await actor.Get(ct), id, ct);
@@ -77,6 +77,10 @@ public sealed partial class OutputsController
     [HttpGet("periods/{id:guid}/history/detail")]
     public async Task<OutputVersionDetail> VersionDetail(Guid id, [FromQuery] Guid? version, [FromQuery] Guid? line, CancellationToken ct) =>
         await service.VersionDetail(await actor.Get(ct), id, version, line, ct);
+
+    [HttpGet("periods/{id:guid}/history/{version:guid}/payments/{statement:guid}")]
+    public async Task<OutputHistoryPayment> HistoryPayment(Guid id, Guid version, Guid statement, [FromQuery] Guid? line, CancellationToken ct) =>
+        await service.HistoryPayment(await actor.Get(ct), id, version, line, statement, ct);
 
     [HttpGet("periods/{id:guid}/history/{version:guid}/lines/{line:guid}/files/{file:guid}")]
     public async Task<IActionResult> HistoricalEvidence(Guid id, Guid version, Guid line, Guid file, CancellationToken ct) =>

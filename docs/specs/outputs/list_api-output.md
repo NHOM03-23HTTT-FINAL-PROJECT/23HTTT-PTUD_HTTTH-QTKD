@@ -19,7 +19,7 @@ Tài liệu ghi các API Sprint 2 của US-OUT-01 đến US-OUT-07 và US-OUT-13
 | `GET /area-sources/{id}/files/{revision}` | `outputs.create` | Tải chứng từ xác nhận của phiên bản nguồn trong phạm vi phụ trách. |
 | `POST /area-sources/{id}/receive` | `outputs.create` | Nhận `revision` và tạo một dòng OUT từ phiên bản nguồn. |
 | `POST /area-sources/{id}/revise` | `outputs.adjust` | Nhận `revision` và `outputVersion` để cập nhật dòng OUT hiện có bằng bản nguồn xác nhận lại. |
-| `GET /unlock-requests` | Trưởng phòng Khai thác hoặc Ban Giám đốc có quyền tương ứng | Danh sách đề nghị theo thẩm quyền. Có thể lọc đồng thời bằng UUID kỳ `period` và mã đề nghị `code`. |
+| `GET /unlock-requests` | Trưởng phòng Khai thác hoặc Ban Giám đốc có quyền tương ứng | Danh sách đề nghị theo thẩm quyền. Có thể lọc bằng UUID kỳ `period`, mã đề nghị `code` và `status=Pending`. |
 
 Theo [ADR 0004](../../decisions/0004-output-recording-and-filtering.md), API chặn ghi nhận và điều chỉnh khi hợp đồng chưa ký đủ, thiếu căn cứ xác minh mốc ký hoặc dịch vụ phát sinh trước lúc hai bên ký đủ. Hợp đồng ngoài hiệu lực, dịch vụ ngoài phạm vi và khu vực chưa đủ điều kiện cũng bị từ chối ghi. `/check` trả mã trong `error` theo từng dòng, còn yêu cầu ghi bị từ chối trả HTTP 422. Trùng nguồn vẫn trả HTTP 409.
 
@@ -47,6 +47,17 @@ Trường `code` trong phản hồi dùng để hiển thị và tra cứu. Trư
 | Đề nghị mở khóa | `GET /api/v1/outputs/unlock-requests?code=MK-2026-000006` | `GET /api/v1/outputs/unlock-requests?code=MK-2026-D21F0C08B11A4D40A996F81FBA1F9062` |
 
 Hai ô tìm kiếm khớp theo **toàn bộ mã** và giữ phạm vi dữ liệu theo quyền. Người dùng có thể dán mã cũ để tìm, còn kết quả trả mã ngắn. Mã sản lượng giữ nguyên sau điều chỉnh hoặc khóa lại kỳ. Nháp đề nghị được cấp mã khi trình thành công. [Changelog database](../../../DB/CHANGELOG.md#08122026--mã-nghiệp-vụ-ngắn-cho-out-sprint-3)
+
+## Hợp đồng API mở khóa và tra cứu phiên bản
+
+Trong môi trường Development, chọn **QTKD Outputs API** trên Swagger UI hoặc mở `/openapi/outputs.json`. Các lệnh ghi cần Bearer token, header `X-QTKD-CSRF: 1` và Origin được phép.
+
+- Lập đề nghị qua `GET /periods/{id}/unlock-preview`, `POST /periods/{id}/unlock-impact` và `POST /periods/{id}/unlock-requests`. Khi trình, gửi `payload` là JSON có `impactToken` cùng các tệp tùy chọn `file-0`, `file-1` theo thứ tự.
+- `POST /unlock-requests/{id}/decision` trả `409 OUTPUT_UNLOCK_ALREADY_DECIDED` khi đã có quyết định. Tải `GET /unlock-requests/{id}` để đọc quyết định hiệu lực. `OUTPUT_UNLOCK_STALE` yêu cầu rà soát phiên bản gốc.
+- `GET /unlock-requests` trả `queue` với tên khách hàng, phạm vi, số dòng và mã định danh/trạng thái PAY để dựng bảng trực tiếp. Dashboard BGĐ dùng `status=Pending`. Dữ liệu `queue` chỉ có trong API danh sách đề nghị.
+- Mở và khóa lại qua `POST /unlock-requests/{id}/open`, `GET /unlock-requests/{id}/relock-preview` và `POST /unlock-requests/{id}/relock`. Gửi revision từ lần xem tổng hợp. Nếu đã khóa thành công, gửi lặp trả cùng phiên bản chốt.
+- `GET /periods/{id}/history` trả `isRelock` để phân biệt phiên bản tạo khi khóa lại. `relockRequestCode` chỉ có khi người xem được quyền xem hồ sơ đề nghị tương ứng.
+- `GET /periods/{id}/history/detail` và `GET /periods/{id}/history/{version}/payments/{statement}` áp dụng cùng quyền PAY. Kế toán có `payments.view` xem được bảng mình lập hoặc được giao một bước trong lượt duyệt mới nhất. Kế toán trưởng có quyền trong phạm vi kỳ, phiên bản và dòng được chọn. Endpoint tham chiếu trả `payment` và `currentRevision`, trả `403` khi thiếu quyền PAY và `404` khi bảng nằm ngoài phạm vi.
 
 ## Bộ lọc và UI đồng bộ Figma ngày 28/11/2026
 

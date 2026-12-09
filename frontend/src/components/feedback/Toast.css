@@ -48,6 +48,23 @@
   color: var(--text-secondary);
 }
 
+.toast-region:has(.toast--output-decision) {
+  top: 80px;
+  right: 24px;
+}
+
+.toast--output-decision {
+  width: min(376px, calc(100vw - 32px));
+  border-radius: 12px;
+}
+
+.toast--output-decision .toast__icon {
+  padding: 0;
+  background: none;
+}
+
+.toast--output-decision .toast__text { gap: 4px; }
+
 @keyframes toast-in {
   from {
     opacity: 0;

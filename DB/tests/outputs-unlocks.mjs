@@ -9,6 +9,7 @@ export async function verifyOutputUnlocks({
   const queue = '/outputs/unlock-requests';
   const board = await login(ids.boardMember);
   const chair = await login(ids.boardChair);
+  const headAccountant = await login(ids.accountingReviewer);
   const preview = await request(periodPath + '/unlock-preview', manager, 200);
   const original = preview.baseVersion;
   const originalQuantity = preview.lines.find(line => line.id === manual).quantity;
@@ -63,6 +64,7 @@ export async function verifyOutputUnlocks({
     scope: 'Một dòng', impact: 'Còn tham chiếu chưa xác minh',
   }))).code, 'OUTPUT_UNLOCK_PAY_UNKNOWN');
   await db.query('UPDATE qtkd.payment_statement SET volume_period_version_id=$1 WHERE payment_statement_id=$2', [original.id, importedPaymentId]);
+  await verifyHistoryPaymentScope();
 
   const makeForm = async (lineId, base = original.id) => {
     const selection = { baseVersionId: base, lineIds: [lineId] };
@@ -93,11 +95,19 @@ export async function verifyOutputUnlocks({
   }
   assert.equal(submitted.request.status, 'Pending');
   assert.equal((await request(draftPath, manager, 200)).draft, null);
-  const first = `${queue}/${submitted.request.id}`;
+  let first = `${queue}/${submitted.request.id}`;
   assert.match(submitted.request.code, /^MK-\d{4}-\d{6}$/);
   assert.match(areaRequest.request.code, /^MK-\d{4}-\d{6}$/);
   assert.notEqual(submitted.request.code, areaRequest.request.code);
   const second = `${queue}/${areaRequest.request.id}`;
+  const pendingQueue = await request(queue + '?status=Pending&period=' + period, board, 200);
+  assert.deepEqual(pendingQueue.map(item => item.id).sort(), [submitted.request.id, areaRequest.request.id].sort());
+  const queued = pendingQueue.find(item => item.id === submitted.request.id).queue;
+  assert.equal(queued.lineCount, 1);
+  assert.equal(queued.scope, firstForm.scope);
+  assert(queued.customer && queued.payments.some(p => p.id === paymentId && p.status === 'Issued'));
+  await request(queue + '?status=Completed', board, 422);
+  await request(queue + '?status=Pending', sales, 403);
   assert.equal((await request(periodPath, manager, 200)).period.status, 'Locked');
   await request(first + '/files/' + submitted.evidence[0].id, board, 200);
   await request(first + '/files/' + submitted.evidence[0].id, staff, 403);
@@ -117,12 +127,30 @@ export async function verifyOutputUnlocks({
     await db.exec('DROP TRIGGER test_unlock_rollback ON qtkd.audit_log; DROP FUNCTION qtkd.test_unlock_rollback();');
   }
   if (nativePort) {
-    const responses = await Promise.all([board, chair].map(actor => request(first + '/decision', actor, 200, { approve: true, note: 'Đồng ý' })));
-    assert.equal(responses[0].request.decidedBy, responses[1].request.decidedBy);
-    assert.equal(responses[0].request.decidedAt, responses[1].request.decidedAt);
+    const responses = await Promise.all([
+      request(first + '/decision', board, [200, 409], { approve: true, note: 'Đồng ý' }),
+      request(first + '/decision', chair, [200, 409], { approve: false, note: 'Thiếu chứng từ' }),
+    ]);
+    const winner = responses.find(item => item.request);
+    assert.equal(responses.filter(item => item.code === 'OUTPUT_UNLOCK_ALREADY_DECIDED').length, 1);
+    assert.deepEqual((await request(first, board, 200)).request, winner.request);
+    const decisions = await db.query(`SELECT count(*)::int AS count FROM qtkd.audit_log
+      WHERE action IN ('OUTPUT_UNLOCK_APPROVED', 'OUTPUT_UNLOCK_REJECTED') AND value_after->>'id' = $1`, [winner.request.id]);
+    const notices = await db.query('SELECT count(*)::int AS count FROM qtkd.notification WHERE source_event_key=$1',
+      ['outputs:unlock:' + winner.request.id.replaceAll('-', '') + ':decide']);
+    assert.equal(decisions.rows[0].count, 1);
+    assert.equal(notices.rows[0].count, 1);
+    if (winner.request.status === 'Rejected') {
+      const replacement = await submit(await makeForm(manual));
+      first = `${queue}/${replacement.request.id}`;
+      await request(first + '/decision', board, 200, { approve: true, note: 'Đồng ý hồ sơ bổ sung' });
+    }
   } else {
     await request(first + '/decision', board, 200, { approve: true, note: 'Đồng ý' });
+    assert.equal((await request(first + '/decision', chair, 409, { approve: false, note: 'Thiếu chứng từ' })).code,
+      'OUTPUT_UNLOCK_ALREADY_DECIDED');
   }
+  assert(!(await request(queue + '?status=Pending&period=' + period, board, 200)).some(item => first.endsWith(item.id)));
   await request(second + '/decision', chair, 200, { approve: true, note: 'Đồng ý' });
   assert.equal((await request(periodPath, manager, 200)).period.status, 'Locked');
   if (nativePort) {
@@ -178,14 +206,24 @@ export async function verifyOutputUnlocks({
     assert.notEqual(locked.id, base.id);
     assert.equal((await request(target + '/relock', manager, 200, { revision: ready.revision })).id, locked.id);
     if (checkSecond) assert.equal((await request(second, manager, 200)).request.status, 'Stale');
+    const managerIndex = await request(periodPath + '/history?line=' + manual, manager, 200);
+    assert.equal(managerIndex.versions.find(item => item.id === locked.id).relockRequestCode, requestCode);
+    const accountingIndex = await request(periodPath + '/history?line=' + manual, accountant, 200);
+    assert.equal(accountingIndex.versions.find(item => item.id === locked.id).isRelock, true);
+    assert.equal(accountingIndex.versions.find(item => item.id === locked.id).relockRequestCode, undefined);
+    assert.equal(accountingIndex.versions.find(item => item.id === original.id).isRelock, false);
     const history = periodPath + '/history/detail?line=' + manual + '&version=';
     const historical = await request(history + base.id, accountant, 200);
     assert.equal(historical.lines[0].quantity, originalQuantity);
     const latest = await request(history + locked.id, manager, 200);
     assert.equal(latest.lines[0].quantity, adjusted.quantity);
     assert(latest.changes.some(item => item.unlockId === target.split('/').at(-1)));
+    assert(latest.requests.every(item => !Object.hasOwn(item, 'queue')));
     const used = await request(history + original.id, accountant, 200);
     assert.equal(used.payments.find(p => p.id === paymentId).versionId, original.id);
+    const oldPayment = await request(`${periodPath}/history/${original.id}/payments/${paymentId}?line=${manual}`, accountant, 200);
+    assert(oldPayment.currentRevision > oldPayment.payment.revision);
+    await request(`${periodPath}/history/${locked.id}/payments/${paymentId}?line=${manual}`, headAccountant, 404);
     assert.equal((await request(history + locked.id, accountant, 200)).payments.length, 0);
     assert.equal((await request(history + original.id, manager, 200)).paymentsRestricted, true);
     await assert.rejects(db.query('UPDATE qtkd.payment_statement SET volume_period_version_id=$1 WHERE payment_statement_id=$2',
@@ -202,6 +240,7 @@ export async function verifyOutputUnlocks({
     assert.equal((await request(path, manager, 200)).request.status, 'Rejected');
     assert.equal((await request(target, manager, 200)).request.code, requestCode);
     await request(path + '/open', manager, 409, {});
+    const waiting = await submit(await makeForm(manual, locked.id));
     const third = await submit(await makeForm(areaLine, locked.id));
     const are = `${queue}/${third.request.id}`;
     await request(are + '/decision', board, 200, { approve: true, note: 'Căn cứ hợp lệ' });
@@ -214,6 +253,57 @@ export async function verifyOutputUnlocks({
     });
     const settled = await request(are + '/relock-preview', manager, 200);
     await request(are + '/relock', manager, 200, { revision: settled.revision });
+    const waitingPath = `${queue}/${waiting.request.id}`;
+    assert.equal((await request(waitingPath + '/decision', board, 409, { approve: true, note: 'Đồng ý' })).code, 'OUTPUT_UNLOCK_STALE');
+    assert.equal((await request(waitingPath, board, 200)).request.decidedAt, null);
     console.log('PASS OUT Sprint 3 API: draft, scope, decision, reopen, ARE-05, holds, rollback, relock retry and immutable history.');
+  }
+
+  async function verifyHistoryPaymentScope() {
+    async function addPayment(lineId) {
+      const id = randomUUID();
+      await insertFixture('payment_statement', { ...fixturePayment, payment_statement_id: id, created_by: ids.accountingReviewer,
+        status: 'Cancelled', is_locked: false, issued_at: null, volume_period_version_id: original.id });
+      await insertFixture('payment_statement_line', { ...tables.payment_statement_line[0],
+        payment_statement_line_id: randomUUID(), payment_statement_id: id, volume_line_id: lineId });
+      return id;
+    }
+
+    async function assign(statement, round, assignee) {
+      const id = randomUUID();
+      const date = new Date().toISOString();
+      await insertFixture('approval_round', { approval_round_id: id, record_type: 'PaymentStatement', payment_statement_id: statement,
+        record_version: 1, round_no: round, submitted_by: ids.accountingReviewer, submitted_at: date, result: 'Completed',
+        ended_at: date, record_snapshot: {} });
+      await insertFixture('approval_step', { approval_step_id: randomUUID(), approval_round_id: id,
+        step_name: 'Duyệt kế toán', step_order: 1, assignee_id: assignee, assigned_at: date, accepted_at: date,
+        step_status: 'Completed', decision: 'Approve', comment: 'Đã đối chiếu', decided_by: assignee, decided_at: date });
+    }
+
+    const assigned = await addPayment(manual);
+    const outside = await addPayment(manual);
+    const differentLine = await addPayment(areaLine);
+    await assign(assigned, 1, ids.accountant);
+    await assign(outside, 1, ids.accountant);
+    await assign(outside, 2, ids.accountingReviewer);
+    const historyDetail = `${periodPath}/history/detail?line=${manual}&version=${original.id}`;
+    const statementPath = id => `${periodPath}/history/${original.id}/payments/${id}?line=${manual}`;
+    const ordinary = (await request(historyDetail, accountant, 200)).payments.map(item => item.id);
+    assert(ordinary.includes(paymentId) && ordinary.includes(assigned));
+    assert(!ordinary.includes(outside) && !ordinary.includes(differentLine));
+    const own = await request(statementPath(paymentId), accountant, 200);
+    assert.equal(own.payment.id, paymentId);
+    assert.equal(own.payment.revision, original.revision);
+    assert.equal(own.currentRevision, own.payment.revision);
+    await request(statementPath(assigned), accountant, 200);
+    await request(statementPath(outside), accountant, 404);
+    await request(statementPath(differentLine), headAccountant, 404);
+    await request(statementPath(assigned), manager, 403);
+    const head = (await request(historyDetail, headAccountant, 200)).payments.map(item => item.id);
+    assert(head.includes(paymentId) && head.includes(assigned) && head.includes(outside) && !head.includes(differentLine));
+    await request(statementPath(outside), headAccountant, 200);
+    await assign(assigned, 2, ids.accountingReviewer);
+    await request(statementPath(assigned), accountant, 404);
+    console.log('PASS OUT history PAY: owner, latest assignment, accounting head, exact line/version and permission changes.');
   }
 }
