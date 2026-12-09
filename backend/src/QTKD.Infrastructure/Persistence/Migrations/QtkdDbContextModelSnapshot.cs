@@ -34,7 +34,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "contract_status", new[] { "Active", "Approved", "Cancelled", "Draft", "Expired", "Rejected", "RevisionRequested", "Signed", "Signing", "Submitted", "UnderReview" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "customer_decision_type", new[] { "Reactivate", "Suspend" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "customer_result", new[] { "Agreed", "Disagreed" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "document_record_type", new[] { "Contract", "PaymentStatement", "PriceList", "VolumeLine" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "document_record_type", new[] { "Contract", "PaymentStatement", "PriceList", "RenewalProposal", "VolumeLine" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "payment_status", new[] { "Approved", "Calculated", "Cancelled", "Draft", "Issued", "Reconciled", "Rejected", "Revision", "Signed", "Signing", "Submitted" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "price_list_status", new[] { "Approved", "Cancelled", "Draft", "Effective", "Expired", "Rejected", "RevisionRequested", "Submitted", "Superseded", "UnderReview" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "record_type", new[] { "Area", "Contract", "Customer", "PaymentStatement", "PriceList", "UserAccount", "VolumePeriod" });
@@ -483,6 +483,14 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("QTKD.Domain.Entities.AreaOutputSource", b =>
                 {
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
                     b.Property<string>("AreaCode")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -552,17 +560,9 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(120)")
                         .HasColumnName("reference");
 
-                    b.Property<int>("Revision")
-                        .HasColumnType("integer")
-                        .HasColumnName("revision");
-
                     b.Property<Guid>("ServiceId")
                         .HasColumnType("uuid")
                         .HasColumnName("service_id");
-
-                    b.Property<Guid>("SourceId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("source_id");
 
                     b.Property<string>("Unit")
                         .IsRequired()
@@ -642,6 +642,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("qtkd.document_record_type")
                         .HasColumnName("record_type");
 
+                    b.Property<Guid?>("RenewalProposalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("renewal_proposal_id");
+
                     b.Property<Guid?>("StatementId")
                         .HasColumnType("uuid")
                         .HasColumnName("payment_statement_id");
@@ -665,6 +669,9 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ContractId")
                         .HasDatabaseName("attachment_contract_id_idx");
+
+                    b.HasIndex("RenewalProposalId")
+                        .HasDatabaseName("attachment_renewal_proposal_id_idx");
 
                     b.HasIndex("StatementId")
                         .HasDatabaseName("attachment_payment_statement_id_idx");
@@ -1166,6 +1173,58 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ContractId", "ServiceId", "AreaId"), false);
 
                     b.ToTable("contract_item", "qtkd");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.ContractNonRenewal", b =>
+                {
+                    b.Property<Guid>("NonRenewalId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("non_renewal_id");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_id");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<DateOnly?>("NoticeDate")
+                        .HasColumnType("date")
+                        .HasColumnName("notice_date");
+
+                    b.Property<Guid?>("ProposalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proposal_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<DateTime?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
+
+                    b.HasKey("NonRenewalId")
+                        .HasName("contract_non_renewal_pkey");
+
+                    b.HasIndex("ContractId")
+                        .IsUnique()
+                        .HasDatabaseName("contract_non_renewal_current_key")
+                        .HasFilter("superseded_at IS NULL");
+
+                    b.ToTable("contract_non_renewal", "qtkd");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.Customer", b =>
@@ -2112,6 +2171,128 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("reconciliation_volume_confirmed_by_idx");
 
                     b.ToTable("reconciliation", "qtkd");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.RenewalProposal", b =>
+                {
+                    b.Property<Guid>("ProposalId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("proposal_id");
+
+                    b.Property<bool>("AdjustPrice")
+                        .HasColumnType("boolean")
+                        .HasColumnName("adjust_price");
+
+                    b.Property<bool>("AdjustTerms")
+                        .HasColumnType("boolean")
+                        .HasColumnName("adjust_terms");
+
+                    b.Property<string>("AdjustmentNote")
+                        .HasColumnType("text")
+                        .HasColumnName("adjustment_note");
+
+                    b.Property<Guid?>("AppendixId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("appendix_id");
+
+                    b.Property<string>("CloseReason")
+                        .HasColumnType("text")
+                        .HasColumnName("close_reason");
+
+                    b.Property<string>("ContactName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("contact_name");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DebtNote")
+                        .HasColumnType("text")
+                        .HasColumnName("debt_note");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecisionComment")
+                        .HasColumnType("text")
+                        .HasColumnName("decision_comment");
+
+                    b.Property<DateOnly>("DiscussedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("discussed_on");
+
+                    b.Property<string>("DiscussionNote")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("discussion_note");
+
+                    b.Property<DateOnly>("NewEndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("new_end_date");
+
+                    b.Property<bool>("OverdueDebt")
+                        .HasColumnType("boolean")
+                        .HasColumnName("overdue_debt");
+
+                    b.Property<DateOnly?>("PaymentDueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("payment_due_date");
+
+                    b.Property<string>("ProposalCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("proposal_code");
+
+                    b.Property<Guid>("ProposedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proposed_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("ProposalId")
+                        .HasName("renewal_proposal_pkey");
+
+                    b.HasIndex("ContractId")
+                        .IsUnique()
+                        .HasDatabaseName("renewal_proposal_open_key")
+                        .HasFilter("status IN ('Draft', 'PendingDecision', 'AwaitingPayment', 'Approved')");
+
+                    b.HasIndex("ProposalCode")
+                        .IsUnique()
+                        .HasDatabaseName("renewal_proposal_code_key");
+
+                    b.ToTable("renewal_proposal", "qtkd");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.Service", b =>
@@ -3126,6 +3307,13 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("area_output_source_area_id_fkey");
 
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("area_output_source_confirmed_by_fkey");
+
                     b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
@@ -3139,13 +3327,6 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("area_output_source_service_id_fkey");
-
-                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
-                        .WithMany()
-                        .HasForeignKey("ConfirmedBy")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("area_output_source_confirmed_by_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.AreaService", b =>
@@ -3176,6 +3357,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ContractId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("attachment_contract_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.RenewalProposal", null)
+                        .WithMany()
+                        .HasForeignKey("RenewalProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("attachment_renewal_proposal_id_fkey");
 
                     b.HasOne("QTKD.Domain.Entities.PaymentStatement", null)
                         .WithMany()
@@ -3337,6 +3524,29 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("contract_item_service_id_fkey");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.ContractNonRenewal", b =>
+                {
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
+                        .WithMany()
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("contract_non_renewal_contract_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.RenewalProposal", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("contract_non_renewal_proposal_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("contract_non_renewal_recorded_by_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.Customer", b =>
@@ -3604,6 +3814,35 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("reconciliation_volume_confirmed_by_fkey");
                 });
 
+            modelBuilder.Entity("QTKD.Domain.Entities.RenewalProposal", b =>
+                {
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
+                        .WithMany()
+                        .HasForeignKey("AppendixId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("renewal_proposal_appendix_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
+                        .WithMany()
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("renewal_proposal_contract_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("renewal_proposal_decided_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ProposedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("renewal_proposal_proposed_by_fkey");
+                });
+
             modelBuilder.Entity("QTKD.Domain.Entities.SigningSession", b =>
                 {
                     b.HasOne("QTKD.Domain.Identity.UserAccount", null)
@@ -3641,12 +3880,6 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("QTKD.Domain.Entities.VolumeLine", b =>
                 {
-                    b.HasOne("QTKD.Domain.Entities.AreaOutputSource", null)
-                        .WithMany()
-                        .HasForeignKey("AreaSourceId", "AreaSourceRevision")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("volume_line_area_source_fkey");
-
                     b.HasOne("QTKD.Domain.Entities.Area", null)
                         .WithMany()
                         .HasForeignKey("AreaId")
@@ -3678,6 +3911,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("volume_line_volume_period_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.AreaOutputSource", null)
+                        .WithMany()
+                        .HasForeignKey("AreaSourceId", "AreaSourceRevision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("volume_line_area_source_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.VolumeLineVersion", b =>

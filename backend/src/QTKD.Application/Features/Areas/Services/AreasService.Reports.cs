@@ -59,7 +59,7 @@ public sealed partial class AreasService
         var area = await FindVisible(actor, idOrCode, ct);
         var limited = actor.IsOperationsStaff || actor.IsOperationsManager;
         if (!limited && !actor.CanViewContracts) throw new BusinessException("FORBIDDEN", 403);
-        if (query.Page < 1 || query.Size is not (10 or 20) || query.RenewalStatus is not (null or "" or "none" or "appendix-in-progress" or "renewed"))
+        if (query.Page < 1 || query.Size is not (10 or 20) || query.RenewalStatus is not (null or "" or "none" or "proposing" or "approved" or "appendix-in-progress" or "renewed" or "not-renewed"))
             throw new BusinessException("VALIDATION", 422);
 
         var areaIds = new List<Guid> { area.AreaId };
@@ -73,7 +73,7 @@ public sealed partial class AreasService
         var today = ContractCalendar.Today(clock);
         int? DaysLeft(AreaLinkedContract c) =>
             c.Status == "Active" && c.EndDate.DayNumber - today.DayNumber is >= 0 and <= ContractQuery.ExpiryThresholdDays and var days ? days : null;
-        bool NeedsCoordination(AreaLinkedContract c) => DaysLeft(c) is not null && c.RenewalStatus == "none";
+        bool NeedsCoordination(AreaLinkedContract c) => DaysLeft(c) is not null && RenewalState.WithoutAppendix.Contains(c.RenewalStatus);
 
         var rows = linked.Where(c => limited ? c.Status == "Active" : c.InScope).ToList();
         var outside = linked.Where(c => !c.InScope && c.Status == "Active").ToList();
@@ -81,7 +81,8 @@ public sealed partial class AreasService
                 (Matches(c.CustomerName, query.Q) || Matches(c.Code, query.Q) || (!limited && Matches(c.TaxCode, query.Q))) &&
                 (string.IsNullOrEmpty(query.Status) || ContractRules.ToClientStatus(c.Status) == query.Status) &&
                 (string.IsNullOrEmpty(query.ContractType) || (!limited && c.ContractType == query.ContractType)) &&
-                (string.IsNullOrEmpty(query.RenewalStatus) || (c.Status == "Active" && c.RenewalStatus == query.RenewalStatus)) &&
+                (string.IsNullOrEmpty(query.RenewalStatus) || (c.Status == "Active" && (query.RenewalStatus == RenewalState.None
+                    ? RenewalState.WithoutAppendix.Contains(c.RenewalStatus) : c.RenewalStatus == query.RenewalStatus))) &&
                 (!query.ExpiringOnly || DaysLeft(c) is not null))
             .OrderBy(c => DaysLeft(c) is not null ? 0 : c.Status == "Active" ? 1 : 2)
             .ThenBy(c => c.Status == "Active" ? c.EndDate.DayNumber : -c.StartDate.DayNumber)

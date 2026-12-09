@@ -139,6 +139,7 @@ builder.Services.AddScoped<ICurrentActor, CurrentActor>();
 builder.Services.AddScoped<IContractFileStorage>(_ => new ContractFileStorage(
     Path.GetFullPath(builder.Configuration["Storage:Root"] ?? Path.Combine(builder.Environment.ContentRootPath, ".data", "uploads"))));
 builder.Services.AddScoped<ContractService>();
+builder.Services.AddScoped<QTKD.Application.Features.Contracts.Renewals.ContractRenewalService>();
 builder.Services.AddScoped<ContractWithdrawalService>();
 builder.Services.AddScoped<AppendixService>();
 builder.Services.AddScoped<QTKD.Application.Features.Drafts.DocumentDraftService>();

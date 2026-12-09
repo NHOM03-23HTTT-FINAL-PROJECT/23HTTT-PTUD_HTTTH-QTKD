@@ -56,6 +56,8 @@ public static class QtkdPersistence
         services.AddScoped<IContractEffectiveRepository, EffectiveContractRepository>();
         services.AddScoped<IContractVolumeRepository, ContractVolumeRepository>();
         services.AddScoped<ContractLifecycle>();
+        services.AddScoped<QTKD.Infrastructure.Repositories.Contracts.ContractRenewalRepository>();
+        services.AddScoped<IContractRenewalRepository>(sp => sp.GetRequiredService<QTKD.Infrastructure.Repositories.Contracts.ContractRenewalRepository>());
         services.AddScoped<ISigningRepository, SigningRepository>();
         services.AddScoped<IApprovalAssignmentRepository, ApprovalAssignmentRepository>();
         services.AddScoped<IApprovalStore, ContractApprovalRepository>();

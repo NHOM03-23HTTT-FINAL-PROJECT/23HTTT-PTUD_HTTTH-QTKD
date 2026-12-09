@@ -48,6 +48,28 @@ public static partial class NotificationKinds
         return $"{CancellationPrefix}{code} {result}." + (reason.Length == 0 ? "" : $" Ý kiến: {reason}");
     }
 
+    public static string RenewalSubmitted(string proposal, string contract, string customer) =>
+        $"Đề xuất gia hạn {proposal} cho hợp đồng {contract} ({customer}) chờ bạn quyết định.";
+    public static string RenewalCancelled(string proposal, string contract, string reason) =>
+        $"Đề xuất gia hạn {proposal} cho hợp đồng {contract} đã bị hủy. Lý do: {reason}";
+    public static string RenewalDecided(string proposal, string contract, string decision, string? comment)
+    {
+        var result = decision switch
+        {
+            "approve" => "đã được chấp thuận. Lập phụ lục gia hạn để hoàn tất",
+            "require-payment" => "chờ khách hàng thanh toán công nợ quá hạn trước khi quyết định",
+            "return" => "được trả lại để bổ sung",
+            _ => "không được chấp thuận; hợp đồng được ghi nhận không gia hạn",
+        };
+        return $"Đề xuất gia hạn {proposal} cho hợp đồng {contract} {result}." + (string.IsNullOrEmpty(comment) ? "" : $" Ý kiến: {comment}");
+    }
+    public static string ContractEnding(string contract, string customer, string end, string areas, string services) =>
+        $"Hợp đồng {contract} ({customer}) không gia hạn, kết thúc ngày {end}. Khu vực: {areas}. Dịch vụ: {services}. " +
+        "Ngừng ghi nhận sản lượng có ngày thực hiện sau ngày kết thúc và chốt thanh toán kỳ cuối.";
+    public static string ContractExpired(string contract, string since, string? pendingAppendix) =>
+        $"Hợp đồng {contract} đã hết hiệu lực từ {since}." +
+        (pendingAppendix is null ? "" : $" Phụ lục gia hạn {pendingAppendix} chưa ký xong nên không kéo dài hợp đồng; báo cáo Trưởng phòng Kinh doanh hướng xử lý.");
+
     /// <summary>Kind of a stored content. Unknown text (e.g. seed or older messages) is General.</summary>
     public static string Of(string content)
     {

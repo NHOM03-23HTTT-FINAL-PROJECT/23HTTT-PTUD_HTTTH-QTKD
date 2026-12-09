@@ -202,13 +202,13 @@ async function browserFlow(port, apiPort, fixtures) {
 
 try {
   const files = (await readdir(migrations)).filter(name => name.endsWith('.sql') && !name.includes('_EfHistoryRls')).sort();
-  for (const file of files.filter(name => !name.includes('_Output')))
+  const areaSourcesMigration = '20261127103000_OutputAreaSources.sql';
+  for (const file of files.filter(name => !name.includes('_Output') && name < areaSourcesMigration))
     await db.exec(await readFile(join(migrations, file), 'utf8'));
   await seed();
   // Apply OUT migrations after an existing locked period has already been written.
   const legacyRows = (await db.query('SELECT volume_line_id, volume_period_id, service_id, area_id, quantity FROM qtkd.volume_line ORDER BY volume_line_id')).rows;
   const retireExceptions = '20261127100200_OutputRejectExceptions.sql';
-  const areaSourcesMigration = '20261127103000_OutputAreaSources.sql';
   for (const file of files.filter(name => name.includes('_Output') && name < retireExceptions))
     await db.exec(await readFile(join(migrations, file), 'utf8'));
   assert.deepEqual((await db.query('SELECT volume_line_id, volume_period_id, service_id, area_id, quantity FROM qtkd.volume_line ORDER BY volume_line_id')).rows, legacyRows);
@@ -246,6 +246,8 @@ try {
     ...legacyIssueData, volume_line_id: randomUUID(), record_code: 'SL-NO-CONFIRMATION', source_key: 'NO-CONFIRMATION',
   }), /volume_line_confirmed_on_write/);
   await db.exec(await readFile(join(migrations, areaSourcesMigration), 'utf8'));
+  for (const file of files.filter(name => name > areaSourcesMigration))
+    await db.exec(await readFile(join(migrations, file), 'utf8'));
 
   const apiPort = await freePort();
   const browserPort = playwright ? await freePort() : null;
