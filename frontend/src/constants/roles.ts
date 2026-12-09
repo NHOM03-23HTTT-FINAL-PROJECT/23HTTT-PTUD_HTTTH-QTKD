@@ -43,6 +43,7 @@ export type Permission =
   /** Phân công nhân sự, gán dịch vụ, tạm ngưng/mở lại khu vực – chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4). */
   | 'areas.manage'
   | 'payments.view'
+  | 'payments.create'
   | 'outputs.view'
   | 'outputs.create'
   | 'outputs.adjust'
@@ -113,7 +114,7 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'NV_KTOAN',
     name: 'Nhân viên Kế toán',
     department: 'KTOAN',
-    permissions: ['outputs.view', 'areas.view'],
+    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create'],
   },
   NV_PC: {
     code: 'NV_PC',

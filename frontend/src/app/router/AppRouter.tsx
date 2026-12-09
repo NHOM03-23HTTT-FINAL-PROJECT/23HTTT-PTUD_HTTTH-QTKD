@@ -49,11 +49,14 @@ import { OutputEntryPage } from '@/features/outputs/pages/OutputEntryPage';
 import { OutputListPage } from '@/features/outputs/pages/OutputListPage';
 import { OutputPeriodPage } from '@/features/outputs/pages/OutputPeriodPage';
 import { OutputPeriodsPage } from '@/features/outputs/pages/OutputPeriodsPage';
+import { PaymentCreatePage } from '@/features/payments/pages/PaymentCreatePage';
+import { PaymentDetailPage } from '@/features/payments/pages/PaymentDetailPage';
+import { PaymentListPage } from '@/features/payments/pages/PaymentListPage';
 import { MainLayout } from '@/layouts/MainLayout';
 import { PublicOnly, RequireAuth } from './guards';
 import { BusinessRoute } from './BusinessRoute';
 import { useAuth } from '@/app/providers/AuthProvider';
-import { NavPlaceholderPage, NotFoundPage, RecordPlaceholderPage } from './PlaceholderPages';
+import { NavPlaceholderPage, NotFoundPage } from './PlaceholderPages';
 
 /** Đường dẫn trong menu đã có màn hình thật, không dùng trang giữ chỗ. */
 const IMPLEMENTED_PATHS = new Set<string>([
@@ -81,6 +84,8 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.signingInbox,
   ROUTES.approvalTracking,
   ROUTES.approvalAssignments,
+  ROUTES.payments,
+  ROUTES.paymentCreate,
 ]);
 
 /**
@@ -361,7 +366,9 @@ export function AppRoutes() {
                 </BusinessRoute>
               }
             />
-            <Route path="/bang-thanh-toan/:code" element={<RecordPlaceholderPage kind="payment" />} />
+            <Route path={ROUTES.payments} element={<BusinessRoute permission="payments.view" apiReady label="Bảng thanh toán"><PaymentListPage /></BusinessRoute>} />
+            <Route path={ROUTES.paymentCreate} element={<BusinessRoute permission="payments.create" apiReady label="Lập bảng thanh toán"><PaymentCreatePage /></BusinessRoute>} />
+            <Route path="/bang-thanh-toan/:code" element={<BusinessRoute permission="payments.view" apiReady label="Chi tiết bảng thanh toán"><PaymentDetailPage /></BusinessRoute>} />
             {NAV_PATHS.map((path) => (
               <Route key={path} path={path} element={<NavPlaceholderPage />} />
             ))}
