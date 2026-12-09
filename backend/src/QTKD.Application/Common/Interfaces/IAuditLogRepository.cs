@@ -20,7 +20,7 @@ public interface IAuditLogRepository
 }
 
 /// <summary>A stored row with the actor's name; ValueBefore/ValueAfter are raw JSON text.</summary>
-/// <summary>EntityCode is the contract or area code the entity still has; null when it is gone or of another type.</summary>
+/// <summary>EntityCode is the contract, area, customer or price list code the entity still has; null when it is gone or of another type.</summary>
 public sealed record AuditLogRecord(Guid Id, DateTime ActedAt, Guid? ActorId, string? ActorName, string Action,
     string EntityType, Guid? EntityId, string? StatusBefore, string? StatusAfter, string? ValueBefore, string? ValueAfter,
     string? Note, string? IpAddress, string? EntityCode);

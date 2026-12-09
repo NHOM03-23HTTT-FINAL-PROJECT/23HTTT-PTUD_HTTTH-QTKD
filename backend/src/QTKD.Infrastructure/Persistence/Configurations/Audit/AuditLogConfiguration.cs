@@ -30,7 +30,8 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         b.Property(x => x.ValueAfter).HasColumnName("value_after").HasColumnType("jsonb");
         b.Property(x => x.Note).HasColumnName("note").HasColumnType("text");
         b.Property(x => x.IpAddress).HasColumnName("ip_address").HasColumnType("character varying(45)");
-        b.HasIndex(x => x.ActorId).HasDatabaseName("audit_log_actor_id_idx");
+        b.HasIndex(x => x.ActedAt).HasDatabaseName("audit_log_acted_at_idx");
+        b.HasIndex(x => new { x.ActorId, x.ActedAt }).HasDatabaseName("audit_log_actor_id_acted_at_idx");
         b.HasIndex(x => new { x.EntityType, x.EntityId, x.ActedAt }).HasDatabaseName("audit_log_entity_type_entity_id_acted_at_idx");
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.ActorId)
             .HasConstraintName("audit_log_actor_id_fkey").OnDelete(DeleteBehavior.Restrict);

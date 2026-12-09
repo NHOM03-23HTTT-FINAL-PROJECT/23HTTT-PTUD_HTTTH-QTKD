@@ -741,8 +741,11 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.HasKey("LogId")
                         .HasName("audit_log_pkey");
 
-                    b.HasIndex("ActorId")
-                        .HasDatabaseName("audit_log_actor_id_idx");
+                    b.HasIndex("ActedAt")
+                        .HasDatabaseName("audit_log_acted_at_idx");
+
+                    b.HasIndex("ActorId", "ActedAt")
+                        .HasDatabaseName("audit_log_actor_id_acted_at_idx");
 
                     b.HasIndex("EntityType", "EntityId", "ActedAt")
                         .HasDatabaseName("audit_log_entity_type_entity_id_acted_at_idx");

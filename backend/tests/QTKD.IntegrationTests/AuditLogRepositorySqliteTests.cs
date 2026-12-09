@@ -115,6 +115,27 @@ public sealed class AuditLogRepositorySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task Object_code_filter_ignores_case_and_covers_price_lists()
+    {
+        var priceList = Guid.NewGuid();
+        db.Set<QTKD.Domain.Entities.Contract>().Add(new() { ContractId = contract, ContractCode = "HD-000001", Title = "HĐ" });
+        db.Set<PriceList>().Add(new() { PriceListId = priceList, PriceListCode = "BG-000001", ContractId = contract });
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        var contractLog = Add(alice, "CONTRACT_SUBMITTED", 1);
+        var priceLog = Add(alice, "PRICE_LIST_CREATED", 2, "PriceList", priceList);
+
+        var repository = new AuditLogRepository(db);
+        var (byContract, _) = await repository.SearchAsync(Query() with { ObjectCode = "hd-000001" }, default);
+        var (byPriceList, _) = await repository.SearchAsync(Query() with { ObjectCode = "BG-000001" }, default);
+        var (unknown, total) = await repository.SearchAsync(Query() with { ObjectCode = "HD-999999" }, default);
+
+        Assert.Equal([contractLog.LogId], byContract.Select(i => i.Id));
+        Assert.Equal((priceLog.LogId, "BG-000001"), (byPriceList.Single().Id, byPriceList.Single().EntityCode));
+        Assert.Equal((0, 0), (unknown.Count, total));
+    }
+
+    [Fact]
     public async Task Find_options_and_append()
     {
         var log = Add(bob, "CONTRACT_SUBMITTED", 1);

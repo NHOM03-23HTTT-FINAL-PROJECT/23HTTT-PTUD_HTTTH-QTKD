@@ -10,6 +10,7 @@ public sealed class AuditLogListQuery
     public string? ActorId { get; init; }
     public string? EntityType { get; init; }
     public string? EntityId { get; init; }
+    public string? ObjectCode { get; init; }
     public string? Action { get; init; }
     public string? DepartmentId { get; init; }
     public int? Page { get; init; }
@@ -17,10 +18,10 @@ public sealed class AuditLogListQuery
 }
 
 /// <summary>
-/// Validated filter. From/To are null only for a record-scoped search (entityId given) without explicit dates.
+/// Validated filter. From/To are null only for a record-scoped search (entityId or objectCode given) without explicit dates.
 /// </summary>
 public sealed record AuditQuery(DateTime? From, DateTime? To, Guid? ActorId, string? EntityType, Guid? EntityId,
-    string? Action, int Page, int PageSize, Guid? DepartmentId = null)
+    string? Action, int Page, int PageSize, Guid? DepartmentId = null, string? ObjectCode = null)
 {
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;

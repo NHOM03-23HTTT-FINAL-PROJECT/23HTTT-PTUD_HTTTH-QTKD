@@ -42,6 +42,17 @@ public sealed class AuditLogValidatorTests
         Assert.Equal(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), wide.From);
     }
 
+    [Fact]
+    public void Search_by_object_code_has_no_default_window_or_range_limit()
+    {
+        var query = AuditLogValidator.Query(new AuditLogListQuery { ObjectCode = " HD-000001 " }, Now);
+        Assert.Equal(((DateTime?)null, (DateTime?)null, "HD-000001"), (query.From, query.To, query.ObjectCode));
+
+        var wide = AuditLogValidator.Query(new AuditLogListQuery { ObjectCode = "HD-000001", From = "2020-01-01", To = "2026-01-01" }, Now);
+        Assert.Equal(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), wide.From);
+        Assert.Equal(("objectCode", "TOO_LONG"), Error(new AuditLogListQuery { ObjectCode = new string('a', 101) }));
+    }
+
     [Theory]
     [InlineData("not-a-date", null, "from", "INVALID_DATE")]
     [InlineData("2026-11-05", "2026-11-01", "to", "RANGE_INVERTED")]

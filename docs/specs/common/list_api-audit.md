@@ -4,7 +4,7 @@ Nguồn: `backend/src/QTKD.Api/Controllers/Audit/AuditLogsController.cs`. Tiền
 
 | Method | Endpoint | UC | Quyền | Ghi chú |
 |---|---|---|---|---|
-| GET | `/audit-logs?from&to&actorId&departmentId&entityType&entityId&action&page&pageSize` | Bước 2–6, A1, A3, A4 | `audit.view` | Mới nhất trước. Mỗi lần tra cứu ghi thêm một dòng `AUDIT_SEARCHED` kèm điều kiện lọc (bước 9). |
+| GET | `/audit-logs?from&to&actorId&departmentId&entityType&entityId&objectCode&action&page&pageSize` | Bước 2–6, A1, A3, A4 | `audit.view` | Mới nhất trước. Mỗi lần tra cứu ghi thêm một dòng `AUDIT_SEARCHED` kèm điều kiện lọc (bước 9). |
 | GET | `/audit-logs/options` | Bước 2 | `audit.view` | Giá trị cho dropdown lọc: loại đối tượng, hành động, người thực hiện. |
 | GET | `/audit-logs/{id}` | Bước 7–8 | `audit.view` | Chi tiết một dòng và các trường thay đổi. Mỗi lần xem ghi thêm một dòng `AUDIT_VIEWED`. |
 | POST, PUT, PATCH, DELETE | `/audit-logs`, `/audit-logs/{id}` | E3 | Đã đăng nhập | Luôn trả 405 `AUDIT_IMMUTABLE` và ghi một dòng `AUDIT_MUTATION_REJECTED` (method, id). Nhật ký không bị đổi. |
@@ -16,6 +16,7 @@ Nguồn: `backend/src/QTKD.Api/Controllers/Audit/AuditLogsController.cs`. Tiền
 |---|---|---|---|
 | `from`, `to` | ISO 8601 | 7 ngày gần nhất, tính đến hiện tại | Không ghi múi giờ thì hiểu là UTC. Chỉ có `to` thì `from` = `to` − 7 ngày. Khoảng tối đa 366 ngày (nhóm tự đặt, cần xác nhận). |
 | `entityId` | uuid | — | Có `entityId` mà không truyền ngày thì không giới hạn thời gian và không giới hạn khoảng (A1). |
+| `objectCode` | chuỗi, tối đa 100 | — | Mã hợp đồng, khu vực, khách hàng hoặc bảng giá; khớp đúng mã, không phân biệt hoa thường. Bỏ giới hạn thời gian như `entityId`. Mã không tồn tại trả danh sách rỗng. |
 | `actorId` | uuid | — | |
 | `departmentId` | uuid | — | Theo phòng ban hiện tại của người thực hiện. |
 | `entityType` | chuỗi ≤ 100 | — | Giá trị `entity_type` lưu trong nhật ký, ví dụ `Contract`, `ContractApproval`, `ContractApprovalAssignment`, `AuditLog`. |
