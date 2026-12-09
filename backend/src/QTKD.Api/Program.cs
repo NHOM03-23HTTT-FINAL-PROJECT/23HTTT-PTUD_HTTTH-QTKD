@@ -151,6 +151,7 @@ builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceListService>()
 builder.Services.AddScoped<IOutputRepository, OutputRepository>();
 builder.Services.AddScoped<QTKD.Application.Features.Outputs.OutputService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceConfirmationService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentCancellationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceApprovalService>();
 builder.Services.AddSingleton<QTKD.Application.Common.Interfaces.IPriceMailSender, QTKD.Infrastructure.Signatures.PriceMailSender>();
 builder.Services.AddScoped<EffectiveContractService>();
