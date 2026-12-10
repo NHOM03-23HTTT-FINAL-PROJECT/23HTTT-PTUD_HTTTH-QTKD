@@ -19,6 +19,9 @@ public sealed class VolumeLineVersionConfiguration : IEntityTypeConfiguration<Vo
         b.Property(x => x.AttachmentId).HasColumnName("attachment_id");
         b.Property(x => x.ChangedBy).HasColumnName("changed_by");
         b.Property(x => x.ChangedAt).HasColumnName("changed_at");
+        b.Property(x => x.UnlockId).HasColumnName("unlock_id");
+        b.HasOne<OutputUnlock>().WithMany().HasForeignKey(x => x.UnlockId)
+            .HasConstraintName("volume_line_version_unlock_id_fkey").OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => x.AttachmentId).HasDatabaseName("volume_line_version_attachment_id_idx");
         b.HasIndex(x => x.ChangedBy).HasDatabaseName("volume_line_version_changed_by_idx");
         b.HasOne<VolumeLine>().WithMany().HasForeignKey(x => x.VolumeLineId)

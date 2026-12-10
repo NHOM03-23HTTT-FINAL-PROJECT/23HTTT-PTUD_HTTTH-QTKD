@@ -10,6 +10,7 @@ public sealed class PaymentStatement
     public string BillingPeriod { get; set; } = "";
     public Guid PriceListId { get; set; }
     public Guid VolumePeriodId { get; set; }
+    public Guid? VolumePeriodVersionId { get; set; }
     public int VolumeRevision { get; set; }
     public string CustomerNameSnapshot { get; set; } = "";
     public string TaxCodeSnapshot { get; set; } = "";

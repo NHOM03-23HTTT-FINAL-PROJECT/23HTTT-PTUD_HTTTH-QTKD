@@ -217,6 +217,7 @@ public sealed class AreaHandoverTests
         public Task<(IReadOnlyList<OutputListItem> Items, int Total)> List(Actor actor, OutputFilter filters, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<OutputListItem> Get(Actor actor, Guid lineId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<FileMetadata> File(Actor actor, Guid lineId, Guid fileId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<FileMetadata> VersionEvidence(Guid lineId, Guid fileId, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<OutputPeriodDetail> Period(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
@@ -232,5 +233,31 @@ public sealed class AreaHandoverTests
         public void AddSnapshot(VolumePeriodVersion snapshot) => throw new NotSupportedException();
         public Task Notify(VolumePeriod period, Actor actor, string action, Guid? submitter, string text, bool missingPrice, DateTime now, CancellationToken ct) =>
             throw new NotSupportedException();
+        public Task<Guid?> ActiveUnlock(Guid period, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> UnlockIncludes(Guid unlock, Guid line, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<OutputUnlockSummary>> UnlockRequests(Actor actor, Guid? period, Guid? id, DateTime now, CancellationToken ct,
+            string? code = null, string? status = null, bool includeQueue = false) => throw new NotSupportedException();
+        public Task<OutputUnlock> Unlock(Guid id, bool tracking, CancellationToken ct) => throw new NotSupportedException();
+        public Task<OutputLockedVersion[]> LockedVersions(Guid period, CancellationToken ct, Actor? unlockViewer = null, DateTime? asOf = null) =>
+            throw new NotSupportedException();
+        public Task<string> LockedSnapshot(Guid period, Guid version, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Dictionary<Guid, string>> PublicLineCodes(Guid[] ids, CancellationToken ct) => throw new NotSupportedException();
+        public Task<OutputPaymentReference[]> PaymentReferences(Guid period, Guid[]? lines, CancellationToken ct) => throw new NotSupportedException();
+        public Task<OutputPaymentReference[]> HistoryPaymentReferences(Actor actor, Guid period, Guid version, Guid? line, Guid? statement,
+            CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> HasPermission(Actor actor, string permission, CancellationToken ct) => throw new NotSupportedException();
+        public Task<(Guid Id, Guid[] Lines)?> OverlappingUnlock(Guid period, Guid[] lines, CancellationToken ct) => throw new NotSupportedException();
+        public Task<OutputUnlock[]> CurrentUnlocks(Guid period, Guid except, CancellationToken ct) => throw new NotSupportedException();
+        public Task NotifyUnlock(OutputUnlock request, string action, string message, DateTime now, CancellationToken ct) =>
+            throw new NotSupportedException();
+        public void AddUnlock(OutputUnlock request) => throw new NotSupportedException();
+        public Task<string> HistoryAccess(Actor actor, Guid period, Guid? line, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Guid[]> VisibleHistoryLines(Actor actor, Guid period, Guid? line, DateTime now, CancellationToken ct) =>
+            throw new NotSupportedException();
+        public Task<OutputVersionChange[]> VersionChanges(IReadOnlyDictionary<Guid, int> versions, CancellationToken ct) =>
+            throw new NotSupportedException();
+        public Task<OutputLockBlocker[]> LockBlockers(Guid period, CancellationToken ct) => throw new NotSupportedException();
+        public Task<OutputReconciliationHold?> OpenHold(Guid line, CancellationToken ct) => throw new NotSupportedException();
+        public void AddHold(OutputReconciliationHold hold) => throw new NotSupportedException();
     }
 }

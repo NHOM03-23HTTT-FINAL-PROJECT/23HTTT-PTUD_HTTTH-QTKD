@@ -72,12 +72,14 @@ public sealed partial class OutputService
                     throw new BusinessException("OUTPUT_SOURCE_IDENTITY", 422);
                 var contract = await repository.AreaHandoverContract(actor, areaId, request.ContractId, now, ct);
                 var period = await repository.LockExistingPeriod(contract.ContractId, billing, ct);
-                if (period?.Status == VolumeStatus.Locked)
+                var received = previous == null ? null : await repository.ReceivedAreaSource(id, ct);
+                if (period is { Status: VolumeStatus.Locked, ActiveUnlockId: null })
                     throw new BusinessException("OUTPUT_LOCKED", 409, new
                     {
                         period = billing,
                         fieldErrors = new Dictionary<string, string> { ["performedAt"] = $"Kỳ {PeriodText(billing)} đã khóa." },
                     });
+                if (period != null) await RequireOutputWrite(period, received?.VolumeLineId, ct);
                 if (previous == null && await repository.AreaSourceWithReference(areaId, contract.ContractId, reference, ct) is { } existing)
                     throw new BusinessException("OUTPUT_SOURCE_REFERENCE_EXISTS", 409, new
                     {
@@ -100,7 +102,7 @@ public sealed partial class OutputService
                     EvidenceName = staged.Name, EvidenceKey = staged.StorageKey, EvidenceSize = staged.Size, Reason = reason,
                 };
                 repository.AddAreaSource(source);
-                if (period != null && (previous == null || await repository.ReceivedAreaSource(id, ct) != null))
+                if (period != null && (previous == null || received != null))
                     InvalidateReview(period);
                 await repository.Save(ct);
                 await RecordAreaSource(actor, "AREA_OUTPUT_HANDED_OVER", source, null, ct);
@@ -129,7 +131,7 @@ public sealed partial class OutputService
             var period = previous == null
                 ? await repository.LockForEntry(source.ContractId, source.BillingPeriod, ct)
                 : await repository.LockPeriod(previous.VolumePeriodId, ct);
-            Open(period);
+            await RequireOutputWrite(period, previous?.VolumeLineId, ct);
             now = Now;
             var contract = await repository.InputContract(actor, source.ContractId, now, ct);
             var input = new OutputDraft(source.ServiceId, source.AreaId, source.Quantity, source.Unit,
@@ -150,7 +152,7 @@ public sealed partial class OutputService
             line.Version = (line.Version ?? 0) + 1;
             var file = File(line.VolumeLineId, actor, evidence, now);
             if (previous == null) repository.AddLine(new(line, file, Version(line, file, actor, now)));
-            else repository.AddAdjustment(file, Version(line, file, actor, now, before, source.Reason!));
+            else repository.AddAdjustment(file, Version(line, file, actor, now, before, source.Reason!, period.ActiveUnlockId));
             InvalidateReview(period);
             await repository.Save(ct);
             await RecordAreaSource(actor, previous == null ? "OUTPUT_AREA_RECEIVED" : "OUTPUT_AREA_REVISED", source, line.VolumeLineId, ct);

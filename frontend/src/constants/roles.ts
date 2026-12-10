@@ -51,6 +51,7 @@ export type Permission =
   | 'payments.reconcile'
   | 'payments.confirm-volume'
   | 'outputs.view'
+  | 'outputs.unlock.decide'
   | 'outputs.create'
   | 'outputs.adjust'
   | 'outputs.submit'

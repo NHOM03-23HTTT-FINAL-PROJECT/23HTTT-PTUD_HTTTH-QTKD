@@ -72,6 +72,8 @@ public sealed class QtkdDbContext : DbContext
         b.HasSequence<long>("contract_code_seq");
         b.HasSequence<long>("price_list_code_seq");
         b.HasSequence<long>("appendix_code_seq").HasMin(1).HasMax(999999);
+        b.HasSequence<long>("output_line_code_seq");
+        b.HasSequence<long>("output_unlock_code_seq");
     }
 
     // Offline tests only: SQLite has no PostgreSQL enums, column types, default functions or sequences.

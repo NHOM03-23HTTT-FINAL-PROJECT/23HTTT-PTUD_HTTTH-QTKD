@@ -22,6 +22,7 @@ public static partial class DraftKeys
     public const string PriceRevision = "price-revision";
     public const string OutputNew = "output-new";
     public const string OutputEdit = "output-edit";
+    public const string OutputUnlock = "output-unlock";
 
     public static string EditContract(string code) => $"{ContractEdit}:{code}";
     public static string NewAppendix(string parentCode) => $"{AppendixNew}:{parentCode}";
@@ -29,6 +30,7 @@ public static partial class DraftKeys
     public static string EditArea(string code) => $"{AreaEdit}:{code}";
     public static string EditPriceList(string code) => $"{PriceListEdit}:{code}";
     public static string EditOutput(Guid lineId) => $"{OutputEdit}:{lineId}";
+    public static string UnlockOutput(Guid periodId) => $"{OutputUnlock}:{periodId}";
     public static string EditCustomer(string code, string form) => $"{CustomerEdit}:{code}/{form}";
     public static string ReviseFrom(string priceListCode) => $"{PriceRevision}:{priceListCode}";
 
@@ -44,7 +46,7 @@ public static partial class DraftKeys
     [GeneratedRegex(@"^(contract-new|area-new|customer-new|price-list-new|output-new)$")]
     private static partial Regex NewForm();
 
-    [GeneratedRegex(@"^(contract-edit|appendix-new|appendix-edit|area-edit|price-list-edit|price-revision|output-edit):([^\s:/]{1,80})$")]
+    [GeneratedRegex(@"^(contract-edit|appendix-new|appendix-edit|area-edit|price-list-edit|price-revision|output-edit|output-unlock):([^\s:/]{1,80})$")]
     private static partial Regex EditForm();
 
     [GeneratedRegex(@"^customer-edit:([^\s:/]{1,80})/(edit|tax|add-person|edit-person:[0-9a-f-]{36})$")]
