@@ -1,6 +1,6 @@
 import { api, json } from '@/features/contracts/api/contractHttp';
 import type {
-  PaymentCheckResult, PaymentContractOption, PaymentCustomerResult, PaymentDetail, PaymentPage, PaymentReconcileView, PaymentVolumePage,
+  PaymentCheckResult, PaymentContractOption, PaymentCustomerResult, PaymentDetail, PaymentEditView, PaymentPage, PaymentReconcileView, PaymentVolumePage,
   PaymentVolumeReview,
 } from '../types/payment';
 
@@ -17,6 +17,11 @@ export const paymentsApi = {
     api<PaymentDetail>(base, { method: 'POST', body: json({ contractId, billingPeriod, sourceToken }) }),
   get: (code: string) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}`),
   confirm: (code: string) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/calculate`, { method: 'POST' }),
+  editView: (code: string) => api<PaymentEditView>(`${base}/${encodeURIComponent(code)}/edit`),
+  saveEdit: (code: string, token: string) =>
+    api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/edit`, { method: 'POST', body: json({ token }) }),
+  keepSource: (code: string, token: string, basis: string) =>
+    api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/source-review`, { method: 'POST', body: json({ token, basis }) }),
   sendVolume: (code: string) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/volume-reconciliation`, { method: 'POST' }),
   volumeQueue: (query: URLSearchParams, signal?: AbortSignal) => api<PaymentVolumePage>(`${volume}?${query}`, { signal }),
   volumeReview: (code: string) => api<PaymentVolumeReview>(`${volume}/${encodeURIComponent(code)}`),
