@@ -54,6 +54,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
             modelBuilder.HasSequence("customer_code_seq");
 
+            modelBuilder.HasSequence("output_line_code_seq");
+
+            modelBuilder.HasSequence("output_unlock_code_seq");
+
             modelBuilder.HasSequence("price_list_code_seq");
 
             modelBuilder.HasSequence("service_code_seq");
@@ -1647,6 +1651,222 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("mail_outbox", "qtkd");
                 });
 
+            modelBuilder.Entity("QTKD.Domain.Entities.OutputReconciliationHold", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Basis")
+                        .HasColumnType("text")
+                        .HasColumnName("basis");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<Guid?>("ClosedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by");
+
+                    b.Property<int?>("ClosedVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("closed_version");
+
+                    b.Property<string>("Conclusion")
+                        .HasColumnType("text")
+                        .HasColumnName("conclusion");
+
+                    b.Property<Guid?>("EvidenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("evidence_id");
+
+                    b.Property<Guid>("LineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("line_id");
+
+                    b.Property<DateTime>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid>("OpenedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opened_by");
+
+                    b.Property<int>("OpenedVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("opened_version");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("ReportedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reported_by");
+
+                    b.HasKey("Id")
+                        .HasName("output_reconciliation_hold_pkey");
+
+                    b.ToTable("output_reconciliation_hold", "qtkd");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.OutputUnlock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BaseVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("base_version_id");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("basis");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecisionNote")
+                        .HasColumnType("text")
+                        .HasColumnName("decision_note");
+
+                    b.Property<string>("Discrepancy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("discrepancy");
+
+                    b.Property<string>("Impact")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("impact");
+
+                    b.Property<DateTime?>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid?>("OpenedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opened_by");
+
+                    b.Property<string>("PaymentReferences")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payment_references");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<string>("PublicCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(27)
+                        .HasColumnType("character varying(27)")
+                        .HasColumnName("public_code");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("ResultVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("result_version_id");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("scope");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<Guid>("SubmittedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("submitted_by");
+
+                    b.HasKey("Id")
+                        .HasName("output_unlock_pkey");
+
+                    b.HasIndex("PeriodId")
+                        .HasDatabaseName("output_unlock_period_idx");
+
+                    b.HasIndex("PublicCode")
+                        .IsUnique()
+                        .HasDatabaseName("output_unlock_public_code_key");
+
+                    b.HasIndex("ResultVersionId")
+                        .IsUnique()
+                        .HasDatabaseName("output_unlock_result_version_id_key");
+
+                    b.ToTable("output_unlock", "qtkd");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.OutputUnlockEvidence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("storage_key");
+
+                    b.Property<Guid>("UnlockId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unlock_id");
+
+                    b.HasKey("Id")
+                        .HasName("output_unlock_evidence_pkey");
+
+                    b.ToTable("output_unlock_evidence", "qtkd");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.OutputUnlockLine", b =>
+                {
+                    b.Property<Guid>("UnlockId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unlock_id");
+
+                    b.Property<Guid>("LineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("line_id");
+
+                    b.HasKey("UnlockId", "LineId")
+                        .HasName("output_unlock_line_pkey");
+
+                    b.ToTable("output_unlock_line", "qtkd");
+                });
+
             modelBuilder.Entity("QTKD.Domain.Entities.PaymentStatement", b =>
                 {
                     b.Property<Guid>("StatementId")
@@ -1739,6 +1959,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("volume_period_id");
 
+                    b.Property<Guid?>("VolumePeriodVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("volume_period_version_id");
+
                     b.Property<int>("VolumeRevision")
                         .HasColumnType("integer")
                         .HasColumnName("volume_revision");
@@ -1764,6 +1988,9 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("VolumePeriodId")
                         .HasDatabaseName("payment_statement_volume_period_id_idx");
+
+                    b.HasIndex("VolumePeriodVersionId")
+                        .HasDatabaseName("payment_statement_volume_version_idx");
 
                     b.ToTable("payment_statement", "qtkd");
                 });
@@ -2560,6 +2787,13 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("performed_at");
 
+                    b.Property<string>("PublicCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(27)
+                        .HasColumnType("character varying(27)")
+                        .HasColumnName("public_code");
+
                     b.Property<decimal>("Quantity")
                         .HasColumnType("numeric(19,4)")
                         .HasColumnName("quantity");
@@ -2621,6 +2855,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.HasIndex("PerformedAt")
                         .HasDatabaseName("volume_line_performed_at_idx");
 
+                    b.HasIndex("PublicCode")
+                        .IsUnique()
+                        .HasDatabaseName("volume_line_public_code_key");
+
                     b.HasIndex("RecordCode")
                         .IsUnique()
                         .HasDatabaseName("volume_line_record_code_key");
@@ -2677,6 +2915,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("reason");
 
+                    b.Property<Guid?>("UnlockId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unlock_id");
+
                     b.HasKey("VolumeLineId", "Version")
                         .HasName("volume_line_version_pkey");
 
@@ -2696,6 +2938,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("volume_period_id")
                         .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<Guid?>("ActiveUnlockId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("active_unlock_id");
 
                     b.Property<string>("BillingPeriod")
                         .IsRequired()
@@ -3696,6 +3942,104 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("mail_outbox_signing_session_id_fkey");
                 });
 
+            modelBuilder.Entity("QTKD.Domain.Entities.OutputReconciliationHold", b =>
+                {
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ClosedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("output_reconciliation_hold_closed_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.Attachment", null)
+                        .WithMany()
+                        .HasForeignKey("EvidenceId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("output_reconciliation_hold_evidence_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.VolumeLine", null)
+                        .WithMany()
+                        .HasForeignKey("LineId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("output_reconciliation_hold_line_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("OpenedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("output_reconciliation_hold_opened_by_fkey");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.OutputUnlock", b =>
+                {
+                    b.HasOne("QTKD.Domain.Entities.VolumePeriodVersion", null)
+                        .WithMany()
+                        .HasForeignKey("BaseVersionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("output_unlock_base_version_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("output_unlock_decided_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("OpenedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("output_unlock_opened_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.VolumePeriod", null)
+                        .WithMany()
+                        .HasForeignKey("PeriodId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("output_unlock_period_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.VolumePeriodVersion", null)
+                        .WithMany()
+                        .HasForeignKey("ResultVersionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("output_unlock_result_version_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("SubmittedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("output_unlock_submitted_by_fkey");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.OutputUnlockEvidence", b =>
+                {
+                    b.HasOne("QTKD.Domain.Entities.OutputUnlock", null)
+                        .WithMany("Evidence")
+                        .HasForeignKey("UnlockId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("output_unlock_evidence_unlock_id_fkey");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.OutputUnlockLine", b =>
+                {
+                    b.HasOne("QTKD.Domain.Entities.VolumeLine", null)
+                        .WithMany()
+                        .HasForeignKey("LineId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("output_unlock_line_line_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.OutputUnlock", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("UnlockId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("output_unlock_line_unlock_id_fkey");
+                });
+
             modelBuilder.Entity("QTKD.Domain.Entities.PaymentStatement", b =>
                 {
                     b.HasOne("QTKD.Domain.Entities.Contract", null)
@@ -3731,6 +4075,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("payment_statement_volume_period_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.VolumePeriodVersion", null)
+                        .WithMany()
+                        .HasForeignKey("VolumePeriodVersionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("payment_statement_volume_period_version_id_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.PaymentStatementLine", b =>
@@ -4026,6 +4376,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("volume_line_version_changed_by_fkey");
 
+                    b.HasOne("QTKD.Domain.Entities.OutputUnlock", null)
+                        .WithMany()
+                        .HasForeignKey("UnlockId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("volume_line_version_unlock_id_fkey");
+
                     b.HasOne("QTKD.Domain.Entities.VolumeLine", null)
                         .WithMany()
                         .HasForeignKey("VolumeLineId")
@@ -4036,6 +4392,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("QTKD.Domain.Entities.VolumePeriod", b =>
                 {
+                    b.HasOne("QTKD.Domain.Entities.OutputUnlock", null)
+                        .WithMany()
+                        .HasForeignKey("ActiveUnlockId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("volume_period_active_unlock_id_fkey");
+
                     b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
@@ -4163,6 +4525,13 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.Navigation("AreaServices");
 
                     b.Navigation("SubAreas");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.OutputUnlock", b =>
+                {
+                    b.Navigation("Evidence");
+
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.Service", b =>

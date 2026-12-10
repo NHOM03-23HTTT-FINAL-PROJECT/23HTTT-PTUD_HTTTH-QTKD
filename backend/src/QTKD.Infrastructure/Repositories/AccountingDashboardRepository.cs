@@ -15,7 +15,7 @@ public sealed class AccountingDashboardRepository(QtkdDbContext db) : IAccountin
                            AND p.effective_to >= to_date(v.billing_period, 'YYYY-MM')) AS "HasPrice",
                    v.locked_at AS "Since"
             FROM qtkd.volume_period v JOIN qtkd.contract c ON c.contract_id = v.contract_id JOIN qtkd.customer cu ON cu.customer_id = c.customer_id
-            WHERE v.status = 'Locked' AND c.status = 'Active'
+            WHERE v.status = 'Locked' AND v.active_unlock_id IS NULL AND c.status = 'Active'
               AND NOT EXISTS (SELECT 1 FROM qtkd.payment_statement s WHERE s.volume_period_id = v.volume_period_id AND s.status <> 'Cancelled')
             """).ToListAsync(ct);
 

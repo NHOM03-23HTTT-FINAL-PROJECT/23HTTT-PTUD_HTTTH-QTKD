@@ -174,7 +174,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         CONTRACT_LIST,
         { label: 'Bảng giá', path: '/bang-gia', icon: 'list', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
         { label: 'Bảng thanh toán', path: '/bang-thanh-toan', icon: 'mail', module: 'Thanh toán (PAY)' },
-        { label: 'Đề nghị mở khóa kỳ', path: '/ban-giam-doc/mo-khoa-ky', icon: 'refresh', module: 'Sản lượng (OUT)' },
+        { ...OUTPUT_LIST, label: 'Đề nghị mở khóa kỳ', path: ROUTES.outputUnlocks, icon: 'refresh', permission: 'outputs.unlock.decide' },
         TRACK_PROGRESS,
       ],
     },

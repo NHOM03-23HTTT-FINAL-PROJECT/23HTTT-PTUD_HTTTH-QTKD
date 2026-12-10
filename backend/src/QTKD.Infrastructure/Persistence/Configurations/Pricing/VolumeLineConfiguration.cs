@@ -24,6 +24,7 @@ public sealed class VolumeLineConfiguration : IEntityTypeConfiguration<VolumeLin
         b.Property(x => x.AreaId).HasColumnName("area_id").HasColumnType("uuid");
         b.Property(x => x.Quantity).HasColumnName("quantity").HasColumnType("numeric(19,4)");
         b.Property(x => x.RecordCode).HasColumnName("record_code").HasMaxLength(40);
+        b.Property(x => x.PublicCode).HasColumnName("public_code").HasMaxLength(27).ValueGeneratedOnAdd();
         b.Property(x => x.Unit).HasColumnName("unit").HasMaxLength(50);
         b.Property(x => x.PerformedAt).HasColumnName("performed_at");
         b.Property(x => x.SourceKind).HasColumnName("source_kind").HasMaxLength(20);
@@ -39,6 +40,7 @@ public sealed class VolumeLineConfiguration : IEntityTypeConfiguration<VolumeLin
         b.Property(x => x.AreaCodeSnapshot).HasColumnName("area_code_snapshot");
         b.Property(x => x.AreaNameSnapshot).HasColumnName("area_name_snapshot");
         b.HasIndex(x => x.RecordCode).IsUnique().HasDatabaseName("volume_line_record_code_key");
+        b.HasIndex(x => x.PublicCode).IsUnique().HasDatabaseName("volume_line_public_code_key");
         b.HasIndex(x => new { x.SourceKind, x.SourceKey }).IsUnique().HasDatabaseName("volume_line_source_key");
         b.HasIndex(x => x.AreaSourceId).IsUnique().HasDatabaseName("volume_line_area_source_key");
         b.HasOne<AreaOutputSource>().WithMany().HasForeignKey(x => new { x.AreaSourceId, x.AreaSourceRevision })

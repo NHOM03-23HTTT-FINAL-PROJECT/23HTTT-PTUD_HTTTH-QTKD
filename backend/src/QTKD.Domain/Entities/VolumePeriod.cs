@@ -15,4 +15,5 @@ public sealed class VolumePeriod
     public Guid? SubmittedBy { get; set; }
     public DateTime? SubmittedAt { get; set; }
     public string? ReturnReason { get; set; }
+    public Guid? ActiveUnlockId { get; set; }
 }

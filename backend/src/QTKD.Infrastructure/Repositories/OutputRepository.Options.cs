@@ -17,12 +17,22 @@ public sealed partial class OutputRepository
         if (filter.ContractId is Guid contract) lines = lines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && p.ContractId == contract));
         if (filter.ServiceId is Guid service) lines = lines.Where(l => l.ServiceId == service);
         if (filter.AreaId is Guid area) lines = lines.Where(l => l.AreaId == area);
+        if (!string.IsNullOrWhiteSpace(filter.Code))
+        {
+            var code = filter.Code.Trim();
+            var upper = code.ToUpperInvariant();
+            // Imported records may preserve their original case. UUID suffixes were stored in lowercase.
+            var legacy = upper.StartsWith("SL-", StringComparison.Ordinal) && upper.Length == 40
+                ? upper[..8] + upper[8..].ToLowerInvariant()
+                : upper;
+            lines = lines.Where(l => l.PublicCode == upper || l.RecordCode == code || l.RecordCode == legacy);
+        }
         if (filter.From is DateOnly from) lines = lines.Where(l => l.PerformedAt >= LocalMidnight(from));
         if (filter.To is DateOnly to) lines = lines.Where(l => l.PerformedAt < LocalMidnight(to.AddDays(1)));
         if (filter.Status is "Locked" or "Open")
         {
             var locked = filter.Status == "Locked";
-            lines = lines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && (p.Status == VolumeStatus.Locked) == locked));
+            lines = lines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && (p.Status == VolumeStatus.Locked && p.ActiveUnlockId == null) == locked));
         }
         return lines;
     }
@@ -30,7 +40,7 @@ public sealed partial class OutputRepository
     public async Task<OutputFilterOptions> FilterOptions(Actor actor, OutputFilter filter, DateTime now, CancellationToken ct)
     {
         // Date -> customer/contract -> service -> area -> lock state. Never derive choices from a page.
-        var dated = FilterLines(ScopedLines(actor, now), filter with { CustomerId = null, ContractId = null, ServiceId = null, AreaId = null, Status = null });
+        var dated = FilterLines(ScopedLines(actor, now), filter with { CustomerId = null, ContractId = null, ServiceId = null, AreaId = null, Status = null, Code = null });
         var customerRows = await (from c in db.Contracts.AsNoTracking()
                                join customer in db.Set<Customer>() on c.CustomerId equals customer.CustomerId
                                where AllPeriods.Any(p => p.ContractId == c.ContractId && dated.Any(l => l.VolumePeriodId == p.VolumePeriodId))
@@ -51,7 +61,7 @@ public sealed partial class OutputRepository
             .OrderBy(a => a.AreaCode).Select(a => new OutputChoice(a.AreaId, a.AreaCode + " · " + a.AreaName, null, false)).ToListAsync(ct);
         var final = FilterLines(serviced, new(null, null, null, filter.AreaId, null, null, null));
         var states = await AllPeriods.Where(p => final.Any(l => l.VolumePeriodId == p.VolumePeriodId))
-            .Select(p => p.Status == VolumeStatus.Locked).Distinct().ToListAsync(ct);
+            .Select(p => p.Status == VolumeStatus.Locked && p.ActiveUnlockId == null).Distinct().ToListAsync(ct);
         return new(customers, contracts, services, areas, states.Order().Select(locked => locked ? "Locked" : "Open").ToArray());
     }
 
@@ -85,13 +95,14 @@ public sealed partial class OutputRepository
             return Empty("OUTPUT_CONTRACT_NOT_SIGNED");
         if (completedAt is null) return Empty("OUTPUT_SIGNING_EVIDENCE_MISSING");
         if (line?.PeriodStatus == "Locked") return Empty("OUTPUT_LOCKED", true);
+        if (line?.InUnlockScope == false) return Empty("OUTPUT_UNLOCK_OUTSIDE_SCOPE", true);
         if (line?.AreaSourceId != null) return Empty("OUTPUT_SOURCE_RECHECK");
         if (query.PerformedAt is not { } at) return Empty();
         if (at.UtcDateTime < completedAt) return Empty("OUTPUT_BEFORE_CONTRACT_SIGNING");
         var date = LocalDate(at.UtcDateTime);
         var billing = date.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         if (line != null && billing != line.BillingPeriod) return Empty("OUTPUT_INVALID");
-        if (await IsLocked(selected, billing, ct)) return Empty("OUTPUT_LOCKED", true);
+        if (line?.PeriodStatus != "Adjusting" && await IsLocked(selected, billing, ct)) return Empty("OUTPUT_LOCKED", true);
         var effects = await appendices.Effects(selected, ct);
         var end = ContractEffectivity.End(contract.EndDate, effects, date);
         if (contract.Status == ContractStatus.Cancelled || date < contract.StartDate || date > end) return Empty("OUTPUT_OUTSIDE_TERM");

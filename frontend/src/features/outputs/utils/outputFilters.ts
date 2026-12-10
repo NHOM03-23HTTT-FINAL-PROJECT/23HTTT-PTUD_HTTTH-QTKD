@@ -1,6 +1,6 @@
 import type { OutputFilters, OutputFilterOptions } from '../types/output';
 
-export const EMPTY_FILTERS: OutputFilters = { customerId: '', contractId: '', serviceId: '', areaId: '', from: '', to: '', status: '' };
+export const EMPTY_FILTERS: OutputFilters = { customerId: '', contractId: '', serviceId: '', areaId: '', from: '', to: '', status: '', code: '' };
 export function filterParams(filters: OutputFilters, page?: number) {
   const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
   if (page && page > 1) params.set('page', String(page));

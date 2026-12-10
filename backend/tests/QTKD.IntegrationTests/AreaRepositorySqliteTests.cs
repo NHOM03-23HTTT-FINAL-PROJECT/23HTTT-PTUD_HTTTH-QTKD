@@ -139,7 +139,8 @@ public sealed class AreaRepositorySqliteTests : IDisposable
             new PriceListLine { LineId = Guid.NewGuid(), PriceListId = priceList, ServiceId = Guid.NewGuid(), AreaId = area.AreaId, Unit = "Cont" },
             new ContractItem { ItemId = Guid.NewGuid(), ContractId = contract, ServiceId = Guid.NewGuid(), AreaId = area.AreaId, AreaNameSnapshot = "A" },
             new ContractItem { ItemId = Guid.NewGuid(), ContractId = Guid.NewGuid(), ServiceId = Guid.NewGuid(), AreaId = other.AreaId, AreaNameSnapshot = "B" },
-            new VolumeLine { VolumeLineId = Guid.NewGuid(), VolumePeriodId = period, AreaId = area.AreaId, ServiceId = Guid.NewGuid() });
+            new VolumeLine { VolumeLineId = Guid.NewGuid(), VolumePeriodId = period, AreaId = area.AreaId,
+                ServiceId = Guid.NewGuid(), PublicCode = "SL-2026-000001" });
         db.SaveChanges();
 
         Assert.Equal(new AreaReferenceCounts(1, 1, 1), await Repository().ReferencesAsync(area.AreaId, default));

@@ -99,6 +99,8 @@ function Sidebar({ user }: { user: CurrentUser }) {
               activeForAreaRecord={item.path === areaRecordNavPath}
               activeForContractRecord={item.path === ROUTES.contracts}
               activeForTrackedProgress={item.path === ROUTES.approvalTracking}
+              outputAccess={user.permissions.has('outputs.unlock.decide') ? 'board' :
+                user.permissions.has('outputs.lock') ? 'manager' : user.permissions.has('outputs.adjust') ? 'staff' : undefined}
             />
           ))}
         </div>
@@ -117,11 +119,13 @@ function SidebarLink({
   activeForAreaRecord = false,
   activeForContractRecord = false,
   activeForTrackedProgress = false,
+  outputAccess,
 }: {
   item: NavItem;
   activeForAreaRecord?: boolean;
   activeForContractRecord?: boolean;
   activeForTrackedProgress?: boolean;
+  outputAccess?: 'board' | 'manager' | 'staff';
 }) {
   const { pathname, state } = useLocation();
   const reservedAreaPaths = new Set<string>([
@@ -140,13 +144,26 @@ function SidebarLink({
   const isContractRecord =
     activeForContractRecord && (/^\/hop-dong\/HD-\d{4}-\d{3,}$/.test(pathname) || (isProgress && !fromTracking));
   const isTrackedProgress = activeForTrackedProgress && fromTracking;
+  const outputRecord = pathname.startsWith(`${ROUTES.outputs}/`);
+  const outputRequest = pathname === ROUTES.outputUnlocks || pathname.startsWith(`${ROUTES.outputUnlocks}/`);
+  const outputHistory = pathname.endsWith('/lich-su');
+  const outputEdit = pathname.endsWith('/dieu-chinh');
+  const relatedOutputPath = !outputRecord ? undefined
+    : outputRequest ? outputAccess === 'manager' ? ROUTES.outputReviewQueue : ROUTES.outputUnlocks
+    : outputHistory ? ROUTES.outputs
+    : outputAccess === 'staff' && outputEdit ? ROUTES.outputCreate
+    : pathname.startsWith(`${ROUTES.outputPeriods}/`) ? outputAccess === 'manager' ? ROUTES.outputReviewQueue
+      : outputAccess === 'staff' ? ROUTES.outputPeriods : ROUTES.outputs
+    : /^\/san-luong\/[^/]+$/.test(pathname) ? ROUTES.outputs : undefined;
+  const isOutputRecord = item.path === relatedOutputPath &&
+    ![ROUTES.outputCreate, ROUTES.outputSources, ROUTES.outputPeriods, ROUTES.outputReviewQueue].some(path => path === pathname);
 
   return (
     <NavLink
       to={item.path}
       end
       className={({ isActive }) =>
-        isActive || isAreaRecord || isContractRecord || isTrackedProgress ?'sidebar__item sidebar__item--active' : 'sidebar__item'
+        isActive || isAreaRecord || isContractRecord || isTrackedProgress || isOutputRecord ? 'sidebar__item sidebar__item--active' : 'sidebar__item'
       }
     >
       <Icon name={item.icon} />
