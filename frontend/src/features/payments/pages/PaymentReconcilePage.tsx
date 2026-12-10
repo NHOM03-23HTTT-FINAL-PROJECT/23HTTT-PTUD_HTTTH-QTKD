@@ -229,7 +229,8 @@ function SendDialog({ data, busy, onClose, onSubmit }: DialogProps & { data: Pay
       </>}>
       <p className="pay-sub">{data.code} · Tổng tiền {formatMoney(data.totalAmount)} ₫ (gồm thuế {formatMoney(data.taxAmount)} ₫)</p>
       {data.contacts.length > 0 && (
-        <SelectField label="Người liên hệ" placeholder="Chọn người liên hệ" value=""
+        <SelectField label="Người liên hệ" placeholder="Chọn người liên hệ"
+          value={data.contacts.find((c) => c.name === name.trim() && c.email === email.trim())?.email ?? ''}
           options={data.contacts.map((c) => ({ value: c.email, label: `${c.name} · ${c.email}${c.primary ? ' (chính)' : ''}` }))}
           onChange={(value) => { const c = data.contacts.find((x) => x.email === value); if (c) { setName(c.name); setEmail(c.email); } }} />
       )}

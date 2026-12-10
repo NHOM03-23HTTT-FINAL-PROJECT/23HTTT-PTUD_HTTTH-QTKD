@@ -249,41 +249,54 @@ public sealed partial class PaymentService
     private static string CustomerText(PaymentStatementRecord record, string name)
     {
         var s = record.Statement;
-        var lines = record.Lines.Select(l => $"- {l.ServiceName}{(l.AreaCode is null ? "" : $" ({l.AreaCode})")}: {Money(l.Line.Quantity)} {l.Unit} × {Money(l.Line.UnitPrice)} = {Money(l.Line.Amount)} đ");
-        return $"""
-            Kính gửi {name},
-
-            Công ty gửi số liệu thanh toán {s.Code} của hợp đồng {record.ContractCode}, kỳ {PeriodLabel(s.BillingPeriod)}:
-            {string.Join("\n", lines)}
-            Cộng tiền dịch vụ: {Money(s.Subtotal)} đ
-            Tiền thuế: {Money(s.TaxAmount)} đ
-            Tổng tiền thanh toán: {Money(s.TotalAmount)} đ
-
-            Vui lòng phản hồi email này để xác nhận đồng ý hoặc nêu chênh lệch.
-            """;
+        var lines = record.Lines.Select((l, i) =>
+            $"{i + 1}. {l.ServiceName}{(l.AreaCode is null ? "" : $" ({l.AreaCode})")}: {Money(l.Line.Quantity)} {l.Unit} × {Money(l.Line.UnitPrice)} = {Money(l.Line.Amount)} ₫");
+        return string.Join('\n', [
+            $"Kính gửi {name},", "",
+            $"Chúng tôi gửi số liệu thanh toán kỳ {PeriodLabel(s.BillingPeriod)} để Quý khách đối chiếu và xác nhận.", "",
+            $"Bảng thanh toán: {s.Code}", $"Khách hàng: {s.CustomerNameSnapshot}", $"Hợp đồng: {record.ContractCode}", $"Kỳ thanh toán: {PeriodLabel(s.BillingPeriod)}", "",
+            .. lines, "",
+            $"Cộng tiền dịch vụ: {Money(s.Subtotal)} ₫", $"Tiền thuế: {Money(s.TaxAmount)} ₫", $"Tổng tiền thanh toán: {Money(s.TotalAmount)} ₫", "",
+            "Vui lòng trả lời email này để xác nhận đồng ý số liệu hoặc nêu nội dung chênh lệch (nếu có).",
+        ]);
     }
 
+    /// <summary>HTML body: a summary, the statement lines and totals.</summary>
     private static string CustomerHtml(PaymentStatementRecord record, string name)
     {
         static string H(string? v) => WebUtility.HtmlEncode(v ?? "");
-        const string cell = "padding:6px 10px;border-bottom:1px solid #e2e8f0";
+        const string label = "padding:4px 16px 4px 0;color:#475569";
+        const string cell = "padding:8px 10px;border-bottom:1px solid #e2e8f0";
+        const string head = "padding:8px 10px;border-bottom:1px solid #cbd5e1;color:#475569;font-weight:600";
         var s = record.Statement;
         var rows = string.Concat(record.Lines.Select(l => $"""
-            <tr><td style="{cell}">{H(l.ServiceName)}{(l.AreaCode is null ? "" : $" · {H(l.AreaCode)}")}</td><td style="{cell}">{H(l.Unit)}</td>
-            <td style="{cell};text-align:right">{Money(l.Line.Quantity)}</td><td style="{cell};text-align:right">{Money(l.Line.UnitPrice)}</td>
-            <td style="{cell};text-align:right">{Money(l.Line.Amount)}</td></tr>
+            <tr><td style="{cell}">{H(l.ServiceName)}{(l.AreaCode is null ? "" : $"<br><span style=\"color:#64748b;font-size:12px\">{H(l.AreaCode)}</span>")}</td>
+            <td style="{cell};text-align:right;white-space:nowrap">{Money(l.Line.Quantity)} {H(l.Unit)}</td>
+            <td style="{cell};text-align:right;white-space:nowrap">{Money(l.Line.UnitPrice)}</td>
+            <td style="{cell};text-align:right;white-space:nowrap">{Money(l.Line.Amount)}</td></tr>
             """));
         return $$"""
-            <div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#0f172a;max-width:720px">
+            <div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#0f172a;max-width:640px">
               <p>Kính gửi {{H(name)}},</p>
-              <p>Công ty gửi số liệu thanh toán <b>{{H(s.Code)}}</b> của hợp đồng {{H(record.ContractCode)}}, kỳ {{PeriodLabel(s.BillingPeriod)}}.</p>
-              <table style="border-collapse:collapse;font-size:13px;width:100%">
-                <tr style="background:#f8fafc"><th style="{{cell}};text-align:left">Dịch vụ</th><th style="{{cell}};text-align:left">Đơn vị</th>
-                <th style="{{cell}};text-align:right">Sản lượng</th><th style="{{cell}};text-align:right">Đơn giá (đ)</th><th style="{{cell}};text-align:right">Thành tiền (đ)</th></tr>
+              <p>Chúng tôi gửi số liệu thanh toán kỳ {{PeriodLabel(s.BillingPeriod)}} để Quý khách đối chiếu và xác nhận.</p>
+              <table style="border-collapse:collapse;margin:16px 0;font-size:13px">
+                <tr><td style="{{label}}">Bảng thanh toán</td><td><b>{{H(s.Code)}}</b></td></tr>
+                <tr><td style="{{label}}">Khách hàng</td><td>{{H(s.CustomerNameSnapshot)}}</td></tr>
+                <tr><td style="{{label}}">Hợp đồng</td><td>{{H(record.ContractCode)}}</td></tr>
+                <tr><td style="{{label}}">Kỳ thanh toán</td><td>{{PeriodLabel(s.BillingPeriod)}}</td></tr>
+              </table>
+              <table style="border-collapse:collapse;width:100%;font-size:13px">
+                <tr><th style="{{head}};text-align:left">Dịch vụ</th><th style="{{head}};text-align:right">Sản lượng</th>
+                <th style="{{head}};text-align:right">Đơn giá (₫)</th><th style="{{head}};text-align:right">Thành tiền (₫)</th></tr>
                 {{rows}}
               </table>
-              <p>Cộng tiền dịch vụ: {{Money(s.Subtotal)}} đ<br>Tiền thuế: {{Money(s.TaxAmount)}} đ<br><b>Tổng tiền thanh toán: {{Money(s.TotalAmount)}} đ</b></p>
-              <p>Vui lòng phản hồi email này để xác nhận đồng ý hoặc nêu chênh lệch.</p>
+              <table style="border-collapse:collapse;margin:12px 0 16px auto;font-size:13px">
+                <tr><td style="{{label}}">Cộng tiền dịch vụ</td><td style="text-align:right">{{Money(s.Subtotal)}} ₫</td></tr>
+                <tr><td style="{{label}}">Tiền thuế</td><td style="text-align:right">{{Money(s.TaxAmount)}} ₫</td></tr>
+                <tr><td style="padding:8px 16px 4px 0;font-weight:600">Tổng tiền thanh toán</td>
+                <td style="padding-top:8px;text-align:right;font-size:15px"><b>{{Money(s.TotalAmount)}} ₫</b></td></tr>
+              </table>
+              <p>Vui lòng trả lời email này để xác nhận đồng ý số liệu hoặc nêu nội dung chênh lệch (nếu có).</p>
             </div>
             """;
     }
