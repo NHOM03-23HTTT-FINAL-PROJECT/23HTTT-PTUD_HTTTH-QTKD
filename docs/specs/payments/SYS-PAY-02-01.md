@@ -1,6 +1,6 @@
 # Đặc tả use case SYS-PAY-02-01 – Gửi xác nhận sản lượng
 
-Nguồn: US-PAY-02 – Đối soát sản lượng; thay cho US-PAY-15. Tách từ SYS-PAY-02 cùng SYS-PAY-02-02 – Xác nhận sản lượng.
+Nguồn: US-PAY-02 – Đối soát sản lượng; thay cho US-PAY-15. Tách từ SYS-PAY-02-01 cùng SYS-PAY-02-02 – Xác nhận sản lượng
 
 ## Tên Use Case (SYS-PAY-02-01)
 
@@ -44,7 +44,7 @@ Nhân viên Kế toán chọn "Gửi xác nhận sản lượng" trên màn hìn
 - Sau khi bảng được chỉnh sửa và tính tiền lại (SYS-PAY-14), hoặc kết quả trước là "Có sai lệch", hoặc yêu cầu cũ không còn hiệu lực do kỳ được khóa lại với phiên bản mới: kết quả đối soát cũ không còn giá trị.
 - Nhân viên Kế toán gửi lại yêu cầu; Nhân viên Khai thác thực hiện lại SYS-PAY-02-02 trên số liệu mới. Không cần một chức năng xác nhận riêng khi chỉnh sửa.
 
-### A4 — Theo dõi kết quả xác nhận (sau bước 4)
+### A4 — Theo dõi kết quả xác nhận (tại sau bước 4)
 
 - Màn hình chi tiết bảng hiển thị kết quả "Chờ xác nhận", "Đã xác nhận" (người xác nhận, thời điểm, phiên bản sản lượng), "Có sai lệch" (người báo, thời điểm, ghi chú, các dòng liên quan được highlight) hoặc "Không còn hiệu lực".
 - Khi kết quả là "Có sai lệch", hệ thống hiển thị chức năng chuyển sang SYS-PAY-14.

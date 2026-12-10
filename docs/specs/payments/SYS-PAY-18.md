@@ -21,7 +21,7 @@ Giám đốc nhận thông báo hoặc mở danh sách "Yêu cầu chỉnh sửa
 ## Tiền điều kiện
 
 - Người dùng đã đăng nhập (UC-CHUNG-01) và là Giám đốc.
-- Có yêu cầu chỉnh sửa ở tình trạng Chờ duyệt (lập theo SYS-PAY-14, A2).
+- Có yêu cầu chỉnh sửa ở tình trạng Chờ duyệt (SYS-PAY-19).
 
 ## Hậu điều kiện
 

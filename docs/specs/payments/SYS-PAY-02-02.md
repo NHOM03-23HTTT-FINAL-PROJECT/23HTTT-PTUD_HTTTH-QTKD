@@ -1,6 +1,6 @@
 # Đặc tả use case SYS-PAY-02-02 – Xác nhận sản lượng
 
-Nguồn: US-PAY-02 – Đối soát sản lượng; thay cho US-PAY-15. Tách từ SYS-PAY-02 cùng SYS-PAY-02-01 – Gửi xác nhận sản lượng.
+Nguồn: US-PAY-02 – Đối soát sản lượng; thay cho US-PAY-15. Tách từ SYS-PAY-02-01 cùng SYS-PAY-02-01 – Gửi xác nhận sản lượng
 
 ## Tên Use Case (SYS-PAY-02-02)
 
