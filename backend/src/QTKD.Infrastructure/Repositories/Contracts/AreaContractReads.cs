@@ -49,6 +49,11 @@ public partial class ContractRepository : IAreaContractSource
                             select new { i.ContractId, s.ServiceCode, AreaCode = a == null ? null : a.AreaCode }).ToListAsync(ct))
             .ToLookup(i => i.ContractId, i => new ServiceAdjustment(i.ServiceCode, i.AreaCode, "add").Key);
         var serviceNames = await Services.ToDictionaryAsync(s => s.ServiceCode, s => s.ServiceName, ct);
+        var notRenewed = (await db.Set<ContractNonRenewal>().AsNoTracking().Where(n => ids.Contains(n.ContractId) && n.SupersededAt == null)
+            .Select(n => n.ContractId).ToListAsync(ct)).ToHashSet();
+        var proposals = await db.Set<RenewalProposal>().AsNoTracking()
+            .Where(p => ids.Contains(p.ContractId) && RenewalProposalStatus.Open.Contains(p.Status))
+            .ToDictionaryAsync(p => p.ContractId, p => p.Status, ct);
 
         var today = ContractCalendar.Today(clock ?? TimeProvider.System);
         var result = new List<AreaLinkedContract>();
@@ -66,7 +71,8 @@ public partial class ContractRepository : IAreaContractSource
                 .Select(key => new AreaContractServiceDto(serviceNames[key[0]], key[1]))
                 .ToList();
             if (services.Count == 0) continue;
-            var renewal = effects.Any(a => a.NewEnd > end && a.Reserves) ? "appendix-in-progress" : end > contract.EndDate ? "renewed" : "none";
+            var renewal = RenewalState.Of(effects.Any(a => a.NewEnd > end && a.Reserves), end > contract.EndDate,
+                notRenewed.Contains(contract.ContractId), proposals.GetValueOrDefault(contract.ContractId));
             result.Add(new AreaLinkedContract(contract.ContractCode, contract.ContractType, contract.Status.ToString(), row.CustomerCode,
                 row.CustomerName, row.TaxCode, row.FullName, contract.StartDate, end, renewal, inScope.Contains(contract.ContractId), services));
         }

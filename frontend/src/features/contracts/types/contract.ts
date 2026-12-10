@@ -208,7 +208,7 @@ export type ContractListItem = Pick<
   | 'updatedAt'
   > & { stepLabel?: string; areaCodes: string[]; documentType?: 'contract' | 'appendix'; parentCode?: string | null; daysRemaining?: number | null; renewalStatus?: RenewalStatus | null };
 
-export type RenewalStatus = 'none' | 'appendix-in-progress' | 'renewed';
+export type RenewalStatus = 'none' | 'proposing' | 'approved' | 'appendix-in-progress' | 'renewed' | 'not-renewed';
 
 export type LockedVolumePeriod = {
   billingPeriod: string;
