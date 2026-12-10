@@ -8,7 +8,7 @@ using QTKD.Domain.Enums;
 
 namespace QTKD.Application.Features.Payments;
 
-public sealed class PaymentService(IPaymentRepository repository, TimeProvider clock)
+public sealed partial class PaymentService(IPaymentRepository repository, TimeProvider clock)
 {
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
@@ -83,7 +83,7 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
         var record = await repository.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var s = record.Statement;
         var source = await Load(s.ContractId, s.BillingPeriod, false, ct);
-        return ToDetail(record, source);
+        return ToDetail(record, source, await repository.ReconciliationAsync(s.StatementId, false, ct));
     }
 
     public async Task<PaymentDetail> Confirm(Actor actor, string code, CancellationToken ct)
@@ -211,19 +211,22 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
         };
     }
 
-    private static PaymentDetail ToDetail(PaymentStatementRecord record, PaymentSource source)
+    private static PaymentDetail ToDetail(PaymentStatementRecord record, PaymentSource source, PaymentReconciliationRecord? reconciliation)
     {
         var s = record.Statement;
         var change = s.Status == PaymentStatus.Draft || s.Status == PaymentStatus.Calculated ? SourceChange(record, source) : null;
         var changed = change is null ? [] : ChangedLines(record, source);
         var warnings = Evaluate(source, s.BillingPeriod).Warnings;
+        var volume = VolumeResult(reconciliation, s, change);
         return new PaymentDetail(s.StatementId, s.Code, s.Status.ToString(), record.ContractCode, s.CustomerNameSnapshot, s.BillingPeriod,
             record.CreatedByName, s.CreatedAt,
             new PaymentSourceInfo(s.VolumeRevision, source.Period?.LockedByName, source.Period?.LockedAt,
                 $"{record.PriceListCode} · phiên bản {record.PriceListVersionNo}", record.PriceListFrom, s.CustomerNameSnapshot, s.TaxCodeSnapshot),
             record.Lines.Select(l => new PaymentLineView(l.Line.LineId, l.Line.VolumeLineId, l.ServiceName, l.AreaCode, l.Unit, l.Line.Quantity,
                 l.Line.UnitPrice, l.Line.Amount, changed.Contains(l.Line.VolumeLineId))).ToList(),
-            s.Subtotal, s.TaxAmount, s.TotalAmount, Checks(record, source), change, warnings);
+            s.Subtotal, s.TaxAmount, s.TotalAmount, Checks(record, source), change, warnings,
+            new PaymentReconciliationView(volume, reconciliation?.Row.PriceConfirmedAt, reconciliation?.Row.SentToCustomerAt),
+            s.Status == PaymentStatus.Calculated && change is null && volume is null or { Status: "Discrepancy" or "Stale" });
     }
 
     internal static IReadOnlyList<PaymentCheckItem> Checks(PaymentStatementRecord record, PaymentSource source)

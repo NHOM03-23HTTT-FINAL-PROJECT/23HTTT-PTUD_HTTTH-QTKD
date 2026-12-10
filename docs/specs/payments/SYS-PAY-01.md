@@ -25,7 +25,7 @@ Lập bảng thanh toán cho một hợp đồng trong một kỳ tính phí t�
 
 ## Hậu điều kiện
 
-- Thành công: bảng thanh toán ở trạng thái Đã tính tiền (Calculated), sẵn sàng để đối soát sản lượng (SYS-PAY-02).
+- Thành công: bảng thanh toán ở trạng thái Đã tính tiền (Calculated), sẵn sàng để gửi xác nhận sản lượng (SYS-PAY-02-01).
 - Bảng có đủ dòng dịch vụ theo sản lượng đã khóa, mỗi dòng có đơn giá; bảng lưu phiên bản sản lượng và bảng giá được dùng, đơn giá tại thời điểm tính phí (PAY-03) và thông tin khách hàng tại thời điểm lập.
 - Dữ liệu sản lượng nguồn không thay đổi.
 - Nếu đã tạo bảng nháp nhưng chưa xác nhận được kết quả tính tiền: bảng giữ trạng thái Nháp (Draft). Nếu không đủ điều kiện lập: không tạo bảng.

@@ -74,7 +74,7 @@ public sealed class PaymentCancellationRepositoryTests : IDisposable
     }
 
     private void Statement(Guid id, Guid contract, string period, PaymentStatus status, string customer, DateTime created) =>
-        db.Add(new PaymentStatement { StatementId = id, ContractId = contract, BillingPeriod = period, PriceListId = Guid.NewGuid(), VolumePeriodId = Guid.NewGuid(),
+        db.Add(new PaymentStatement { StatementId = id, Code = $"BTT-{id:N}", ContractId = contract, BillingPeriod = period, PriceListId = Guid.NewGuid(), VolumePeriodId = Guid.NewGuid(),
             CustomerNameSnapshot = customer, Status = status, Subtotal = 1_000, TotalAmount = 1_000, CreatedBy = accountant, CreatedAt = created,
             IssuedAt = status == PaymentStatus.Issued ? created : null, IsLocked = status == PaymentStatus.Issued });
 
