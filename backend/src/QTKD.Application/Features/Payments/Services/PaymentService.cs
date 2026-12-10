@@ -14,7 +14,25 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    public async Task<PaymentOptions> Options(CancellationToken ct) => new(await repository.ContractOptionsAsync(ct));
+    /// <summary>Only contracts and periods a statement can be created for right now.</summary>
+    public async Task<PaymentOptions> Options(CancellationToken ct)
+    {
+        var contracts = new List<PaymentContractOption>();
+        foreach (var option in await repository.ContractOptionsAsync(ct))
+        {
+            var periods = new List<string>();
+            foreach (var period in option.Periods)
+            {
+                if (await repository.SourceAsync(option.ContractId, period, false, ct) is not { } source) continue;
+                var result = Evaluate(source, period);
+                if (result.CanCreate) periods.Add(period);
+                else await NotifySales(source, period, result.Issues, ct);
+            }
+            if (periods.Count > 0) contracts.Add(option with { Periods = periods });
+        }
+        await repository.SaveAsync(ct);
+        return new(contracts);
+    }
 
     public async Task<PaymentPage> List(PaymentListQuery request, CancellationToken ct)
     {

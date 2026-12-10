@@ -11,7 +11,7 @@ import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
 import { paymentsApi } from '../api/paymentsApi';
 import {
-  PaymentBreadcrumb, PaymentCard, PaymentChecklist, PaymentFacts, PaymentLinesTable, PaymentStatusBadge, PaymentSteps, PaymentTotals,
+  PaymentBreadcrumb, PaymentCard, PaymentFacts, PaymentLinesTable, PaymentStatusBadge, PaymentSteps, PaymentTotals,
 } from '../components/PaymentParts';
 import type { PaymentDetail } from '../types/payment';
 import { paymentError } from '../utils/paymentFormat';
@@ -42,7 +42,8 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const [error, setError] = useState('');
   const { source, sourceChange } = data;
   const draft = data.status === 'Draft';
-  const blocked = !!sourceChange || data.checks.some((c) => !c.passed);
+  const failed = data.checks.filter((c) => !c.passed);
+  const blocked = !!sourceChange || failed.length > 0;
 
   async function confirm() {
     setBusy(true);
@@ -85,21 +86,19 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
         </Alert>
       )}
       {data.warnings.map((w) => <Alert key={w.code} tone="warning" title="Lưu ý">{w.message}</Alert>)}
+      {draft && !sourceChange && failed.length > 0 && (
+        <Alert tone="danger" title="Chưa thể xác nhận kết quả tính tiền">{failed.map((c) => c.message).join('. ')}</Alert>
+      )}
 
-      <div className="pay-columns">
-        <PaymentCard title="Kiểm tra trước khi xác nhận">
-          <PaymentChecklist items={data.checks} />
-        </PaymentCard>
-        <PaymentCard title="Nguồn dữ liệu">
-          <PaymentFacts values={[
-            ['Sản lượng', `Phiên bản ${source.volumeRevision}${source.lockedBy ? ` · khóa bởi ${source.lockedBy}` : ''}`],
-            ['Thời điểm khóa', source.lockedAt ? formatDateTime(source.lockedAt) : null],
-            ['Bảng giá', `${source.priceList} · hiệu lực từ ${source.priceListFrom.split('-').reverse().join('/')}`],
-            ['Khách hàng', `${source.customerName} · MST ${source.taxCode}`],
-            ['Người lập', `${data.createdBy} · ${formatDateTime(data.createdAt)}`],
-          ]} />
-        </PaymentCard>
-      </div>
+      <PaymentCard title="Nguồn dữ liệu">
+        <PaymentFacts values={[
+          ['Sản lượng', `Phiên bản ${source.volumeRevision}${source.lockedBy ? ` · khóa bởi ${source.lockedBy}` : ''}`],
+          ['Thời điểm khóa', source.lockedAt ? formatDateTime(source.lockedAt) : null],
+          ['Bảng giá', `${source.priceList} · hiệu lực từ ${source.priceListFrom.split('-').reverse().join('/')}`],
+          ['Khách hàng', `${source.customerName} · MST ${source.taxCode}`],
+          ['Người lập', `${data.createdBy} · ${formatDateTime(data.createdAt)}`],
+        ]} />
+      </PaymentCard>
 
       <PaymentCard title="Chi tiết dịch vụ" subtitle="Sản lượng và đơn giá lấy từ nguồn đã duyệt, không chỉnh sửa trực tiếp.">
         <PaymentLinesTable withAmount lines={data.lines.map((line) => ({ ...line, key: line.lineId }))} />

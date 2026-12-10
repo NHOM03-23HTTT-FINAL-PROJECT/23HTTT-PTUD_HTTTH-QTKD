@@ -34,7 +34,9 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
                           {
                               c.ContractId, c.ContractCode, c.Status, customer.CustomerId, customer.CustomerName,
                               Suspended = customer.Status == ActiveStatus.Suspended,
-                              Periods = db.Set<VolumePeriod>().Where(p => p.ContractId == c.ContractId)
+                              Periods = db.Set<VolumePeriod>().Where(p => p.ContractId == c.ContractId && p.Status == VolumeStatus.Locked
+                                      && !Statements.Any(s => s.ContractId == c.ContractId && s.BillingPeriod == p.BillingPeriod
+                                          && (Processing.Contains(s.Status) || s.Status == PaymentStatus.Issued)))
                                   .OrderByDescending(p => p.BillingPeriod).Select(p => p.BillingPeriod).ToList(),
                           }).ToListAsync(ct);
         return rows.Select(r => new PaymentContractOption(r.ContractId, r.ContractCode, r.Status.ToString(), r.CustomerId, r.CustomerName,

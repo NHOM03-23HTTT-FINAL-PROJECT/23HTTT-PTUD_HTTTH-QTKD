@@ -34,6 +34,22 @@ public sealed class PaymentServiceTests
     }
 
     [Fact]
+    public async Task Options_offer_only_periods_that_can_be_created()
+    {
+        repository.Lines[1] = repository.Lines[1] with { Price = null };
+
+        var options = await Service().Options(CancellationToken.None);
+
+        Assert.Empty(options.Contracts);
+        Assert.Equal([repository.OwnerId, repository.OwnerId], repository.Notified);
+
+        repository.Lines[1] = repository.Lines[1] with { Price = repository.Lines[0].Price };
+        options = await Service().Options(CancellationToken.None);
+
+        Assert.Equal(["2026-12", "2026-11"], Assert.Single(options.Contracts).Periods);
+    }
+
+    [Fact]
     public async Task Check_blocks_unlocked_period()
     {
         repository.Period = repository.Period with { Status = VolumeStatus.Confirmed };
@@ -173,7 +189,9 @@ public sealed class PaymentServiceTests
         private static PaymentPrice Price(decimal unitPrice) =>
             new(Guid.NewGuid(), PriceListId, "BG-2025-040", 3, new DateOnly(2026, 1, 1), unitPrice, 8);
 
-        public Task<IReadOnlyList<PaymentContractOption>> ContractOptionsAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PaymentContractOption>> ContractOptionsAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<PaymentContractOption>>(
+                [new(ContractId, "HD-2025-061", "Active", Guid.NewGuid(), "CTCP Cảng Sao Biển", false, ["2026-12", "2026-11"])]);
 
         public Task<PaymentSource?> SourceAsync(Guid contractId, string period, bool lockPeriod, CancellationToken ct) =>
             Task.FromResult<PaymentSource?>(new PaymentSource(

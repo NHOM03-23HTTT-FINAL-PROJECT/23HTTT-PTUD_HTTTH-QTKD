@@ -4,7 +4,7 @@ import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import type { PaymentCheckItem, PaymentStatus } from '../types/payment';
+import type { PaymentStatus } from '../types/payment';
 import { formatMoney, formatQuantity, PAYMENT_STATUS, PAYMENT_STEPS } from '../utils/paymentFormat';
 import './Payments.css';
 
@@ -33,7 +33,7 @@ export function PaymentSteps({ status }: { status: PaymentStatus }) {
         return (
           <li key={step} className={`pay-steps__item pay-steps__item--${state}`} aria-current={state === 'current' ? 'step' : undefined}>
             <span className="pay-steps__dot">{state === 'done' ? <Icon name="check" /> : index + 1}</span>
-            {PAYMENT_STATUS[step].label}
+            <span className="pay-steps__label">{PAYMENT_STATUS[step].label}</span>
           </li>
         );
       })}
@@ -100,15 +100,3 @@ export function PaymentTotals({ subtotal, tax, total }: { subtotal: number; tax:
   );
 }
 
-export function PaymentChecklist({ items }: { items: PaymentCheckItem[] }) {
-  return (
-    <ul className="pay-checks">
-      {items.map((item) => (
-        <li key={item.code} className={item.passed ? undefined : 'pay-checks__failed'}>
-          <Icon name={item.passed ? 'check' : 'x-circle'} />
-          {item.message}
-        </li>
-      ))}
-    </ul>
-  );
-}

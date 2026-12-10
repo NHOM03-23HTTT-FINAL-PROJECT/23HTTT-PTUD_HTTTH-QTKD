@@ -36,6 +36,7 @@ export function PaymentCreatePage() {
     if (next.period !== undefined) setPeriod(next.period);
     setCheck(undefined);
     setError('');
+    if (next.period) void run(async () => setCheck(await paymentsApi.check(contractId, next.period!)));
   }
 
   async function run(action: () => Promise<void>) {
@@ -44,8 +45,6 @@ export function PaymentCreatePage() {
     try { await action(); } catch (failure) { setError(paymentError(failure)); }
     finally { setBusy(false); }
   }
-
-  const verify = () => run(async () => setCheck(await paymentsApi.check(contractId, period)));
 
   const create = () => run(async () => {
     try {
@@ -79,7 +78,7 @@ export function PaymentCreatePage() {
         </Alert>
       )}
 
-      <PaymentCard title="Hợp đồng và kỳ thanh toán" subtitle="Chỉ hợp đồng còn hiệu lực trong kỳ được lập bảng.">
+      <PaymentCard title="Hợp đồng và kỳ thanh toán" subtitle="Chỉ hiển thị hợp đồng và kỳ đủ điều kiện lập bảng: kỳ đã khóa sản lượng, có đủ đơn giá và chưa có bảng thanh toán.">
         <div className="pay-grid">
           <SelectField label="Khách hàng" required placeholder={options.pending ? 'Đang tải…' : 'Chọn khách hàng'} value={customerId}
             disabled={options.pending} onChange={(value) => choose({ customerId: value })}
@@ -91,14 +90,16 @@ export function PaymentCreatePage() {
             onChange={(value) => choose({ period: value })}
             options={(contract?.periods ?? []).map((p) => ({ value: p, label: formatPeriod(p) }))} />
         </div>
-        <div className="pay-actions">
-          <Button variant="secondary" disabled={busy || !contractId || !period} onClick={verify}>
-            {busy && !check ? 'Đang kiểm tra…' : 'Kiểm tra dữ liệu'}
-          </Button>
-        </div>
+        {options.result && contracts.length === 0 && <p className="pay-empty">Hiện không có hợp đồng nào có kỳ đủ điều kiện lập bảng thanh toán.</p>}
+        {busy && !check && <p role="status">Đang tải dữ liệu nguồn…</p>}
       </PaymentCard>
 
-      {error && <Alert tone="danger" title="Chưa lập được bảng thanh toán">{error}</Alert>}
+      {error && (
+        <Alert tone="danger" title="Chưa lập được bảng thanh toán"
+          action={period && !check ? <Button variant="secondary" onClick={() => choose({ period })}>Thử lại</Button> : undefined}>
+          {error}
+        </Alert>
+      )}
       {check?.issues.map((issue) => <IssueAlert key={issue.code} issue={issue} tone="danger" existing={check.existing?.code} />)}
       {check?.warnings.map((issue) => <IssueAlert key={issue.code} issue={issue} tone="warning" />)}
       {check?.canCreate && (
