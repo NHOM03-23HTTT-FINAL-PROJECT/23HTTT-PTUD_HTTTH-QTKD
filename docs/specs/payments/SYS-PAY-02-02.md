@@ -8,7 +8,7 @@ Xác nhận sản lượng
 
 ## Tác nhân
 
-Nhân viên Khai thác.
+Nhân viên Khai thác, Trưởng phòng Khai thác.
 
 ## Mục tiêu
 
@@ -20,7 +20,7 @@ Nhân viên Khai thác mở yêu cầu xác nhận sản lượng từ thông b�
 
 ## Tiền điều kiện
 
-- Người dùng đã đăng nhập (UC-CHUNG-01) và có quyền xác nhận sản lượng.
+- Người dùng đã đăng nhập (UC-CHUNG-01), có quyền xác nhận sản lượng và là Nhân viên Khai thác đang được phân công khu vực có dòng trong bảng, hoặc Trưởng phòng Khai thác.
 - Bảng thanh toán có yêu cầu xác nhận sản lượng ở kết quả "Chờ xác nhận" (SYS-PAY-02-01).
 
 ## Hậu điều kiện
@@ -61,7 +61,7 @@ Nhân viên Khai thác mở yêu cầu xác nhận sản lượng từ thông b�
 
 ### E2.1 – Nhân viên Khai thác không có quyền (tại bước 2)
 
-- Hệ thống từ chối truy cập và giữ nguyên yêu cầu.
+- Người dùng không có quyền hoặc không được phân công khu vực của bảng: hệ thống không hiển thị yêu cầu trong danh sách, từ chối truy cập và giữ nguyên yêu cầu.
 
 ### E2.2 – Không tải được dữ liệu vận hành hoặc chứng từ (tại bước 2)
 

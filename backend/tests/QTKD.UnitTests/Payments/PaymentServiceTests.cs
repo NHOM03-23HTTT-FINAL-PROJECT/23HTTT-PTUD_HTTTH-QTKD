@@ -26,6 +26,7 @@ public sealed class PaymentServiceTests
 
     private async Task<PaymentDetail> SendVolume()
     {
+        repository.Assigned.Add(operations.Id);
         var draft = await CreateDraft();
         await Service().Confirm(accountant, draft.Code, CancellationToken.None);
         return await Service().SendVolume(accountant, draft.Code, CancellationToken.None);
@@ -151,7 +152,7 @@ public sealed class PaymentServiceTests
         repository.Period = repository.Period with { LockedRevision = 4 };
         repository.Lines[0] = repository.Lines[0] with { Quantity = 1_290 };
 
-        var detail = await Service().Get(draft.Code, CancellationToken.None);
+        var detail = await Service().Get(accountant, draft.Code, CancellationToken.None);
         var error = await Assert.ThrowsAsync<BusinessException>(() => Service().Confirm(accountant, draft.Code, CancellationToken.None));
 
         Assert.Equal(4, detail.SourceChange!.NewVolumeRevision);
@@ -216,7 +217,7 @@ public sealed class PaymentServiceTests
         var sent = await SendVolume();
         repository.Operational[repository.Lines[1].VolumeLineId] = new(10_400, "PLB-3091");
 
-        var review = await Service().VolumeReview(sent.Code, CancellationToken.None);
+        var review = await Service().VolumeReview(operations, sent.Code, CancellationToken.None);
         var error = await Assert.ThrowsAsync<BusinessException>(() => Service().ConfirmVolume(operations, sent.Code, new(3), CancellationToken.None));
 
         Assert.Equal(-80m, review.Lines.Single(l => l.Difference != 0).Difference);
@@ -227,12 +228,12 @@ public sealed class PaymentServiceTests
     public async Task Discrepancy_needs_a_note_and_lets_accounting_resend()
     {
         var sent = await SendVolume();
-        var line = (await Service().VolumeReview(sent.Code, CancellationToken.None)).Lines[1].LineId;
+        var line = (await Service().VolumeReview(operations, sent.Code, CancellationToken.None)).Lines[1].LineId;
 
         var missing = await Assert.ThrowsAsync<BusinessException>(() =>
             Service().ReportVolume(operations, sent.Code, new(3, " ", [line]), CancellationToken.None));
         var review = await Service().ReportVolume(operations, sent.Code, new(3, "Thiếu 80 TEU·ngày", [line]), CancellationToken.None);
-        var detail = await Service().Get(sent.Code, CancellationToken.None);
+        var detail = await Service().Get(accountant, sent.Code, CancellationToken.None);
 
         Assert.Equal("VALIDATION", missing.Code);
         Assert.Equal("Discrepancy", review.Result.Status);
@@ -246,12 +247,43 @@ public sealed class PaymentServiceTests
         var sent = await SendVolume();
         repository.Period = repository.Period with { LockedRevision = 4 };
 
-        var review = await Service().VolumeReview(sent.Code, CancellationToken.None);
+        var review = await Service().VolumeReview(operations, sent.Code, CancellationToken.None);
         var error = await Assert.ThrowsAsync<BusinessException>(() => Service().ConfirmVolume(operations, sent.Code, new(3), CancellationToken.None));
 
         Assert.Equal("Stale", review.Result.Status);
         Assert.NotNull(review.Blocker);
         Assert.Equal("VOLUME_SOURCE_CHANGED", error.Code);
+    }
+
+    [Fact]
+    public async Task Only_the_statement_creator_may_send_the_volume_request()
+    {
+        var draft = await CreateDraft();
+        await Service().Confirm(accountant, draft.Code, CancellationToken.None);
+        var colleague = new Actor(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Lê Minh Châu");
+
+        var detail = await Service().Get(colleague, draft.Code, CancellationToken.None);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().SendVolume(colleague, draft.Code, CancellationToken.None));
+
+        Assert.False(detail.CanSendVolume);
+        Assert.Equal("FORBIDDEN", error.Code);
+        Assert.Empty(repository.Notices);
+    }
+
+    [Fact]
+    public async Task Unassigned_operations_staff_cannot_open_or_answer_but_the_manager_can()
+    {
+        var sent = await SendVolume();
+        var outsider = new Actor(Guid.NewGuid(), "OperationsStaff", Guid.NewGuid(), "Ngô Hải");
+        var manager = new Actor(Guid.NewGuid(), "OperationsManager", Guid.NewGuid(), "Phạm Dung");
+
+        var hidden = await Assert.ThrowsAsync<BusinessException>(() => Service().VolumeReview(outsider, sent.Code, CancellationToken.None));
+        var refused = await Assert.ThrowsAsync<BusinessException>(() => Service().ConfirmVolume(outsider, sent.Code, new(3), CancellationToken.None));
+        var review = await Service().ConfirmVolume(manager, sent.Code, new(3), CancellationToken.None);
+
+        Assert.Equal("NOT_FOUND", hidden.Code);
+        Assert.Equal("NOT_FOUND", refused.Code);
+        Assert.Equal("Confirmed", review.Result.Status);
     }
 
     private sealed class Clock : TimeProvider
@@ -338,7 +370,12 @@ public sealed class PaymentServiceTests
             Task.FromResult<IReadOnlyList<Guid>>([ReviewerId]);
 
         public Task<(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Pending, int Done)> VolumeQueueAsync(PaymentVolumeQuery query,
-            CancellationToken ct) => throw new NotSupportedException();
+            Guid? assignee, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+
+        public readonly HashSet<Guid> Assigned = [];
+
+        public Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct) =>
+            Task.FromResult(Assigned.Contains(userId));
 
         public void Notify(Guid recipient, Guid statementId, string text, DateTime now) => Notices.Add((recipient, text));
 

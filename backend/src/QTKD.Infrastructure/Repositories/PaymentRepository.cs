@@ -264,13 +264,18 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
     }
 
     public async Task<(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Pending, int Done)> VolumeQueueAsync(PaymentVolumeQuery query,
-        CancellationToken ct)
+        Guid? assignee, DateTime now, CancellationToken ct)
     {
         var rows = from r in db.Set<Reconciliation>().AsNoTracking()
                    join s in Statements on r.StatementId equals s.StatementId
                    join c in db.Contracts.AsNoTracking() on s.ContractId equals c.ContractId
                    where r.VolumeStatus != null && r.VolumeRequestedAt != null
                    select new { R = r, S = s, c.ContractCode };
+        if (assignee is { } user)
+        {
+            var assigned = AssignedStatements(user, now);
+            rows = rows.Where(r => assigned.Contains(r.S.StatementId));
+        }
         if (query.Search is { } search)
         {
             var pattern = $"%{search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
@@ -291,6 +296,16 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
             .ToListAsync(ct);
         return (items, total, pending, done);
     }
+
+    public Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct) =>
+        AssignedStatements(userId, now).AnyAsync(id => id == statementId, ct);
+
+    private IQueryable<Guid> AssignedStatements(Guid userId, DateTime now) =>
+        from l in db.Set<PaymentStatementLine>()
+        join v in db.Set<VolumeLine>() on l.VolumeLineId equals v.VolumeLineId
+        join a in db.AreaAssignments on v.AreaId equals a.AreaId
+        where a.UserId == userId && a.FromDate <= now && (a.ToDate == null || a.ToDate > now)
+        select l.StatementId;
 
     public void Notify(Guid recipient, Guid statementId, string text, DateTime now) =>
         db.Notifications.Add(new Notification

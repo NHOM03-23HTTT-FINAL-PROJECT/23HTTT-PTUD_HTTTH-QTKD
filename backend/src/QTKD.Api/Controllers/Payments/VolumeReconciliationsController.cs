@@ -12,10 +12,11 @@ namespace QTKD.Api.Controllers.Payments;
 public sealed class VolumeReconciliationsController(PaymentService service, ICurrentActor actor) : ControllerBase
 {
     [HttpGet]
-    public Task<PaymentVolumePage> List([FromQuery] PaymentVolumeQuery query, CancellationToken ct) => service.VolumeQueue(query, ct);
+    public async Task<PaymentVolumePage> List([FromQuery] PaymentVolumeQuery query, CancellationToken ct) =>
+        await service.VolumeQueue(await actor.Get(ct), query, ct);
 
     [HttpGet("{code}")]
-    public Task<PaymentVolumeReview> Get(string code, CancellationToken ct) => service.VolumeReview(code, ct);
+    public async Task<PaymentVolumeReview> Get(string code, CancellationToken ct) => await service.VolumeReview(await actor.Get(ct), code, ct);
 
     [HttpPost("{code}/confirm")]
     [RequireCsrf]

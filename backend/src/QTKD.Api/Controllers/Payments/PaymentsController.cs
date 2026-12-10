@@ -30,7 +30,7 @@ public sealed class PaymentsController(PaymentService service, ICurrentActor act
         await service.Create(await actor.Get(ct), request, ct);
 
     [HttpGet("{code}")]
-    public Task<PaymentDetail> Get(string code, CancellationToken ct) => service.Get(code, ct);
+    public async Task<PaymentDetail> Get(string code, CancellationToken ct) => await service.Get(await actor.Get(ct), code, ct);
 
     [HttpPost("{code}/calculate")]
     [Authorize(Policy = "payments.create")]

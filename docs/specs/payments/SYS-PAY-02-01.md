@@ -20,7 +20,7 @@ Nhân viên Kế toán chọn "Gửi xác nhận sản lượng" trên màn hìn
 
 ## Tiền điều kiện
 
-- Người dùng đã đăng nhập (UC-CHUNG-01) và có quyền gửi xác nhận sản lượng.
+- Người dùng đã đăng nhập (UC-CHUNG-01), có quyền gửi xác nhận sản lượng và là người lập bảng thanh toán.
 - Bảng thanh toán ở trạng thái Đã tính tiền.
 - Kỳ sản lượng đang khóa và không có thay đổi dữ liệu nguồn chưa xử lý.
 
@@ -34,7 +34,7 @@ Nhân viên Kế toán chọn "Gửi xác nhận sản lượng" trên màn hìn
 
 1. Nhân viên Kế toán mở bảng thanh toán và chọn "Gửi xác nhận sản lượng". Chức năng chỉ hiển thị khi bảng đủ điều kiện gửi.
 2. Hệ thống kiểm tra quyền của Nhân viên Kế toán, trạng thái bảng, trạng thái khóa kỳ và cảnh báo thay đổi dữ liệu nguồn.
-3. Hệ thống lưu yêu cầu, ghi kết quả đối soát sản lượng là "Chờ xác nhận" và thông báo cho Nhân viên Khai thác có quyền xử lý.
+3. Hệ thống lưu yêu cầu, ghi kết quả đối soát sản lượng là "Chờ xác nhận" và thông báo cho Nhân viên Khai thác được phân công khu vực có dòng trong bảng (nếu không có, thông báo cho Trưởng phòng Khai thác).
 4. Hệ thống hiển thị "Đã gửi yêu cầu xác nhận sản lượng" và trạng thái yêu cầu trên màn hình chi tiết bảng thanh toán.
 
 ## Dòng thay thế
@@ -53,7 +53,7 @@ Nhân viên Kế toán chọn "Gửi xác nhận sản lượng" trên màn hìn
 
 ### E2.1 – Nhân viên Kế toán không có quyền (tại bước 2)
 
-- Hệ thống từ chối gửi và giữ nguyên dữ liệu.
+- Người dùng không có quyền hoặc không phải người lập bảng: hệ thống không hiển thị chức năng, từ chối gửi và giữ nguyên dữ liệu.
 
 ### E2.2 – Bảng hoặc kỳ sản lượng không đủ điều kiện (tại bước 2)
 

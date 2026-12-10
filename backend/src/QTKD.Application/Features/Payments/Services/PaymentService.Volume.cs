@@ -2,6 +2,7 @@ using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 using QTKD.Domain.Notifications;
 
 namespace QTKD.Application.Features.Payments;
@@ -16,6 +17,8 @@ public sealed partial class PaymentService
         {
             var (record, source) = await LoadStatement(code, true, ct);
             var s = record.Statement;
+            if (s.CreatedBy != actor.Id)
+                throw new BusinessException("FORBIDDEN", 403, new { message = "Chỉ người lập bảng thanh toán được gửi xác nhận sản lượng." });
             var blocker = VolumeBlocker(s, SourceChange(record, source));
             if (blocker is not null) throw new BusinessException("PAYMENT_NOT_RECONCILABLE", 409, new { message = blocker });
 
@@ -50,21 +53,22 @@ public sealed partial class PaymentService
             await repository.SaveAsync(ct);
             return true;
         }, ct);
-        return await Get(code, ct);
+        return await Get(actor, code, ct);
     }
 
-    public async Task<PaymentVolumePage> VolumeQueue(PaymentVolumeQuery request, CancellationToken ct)
+    public async Task<PaymentVolumePage> VolumeQueue(Actor actor, PaymentVolumeQuery request, CancellationToken ct)
     {
         if (request.Page < 1 || request.PageSize is < 1 or > 100 || request.Tab is not (null or "" or "pending" or "done"))
             throw new BusinessException("VALIDATION", 400);
         var query = request with { Search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim() };
-        var (items, total, pending, done) = await repository.VolumeQueueAsync(query, ct);
+        var (items, total, pending, done) = await repository.VolumeQueueAsync(query, AssigneeOnly(actor), Now, ct);
         return new PaymentVolumePage(items, total, query.Page, query.PageSize, pending, done);
     }
 
-    public async Task<PaymentVolumeReview> VolumeReview(string code, CancellationToken ct)
+    public async Task<PaymentVolumeReview> VolumeReview(Actor actor, string code, CancellationToken ct)
     {
         var (record, source) = await LoadStatement(code, false, ct);
+        await EnsureVolumeScope(actor, record.Statement.StatementId, ct);
         var reconciliation = await repository.ReconciliationAsync(record.Statement.StatementId, false, ct);
         return await Review(record, source, reconciliation, ct);
     }
@@ -108,6 +112,7 @@ public sealed partial class PaymentService
         {
             var (record, source) = await LoadStatement(code, true, ct);
             var s = record.Statement;
+            await EnsureVolumeScope(actor, s.StatementId, ct);
             var current = await repository.ReconciliationAsync(s.StatementId, true, ct);
             if (current is not { Row.VolumeStatus: not null }) throw new BusinessException("NOT_FOUND", 404);
             var review = await Review(record, source, current, ct);
@@ -131,7 +136,16 @@ public sealed partial class PaymentService
             await repository.SaveAsync(ct);
             return true;
         }, ct);
-        return await VolumeReview(code, ct);
+        return await VolumeReview(actor, code, ct);
+    }
+
+    /// <summary>Operations staff work only on statements with a line in an area currently assigned to them; managers see all.</summary>
+    private static Guid? AssigneeOnly(Actor actor) => actor.Role == nameof(UserRole.OperationsManager) ? null : actor.Id;
+
+    private async Task EnsureVolumeScope(Actor actor, Guid statementId, CancellationToken ct)
+    {
+        if (AssigneeOnly(actor) is { } user && !await repository.AssignedToStatementAsync(user, statementId, Now, ct))
+            throw new BusinessException("NOT_FOUND", 404);
     }
 
     private async Task<(PaymentStatementRecord, PaymentSource)> LoadStatement(string code, bool forUpdate, CancellationToken ct)

@@ -37,7 +37,10 @@ public interface IPaymentRepository
     /// <summary>Active operations staff assigned to the statement's areas, or the operations managers when nobody is assigned.</summary>
     Task<IReadOnlyList<Guid>> VolumeReviewersAsync(Guid statementId, DateTime now, CancellationToken ct);
 
-    Task<(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Pending, int Done)> VolumeQueueAsync(PaymentVolumeQuery query, CancellationToken ct);
+    /// <summary>Assignee limits the queue to statements with a line in an area currently assigned to that user.</summary>
+    Task<(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Pending, int Done)> VolumeQueueAsync(PaymentVolumeQuery query, Guid? assignee,
+        DateTime now, CancellationToken ct);
+    Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct);
 
     void Notify(Guid recipient, Guid statementId, string text, DateTime now);
 

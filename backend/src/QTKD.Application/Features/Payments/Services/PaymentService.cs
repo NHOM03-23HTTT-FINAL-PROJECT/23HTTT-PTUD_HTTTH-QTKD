@@ -75,15 +75,15 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
             await repository.SaveAsync(ct);
             return statement.Code;
         }, ct);
-        return await Get(code, ct);
+        return await Get(actor, code, ct);
     }
 
-    public async Task<PaymentDetail> Get(string code, CancellationToken ct)
+    public async Task<PaymentDetail> Get(Actor actor, string code, CancellationToken ct)
     {
         var record = await repository.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var s = record.Statement;
         var source = await Load(s.ContractId, s.BillingPeriod, false, ct);
-        return ToDetail(record, source, await repository.ReconciliationAsync(s.StatementId, false, ct));
+        return ToDetail(record, source, await repository.ReconciliationAsync(s.StatementId, false, ct), actor.Id);
     }
 
     public async Task<PaymentDetail> Confirm(Actor actor, string code, CancellationToken ct)
@@ -108,7 +108,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
             await repository.SaveAsync(ct);
             return true;
         }, ct);
-        return await Get(code, ct);
+        return await Get(actor, code, ct);
     }
 
     private async Task<PaymentSource> Load(Guid contractId, string period, bool lockPeriod, CancellationToken ct) =>
@@ -211,7 +211,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         };
     }
 
-    private static PaymentDetail ToDetail(PaymentStatementRecord record, PaymentSource source, PaymentReconciliationRecord? reconciliation)
+    private static PaymentDetail ToDetail(PaymentStatementRecord record, PaymentSource source, PaymentReconciliationRecord? reconciliation, Guid viewer)
     {
         var s = record.Statement;
         var change = s.Status == PaymentStatus.Draft || s.Status == PaymentStatus.Calculated ? SourceChange(record, source) : null;
@@ -226,7 +226,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
                 l.Line.UnitPrice, l.Line.Amount, changed.Contains(l.Line.VolumeLineId))).ToList(),
             s.Subtotal, s.TaxAmount, s.TotalAmount, Checks(record, source), change, warnings,
             new PaymentReconciliationView(volume, reconciliation?.Row.PriceConfirmedAt, reconciliation?.Row.SentToCustomerAt),
-            s.Status == PaymentStatus.Calculated && change is null && volume is null or { Status: "Discrepancy" or "Stale" });
+            s.Status == PaymentStatus.Calculated && s.CreatedBy == viewer && change is null && volume is null or { Status: "Discrepancy" or "Stale" });
     }
 
     internal static IReadOnlyList<PaymentCheckItem> Checks(PaymentStatementRecord record, PaymentSource source)
