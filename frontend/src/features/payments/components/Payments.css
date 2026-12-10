@@ -226,6 +226,12 @@
   color: var(--text-secondary);
 }
 
+.data-table__cell:has(> .pay-sub, > .pay-note) {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
 @media (max-width: 1100px) {
   .pay-grid {
     grid-template-columns: 1fr;
@@ -234,15 +240,13 @@
 
 .pay-columns {
   display: grid;
-  grid-template-columns: 3fr 2fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  align-items: start;
 }
 
 .pay-recon {
   display: grid;
-  gap: 12px;
-  margin: 0;
+  gap: 16px;
   padding: 0;
   list-style: none;
 }
