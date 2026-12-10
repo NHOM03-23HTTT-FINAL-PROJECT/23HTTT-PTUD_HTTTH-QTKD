@@ -47,6 +47,7 @@ export type Permission =
   | 'payments.view'
   | 'payments.cancel'
   | 'payments.cancel-approve'
+  | 'payments.create'
   | 'outputs.view'
   | 'outputs.create'
   | 'outputs.adjust'
@@ -117,7 +118,7 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'NV_KTOAN',
     name: 'Nhân viên Kế toán',
     department: 'KTOAN',
-    permissions: ['outputs.view', 'areas.view'],
+    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create'],
   },
   NV_PC: {
     code: 'NV_PC',

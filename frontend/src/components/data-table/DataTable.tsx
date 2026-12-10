@@ -15,9 +15,11 @@ type DataTableProps<Row> = {
   rows: Row[];
   rowKey: (row: Row) => string;
   emptyText?: string;
+  /** Lớp thêm cho từng dòng, ví dụ tô nổi dòng bị ảnh hưởng. */
+  rowClassName?: (row: Row) => string | undefined;
 };
 
-export function DataTable<Row>({ columns, rows, rowKey, emptyText = 'Chưa có dữ liệu.' }: DataTableProps<Row>) {
+export function DataTable<Row>({ columns, rows, rowKey, emptyText = 'Chưa có dữ liệu.', rowClassName }: DataTableProps<Row>) {
   return (
     <div className="data-table" role="table">
       <div className="data-table__row data-table__row--head" role="row">
@@ -31,7 +33,7 @@ export function DataTable<Row>({ columns, rows, rowKey, emptyText = 'Chưa có d
         <p className="data-table__empty">{emptyText}</p>
       ) : (
         rows.map((row) => (
-          <div key={rowKey(row)} className="data-table__row" role="row">
+          <div key={rowKey(row)} className={['data-table__row', rowClassName?.(row)].filter(Boolean).join(' ')} role="row">
             {columns.map((column) => (
               <div key={column.key} role="cell" className={cellClass(column)} style={cellStyle(column)}>
                 {column.render(row)}

@@ -222,6 +222,7 @@ public sealed class DatabaseToolingTests
             ["price_list_line"] = ["applied_from", "applied_to", "contract_id", "contract_item_id", "is_open", "tax_rate"],
             ["approval_round"] = ["end_reason", "price_list_id"],
             ["approval_step"] = ["assigned_by"],
+            ["payment_statement"] = ["payment_statement_code", "volume_revision"],
         };
         foreach (var (table, columns) in tables)
         {

@@ -183,6 +183,7 @@ builder.Services.AddQtkdPersistence(
     sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Identity") ?? throw new InvalidOperationException("ConnectionStrings:Identity is required."),
     enumNames);
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesManagerDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AccountingDashboardService>();
