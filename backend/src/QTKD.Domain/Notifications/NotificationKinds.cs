@@ -45,6 +45,7 @@ public static partial class NotificationKinds
     public static string CancellationSubmitted(string code, string reason) => $"{CancellationPrefix}{code} chờ Trưởng phòng Kinh doanh xem xét. Lý do: {reason}";
     public static string SupplementRequest(string code, string by, string content) => $"{SupplementPrefix}{code} từ {by}: {content}";
     public static string CancellationForwarded(string code) => $"{CancellationPrefix}{code} chờ Ban Giám đốc quyết định.";
+    public static string PaymentCancellationSubmitted(string code, string reason) => $"{CancellationPrefix}{code} chờ Ban Giám đốc quyết định. Lý do: {reason}";
     public static string CancellationDecided(string code, bool approved, string reason)
     {
         var result = approved ? "đã được chấp thuận" : "không được chấp thuận";

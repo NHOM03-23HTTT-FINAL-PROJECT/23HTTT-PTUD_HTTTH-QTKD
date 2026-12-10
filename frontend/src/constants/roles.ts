@@ -45,6 +45,8 @@ export type Permission =
   /** Phân công nhân sự, gán dịch vụ, tạm ngưng/mở lại khu vực – chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4). */
   | 'areas.manage'
   | 'payments.view'
+  | 'payments.cancel'
+  | 'payments.cancel-approve'
   | 'outputs.view'
   | 'outputs.create'
   | 'outputs.adjust'

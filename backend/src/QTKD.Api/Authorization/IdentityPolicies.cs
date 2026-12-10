@@ -37,7 +37,7 @@ public static class PermissionCatalog
 {
     public static readonly string[] Codes = ["customers.view", "customers.create", "customers.update", "customers.change-status", "customers.change-tax", "customers.history", "prices.view", "prices.manage",
         "contracts.view", "contracts.create", "approvals.track", "approvals.review-legal", "approvals.approve", "approvals.assign",
-        "areas.view", "areas.create", "areas.update", "areas.manage", "payments.view", "users.manage", "departments.manage",
+        "areas.view", "areas.create", "areas.update", "areas.manage", "payments.view", "payments.cancel", "payments.cancel-approve", "users.manage", "departments.manage",
         "roles.manage", "workflows.manage", "audit.view", "catalogs.manage",
         "outputs.view", "outputs.create", "outputs.adjust", "outputs.submit", "outputs.lock"];
 }

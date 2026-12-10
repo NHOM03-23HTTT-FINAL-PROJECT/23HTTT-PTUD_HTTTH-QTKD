@@ -44,6 +44,9 @@ import { FailedNotificationsPage } from '@/features/users/pages/FailedNotificati
 import { UserListPage } from '@/features/users/pages/UserListPage';
 import { PriceListListPage } from '@/features/pricing/pages/PriceListListPage';
 import { PriceListDetailPage } from '@/features/pricing/pages/PriceListDetailPage';
+import { PaymentCancellationDetailPage } from '@/features/payments/pages/PaymentCancellationDetailPage';
+import { PaymentCancellationListPage } from '@/features/payments/pages/PaymentCancellationListPage';
+import { PaymentCancellationRequestsPage } from '@/features/payments/pages/PaymentCancellationRequestsPage';
 import { OutputAreaSourcePage } from '@/features/outputs/pages/OutputAreaSourcePage';
 import { OutputDetailPage } from '@/features/outputs/pages/OutputDetailPage';
 import { OutputEditPage } from '@/features/outputs/pages/OutputEditPage';
@@ -71,6 +74,8 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.areaChangeParent,
   ROUTES.areaAssignStaff,
   ROUTES.priceLists,
+  ROUTES.paymentCancellations,
+  ROUTES.paymentCancellationRequests,
   ROUTES.priceListCreate,
   ROUTES.contractCustomers,
   ROUTES.contractCreate,
@@ -127,6 +132,9 @@ export function AppRoutes() {
             <Route path={ROUTES.contractCustomers} element={<BusinessRoute permission="contracts.view" apiReady label="Tra cứu khách hàng"><ContractCustomerListPage /></BusinessRoute>} />
             <Route path="/phap-che/khach-hang/:code" element={<BusinessRoute permission="contracts.view" apiReady label="Hợp đồng của khách hàng"><ContractCustomerDetailPage /></BusinessRoute>} />
             <Route path={ROUTES.priceListCreate} element={<BusinessRoute permission="contracts.create" apiReady label="Lập bảng giá"><PriceListCreatePage /></BusinessRoute>} />
+            <Route path={ROUTES.paymentCancellations} element={<BusinessRoute permission="payments.cancel" apiReady label="Đề nghị hủy bảng thanh toán"><PaymentCancellationListPage /></BusinessRoute>} />
+            <Route path={ROUTES.paymentCancellationRequests} element={<BusinessRoute permission="payments.cancel-approve" apiReady label="Đề nghị hủy chờ duyệt"><PaymentCancellationRequestsPage /></BusinessRoute>} />
+            <Route path="/bang-thanh-toan/huy/:id" element={<BusinessRoute permission={can('payments.cancel') ? 'payments.cancel' : 'payments.cancel-approve'} apiReady label="Bảng thanh toán"><PaymentCancellationDetailPage /></BusinessRoute>} />
             <Route path="/bang-gia/:code" element={<BusinessRoute permission={can('contracts.view') ? 'contracts.view' : 'prices.view'} apiReady label="Chi tiết bảng giá"><PriceListDetailPage /></BusinessRoute>} />
             <Route path={ROUTES.outputs} element={<BusinessRoute permission="outputs.view" apiReady label="Tra cứu sản lượng"><OutputListPage /></BusinessRoute>} />
             <Route path={ROUTES.outputCreate} element={<BusinessRoute permission="outputs.create" apiReady label="Ghi nhận sản lượng"><OutputEntryPage /></BusinessRoute>} />

@@ -53,6 +53,7 @@ public static class QtkdPersistence
         services.AddScoped<AppendixEffectivity>();
         services.AddScoped<IAppendixEffectivity>(sp => sp.GetRequiredService<AppendixEffectivity>());
         services.AddScoped<IPriceListRepository, PriceListRepository>();
+        services.AddScoped<IPaymentCancellationRepository, PaymentCancellationRepository>();
         services.AddScoped<IPriceApprovalRepository, PriceApprovalRepository>();
         services.AddScoped<IContractWithdrawalRepository, ContractWithdrawalRepository>();
         services.AddScoped<IContractEffectiveRepository, EffectiveContractRepository>();
