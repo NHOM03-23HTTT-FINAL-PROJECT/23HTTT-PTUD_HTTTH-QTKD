@@ -161,6 +161,7 @@ builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentCancellatio
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceApprovalService>();
 builder.Services.AddSingleton<QTKD.Application.Common.Interfaces.IPriceMailSender, QTKD.Infrastructure.Signatures.PriceMailSender>();
 builder.Services.AddScoped<EffectiveContractService>();
+builder.Services.AddScoped<BillingDossierService>();
 builder.Services.AddScoped<ContractVolumeService>();
 builder.Services.AddScoped<SigningService>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Signing").Get<SigningOptions>() ?? new SigningOptions());
