@@ -41,6 +41,7 @@ public interface IPaymentRepository
     Task<(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Pending, int Done)> VolumeQueueAsync(PaymentVolumeQuery query, Guid? assignee,
         DateTime now, CancellationToken ct);
     Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct);
+    Task<IReadOnlyList<PaymentCustomerContact>> ContactsAsync(Guid customerId, CancellationToken ct);
 
     void Notify(Guid recipient, Guid statementId, string text, DateTime now);
 
@@ -86,6 +87,7 @@ public sealed record PaymentStatementRecord(
 
 public sealed record PaymentStatementLineRecord(PaymentStatementLine Line, string ServiceName, string? AreaCode, string Unit, decimal TaxRate);
 
-public sealed record PaymentReconciliationRecord(Reconciliation Row, string? RequestedByName, string? ActorName);
+public sealed record PaymentReconciliationRecord(Reconciliation Row, string? RequestedByName, string? ActorName, string? PriceByName = null,
+    string? CustomerByName = null, string? ReconciledByName = null);
 
 public sealed record PaymentOperationalLine(decimal Quantity, string? Document);

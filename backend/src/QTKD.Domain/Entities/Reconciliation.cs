@@ -23,4 +23,12 @@ public sealed class Reconciliation
     /// <summary>Locked volume revision the request was sent for.</summary>
     public int? VolumeRevision { get; set; }
     public List<Guid> DiscrepancyLineIds { get; set; } = [];
+    /// <summary>Who confirmed the prices or recorded a price mismatch.</summary>
+    public Guid? PriceCheckedBy { get; set; }
+    public DateTime? PriceMismatchAt { get; set; }
+    public string? CustomerContactName { get; set; }
+    public string? CustomerEmail { get; set; }
+    public Guid? CustomerResultBy { get; set; }
+    public DateTime? CustomerResultAt { get; set; }
+    public string? ReconcileNote { get; set; }
 }

@@ -225,11 +225,11 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
                 """).ToListAsync(ct)).SingleOrDefault()
             : await db.Set<Reconciliation>().AsNoTracking().SingleOrDefaultAsync(r => r.StatementId == statementId, ct);
         if (row is null) return null;
-        var ids = new[] { row.VolumeRequestedBy, row.VolumeConfirmedBy }.OfType<Guid>().ToList();
+        var ids = new[] { row.VolumeRequestedBy, row.VolumeConfirmedBy, row.PriceCheckedBy, row.CustomerResultBy, row.ReconciledBy }.OfType<Guid>().ToList();
         var names = await db.UserAccounts.AsNoTracking().Where(u => ids.Contains(u.UserId)).ToDictionaryAsync(u => u.UserId, u => u.FullName, ct);
-        return new PaymentReconciliationRecord(row,
-            row.VolumeRequestedBy is { } by ? names.GetValueOrDefault(by) : null,
-            row.VolumeConfirmedBy is { } actor ? names.GetValueOrDefault(actor) : null);
+        string? Name(Guid? id) => id is { } value ? names.GetValueOrDefault(value) : null;
+        return new PaymentReconciliationRecord(row, Name(row.VolumeRequestedBy), Name(row.VolumeConfirmedBy), Name(row.PriceCheckedBy),
+            Name(row.CustomerResultBy), Name(row.ReconciledBy));
     }
 
     public void AddReconciliation(Reconciliation reconciliation) => db.Add(reconciliation);
@@ -299,6 +299,12 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
 
     public Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct) =>
         AssignedStatements(userId, now).AnyAsync(id => id == statementId, ct);
+
+    public async Task<IReadOnlyList<PaymentCustomerContact>> ContactsAsync(Guid customerId, CancellationToken ct) =>
+        await db.Set<CustomerContactPerson>().AsNoTracking()
+            .Where(c => c.CustomerId == customerId && c.RemovedAt == null && c.Email != "")
+            .OrderByDescending(c => c.IsPrimary).ThenBy(c => c.Name)
+            .Select(c => new PaymentCustomerContact(c.Name, c.Email, c.IsPrimary)).ToListAsync(ct);
 
     private IQueryable<Guid> AssignedStatements(Guid userId, DateTime now) =>
         from l in db.Set<PaymentStatementLine>()
