@@ -42,19 +42,19 @@ export function CustomerHistoryPanel({ code, catalogs }: { code: string; catalog
   const [draft, setDraft] = useState({ from: '', to: '' });
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [actors, setActors] = useState<CustomerHistoryPage['actors']>([]);
 
   useEffect(() => {
     const controller = new AbortController();
     setState({ kind: 'loading' });
     customerHistoryApi.list(code, filter, controller.signal)
-      .then((data) => setState({ kind: 'ok', data }))
+      .then((data) => { setActors(data.actors); setState({ kind: 'ok', data }); })
       .catch((error) => { if (!controller.signal.aborted) setState({ kind: 'error', message: errorMessage(error) }); });
     return () => controller.abort();
   }, [code, filter, attempt]);
 
   const update = (next: Partial<CustomerHistoryFilter>) => setFilter((f) => ({ ...f, page: 1, ...next }));
   const rangeInvalid = Boolean(draft.from && draft.to && draft.from > draft.to);
-  const actors = state.kind === 'ok' ? state.data.actors : [];
   const filtered = filter.from || filter.to || filter.actorId || filter.action;
 
   return (
