@@ -39,6 +39,7 @@ function HistoryWorkspace({ period, line, index }: { period: string; line: strin
   const version = params.get('version') ?? index.latestVersionId ?? '';
   const versionId = version === 'working' ? '' : version;
   const accountant = user?.roles.includes('NV_KTOAN');
+  const canOpenLiveLine = Boolean(line) && !(accountant && index.status === 'Adjusting');
   const details = useOutputRequest(() => outputsApi.versionDetail(period, versionId, line), `${period}:${version}:${line}`);
   const current = index.versions.find(v => v.id === index.latestVersionId);
   const firstVersionId = index.versions.at(-1)?.id;
@@ -63,8 +64,8 @@ function HistoryWorkspace({ period, line, index }: { period: string; line: strin
     <OutputHeader title="Lịch sử điều chỉnh và phiên bản" subtitle={[code, info?.customer].filter(Boolean).join(' · ')}
       badge={index.status === 'Locked' && current && <StatusBadge tone="success" label={`Đã khóa · phiên bản ${current.revision}`} />}
       trail={<>Kỳ sản lượng / {code && `${code} / `}Lịch sử điều chỉnh và phiên bản</>}
-      actions={<ButtonLink variant="secondary" to={line ? ROUTES.outputDetail(line) : ROUTES.outputPeriod(period)}>
-        {line ? 'Về chi tiết bản ghi' : 'Về chi tiết kỳ'}
+      actions={<ButtonLink variant="secondary" to={canOpenLiveLine ? ROUTES.outputDetail(line) : ROUTES.outputPeriod(period)}>
+        {canOpenLiveLine ? 'Về chi tiết bản ghi' : 'Về chi tiết kỳ'}
       </ButtonLink>} />
     {index.status !== 'Locked' && <Alert tone="warning" title="Số liệu đang xử lý, chưa chốt để thanh toán">
       {index.status === 'Adjusting' ? 'Kỳ đang điều chỉnh sau mở khóa đặc biệt.' : 'Kỳ đang mở.'} Số liệu đang xử lý chưa chốt để thanh toán.

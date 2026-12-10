@@ -98,6 +98,13 @@
 .out-s3-history-empty { color: var(--text-secondary); font-size: 13px; }
 .out-s3-history-details > summary { cursor: pointer; }
 .out-s3-block-reason { display: block; }
+.out-s3-review-filter { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.out-s3-file-list { display: grid; gap: 12px; width: 100%; }
+.out-s3-file-list .out-s3-attachment { flex-wrap: wrap; }
+.out-s3-file-info { flex: 1; min-width: 160px; overflow-wrap: anywhere; }
+.out-s3-file-info small { display: block; }
+.out-s3-attachment .out-s3-file-error { color: var(--status-danger); }
+.out-s3-attachments { flex-wrap: wrap; }
 @media (max-width: 800px) {
   .out-s3-facts-four .out-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

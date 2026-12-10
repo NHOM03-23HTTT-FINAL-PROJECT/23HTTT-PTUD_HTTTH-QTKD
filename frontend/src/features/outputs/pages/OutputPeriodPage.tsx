@@ -95,7 +95,10 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
         </li>;
       })}</ul>
     </Notice>}
-    <Panel title="Sản lượng đủ điều kiện khóa">
+    {data.snapshotVersionId && <Notice tone="info">
+      Đang xem bản đã chốt v{period.lockedRevision}. Kỳ đang điều chỉnh; bản này chỉ dùng để tra cứu và đối chiếu.
+    </Notice>}
+    <Panel title={data.snapshotVersionId ? 'Sản lượng trong bản đã chốt' : 'Sản lượng đủ điều kiện khóa'}>
       {groups.length ? <div className="out-table-wrap"><table className="out-table">
         <thead><tr><th>Loại dịch vụ</th><th>Khu vực</th><th>Số bản ghi</th><th>Số lượng</th><th>Đơn vị tính</th>{hasMultipleGroups && <th>Thao tác</th>}</tr></thead>
         <tbody>{groups.map((item, index) => <tr key={`${item.serviceId}:${item.areaId}:${item.areaName}:${item.unit}`}>
@@ -106,7 +109,8 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
     </Panel>
     <Panel title="Đối chiếu bản ghi, nguồn và điều chỉnh">
       {group && <Button variant="secondary" onClick={() => setSelectedGroup(undefined)}>Xem tất cả nhóm</Button>}
-      {displayed.length ? <OutputTable lines={displayed} showAdjustment /> : <p>Chưa có bản ghi.</p>}
+      {displayed.length ? <OutputTable lines={displayed} showAdjustment
+        lineLink={data.snapshotVersionId ? line => ROUTES.outputHistory(period.id, line.id, data.snapshotVersionId!) : undefined} /> : <p>Chưa có bản ghi.</p>}
     </Panel>
     {action && <Dialog title={action === 'lock' ? 'Xác nhận khóa kỳ' : 'Yêu cầu hoàn thiện'} onClose={() => { if (!busy) setAction(undefined); }}
       initialFocus="first" actions={<><Button variant="secondary" disabled={busy} onClick={() => setAction(undefined)}>Quay lại</Button>

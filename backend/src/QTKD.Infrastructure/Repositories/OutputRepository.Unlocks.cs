@@ -174,6 +174,7 @@ public sealed partial class OutputRepository
             "submit" => users.Where(u => (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair)
                 && db.Grants.Any(g => g.Role == u.Role && g.PermissionCode == "outputs.unlock.decide")),
             "decide" => users.Where(u => u.UserId == request.SubmittedBy),
+            "stale" => users.Where(u => u.UserId == request.SubmittedBy || u.UserId == request.DecidedBy),
             "relock" => users.Where(u => u.Role == UserRole.Accountant
                 && db.Grants.Any(g => g.Role == u.Role && g.PermissionCode == "outputs.view")),
             _ => throw new ArgumentOutOfRangeException(nameof(action)),

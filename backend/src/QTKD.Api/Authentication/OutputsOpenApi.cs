@@ -49,7 +49,7 @@ internal static class OutputsOpenApi
             if (path.EndsWith("/decision", StringComparison.Ordinal))
             {
                 operation.Responses.TryAdd("409", Response("OUTPUT_UNLOCK_ALREADY_DECIDED, OUTPUT_UNLOCK_STALE or OUTPUT_UNLOCK_BUSY."));
-                operation.Responses.TryAdd("422", Response("A refusal reason or approval note is required."));
+                operation.Responses.TryAdd("422", Response("An explicit boolean approve and a refusal reason or approval note are required. Missing/null approve returns VALIDATION."));
             }
             else if (path.EndsWith("/relock", StringComparison.Ordinal))
                 operation.Responses.TryAdd("409", Response("OUTPUT_RELOCK_STALE, OUTPUT_BLOCKED or OUTPUT_UNLOCK_PERIOD."));

@@ -12,6 +12,19 @@ export async function verifyOutputUnlocks({
   const headAccountant = await login(ids.accountingReviewer);
   const preview = await request(periodPath + '/unlock-preview', manager, 200);
   const original = preview.baseVersion;
+  async function assertSnapshot(version) {
+    const stored = (await db.query('SELECT snapshot FROM qtkd.volume_period_version WHERE volume_period_version_id=$1', [version.id])).rows[0].snapshot;
+    assert(stored.lines.length > 0);
+    for (const line of stored.lines) {
+      assert.equal(line.periodStatus, 'Locked');
+      assert.equal(line.lockedRevision, version.revision);
+    }
+  }
+  async function staleRecipients(id) {
+    return (await db.query('SELECT recipient_id AS id FROM qtkd.notification WHERE source_event_key=$1 ORDER BY recipient_id',
+      ['outputs:unlock:' + id.replaceAll('-', '') + ':stale'])).rows.map(row => row.id);
+  }
+  await assertSnapshot(original);
   const originalQuantity = preview.lines.find(line => line.id === manual).quantity;
   const draftPath = `/drafts/${encodeURIComponent(`output-unlock:${period}`)}`;
   const draft = await request(draftPath, manager, 200, { baseVersion: original.revision, values: { reason: 'Nháp riêng' } }, 'PUT');
@@ -114,6 +127,16 @@ export async function verifyOutputUnlocks({
   assert.equal((await request(first + '/open', manager, 409, {})).code, 'OUTPUT_UNLOCK_NOT_APPROVED');
   await request(first + '/decision', manager, 403, { approve: true, note: 'Đồng ý' });
   await request(first + '/decision', board, 422, { approve: false, note: '' });
+  const decisionState = async () => ({
+    request: (await request(first, board, 200)).request,
+    notices: (await db.query('SELECT count(*)::int AS count FROM qtkd.notification WHERE record_id=$1', [period])).rows[0].count,
+    audits: (await db.query('SELECT count(*)::int AS count FROM qtkd.audit_log WHERE entity_id=$1', [period])).rows[0].count,
+  });
+  const beforeInvalidDecision = await decisionState();
+  for (const invalid of [{ note: 'Thiếu lựa chọn' }, { approve: null, note: 'Chưa quyết định' }]) {
+    assert.equal((await request(first + '/decision', board, 422, invalid)).code, 'VALIDATION');
+    assert.deepEqual(await decisionState(), beforeInvalidDecision);
+  }
 
   await db.exec(`
     CREATE FUNCTION qtkd.test_unlock_rollback() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -172,7 +195,12 @@ export async function verifyOutputUnlocks({
       await request(target + '/decision', board, 200, { approve: true, note: 'Theo căn cứ mới' });
       await request(target + '/open', manager, 200, {});
     } else assert.equal((await request(second + '/open', manager, 409, {})).code, 'OUTPUT_UNLOCK_BUSY');
-    assert.equal((await request(periodPath, accountant, 200)).period.status, 'Adjusting');
+    const accountingPeriod = await request(periodPath, accountant, 200);
+    assert.equal(accountingPeriod.period.status, 'Adjusting');
+    assert.equal(accountingPeriod.snapshotVersionId, base.id);
+    await request(`/outputs/${manual}`, accountant, 404);
+    const snapshotLine = await request(periodPath + '/history/detail?line=' + manual + '&version=' + accountingPeriod.snapshotVersionId, accountant, 200);
+    assert.equal(snapshotLine.lines[0].quantity, originalQuantity);
     assert.equal((await request(revisionPath, manager, 403, payload({ ...revision, revision: 2 }))).code, 'OUTPUT_UNLOCK_OUTSIDE_SCOPE');
     const oldPreview = await request(target + '/relock-preview', manager, 200);
     const current = await request(`/outputs/${manual}`, staff, 200);
@@ -199,13 +227,24 @@ export async function verifyOutputUnlocks({
       await request(target + '/relock', manager, [400, 500], { revision: ready.revision });
       assert.equal((await request(target, manager, 200)).request.status, 'Adjusting');
       assert.equal((await request(periodPath + '/history', manager, 200)).latestVersionId, base.id);
+      if (checkSecond) {
+        assert.equal((await request(second, manager, 200)).request.status, 'Approved');
+        assert.deepEqual(await staleRecipients(areaRequest.request.id), []);
+      }
     } finally {
       await db.exec('DROP TRIGGER test_relock_rollback ON qtkd.audit_log; DROP FUNCTION qtkd.test_relock_rollback();');
     }
     const locked = await request(target + '/relock', manager, 200, { revision: ready.revision });
+    await assertSnapshot(locked);
     assert.notEqual(locked.id, base.id);
     assert.equal((await request(target + '/relock', manager, 200, { revision: ready.revision })).id, locked.id);
-    if (checkSecond) assert.equal((await request(second, manager, 200)).request.status, 'Stale');
+    if (checkSecond) {
+      const stale = (await request(second, manager, 200)).request;
+      assert.equal(stale.status, 'Stale');
+      assert(stale.decidedAt);
+      assert.equal(stale.decisionNote, 'Đồng ý');
+      assert.deepEqual(await staleRecipients(areaRequest.request.id), [ids.operationsManager, ids.boardChair].sort());
+    }
     const managerIndex = await request(periodPath + '/history?line=' + manual, manager, 200);
     assert.equal(managerIndex.versions.find(item => item.id === locked.id).relockRequestCode, requestCode);
     const accountingIndex = await request(periodPath + '/history?line=' + manual, accountant, 200);
@@ -245,6 +284,10 @@ export async function verifyOutputUnlocks({
     const are = `${queue}/${third.request.id}`;
     await request(are + '/decision', board, 200, { approve: true, note: 'Căn cứ hợp lệ' });
     await request(are + '/open', manager, 200, {});
+    const waitingPath = `${queue}/${waiting.request.id}`;
+    for (const approve of [true, false]) {
+      assert.equal((await request(waitingPath + '/decision', board, 409, { approve, note: 'Kỳ đang điều chỉnh' })).code, 'OUTPUT_UNLOCK_BUSY');
+    }
     await request(revisionPath, manager, 200, payload({ ...revision, revision: 2, quantity: 91 }));
     const pending = await request(are + '/relock-preview', manager, 200);
     assert(pending.blockers.some(x => x.lineId === areaLine && x.reason === 'AREA_RECHECK_PENDING'));
@@ -253,9 +296,11 @@ export async function verifyOutputUnlocks({
     });
     const settled = await request(are + '/relock-preview', manager, 200);
     await request(are + '/relock', manager, 200, { revision: settled.revision });
-    const waitingPath = `${queue}/${waiting.request.id}`;
     assert.equal((await request(waitingPath + '/decision', board, 409, { approve: true, note: 'Đồng ý' })).code, 'OUTPUT_UNLOCK_STALE');
     assert.equal((await request(waitingPath, board, 200)).request.decidedAt, null);
+    assert.deepEqual(await staleRecipients(waiting.request.id), [ids.operationsManager]);
+    assert(!(await request(queue + '?status=Pending&period=' + period, board, 200)).some(item => item.id === waiting.request.id));
+    assert((await request(queue + '?period=' + period, board, 200)).some(item => item.id === waiting.request.id && item.status === 'Stale'));
     console.log('PASS OUT Sprint 3 API: draft, scope, decision, reopen, ARE-05, holds, rollback, relock retry and immutable history.');
   }
 

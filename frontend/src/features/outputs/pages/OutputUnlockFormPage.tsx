@@ -18,6 +18,7 @@ import { useOutputRequest } from '../hooks/useOutputRequest';
 import type { UnlockFields, UnlockForm, UnlockPreview } from '../types/unlock';
 import { outputError } from '../utils/outputErrors';
 import { formatPeriod } from '../utils/outputFormat';
+import { restoreUnlockAttachments, unlockAttachment, unlockFileAccept, type UnlockAttachment } from '../utils/unlockAttachments';
 
 const fields: [keyof UnlockFields, string][] = [
   ['discrepancy', 'Nội dung sai lệch'], ['reason', 'Lý do'], ['basis', 'Căn cứ điều chỉnh'],
@@ -44,11 +45,14 @@ export function OutputUnlockFormPage() {
 
 function UnlockFormEditor({ id, preview, reload, initialLines }: { id: string; preview: UnlockPreview; reload: () => void; initialLines: string[] }) {
   const navigate = useNavigate();
-  const blank: UnlockForm = {
-    baseVersionId: preview.baseVersion.id, lineIds: initialLines, fileNames: [], discrepancy: '', reason: '', basis: '', scope: '', impact: '',
+  const blank: Omit<UnlockForm, 'fileNames'> = {
+    baseVersionId: preview.baseVersion.id, lineIds: initialLines, discrepancy: '', reason: '', basis: '', scope: '', impact: '',
   };
   const [value, setValue] = useState(blank);
-  const [files, setFiles] = useState<File[]>([]);
+  const [attachments, setAttachments] = useState<UnlockAttachment[]>([]);
+  const files = attachments.flatMap(item => item.file ? [item.file] : []);
+  const attachmentBlocked = attachments.some(item => !item.file || item.error);
+  const draftValue: UnlockForm = { ...value, fileNames: attachments.map(item => item.name) };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [validated, setValidated] = useState(false);
@@ -60,9 +64,10 @@ function UnlockFormEditor({ id, preview, reload, initialLines }: { id: string; p
   const impactBusy = availableLineIds.length > 0 && impactQuery.pending;
   const [store] = useState(() => draftStore<UnlockForm>(draftKeys.unlockOutput(id), () => preview.baseVersion.revision));
   const draft = useFormDraft({
-    store, value, dirty: value.lineIds.length > 0 || value.fileNames.length > 0 || fields.some(([field]) => Boolean(value[field])),
-    onRestore: saved => { setValue(saved); setFiles([]); setValidated(false); },
-    onReset: () => { setValue(blank); setFiles([]); setValidated(false); },
+    store, value: draftValue, dirty: value.lineIds.length > 0 || attachments.length > 0 || fields.some(([field]) => Boolean(value[field])),
+    enabled: !busy,
+    onRestore: ({ fileNames, ...saved }) => { setValue(saved); setAttachments(restoreUnlockAttachments(fileNames)); setValidated(false); },
+    onReset: () => { setValue(blank); setAttachments([]); setValidated(false); },
   });
   const details = error instanceof ApiError ? error.details as { requestId?: string; lineIds?: string[] } : undefined;
   const conflict = error instanceof ApiError && error.code === 'OUTPUT_UNLOCK_OVERLAP' ? details : undefined;
@@ -73,16 +78,17 @@ function UnlockFormEditor({ id, preview, reload, initialLines }: { id: string; p
   const missing = validated ? gaps : [];
   const update = (field: keyof UnlockFields, text: string) => setValue(current => ({ ...current, [field]: text }));
   const fieldError = (field: keyof UnlockFields, message: string) => missing.includes(field) ? message : undefined;
+  const clearFileError = () => setError((current: unknown) => current instanceof ApiError && current.code === 'INVALID_FILE' ? undefined : current);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError(undefined);
     setValidated(true);
-    if (gaps.length || !impact || impact.hasUnknownVersion) return;
+    if (gaps.length || !impact || impact.hasUnknownVersion || attachmentBlocked) return;
     setBusy(true);
     try {
       await draft.flush();
-      const result = await outputsApi.submitUnlock(id, { ...value, lineIds: availableLineIds, impactToken: impact.token }, files);
+      const result = await outputsApi.submitUnlock(id, { ...draftValue, lineIds: availableLineIds, impactToken: impact.token }, files);
       draft.done();
       navigate(ROUTES.outputUnlock(result.request.id), { replace: true });
     } catch (failure) {
@@ -130,21 +136,38 @@ function UnlockFormEditor({ id, preview, reload, initialLines }: { id: string; p
             value={value.scope} maxLength={1000} error={fieldError('scope', 'Nhập phạm vi dự kiến thay đổi')}
             onChange={event => update('scope', event.target.value)} />
           <div className="out-s3-attachments out-s3-span">
-            <div className="out-s3-attachment"><Icon name="file" size={20} /><div>
-              {value.fileNames.length ? value.fileNames.map((name, i) => <div key={`${name}:${i}`}><strong>{name}</strong>
-                <small>{files[i] ? `Chứng từ giải trình · ${Math.ceil(files[i].size / 1024)} KB` : 'Chứng từ lưu trong bản nháp'}</small>
-              </div>) : <strong>Chứng từ giải trình</strong>}
-            </div></div>
+            <div className="out-s3-file-list">
+              {!attachments.length && <strong>Chứng từ giải trình</strong>}
+              {attachments.map((item, index) => <div key={item.id} className="out-s3-attachment">
+                <Icon name="file" size={20} /><div className="out-s3-file-info"><strong>{item.name}</strong>
+                  <small>{item.file ? `Chứng từ giải trình · ${Math.ceil(item.file.size / 1024)} KB` : 'Cần chọn lại tệp từ bản nháp'}</small>
+                  {item.error && <small role="alert" className="out-s3-file-error">{item.name}: {item.error}</small>}
+                </div>
+                <label className="btn btn--secondary out-s3-file">{item.file ? 'Thay tệp' : 'Chọn lại'}
+                  <input type="file" accept={unlockFileAccept} aria-label={`Thay tệp ${index + 1}: ${item.name}`} onChange={event => {
+                    const file = event.target.files?.[0];
+                    if (file) { const replacement = unlockAttachment(file, item.id); setAttachments(current => current.map(entry => entry.id === item.id ? replacement : entry)); clearFileError(); }
+                    event.target.value = '';
+                  }} />
+                </label>
+                <Button type="button" variant="ghost" aria-label={`Xóa tệp ${index + 1}: ${item.name}`} onClick={() => {
+                  setAttachments(current => current.filter(entry => entry.id !== item.id)); clearFileError();
+                }}>Xóa</Button>
+              </div>)}
+            </div>
             <label className="btn btn--secondary out-s3-file">Đính kèm thêm
-              <input aria-label="Chứng từ giải trình" type="file" multiple onChange={event => {
-                const next = [...files, ...Array.from(event.target.files ?? [])];
-                setFiles(next); setValue(current => ({ ...current, fileNames: next.map(file => file.name) }));
+              <input aria-label="Chứng từ giải trình" type="file" accept={unlockFileAccept} multiple onChange={event => {
+                const added = Array.from(event.target.files ?? []).map(file => unlockAttachment(file));
+                setAttachments(current => [...current, ...added]); clearFileError();
                 event.target.value = '';
               }} />
             </label>
+            <small>PDF, Word, Excel, JPG hoặc PNG · mỗi tệp tối đa 20 MB.</small>
           </div>
         </div>
-        {!files.length && value.fileNames.length > 0 && <Alert tone="warning" title="Chọn lại chứng từ từ bản nháp">{value.fileNames.join(', ')}</Alert>}
+        {attachments.some(item => !item.file) && <Alert tone="warning" title="Chọn lại chứng từ từ bản nháp">
+          Chọn lại hoặc xóa các tệp còn thiếu trước khi trình. Nội dung đề nghị đã nhập được giữ nguyên.
+        </Alert>}
         {!value.basis.trim() && <small>Nếu chưa đủ căn cứ, lưu nháp và yêu cầu đơn vị phát hiện bổ sung bằng chứng trước khi trình.</small>}
       </fieldset>
     </S3Card>
@@ -169,7 +192,7 @@ function UnlockFormEditor({ id, preview, reload, initialLines }: { id: string; p
     <div className="out-s3-actions"><DraftNote draft={draft} />
       <ButtonLink variant="secondary" to={ROUTES.outputPeriod(id)}>Hủy</ButtonLink>
       <Button variant="secondary" type="button" disabled={busy} onClick={() => void draft.flush()}>Lưu nháp</Button>
-      <Button type="submit" disabled={busy || impactBusy || impact?.hasUnknownVersion || Boolean(stale) || (!files.length && value.fileNames.length > 0)}>Trình Ban Giám đốc</Button>
+      <Button type="submit" disabled={busy || impactBusy || impact?.hasUnknownVersion || Boolean(stale) || attachmentBlocked}>Trình Ban Giám đốc</Button>
     </div>
   </form>;
 }

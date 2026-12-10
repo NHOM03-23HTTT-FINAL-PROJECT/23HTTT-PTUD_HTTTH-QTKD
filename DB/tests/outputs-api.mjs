@@ -196,6 +196,20 @@ async function browserFlow(port, apiPort, fixtures) {
     });
     await queueCard.getByText('Chưa có đề nghị mở khóa nào chờ bạn xem xét.').waitFor();
     await captureOutputUi(director, 'out-10-a2-queue-empty');
+    const stalePending = (await db.query("SELECT public_code FROM qtkd.output_unlock WHERE status='Stale' AND decided_at IS NULL ORDER BY submitted_at DESC LIMIT 1")).rows[0];
+    assert(stalePending);
+    await director.goto(url + '/san-luong/de-nghi-mo-khoa');
+    await director.getByRole('heading', { name: '0 đề nghị chờ phê duyệt' }).waitFor();
+    assert.equal(await director.getByRole('link', { name: stalePending.public_code, exact: true }).count(), 0);
+    await director.getByRole('tab', { name: /^Tất cả/ }).click();
+    await director.getByRole('checkbox', { name: 'Chỉ hiện hồ sơ cần rà soát' }).check();
+    await director.getByRole('link', { name: stalePending.public_code, exact: true }).click();
+    await director.getByText(/Chưa có quyết định\. Hồ sơ không còn nằm trong hàng chờ phê duyệt/).waitFor();
+    assert.equal(await director.getByRole('button', { name: 'Chấp thuận', exact: true }).count(), 0);
+    assert.equal(await director.getByRole('button', { name: 'Từ chối', exact: true }).count(), 0);
+    await captureOutputUi(director, 'hotfix-753-stale-undecided');
+    await director.goto(url + '/');
+    await queueCard.getByText('Chưa có đề nghị mở khóa nào chờ bạn xem xét.').waitFor();
     await manager.getByRole('link', { name: 'Lập đề nghị mở khóa', exact: true }).click();
     await manager.getByRole('checkbox').first().check();
     await manager.getByLabel('Nội dung sai lệch *').fill('Số lượng trên phiếu đã được đối chiếu lại');
@@ -209,6 +223,30 @@ async function browserFlow(port, apiPort, fixtures) {
     assert.equal(await manager.getByLabel('Lý do *', { exact: true }).inputValue(), 'Sửa số lượng');
     await manager.getByText('Chưa có bảng thanh toán dùng dữ liệu này.').waitFor();
     await manager.getByLabel('Ảnh hưởng dự kiến *').fill('Chưa có bảng thanh toán');
+    const proof = { name: 'same.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nDraft evidence') };
+    await manager.getByLabel('Chứng từ giải trình', { exact: true }).setInputFiles([proof, proof]);
+    const savedFiles = manager.waitForResponse(response => response.url().includes('/drafts/') && response.request().method() === 'PUT' && response.ok());
+    await manager.getByRole('button', { name: 'Lưu nháp', exact: true }).click();
+    await savedFiles;
+    await manager.reload();
+    await manager.getByText(/Đã khôi phục bản nháp/).waitFor();
+    assert.equal(await manager.getByText('Cần chọn lại tệp từ bản nháp', { exact: true }).count(), 2);
+    assert(await manager.getByRole('button', { name: 'Trình Ban Giám đốc' }).isDisabled());
+    await manager.getByLabel('Chứng từ giải trình', { exact: true }).setInputFiles({ name: 'bad.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('invalid') });
+    await manager.getByRole('alert').filter({ hasText: 'bad.exe' }).waitFor();
+    assert.equal(await manager.getByText('Cần chọn lại tệp từ bản nháp', { exact: true }).count(), 2);
+    await manager.getByRole('button', { name: 'Xóa tệp 3: bad.exe' }).click();
+    await manager.getByRole('button', { name: 'Xóa tệp 1: same.pdf' }).click();
+    await manager.getByLabel('Thay tệp 1: same.pdf', { exact: true }).setInputFiles({ ...proof, name: 'replaced.pdf' });
+    assert.equal(await manager.getByText('Cần chọn lại tệp từ bản nháp', { exact: true }).count(), 0);
+    await manager.getByLabel('Chứng từ giải trình', { exact: true }).setInputFiles({ ...proof, name: 'large.pdf', buffer: Buffer.alloc(20 * 1024 * 1024 + 1) });
+    await manager.getByRole('alert').filter({ hasText: 'large.pdf' }).waitFor();
+    assert(await manager.getByRole('button', { name: 'Trình Ban Giám đốc' }).isDisabled());
+    await captureOutputUi(manager, 'hotfix-753-file-validation');
+    await manager.getByRole('button', { name: 'Xóa tệp 2: large.pdf' }).click();
+    await manager.getByRole('button', { name: 'Xóa tệp 1: replaced.pdf' }).click();
+    assert.equal(await manager.getByLabel('Lý do *', { exact: true }).inputValue(), 'Sửa số lượng');
+    assert.equal(await manager.getByLabel('Ảnh hưởng dự kiến *').inputValue(), 'Chưa có bảng thanh toán');
     await captureOutputUi(manager, 'out-s3-02-restored-draft');
 
     const paymentId = randomUUID();
@@ -296,6 +334,15 @@ async function browserFlow(port, apiPort, fixtures) {
     await captureOutputUi(manager, 'out-s3-08-open-confirmation');
     await manager.getByRole('button', { name: 'Xác nhận mở khóa', exact: true }).click();
     await manager.getByRole('heading', { name: /Tổng hợp thay đổi so với phiên bản/ }).waitFor();
+    await accounting.goto(url + periodPage);
+    await accounting.getByText(/Đang xem bản đã chốt v2/).waitFor();
+    const snapshotLink = accounting.getByRole('link', { name: /^Xem SL-/ }).first();
+    assert.match(await snapshotLink.getAttribute('href'), /lich-su.*version=/);
+    await snapshotLink.click();
+    await accounting.getByRole('heading', { name: 'Lịch sử điều chỉnh và phiên bản', exact: true }).waitFor();
+    await accounting.getByRole('link', { name: 'Về chi tiết kỳ', exact: true }).waitFor();
+    assert.equal(await accounting.getByRole('link', { name: 'Về chi tiết kỳ', exact: true }).getAttribute('href'), periodPage);
+    await captureOutputUi(accounting, 'hotfix-753-accounting-snapshot');
     await page.goto(url + detailPath + '/dieu-chinh');
     await page.getByRole('heading', { name: 'Bản ghi được phép điều chỉnh' }).waitFor();
     await page.getByLabel(/Số lượng trước/).waitFor();
@@ -429,6 +476,30 @@ async function browserFlow(port, apiPort, fixtures) {
     await director.getByRole('status').getByText('Đã lưu quyết định từ chối', { exact: true }).waitFor();
     await captureOutputUi(director, 'out-10-b2-rejected-toast');
     console.log('PASS browser OUT Design to Code: Board queue states, approval/rejection toasts, recorded decision recovery and PAY references.');
+    const older = (await db.query(`SELECT r.id, r.period_id, produced.revision AS produced_revision,
+        (SELECT max(v.revision) FROM qtkd.volume_period_version v WHERE v.volume_period_id=r.period_id) AS latest_revision
+      FROM qtkd.output_unlock r JOIN qtkd.volume_period_version produced ON produced.volume_period_version_id=r.result_version_id
+      WHERE r.status='Completed' AND produced.revision < (SELECT max(v.revision) FROM qtkd.volume_period_version v WHERE v.volume_period_id=r.period_id)
+      LIMIT 1`)).rows[0];
+    assert(older);
+    const oldRequestUrl = url + '/san-luong/de-nghi-mo-khoa/' + older.id;
+    await manager.goto(oldRequestUrl);
+    await manager.getByText(`Hồ sơ đã tạo phiên bản ${older.produced_revision}`, { exact: true }).waitFor();
+    await manager.getByRole('row').filter({ has: manager.getByRole('cell', { name: `v${older.produced_revision}`, exact: true }) })
+      .getByText('Lịch sử', { exact: true }).waitFor();
+    await manager.getByRole('row').filter({ has: manager.getByRole('cell', { name: `v${older.latest_revision}`, exact: true }) })
+      .getByText('Hiện hành', { exact: true }).waitFor();
+    await captureOutputUi(manager, 'hotfix-753-older-request-version');
+    const historyIndexPath = '/api/v1/outputs/periods/' + older.period_id + '/history';
+    await manager.route(target => target.pathname === historyIndexPath, route => route.fulfill({
+      status: 503, contentType: 'application/json', body: '{"code":"SYSTEM_ERROR"}',
+    }), { times: 1 });
+    await manager.reload();
+    await manager.getByText('Chưa xác định', { exact: true }).first().waitFor();
+    assert.equal(await manager.getByText('Hiện hành', { exact: true }).count(), 0);
+    await manager.getByRole('button', { name: 'Thử lại', exact: true }).click();
+    await manager.getByText('Hiện hành', { exact: true }).waitFor();
+    console.log('PASS hotfix #753 UI: Stale queue, restored/invalid files, accounting snapshot links and old request versus current version.');
     await verifyOutputsUi({ page, manager, url, fixtures, ids });
     assert.deepEqual(pageErrors, []);
     console.log('PASS browser: role-based entry, locking, server draft, approval, reopen, relock and version history.');
@@ -790,6 +861,30 @@ try {
   const filterFixtures = await verifyOutputFilters({ db, ids, tables, signing, insertFixture, request, payload, entry, staff, manager, accountant, sales, password });
   await verifyOutputUnlocks({ db, request, payload, login, insertFixture, tables, ids, staff, manager, accountant, sales, nativePort,
     period: legacyPeriod, manual: legacyIssue, areaLine: receipt.id, areaSource: handedOver.id, revisionPath, revision });
+  // Exercise the actual accounting repository query with no payment masking the period.
+  {
+    const { items: [initial] } = await request(rootPath, staff, 201, payload({ contractId: ids.contract, billingPeriod: '2027-05',
+      lines: [entry('DASHBOARD-UNLOCK', { performedAt: '2027-05-06T09:30:00+07:00' })] }));
+    const path = rootPath + '/periods/' + initial.periodId;
+    const before = await request(path, staff, 200);
+    await request(path + '/submit', staff, 200, { revision: before.period.revision });
+    await request(path + '/lock', manager, 200, { revision: before.period.revision });
+    const inDashboard = async () => (await request('/dashboard/accounting', accountant, 200)).tasks.some(task => task.ref === initial.periodId);
+    assert.equal(await inDashboard(), true);
+    const { baseVersion } = await request(path + '/unlock-preview', manager, 200);
+    const selection = { baseVersionId: baseVersion.id, lineIds: [initial.id] };
+    const impact = await request(path + '/unlock-impact', manager, 200, selection);
+    const { request: proposal } = await request(path + '/unlock-requests', manager, 200, payload({ ...selection, impactToken: impact.token,
+      discrepancy: 'Sai số lượng', reason: 'Đối chiếu lại', basis: 'Biên bản', scope: 'Một dòng', impact: 'Chưa có bảng' }, 0));
+    const proposalPath = rootPath + '/unlock-requests/' + proposal.id;
+    await request(proposalPath + '/decision', boardForCodeSearch, 200, { approve: true, note: 'Đã xác minh' });
+    await request(proposalPath + '/open', manager, 200, {});
+    assert.equal(await inDashboard(), false);
+    const ready = await request(proposalPath + '/relock-preview', manager, 200);
+    await request(proposalPath + '/relock', manager, 200, { revision: ready.revision });
+    assert.equal(await inDashboard(), true);
+    console.log('PASS accounting dashboard: locked period disappears during active unlock and returns after relock.');
+  }
   if (browserPort) {
     const billingPeriod = '2027-04';
     const historyEntry = entry('HISTORY-A3', { performedAt: '2027-04-06T09:30:00+07:00', quantity: 11 });

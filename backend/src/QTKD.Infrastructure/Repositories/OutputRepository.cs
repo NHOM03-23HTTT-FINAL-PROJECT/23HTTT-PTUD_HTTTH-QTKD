@@ -176,7 +176,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
             var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
             var linesAtLock = snapshot.RootElement.GetProperty("lines").Deserialize<OutputListItem[]>(options) ?? [];
             var groupsAtLock = snapshot.RootElement.GetProperty("groups").Deserialize<OutputGroup[]>(options) ?? [];
-            return new(period, linesAtLock, [], [], groupsAtLock);
+            return new(period, linesAtLock, [], [], groupsAtLock) { SnapshotVersionId = latest.Id };
         }
         var periodLines = await Views(ScopedLines(actor, now).Where(l => l.VolumePeriodId == id)).ToListAsync(ct);
         var lines = await WithDetails(periodLines.OrderBy(l => l.PerformedAt).ThenBy(l => l.Id).ToList(), ct);

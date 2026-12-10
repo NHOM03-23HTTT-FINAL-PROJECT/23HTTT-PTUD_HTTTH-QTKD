@@ -81,6 +81,7 @@ export type OutputPeriod = {
 };
 
 export type PeriodDetail = {
+  snapshotVersionId?: string | null;
   activeUnlockId?: string | null;
   blockerDetails?: import('./unlock').LockBlocker[];
   period: OutputPeriod;
