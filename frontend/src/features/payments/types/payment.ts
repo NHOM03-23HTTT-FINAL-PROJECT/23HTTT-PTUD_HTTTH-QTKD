@@ -85,6 +85,45 @@ export type PaymentDetail = {
   };
   canSendVolume: boolean;
   canReconcile: boolean;
+  canEdit: boolean;
+};
+
+export type PaymentEditLine = {
+  volumeLineId: string;
+  serviceName: string;
+  areaCode: string | null;
+  unit: string;
+  oldQuantity: number | null;
+  newQuantity: number | null;
+  oldUnitPrice: number | null;
+  newUnitPrice: number | null;
+  oldAmount: number | null;
+  newAmount: number | null;
+  changed: boolean;
+};
+
+export type PaymentEditView = {
+  code: string;
+  status: PaymentStatus;
+  contractCode: string;
+  customerName: string;
+  billingPeriod: string;
+  reasons: string[];
+  volumeRevision: number;
+  newVolumeRevision: number | null;
+  priceList: string;
+  newPriceList: string | null;
+  lines: PaymentEditLine[];
+  subtotal: number;
+  taxAmount: number;
+  totalAmount: number;
+  newSubtotal: number | null;
+  newTaxAmount: number | null;
+  newTotalAmount: number | null;
+  hasChanges: boolean;
+  noAmountChange: boolean;
+  blocker: string | null;
+  token: string;
 };
 
 export type PaymentTab = 'all' | 'processing' | 'approval' | 'issued';

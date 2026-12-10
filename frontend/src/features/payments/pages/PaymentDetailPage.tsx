@@ -86,6 +86,9 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           {draft && can('payments.create') && (
             <Button disabled={busy || blocked} onClick={() => setConfirming(true)}>Xác nhận kết quả tính tiền</Button>
           )}
+          {data.canEdit && can('payments.create') && (
+            <ButtonLink to={ROUTES.paymentEdit(data.code)} variant="secondary">Chỉnh sửa</ButtonLink>
+          )}
           {data.canReconcile && can('payments.reconcile') && (
             <ButtonLink to={ROUTES.paymentReconcile(data.code)}>Đối soát đơn giá và số liệu</ButtonLink>
           )}
@@ -103,7 +106,9 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
         </Alert>
       )}
       {sourceChange && (
-        <Alert tone="warning" title={sourceChange.periodUnlocked ? 'Kỳ sản lượng đang được mở khóa' : 'Dữ liệu nguồn đã thay đổi'}>
+        <Alert tone="warning" title={sourceChange.periodUnlocked ? 'Kỳ sản lượng đang được mở khóa' : 'Dữ liệu nguồn đã thay đổi'}
+          action={!sourceChange.periodUnlocked && data.canEdit && can('payments.create')
+            ? <ButtonLink to={ROUTES.paymentEdit(data.code)} variant="secondary">Xem và xử lý</ButtonLink> : undefined}>
           {sourceChange.message}
         </Alert>
       )}

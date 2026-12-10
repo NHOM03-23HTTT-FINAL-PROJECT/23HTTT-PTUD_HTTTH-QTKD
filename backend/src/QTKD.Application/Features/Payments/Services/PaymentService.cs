@@ -191,18 +191,12 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         out List<PaymentStatementLine> lines)
     {
         var statementId = Guid.NewGuid();
-        lines = source.Lines.Select(l => new PaymentStatementLine
-        {
-            LineId = Guid.NewGuid(), StatementId = statementId, PriceListLineId = l.Price!.PriceListLineId, VolumeLineId = l.VolumeLineId,
-            Quantity = l.Quantity, UnitPrice = l.Price.UnitPrice, Amount = Amount(l.Quantity, l.Price.UnitPrice), IsMandatory = l.Mandatory,
-        }).ToList();
-        var subtotal = lines.Sum(l => l.Amount);
-        var tax = source.Lines.Zip(lines, (s, l) => Math.Round(l.Amount * s.Price!.TaxRate / 100m, 2, MidpointRounding.AwayFromZero)).Sum();
+        (lines, var subtotal, var tax) = Priced(source, statementId);
         var customer = source.Contract.Customer;
         return new PaymentStatement
         {
             StatementId = statementId, Code = code, ContractId = source.Contract.Id, BillingPeriod = period,
-            PriceListId = source.Lines.Select(l => l.Price!).OrderByDescending(p => p.EffectiveFrom).First().PriceListId,
+            PriceListId = LatestPriceList(source),
             VolumePeriodId = source.Period!.Id, VolumeRevision = source.Period.LockedRevision!.Value,
             CustomerNameSnapshot = customer.Name, TaxCodeSnapshot = customer.TaxCode, AddressSnapshot = customer.Address,
             RepresentativeSnapshot = customer.Representative,
@@ -211,10 +205,25 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         };
     }
 
+    /// <summary>One statement line per locked volume line, priced from the effective price list; every line must have a price.</summary>
+    private static (List<PaymentStatementLine> Lines, decimal Subtotal, decimal Tax) Priced(PaymentSource source, Guid statementId)
+    {
+        var lines = source.Lines.Select(l => new PaymentStatementLine
+        {
+            LineId = Guid.NewGuid(), StatementId = statementId, PriceListLineId = l.Price!.PriceListLineId, VolumeLineId = l.VolumeLineId,
+            Quantity = l.Quantity, UnitPrice = l.Price.UnitPrice, Amount = Amount(l.Quantity, l.Price.UnitPrice), IsMandatory = l.Mandatory,
+        }).ToList();
+        var tax = source.Lines.Zip(lines, (s, l) => Math.Round(l.Amount * s.Price!.TaxRate / 100m, 2, MidpointRounding.AwayFromZero)).Sum();
+        return (lines, lines.Sum(l => l.Amount), tax);
+    }
+
+    private static Guid LatestPriceList(PaymentSource source) =>
+        source.Lines.Select(l => l.Price!).OrderByDescending(p => p.EffectiveFrom).First().PriceListId;
+
     private static PaymentDetail ToDetail(PaymentStatementRecord record, PaymentSource source, PaymentReconciliationRecord? reconciliation, Guid viewer)
     {
         var s = record.Statement;
-        var change = s.Status == PaymentStatus.Draft || s.Status == PaymentStatus.Calculated ? SourceChange(record, source) : null;
+        var change = Editable.Contains(s.Status) ? SourceChange(record, source) : null;
         var changed = change is null ? [] : ChangedLines(record, source);
         var warnings = Evaluate(source, s.BillingPeriod).Warnings;
         var volume = VolumeResult(reconciliation, s, change);
@@ -228,7 +237,8 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
             new PaymentReconciliationView(volume, reconciliation?.Row.PriceConfirmedAt, reconciliation?.Row.PriceMismatchAt is not null,
                 reconciliation?.Row.SentToCustomerAt, reconciliation?.Row.CustomerResult?.ToString()),
             s.Status == PaymentStatus.Calculated && s.CreatedBy == viewer && change is null && volume is null or { Status: "Discrepancy" or "Stale" },
-            s.Status == PaymentStatus.Calculated && s.CreatedBy == viewer && change is null && volume is { Status: "Confirmed" });
+            s.Status == PaymentStatus.Calculated && s.CreatedBy == viewer && change is null && volume is { Status: "Confirmed" },
+            Editable.Contains(s.Status) && s.CreatedBy == viewer);
     }
 
     internal static IReadOnlyList<PaymentCheckItem> Checks(PaymentStatementRecord record, PaymentSource source)

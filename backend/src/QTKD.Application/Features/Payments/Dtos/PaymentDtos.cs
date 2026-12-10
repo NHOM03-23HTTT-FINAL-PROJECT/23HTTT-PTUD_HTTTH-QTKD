@@ -53,7 +53,8 @@ public sealed record PaymentDetail(
     IReadOnlyList<PaymentIssue> Warnings,
     PaymentReconciliationView Reconciliation,
     bool CanSendVolume,
-    bool CanReconcile);
+    bool CanReconcile,
+    bool CanEdit);
 
 /// <summary>Status is Pending, Confirmed, Discrepancy or Stale (the volume was relocked after the request).</summary>
 public sealed record PaymentVolumeResult(string Status, string? RequestedBy, DateTime? RequestedAt, string? ActorName, DateTime? ActedAt,
@@ -134,3 +135,35 @@ public sealed record PaymentSendToCustomer(string? Name, string? Email);
 public sealed record PaymentCustomerResponse(string? Result, string? Feedback);
 
 public sealed record PaymentReconcileComplete(string? Note);
+
+/// <summary>Old values come from the statement, new ones from the current locked volume and price list; either side is null for an added or removed line.</summary>
+public sealed record PaymentEditLine(Guid VolumeLineId, string ServiceName, string? AreaCode, string Unit, decimal? OldQuantity, decimal? NewQuantity,
+    decimal? OldUnitPrice, decimal? NewUnitPrice, decimal? OldAmount, decimal? NewAmount, bool Changed);
+
+/// <summary>NoAmountChange: the source changed without changing any line amount, tax or total. Token guards saving against newer data.</summary>
+public sealed record PaymentEditView(
+    string Code,
+    string Status,
+    string ContractCode,
+    string CustomerName,
+    string BillingPeriod,
+    IReadOnlyList<string> Reasons,
+    int VolumeRevision,
+    int? NewVolumeRevision,
+    string PriceList,
+    string? NewPriceList,
+    IReadOnlyList<PaymentEditLine> Lines,
+    decimal Subtotal,
+    decimal TaxAmount,
+    decimal TotalAmount,
+    decimal? NewSubtotal,
+    decimal? NewTaxAmount,
+    decimal? NewTotalAmount,
+    bool HasChanges,
+    bool NoAmountChange,
+    string? Blocker,
+    string Token);
+
+public sealed record PaymentEditSave(string? Token);
+
+public sealed record PaymentSourceKeep(string? Token, string? Basis);

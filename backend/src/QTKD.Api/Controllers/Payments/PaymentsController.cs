@@ -37,6 +37,22 @@ public sealed class PaymentsController(PaymentService service, ICurrentActor act
     [RequireCsrf]
     public async Task<PaymentDetail> Confirm(string code, CancellationToken ct) => await service.Confirm(await actor.Get(ct), code, ct);
 
+    [HttpGet("{code}/edit")]
+    [Authorize(Policy = "payments.create")]
+    public async Task<PaymentEditView> EditView(string code, CancellationToken ct) => await service.EditView(await actor.Get(ct), code, ct);
+
+    [HttpPost("{code}/edit")]
+    [Authorize(Policy = "payments.create")]
+    [RequireCsrf]
+    public async Task<PaymentDetail> SaveEdit(string code, PaymentEditSave request, CancellationToken ct) =>
+        await service.SaveEdit(await actor.Get(ct), code, request, ct);
+
+    [HttpPost("{code}/source-review")]
+    [Authorize(Policy = "payments.create")]
+    [RequireCsrf]
+    public async Task<PaymentDetail> KeepSource(string code, PaymentSourceKeep request, CancellationToken ct) =>
+        await service.KeepSource(await actor.Get(ct), code, request, ct);
+
     [HttpPost("{code}/volume-reconciliation")]
     [Authorize(Policy = "payments.reconcile")]
     [RequireCsrf]

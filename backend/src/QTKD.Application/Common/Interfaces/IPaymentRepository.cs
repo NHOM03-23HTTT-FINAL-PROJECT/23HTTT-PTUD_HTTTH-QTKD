@@ -24,12 +24,18 @@ public interface IPaymentRepository
 
     void Add(PaymentStatement statement, IReadOnlyList<PaymentStatementLine> lines);
 
-    void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after);
+    void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after, string? valueBefore = null,
+        string? valueAfter = null, string? note = null);
+
+    /// <summary>Replaces every line of the statement.</summary>
+    Task ReplaceLinesAsync(Guid statementId, IReadOnlyList<PaymentStatementLine> lines, CancellationToken ct);
 
     /// <summary>With forUpdate the row is tracked and locked until the transaction ends.</summary>
     Task<PaymentReconciliationRecord?> ReconciliationAsync(Guid statementId, bool forUpdate, CancellationToken ct);
 
     void AddReconciliation(Reconciliation reconciliation);
+
+    void RemoveReconciliation(Reconciliation reconciliation);
 
     /// <summary>Current operational quantity and source document of each volume line.</summary>
     Task<IReadOnlyDictionary<Guid, PaymentOperationalLine>> OperationalAsync(IReadOnlyCollection<Guid> volumeLineIds, CancellationToken ct);
