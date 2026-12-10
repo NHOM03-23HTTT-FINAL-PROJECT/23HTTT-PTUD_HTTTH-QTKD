@@ -128,17 +128,23 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
         pending.ApproverComment = comment;
         pending.DecidedAt = now;
         Audit(actor, id, approve ? Approved : Rejected, now, statement.Status, statement.Status, new { requestId = request, comment }, comment);
-        if (approve) await CancelStatement(actor, statement, request, pending.Reason, now, ct);
-        Notify(pending.RequestedBy, id, NotificationKinds.CancellationDecided($"bảng thanh toán {code}", approve, comment), now);
+        var decided = NotificationKinds.CancellationDecided($"bảng thanh toán {code}", approve, comment);
+        if (approve)
+            foreach (var assignee in await CancelStatement(actor, statement, request, pending.Reason, now, ct))
+                if (assignee != pending.RequestedBy) Notify(assignee, id, decided, now);
+        Notify(pending.RequestedBy, id, decided, now);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return true;
     }
 
-    private async Task CancelStatement(Actor actor, PaymentStatement statement, Guid request, string reason, DateTime now, CancellationToken ct)
+    /// <returns>Assignees of the approval steps that were still open.</returns>
+    private async Task<List<Guid>> CancelStatement(Actor actor, PaymentStatement statement, Guid request, string reason, DateTime now, CancellationToken ct)
     {
         var id = statement.StatementId;
         var rounds = db.Set<ApprovalRound>().Where(r => r.StatementId == id && r.Result == ApprovalResult.Running);
+        var assignees = await db.Set<ApprovalStep>().Where(s => rounds.Any(r => r.RoundId == s.RoundId) && s.Decision == null && s.AssigneeId != null)
+            .Select(s => s.AssigneeId!.Value).Distinct().ToListAsync(ct);
         await db.Set<ApprovalStep>().Where(s => rounds.Any(r => r.RoundId == s.RoundId) && s.Decision == null)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.StepStatus, ApprovalStepStatus.Skipped), ct);
         await rounds.ExecuteUpdateAsync(s => s.SetProperty(x => x.Result, ApprovalResult.Withdrawn).SetProperty(x => x.EndedAt, now)
@@ -152,6 +158,7 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
         var before = statement.Status;
         statement.Status = PaymentStatus.Cancelled;
         Audit(actor, id, Cancelled, now, before, PaymentStatus.Cancelled, new { requestId = request, reason }, reason);
+        return assignees;
     }
 
     private async Task<PaymentStatement?> Lock(Guid id, PaymentStatus[] from, CancellationToken ct)

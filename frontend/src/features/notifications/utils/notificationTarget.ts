@@ -84,7 +84,7 @@ export function notificationTarget(
   if (item.recordType === 'Contract' && item.kind === 'AreaStatusChanged') {
     return user.permissions.has('contracts.view') && item.recordCode ? { path: ROUTES.contractDetail(item.recordCode) } : null;
   }
-  if (item.recordType === 'PaymentStatement')
+  if (item.recordType === 'PaymentStatement' && item.kind === 'CancellationRequest')
     return user.permissions.has('payments.cancel') || user.permissions.has('payments.cancel-approve')
       ? { path: ROUTES.paymentCancellationDetail(item.recordId) } : null;
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;

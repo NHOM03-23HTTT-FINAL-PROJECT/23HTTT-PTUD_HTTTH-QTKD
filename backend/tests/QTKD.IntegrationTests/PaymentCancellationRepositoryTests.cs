@@ -157,9 +157,12 @@ public sealed class PaymentCancellationRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Approval_ends_the_running_approval_round()
+    public async Task Approval_ends_the_running_approval_round_and_notifies_its_assignee()
     {
         var repository = Repository();
+        var open = await db.Set<ApprovalStep>().SingleAsync(s => s.RoundId == round && s.StepOrder == 2);
+        open.AssigneeId = chair;
+        await db.SaveChangesAsync();
         var request = (await repository.RequestAsync(Accountant, submitted, Open, "HD-001 kỳ 2026-10", "Sai kỳ", default))!.Value;
         Assert.True(await repository.DecideAsync(Member, submitted, request, Open, true, "HD-001 kỳ 2026-10", "Đồng ý", default));
         db.ChangeTracker.Clear();
@@ -169,6 +172,8 @@ public sealed class PaymentCancellationRepositoryTests : IDisposable
         Assert.NotNull(ended.EndedAt);
         var steps = await db.Set<ApprovalStep>().Where(s => s.RoundId == round).OrderBy(s => s.StepOrder).Select(s => s.StepStatus).ToArrayAsync();
         Assert.Equal(new[] { ApprovalStepStatus.Completed, ApprovalStepStatus.Skipped }, steps);
+        Assert.Contains(db.Notifications, n => n.RecipientId == chair && n.RecordId == submitted
+            && n.Content == "Đề nghị hủy bảng thanh toán HD-001 kỳ 2026-10 đã được chấp thuận. Ý kiến: Đồng ý");
     }
 
     [Fact]
