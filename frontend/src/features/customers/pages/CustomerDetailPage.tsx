@@ -18,8 +18,6 @@ import {
   StatusHistoryCard,
 } from '../components/CustomerStatusPanels';
 import {
-  formatChangeAfter,
-  formatChangeBefore,
   formatFieldValue,
   type CustomerCatalogs,
 } from '../components/customerFormat';
@@ -27,12 +25,13 @@ import { useCustomerRecords, type CustomerRecordsState } from '../hooks/useCusto
 import { useCustomer } from '../hooks/useCustomer';
 import { useCustomerCatalogs } from '../hooks/useCustomerCatalogs';
 import { useCustomerStatusPermissions } from '../hooks/useCustomerStatusPermissions';
-import type { Customer, CustomerField, CustomerHistoryEntry, CustomerStatus, EditableCustomerField } from '../types/customer';
+import type { Customer, CustomerField, CustomerStatus, EditableCustomerField } from '../types/customer';
 import type { CustomerRecordGroup } from '../types/customerRecords';
-import { CUSTOMER_FIELD_LABELS, CUSTOMER_HISTORY_LABELS } from '../utils/customerChanges';
+import { CUSTOMER_FIELD_LABELS } from '../utils/customerChanges';
 import { contractStatusAt, priceApplies } from '../utils/customerRecords';
 import './CustomerPages.css';
 import { CustomerCoordinationCard } from '../components/CustomerCoordinationPanels';
+import { CustomerHistoryPanel } from '../components/CustomerHistoryPanel';
 import './CustomerStatus.css';
 import './CustomerList.css';
 import './CustomerRecords.css';
@@ -199,20 +198,18 @@ function CustomerProfile({ customer }: { customer: Customer }) {
       )}
       {tab === 'lich-su' && (
         <div className="customer-layout">
-          <section className="customer-card customer-layout__main">
-            <div className="customer-card__heading">
-              <h2>Lịch sử thay đổi</h2>
-              <p>Thông tin tạo và cập nhật, mới nhất trước. Lịch sử trạng thái được hiển thị riêng.</p>
-            </div>
-            {customer.history.length === 0 ? <p>Chưa có lịch sử tạo hoặc cập nhật thông tin được ghi nhận.</p> : <ol className="history-timeline">
-              {[...customer.history].reverse().map((entry, index) => (
-                <HistoryItem key={`${entry.action}-${entry.at}`} entry={entry} latest={index === 0} catalogs={catalogs} />
-              ))}
-            </ol>}
-          </section>
-          <aside className="customer-layout__side">
-            <StatusHistoryCard customer={customer} />
-          </aside>
+          {can('customers.history') ? (
+            <>
+              <CustomerHistoryPanel code={customer.code} catalogs={catalogs} />
+              <aside className="customer-layout__side">
+                <StatusHistoryCard customer={customer} />
+              </aside>
+            </>
+          ) : (
+            <section className="customer-card customer-layout__main">
+              <Alert tone="danger" title="Không đủ quyền">Bạn không có quyền xem lịch sử thay đổi của khách hàng.</Alert>
+            </section>
+          )}
         </div>
       )}
     </>
@@ -498,40 +495,6 @@ function RelatedRecordsCard({
         })}
       </ul>
     </section>
-  );
-}
-
-function HistoryItem({ entry, latest, catalogs }: { entry: CustomerHistoryEntry; latest: boolean; catalogs: CustomerCatalogs }) {
-  const version = entry.fromVersion ? `v${entry.fromVersion} → v${entry.version}` : entry.version ? `v${entry.version}` : '';
-  const hasDetail = (entry.changes?.length ?? 0) > 0 || entry.reason;
-  const statusTone =
-    entry.statusChange?.to === 'suspended' ? ' history-timeline__item--warning' : entry.statusChange ? ' history-timeline__item--success' : '';
-
-  return (
-    <li className={`history-timeline__item${latest ? ' history-timeline__item--latest' : ''}${statusTone}`}>
-      <span className="history-timeline__title">
-        {entry.statusChange
-          ? `${entry.action}: ${STATUS_LABEL[entry.statusChange.from]} → ${STATUS_LABEL[entry.statusChange.to]}`
-          : entry.action}
-      </span>
-      <span className="history-timeline__meta">
-        {entry.by} · {formatDateTime(entry.at)}
-        {version && ` · ${version}`}
-      </span>
-      {hasDetail && (
-        <div className="history-timeline__detail">
-          {entry.changes?.map((change) => (
-            <p key={change.field}>
-              {CUSTOMER_HISTORY_LABELS[change.field]}:{' '}
-              {change.field === 'serviceGroups'
-                ? formatChangeAfter(change, catalogs)
-                : `${formatChangeBefore(change, catalogs)} → ${formatChangeAfter(change, catalogs)}`}
-            </p>
-          ))}
-          {entry.reason && <p>Lý do: {entry.reason}</p>}
-        </div>
-      )}
-    </li>
   );
 }
 

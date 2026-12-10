@@ -133,6 +133,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         { label: 'Bảng thanh toán', path: ROUTES.payments, icon: 'list', permission: 'payments.view', module: 'Thanh toán (PAY)' },
         { label: 'Lập bảng thanh toán', path: ROUTES.paymentCreate, icon: 'file-plus', permission: 'payments.create', module: 'Thanh toán (PAY)' },
         { label: 'Yêu cầu chỉnh sửa', path: '/bang-thanh-toan/yeu-cau-chinh-sua', icon: 'edit', module: 'Thanh toán (PAY)' },
+        { label: 'Đề nghị hủy bảng thanh toán', path: ROUTES.paymentCancellations, icon: 'x-circle', permission: 'payments.cancel', module: 'Thanh toán (PAY)' },
       ],
     },
     { title: 'BẢNG GIÁ', items: [{ label: 'Tra cứu bảng giá', path: '/bang-gia', icon: 'search', permission: 'prices.view', module: 'Bảng giá (PRC)' }] },
@@ -149,6 +150,10 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       ],
     },
     { title: 'HỢP ĐỒNG', items: [CONTRACT_LIST] },
+    {
+      title: 'KHÁCH HÀNG',
+      items: [{ label: 'Tra cứu khách hàng', path: ROUTES.contractCustomers, icon: 'users', permission: 'contracts.view', module: 'Khách hàng (CUS)' }],
+    },
     { title: 'PHÊ DUYỆT', items: [TRACK_PROGRESS] },
     { title: 'KHU VỰC', items: [AREA_LOOKUP] },
   ],
@@ -159,6 +164,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         APPROVAL_ASSIGNMENTS,
         { label: 'Hồ sơ chờ phê duyệt', path: '/phe-duyet/cho-phe-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'board', module: 'Phê duyệt (APR)' },
         { label: 'Chờ ký', path: '/hop-dong/cho-ky', icon: 'edit', permission: 'contracts.view', module: 'Hợp đồng (CTR)' },
+        { label: 'Đề nghị hủy chờ duyệt', path: ROUTES.paymentCancellationRequests, icon: 'x-circle', permission: 'payments.cancel-approve', module: 'Thanh toán (PAY)' },
       ],
     },
     {
