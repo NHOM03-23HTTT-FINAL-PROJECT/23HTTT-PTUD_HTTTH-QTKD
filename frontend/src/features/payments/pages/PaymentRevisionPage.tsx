@@ -20,19 +20,19 @@ import { formatMoney, formatQuantity, PAYMENT_STATUS, paymentError } from '../ut
 
 const MAX_TEXT = 2000;
 const MAX_FILE = 20 * 1024 * 1024;
-const SOURCES: { value: PaymentRevisionSource; label: string }[] = [
+export const SOURCES: { value: PaymentRevisionSource; label: string }[] = [
   { value: 'Review', label: 'Kế toán tự rà soát' },
   { value: 'SourceChange', label: 'Cảnh báo dữ liệu nguồn thay đổi' },
   { value: 'SignedCheck', label: 'Kiểm tra bản đã ký' },
   { value: 'CustomerFeedback', label: 'Phản hồi của khách hàng' },
 ];
-const REQUEST_STATUS: Record<PaymentRevisionItem['status'], { label: string; tone: 'warning' | 'success' | 'danger' | 'neutral' }> = {
+export const REQUEST_STATUS: Record<PaymentRevisionItem['status'], { label: string; tone: 'warning' | 'success' | 'danger' | 'neutral' }> = {
   Pending: { label: 'Chờ Giám đốc duyệt', tone: 'warning' },
   Approved: { label: 'Đã duyệt', tone: 'success' },
   Rejected: { label: 'Không duyệt', tone: 'danger' },
   Withdrawn: { label: 'Đã rút', tone: 'neutral' },
 };
-const SIGNING = { Signing: 'Đang ký', PendingSend: 'Chờ gửi ký' } as const;
+export const SIGNING = { Signing: 'Đang ký', PendingSend: 'Chờ gửi ký' } as const;
 
 export function PaymentRevisionPage() {
   const code = useParams().code ?? '';
@@ -182,35 +182,8 @@ function RevisionWorkspace({ initial, reload }: { initial: PaymentRevisionView; 
         </>
       )}
 
-      <PaymentCard title="Yêu cầu chỉnh sửa">
-        {data.requests.length === 0 ? <p className="pay-empty">Chưa có yêu cầu chỉnh sửa.</p> : (
-          <ol className="history-timeline">
-            {data.requests.map((r, index) => (
-              <li key={r.id} className={`history-timeline__item${index === 0 ? ' history-timeline__item--latest' : ''}`}>
-                <span className="history-timeline__title">
-                  <StatusBadge label={REQUEST_STATUS[r.status].label} tone={REQUEST_STATUS[r.status].tone} />
-                </span>
-                <span className="history-timeline__meta">
-                  {r.requestedBy} gửi · {formatDateTime(r.requestedAt)} · {SOURCES.find((s) => s.value === r.source)?.label ?? r.source}
-                  {r.statementStatus && ` · bảng đang ${PAYMENT_STATUS[r.statementStatus].label}`}
-                </span>
-                <div className="history-timeline__detail">
-                  <p>Sai sót: {r.description}</p>
-                  <p>Lý do: {r.reason}</p>
-                  {r.lineIds.length > 0 && <p>Dòng: {data.lines.filter((l) => r.lineIds.includes(l.volumeLineId)).map((l) => l.serviceName).join(', ')}</p>}
-                  {r.fileName && (
-                    <p><button type="button" className="pay-link" onClick={() => paymentsApi.revisionFile(data.code, r.id, r.fileName!)
-                      .catch((e) => setError(paymentError(e)))}>{r.fileName}</button></p>
-                  )}
-                  {r.decidedAt && <p>{r.decidedBy} quyết định lúc {formatDateTime(r.decidedAt)}. Ý kiến: {r.comment}</p>}
-                  {r.withdrawnAt && <p>Rút lúc {formatDateTime(r.withdrawnAt)}. Lý do: {r.withdrawnReason}</p>}
-                  {r.canWithdraw && <Button variant="secondary" onClick={() => setWithdrawing(r)}>Rút yêu cầu</Button>}
-                </div>
-              </li>
-            ))}
-          </ol>
-        )}
-      </PaymentCard>
+      <RevisionHistory view={data} onWithdraw={setWithdrawing}
+        download={(r) => paymentsApi.revisionFile(data.code, r.id, r.fileName!).catch((e) => setError(paymentError(e)))} />
 
       {withdrawing && (
         <WithdrawDialog code={data.code} request={withdrawing} onClose={() => setWithdrawing(null)}
@@ -222,6 +195,39 @@ function RevisionWorkspace({ initial, reload }: { initial: PaymentRevisionView; 
           onFailed={(message) => { setWithdrawing(null); setError(message); reload(); }} />
       )}
     </>
+  );
+}
+
+export function RevisionHistory({ view, download, onWithdraw }: {
+  view: PaymentRevisionView; download: (request: PaymentRevisionItem) => void; onWithdraw?: (request: PaymentRevisionItem) => void;
+}) {
+  return (
+    <PaymentCard title="Yêu cầu chỉnh sửa">
+      {view.requests.length === 0 ? <p className="pay-empty">Chưa có yêu cầu chỉnh sửa.</p> : (
+        <ol className="history-timeline">
+          {view.requests.map((r, index) => (
+            <li key={r.id} className={`history-timeline__item${index === 0 ? ' history-timeline__item--latest' : ''}`}>
+              <span className="history-timeline__title">
+                <StatusBadge label={REQUEST_STATUS[r.status].label} tone={REQUEST_STATUS[r.status].tone} />
+              </span>
+              <span className="history-timeline__meta">
+                {r.requestedBy} gửi · {formatDateTime(r.requestedAt)} · {SOURCES.find((s) => s.value === r.source)?.label ?? r.source}
+                {r.statementStatus && ` · bảng đang ${PAYMENT_STATUS[r.statementStatus].label}`}
+              </span>
+              <div className="history-timeline__detail">
+                <p>Sai sót: {r.description}</p>
+                <p>Lý do: {r.reason}</p>
+                {r.lineIds.length > 0 && <p>Dòng: {view.lines.filter((l) => r.lineIds.includes(l.volumeLineId)).map((l) => l.serviceName).join(', ')}</p>}
+                {r.fileName && <p><button type="button" className="pay-link" onClick={() => download(r)}>{r.fileName}</button></p>}
+                {r.decidedAt && <p>{r.decidedBy} quyết định lúc {formatDateTime(r.decidedAt)}. Ý kiến: {r.comment}</p>}
+                {r.withdrawnAt && <p>Rút lúc {formatDateTime(r.withdrawnAt)}. Lý do: {r.withdrawnReason}</p>}
+                {r.canWithdraw && onWithdraw && <Button variant="secondary" onClick={() => onWithdraw(r)}>Rút yêu cầu</Button>}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </PaymentCard>
   );
 }
 

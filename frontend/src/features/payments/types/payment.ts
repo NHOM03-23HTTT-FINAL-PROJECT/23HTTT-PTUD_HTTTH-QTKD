@@ -279,3 +279,8 @@ export type PaymentRevisionView = {
 export type PaymentRevisionForm = {
   source: PaymentRevisionSource; lineIds: string[]; description: string; reason: string; file: File | null;
 };
+
+export type PendingPaymentRevision = {
+  requestId: string; code: string; contractCode: string; customerName: string; billingPeriod: string; status: PaymentStatus; totalAmount: number;
+  source: PaymentRevisionSource; reason: string; requestedBy: string; requestedAt: string;
+};

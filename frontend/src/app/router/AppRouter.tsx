@@ -64,6 +64,8 @@ import { PaymentDetailPage } from '@/features/payments/pages/PaymentDetailPage';
 import { PaymentListPage } from '@/features/payments/pages/PaymentListPage';
 import { PaymentEditPage } from '@/features/payments/pages/PaymentEditPage';
 import { PaymentRevisionPage } from '@/features/payments/pages/PaymentRevisionPage';
+import { PaymentRevisionRequestsPage } from '@/features/payments/pages/PaymentRevisionRequestsPage';
+import { PaymentRevisionReviewPage } from '@/features/payments/pages/PaymentRevisionReviewPage';
 import { PaymentReconcilePage } from '@/features/payments/pages/PaymentReconcilePage';
 import { VolumeQueuePage } from '@/features/payments/pages/VolumeQueuePage';
 import { VolumeReviewPage } from '@/features/payments/pages/VolumeReviewPage';
@@ -405,6 +407,8 @@ export function AppRoutes() {
             <Route path="/bang-thanh-toan/:code/doi-soat" element={<BusinessRoute permission="payments.reconcile" apiReady label="Đối soát đơn giá và số liệu"><PaymentReconcilePage /></BusinessRoute>} />
             <Route path="/bang-thanh-toan/:code/chinh-sua" element={<BusinessRoute permission="payments.create" apiReady label="Chỉnh sửa bảng thanh toán"><PaymentEditPage /></BusinessRoute>} />
             <Route path="/bang-thanh-toan/:code/yeu-cau-chinh-sua" element={<BusinessRoute permission="payments.request-revision" apiReady label="Lập yêu cầu chỉnh sửa"><PaymentRevisionPage /></BusinessRoute>} />
+            <Route path={ROUTES.paymentRevisionRequests} element={<BusinessRoute permission="payments.approve-revision" apiReady label="Yêu cầu chỉnh sửa chờ duyệt"><PaymentRevisionRequestsPage /></BusinessRoute>} />
+            <Route path="/bang-thanh-toan/yeu-cau-chinh-sua-cho-duyet/:code" element={<BusinessRoute permission="payments.approve-revision" apiReady label="Duyệt yêu cầu chỉnh sửa"><PaymentRevisionReviewPage /></BusinessRoute>} />
             {NAV_PATHS.map((path) => (
               <Route key={path} path={path} element={<NavPlaceholderPage />} />
             ))}

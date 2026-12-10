@@ -2,13 +2,14 @@ import { api, json } from '@/features/contracts/api/contractHttp';
 import { downloadFile } from '@/features/contracts/api/documentApi';
 import type {
   PaymentCheckResult, PaymentContractOption, PaymentCustomerResult, PaymentDetail, PaymentEditView, PaymentPage, PaymentReconcileView, PaymentRevisionForm, PaymentRevisionView, PaymentVolumePage,
-  PaymentVolumeReview,
+  PaymentVolumeReview, PendingPaymentRevision,
 } from '../types/payment';
 
 const base = '/payments';
 const volume = `${base}/volume-reconciliations`;
 const reconcile = (code: string) => `${base}/${encodeURIComponent(code)}/reconciliation`;
 const revisions = (code: string) => `${base}/${encodeURIComponent(code)}/revision-requests`;
+const decisions = '/payment-revision-requests';
 
 export const paymentsApi = {
   list: (query: URLSearchParams, signal?: AbortSignal) => api<PaymentPage>(`${base}?${query}`, { signal }),
@@ -54,4 +55,9 @@ export const paymentsApi = {
   withdrawRevision: (code: string, id: string, reason: string) =>
     api<PaymentRevisionView>(`${revisions(code)}/${encodeURIComponent(id)}/withdraw`, { method: 'POST', body: json({ reason }) }),
   revisionFile: (code: string, id: string, name: string) => downloadFile(`${revisions(code)}/${encodeURIComponent(id)}/file`, name),
+  pendingRevisions: (signal?: AbortSignal) => api<PendingPaymentRevision[]>(decisions, { signal }),
+  revisionReview: (code: string) => api<PaymentRevisionView>(`${decisions}/${encodeURIComponent(code)}`),
+  decideRevision: (code: string, id: string, approve: boolean, comment: string, confirmSigned: boolean) =>
+    api<PaymentRevisionView>(`${decisions}/${encodeURIComponent(code)}/${encodeURIComponent(id)}/decision`, { method: 'POST', body: json({ approve, comment, confirmSigned }) }),
+  reviewFile: (code: string, id: string, name: string) => downloadFile(`${decisions}/${encodeURIComponent(code)}/${encodeURIComponent(id)}/file`, name),
 };
