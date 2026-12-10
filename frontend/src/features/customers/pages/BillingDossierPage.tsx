@@ -44,9 +44,10 @@ const ERRORS: Record<string, string> = {
   FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
 };
 
-type State = { kind: 'loading' } | { kind: 'ok'; data: BillingDossier } | { kind: 'error'; message: string };
+type State = { kind: 'loading' } | { kind: 'ok'; data: BillingDossier } | { kind: 'error'; message: string; code?: string };
 type ApiFailure = { code?: string };
 const message = (e: unknown, fallback: string) => ERRORS[(e as ApiFailure)?.code ?? ''] ?? fallback;
+const needsClarification = (l: BillingLine) => l.mark === 'needs-clarification';
 
 /** Hồ sơ tính phí của khách hàng tạm ngưng: sản lượng chưa lập bảng chia theo thời điểm tạm ngưng. */
 export function BillingDossierPage() {
@@ -60,7 +61,7 @@ export function BillingDossierPage() {
   const load = useCallback((signal?: AbortSignal) => {
     billingDossierApi.get(code, signal)
       .then((data) => setState({ kind: 'ok', data }))
-      .catch((e) => { if (!signal?.aborted) setState({ kind: 'error', message: message(e, 'Không tải được hồ sơ tính phí. Vui lòng thử lại.') }); });
+      .catch((e) => { if (!signal?.aborted) setState({ kind: 'error', message: message(e, 'Không tải được hồ sơ tính phí. Vui lòng thử lại.'), code: (e as ApiFailure)?.code }); });
   }, [code]);
 
   useEffect(() => {
@@ -76,13 +77,14 @@ export function BillingDossierPage() {
       <div className="billing-actions">
         <Button variant="secondary" onClick={() => { setState({ kind: 'loading' }); load(); }}>Tải lại</Button>
         <Link to={ROUTES.billingDossiers}>Về danh sách khách hàng tạm ngưng</Link>
+        {state.code === 'CUSTOMER_NOT_SUSPENDED' && <Link to={ROUTES.paymentCreate}>Lập bảng thanh toán</Link>}
       </div>
     </section>
   );
 
   const d = state.data;
   const lines = [...d.beforeSuspension, ...d.afterSuspension];
-  const chosen = lines.filter((l) => selected.has(l.id));
+  const chosen = lines.filter((l) => selected.has(l.id) && !needsClarification(l));
   const sameScope = chosen.length > 0 && chosen.every((l) => l.contractId === chosen[0].contractId && l.billingPeriod === chosen[0].billingPeriod);
   const toggle = (id: string) => setSelected((current) => {
     const next = new Set(current);
@@ -154,6 +156,7 @@ export function BillingDossierPage() {
       {marking && (
         <MarkDialog customer={d.code} line={marking} onClose={() => setMarking(undefined)}
           onDone={(mark) => {
+            if (mark === 'needs-clarification') setSelected((current) => { const next = new Set(current); next.delete(marking.id); return next; });
             setMarking(undefined);
             showToast({ title: 'Đã lưu đối chiếu', description: `${marking.recordCode ?? marking.serviceName}: ${MARK[mark].label}.` });
             load();
@@ -184,7 +187,9 @@ function LineGroup({ title, hint, lines, selected, toggle, mark }: {
             <tbody>
               {lines.map((l) => (
                 <tr key={l.id}>
-                  <td><input type="checkbox" aria-label={`Chọn ${l.recordCode ?? l.serviceName}`} checked={selected.has(l.id)} onChange={() => toggle(l.id)} /></td>
+                  <td><input type="checkbox" aria-label={`Chọn ${l.recordCode ?? l.serviceName}`} disabled={needsClarification(l)}
+                    title={needsClarification(l) ? 'Dòng cần làm rõ chưa được đưa vào bảng thanh toán' : undefined}
+                    checked={selected.has(l.id) && !needsClarification(l)} onChange={() => toggle(l.id)} /></td>
                   <td><strong>{l.contractCode}</strong>{l.recordCode && <div className="price-table__sub">{l.recordCode}</div>}</td>
                   <td>{l.serviceName}{l.areaName && <div className="price-table__sub">{l.areaName}</div>}</td>
                   <td>{l.performedAt ? formatDate(l.performedAt) : '—'}</td>
