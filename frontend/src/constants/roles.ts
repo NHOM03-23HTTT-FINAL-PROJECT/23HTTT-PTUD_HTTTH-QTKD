@@ -24,6 +24,8 @@ export type Permission =
   | 'customers.create'
   | 'customers.update'
   | 'customers.change-tax'
+  /** Xem lịch sử thay đổi khách hàng có bộ lọc – Trưởng phòng Kinh doanh và Quản trị hệ thống. */
+  | 'customers.history'
   | 'prices.view'
   | 'prices.manage'
   /** Tạm ngưng / kích hoạt lại khách hàng (UC-CUS-03 / 04) – chỉ Trưởng phòng Kinh doanh. */
@@ -44,6 +46,8 @@ export type Permission =
   | 'areas.manage'
   | 'payments.view'
   | 'payments.create'
+  | 'payments.cancel'
+  | 'payments.cancel-approve'
   | 'outputs.view'
   | 'outputs.create'
   | 'outputs.adjust'

@@ -155,6 +155,7 @@ builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceListService>()
 builder.Services.AddScoped<IOutputRepository, OutputRepository>();
 builder.Services.AddScoped<QTKD.Application.Features.Outputs.OutputService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceConfirmationService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentCancellationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceApprovalService>();
 builder.Services.AddSingleton<QTKD.Application.Common.Interfaces.IPriceMailSender, QTKD.Infrastructure.Signatures.PriceMailSender>();
 builder.Services.AddScoped<EffectiveContractService>();
@@ -192,7 +193,9 @@ builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AdminActivityServ
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsStaffDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsManagerDashboardService>();
 builder.Services.AddScoped<ICustomerStatusSource, PostgresCustomerStatusSource>();
+builder.Services.AddScoped<CustomerContractLookupService>();
 builder.Services.AddScoped<CustomerService>();
+builder.Services.AddScoped<CustomerHistoryService>();
 builder.Services.AddScoped<QTKD.Application.Features.Prices.PriceVersionService>();
 builder.Services.AddScoped<QTKD.Application.Features.Prices.IPriceRepository, QTKD.Infrastructure.Repositories.PriceRepository>();
 builder.Services.AddOptions<QTKD.Infrastructure.Pricing.PriceEffectivityOptions>().BindConfiguration("Pricing:Effectivity");
