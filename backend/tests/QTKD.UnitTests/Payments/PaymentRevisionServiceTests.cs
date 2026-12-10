@@ -112,10 +112,50 @@ public sealed partial class PaymentServiceTests
         Assert.Equal("REQUEST_DECIDED", twice.Code);
     }
 
+    [Fact]
+    public async Task Decision_needs_a_comment_and_confirmation_when_the_statement_was_signed_meanwhile()
+    {
+        var code = await Submitted();
+        var id = (await Revisions().Create(accountant, code, Form(), null, null, 0, CancellationToken.None)).Requests[0].Id;
+        var director = new Actor(Guid.NewGuid(), "BoardMember", Guid.NewGuid(), "Vũ Hải Long");
+
+        var empty = await Assert.ThrowsAsync<BusinessException>(() =>
+            Revisions().Decide(director, code, id, new(true, " ", false), CancellationToken.None));
+        revisions.Outcome = RevisionDecisionOutcome.SignedConfirm;
+        var signed = await Assert.ThrowsAsync<BusinessException>(() =>
+            Revisions().Decide(director, code, id, new(true, "Đồng ý.", false), CancellationToken.None));
+        revisions.Outcome = RevisionDecisionOutcome.Done;
+        var view = await Revisions().Decide(director, code, id, new(true, "Đồng ý.", true), CancellationToken.None);
+        var twice = await Assert.ThrowsAsync<BusinessException>(() =>
+            Revisions().Decide(director, code, id, new(false, "Không.", false), CancellationToken.None));
+
+        Assert.Equal(("VALIDATION", "STATEMENT_SIGNED", "REQUEST_DECIDED"), (empty.Code, signed.Code, twice.Code));
+        Assert.Equal(("Approved", "Đồng ý."), (view.Requests[0].Status, view.Requests[0].Comment));
+        Assert.Single(await Revisions().Pending(CancellationToken.None), r => r.Code == "pending");
+    }
+
     private sealed class RevisionRepository : IPaymentRevisionRepository
     {
         public readonly List<PaymentRevisionRow> Rows = [];
         public bool Refuse;
+        public RevisionDecisionOutcome Outcome = RevisionDecisionOutcome.Done;
+
+        public Task<IReadOnlyList<PendingRevisionRow>> PendingAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<PendingRevisionRow>>(
+            [new(Guid.NewGuid(), "pending", "HD-2025-061", "CTCP Cảng Sao Biển", "2026-11", PaymentStatus.Submitted, 1, "Review", "Sai", "Kế toán", DateTime.UnixEpoch)]);
+
+        public Task<RevisionDecisionOutcome> DecideAsync(Actor actor, Guid statementId, Guid requestId, string code, bool approve, string comment,
+            bool confirmSigned, CancellationToken ct)
+        {
+            var i = Rows.FindIndex(r => r.Id == requestId && r.Status == ChangeRequestStatus.Pending);
+            if (i < 0) return Task.FromResult(RevisionDecisionOutcome.Decided);
+            if (Outcome == RevisionDecisionOutcome.Done)
+                Rows[i] = Rows[i] with
+                {
+                    Status = approve ? ChangeRequestStatus.Approved : ChangeRequestStatus.Rejected, DecidedBy = actor.Name, Comment = comment,
+                    DecidedAt = DateTime.UtcNow,
+                };
+            return Task.FromResult(Outcome);
+        }
 
         public Task<IReadOnlyList<PaymentRevisionRow>> RequestsAsync(Guid statementId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<PaymentRevisionRow>>(Rows.ToList());

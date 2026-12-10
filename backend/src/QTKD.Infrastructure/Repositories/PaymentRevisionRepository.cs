@@ -16,8 +16,11 @@ public sealed class PaymentRevisionRepository(QtkdDbContext db, IHttpContextAcce
 {
     public const string Requested = "PAYMENT_REVISION_REQUESTED";
     public const string Withdrawn = "PAYMENT_REVISION_WITHDRAWN";
+    public const string Approved = "PAYMENT_REVISION_APPROVED";
+    public const string Rejected = "PAYMENT_REVISION_REJECTED";
+    public const string Closed = "PAYMENT_REVISION_CLOSED";
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
-    private static readonly PaymentStatus[] Closed = [PaymentStatus.Issued, PaymentStatus.Rejected, PaymentStatus.Cancelled];
+    private static readonly PaymentStatus[] Finished = [PaymentStatus.Issued, PaymentStatus.Rejected, PaymentStatus.Cancelled];
 
     public async Task<IReadOnlyList<PaymentRevisionRow>> RequestsAsync(Guid statementId, CancellationToken ct)
     {
@@ -35,8 +38,18 @@ public sealed class PaymentRevisionRepository(QtkdDbContext db, IHttpContextAcce
             .ToList();
     }
 
+    public async Task<IReadOnlyList<PendingRevisionRow>> PendingAsync(CancellationToken ct) =>
+        await (from r in db.Set<ChangeRequest>().AsNoTracking()
+               where r.RequestType == ChangeRequestType.Revision && r.Status == ChangeRequestStatus.Pending
+               join s in db.Set<PaymentStatement>() on r.StatementId equals (Guid?)s.StatementId
+               join c in db.Contracts on s.ContractId equals c.ContractId
+               join u in db.UserAccounts on r.RequestedBy equals u.UserId
+               orderby r.RequestedAt, r.RequestId
+               select new PendingRevisionRow(r.RequestId, s.Code, c.ContractCode, s.CustomerNameSnapshot, s.BillingPeriod, s.Status, s.TotalAmount,
+                   r.Source ?? "Review", r.Reason, u.FullName, r.RequestedAt)).ToListAsync(ct);
+
     public Task<string?> AdjustmentInProgressAsync(Guid statementId, CancellationToken ct) =>
-        db.Set<PaymentStatement>().AsNoTracking().Where(s => s.OriginalStatementId == statementId && !Closed.Contains(s.Status))
+        db.Set<PaymentStatement>().AsNoTracking().Where(s => s.OriginalStatementId == statementId && !Finished.Contains(s.Status))
             .OrderByDescending(s => s.CreatedAt).Select(s => s.Code).FirstOrDefaultAsync(ct);
 
     public async Task<Guid?> RequestAsync(Actor actor, Guid statementId, PaymentStatus[] from, string code, NewPaymentRevision request,
@@ -99,6 +112,67 @@ public sealed class PaymentRevisionRepository(QtkdDbContext db, IHttpContextAcce
         return true;
     }
 
+    public async Task<RevisionDecisionOutcome> DecideAsync(Actor actor, Guid statementId, Guid requestId, string code, bool approve,
+        string comment, bool confirmSigned, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var statement = await db.Set<PaymentStatement>().Where(s => s.StatementId == statementId).ForUpdate().SingleOrDefaultAsync(ct);
+        var pending = statement is null ? null : await db.Set<ChangeRequest>().SingleOrDefaultAsync(r => r.RequestId == requestId
+            && r.StatementId == statementId && r.RequestType == ChangeRequestType.Revision && r.Status == ChangeRequestStatus.Pending, ct);
+        if (statement is null || pending is null) return RevisionDecisionOutcome.Decided;
+
+        var now = await db.ClockTimestampAsync(ct);
+        var before = statement.Status;
+        var signed = before is PaymentStatus.Signed or PaymentStatus.Issued;
+        RevisionDecisionOutcome outcome;
+        if (before is PaymentStatus.Rejected or PaymentStatus.Cancelled)
+        {
+            var status = before == PaymentStatus.Rejected ? "bị từ chối" : "bị hủy";
+            Decide(pending, actor, ChangeRequestStatus.Rejected, $"Yêu cầu được đóng vì bảng đã {status}.", now);
+            Notify(pending.RequestedBy, statementId, NotificationKinds.PaymentRevisionClosed(code, status), now);
+            Audit(actor, statementId, Closed, now, before, new { requestId }, comment);
+            outcome = RevisionDecisionOutcome.Closed;
+        }
+        else if (approve && signed && pending.StatementStatus is not (PaymentStatus.Signed or PaymentStatus.Issued) && !confirmSigned)
+            return RevisionDecisionOutcome.SignedConfirm;
+        else if (!approve)
+        {
+            Decide(pending, actor, ChangeRequestStatus.Rejected, comment, now);
+            Notify(pending.RequestedBy, statementId, NotificationKinds.PaymentRevisionRejected(code, comment), now);
+            Audit(actor, statementId, Rejected, now, before, new { requestId }, comment);
+            outcome = RevisionDecisionOutcome.Done;
+        }
+        else if (signed)
+        {
+            Decide(pending, actor, ChangeRequestStatus.Approved, comment, now);
+            Notify(pending.RequestedBy, statementId, NotificationKinds.PaymentRevisionAdjust(code, comment), now);
+            Audit(actor, statementId, Approved, now, before, new { requestId }, comment);
+            outcome = RevisionDecisionOutcome.Done;
+        }
+        else
+        {
+            Decide(pending, actor, ChangeRequestStatus.Approved, comment, now);
+            var assignees = await PaymentWorkflow.StopAsync(db, statementId, ApprovalResult.RevisionRequested, "RevisionApproved", pending.Reason, now, ct);
+            if (before is PaymentStatus.Submitted or PaymentStatus.Approved or PaymentStatus.Signing) statement.Status = PaymentStatus.Revision;
+            Notify(pending.RequestedBy, statementId, NotificationKinds.PaymentRevisionApproved(code, comment), now);
+            foreach (var assignee in assignees.Where(a => a != pending.RequestedBy))
+                Notify(assignee, statementId, NotificationKinds.PaymentRevisionStopped(code), now);
+            Audit(actor, statementId, Approved, now, before, statement.Status, new { requestId }, comment);
+            outcome = RevisionDecisionOutcome.Done;
+        }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return outcome;
+    }
+
+    private static void Decide(ChangeRequest request, Actor actor, ChangeRequestStatus status, string comment, DateTime now)
+    {
+        request.Status = status;
+        request.ApprovedBy = actor.Id;
+        request.ApproverComment = comment;
+        request.DecidedAt = now;
+    }
+
     private Task<List<Guid>> Board(CancellationToken ct) =>
         db.UserAccounts.Where(u => (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair) && u.Status == UserStatus.Active)
             .Select(u => u.UserId).ToListAsync(ct);
@@ -119,10 +193,13 @@ public sealed class PaymentRevisionRepository(QtkdDbContext db, IHttpContextAcce
         });
 
     private void Audit(Actor actor, Guid id, string action, DateTime now, PaymentStatus status, object value, string note) =>
+        Audit(actor, id, action, now, status, status, value, note);
+
+    private void Audit(Actor actor, Guid id, string action, DateTime now, PaymentStatus status, PaymentStatus after, object value, string note) =>
         db.Add(new AuditLog
         {
             LogId = Guid.NewGuid(), EntityType = "PaymentStatement", EntityId = id, Action = action, ActorId = actor.Id, ActedAt = now,
-            StatusBefore = status.ToString(), StatusAfter = status.ToString(), ValueAfter = JsonSerializer.Serialize(value, Web), Note = note,
+            StatusBefore = status.ToString(), StatusAfter = after.ToString(), ValueAfter = JsonSerializer.Serialize(value, Web), Note = note,
             IpAddress = http?.HttpContext?.Connection.RemoteIpAddress?.ToString()
         });
 }

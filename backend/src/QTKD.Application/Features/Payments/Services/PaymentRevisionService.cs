@@ -99,6 +99,38 @@ public sealed class PaymentRevisionService(IPaymentRepository payments, IPayment
         return await View(actor, code, ct);
     }
 
+    public async Task<IReadOnlyList<PendingRevisionItem>> Pending(CancellationToken ct) =>
+        (await repository.PendingAsync(ct)).Select(r => new PendingRevisionItem(r.RequestId, r.Code, r.ContractCode, r.CustomerName, r.BillingPeriod,
+            r.Status.ToString(), r.TotalAmount, r.Source, r.Reason, r.RequestedBy, r.RequestedAt)).ToList();
+
+    public async Task<PaymentRevisionView> Decide(Actor actor, string code, Guid requestId, PaymentRevisionDecision request, CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string>();
+        var comment = Text(request.Comment, request.Approve ? "Nhập ý kiến duyệt." : "Nhập lý do không duyệt.", errors, "comment");
+        if (errors.Count > 0) throw new BusinessException("VALIDATION", 400, new { message = errors["comment"], fieldErrors = errors });
+        var record = await payments.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        var target = (await repository.RequestsAsync(record.Statement.StatementId, ct)).SingleOrDefault(r => r.Id == requestId)
+            ?? throw new BusinessException("NOT_FOUND", 404);
+        if (target.Status != ChangeRequestStatus.Pending) throw new BusinessException("REQUEST_DECIDED", 409, new { message = Processed(target) });
+
+        switch (await repository.DecideAsync(actor, record.Statement.StatementId, requestId, code, request.Approve, comment, request.ConfirmSigned, ct))
+        {
+            case RevisionDecisionOutcome.Decided:
+                throw new BusinessException("REQUEST_DECIDED", 409, new { message = "Yêu cầu vừa được xử lý hoặc được rút. Vui lòng tải lại để xem kết quả." });
+            case RevisionDecisionOutcome.SignedConfirm:
+                throw new BusinessException("STATEMENT_SIGNED", 409, new
+                {
+                    message = "Bảng thanh toán vừa chuyển sang Ký hoàn tất. Nếu vẫn duyệt, nội dung đã ký được giữ nguyên và Kế toán lập bảng điều chỉnh.",
+                });
+            case RevisionDecisionOutcome.Closed:
+                throw new BusinessException("REQUEST_CLOSED", 409, new
+                {
+                    message = "Bảng thanh toán đã Bị từ chối hoặc Đã hủy nên yêu cầu được đóng; bảng không thay đổi.",
+                });
+        }
+        return await View(actor, code, ct);
+    }
+
     public async Task<(string Name, Stream Content)> File(string code, Guid requestId, CancellationToken ct)
     {
         var record = await payments.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
@@ -130,6 +162,10 @@ public sealed class PaymentRevisionService(IPaymentRepository payments, IPayment
         ChangeRequestStatus.Withdrawn => "Yêu cầu đã được rút trước đó.",
         _ => "Yêu cầu vừa được xử lý. Vui lòng tải lại để xem kết quả.",
     };
+
+    private static string Processed(PaymentRevisionRow r) => r.Status == ChangeRequestStatus.Withdrawn
+        ? "Yêu cầu đã được người lập rút nên không xử lý lại."
+        : $"Yêu cầu đã được {r.DecidedBy} {(r.Status == ChangeRequestStatus.Approved ? "duyệt" : "không duyệt")} nên không xử lý lại.";
 
     private static PaymentRevisionItem Item(PaymentRevisionRow r, Actor actor) =>
         new(r.Id, r.Source, r.StatementStatus?.ToString(), r.LineIds, r.Description, r.Reason, r.Status.ToString(), r.RequestedBy, r.RequestedAt,

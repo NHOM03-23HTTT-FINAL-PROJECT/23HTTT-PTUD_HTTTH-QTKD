@@ -11,8 +11,17 @@ public sealed record PaymentRevisionRow(Guid Id, string Source, PaymentStatus? S
 public sealed record NewPaymentRevision(string Source, IReadOnlyList<Guid> LineIds, string Description, string Reason, string? FileName,
     string? FileContentType, StagedContractFile? File);
 
+public sealed record PendingRevisionRow(Guid RequestId, string Code, string ContractCode, string CustomerName, string BillingPeriod,
+    PaymentStatus Status, decimal TotalAmount, string Source, string Reason, string RequestedBy, DateTime RequestedAt);
+
+/// <summary>SignedConfirm: the statement was signed after the request and the approval needs confirming; Closed: the statement was
+/// rejected or cancelled, so the request was closed without a decision.</summary>
+public enum RevisionDecisionOutcome { Done, Decided, SignedConfirm, Closed }
+
 public interface IPaymentRevisionRepository
 {
+    Task<IReadOnlyList<PendingRevisionRow>> PendingAsync(CancellationToken ct);
+
     Task<IReadOnlyList<PaymentRevisionRow>> RequestsAsync(Guid statementId, CancellationToken ct);
 
     /// <summary>Code of an adjustment statement of this statement that is still being processed.</summary>
@@ -24,4 +33,7 @@ public interface IPaymentRevisionRepository
 
     /// <summary>False when the request is no longer pending.</summary>
     Task<bool> WithdrawAsync(Actor actor, Guid statementId, Guid requestId, string code, string reason, CancellationToken ct);
+
+    Task<RevisionDecisionOutcome> DecideAsync(Actor actor, Guid statementId, Guid requestId, string code, bool approve, string comment,
+        bool confirmSigned, CancellationToken ct);
 }

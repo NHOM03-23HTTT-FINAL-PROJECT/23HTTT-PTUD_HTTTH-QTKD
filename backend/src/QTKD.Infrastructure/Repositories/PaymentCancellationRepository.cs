@@ -142,19 +142,7 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
     private async Task<List<Guid>> CancelStatement(Actor actor, PaymentStatement statement, Guid request, string reason, DateTime now, CancellationToken ct)
     {
         var id = statement.StatementId;
-        var rounds = db.Set<ApprovalRound>().Where(r => r.StatementId == id && r.Result == ApprovalResult.Running);
-        var assignees = await db.Set<ApprovalStep>().Where(s => rounds.Any(r => r.RoundId == s.RoundId) && s.Decision == null && s.AssigneeId != null)
-            .Select(s => s.AssigneeId!.Value).Distinct().ToListAsync(ct);
-        await db.Set<ApprovalStep>().Where(s => rounds.Any(r => r.RoundId == s.RoundId) && s.Decision == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.StepStatus, ApprovalStepStatus.Skipped), ct);
-        await rounds.ExecuteUpdateAsync(s => s.SetProperty(x => x.Result, ApprovalResult.Withdrawn).SetProperty(x => x.EndedAt, now)
-            .SetProperty(x => x.EndReason, "StatementCancelled"), ct);
-        // Payment statements have no signing provider integration yet, so the session and its unsent mail are closed locally.
-        var sessions = db.Set<SigningSession>().Where(s => s.StatementId == id && Active.Contains(s.Status));
-        await db.Set<MailOutbox>().Where(m => sessions.Any(s => s.SigningSessionId == m.SigningSessionId) && m.State != "Sent")
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.State, "Cancelled"), ct);
-        await sessions.ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, SigningStatus.Cancelled).SetProperty(x => x.Reason, reason)
-            .SetProperty(x => x.ResultAt, now), ct);
+        var assignees = await PaymentWorkflow.StopAsync(db, id, ApprovalResult.Withdrawn, "StatementCancelled", reason, now, ct);
         var before = statement.Status;
         statement.Status = PaymentStatus.Cancelled;
         Audit(actor, id, Cancelled, now, before, PaymentStatus.Cancelled, new { requestId = request, reason }, reason);

@@ -50,6 +50,16 @@ public static partial class NotificationKinds
         $"{PaymentRevisionPrefix}{code} đang chờ Giám đốc duyệt; việc duyệt, ký và phát hành bảng tạm dừng.";
     public static string PaymentRevisionWithdrawn(string code, string by, string reason) =>
         $"{PaymentRevisionPrefix}{code} đã được {by} rút. Lý do: {reason}";
+    public static string PaymentRevisionApproved(string code, string comment) =>
+        $"{PaymentRevisionPrefix}{code} đã được Giám đốc duyệt; bảng chuyển sang Yêu cầu sửa để chỉnh sửa. Ý kiến: {comment}";
+    public static string PaymentRevisionAdjust(string code, string comment) =>
+        $"{PaymentRevisionPrefix}{code} đã được Giám đốc duyệt; nội dung đã ký giữ nguyên, hãy lập bảng điều chỉnh. Ý kiến: {comment}";
+    public static string PaymentRevisionStopped(string code) =>
+        $"{PaymentRevisionPrefix}{code} đã được Giám đốc duyệt; lượt duyệt bảng dừng lại.";
+    public static string PaymentRevisionRejected(string code, string comment) =>
+        $"{PaymentRevisionPrefix}{code} không được Giám đốc duyệt; bảng giữ nguyên trạng thái. Ý kiến: {comment}";
+    public static string PaymentRevisionClosed(string code, string status) =>
+        $"{PaymentRevisionPrefix}{code} đã đóng vì bảng đã {status}; bảng không thay đổi.";
     public static string AreaSuspended(string area, string since) => $"Khu vực {area} đã tạm ngưng từ {since}.";
     public static string AreaReopened(string area, string since) => $"Khu vực {area} đã mở lại hoạt động từ {since}.";
     public static string Assigned(string stepLabel, string title) => $"Bạn được phân công {stepLabel} hồ sơ {title}.";

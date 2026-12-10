@@ -15,7 +15,7 @@ using Xunit;
 
 namespace QTKD.IntegrationTests;
 
-public sealed class PaymentCancellationRepositoryTests : IDisposable
+public sealed partial class PaymentCancellationRepositoryTests : IDisposable
 {
     private readonly SqliteConnection connection = new("Data Source=:memory:;Foreign Keys=False");
     private readonly QtkdDbContext db;

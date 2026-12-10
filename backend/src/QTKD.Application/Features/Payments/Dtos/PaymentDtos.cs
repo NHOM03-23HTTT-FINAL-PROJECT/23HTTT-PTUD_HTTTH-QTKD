@@ -208,3 +208,8 @@ public sealed class PaymentRevisionCreate
 }
 
 public sealed record PaymentRevisionWithdraw(string? Reason);
+
+public sealed record PaymentRevisionDecision(bool Approve, string? Comment, bool ConfirmSigned);
+
+public sealed record PendingRevisionItem(Guid RequestId, string Code, string ContractCode, string CustomerName, string BillingPeriod, string Status,
+    decimal TotalAmount, string Source, string Reason, string RequestedBy, DateTime RequestedAt);
