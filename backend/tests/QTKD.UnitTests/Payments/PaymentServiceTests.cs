@@ -364,6 +364,88 @@ public sealed class PaymentServiceTests
         Assert.Equal("CUSTOMER_ALREADY_ANSWERED", resend.Code);
     }
 
+    [Fact]
+    public async Task Edit_applies_new_locked_volume_and_returns_to_draft()
+    {
+        var sent = await SendVolume();
+        repository.Period = repository.Period with { LockedRevision = 4 };
+        repository.Lines[0] = repository.Lines[0] with { Quantity = 1_300 };
+
+        var view = await Service().EditView(accountant, sent.Code, CancellationToken.None);
+
+        Assert.Null(view.Blocker);
+        Assert.True(view.HasChanges);
+        Assert.False(view.NoAmountChange);
+        Assert.Equal(845_000_000m, Assert.Single(view.Lines, l => l.Changed).NewAmount);
+
+        var saved = await Service().SaveEdit(accountant, sent.Code, new(view.Token), CancellationToken.None);
+
+        Assert.Equal("Draft", saved.Status);
+        Assert.Equal(4, repository.Saved!.VolumeRevision);
+        Assert.Equal(1_033_640_000m, saved.Subtotal);
+        Assert.Null(saved.Reconciliation.Volume);
+        Assert.Equal(("PAYMENT_EDIT", PaymentStatus.Calculated, PaymentStatus.Draft), repository.History[^1]);
+    }
+
+    [Fact]
+    public async Task Edit_rejects_stale_token_no_changes_and_other_users()
+    {
+        var draft = await CreateDraft();
+        var view = await Service().EditView(accountant, draft.Code, CancellationToken.None);
+
+        var none = await Assert.ThrowsAsync<BusinessException>(() => Service().SaveEdit(accountant, draft.Code, new(view.Token), CancellationToken.None));
+        Assert.Equal("NO_CHANGES", none.Code);
+
+        repository.Lines[0] = repository.Lines[0] with { Quantity = 1_300 };
+        var stale = await Assert.ThrowsAsync<BusinessException>(() => Service().SaveEdit(accountant, draft.Code, new(view.Token), CancellationToken.None));
+        Assert.Equal("PAYMENT_CHANGED", stale.Code);
+
+        var forbidden = await Assert.ThrowsAsync<BusinessException>(() => Service().EditView(operations, draft.Code, CancellationToken.None));
+        Assert.Equal("FORBIDDEN", forbidden.Code);
+    }
+
+    [Fact]
+    public async Task Submitted_statement_cannot_be_edited_directly()
+    {
+        var draft = await CreateDraft();
+        repository.Saved!.Status = PaymentStatus.Submitted;
+        repository.Lines[0] = repository.Lines[0] with { Quantity = 1_300 };
+
+        var view = await Service().EditView(accountant, draft.Code, CancellationToken.None);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().SaveEdit(accountant, draft.Code, new(view.Token), CancellationToken.None));
+
+        Assert.NotNull(view.Blocker);
+        Assert.Equal("PAYMENT_NOT_EDITABLE", error.Code);
+    }
+
+    [Fact]
+    public async Task Keep_source_needs_basis_and_unchanged_amounts()
+    {
+        var sent = await SendVolume();
+        repository.Period = repository.Period with { LockedRevision = 4 };
+
+        var view = await Service().EditView(accountant, sent.Code, CancellationToken.None);
+        Assert.True(view.NoAmountChange);
+        var missing = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().KeepSource(accountant, sent.Code, new(view.Token, " "), CancellationToken.None));
+        Assert.Equal("VALIDATION", missing.Code);
+
+        var kept = await Service().KeepSource(accountant, sent.Code, new(view.Token, "Chỉ đổi mã khu vực con."), CancellationToken.None);
+
+        Assert.Equal("Calculated", kept.Status);
+        Assert.Null(kept.SourceChange);
+        Assert.Equal(4, repository.Saved!.VolumeRevision);
+        Assert.Equal("Pending", kept.Reconciliation.Volume!.Status);
+        Assert.Equal(("PAYMENT_SOURCE_KEEP", PaymentStatus.Calculated, PaymentStatus.Calculated), repository.History[^1]);
+
+        repository.Period = repository.Period with { LockedRevision = 5 };
+        repository.Lines[0] = repository.Lines[0] with { Quantity = 1_300 };
+        view = await Service().EditView(accountant, sent.Code, CancellationToken.None);
+        var changed = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().KeepSource(accountant, sent.Code, new(view.Token, "Không đổi."), CancellationToken.None));
+        Assert.Equal("AMOUNT_CHANGED", changed.Code);
+    }
+
     private sealed class FakeMail : IPriceMailSender
     {
         public readonly List<string> Sent = [];
@@ -437,8 +519,15 @@ public sealed class PaymentServiceTests
             savedLines = lines.ToList();
         }
 
-        public void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after) =>
+        public void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after, string? valueBefore = null,
+            string? valueAfter = null, string? note = null) =>
             History.Add((action, before, after));
+
+        public Task ReplaceLinesAsync(Guid statementId, IReadOnlyList<PaymentStatementLine> lines, CancellationToken ct)
+        {
+            savedLines = lines.ToList();
+            return Task.CompletedTask;
+        }
 
         public readonly Guid ReviewerId = Guid.NewGuid();
         public readonly Dictionary<Guid, PaymentOperationalLine> Operational = [];
@@ -450,6 +539,8 @@ public sealed class PaymentServiceTests
                 reconciliation.VolumeConfirmedBy is null ? null : "Đỗ Văn Khoa"));
 
         public void AddReconciliation(Reconciliation row) => reconciliation = row;
+
+        public void RemoveReconciliation(Reconciliation row) => reconciliation = null;
 
         public Task<IReadOnlyDictionary<Guid, PaymentOperationalLine>> OperationalAsync(IReadOnlyCollection<Guid> volumeLineIds, CancellationToken ct) =>
             Task.FromResult<IReadOnlyDictionary<Guid, PaymentOperationalLine>>(volumeLineIds.ToDictionary(id => id,

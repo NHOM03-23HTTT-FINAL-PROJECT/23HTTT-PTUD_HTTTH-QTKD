@@ -210,12 +210,20 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         db.AddRange(lines);
     }
 
-    public void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after) =>
+    public void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after, string? valueBefore = null,
+        string? valueAfter = null, string? note = null) =>
         db.AuditLogs.Add(new AuditLog
         {
             LogId = Guid.NewGuid(), EntityType = "PaymentStatement", EntityId = statementId, Action = action, ActorId = actorId,
-            StatusBefore = before?.ToString(), StatusAfter = after.ToString(),
+            StatusBefore = before?.ToString(), StatusAfter = after.ToString(), ValueBefore = valueBefore, ValueAfter = valueAfter, Note = note,
         });
+
+    public async Task ReplaceLinesAsync(Guid statementId, IReadOnlyList<PaymentStatementLine> lines, CancellationToken ct)
+    {
+        db.RemoveRange(await db.Set<PaymentStatementLine>().Where(l => l.StatementId == statementId).ToListAsync(ct));
+        await db.SaveChangesAsync(ct);
+        db.AddRange(lines);
+    }
 
     public async Task<PaymentReconciliationRecord?> ReconciliationAsync(Guid statementId, bool forUpdate, CancellationToken ct)
     {
@@ -233,6 +241,8 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
     }
 
     public void AddReconciliation(Reconciliation reconciliation) => db.Add(reconciliation);
+
+    public void RemoveReconciliation(Reconciliation reconciliation) => db.Remove(reconciliation);
 
     public async Task<IReadOnlyDictionary<Guid, PaymentOperationalLine>> OperationalAsync(IReadOnlyCollection<Guid> volumeLineIds, CancellationToken ct)
     {
