@@ -76,6 +76,8 @@ export type PaymentDetail = {
   checks: PaymentCheckItem[];
   sourceChange: { message: string; newVolumeRevision: number | null; periodUnlocked: boolean } | null;
   warnings: PaymentIssue[];
+  reconciliation: { volume: PaymentVolumeResult | null; priceConfirmedAt: string | null; sentToCustomerAt: string | null };
+  canSendVolume: boolean;
 };
 
 export type PaymentTab = 'all' | 'processing' | 'approval' | 'issued';
@@ -100,3 +102,59 @@ export type PaymentPage = {
   pageSize: number;
   counts: { all: number; processing: number; approval: number; issued: number };
 };
+
+/** Stale: kỳ sản lượng được khóa lại sau khi gửi yêu cầu. */
+export type PaymentVolumeStatus = 'Pending' | 'Confirmed' | 'Discrepancy' | 'Stale';
+
+export type PaymentVolumeResult = {
+  status: PaymentVolumeStatus;
+  requestedBy: string | null;
+  requestedAt: string | null;
+  actorName: string | null;
+  actedAt: string | null;
+  revision: number;
+  note: string | null;
+  discrepancyLineIds: string[];
+};
+
+export type PaymentVolumeLine = {
+  lineId: string;
+  serviceName: string;
+  areaCode: string | null;
+  unit: string;
+  chargedQuantity: number;
+  lockedQuantity: number | null;
+  operationalQuantity: number;
+  document: string | null;
+  difference: number;
+};
+
+export type PaymentVolumeReview = {
+  code: string;
+  statementStatus: PaymentStatus;
+  contractCode: string;
+  customerName: string;
+  billingPeriod: string;
+  volumeRevision: number;
+  result: PaymentVolumeResult;
+  lines: PaymentVolumeLine[];
+  blocker: string | null;
+  canAct: boolean;
+};
+
+export type PaymentVolumeTab = 'pending' | 'done';
+
+export type PaymentVolumeRow = {
+  code: string;
+  customerName: string;
+  contractCode: string;
+  billingPeriod: string;
+  requestedBy: string | null;
+  requestedAt: string | null;
+  status: PaymentVolumeStatus;
+  revision: number;
+  actorName: string | null;
+  actedAt: string | null;
+};
+
+export type PaymentVolumePage = { items: PaymentVolumeRow[]; total: number; page: number; pageSize: number; pending: number; done: number };

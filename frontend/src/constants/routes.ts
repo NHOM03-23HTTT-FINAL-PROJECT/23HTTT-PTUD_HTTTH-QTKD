@@ -54,6 +54,8 @@ export const ROUTES = {
   outputSources: '/san-luong/tiep-nhan',
   outputPeriods: '/san-luong/ky',
   outputReviewQueue: '/san-luong/ky/cho-xem-xet',
+  volumeQueue: '/san-luong/cho-xac-nhan',
+  volumeReview: (code: string) => `/san-luong/cho-xac-nhan/${encodeURIComponent(code)}`,
   outputPeriod: (id: string) => `/san-luong/ky/${id}`,
   outputDetail: (id: string) => `/san-luong/${id}`,
   outputEdit: (id: string) => `/san-luong/${id}/dieu-chinh`,
