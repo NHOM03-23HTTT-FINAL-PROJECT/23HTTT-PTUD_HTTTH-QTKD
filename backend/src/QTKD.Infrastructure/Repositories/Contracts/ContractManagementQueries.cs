@@ -144,10 +144,16 @@ public partial class ContractRepository
                             Renewal = !expiring ? null :
                                 db.Set<AppendixDetails>().Any(d => d.NewContractEndDate > t.End && db.Contracts.Any(a =>
                                     a.ContractId == d.ContractId && a.ParentContractId == t.Contract.ContractId && a.Status != ContractStatus.Cancelled &&
-                                    a.Status != ContractStatus.Rejected && a.Status != ContractStatus.Expired)) ? "appendix-in-progress" :
-                                t.End > t.Contract.EndDate ? "renewed" : "none"
+                                    a.Status != ContractStatus.Rejected && a.Status != ContractStatus.Expired)) ? RenewalState.AppendixInProgress :
+                                t.End > t.Contract.EndDate ? RenewalState.Renewed :
+                                db.Set<ContractNonRenewal>().Any(n => n.ContractId == t.Contract.ContractId && n.SupersededAt == null) ? RenewalState.NotRenewed :
+                                db.Set<RenewalProposal>().Any(p => p.ContractId == t.Contract.ContractId && p.Status == RenewalProposalStatus.Approved) ? RenewalState.Approved :
+                                db.Set<RenewalProposal>().Any(p => p.ContractId == t.Contract.ContractId && RenewalProposalStatus.Open.Contains(p.Status)) ? RenewalState.Proposing :
+                                RenewalState.None
                         };
-        if (expiring && !string.IsNullOrEmpty(query.RenewalStatus)) renewable = renewable.Where(t => t.Renewal == query.RenewalStatus);
+        if (expiring && query.RenewalStatus == RenewalState.None)
+            renewable = renewable.Where(t => RenewalState.WithoutAppendix.Contains(t.Renewal));
+        else if (expiring && !string.IsNullOrEmpty(query.RenewalStatus)) renewable = renewable.Where(t => t.Renewal == query.RenewalStatus);
         var total = await renewable.CountAsync(ct);
         var page = await (from t in renewable
                           let c = t.Contract

@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Alert } from '@/components/feedback/Alert';
-import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { customersApi } from '@/features/customers/api/customersApi';
 import type { Customer } from '@/features/customers/types/customer';
 import { formatDateTime } from '@/utils/format';
 import { contractsApi } from '../api/contractsApi';
-import { ContractActionError, type LockedVolumePeriod, type RenewalStatus } from '../types/contract';
-import { RENEWAL_BADGE } from '../utils/contractStatus';
+import { ContractActionError, type LockedVolumePeriod } from '../types/contract';
 
 type VolumeRow = { period: string; lockedAt: string; service: string; unit: string; quantity: number };
 
@@ -39,7 +37,7 @@ export function ContractPerformance({ code }: { code: string }) {
   }, [code, retry]);
 
   return (
-    <section className="contract-card contract-section">
+    <section className="contract-card contract-section contract-performance">
       <h2>Tình hình thực hiện</h2>
       <h3>Sản lượng · các kỳ đã khóa (bản chốt mới nhất)</h3>
       {load.kind === 'loading' && <p className="contract-loading" role="status">Đang tải sản lượng…</p>}
@@ -101,20 +99,4 @@ export function CustomerContactCard({ customerCode }: { customerCode: string }) 
       )}
     </section>
   );
-}
-
-/** Shown only while the contract is in the expiring list; stays hidden otherwise. */
-export function RenewalBadge({ code }: { code: string }) {
-  const [status, setStatus] = useState<RenewalStatus | null>(null);
-  useEffect(() => {
-    let active = true;
-    contractsApi
-      .list({ query: { documentType: 'contract', keyword: code, status: 'expiring', areaCode: '', contractType: '', page: 1, size: 10 }, variant: 'all' })
-      .then((result) => active && setStatus(result.items.find((item) => item.code === code)?.renewalStatus ?? null))
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [code]);
-  return status && <StatusBadge {...RENEWAL_BADGE[status]} />;
 }

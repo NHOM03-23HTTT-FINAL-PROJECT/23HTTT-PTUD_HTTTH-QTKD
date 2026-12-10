@@ -21,6 +21,8 @@ import { ContractCustomerListPage } from '@/features/customers/pages/ContractCus
 import { ApprovalInboxPage } from '@/features/contracts/pages/ApprovalInboxPage';
 import { ContractCreatePage } from '@/features/contracts/pages/ContractCreatePage';
 import { ContractDetailPage } from '@/features/contracts/pages/ContractDetailPage';
+import { RenewalProposalFormPage } from '@/features/contracts/pages/RenewalProposalFormPage';
+import { RenewalProposalPage } from '@/features/contracts/pages/RenewalProposalPage';
 import { ContractReviewPage } from '@/features/contracts/pages/ContractReviewPage';
 import { CoordinationInboxPage } from '@/features/contracts/pages/LegalCoordinationPanel';
 import { ContractEditPage } from '@/features/contracts/pages/ContractEditPage';
@@ -132,6 +134,9 @@ export function AppRoutes() {
             <Route path="/phu-luc/:code/gui-ky" element={<BusinessRoute permission="contracts.create" apiReady label="Gửi ký phụ lục"><SigningCreatePage kind="appendix" /></BusinessRoute>} />
             <Route path="/hop-dong/:code/gui-ky" element={<BusinessRoute permission="contracts.create" apiReady label="Gửi ký hợp đồng"><SigningCreatePage /></BusinessRoute>} />
             <Route path="/phu-luc/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady label="Theo dõi ký phụ lục"><SigningProgressPage kind="appendix" /></BusinessRoute>} />
+            <Route path="/hop-dong/:code/de-xuat-gia-han" element={<BusinessRoute permission="contracts.create" apiReady label="Đề xuất gia hạn"><RenewalProposalFormPage /></BusinessRoute>} />
+            <Route path="/de-xuat-gia-han/:code" element={<BusinessRoute permission="contracts.view" apiReady label="Đề xuất gia hạn"><RenewalProposalPage /></BusinessRoute>} />
+            <Route path="/de-xuat-gia-han/:proposalCode/sua" element={<BusinessRoute permission="contracts.create" apiReady label="Sửa đề xuất gia hạn"><RenewalProposalFormPage /></BusinessRoute>} />
             <Route path="/hop-dong/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady label="Theo dõi ký hợp đồng"><SigningProgressPage /></BusinessRoute>} />
             <Route path={ROUTES.priceLists} element={<BusinessRoute permission={can('contracts.view') ? 'contracts.view' : 'prices.view'} apiReady label="Danh sách bảng giá"><PriceListListPage /></BusinessRoute>} />
             <Route path={ROUTES.contractCustomers} element={<BusinessRoute permission="contracts.view" apiReady label="Tra cứu khách hàng"><ContractCustomerListPage /></BusinessRoute>} />
