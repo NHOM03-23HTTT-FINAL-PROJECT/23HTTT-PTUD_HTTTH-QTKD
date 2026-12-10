@@ -122,6 +122,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         { ...OUTPUT_LIST, label: 'Tiếp nhận dữ liệu khu vực', path: ROUTES.outputSources, icon: 'inbox', permission: 'outputs.create' },
         { ...OUTPUT_LIST, label: 'Chuẩn bị khóa kỳ', path: ROUTES.outputPeriods, icon: 'lock', permission: 'outputs.submit' },
         { ...OUTPUT_LIST, label: 'Kỳ chờ xem xét', path: ROUTES.outputReviewQueue, icon: 'inbox', permission: 'outputs.lock' },
+        { ...OUTPUT_LIST, label: 'Chờ xác nhận sản lượng', path: ROUTES.volumeQueue, icon: 'inbox', permission: 'payments.confirm-volume' },
       ],
     },
   ],

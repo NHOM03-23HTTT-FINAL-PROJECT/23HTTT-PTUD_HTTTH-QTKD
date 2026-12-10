@@ -1280,7 +1280,9 @@
         "customer_result": "Agreed",
         "customer_feedback": "Đồng ý số liệu demo.",
         "reconciled_by": "00000000-0000-4000-8000-0000000007d5",
-        "completed_at": "2026-11-01T02:30:00.000Z"
+        "completed_at": "2026-11-01T02:30:00.000Z",
+        "volume_status": "Confirmed",
+        "volume_revision": 1
       }
     ],
     "change_request": [

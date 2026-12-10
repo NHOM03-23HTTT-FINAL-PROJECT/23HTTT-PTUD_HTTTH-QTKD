@@ -226,8 +226,72 @@
   color: var(--text-secondary);
 }
 
+.data-table__cell:has(> .pay-sub, > .pay-note) {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
 @media (max-width: 1100px) {
   .pay-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.pay-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pay-recon {
+  display: grid;
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.pay-recon li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pay-pick {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.pay-pick legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.pay-pick label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 1100px) {
+  .pay-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pay-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.pay-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
 }

@@ -21,7 +21,7 @@ Người dùng chọn "Đối soát đơn giá và số liệu" trên màn hình
 ## Tiền điều kiện
 
 - Người dùng đã đăng nhập (UC-CHUNG-01) và có quyền đối soát bảng thanh toán.
-- Bảng thanh toán ở trạng thái Đã tính tiền và sản lượng đã được Phòng Khai thác xác nhận (SYS-PAY-02).
+- Bảng thanh toán ở trạng thái Đã tính tiền và sản lượng đã được Phòng Khai thác xác nhận (SYS-PAY-02-02).
 - Kỳ sản lượng đang khóa và không có thay đổi dữ liệu nguồn chưa xử lý.
 
 ## Hậu điều kiện
@@ -54,7 +54,7 @@ Người dùng chọn "Đối soát đơn giá và số liệu" trên màn hình
 ### A3 — Dữ liệu nguồn thay đổi khi đang đối soát (tại bước 3)
 
 - Khi kỳ sản lượng được khóa lại với phiên bản mới hoặc có bảng giá cập nhật có hiệu lực trong kỳ (có thể xảy ra từ bước 3 đến bước 11), hệ thống tạm dừng đối soát, highlight các dòng bị ảnh hưởng và thông báo cho Nhân viên Kế toán xử lý theo SYS-PAY-14 (A1).
-- Nếu bảng được cập nhật, kết quả đối soát cũ không còn giá trị và phải thực hiện lại từ SYS-PAY-02. Nếu kết luận không cần điều chỉnh, các kết quả đã lưu được giữ và người dùng tiếp tục theo A2.
+- Nếu bảng được cập nhật, kết quả đối soát cũ không còn giá trị và phải thực hiện lại từ SYS-PAY-02-01. Nếu kết luận không cần điều chỉnh, các kết quả đã lưu được giữ và người dùng tiếp tục theo A2.
 
 ### A4 — Đơn giá không khớp (tại bước 4)
 
@@ -79,7 +79,7 @@ Người dùng chọn "Đối soát đơn giá và số liệu" trên màn hình
 
 ### E2.2 – Bảng chưa đủ điều kiện đối soát (tại bước 2)
 
-- Bảng không ở Đã tính tiền hoặc sản lượng chưa được xác nhận: hệ thống nêu rõ nguyên nhân; nếu thiếu xác nhận sản lượng, hướng dẫn thực hiện SYS-PAY-02.
+- Bảng không ở Đã tính tiền hoặc sản lượng chưa được xác nhận: hệ thống nêu rõ nguyên nhân; nếu thiếu xác nhận sản lượng, hướng dẫn thực hiện SYS-PAY-02-01.
 
 ### E2.3 – Kỳ đang mở khóa hoặc còn thay đổi dữ liệu nguồn chưa xử lý (tại bước 2)
 

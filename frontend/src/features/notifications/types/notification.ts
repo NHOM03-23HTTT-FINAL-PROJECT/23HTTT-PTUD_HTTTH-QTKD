@@ -13,7 +13,8 @@ export type NotificationKind =
   | 'CoordinationRequested'
   | 'CoordinationReplied'
   | 'CancellationRequest'
-  | 'AreaStatusChanged';
+  | 'AreaStatusChanged'
+  | 'VolumeReconciliation';
 
 export type NotificationRecordType =
   | 'Contract'

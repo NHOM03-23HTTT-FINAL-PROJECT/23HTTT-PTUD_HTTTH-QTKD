@@ -12,7 +12,7 @@ Nhân viên Kế toán.
 
 ## Mục tiêu
 
-Chỉnh sửa bảng thanh toán khi có sai sót, bị trả về hoặc dữ liệu nguồn thay đổi, để số liệu đúng trước khi trình duyệt lại. Bảng chưa trình duyệt hoặc đang Yêu cầu sửa được sửa trực tiếp; bảng đã trình duyệt chỉ được lập yêu cầu chỉnh sửa và chờ Giám đốc duyệt.
+Chỉnh sửa bảng thanh toán khi có sai sót, bị trả về hoặc dữ liệu nguồn thay đổi, để số liệu đúng trước khi trình duyệt lại. Bảng chưa trình duyệt hoặc đang Yêu cầu sửa được sửa trực tiếp; bảng đã trình duyệt phải lập yêu cầu chỉnh sửa (SYS-PAY-19) và chờ Giám đốc duyệt (SYS-PAY-18).
 
 ## Kích hoạt
 
@@ -22,14 +22,13 @@ Chỉnh sửa bảng thanh toán khi có sai sót, bị trả về hoặc dữ l
 ## Tiền điều kiện
 
 - Người dùng đã đăng nhập (UC-CHUNG-01) và có quyền chỉnh sửa bảng thanh toán.
-- Bảng ở trạng thái Nháp, Đã tính tiền, Đã đối soát hoặc Yêu cầu sửa (sửa trực tiếp); hoặc Trình duyệt, Đã duyệt, Đang ký, Ký hoàn tất, Phát hành (lập yêu cầu chỉnh sửa, A2).
+- Bảng ở trạng thái Nháp, Đã tính tiền, Đã đối soát hoặc Yêu cầu sửa. Bảng đã trình duyệt trở đi được xử lý theo A2.
 - Riêng A1: hệ thống tự phát hiện bảng bị ảnh hưởng ở mọi trạng thái, trừ Bị từ chối, Đã hủy và bảng gốc đã có bảng điều chỉnh được phát hành.
 
 ## Hậu điều kiện
 
-- Thành công: số liệu mới được lưu, phí được tính lại và bảng chuyển sang Đã tính tiền. Kết quả tính tiền và đối soát trước đó không còn giá trị; bảng phải đối soát lại từ SYS-PAY-02 và trình duyệt lại bằng lượt duyệt mới.
+- Thành công: số liệu mới được lưu, phí được tính lại và bảng chuyển sang Đã tính tiền. Kết quả tính tiền và đối soát trước đó không còn giá trị; bảng phải đối soát lại từ SYS-PAY-02-01 và trình duyệt lại bằng lượt duyệt mới.
 - Đã lưu nhưng chưa xác nhận lại tính tiền: bảng ở trạng thái Nháp.
-- Trường hợp A2: yêu cầu chỉnh sửa được lưu ở tình trạng Chờ duyệt và chờ Giám đốc duyệt (SYS-PAY-18); trạng thái và số liệu bảng chưa thay đổi.
 - Trường hợp A1: kết quả đối chiếu dữ liệu nguồn cũ và mới cùng cách xử lý được lưu để truy vết.
 - Thất bại: số liệu và trạng thái trước đó được giữ nguyên.
 
@@ -44,7 +43,7 @@ Chỉnh sửa bảng thanh toán khi có sai sót, bị trả về hoặc dữ l
 7. Hệ thống lưu số liệu và dữ liệu nguồn được dùng, chuyển bảng về Nháp (nếu chưa ở Nháp), hủy hiệu lực kết quả tính tiền và đối soát trước đó, ghi lịch sử trạng thái nếu trạng thái thay đổi.
 8. Người dùng kiểm tra bảng đã tính lại và chọn "Xác nhận kết quả tính tiền".
 9. Hệ thống kiểm tra đủ dòng dịch vụ, mọi dòng có đơn giá và tổng tiền không âm (PAY-04); kỳ sản lượng đang khóa và không có thay đổi dữ liệu nguồn chưa xử lý.
-10. Hệ thống chuyển bảng sang Đã tính tiền, ghi lịch sử trạng thái, hiển thị "Chỉnh sửa bảng thanh toán thành công" và nhắc đối soát lại từ SYS-PAY-02.
+10. Hệ thống chuyển bảng sang Đã tính tiền, ghi lịch sử trạng thái, hiển thị "Chỉnh sửa bảng thanh toán thành công" và nhắc đối soát lại từ SYS-PAY-02-01.
 
 ## Dòng thay thế
 
@@ -66,13 +65,13 @@ Chỉnh sửa bảng thanh toán khi có sai sót, bị trả về hoặc dữ l
 ### A1.2 — Bảng đang Trình duyệt, Đã duyệt hoặc Đang ký (tại bước 1)
 
 - Hệ thống hiển thị cảnh báo cho Nhân viên Kế toán và người được giao ở bước duyệt hiện tại hoặc Giám đốc (khi bảng đang ký); không cho duyệt, gửi ký hoặc ký cho đến khi cảnh báo được xử lý.
-- Nếu cần cập nhật, người dùng lập yêu cầu chỉnh sửa theo A2; hệ thống điền sẵn nguồn thay đổi và nội dung chênh lệch. Khi Giám đốc duyệt yêu cầu (SYS-PAY-18), bảng chuyển sang Yêu cầu sửa và người dùng thực hiện A1.1.
+- Nếu cần cập nhật, người dùng thực hiện use case Lập yêu cầu chỉnh sửa (SYS-PAY-19); hệ thống điền sẵn nguồn thay đổi và nội dung chênh lệch. Khi Giám đốc duyệt yêu cầu (SYS-PAY-18), bảng chuyển sang Yêu cầu sửa và người dùng thực hiện A1.1.
 - Nếu không làm thay đổi số tiền, người dùng thực hiện A1.4.
 
 ### A1.3 — Bảng Ký hoàn tất hoặc Phát hành (tại bước 1)
 
 - Hệ thống chỉ highlight trong màn hình đối chiếu, giữ nguyên nội dung đã ký.
-- Nếu cần điều chỉnh, người dùng lập yêu cầu chỉnh sửa theo A2; hệ thống điền sẵn nguồn thay đổi, dữ liệu cũ và mới. Khi Giám đốc duyệt yêu cầu (SYS-PAY-18), bảng điều chỉnh được lập theo SYS-PAY-01 (A1); hệ thống lưu liên kết và đóng cảnh báo.
+- Nếu cần điều chỉnh, người dùng thực hiện use case Lập yêu cầu chỉnh sửa (SYS-PAY-19); hệ thống điền sẵn nguồn thay đổi, dữ liệu cũ và mới. Khi Giám đốc duyệt yêu cầu (SYS-PAY-18), bảng điều chỉnh được lập theo SYS-PAY-01 (A1); hệ thống lưu liên kết và đóng cảnh báo.
 - Nếu yêu cầu không được duyệt, cảnh báo được mở lại.
 
 ### A1.4 — Không làm thay đổi nghĩa vụ thanh toán (tại bước 1)
@@ -81,11 +80,9 @@ Chỉnh sửa bảng thanh toán khi có sai sót, bị trả về hoặc dữ l
 - Hệ thống kiểm tra lại quyền, trạng thái bảng, kỳ sản lượng đang khóa và dữ liệu nguồn hiện hành; lưu kết luận, căn cứ, người thực hiện, thời điểm, nguồn thay đổi, dữ liệu cũ và mới, rồi đóng cảnh báo. Trạng thái và số liệu của bảng giữ nguyên.
 - Kết luận chỉ áp dụng cho thay đổi đã đối chiếu. Use Case kết thúc.
 
-### A2 — Bảng đã trình duyệt: lập yêu cầu chỉnh sửa (tại bước 2)
+### A2 — Bảng đã trình duyệt (tại bước 2)
 
-- Áp dụng cho bảng Trình duyệt, Đã duyệt, Đang ký, Ký hoàn tất hoặc Phát hành. Hệ thống không cho sửa trực tiếp mà hiển thị biểu mẫu "Yêu cầu chỉnh sửa" gồm thông tin bảng, trạng thái, ô nhập nội dung sai sót và lý do.
-- Người dùng nhập nội dung, lý do và chọn "Gửi yêu cầu".
-- Hệ thống kiểm tra nội dung bắt buộc, lưu yêu cầu ở tình trạng Chờ duyệt, tạm dừng các thao tác duyệt, ký và phát hành trên bảng, thông báo cho Giám đốc duyệt yêu cầu (SYS-PAY-18) và hiển thị "Gửi yêu cầu chỉnh sửa thành công". Trạng thái và số liệu bảng chưa thay đổi. Use Case kết thúc.
+- Bảng Trình duyệt, Đã duyệt, Đang ký, Ký hoàn tất hoặc Phát hành: hệ thống không cho sửa trực tiếp; người dùng thực hiện use case Lập yêu cầu chỉnh sửa (SYS-PAY-19). Use Case kết thúc.
 
 ### A4 — Dữ liệu nguồn hiện hành chưa đúng thực tế (tại bước 4)
 
@@ -138,22 +135,6 @@ Chỉnh sửa bảng thanh toán khi có sai sót, bị trả về hoặc dữ l
 ### E2.2 – Bảng Bị từ chối hoặc Đã hủy (tại bước 2)
 
 - Hệ thống không cho sửa; nếu vẫn cần thu phí, hướng dẫn lập bảng mới theo SYS-PAY-01.
-
-### E2.3 – Thiếu nội dung hoặc lý do yêu cầu chỉnh sửa (tại A2, bước 2)
-
-- Hệ thống yêu cầu bổ sung và không gửi yêu cầu.
-
-### E2.4 – Bảng đã có yêu cầu chỉnh sửa hoặc yêu cầu hủy đang chờ duyệt (tại A2, bước 2)
-
-- Hệ thống hiển thị yêu cầu đang chờ và không tạo thêm yêu cầu.
-
-### E2.5 – Không thể lưu yêu cầu chỉnh sửa (tại A2, bước 2)
-
-- Hệ thống thông báo lỗi, không ghi nhận yêu cầu dở dang hoặc yêu cầu trùng; trạng thái bảng giữ nguyên.
-
-### E2.6 – Gửi thông báo cho Giám đốc thất bại (tại A2, bước 2)
-
-- Yêu cầu vẫn được lưu và hiển thị trong danh sách chờ duyệt của Giám đốc; hệ thống ghi nhận thông báo cần gửi lại (APR-07).
 
 ### E6.1 – Dòng dịch vụ hoặc đơn giá không khớp dữ liệu nguồn hiện hành (tại bước 6)
 

@@ -224,6 +224,8 @@ public sealed class DatabaseToolingTests
             ["approval_round"] = ["end_reason", "price_list_id"],
             ["approval_step"] = ["assigned_by"],
             ["payment_statement"] = ["payment_statement_code", "volume_period_version_id", "volume_revision"],
+            ["reconciliation"] = ["customer_contact_name", "customer_email", "customer_result_at", "customer_result_by", "discrepancy_line_ids", "price_checked_by",
+                "price_mismatch_at", "reconcile_note", "volume_requested_at", "volume_requested_by", "volume_revision", "volume_status"],
         };
         foreach (var (table, columns) in tables)
         {
@@ -232,11 +234,12 @@ public sealed class DatabaseToolingTests
             Assert.Equal(additions.GetValueOrDefault(table, []), actual.Except(columns).Order().ToArray());
         }
         // Dictionary FKs; user_account.role → role_definition and the two raw-SQL contract FKs came later.
-        var later = new HashSet<string> { "user_account.role", "contract.owning_department_id", "contract.cancelled_by", "customer.created_by", "customer.status_confirmed_by",
+         var later = new HashSet<string> { "user_account.role", "contract.owning_department_id", "contract.cancelled_by", "customer.created_by", "customer.status_confirmed_by",
             "price_list.owner_id", "price_list.recipient_contact_id", "price_list.parent_price_list_id", "price_list.appendix_contract_id", "price_list.cancelled_by",
             "price_list_line.contract_item_id", "price_list_line.contract_id", "approval_round.price_list_id", "approval_step.assigned_by",
             "attachment.volume_line_id", "attachment.renewal_proposal_id", "volume_line.area_source_id", "volume_line.confirmed_by", "volume_line.recorded_by",
-            "volume_period.submitted_by", "volume_period.active_unlock_id", "payment_statement.volume_period_version_id" };
+            "volume_period.submitted_by", "volume_period.active_unlock_id", "payment_statement.volume_period_version_id",
+            "reconciliation.volume_requested_by", "reconciliation.price_checked_by", "reconciliation.customer_result_by" };
         var fks = source["foreignKeys"]!.AsArray().Select(f => $"{f!["table"]}.{f["column"]}->{f["target"]}").Order().ToArray();
         var actualFks = entities.Where(e => tables.ContainsKey(e.Key)).SelectMany(e => e.Value.GetForeignKeys()
                 .Select(fk => (Column: $"{e.Key}.{fk.Properties[0].GetColumnName()}", Target: fk.PrincipalEntityType.GetTableName())))

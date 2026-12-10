@@ -76,6 +76,54 @@ export type PaymentDetail = {
   checks: PaymentCheckItem[];
   sourceChange: { message: string; newVolumeRevision: number | null; periodUnlocked: boolean } | null;
   warnings: PaymentIssue[];
+  reconciliation: {
+    volume: PaymentVolumeResult | null;
+    priceConfirmedAt: string | null;
+    priceMismatch: boolean;
+    sentToCustomerAt: string | null;
+    customerResult: PaymentCustomerResult | null;
+  };
+  canSendVolume: boolean;
+  canReconcile: boolean;
+  canEdit: boolean;
+};
+
+export type PaymentEditLine = {
+  volumeLineId: string;
+  serviceName: string;
+  areaCode: string | null;
+  unit: string;
+  oldQuantity: number | null;
+  newQuantity: number | null;
+  oldUnitPrice: number | null;
+  newUnitPrice: number | null;
+  oldAmount: number | null;
+  newAmount: number | null;
+  changed: boolean;
+};
+
+export type PaymentEditView = {
+  code: string;
+  status: PaymentStatus;
+  contractCode: string;
+  customerName: string;
+  billingPeriod: string;
+  reasons: string[];
+  volumeRevision: number;
+  newVolumeRevision: number | null;
+  priceList: string;
+  newPriceList: string | null;
+  lines: PaymentEditLine[];
+  subtotal: number;
+  taxAmount: number;
+  totalAmount: number;
+  newSubtotal: number | null;
+  newTaxAmount: number | null;
+  newTotalAmount: number | null;
+  hasChanges: boolean;
+  noAmountChange: boolean;
+  blocker: string | null;
+  token: string;
 };
 
 export type PaymentTab = 'all' | 'processing' | 'approval' | 'issued';
@@ -99,4 +147,103 @@ export type PaymentPage = {
   page: number;
   pageSize: number;
   counts: { all: number; processing: number; approval: number; issued: number };
+};
+
+/** Stale: kỳ sản lượng được khóa lại sau khi gửi yêu cầu. */
+export type PaymentVolumeStatus = 'Pending' | 'Confirmed' | 'Discrepancy' | 'Stale';
+
+export type PaymentVolumeResult = {
+  status: PaymentVolumeStatus;
+  requestedBy: string | null;
+  requestedAt: string | null;
+  actorName: string | null;
+  actedAt: string | null;
+  revision: number;
+  note: string | null;
+  discrepancyLineIds: string[];
+};
+
+export type PaymentVolumeLine = {
+  lineId: string;
+  serviceName: string;
+  areaCode: string | null;
+  unit: string;
+  chargedQuantity: number;
+  lockedQuantity: number | null;
+  operationalQuantity: number;
+  document: string | null;
+  difference: number;
+};
+
+export type PaymentVolumeReview = {
+  code: string;
+  statementStatus: PaymentStatus;
+  contractCode: string;
+  customerName: string;
+  billingPeriod: string;
+  volumeRevision: number;
+  result: PaymentVolumeResult;
+  lines: PaymentVolumeLine[];
+  blocker: string | null;
+  canAct: boolean;
+};
+
+export type PaymentVolumeTab = 'pending' | 'done';
+
+export type PaymentVolumeRow = {
+  code: string;
+  customerName: string;
+  contractCode: string;
+  billingPeriod: string;
+  requestedBy: string | null;
+  requestedAt: string | null;
+  status: PaymentVolumeStatus;
+  revision: number;
+  actorName: string | null;
+  actedAt: string | null;
+};
+
+export type PaymentVolumePage = { items: PaymentVolumeRow[]; total: number; page: number; pageSize: number; pending: number; done: number };
+
+export type PaymentCustomerResult = 'Agreed' | 'Disagreed';
+
+export type PaymentPriceLine = {
+  lineId: string;
+  serviceName: string;
+  areaCode: string | null;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  listPrice: number | null;
+  matched: boolean;
+};
+
+export type PaymentReconcileView = {
+  code: string;
+  status: PaymentStatus;
+  contractCode: string;
+  customerName: string;
+  billingPeriod: string;
+  priceList: string;
+  subtotal: number;
+  taxAmount: number;
+  totalAmount: number;
+  volume: PaymentVolumeResult | null;
+  price: { status: 'Unchecked' | 'Matched' | 'Mismatched'; actorName: string | null; at: string | null; note: string | null };
+  lines: PaymentPriceLine[];
+  customer: {
+    sentAt: string | null;
+    contactName: string | null;
+    email: string | null;
+    result: PaymentCustomerResult | null;
+    feedback: string | null;
+    recordedBy: string | null;
+    recordedAt: string | null;
+  };
+  contacts: { name: string; email: string; primary: boolean }[];
+  missing: string[];
+  blocker: string | null;
+  note: string | null;
+  reconciledBy: string | null;
+  reconciledAt: string | null;
 };

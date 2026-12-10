@@ -24,7 +24,32 @@ public interface IPaymentRepository
 
     void Add(PaymentStatement statement, IReadOnlyList<PaymentStatementLine> lines);
 
-    void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after);
+    void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after, string? valueBefore = null,
+        string? valueAfter = null, string? note = null);
+
+    /// <summary>Replaces every line of the statement.</summary>
+    Task ReplaceLinesAsync(Guid statementId, IReadOnlyList<PaymentStatementLine> lines, CancellationToken ct);
+
+    /// <summary>With forUpdate the row is tracked and locked until the transaction ends.</summary>
+    Task<PaymentReconciliationRecord?> ReconciliationAsync(Guid statementId, bool forUpdate, CancellationToken ct);
+
+    void AddReconciliation(Reconciliation reconciliation);
+
+    void RemoveReconciliation(Reconciliation reconciliation);
+
+    /// <summary>Current operational quantity and source document of each volume line.</summary>
+    Task<IReadOnlyDictionary<Guid, PaymentOperationalLine>> OperationalAsync(IReadOnlyCollection<Guid> volumeLineIds, CancellationToken ct);
+
+    /// <summary>Active operations staff assigned to the statement's areas, or the operations managers when nobody is assigned.</summary>
+    Task<IReadOnlyList<Guid>> VolumeReviewersAsync(Guid statementId, DateTime now, CancellationToken ct);
+
+    /// <summary>Assignee limits the queue to statements with a line in an area currently assigned to that user.</summary>
+    Task<(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Pending, int Done)> VolumeQueueAsync(PaymentVolumeQuery query, Guid? assignee,
+        DateTime now, CancellationToken ct);
+    Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct);
+    Task<IReadOnlyList<PaymentCustomerContact>> ContactsAsync(Guid customerId, CancellationToken ct);
+
+    void Notify(Guid recipient, Guid statementId, string text, DateTime now);
 
     Task SaveAsync(CancellationToken ct);
 
@@ -71,3 +96,8 @@ public sealed record PaymentStatementRecord(
     IReadOnlyList<PaymentStatementLineRecord> Lines);
 
 public sealed record PaymentStatementLineRecord(PaymentStatementLine Line, string ServiceName, string? AreaCode, string Unit, decimal TaxRate);
+
+public sealed record PaymentReconciliationRecord(Reconciliation Row, string? RequestedByName, string? ActorName, string? PriceByName = null,
+    string? CustomerByName = null, string? ReconciledByName = null);
+
+public sealed record PaymentOperationalLine(decimal Quantity, string? Document);
