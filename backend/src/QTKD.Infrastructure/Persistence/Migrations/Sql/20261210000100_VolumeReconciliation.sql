@@ -14,7 +14,7 @@ ALTER TABLE qtkd.reconciliation
   ADD CONSTRAINT reconciliation_volume_status_check CHECK (volume_status IN ('Pending', 'Confirmed', 'Discrepancy')),
   ADD CONSTRAINT reconciliation_volume_revision_positive CHECK (volume_revision > 0),
   ADD CONSTRAINT reconciliation_discrepancy_note_check CHECK (volume_status IS DISTINCT FROM 'Discrepancy' OR nullif(btrim(discrepancy_note), '') IS NOT NULL),
-  ADD CONSTRAINT reconciliation_volume_requested_by_fkey FOREIGN KEY (volume_requested_by) REFERENCES qtkd.user_account (user_id) ON DELETE RESTRICT;
+  ADD CONSTRAINT reconciliation_volume_requested_by_fkey FOREIGN KEY (volume_requested_by) REFERENCES qtkd.user_account (user_account_id) ON DELETE RESTRICT;
 CREATE INDEX reconciliation_volume_requested_by_idx ON qtkd.reconciliation (volume_requested_by);
 
 INSERT INTO qtkd.permission (permission_code, name) VALUES
