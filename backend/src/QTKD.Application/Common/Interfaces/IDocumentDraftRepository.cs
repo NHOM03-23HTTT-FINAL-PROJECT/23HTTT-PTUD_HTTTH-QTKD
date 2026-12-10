@@ -4,7 +4,7 @@ namespace QTKD.Application.Common.Interfaces;
 public interface IDocumentDraftRepository
 {
     Task<StoredDocumentDraft?> GetAsync(Guid userId, string formKey, CancellationToken ct);
-    Task SaveAsync(Guid userId, StoredDocumentDraft draft, CancellationToken ct);
+    Task<bool> SaveAsync(Guid userId, StoredDocumentDraft draft, int? expectedVersion, CancellationToken ct);
     Task DeleteAsync(Guid userId, string formKey, CancellationToken ct);
 }
 

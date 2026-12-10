@@ -5,7 +5,7 @@ export type OutputOptions = {
   areas: Choice[];
 };
 
-export type OutputFilters = { customerId: string; contractId: string; serviceId: string; areaId: string; from: string; to: string; status: string };
+export type OutputFilters = { customerId: string; contractId: string; serviceId: string; areaId: string; from: string; to: string; status: string; code: string };
 export type OutputFilterOptions = OutputOptions & { customers: Choice[]; statuses: string[] };
 export type OutputInputOptions = OutputOptions & {
   pairs: { serviceId: string; areaId: string | null }[];
@@ -46,6 +46,7 @@ export type OutputLine = Omit<OutputDraft, 'unit' | 'performedAt'> & {
   customer: string;
   billingPeriod: string;
   periodStatus: string;
+  inUnlockScope?: boolean;
   service: string;
   unit: string | null;
   performedAt: string | null;
@@ -80,6 +81,9 @@ export type OutputPeriod = {
 };
 
 export type PeriodDetail = {
+  snapshotVersionId?: string | null;
+  activeUnlockId?: string | null;
+  blockerDetails?: import('./unlock').LockBlocker[];
   period: OutputPeriod;
   lines: OutputLine[];
   warnings: string[];

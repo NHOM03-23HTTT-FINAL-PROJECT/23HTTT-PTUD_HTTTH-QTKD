@@ -10,6 +10,7 @@ public sealed class VolumeLine
     public Guid? AreaId { get; set; }
     public decimal Quantity { get; set; }
     public string? RecordCode { get; set; }
+    public string PublicCode { get; set; } = null!;
     public string? Unit { get; set; }
     public DateTime? PerformedAt { get; set; }
     public string? SourceKind { get; set; }

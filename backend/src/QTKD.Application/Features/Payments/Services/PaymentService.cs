@@ -141,7 +141,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
             issues.Add(new("PRICE_LIST_MISSING", $"Hợp đồng {contract.Code} chưa có bảng giá Effective áp dụng trong kỳ {label}. Đã thông báo Phòng Kinh doanh bổ sung."));
 
         var volume = source.Period;
-        if (volume is not { Status: VolumeStatus.Locked, LockedRevision: not null })
+        if (volume is not { IsLockedForBilling: true, LockedRevision: not null })
             issues.Add(new("PERIOD_NOT_LOCKED", volume is null || volume.LockedRevision is null
                 ? $"Kỳ sản lượng {label} chưa khóa. Không thể lập bảng thanh toán từ sản lượng chưa khóa. Đề nghị Phòng Khai thác hoàn tất xác nhận và khóa kỳ."
                 : $"Kỳ sản lượng {label} đang mở khóa để điều chỉnh. Đề nghị Phòng Khai thác hoàn tất xác nhận và khóa lại kỳ."));
@@ -163,7 +163,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
 
         var canCreate = issues.Count == 0;
         PaymentPreview? preview = null;
-        if (volume is { Status: VolumeStatus.Locked, LockedRevision: { } revision })
+        if (volume is { IsLockedForBilling: true, LockedRevision: { } revision })
             preview = new(revision, volume.LockedByName, volume.LockedAt, PriceListLabel(source.Lines),
                 source.Lines.Select(l => new PaymentPreviewLine(l.VolumeLineId, l.ServiceName, l.AreaCode, l.Unit, l.Quantity, l.Price?.UnitPrice)).ToList(),
                 Token(revision, source.Lines));
@@ -236,7 +236,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         var covered = record.Lines.Select(l => l.Line.VolumeLineId).ToHashSet();
         var missingLines = source.Lines.Count(l => !covered.Contains(l.VolumeLineId));
         var unpriced = source.Lines.Where(l => l.Price is null && covered.Contains(l.VolumeLineId)).Select(LineLabel).ToList();
-        var locked = source.Period is { Status: VolumeStatus.Locked } && source.Period.LockedRevision == s.VolumeRevision;
+        var locked = source.Period is { IsLockedForBilling: true } && source.Period.LockedRevision == s.VolumeRevision;
         return
         [
             new("LINES", missingLines == 0
@@ -246,7 +246,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
                 unpriced.Count == 0),
             new("TOTAL", s.TotalAmount >= 0 ? $"Tổng tiền không âm: {Money(s.TotalAmount)} ₫" : "Tổng tiền âm", s.TotalAmount >= 0),
             new("PERIOD", locked ? $"Kỳ {label} đang khóa, không có điều chỉnh chưa xử lý"
-                : source.Period is { Status: VolumeStatus.Locked } ? $"Kỳ {label} đã khóa lại với phiên bản mới, có thay đổi chưa xử lý"
+                : source.Period is { IsLockedForBilling: true } ? $"Kỳ {label} đã khóa lại với phiên bản mới, có thay đổi chưa xử lý"
                 : $"Kỳ {label} đang mở khóa", locked),
         ];
     }
@@ -255,7 +255,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
     {
         var s = record.Statement;
         var label = PeriodLabel(s.BillingPeriod);
-        if (source.Period is not { Status: VolumeStatus.Locked })
+        if (source.Period is not { IsLockedForBilling: true })
             return new($"Kỳ sản lượng {label} đang mở khóa để điều chỉnh. Vui lòng chờ kỳ được khóa lại.", null, true);
         var revision = source.Period.LockedRevision;
         var current = source.Lines.ToDictionary(l => l.VolumeLineId);

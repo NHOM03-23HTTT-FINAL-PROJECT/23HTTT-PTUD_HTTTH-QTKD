@@ -6,6 +6,7 @@ type ToastMessage = {
   id: number;
   title: string;
   description?: string;
+  appearance?: 'output-decision';
 };
 
 type ToastContextValue = {
@@ -49,9 +50,9 @@ function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: 
   }, [toast.id, onDismiss]);
 
   return (
-    <div className="toast" role="status" onClick={() => onDismiss(toast.id)}>
+    <div className={toast.appearance ? `toast toast--${toast.appearance}` : 'toast'} role="status" onClick={() => onDismiss(toast.id)}>
       <span className="toast__icon">
-        <Icon name="check" />
+        <Icon name="check" size={toast.appearance === 'output-decision' ? 18 : 20} />
       </span>
       <div className="toast__text">
         <p className="toast__title">{toast.title}</p>

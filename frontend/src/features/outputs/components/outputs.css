@@ -23,13 +23,13 @@
 .out-page fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 12px; }
 .out-page fieldset > .btn { justify-self: start; }
 .out-page label:not(.field__label, .btn), .out-dialog-field { display: grid; align-content: start; gap: 6px; min-width: 0; color: var(--text-primary); font-size: 13px; font-weight: 500; }
-.out-page input:not([type='file']), .out-page textarea, .out-dialog-field textarea {
+.out-page input:not([type='file'], [type='radio'], [type='checkbox'], .field__input), .out-page textarea:not(.field__input), .out-dialog-field textarea {
   min-width: 0; width: 100%; border: 1px solid var(--border-default); border-radius: 8px; min-height: 40px;
   background: var(--bg-surface); color: var(--text-primary); padding: 8px 12px; font: 400 14px/1.4 var(--font-sans);
 }
 .out-page label + label { margin-top: 0; }
 .out-panel textarea { margin-bottom: 10px; }
-.out-page input:focus, .out-page textarea:focus, .out-dialog-field textarea:focus {
+.out-page input:not([type='radio'], [type='checkbox'], .field__input):focus, .out-page textarea:not(.field__input):focus, .out-dialog-field textarea:focus {
   outline: 2px solid var(--accent-strong); outline-offset: 1px;
 }
 .out-notice { border: 1px solid #84bce8; background: #e1f2ff; color: #075985; border-radius: 9px; padding: 12px 16px; }
@@ -125,4 +125,12 @@
   .out-page--adjust .out-line-fields { grid-template-columns: 1fr; }
   .out-page--adjust .out-line-fields > :nth-child(n) { grid-column: auto; }
   .out-panel { padding: 16px; }
+}
+.out-unlock-fields {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }

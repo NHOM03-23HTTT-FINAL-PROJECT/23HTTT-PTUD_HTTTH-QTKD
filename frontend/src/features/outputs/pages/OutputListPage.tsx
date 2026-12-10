@@ -23,9 +23,10 @@ export function OutputListPage() {
   const [notice, setNotice] = useState('');
   const [labels, setLabels] = useState<Record<string, string>>({});
   const draftKey = filterParams(draft).toString();
+  const optionsParams = filterParams({ ...draft, code: '' });
   const validDates = !draft.from || !draft.to || draft.from <= draft.to;
   const options = useOutputRequest(signal => validDates
-    ? outputsApi.filterOptions(filterParams(draft), signal) : Promise.resolve(undefined), draftKey);
+    ? outputsApi.filterOptions(optionsParams, signal) : Promise.resolve(undefined), optionsParams.toString());
   const query = filterParams(applied, page);
   const data = useOutputRequest(signal => outputsApi.list(query, signal), query.toString());
   const choices = options.result ?? options.previousResult;
@@ -70,6 +71,7 @@ export function OutputListPage() {
     if (applied[field]) chips.push({ label: labels[applied[field]] ?? fallback, fields: [field] });
   if (applied.from || applied.to) chips.push({ label: `${applied.from ? applied.from.split('-').reverse().join('/') : 'Từ đầu'} – ${applied.to ? applied.to.split('-').reverse().join('/') : 'Đến nay'}`, fields: ['from', 'to'] });
   if (applied.status) chips.push({ label: applied.status === 'Locked' ? 'Đã khóa' : 'Chưa khóa', fields: ['status'] });
+  if (applied.code) chips.push({ label: applied.code, fields: ['code'] });
   const shown = data.result;
   const first = shown?.items[0];
   const locked = shown && first?.lockedRevision && shown.total === shown.items.length && shown.items.every(x => x.periodStatus === 'Locked' && x.periodId === first.periodId);
@@ -80,12 +82,13 @@ export function OutputListPage() {
     <Panel title="Bộ lọc tra cứu">
       <p className="out-filter-description">Lựa chọn được cập nhật theo khách hàng, hợp đồng và khoảng ngày.</p>
       <RequestState error={options.error} retry={options.retry} />
-      <form onSubmit={event => { event.preventDefault(); if (validDates && options.result && !options.pending) apply(draft); }}>
+      <form onSubmit={event => { event.preventDefault(); if (validDates && options.result && !options.pending) apply({ ...draft, code: draft.code.trim() }); }}>
         <div className="out-grid out-grid--three">
           <ChoiceField label="Khách hàng" value={draft.customerId} choices={choices?.customers ?? []} all="Tất cả khách hàng" disabled={disabledChoices} onChange={id => change('customerId', id)} />
           <ChoiceField label="Hợp đồng" value={draft.contractId} choices={contracts.map(x => ({ id: x.id, label: x.code }))} disabled={disabledChoices}
             all="Tất cả hợp đồng" onChange={id => change('contractId', id)} />
           <ChoiceField label="Dịch vụ" value={draft.serviceId} choices={choices?.services ?? []} disabled={disabledChoices} all="Tất cả dịch vụ" onChange={id => change('serviceId', id)} />
+          <label>Mã sản lượng<input value={draft.code} maxLength={40} onChange={event => change('code', event.target.value)} /></label>
         </div>
         <div className="out-filter-secondary">
           <ChoiceField label="Khu vực" value={draft.areaId} choices={choices?.areas ?? []} disabled={disabledChoices} all="Tất cả khu vực" onChange={id => change('areaId', id)} />

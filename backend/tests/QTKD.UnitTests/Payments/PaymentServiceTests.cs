@@ -286,6 +286,43 @@ public sealed class PaymentServiceTests
         Assert.Equal("Confirmed", review.Result.Status);
     }
 
+    [Fact]
+    public async Task Check_options_create_and_confirm_block_locked_period_with_active_unlock_before_any_line_edit()
+    {
+        var initialCheck = await Service().Check(new(repository.ContractId, Period), CancellationToken.None);
+        var draft = await CreateDraft();
+
+        // Special unlock keeps Status = Locked while setting ActiveUnlockId != null, before any quantity is edited.
+        repository.Period = repository.Period with { ActiveUnlockId = Guid.NewGuid() };
+
+        var check = await Service().Check(new(repository.ContractId, Period), CancellationToken.None);
+        Assert.False(check.CanCreate);
+        Assert.Equal("PERIOD_NOT_LOCKED", Assert.Single(check.Issues).Code);
+        Assert.Contains("đang mở khóa để điều chỉnh", check.Issues[0].Message);
+        Assert.Null(check.Preview);
+
+        var options = await Service().Options(CancellationToken.None);
+        Assert.Empty(options.Contracts);
+
+        var createError = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().Create(accountant, new(repository.ContractId, Period, initialCheck.Preview!.SourceToken), CancellationToken.None));
+        Assert.Equal("PAYMENT_NOT_ELIGIBLE", createError.Code);
+
+        var detail = await Service().Get(accountant, draft.Code, CancellationToken.None);
+        Assert.True(detail.SourceChange!.PeriodUnlocked);
+        Assert.False(detail.Checks.Single(c => c.Code == "PERIOD").Passed);
+
+        var confirmError = await Assert.ThrowsAsync<BusinessException>(() => Service().Confirm(accountant, draft.Code, CancellationToken.None));
+        Assert.Equal("PERIOD_UNLOCKED", confirmError.Code);
+
+        // Once relocked with a new revision, the statement must detect the unhandled newer locked version.
+        repository.Period = repository.Period with { ActiveUnlockId = null, LockedRevision = 4 };
+        var relockedDetail = await Service().Get(accountant, draft.Code, CancellationToken.None);
+        Assert.False(relockedDetail.SourceChange!.PeriodUnlocked);
+        Assert.Equal(4, relockedDetail.SourceChange.NewVolumeRevision);
+        Assert.False(relockedDetail.Checks.Single(c => c.Code == "PERIOD").Passed);
+    }
+
     private sealed class Clock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 8, 3, 0, 0, TimeSpan.Zero);

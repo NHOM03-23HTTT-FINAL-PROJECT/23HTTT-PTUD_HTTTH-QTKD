@@ -15,6 +15,23 @@ Tài liệu bàn giao các thay đổi schema cho thành viên tích hợp API, 
 
 Lịch sử đề xuất ghi trong `audit_log` với `entity_type = 'RenewalProposal'`; ghi nhận không gia hạn và thông báo kết thúc ghi với `entity_type = 'Contract'` (`CONTRACT_NOT_RENEWED`, `CONTRACT_END_NOTICE_SENT`). Mỗi lần gửi thông báo kết thúc là một dòng `CONTRACT_END_NOTICE_SENT` với `value_after` gồm `delivered` và `recipients`; người nhận nhận thông báo qua bảng `notification`.
 
+## 08/12/2026 — Mã nghiệp vụ ngắn cho OUT Sprint 3
+
+Migration [`20261208000200_OutputPublicCodes`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000200_OutputPublicCodes.cs) chạy sau [`20261208000100_OutputUnlock`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000100_OutputUnlock.cs). [SQL migration](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261208000200_OutputPublicCodes.sql)
+
+| Bảng | Cột mới | Quy tắc cấp mã |
+| --- | --- | --- |
+| `qtkd.volume_line` | `public_code varchar(27) NOT NULL` | `SL-2027-000036`. Sequence `qtkd.output_line_code_seq`, lấy năm từ kỳ sản lượng. Cấp khi tạo dòng nhập tay hoặc tiếp nhận dòng mới từ ARE. |
+| `qtkd.output_unlock` | `public_code varchar(27) NOT NULL` | `MK-2026-000006`. Sequence `qtkd.output_unlock_code_seq`, lấy năm trình theo giờ Việt Nam. Cấp khi trình thành công. |
+
+- Mỗi bảng có unique index trên `public_code`. Trigger PostgreSQL cấp mã khi tạo và khóa mã sau khi cấp. Sequence chạy liên tục qua các năm. Phần số có tối thiểu 6 chữ số và có thể nhảy số khi giao dịch rollback.
+- Migration cấp mã cho cả dữ liệu cũ, kể cả dòng lịch sử chưa xác nhận. UUID, `volume_line.record_code` cũ và snapshot đã chốt được bảo toàn.
+- Tích hợp báo cáo dùng `public_code` làm nhãn hiển thị và dùng UUID để liên kết dữ liệu. API trả mã ngắn ở trường `code` và nhận cả mã cũ khi tra cứu. [Hướng dẫn API OUT](../docs/specs/outputs/list_api-output.md#tra-cứu-bằng-mã-nghiệp-vụ-out-sprint-3)
+
+Đã kiểm tra build .NET và frontend, `npm run test:ef-parity --prefix DB`, DbTool migrate và seed lại trên DB tách biệt, cùng `npm run test:outputs --prefix DB` trên PostgreSQL local với Edge. Các ca backfill, giữ snapshot, tra cứu mã cũ và cấp mã đồng thời đều đạt.
+
+Migration đã được kiểm chứng trên DB test local. DB dùng chung chưa được áp migration trong lượt này. Khi bàn giao môi trường, kiểm tra đúng kết nối bằng `npm run migrate:status --prefix DB` và áp migration trước khi chạy bản API mới. [Hướng dẫn migration](README.md#chạy-với-supabase)
+
 ## 08/12/2026 — Lượt nhập khu vực từ bảng tính
 
 | Thứ tự | Migration | Thay đổi chính |

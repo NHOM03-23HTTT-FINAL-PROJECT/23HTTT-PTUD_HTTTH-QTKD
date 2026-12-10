@@ -17,6 +17,7 @@ export const draftKeys = {
   revisePriceList: (code: string) => `price-revision:${code}`,
   newOutput: 'output-new',
   editOutput: (lineId: string) => `output-edit:${lineId}`,
+  unlockOutput: (periodId: string) => `output-unlock:${periodId}`,
 };
 
 /** Bản nháp tự lưu của một biểu mẫu trên máy chủ; baseVersion: phiên bản hiện tại của hồ sơ đang sửa. */
