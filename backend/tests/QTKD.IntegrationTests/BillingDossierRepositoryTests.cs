@@ -42,7 +42,7 @@ public sealed class BillingDossierRepositoryTests : IDisposable
         Line(draftLine, draftPeriod, "Confirmed");
         Line(elsewhere, Period(otherContract, "2026-11", VolumeStatus.Locked), "Confirmed");
         var statement = Guid.NewGuid();
-        db.Add(new PaymentStatement { StatementId = statement, ContractId = contract, BillingPeriod = "2026-11", PriceListId = Guid.NewGuid(),
+        db.Add(new PaymentStatement { StatementId = statement, Code = "BTT-TEST-1", ContractId = contract, BillingPeriod = "2026-11", PriceListId = Guid.NewGuid(),
             VolumePeriodId = lockedPeriod, CustomerNameSnapshot = "Beta", Status = PaymentStatus.Approved, TotalAmount = 500, CreatedBy = accountant,
             CreatedAt = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc) });
         db.Add(new PaymentStatementLine { LineId = Guid.NewGuid(), StatementId = statement, PriceListLineId = Guid.NewGuid(), VolumeLineId = billed, Quantity = 1 });
@@ -77,7 +77,7 @@ public sealed class BillingDossierRepositoryTests : IDisposable
     }
 
     private void Line(Guid id, Guid period, string confirmation) =>
-        db.Add(new VolumeLine { VolumeLineId = id, VolumePeriodId = period, ServiceId = service, Quantity = 2, Unit = "chuyến", RecordCode = "SL-" + id.ToString()[..4],
+        db.Add(new VolumeLine { VolumeLineId = id, VolumePeriodId = period, ServiceId = service, Quantity = 2, Unit = "chuyến", RecordCode = "SL-" + id.ToString()[..4], PublicCode = "SL-" + id.ToString("N")[..12],
             PerformedAt = new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc), ConfirmationStatus = confirmation, AreaNameSnapshot = "Kho A" });
 
     private Actor Accountant => new(accountant, "Accountant", Guid.NewGuid(), "Kế toán");
