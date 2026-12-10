@@ -20,7 +20,8 @@ public static partial class DemoSeedValidator
             "contract_cancellation_request", "contract_delivery", "idempotency_request",
             "contract_appendix_detail", "signing_evidence", "mail_outbox", "price_list_customer_response",
             "customer_contact", "area_output_source", "volume_line_version", "volume_period_version", "document_draft", "area_import",
-            "output_unlock", "output_unlock_line", "output_unlock_evidence", "output_reconciliation_hold"
+            "output_unlock", "output_unlock_line", "output_unlock_evidence", "output_reconciliation_hold",
+            "renewal_proposal", "contract_non_renewal"
         };
 
     /// <summary>Throws InvalidOperationException on the first problem; returns row counts per table.</summary>

@@ -4,7 +4,7 @@ namespace QTKD.Domain.Enums;
 // ActiveStatus lives in ActiveStatus.cs; user/session/notification enums live in Identity and Notifications.
 
 /// <summary>qtkd.document_record_type</summary>
-public enum DocumentRecordType { Contract, PaymentStatement, PriceList, VolumeLine }
+public enum DocumentRecordType { Contract, PaymentStatement, PriceList, VolumeLine, RenewalProposal }
 
 /// <summary>qtkd.customer_decision_type</summary>
 public enum CustomerDecisionType { Suspend, Reactivate }

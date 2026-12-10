@@ -24,6 +24,8 @@ export type Permission =
   | 'customers.create'
   | 'customers.update'
   | 'customers.change-tax'
+  /** Xem lịch sử thay đổi khách hàng có bộ lọc – Trưởng phòng Kinh doanh và Quản trị hệ thống. */
+  | 'customers.history'
   | 'prices.view'
   | 'prices.manage'
   /** Tạm ngưng / kích hoạt lại khách hàng (UC-CUS-03 / 04) – chỉ Trưởng phòng Kinh doanh. */
@@ -43,6 +45,9 @@ export type Permission =
   /** Phân công nhân sự, gán dịch vụ, tạm ngưng/mở lại khu vực – chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4). */
   | 'areas.manage'
   | 'payments.view'
+  | 'payments.cancel'
+  | 'payments.cancel-approve'
+  | 'payments.create'
   | 'outputs.view'
   | 'outputs.unlock.decide'
   | 'outputs.create'
@@ -114,7 +119,7 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'NV_KTOAN',
     name: 'Nhân viên Kế toán',
     department: 'KTOAN',
-    permissions: ['outputs.view', 'areas.view'],
+    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create'],
   },
   NV_PC: {
     code: 'NV_PC',

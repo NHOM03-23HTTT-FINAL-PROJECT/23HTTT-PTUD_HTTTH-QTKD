@@ -19,11 +19,13 @@ public sealed class PaymentStatementConfiguration : IEntityTypeConfiguration<Pay
         b.ToTable("payment_statement");
         b.HasKey(x => x.StatementId).HasName("payment_statement_pkey");
         b.Property(x => x.StatementId).HasColumnName("payment_statement_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
+        b.Property(x => x.Code).HasColumnName("payment_statement_code").HasColumnType("character varying(20)");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
         b.Property(x => x.BillingPeriod).HasColumnName("billing_period").HasColumnType("character varying(7)");
         b.Property(x => x.PriceListId).HasColumnName("price_list_id").HasColumnType("uuid");
         b.Property(x => x.VolumePeriodId).HasColumnName("volume_period_id").HasColumnType("uuid");
         b.Property(x => x.VolumePeriodVersionId).HasColumnName("volume_period_version_id");
+        b.Property(x => x.VolumeRevision).HasColumnName("volume_revision");
         b.HasIndex(x => x.VolumePeriodVersionId).HasDatabaseName("payment_statement_volume_version_idx");
         b.HasOne<VolumePeriodVersion>().WithMany().HasForeignKey(x => x.VolumePeriodVersionId)
             .HasConstraintName("payment_statement_volume_period_version_id_fkey").OnDelete(DeleteBehavior.NoAction);
@@ -40,6 +42,7 @@ public sealed class PaymentStatementConfiguration : IEntityTypeConfiguration<Pay
         b.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp(6) with time zone").HasDefaultValueSql("CURRENT_TIMESTAMP");
         b.Property(x => x.IssuedAt).HasColumnName("issued_at").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.IsLocked).HasColumnName("is_locked").HasDefaultValue(false);
+        b.HasIndex(x => x.Code).IsUnique().HasDatabaseName("payment_statement_code_key");
         b.HasIndex(x => x.ContractId).HasDatabaseName("payment_statement_contract_id_idx");
         b.HasIndex(x => x.PriceListId).HasDatabaseName("payment_statement_price_list_id_idx");
         b.HasIndex(x => x.VolumePeriodId).HasDatabaseName("payment_statement_volume_period_id_idx");

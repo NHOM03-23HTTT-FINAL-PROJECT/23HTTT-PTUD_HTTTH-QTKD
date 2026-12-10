@@ -11,6 +11,7 @@ public sealed class Attachment
     public Guid? ContractId { get; set; }
     public Guid? StatementId { get; set; }
     public Guid? VolumeLineId { get; set; }
+    public Guid? RenewalProposalId { get; set; }
     public string FileName { get; set; } = "";
     public string FilePath { get; set; } = "";
     public Guid UploadedBy { get; set; }

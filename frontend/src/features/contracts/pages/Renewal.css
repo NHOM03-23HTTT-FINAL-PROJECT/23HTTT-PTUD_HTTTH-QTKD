@@ -1,0 +1,18 @@
+.renewal-form{display:flex;flex-direction:column;gap:20px}.renewal-form .contract-card,.renewal-detail .contract-card,.renewal-detail .side-card{padding:20px 24px}.renewal-form .contract-layout__side{flex-basis:340px}.renewal-detail .contract-layout__side{flex-basis:360px}.renewal-form__main{display:flex;min-width:0;flex:1;flex-direction:column;gap:16px}
+.renewal-card__title{font-size:15px;font-weight:600}
+.renewal-choices{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;border:0;min-width:0}
+.renewal-choices--row{flex-direction:row;flex-wrap:wrap;gap:24px}
+.renewal-choices label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text-primary);cursor:pointer}
+.renewal-choices input{width:18px;height:18px;margin:0;accent-color:var(--accent-strong)}
+.renewal-form__actions{display:flex;justify-content:flex-end;gap:12px}
+.renewal-file{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;overflow-wrap:anywhere}
+.renewal-history{display:flex;flex-direction:column;gap:16px;margin:0;padding:0;list-style:none}
+.renewal-history li{display:flex;flex-direction:column;gap:2px}
+.renewal-history strong{font-size:13px;font-weight:500}
+.renewal-history span{font-size:12px;color:var(--text-secondary)}
+.renewal-decision{display:flex;flex-direction:column;gap:16px}
+.renewal-actions-bar{display:flex;justify-content:flex-end;gap:12px;margin-top:16px}
+.renewal-notice-groups{display:flex;flex-direction:column;gap:6px;padding:12px 16px;border-radius:10px;background:var(--bg-subtle)}
+.renewal-notice-groups span{font-size:12px;color:var(--text-secondary)}
+.renewal-notice-groups strong{font-size:13px;font-weight:500}
+@media(max-width:760px){.renewal-form .contract-card,.renewal-detail .contract-card,.renewal-detail .side-card{padding:16px}}

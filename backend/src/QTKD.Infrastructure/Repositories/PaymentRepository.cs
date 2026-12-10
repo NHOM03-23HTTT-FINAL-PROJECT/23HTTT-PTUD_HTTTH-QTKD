@@ -1,0 +1,239 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Payments;
+using QTKD.Domain.Contracts;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
+using QTKD.Domain.Notifications;
+using QTKD.Infrastructure.Persistence;
+
+namespace QTKD.Infrastructure.Repositories;
+
+public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity appendices) : IPaymentRepository
+{
+    private static readonly PaymentStatus[] Processing =
+        [PaymentStatus.Draft, PaymentStatus.Calculated, PaymentStatus.Reconciled, PaymentStatus.Submitted, PaymentStatus.Approved,
+         PaymentStatus.Signing, PaymentStatus.Signed, PaymentStatus.Revision];
+    private static readonly PaymentStatus[] InProgress =
+        [PaymentStatus.Draft, PaymentStatus.Calculated, PaymentStatus.Reconciled, PaymentStatus.Revision];
+    private static readonly PaymentStatus[] InApproval =
+        [PaymentStatus.Submitted, PaymentStatus.Approved, PaymentStatus.Signing, PaymentStatus.Signed];
+    private static readonly PriceListStatus[] Priced = [PriceListStatus.Effective, PriceListStatus.Superseded];
+
+    private IQueryable<PaymentStatement> Statements => db.Set<PaymentStatement>().AsNoTracking();
+
+    public async Task<IReadOnlyList<PaymentContractOption>> ContractOptionsAsync(CancellationToken ct)
+    {
+        var rows = await (from c in db.Contracts.AsNoTracking()
+                          join customer in db.Set<Customer>().AsNoTracking() on c.CustomerId equals customer.CustomerId
+                          where c.DocumentType == ContractDocumentType.Contract
+                                && (c.Status == ContractStatus.Active || c.Status == ContractStatus.Expired)
+                          orderby customer.CustomerName, c.ContractCode
+                          select new
+                          {
+                              c.ContractId, c.ContractCode, c.Status, customer.CustomerId, customer.CustomerName,
+                              Suspended = customer.Status == ActiveStatus.Suspended,
+                              Periods = db.Set<VolumePeriod>().Where(p => p.ContractId == c.ContractId && p.Status == VolumeStatus.Locked
+                                      && !Statements.Any(s => s.ContractId == c.ContractId && s.BillingPeriod == p.BillingPeriod
+                                          && (Processing.Contains(s.Status) || s.Status == PaymentStatus.Issued)))
+                                  .OrderByDescending(p => p.BillingPeriod).Select(p => p.BillingPeriod).ToList(),
+                          }).ToListAsync(ct);
+        return rows.Select(r => new PaymentContractOption(r.ContractId, r.ContractCode, r.Status.ToString(), r.CustomerId, r.CustomerName,
+            r.Suspended, r.Periods)).ToList();
+    }
+
+    public async Task<PaymentSource?> SourceAsync(Guid contractId, string period, bool lockPeriod, CancellationToken ct)
+    {
+        var row = await (from k in db.Contracts.AsNoTracking()
+                         join u in db.Set<Customer>().AsNoTracking() on k.CustomerId equals u.CustomerId
+                         where k.ContractId == contractId && k.DocumentType == ContractDocumentType.Contract
+                         select new { Contract = k, Customer = u }).SingleOrDefaultAsync(ct);
+        if (row is null) return null;
+
+        var start = DateOnly.ParseExact(period + "-01", "yyyy-MM-dd", null);
+        var end = start.AddMonths(1).AddDays(-1);
+        var c = row.Contract;
+        var customer = row.Customer;
+        var contract = new PaymentContract(c.ContractId, c.ContractCode, c.Status, c.StartDate,
+            await appendices.EffectiveEndAsync(c.ContractId, end, ct), c.OwnerId,
+            new PaymentCustomer(customer.CustomerId, customer.CustomerName, customer.TaxCode, customer.Address, customer.LegalRepresentative,
+                customer.Status, customer.StatusDecidedAt));
+
+        var volume = lockPeriod
+            ? (await db.Set<VolumePeriod>().FromSqlInterpolated($"""
+                SELECT * FROM qtkd.volume_period WHERE contract_id = {contractId} AND billing_period = {period} FOR UPDATE
+                """).AsNoTracking().ToListAsync(ct)).SingleOrDefault()
+            : await db.Set<VolumePeriod>().AsNoTracking().SingleOrDefaultAsync(p => p.ContractId == contractId && p.BillingPeriod == period, ct);
+
+        var lists = await (from l in db.Set<PriceListLine>().AsNoTracking()
+                           join p in db.Set<PriceList>().AsNoTracking() on l.PriceListId equals p.PriceListId
+                           where p.ContractId == contractId && Priced.Contains(p.Status)
+                           select new { Line = l, List = p }).ToListAsync(ct);
+        var hasPriceList = await db.Set<PriceList>().AsNoTracking().AnyAsync(p => p.ContractId == contractId && Priced.Contains(p.Status)
+            && (p.AppliedFrom ?? p.EffectiveFrom) <= end && (p.AppliedTo ?? p.EffectiveTo) >= start, ct);
+
+        PaymentPeriod? periodInfo = null;
+        var lines = new List<PaymentSourceLine>();
+        if (volume is not null)
+        {
+            var revision = await db.Set<VolumePeriodVersion>().AsNoTracking().Where(v => v.VolumePeriodId == volume.VolumePeriodId)
+                .MaxAsync(v => (int?)v.Revision, ct);
+            var lockedBy = volume.LockedBy is null ? null
+                : await db.UserAccounts.AsNoTracking().Where(u => u.UserId == volume.LockedBy).Select(u => u.FullName).SingleOrDefaultAsync(ct);
+            periodInfo = new PaymentPeriod(volume.VolumePeriodId, volume.Status, revision, lockedBy, volume.LockedAt);
+
+            var volumeLines = await (from l in db.Set<VolumeLine>().AsNoTracking()
+                                     join s in db.Services.AsNoTracking() on l.ServiceId equals s.ServiceId
+                                     from a in db.Areas.AsNoTracking().Where(a => a.AreaId == l.AreaId).DefaultIfEmpty()
+                                     where l.VolumePeriodId == volume.VolumePeriodId
+                                     orderby s.ServiceName, l.AreaCodeSnapshot, l.VolumeLineId
+                                     select new
+                                     {
+                                         Line = l, s.ServiceName, s.IsMandatory, ServiceUnit = s.Unit,
+                                         AreaCode = l.AreaCodeSnapshot ?? (a == null ? null : a.AreaCode),
+                                     }).ToListAsync(ct);
+            foreach (var v in volumeLines)
+            {
+                var unit = v.Line.Unit ?? v.ServiceUnit;
+                var day = v.Line.PerformedAt is { } at ? OutputRepository.LocalDate(at) : start;
+                if (day < start) day = start;
+                if (day > end) day = end;
+                var price = lists.Where(x => x.Line.ServiceId == v.Line.ServiceId && x.Line.AreaId == v.Line.AreaId && x.Line.Unit == unit
+                        && (x.Line.AppliedFrom ?? x.List.EffectiveFrom) <= day && day <= (x.Line.AppliedTo ?? x.List.EffectiveTo))
+                    .OrderByDescending(x => x.List.EffectiveFrom).ThenByDescending(x => x.List.VersionNo)
+                    .Select(x => new PaymentPrice(x.Line.LineId, x.List.PriceListId, x.List.PriceListCode, x.List.VersionNo, x.List.EffectiveFrom,
+                        x.Line.UnitPrice, x.Line.TaxRate))
+                    .FirstOrDefault();
+                lines.Add(new PaymentSourceLine(v.Line.VolumeLineId, v.Line.ServiceId, v.ServiceName, v.IsMandatory, v.Line.AreaId, v.AreaCode,
+                    unit, v.Line.Quantity, price));
+            }
+        }
+
+        var existing = await Statements.Where(s => s.ContractId == contractId && s.BillingPeriod == period
+                && (Processing.Contains(s.Status) || s.Status == PaymentStatus.Issued))
+            .OrderByDescending(s => s.CreatedAt).Select(s => new PaymentExisting(s.StatementId, s.Code, s.Status)).ToListAsync(ct);
+        return new PaymentSource(contract, periodInfo, lines, hasPriceList,
+            existing.FirstOrDefault(s => s.Status != PaymentStatus.Issued), existing.FirstOrDefault(s => s.Status == PaymentStatus.Issued));
+    }
+
+    public async Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct)
+    {
+        var rows = from s in Statements
+                   join c in db.Contracts.AsNoTracking() on s.ContractId equals c.ContractId
+                   select new { S = s, c.ContractCode };
+        if (query.Search is { } search)
+        {
+            var pattern = $"%{search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+            rows = rows.Where(r => EF.Functions.ILike(r.S.Code, pattern) || EF.Functions.ILike(r.S.CustomerNameSnapshot, pattern)
+                || EF.Functions.ILike(r.ContractCode, pattern));
+        }
+        if (query.Period is { } period) rows = rows.Where(r => r.S.BillingPeriod == period);
+        if (!string.IsNullOrEmpty(query.Status) && Enum.TryParse<PaymentStatus>(query.Status, out var status))
+            rows = rows.Where(r => r.S.Status == status);
+
+        var counts = new PaymentTabCounts(
+            await rows.CountAsync(ct),
+            await rows.CountAsync(r => InProgress.Contains(r.S.Status), ct),
+            await rows.CountAsync(r => InApproval.Contains(r.S.Status), ct),
+            await rows.CountAsync(r => r.S.Status == PaymentStatus.Issued, ct));
+        rows = query.Tab switch
+        {
+            "processing" => rows.Where(r => InProgress.Contains(r.S.Status)),
+            "approval" => rows.Where(r => InApproval.Contains(r.S.Status)),
+            "issued" => rows.Where(r => r.S.Status == PaymentStatus.Issued),
+            _ => rows,
+        };
+        var total = await rows.CountAsync(ct);
+        var items = await rows
+            .Select(r => new
+            {
+                r.S, r.ContractCode,
+                Latest = db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == r.S.VolumePeriodId).Max(v => (int?)v.Revision),
+                Updated = db.AuditLogs.Where(l => l.EntityType == "PaymentStatement" && l.EntityId == r.S.StatementId).Max(l => (DateTime?)l.ActedAt),
+            })
+            .OrderByDescending(r => r.Updated ?? r.S.CreatedAt).ThenByDescending(r => r.S.Code)
+            .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
+            .ToListAsync(ct);
+        return (items.Select(r => new PaymentListRow(r.S.StatementId, r.S.Code, r.S.CustomerNameSnapshot, r.ContractCode, r.S.BillingPeriod,
+            r.S.TotalAmount, r.S.VolumeRevision, r.Latest, r.S.Status.ToString(), r.Updated ?? r.S.CreatedAt)).ToList(), total, counts);
+    }
+
+    public async Task<PaymentStatementRecord?> FindAsync(string code, bool forUpdate, CancellationToken ct)
+    {
+        var statement = forUpdate
+            ? (await db.Set<PaymentStatement>().FromSqlInterpolated($"""
+                SELECT * FROM qtkd.payment_statement WHERE payment_statement_code = {code} FOR UPDATE
+                """).ToListAsync(ct)).SingleOrDefault()
+            : await Statements.SingleOrDefaultAsync(s => s.Code == code, ct);
+        if (statement is null) return null;
+
+        var head = await (from c in db.Contracts.AsNoTracking()
+                          from p in db.Set<PriceList>().AsNoTracking().Where(p => p.PriceListId == statement.PriceListId)
+                          from u in db.UserAccounts.AsNoTracking().Where(u => u.UserId == statement.CreatedBy)
+                          where c.ContractId == statement.ContractId
+                          select new { c.ContractCode, p.PriceListCode, p.VersionNo, p.EffectiveFrom, u.FullName }).SingleAsync(ct);
+        var lines = await (from l in db.Set<PaymentStatementLine>().AsNoTracking()
+                           join v in db.Set<VolumeLine>().AsNoTracking() on l.VolumeLineId equals v.VolumeLineId
+                           join s in db.Services.AsNoTracking() on v.ServiceId equals s.ServiceId
+                           join p in db.Set<PriceListLine>().AsNoTracking() on l.PriceListLineId equals p.LineId
+                           from a in db.Areas.AsNoTracking().Where(a => a.AreaId == v.AreaId).DefaultIfEmpty()
+                           where l.StatementId == statement.StatementId
+                           orderby s.ServiceName, v.AreaCodeSnapshot, l.VolumeLineId
+                           select new PaymentStatementLineRecord(l, s.ServiceName, v.AreaCodeSnapshot ?? (a == null ? null : a.AreaCode), p.Unit, p.TaxRate))
+            .ToListAsync(ct);
+        return new PaymentStatementRecord(statement, head.ContractCode, head.FullName, head.PriceListCode, head.VersionNo, head.EffectiveFrom, lines);
+    }
+
+    public async Task<string> NextCodeAsync(int year, CancellationToken ct)
+    {
+        var prefix = $"BTT-{year}-";
+        var codes = await Statements.Where(s => s.Code.StartsWith(prefix)).Select(s => s.Code).ToListAsync(ct);
+        var last = codes.Select(c => int.TryParse(c[prefix.Length..], out var n) ? n : 0).DefaultIfEmpty(0).Max();
+        return $"{prefix}{last + 1:000}";
+    }
+
+    public async Task NotifyOnceAsync(Guid recipient, Guid contractId, string key, string text, DateTime now, CancellationToken ct)
+    {
+        if (await db.Notifications.AnyAsync(n => n.SourceEventKey == key && n.RecipientId == recipient, ct)) return;
+        db.Notifications.Add(new Notification
+        {
+            NotificationId = Guid.NewGuid(), RecipientId = recipient, RecordType = RecordType.Contract, RecordId = contractId,
+            Content = text, SendStatus = SendStatus.Pending, CreatedAt = now, SourceEventKey = key,
+        });
+    }
+
+    public void Add(PaymentStatement statement, IReadOnlyList<PaymentStatementLine> lines)
+    {
+        db.Add(statement);
+        db.AddRange(lines);
+    }
+
+    public void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after) =>
+        db.AuditLogs.Add(new AuditLog
+        {
+            LogId = Guid.NewGuid(), EntityType = "PaymentStatement", EntityId = statementId, Action = action, ActorId = actorId,
+            StatusBefore = before?.ToString(), StatusAfter = after.ToString(),
+        });
+
+    public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+
+    public async Task<T> WriteAsync<T>(Func<Task<T>> operation, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var result = await operation();
+            await tx.CommitAsync(ct);
+            return result;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { ConstraintName: "payment_one_processing" or "payment_statement_code_key" })
+        {
+            db.ChangeTracker.Clear();
+            throw new BusinessException("PAYMENT_DUPLICATE", 409, new
+            {
+                message = "Vừa có bảng thanh toán được tạo cho cùng hợp đồng và kỳ. Vui lòng kiểm tra lại dữ liệu.",
+            });
+        }
+    }
+}
