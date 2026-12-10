@@ -35,6 +35,7 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
                               c.ContractId, c.ContractCode, c.Status, customer.CustomerId, customer.CustomerName,
                               Suspended = customer.Status == ActiveStatus.Suspended,
                               Periods = db.Set<VolumePeriod>().Where(p => p.ContractId == c.ContractId && p.Status == VolumeStatus.Locked
+                                      && p.ActiveUnlockId == null
                                       && !Statements.Any(s => s.ContractId == c.ContractId && s.BillingPeriod == p.BillingPeriod
                                           && (Processing.Contains(s.Status) || s.Status == PaymentStatus.Issued)))
                                   .OrderByDescending(p => p.BillingPeriod).Select(p => p.BillingPeriod).ToList(),
@@ -81,7 +82,7 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
                 .MaxAsync(v => (int?)v.Revision, ct);
             var lockedBy = volume.LockedBy is null ? null
                 : await db.UserAccounts.AsNoTracking().Where(u => u.UserId == volume.LockedBy).Select(u => u.FullName).SingleOrDefaultAsync(ct);
-            periodInfo = new PaymentPeriod(volume.VolumePeriodId, volume.Status, revision, lockedBy, volume.LockedAt);
+            periodInfo = new PaymentPeriod(volume.VolumePeriodId, volume.Status, revision, lockedBy, volume.LockedAt, volume.ActiveUnlockId);
 
             var volumeLines = await (from l in db.Set<VolumeLine>().AsNoTracking()
                                      join s in db.Services.AsNoTracking() on l.ServiceId equals s.ServiceId

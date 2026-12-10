@@ -70,6 +70,15 @@ export function notificationTarget(
     } };
   }
   if (item.recordType === 'VolumePeriod' && user.permissions.has('outputs.view')) {
+    if (user.permissions.has('outputs.unlock.decide')) {
+      return { path: `${ROUTES.outputUnlocks}?period=${item.recordId}`, verify: async () => {
+        try { return await outputsApi.unlockRequests(item.recordId); }
+        catch (error) {
+          if (error instanceof ContractApiError) throw new ApiError(error.status, error.code);
+          throw error;
+        }
+      } };
+    }
     return { path: ROUTES.outputPeriod(item.recordId), verify: async () => {
       try { return await outputsApi.period(item.recordId); }
       catch (error) {

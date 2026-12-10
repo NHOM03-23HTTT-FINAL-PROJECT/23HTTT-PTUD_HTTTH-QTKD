@@ -39,8 +39,8 @@ public sealed class DocumentDraftService(IDocumentDraftRepository drafts, IEnume
 
         var current = await CurrentVersion(actor, session, formKey, ct);
         var existing = await drafts.GetAsync(actor.Id, formKey, ct);
-        if (existing is not null && !request.Force && request.Version != existing.Version)
-            throw new BusinessException("DRAFT_CHANGED", 409, new { message = "Bản nháp này đã được cập nhật ở nơi khác.", latest = View(existing, current) });
+        if (!request.Force && request.Version != existing?.Version)
+            throw Conflict(existing, current);
 
         var saved = new StoredDocumentDraft
         {
@@ -50,7 +50,8 @@ public sealed class DocumentDraftService(IDocumentDraftRepository drafts, IEnume
             SavedAt = time.GetUtcNow().UtcDateTime,
             Content = content,
         };
-        await drafts.SaveAsync(actor.Id, saved, ct);
+        if (!await drafts.SaveAsync(actor.Id, saved, existing?.Version, ct))
+            throw Conflict(await drafts.GetAsync(actor.Id, formKey, ct), current);
         return new DocumentDraftSaved(saved.Version, Iso(saved.SavedAt));
     }
 
@@ -76,6 +77,13 @@ public sealed class DocumentDraftService(IDocumentDraftRepository drafts, IEnume
         return new DocumentDraftView(draft.Version, Iso(draft.SavedAt), draft.BaseVersion,
             current is not null && draft.BaseVersion is not null && draft.BaseVersion != current, values.RootElement.Clone());
     }
+
+    private static BusinessException Conflict(StoredDocumentDraft? draft, int? current) =>
+        new("DRAFT_CHANGED", 409, new
+        {
+            message = "Bản nháp này đã thay đổi ở nơi khác.",
+            latest = draft == null ? null : View(draft, current),
+        });
 
     private static string Iso(DateTime at) => DateTime.SpecifyKind(at, DateTimeKind.Utc).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 }

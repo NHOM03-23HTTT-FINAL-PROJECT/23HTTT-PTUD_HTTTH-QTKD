@@ -49,6 +49,7 @@ export type Permission =
   | 'payments.cancel-approve'
   | 'payments.create'
   | 'outputs.view'
+  | 'outputs.unlock.decide'
   | 'outputs.create'
   | 'outputs.adjust'
   | 'outputs.submit'

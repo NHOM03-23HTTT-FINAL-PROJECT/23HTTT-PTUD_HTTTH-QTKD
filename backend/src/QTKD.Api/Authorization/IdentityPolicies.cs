@@ -39,5 +39,5 @@ public static class PermissionCatalog
         "contracts.view", "contracts.create", "approvals.track", "approvals.review-legal", "approvals.approve", "approvals.assign",
         "areas.view", "areas.create", "areas.update", "areas.manage", "payments.view", "payments.cancel", "payments.cancel-approve", "payments.create", "users.manage", "departments.manage",
         "roles.manage", "workflows.manage", "audit.view", "catalogs.manage",
-        "outputs.view", "outputs.create", "outputs.adjust", "outputs.submit", "outputs.lock"];
+        "outputs.view", "outputs.create", "outputs.adjust", "outputs.submit", "outputs.lock", "outputs.unlock.decide"];
 }

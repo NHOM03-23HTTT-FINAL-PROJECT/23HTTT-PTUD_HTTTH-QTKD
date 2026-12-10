@@ -45,13 +45,13 @@ export function DraftBanner({ draft, staleSummary, disabled }: BannerProps) {
     banner = (
       <Alert
         tone="warning"
-        title="Bản nháp này đã được cập nhật ở nơi khác"
+        title="Bản nháp đã thay đổi hoặc bị xóa ở nơi khác"
         action={<>
           <button type="button" className="alert__link" disabled={disabled} onClick={() => void draft.useLatest()}>Dùng bản mới nhất</button>{' · '}
           <button type="button" className="alert__link" disabled={disabled} onClick={() => void draft.keepMine()}>Giữ bản của tôi</button>
         </>}
       >
-        Bản nháp đã được lưu từ tab hoặc máy khác.
+        Nội dung đang nhập vẫn được giữ trên biểu mẫu. Chọn dùng bản mới nhất hoặc chủ động lưu lại bản của bạn.
       </Alert>
     );
   } else if (draft.stale) {

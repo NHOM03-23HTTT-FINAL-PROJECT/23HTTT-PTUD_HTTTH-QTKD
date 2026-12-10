@@ -55,6 +55,9 @@ import { OutputEditPage } from '@/features/outputs/pages/OutputEditPage';
 import { OutputEntryPage } from '@/features/outputs/pages/OutputEntryPage';
 import { OutputListPage } from '@/features/outputs/pages/OutputListPage';
 import { OutputPeriodPage } from '@/features/outputs/pages/OutputPeriodPage';
+import { OutputHistoryPage } from '@/features/outputs/pages/OutputHistoryPage';
+import { OutputUnlockFormPage } from '@/features/outputs/pages/OutputUnlockFormPage';
+import { OutputUnlockDetailPage, OutputUnlockRequestsPage } from '@/features/outputs/pages/OutputUnlockRequestsPage';
 import { OutputPeriodsPage } from '@/features/outputs/pages/OutputPeriodsPage';
 import { PaymentCreatePage } from '@/features/payments/pages/PaymentCreatePage';
 import { PaymentDetailPage } from '@/features/payments/pages/PaymentDetailPage';
@@ -151,6 +154,10 @@ export function AppRoutes() {
             <Route path={ROUTES.outputSources} element={<BusinessRoute permission="outputs.create" apiReady label="Tiếp nhận dữ liệu khu vực"><OutputAreaSourcePage /></BusinessRoute>} />
             <Route path={ROUTES.outputPeriods} element={<BusinessRoute permission="outputs.view" apiReady label="Kỳ sản lượng"><OutputPeriodsPage /></BusinessRoute>} />
             <Route path={ROUTES.outputReviewQueue} element={<BusinessRoute permission="outputs.lock" apiReady label="Kỳ chờ xem xét"><OutputPeriodsPage /></BusinessRoute>} />
+            <Route path={ROUTES.outputUnlocks} element={<BusinessRoute permission="outputs.view" apiReady label="Đề nghị mở khóa"><OutputUnlockRequestsPage /></BusinessRoute>} />
+            <Route path="/san-luong/de-nghi-mo-khoa/:id" element={<BusinessRoute permission="outputs.view" apiReady label="Chi tiết đề nghị"><OutputUnlockDetailPage /></BusinessRoute>} />
+            <Route path="/san-luong/ky/:id/de-nghi-mo-khoa" element={<BusinessRoute permission="outputs.lock" apiReady label="Lập đề nghị mở khóa"><OutputUnlockFormPage /></BusinessRoute>} />
+            <Route path="/san-luong/ky/:id/lich-su" element={<BusinessRoute permission="outputs.view" apiReady label="Lịch sử sản lượng"><OutputHistoryPage /></BusinessRoute>} />
             <Route path="/san-luong/ky/:id" element={<BusinessRoute permission="outputs.view" apiReady label="Chi tiết kỳ sản lượng"><OutputPeriodPage /></BusinessRoute>} />
             <Route path="/san-luong/:id" element={<BusinessRoute permission="outputs.view" apiReady label="Chi tiết sản lượng"><OutputDetailPage /></BusinessRoute>} />
             <Route path="/san-luong/:id/dieu-chinh" element={<BusinessRoute permission="outputs.adjust" apiReady label="Điều chỉnh sản lượng"><OutputEditPage /></BusinessRoute>} />

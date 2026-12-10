@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { Icon } from '@/components/icon/Icon';
 import { Dialog } from '@/components/feedback/Dialog';
+import { Alert } from '@/components/feedback/Alert';
+import { InputField } from '@/components/form/InputField';
+import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { useFormDraft } from '@/hooks/useFormDraft';
 import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
@@ -12,6 +15,7 @@ import { EvidenceInput, EvidenceList } from '../components/OutputEvidence';
 import { LineFields } from '../components/OutputFormFields';
 import { Facts, Notice, OutputHeader, Panel, RequestState } from '../components/OutputLayout';
 import { LineBadge } from '../components/OutputStatus';
+import { S3Card, ScopedRows } from '../components/OutputUnlockParts';
 import { useOutputRequest } from '../hooks/useOutputRequest';
 import type { OutputLine } from '../types/output';
 import { outputError, outputMessage } from '../utils/outputErrors';
@@ -26,20 +30,27 @@ export function OutputEditPage() {
   const id = useParams().id ?? '';
   const line = useOutputRequest(() => outputsApi.get(id), id);
   const data = !line.error && line.result?.id === id ? line.result : undefined;
-  return <div className="out-page out-page--adjust">
+  const special = data?.periodStatus === 'Adjusting';
+  return <div className={special ? 'out-page out-s3' : 'out-page out-page--adjust'}>
     <RequestState {...line} />
-    {data && (data.periodStatus === 'Locked' || data.version === null
+    {data && (special && (data.inUnlockScope === false || data.areaSourceId)
+      ? <SpecialOutputFrame current={data}>
+        {data.inUnlockScope !== false && <S3Card title="Xác nhận lại dữ liệu tại khu vực" body>
+          <div><ButtonLink to={`${ROUTES.outputSources}?source=${data.areaSourceId}`}>Kiểm tra phiên bản đã bàn giao</ButtonLink></div>
+        </S3Card>}
+      </SpecialOutputFrame>
+      : data.periodStatus === 'Locked' || data.version === null || data.inUnlockScope === false
       ? <><OutputHeader title="Điều chỉnh sản lượng" actions={<ButtonLink to={ROUTES.outputDetail(id)} variant="secondary">Về chi tiết</ButtonLink>} />
-        <Notice tone="warning">Bản ghi hiện chỉ có thể xem.</Notice></>
+        <Notice tone="warning">{data.inUnlockScope === false ? outputMessage('OUTPUT_UNLOCK_OUTSIDE_SCOPE') : 'Bản ghi hiện chỉ có thể xem.'}</Notice></>
       : data.areaSourceId
         ? <><OutputHeader title="Điều chỉnh sản lượng từ khu vực" actions={<ButtonLink to={ROUTES.outputDetail(id)} variant="secondary">Về chi tiết</ButtonLink>} />
           <Notice>Đối soát tại khu vực và tiếp nhận phiên bản đã được xác nhận lại để cập nhật dòng này.</Notice>
           <div><ButtonLink to={`${ROUTES.outputSources}?source=${data.areaSourceId}`}>Kiểm tra phiên bản đã bàn giao</ButtonLink></div></>
-        : <Adjustment key={data.id} current={data} refresh={line.retry} />)}
+        : <Adjustment key={data.id} current={data} refresh={line.retry} special={special} />)}
   </div>;
 }
 
-function Adjustment({ current, refresh }: { current: OutputLine; refresh: () => void }) {
+function Adjustment({ current, refresh, special }: { current: OutputLine; refresh: () => void; special?: boolean }) {
   const navigate = useNavigate();
   const [fields, setFields] = useState<OutputFields>({
     serviceId: current.serviceId, areaId: current.areaId ?? '', unit: current.unit ?? '',
@@ -80,6 +91,43 @@ function Adjustment({ current, refresh }: { current: OutputLine; refresh: () => 
       if (typeof failure === 'object' && failure !== null && 'code' in failure && failure.code === 'OUTPUT_STALE') setStaleVersion(current.version);
     } finally { setBusy(false); }
   }
+  if (special) return <SpecialOutputFrame current={current}>{(baseLine, baseRevision) => <>
+    <DraftBanner draft={draft} disabled={busy} />
+    {error && <Alert tone="danger" title={error}
+      action={stale && <button className="out-s3-inline-action" onClick={refresh}>Tải phiên bản hiện hành</button>} />}
+    <S3Card title={`Điều chỉnh ${current.code ?? 'sản lượng'}`} body>
+      <RequestState error={input.error} retry={input.retry} />
+      {options?.error && <Alert tone="warning" title={outputMessage(options.error)} />}
+      <form onSubmit={event => { event.preventDefault(); if (reason.trim() && input.ready) void save(); }}>
+        <fieldset disabled={busy || stale}>
+          <div className="out-s3-fields">
+            <InputField label={`Số lượng trước${baseRevision != null ? ` (v${baseRevision})` : ''}`}
+              value={baseLine ? outputQuantity(baseLine.quantity, baseLine.unit) : '—'} disabled trailing={<Icon name="lock" size={16} />} />
+            <InputField label="Số lượng sau" aria-label="Số lượng sau *" required inputMode="decimal" value={fields.quantity}
+              changed={fields.quantity !== previous.quantity}
+              hint={baseLine && fields.quantity.trim() && Number.isFinite(Number(fields.quantity))
+                ? outputQuantity(Number(fields.quantity) - baseLine.quantity, current.unit) : undefined}
+              onChange={event => change({ quantity: event.target.value })} />
+            <InputField label="Lý do" aria-label="Lý do điều chỉnh *" required maxLength={1000} value={reason}
+              onChange={event => setReason(event.target.value)} />
+            <div className="field">
+              <span className="field__label">Chứng từ <span className="field__required">*</span></span>
+              <label className="field__box out-s3-file">{file?.name ?? fileName ?? 'Chọn chứng từ'}
+                <input type="file" aria-label="Đính kèm căn cứ *" onChange={event => {
+                  const selected = event.target.files?.[0]; setFile(selected); setFileName(selected?.name);
+                }} />
+              </label>
+              {!file && fileName && <small>Chọn lại chứng từ từ bản nháp.</small>}
+            </div>
+          </div>
+          <div className="out-s3-actions"><DraftNote draft={draft} />
+            <ButtonLink to={ROUTES.outputDetail(current.id)} variant="secondary">Hủy</ButtonLink>
+            <Button type="submit" disabled={!input.ready || !reason.trim() || !file || !fields.quantity.trim()}>Lưu điều chỉnh</Button>
+          </div>
+        </fieldset>
+      </form>
+    </S3Card>
+  </>}</SpecialOutputFrame>;
   return <>
     <OutputHeader title="Điều chỉnh sản lượng" subtitle={`${current.code} · ${current.contractCode} · Kỳ ${formatPeriod(current.billingPeriod)}`}
       actions={<><DraftNote draft={draft} /><ButtonLink to={ROUTES.outputDetail(current.id)} variant="secondary">Hủy</ButtonLink>
@@ -126,5 +174,39 @@ function Adjustment({ current, refresh }: { current: OutputLine; refresh: () => 
         ['Thời điểm sau', fields.performedAt.replace('T', ' ')], ['Chứng từ', file?.name], ['Lý do', reason],
       ]} />
     </Dialog>}
+  </>;
+}
+
+function SpecialOutputFrame({ current, children }: {
+  current: OutputLine; children: ReactNode | ((baseLine: OutputLine | undefined, baseRevision: number | undefined) => ReactNode);
+}) {
+  const context = useOutputRequest(async () => {
+    const [index, period] = await Promise.all([
+      outputsApi.history(current.periodId, current.id),
+      outputsApi.period(current.periodId).catch(() => undefined),
+    ]);
+    const after = period?.lines.filter(line => line.inUnlockScope) ??
+      (current.inUnlockScope === false ? [] : [current]);
+    const before = index.latestVersionId && after.length ? await outputsApi.versionDetail(
+      current.periodId, index.latestVersionId, period ? '' : current.id,
+    ) : undefined;
+    return { after, before: before?.lines.filter(line => after.some(item => item.id === line.id)) ?? [], version: before?.version };
+  }, current.id);
+  const title = `${current.contractCode} · Kỳ ${formatPeriod(current.billingPeriod)}`;
+  return <>
+    <OutputHeader title={title} subtitle={current.customer} trail={`Kỳ sản lượng / ${title}`}
+      badge={<StatusBadge tone="warning" label="Đang mở khóa đặc biệt" />}
+      actions={<ButtonLink to={ROUTES.outputPeriod(current.periodId)} variant="secondary">Về kỳ sản lượng</ButtonLink>} />
+    {current.inUnlockScope === false ? <Alert tone="danger" title={outputMessage('OUTPUT_UNLOCK_OUTSIDE_SCOPE')} />
+      : <Alert tone="warning" title="Kỳ đang mở khóa đặc biệt">
+        Chỉ điều chỉnh được bản ghi trong phạm vi đã duyệt. Hệ thống ghi lại giá trị trước và sau.
+      </Alert>}
+    <RequestState {...context} />
+    {context.result && <S3Card title="Bản ghi được phép điều chỉnh" subtitle="Phạm vi theo quyết định Ban Giám đốc">
+      {context.result.before.length ? <ScopedRows before={context.result.before} after={context.result.after} baseRevision={context.result.version?.revision}
+        selected={current.id} lineLink={line => ROUTES.outputEdit(line.id)} />
+        : <div className="out-s3-card__body"><p>Chưa có bản ghi được phép điều chỉnh trong phạm vi xem của bạn.</p></div>}
+    </S3Card>}
+    {typeof children === 'function' ? children(context.result?.before.find(line => line.id === current.id), context.result?.version?.revision) : children}
   </>;
 }
