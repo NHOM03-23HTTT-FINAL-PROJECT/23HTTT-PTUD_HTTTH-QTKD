@@ -22,6 +22,7 @@ const sqlOnlyIndexes = new Set([
   'price_list_parent_price_list_id_key', 'price_list_line_open_key', 'round_one_running_price_list',
   'mail_outbox_signing_session_id_party_key', 'mail_outbox_price_list_official_key', 'mail_outbox_price_notice_key',
   'output_unlock_one_active', 'output_hold_one_open',
+  'change_request_one_pending_payment_revision',
 ]);
 
 async function catalog(db) {

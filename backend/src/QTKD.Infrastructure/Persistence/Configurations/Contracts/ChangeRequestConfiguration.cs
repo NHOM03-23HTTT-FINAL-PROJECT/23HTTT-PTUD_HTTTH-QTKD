@@ -30,6 +30,12 @@ public sealed class ChangeRequestConfiguration : IEntityTypeConfiguration<Change
         b.Property(x => x.ApprovedBy).HasColumnName("approved_by").HasColumnType("uuid");
         b.Property(x => x.ApproverComment).HasColumnName("approver_comment").HasColumnType("text");
         b.Property(x => x.DecidedAt).HasColumnName("decided_at").HasColumnType("timestamp(6) with time zone");
+        b.Property(x => x.Description).HasColumnName("description").HasColumnType("text");
+        b.Property(x => x.Source).HasColumnName("request_source").HasColumnType("character varying(30)");
+        b.Property(x => x.StatementStatus).HasColumnName("statement_status");
+        b.Property(x => x.LineIds).HasColumnName("line_ids").HasColumnType("uuid[]").HasDefaultValueSql("ARRAY[]::uuid[]");
+        b.Property(x => x.WithdrawnReason).HasColumnName("withdrawn_reason").HasColumnType("text");
+        b.Property(x => x.WithdrawnAt).HasColumnName("withdrawn_at").HasColumnType("timestamp(6) with time zone");
         b.HasIndex(x => x.ContractId).HasDatabaseName("change_request_contract_id_idx");
         b.HasIndex(x => x.StatementId).HasDatabaseName("change_request_payment_statement_id_idx");
         b.HasIndex(x => x.RequestedBy).HasDatabaseName("change_request_requested_by_idx");

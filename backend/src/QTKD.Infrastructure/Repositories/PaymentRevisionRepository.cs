@@ -1,0 +1,128 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Contracts;
+using QTKD.Domain.Contracts;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
+using QTKD.Domain.Notifications;
+using QTKD.Infrastructure.Persistence;
+
+namespace QTKD.Infrastructure.Repositories;
+
+public sealed class PaymentRevisionRepository(QtkdDbContext db, IHttpContextAccessor? http = null) : IPaymentRevisionRepository
+{
+    public const string Requested = "PAYMENT_REVISION_REQUESTED";
+    public const string Withdrawn = "PAYMENT_REVISION_WITHDRAWN";
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+    private static readonly PaymentStatus[] Closed = [PaymentStatus.Issued, PaymentStatus.Rejected, PaymentStatus.Cancelled];
+
+    public async Task<IReadOnlyList<PaymentRevisionRow>> RequestsAsync(Guid statementId, CancellationToken ct)
+    {
+        var rows = await (from r in db.Set<ChangeRequest>().AsNoTracking()
+                          where r.StatementId == statementId && r.RequestType == ChangeRequestType.Revision
+                          join u in db.UserAccounts on r.RequestedBy equals u.UserId
+                          from d in db.UserAccounts.Where(d => d.UserId == r.ApprovedBy).DefaultIfEmpty()
+                          from a in db.Set<Attachment>().Where(a => a.ChangeRequestId == r.RequestId).DefaultIfEmpty()
+                          orderby r.RequestedAt descending, r.RequestId descending
+                          select new { Request = r, By = u.FullName, DecidedBy = d == null ? null : d.FullName, File = a }).ToListAsync(ct);
+        return rows.Select(x => new PaymentRevisionRow(x.Request.RequestId, x.Request.Source ?? "Review", x.Request.StatementStatus, x.Request.LineIds,
+            x.Request.Description ?? x.Request.Reason, x.Request.Reason, x.Request.Status, x.Request.RequestedBy, x.By, x.Request.RequestedAt,
+            x.DecidedBy, x.Request.ApproverComment, x.Request.DecidedAt, x.Request.WithdrawnReason, x.Request.WithdrawnAt,
+            x.File is null ? null : new FileMetadata(x.File.AttachmentId, x.File.FileName, x.File.FileSize, x.File.ContentType, x.File.FilePath)))
+            .ToList();
+    }
+
+    public Task<string?> AdjustmentInProgressAsync(Guid statementId, CancellationToken ct) =>
+        db.Set<PaymentStatement>().AsNoTracking().Where(s => s.OriginalStatementId == statementId && !Closed.Contains(s.Status))
+            .OrderByDescending(s => s.CreatedAt).Select(s => s.Code).FirstOrDefaultAsync(ct);
+
+    public async Task<Guid?> RequestAsync(Actor actor, Guid statementId, PaymentStatus[] from, string code, NewPaymentRevision request,
+        CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var statement = await db.Set<PaymentStatement>().Where(s => s.StatementId == statementId).ForUpdate().SingleOrDefaultAsync(ct);
+        if (statement is null || !from.Contains(statement.Status)) return null;
+        if (await db.Set<ChangeRequest>().AnyAsync(r => r.StatementId == statementId && r.Status == ChangeRequestStatus.Pending
+                && (r.RequestType == ChangeRequestType.Cancellation || r.RequestType == ChangeRequestType.Revision), ct))
+            return null;
+        if (statement.Status is PaymentStatus.Signed or PaymentStatus.Issued && await AdjustmentInProgressAsync(statementId, ct) is not null) return null;
+
+        var now = await db.ClockTimestampAsync(ct);
+        var id = Guid.NewGuid();
+        db.Add(new ChangeRequest
+        {
+            RequestId = id, RequestType = ChangeRequestType.Revision, RecordType = DocumentRecordType.PaymentStatement, StatementId = statementId,
+            Reason = request.Reason, Description = request.Description, Source = request.Source, StatementStatus = statement.Status,
+            LineIds = request.LineIds.ToList(), Status = ChangeRequestStatus.Pending, RequestedBy = actor.Id, RequestedAt = now,
+        });
+        // The request row must exist before the attachment that points to it.
+        await db.SaveChangesAsync(ct);
+        if (request.File is { } file)
+            db.Add(new Attachment
+            {
+                AttachmentId = Guid.NewGuid(), RecordType = DocumentRecordType.PaymentStatement, StatementId = statementId, ChangeRequestId = id,
+                FileName = request.FileName!, FilePath = file.StorageKey, ContentType = request.FileContentType!, FileSize = file.Size,
+                UploadedBy = actor.Id, UploadedAt = now,
+            });
+
+        var board = await Board(ct);
+        foreach (var member in board) Notify(member, statementId, NotificationKinds.PaymentRevisionSubmitted(code, actor.Name, request.Reason), now);
+        foreach (var assignee in await OpenStepAssignees(statementId, ct))
+            if (!board.Contains(assignee)) Notify(assignee, statementId, NotificationKinds.PaymentRevisionPaused(code), now);
+        Audit(actor, statementId, Requested, now, statement.Status,
+            new { requestId = id, request.Source, request.LineIds, request.Description, file = request.FileName }, request.Reason);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return id;
+    }
+
+    public async Task<bool> WithdrawAsync(Actor actor, Guid statementId, Guid requestId, string code, string reason, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var statement = await db.Set<PaymentStatement>().Where(s => s.StatementId == statementId).ForUpdate().SingleOrDefaultAsync(ct);
+        var pending = statement is null ? null : await db.Set<ChangeRequest>().SingleOrDefaultAsync(r => r.RequestId == requestId
+            && r.StatementId == statementId && r.RequestType == ChangeRequestType.Revision && r.Status == ChangeRequestStatus.Pending
+            && r.RequestedBy == actor.Id, ct);
+        if (statement is null || pending is null) return false;
+
+        var now = await db.ClockTimestampAsync(ct);
+        pending.Status = ChangeRequestStatus.Withdrawn;
+        pending.WithdrawnReason = reason;
+        pending.WithdrawnAt = now;
+        foreach (var member in await Board(ct)) Notify(member, statementId, NotificationKinds.PaymentRevisionWithdrawn(code, actor.Name, reason), now);
+        Audit(actor, statementId, Withdrawn, now, statement.Status, new { requestId }, reason);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    private Task<List<Guid>> Board(CancellationToken ct) =>
+        db.UserAccounts.Where(u => (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair) && u.Status == UserStatus.Active)
+            .Select(u => u.UserId).ToListAsync(ct);
+
+    private Task<List<Guid>> OpenStepAssignees(Guid statementId, CancellationToken ct)
+    {
+        var rounds = db.Set<ApprovalRound>().Where(r => r.StatementId == statementId && r.Result == ApprovalResult.Running);
+        return db.Set<ApprovalStep>().Where(s => rounds.Any(r => r.RoundId == s.RoundId) && s.Decision == null && s.AssigneeId != null)
+            .Select(s => s.AssigneeId!.Value).Distinct().ToListAsync(ct);
+    }
+
+    // Queued in the same transaction and published by the delivery worker, which retries; a delivery failure never undoes the request.
+    private void Notify(Guid recipient, Guid statement, string content, DateTime now) =>
+        db.Notifications.Add(new Notification
+        {
+            NotificationId = Guid.NewGuid(), RecipientId = recipient, RecordType = RecordType.PaymentStatement, RecordId = statement,
+            Content = content, IsRead = false, SendStatus = SendStatus.Pending, CreatedAt = now
+        });
+
+    private void Audit(Actor actor, Guid id, string action, DateTime now, PaymentStatus status, object value, string note) =>
+        db.Add(new AuditLog
+        {
+            LogId = Guid.NewGuid(), EntityType = "PaymentStatement", EntityId = id, Action = action, ActorId = actor.Id, ActedAt = now,
+            StatusBefore = status.ToString(), StatusAfter = status.ToString(), ValueAfter = JsonSerializer.Serialize(value, Web), Note = note,
+            IpAddress = http?.HttpContext?.Connection.RemoteIpAddress?.ToString()
+        });
+}

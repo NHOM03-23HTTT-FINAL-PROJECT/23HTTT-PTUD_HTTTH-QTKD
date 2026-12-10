@@ -9,7 +9,7 @@ using Xunit;
 namespace QTKD.UnitTests.Payments;
 
 // Payment statement creation with a fake repository: eligibility, amounts, stale source data and confirmation.
-public sealed class PaymentServiceTests
+public sealed partial class PaymentServiceTests
 {
     private const string Period = "2026-11";
     private readonly Actor accountant = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Bùi Thu Hà");
