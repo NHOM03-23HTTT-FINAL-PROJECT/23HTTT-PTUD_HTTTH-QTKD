@@ -104,7 +104,7 @@ export function PaymentTotals({ subtotal, tax, total }: { subtotal: number; tax:
 
 /** Thẻ "Đối soát": sản lượng do Phòng Khai thác xác nhận; đơn giá và xác nhận của khách hàng thuộc bước sau. */
 export function PaymentReconciliationCard({ reconciliation }: { reconciliation: PaymentDetail['reconciliation'] }) {
-  const { volume, priceConfirmedAt, sentToCustomerAt } = reconciliation;
+  const { volume, priceConfirmedAt, priceMismatch, sentToCustomerAt, customerResult } = reconciliation;
   const volumeNote = !volume ? 'Chưa gửi'
     : volume.status === 'Pending' || volume.status === 'Stale'
       ? `Gửi bởi ${volume.requestedBy ?? '—'}${volume.requestedAt ? ` · ${formatDateTime(volume.requestedAt)}` : ''}`
@@ -112,9 +112,12 @@ export function PaymentReconciliationCard({ reconciliation }: { reconciliation: 
   const rows: [string, string, ReactNode][] = [
     ['Sản lượng (Phòng Khai thác)', volumeNote, <StatusBadge {...(volume ? VOLUME_STATUS[volume.status] : { label: 'Chưa gửi' })} />],
     ['Đơn giá', priceConfirmedAt ? formatDateTime(priceConfirmedAt) : '—',
-      <StatusBadge label={priceConfirmedAt ? 'Đã đối chiếu' : 'Chưa đối chiếu'} tone={priceConfirmedAt ? 'success' : 'neutral'} />],
-    ['Khách hàng xác nhận số liệu', sentToCustomerAt ? formatDateTime(sentToCustomerAt) : '—',
-      <StatusBadge label={sentToCustomerAt ? 'Đã gửi' : 'Chưa gửi'} tone={sentToCustomerAt ? 'success' : 'neutral'} />],
+      <StatusBadge {...(priceConfirmedAt ? { label: 'Khớp', tone: 'success' as const }
+        : priceMismatch ? { label: 'Không khớp', tone: 'danger' as const } : { label: 'Chưa đối chiếu' })} />],
+    ['Khách hàng xác nhận số liệu', sentToCustomerAt ? `Gửi ${formatDateTime(sentToCustomerAt)}` : '—',
+      <StatusBadge {...(customerResult === 'Agreed' ? { label: 'Đồng ý', tone: 'success' as const }
+        : customerResult === 'Disagreed' ? { label: 'Chưa đồng ý', tone: 'danger' as const }
+        : sentToCustomerAt ? { label: 'Chờ phản hồi', tone: 'warning' as const } : { label: 'Chưa gửi' })} />],
   ];
   return (
     <PaymentCard title="Đối soát">

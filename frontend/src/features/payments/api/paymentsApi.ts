@@ -1,10 +1,12 @@
 import { api, json } from '@/features/contracts/api/contractHttp';
 import type {
-  PaymentCheckResult, PaymentContractOption, PaymentDetail, PaymentPage, PaymentVolumePage, PaymentVolumeReview,
+  PaymentCheckResult, PaymentContractOption, PaymentCustomerResult, PaymentDetail, PaymentPage, PaymentReconcileView, PaymentVolumePage,
+  PaymentVolumeReview,
 } from '../types/payment';
 
 const base = '/payments';
 const volume = `${base}/volume-reconciliations`;
+const reconcile = (code: string) => `${base}/${encodeURIComponent(code)}/reconciliation`;
 
 export const paymentsApi = {
   list: (query: URLSearchParams, signal?: AbortSignal) => api<PaymentPage>(`${base}?${query}`, { signal }),
@@ -22,4 +24,14 @@ export const paymentsApi = {
     api<PaymentVolumeReview>(`${volume}/${encodeURIComponent(code)}/confirm`, { method: 'POST', body: json({ revision }) }),
   reportVolume: (code: string, revision: number, note: string, lineIds: string[]) =>
     api<PaymentVolumeReview>(`${volume}/${encodeURIComponent(code)}/discrepancy`, { method: 'POST', body: json({ revision, note, lineIds }) }),
+  reconciliation: (code: string) => api<PaymentReconcileView>(reconcile(code)),
+  confirmPrices: (code: string) => api<PaymentReconcileView>(`${reconcile(code)}/price-confirm`, { method: 'POST' }),
+  priceMismatch: (code: string, note: string) =>
+    api<PaymentReconcileView>(`${reconcile(code)}/price-mismatch`, { method: 'POST', body: json({ note }) }),
+  sendToCustomer: (code: string, name: string, email: string) =>
+    api<PaymentReconcileView>(`${reconcile(code)}/send`, { method: 'POST', body: json({ name, email }) }),
+  customerResponse: (code: string, result: PaymentCustomerResult, feedback: string) =>
+    api<PaymentReconcileView>(`${reconcile(code)}/customer-response`, { method: 'POST', body: json({ result, feedback }) }),
+  completeReconciliation: (code: string, note: string) =>
+    api<PaymentReconcileView>(`${reconcile(code)}/complete`, { method: 'POST', body: json({ note }) }),
 };

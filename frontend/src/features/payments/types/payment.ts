@@ -76,8 +76,15 @@ export type PaymentDetail = {
   checks: PaymentCheckItem[];
   sourceChange: { message: string; newVolumeRevision: number | null; periodUnlocked: boolean } | null;
   warnings: PaymentIssue[];
-  reconciliation: { volume: PaymentVolumeResult | null; priceConfirmedAt: string | null; sentToCustomerAt: string | null };
+  reconciliation: {
+    volume: PaymentVolumeResult | null;
+    priceConfirmedAt: string | null;
+    priceMismatch: boolean;
+    sentToCustomerAt: string | null;
+    customerResult: PaymentCustomerResult | null;
+  };
   canSendVolume: boolean;
+  canReconcile: boolean;
 };
 
 export type PaymentTab = 'all' | 'processing' | 'approval' | 'issued';
@@ -158,3 +165,46 @@ export type PaymentVolumeRow = {
 };
 
 export type PaymentVolumePage = { items: PaymentVolumeRow[]; total: number; page: number; pageSize: number; pending: number; done: number };
+
+export type PaymentCustomerResult = 'Agreed' | 'Disagreed';
+
+export type PaymentPriceLine = {
+  lineId: string;
+  serviceName: string;
+  areaCode: string | null;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  listPrice: number | null;
+  matched: boolean;
+};
+
+export type PaymentReconcileView = {
+  code: string;
+  status: PaymentStatus;
+  contractCode: string;
+  customerName: string;
+  billingPeriod: string;
+  priceList: string;
+  subtotal: number;
+  taxAmount: number;
+  totalAmount: number;
+  volume: PaymentVolumeResult | null;
+  price: { status: 'Unchecked' | 'Matched' | 'Mismatched'; actorName: string | null; at: string | null; note: string | null };
+  lines: PaymentPriceLine[];
+  customer: {
+    sentAt: string | null;
+    contactName: string | null;
+    email: string | null;
+    result: PaymentCustomerResult | null;
+    feedback: string | null;
+    recordedBy: string | null;
+    recordedAt: string | null;
+  };
+  contacts: { name: string; email: string; primary: boolean }[];
+  missing: string[];
+  blocker: string | null;
+  note: string | null;
+  reconciledBy: string | null;
+  reconciledAt: string | null;
+};

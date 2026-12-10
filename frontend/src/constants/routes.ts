@@ -62,6 +62,7 @@ export const ROUTES = {
   payments: '/bang-thanh-toan',
   paymentCreate: '/bang-thanh-toan/lap-moi',
   paymentDetail: (code: string) => `/bang-thanh-toan/${code}`,
+  paymentReconcile: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/doi-soat`,
   notifications: '/thong-bao',
   notificationOpen: (id: string) => `/thong-bao/${encodeURIComponent(id)}`,
   auditLogs: '/quan-tri/nhat-ky',
