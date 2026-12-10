@@ -156,6 +156,7 @@ function AccountSummary({ user }: { user: AdminUser }) {
     <dl className="user-dialog__summary">
       <div><dt>Họ tên</dt><dd>{user.fullName}</dd></div>
       <div><dt>Tên đăng nhập</dt><dd>{user.username}</dd></div>
+      <div><dt>Email</dt><dd>{user.email}</dd></div>
       <div><dt>Phòng ban</dt><dd>{departmentName(user.department)}</dd></div>
       <div><dt>Vai trò</dt><dd>{roleName(user.roles[0])}</dd></div>
       <div><dt>Trạng thái</dt><dd>{USER_STATUS_BADGE[user.status]?.label ?? user.status}</dd></div>
@@ -177,8 +178,10 @@ export function SuspendUserDialog({ user, onClose, onDone }: { user: AdminUser; 
       showToast({ title: 'Đã vô hiệu hóa tài khoản', description: `${user.fullName} đã bị đăng xuất khỏi mọi phiên.` });
       onDone();
     } catch (failure) {
-      setError(message(failure));
-      if (failure instanceof ApiError && STALE.has(failure.code)) onDone();
+      if (failure instanceof ApiError && STALE.has(failure.code)) {
+        showToast({ title: 'Không vô hiệu hóa được tài khoản', description: message(failure) });
+        onDone();
+      } else setError(message(failure));
     } finally {
       setSaving(false);
     }
@@ -232,8 +235,10 @@ export function ReactivateUserDialog({ user, onClose, onDone }: { user: AdminUse
     } catch (failure) {
       const code = failure instanceof ApiError ? failure.code : '';
       if (code === 'INVALID_ROLE_DEPARTMENT') setErrors({ role: ERRORS.INVALID_ROLE_DEPARTMENT });
-      else setErrors({ form: message(failure) });
-      if (STALE.has(code)) onDone();
+      else if (STALE.has(code)) {
+        showToast({ title: 'Không kích hoạt lại được tài khoản', description: message(failure) });
+        onDone();
+      } else setErrors({ form: message(failure) });
     } finally {
       setSaving(false);
     }
