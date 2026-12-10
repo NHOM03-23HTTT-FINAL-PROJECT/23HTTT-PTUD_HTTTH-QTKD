@@ -20,7 +20,7 @@ Người dùng chọn "Đối soát đơn giá và số liệu" trên màn hình
 
 ## Tiền điều kiện
 
-- Người dùng đã đăng nhập (UC-CHUNG-01) và có quyền đối soát bảng thanh toán.
+- Người dùng đã đăng nhập (UC-CHUNG-01), có quyền đối soát bảng thanh toán và là người lập bảng.
 - Bảng thanh toán ở trạng thái Đã tính tiền và sản lượng đã được Phòng Khai thác xác nhận (SYS-PAY-02-02).
 - Kỳ sản lượng đang khóa và không có thay đổi dữ liệu nguồn chưa xử lý.
 
@@ -32,16 +32,16 @@ Người dùng chọn "Đối soát đơn giá và số liệu" trên màn hình
 
 ## Dòng cơ bản
 
-1. Người dùng mở bảng thanh toán và chọn "Đối soát đơn giá và số liệu".
+1. Người dùng mở bảng thanh toán và chọn "Đối soát đơn giá và số liệu". Chức năng chỉ hiển thị khi bảng đủ điều kiện đối soát.
 2. Hệ thống kiểm tra quyền, trạng thái bảng, kết quả xác nhận sản lượng, trạng thái khóa kỳ và cảnh báo thay đổi dữ liệu nguồn.
 3. Hệ thống hiển thị từng dòng gồm đơn giá trên bảng, đơn giá theo bảng giá có hiệu lực của kỳ và kết quả khớp hoặc không khớp. Dòng không khớp được highlight. Bảng giá chỉ áp dụng cho kỳ sau không được dùng để so sánh (PAY-03).
 4. Người dùng kiểm tra và chọn "Xác nhận đơn giá khớp".
 5. Hệ thống kiểm tra mọi dòng đều khớp, lưu người xác nhận, thời điểm và cho phép gửi số liệu cho khách hàng.
-6. Người dùng kiểm tra thông tin liên hệ của khách hàng và chọn "Gửi số liệu cho khách hàng".
-7. Hệ thống kiểm tra lại dữ liệu đối soát, gửi dịch vụ, sản lượng, đơn giá, thành tiền, tiền thuế, tổng tiền cho khách hàng và lưu thời điểm gửi.
+6. Người dùng chọn "Gửi số liệu cho khách hàng"; hệ thống điền sẵn người liên hệ chính của khách hàng (có thể chọn người liên hệ khác hoặc sửa tên, email). Người dùng kiểm tra và chọn "Gửi số liệu".
+7. Hệ thống kiểm tra lại dữ liệu đối soát, gửi email gồm dịch vụ, sản lượng, đơn giá, thành tiền, tiền thuế, tổng tiền cho người nhận và lưu người nhận, email, thời điểm gửi.
 8. Sau khi khách hàng phản hồi, người dùng chọn "Khách hàng đồng ý số liệu" và nhập nội dung phản hồi (nếu có).
 9. Hệ thống lưu kết quả phản hồi, người ghi nhận và thời điểm.
-10. Người dùng nhập ghi chú đối soát và chọn "Hoàn tất đối soát".
+10. Người dùng nhập ghi chú đối soát (không bắt buộc) và chọn "Hoàn tất đối soát".
 11. Hệ thống kiểm tra trạng thái bảng, trạng thái khóa kỳ, cảnh báo thay đổi dữ liệu nguồn và đủ ba điều kiện: Phòng Khai thác đã xác nhận sản lượng; đơn giá khớp; khách hàng đồng ý số liệu.
 12. Hệ thống chuyển bảng sang Đã đối soát; lưu người đối soát, thời điểm, ghi chú, lịch sử trạng thái và hiển thị "Hoàn tất đối soát thành công".
 
@@ -54,16 +54,17 @@ Người dùng chọn "Đối soát đơn giá và số liệu" trên màn hình
 ### A3 — Dữ liệu nguồn thay đổi khi đang đối soát (tại bước 3)
 
 - Khi kỳ sản lượng được khóa lại với phiên bản mới hoặc có bảng giá cập nhật có hiệu lực trong kỳ (có thể xảy ra từ bước 3 đến bước 11), hệ thống tạm dừng đối soát, highlight các dòng bị ảnh hưởng và thông báo cho Nhân viên Kế toán xử lý theo SYS-PAY-14 (A1).
-- Nếu bảng được cập nhật, kết quả đối soát cũ không còn giá trị và phải thực hiện lại từ SYS-PAY-02-01. Nếu kết luận không cần điều chỉnh, các kết quả đã lưu được giữ và người dùng tiếp tục theo A2.
+- Nếu bảng được cập nhật, kết quả đối soát cũ không còn giá trị và phải thực hiện lại từ SYS-PAY-02-01; khi gửi lại yêu cầu xác nhận sản lượng, kết quả đơn giá và phản hồi của khách hàng trước đó được xóa. Nếu kết luận không cần điều chỉnh, các kết quả đã lưu được giữ và người dùng tiếp tục theo A2.
 
 ### A4 — Đơn giá không khớp (tại bước 4)
 
+- Áp dụng khi có dòng không khớp hoặc người dùng nhận thấy đơn giá chưa đúng thỏa thuận với khách hàng.
 - Người dùng nhập nội dung sai lệch và chọn "Ghi nhận đơn giá không khớp".
 - Hệ thống lưu kết quả, không cho gửi số liệu cho khách hàng và hiển thị chức năng chuyển sang SYS-PAY-14. Use Case kết thúc.
 
 ### A8.1 — Khách hàng chưa phản hồi (tại bước 8)
 
-- Người dùng có thể gửi lại số liệu từ bước 6 hoặc thoát và tiếp tục sau theo A2. Hệ thống không tự xem việc chưa phản hồi là đồng ý.
+- Người dùng có thể gửi lại số liệu từ bước 6 (khi chưa ghi nhận phản hồi) hoặc thoát và tiếp tục sau theo A2. Hệ thống không tự xem việc chưa phản hồi là đồng ý.
 
 ### A8.2 — Khách hàng chưa đồng ý số liệu (tại bước 8)
 
@@ -75,7 +76,7 @@ Người dùng chọn "Đối soát đơn giá và số liệu" trên màn hình
 
 ### E2.1 – Người dùng không có quyền (tại bước 2)
 
-- Hệ thống từ chối thao tác và giữ nguyên dữ liệu.
+- Người dùng không có quyền hoặc không phải người lập bảng: hệ thống không hiển thị chức năng, từ chối thao tác và giữ nguyên dữ liệu.
 
 ### E2.2 – Bảng chưa đủ điều kiện đối soát (tại bước 2)
 

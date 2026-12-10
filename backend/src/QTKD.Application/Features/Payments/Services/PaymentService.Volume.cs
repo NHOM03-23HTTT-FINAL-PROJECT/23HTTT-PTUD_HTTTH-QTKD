@@ -47,6 +47,7 @@ public sealed partial class PaymentService
             row.VolumeConfirmedAt = null;
             row.DiscrepancyNote = null;
             row.DiscrepancyLineIds = [];
+            ResetPriceAndCustomer(row);
             foreach (var reviewer in await repository.VolumeReviewersAsync(s.StatementId, now, ct))
                 repository.Notify(reviewer, s.StatementId, NotificationKinds.VolumeRequested(s.Code, PeriodLabel(s.BillingPeriod), actor.Name), now);
             repository.AddHistory(s.StatementId, actor.Id, "PAYMENT_VOLUME_SEND", s.Status, s.Status);

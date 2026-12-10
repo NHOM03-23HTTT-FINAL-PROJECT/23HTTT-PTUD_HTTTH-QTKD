@@ -8,7 +8,7 @@ using QTKD.Domain.Enums;
 
 namespace QTKD.Application.Features.Payments;
 
-public sealed partial class PaymentService(IPaymentRepository repository, TimeProvider clock)
+public sealed partial class PaymentService(IPaymentRepository repository, TimeProvider clock, IPriceMailSender mail)
 {
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
@@ -225,8 +225,10 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
             record.Lines.Select(l => new PaymentLineView(l.Line.LineId, l.Line.VolumeLineId, l.ServiceName, l.AreaCode, l.Unit, l.Line.Quantity,
                 l.Line.UnitPrice, l.Line.Amount, changed.Contains(l.Line.VolumeLineId))).ToList(),
             s.Subtotal, s.TaxAmount, s.TotalAmount, Checks(record, source), change, warnings,
-            new PaymentReconciliationView(volume, reconciliation?.Row.PriceConfirmedAt, reconciliation?.Row.SentToCustomerAt),
-            s.Status == PaymentStatus.Calculated && s.CreatedBy == viewer && change is null && volume is null or { Status: "Discrepancy" or "Stale" });
+            new PaymentReconciliationView(volume, reconciliation?.Row.PriceConfirmedAt, reconciliation?.Row.PriceMismatchAt is not null,
+                reconciliation?.Row.SentToCustomerAt, reconciliation?.Row.CustomerResult?.ToString()),
+            s.Status == PaymentStatus.Calculated && s.CreatedBy == viewer && change is null && volume is null or { Status: "Discrepancy" or "Stale" },
+            s.Status == PaymentStatus.Calculated && s.CreatedBy == viewer && change is null && volume is { Status: "Confirmed" });
     }
 
     internal static IReadOnlyList<PaymentCheckItem> Checks(PaymentStatementRecord record, PaymentSource source)

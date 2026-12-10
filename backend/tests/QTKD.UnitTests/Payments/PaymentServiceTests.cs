@@ -16,7 +16,8 @@ public sealed class PaymentServiceTests
     private readonly Actor operations = new(Guid.NewGuid(), "OperationsStaff", Guid.NewGuid(), "Đỗ Văn Khoa");
     private readonly FakeRepository repository = new();
 
-    private PaymentService Service() => new(repository, new Clock());
+    private readonly FakeMail mail = new();
+    private PaymentService Service() => new(repository, new Clock(), mail);
 
     private async Task<PaymentDetail> CreateDraft()
     {
@@ -286,6 +287,94 @@ public sealed class PaymentServiceTests
         Assert.Equal("Confirmed", review.Result.Status);
     }
 
+    private async Task<PaymentDetail> ConfirmedVolume()
+    {
+        var sent = await SendVolume();
+        await Service().ConfirmVolume(operations, sent.Code, new(3), CancellationToken.None);
+        return sent;
+    }
+
+    [Fact]
+    public async Task Reconciliation_completes_after_prices_match_and_the_customer_agrees()
+    {
+        var statement = await ConfirmedVolume();
+        var early = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().SendToCustomer(accountant, statement.Code, new("Đặng Mỹ Linh", "linh@saobienport.vn"), CancellationToken.None));
+
+        var view = await Service().ConfirmPrices(accountant, statement.Code, CancellationToken.None);
+        await Service().SendToCustomer(accountant, statement.Code, new("Đặng Mỹ Linh", "linh@saobienport.vn"), CancellationToken.None);
+        var incomplete = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().CompleteReconciliation(accountant, statement.Code, new(null), CancellationToken.None));
+        await Service().RecordCustomerResponse(accountant, statement.Code, new("Agreed", null), CancellationToken.None);
+        var done = await Service().CompleteReconciliation(accountant, statement.Code, new("Đã đối chiếu với bảng giá."), CancellationToken.None);
+
+        Assert.Equal("PRICE_NOT_CONFIRMED", early.Code);
+        Assert.All(view.Lines, l => Assert.True(l.Matched));
+        Assert.Equal("linh@saobienport.vn", Assert.Single(mail.Sent));
+        Assert.Equal("RECONCILIATION_INCOMPLETE", incomplete.Code);
+        Assert.Equal("Reconciled", done.Status);
+        Assert.Empty(done.Missing);
+        Assert.Equal("PAYMENT_RECONCILE", repository.History[^1].Item1);
+    }
+
+    [Fact]
+    public async Task Reconciliation_needs_confirmed_volume_and_the_statement_creator()
+    {
+        var sent = await SendVolume();
+        var colleague = new Actor(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Lê Minh Châu");
+
+        var pending = await Assert.ThrowsAsync<BusinessException>(() => Service().ConfirmPrices(accountant, sent.Code, CancellationToken.None));
+        var forbidden = await Assert.ThrowsAsync<BusinessException>(() => Service().GetReconciliation(colleague, sent.Code, CancellationToken.None));
+
+        Assert.Equal("PAYMENT_NOT_RECONCILABLE", pending.Code);
+        Assert.Equal("FORBIDDEN", forbidden.Code);
+    }
+
+    [Fact]
+    public async Task Price_mismatch_and_customer_disagreement_need_a_note_and_stop_the_flow()
+    {
+        var statement = await ConfirmedVolume();
+
+        var missing = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().RecordPriceMismatch(accountant, statement.Code, new(" "), CancellationToken.None));
+        var view = await Service().RecordPriceMismatch(accountant, statement.Code, new("Đơn giá nâng hạ 40ft sai thỏa thuận"), CancellationToken.None);
+        var confirm = await Assert.ThrowsAsync<BusinessException>(() => Service().ConfirmPrices(accountant, statement.Code, CancellationToken.None));
+
+        Assert.Equal("VALIDATION", missing.Code);
+        Assert.Equal("Mismatched", view.Price.Status);
+        Assert.Equal("PRICE_ALREADY_CHECKED", confirm.Code);
+    }
+
+    [Fact]
+    public async Task Customer_disagreement_needs_feedback_and_blocks_completion()
+    {
+        var statement = await ConfirmedVolume();
+        await Service().ConfirmPrices(accountant, statement.Code, CancellationToken.None);
+        await Service().SendToCustomer(accountant, statement.Code, new("Đặng Mỹ Linh", "linh@saobienport.vn"), CancellationToken.None);
+
+        var noFeedback = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().RecordCustomerResponse(accountant, statement.Code, new("Disagreed", ""), CancellationToken.None));
+        var view = await Service().RecordCustomerResponse(accountant, statement.Code, new("Disagreed", "Lưu bãi thiếu 80 TEU·ngày"),
+            CancellationToken.None);
+        var resend = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().SendToCustomer(accountant, statement.Code, new("Đặng Mỹ Linh", "linh@saobienport.vn"), CancellationToken.None));
+
+        Assert.Equal("VALIDATION", noFeedback.Code);
+        Assert.Equal(["Khách hàng đồng ý số liệu"], view.Missing);
+        Assert.Equal("CUSTOMER_ALREADY_ANSWERED", resend.Code);
+    }
+
+    private sealed class FakeMail : IPriceMailSender
+    {
+        public readonly List<string> Sent = [];
+
+        public Task Send(string recipient, string subject, string body, string htmlBody, string attachmentName, byte[] attachment, CancellationToken ct)
+        {
+            Sent.Add(recipient);
+            return Task.CompletedTask;
+        }
+    }
+
     [Fact]
     public async Task Check_options_create_and_confirm_block_locked_period_with_active_unlock_before_any_line_edit()
     {
@@ -410,6 +499,9 @@ public sealed class PaymentServiceTests
             Guid? assignee, DateTime now, CancellationToken ct) => throw new NotSupportedException();
 
         public readonly HashSet<Guid> Assigned = [];
+
+        public Task<IReadOnlyList<PaymentCustomerContact>> ContactsAsync(Guid customerId, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<PaymentCustomerContact>>([new("Đặng Mỹ Linh", "linh@saobienport.vn", true)]);
 
         public Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct) =>
             Task.FromResult(Assigned.Contains(userId));

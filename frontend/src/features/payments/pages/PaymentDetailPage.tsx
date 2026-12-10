@@ -86,6 +86,9 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           {draft && can('payments.create') && (
             <Button disabled={busy || blocked} onClick={() => setConfirming(true)}>Xác nhận kết quả tính tiền</Button>
           )}
+          {data.canReconcile && can('payments.reconcile') && (
+            <ButtonLink to={ROUTES.paymentReconcile(data.code)}>Đối soát đơn giá và số liệu</ButtonLink>
+          )}
           {data.canSendVolume && can('payments.reconcile') && (
             <Button disabled={busy} onClick={sendVolume}>{busy ? 'Đang gửi…' : 'Gửi xác nhận sản lượng'}</Button>
           )}

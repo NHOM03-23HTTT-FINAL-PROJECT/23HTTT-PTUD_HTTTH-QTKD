@@ -62,6 +62,7 @@ import { OutputPeriodsPage } from '@/features/outputs/pages/OutputPeriodsPage';
 import { PaymentCreatePage } from '@/features/payments/pages/PaymentCreatePage';
 import { PaymentDetailPage } from '@/features/payments/pages/PaymentDetailPage';
 import { PaymentListPage } from '@/features/payments/pages/PaymentListPage';
+import { PaymentReconcilePage } from '@/features/payments/pages/PaymentReconcilePage';
 import { VolumeQueuePage } from '@/features/payments/pages/VolumeQueuePage';
 import { VolumeReviewPage } from '@/features/payments/pages/VolumeReviewPage';
 import { MainLayout } from '@/layouts/MainLayout';
@@ -399,6 +400,7 @@ export function AppRoutes() {
             <Route path={ROUTES.payments} element={<BusinessRoute permission="payments.view" apiReady label="Bảng thanh toán"><PaymentListPage /></BusinessRoute>} />
             <Route path={ROUTES.paymentCreate} element={<BusinessRoute permission="payments.create" apiReady label="Lập bảng thanh toán"><PaymentCreatePage /></BusinessRoute>} />
             <Route path="/bang-thanh-toan/:code" element={<BusinessRoute permission="payments.view" apiReady label="Chi tiết bảng thanh toán"><PaymentDetailPage /></BusinessRoute>} />
+            <Route path="/bang-thanh-toan/:code/doi-soat" element={<BusinessRoute permission="payments.reconcile" apiReady label="Đối soát đơn giá và số liệu"><PaymentReconcilePage /></BusinessRoute>} />
             {NAV_PATHS.map((path) => (
               <Route key={path} path={path} element={<NavPlaceholderPage />} />
             ))}

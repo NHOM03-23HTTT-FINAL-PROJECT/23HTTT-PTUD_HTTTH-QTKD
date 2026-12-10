@@ -52,13 +52,15 @@ public sealed record PaymentDetail(
     PaymentSourceChange? SourceChange,
     IReadOnlyList<PaymentIssue> Warnings,
     PaymentReconciliationView Reconciliation,
-    bool CanSendVolume);
+    bool CanSendVolume,
+    bool CanReconcile);
 
 /// <summary>Status is Pending, Confirmed, Discrepancy or Stale (the volume was relocked after the request).</summary>
 public sealed record PaymentVolumeResult(string Status, string? RequestedBy, DateTime? RequestedAt, string? ActorName, DateTime? ActedAt,
     int Revision, string? Note, IReadOnlyList<Guid> DiscrepancyLineIds);
 
-public sealed record PaymentReconciliationView(PaymentVolumeResult? Volume, DateTime? PriceConfirmedAt, DateTime? SentToCustomerAt);
+public sealed record PaymentReconciliationView(PaymentVolumeResult? Volume, DateTime? PriceConfirmedAt, bool PriceMismatch, DateTime? SentToCustomerAt,
+    string? CustomerResult);
 
 /// <summary>Difference is the operational quantity minus the charged quantity.</summary>
 public sealed record PaymentVolumeLine(Guid LineId, string ServiceName, string? AreaCode, string Unit, decimal ChargedQuantity,
@@ -90,3 +92,45 @@ public sealed record PaymentListRow(Guid Id, string Code, string CustomerName, s
 public sealed record PaymentTabCounts(int All, int Processing, int Approval, int Issued);
 
 public sealed record PaymentPage(IReadOnlyList<PaymentListRow> Items, int Total, int Page, int PageSize, PaymentTabCounts Counts);
+
+/// <summary>Matched is false when the statement price differs from the price list in effect for the period.</summary>
+public sealed record PaymentPriceLine(Guid LineId, string ServiceName, string? AreaCode, string Unit, decimal Quantity, decimal UnitPrice,
+    decimal? ListPrice, bool Matched);
+
+/// <summary>Status is Unchecked, Matched or Mismatched.</summary>
+public sealed record PaymentPriceResult(string Status, string? ActorName, DateTime? At, string? Note);
+
+public sealed record PaymentCustomerContact(string Name, string Email, bool Primary);
+
+/// <summary>Result is Agreed or Disagreed once the customer's answer is recorded.</summary>
+public sealed record PaymentCustomerAnswer(DateTime? SentAt, string? ContactName, string? Email, string? Result, string? Feedback, string? RecordedBy,
+    DateTime? RecordedAt);
+
+public sealed record PaymentReconcileView(
+    string Code,
+    string Status,
+    string ContractCode,
+    string CustomerName,
+    string BillingPeriod,
+    string PriceList,
+    decimal Subtotal,
+    decimal TaxAmount,
+    decimal TotalAmount,
+    PaymentVolumeResult? Volume,
+    PaymentPriceResult Price,
+    IReadOnlyList<PaymentPriceLine> Lines,
+    PaymentCustomerAnswer Customer,
+    IReadOnlyList<PaymentCustomerContact> Contacts,
+    IReadOnlyList<string> Missing,
+    string? Blocker,
+    string? Note,
+    string? ReconciledBy,
+    DateTime? ReconciledAt);
+
+public sealed record PaymentPriceMismatch(string? Note);
+
+public sealed record PaymentSendToCustomer(string? Name, string? Email);
+
+public sealed record PaymentCustomerResponse(string? Result, string? Feedback);
+
+public sealed record PaymentReconcileComplete(string? Note);
