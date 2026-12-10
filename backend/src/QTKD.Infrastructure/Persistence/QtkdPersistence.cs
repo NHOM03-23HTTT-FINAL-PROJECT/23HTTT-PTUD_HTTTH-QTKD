@@ -40,6 +40,7 @@ public static class QtkdPersistence
         services.AddScoped<IBoardDashboardRepository, BoardDashboardRepository>();
         services.AddScoped<IOperationsDashboardRepository, OperationsDashboardRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
+        services.AddScoped<ICustomerHistoryRepository, CustomerHistoryRepository>();
         services.AddScoped<INotificationDeliveryRepository, NotificationDeliveryRepository>();
         services.AddScoped<ContractRepository>();
         services.AddScoped<IContractRepository>(sp => sp.GetRequiredService<ContractRepository>());

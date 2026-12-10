@@ -35,7 +35,7 @@ public sealed class ResourceAccessHandler(IIdentityService identity) : Authoriza
 }
 public static class PermissionCatalog
 {
-    public static readonly string[] Codes = ["customers.view", "customers.create", "customers.update", "customers.change-status", "customers.change-tax", "prices.view", "prices.manage",
+    public static readonly string[] Codes = ["customers.view", "customers.create", "customers.update", "customers.change-status", "customers.change-tax", "customers.history", "prices.view", "prices.manage",
         "contracts.view", "contracts.create", "approvals.track", "approvals.review-legal", "approvals.approve", "approvals.assign",
         "areas.view", "areas.create", "areas.update", "areas.manage", "payments.view", "users.manage", "departments.manage",
         "roles.manage", "workflows.manage", "audit.view", "catalogs.manage",

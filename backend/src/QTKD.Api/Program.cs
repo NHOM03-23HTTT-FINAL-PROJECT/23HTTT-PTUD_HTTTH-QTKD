@@ -188,6 +188,7 @@ builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsStaffDa
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsManagerDashboardService>();
 builder.Services.AddScoped<ICustomerStatusSource, PostgresCustomerStatusSource>();
 builder.Services.AddScoped<CustomerService>();
+builder.Services.AddScoped<CustomerHistoryService>();
 builder.Services.AddScoped<QTKD.Application.Features.Prices.PriceVersionService>();
 builder.Services.AddScoped<QTKD.Application.Features.Prices.IPriceRepository, QTKD.Infrastructure.Repositories.PriceRepository>();
 builder.Services.AddOptions<QTKD.Infrastructure.Pricing.PriceEffectivityOptions>().BindConfiguration("Pricing:Effectivity");
