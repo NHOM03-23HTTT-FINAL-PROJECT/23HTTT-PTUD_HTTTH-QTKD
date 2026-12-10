@@ -10,6 +10,8 @@ export const ROUTES = {
   customerEdit: (code: string) => `/khach-hang/${code}/chinh-sua`,
   customerSuspend: (code: string) => `/khach-hang/${code}/tam-ngung`,
   customerReactivate: (code: string) => `/khach-hang/${code}/kich-hoat-lai`,
+  contractCustomers: '/phap-che/khach-hang',
+  contractCustomerDetail: (code: string) => `/phap-che/khach-hang/${encodeURIComponent(code)}`,
   areas: '/khu-vuc',
   areaCreate: '/khu-vuc/tao-moi',
   areaHierarchy: '/khu-vuc/so-do',

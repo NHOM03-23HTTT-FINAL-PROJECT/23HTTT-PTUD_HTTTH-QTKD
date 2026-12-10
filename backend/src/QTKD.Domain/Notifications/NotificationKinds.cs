@@ -27,10 +27,12 @@ public static partial class NotificationKinds
     public const string CoordinationReplied = "CoordinationReplied";
     public const string AreaStatusChanged = "AreaStatusChanged";
     public const string CancellationRequest = "CancellationRequest";
+    public const string SupplementRequested = "SupplementRequested";
 
     private const string CoordinationRequestPrefix = "Bạn có yêu cầu phối hợp cho hồ sơ ";
     private const string CoordinationReplyPrefix = "Bạn có phản hồi phối hợp cho hồ sơ ";
     private const string CancellationPrefix = "Đề nghị hủy ";
+    private const string SupplementPrefix = "Đề nghị bổ sung hồ sơ ";
 
     public static string AreaSuspended(string area, string since) => $"Khu vực {area} đã tạm ngưng từ {since}.";
     public static string AreaReopened(string area, string since) => $"Khu vực {area} đã mở lại hoạt động từ {since}.";
@@ -41,6 +43,7 @@ public static partial class NotificationKinds
     public static string CoordinationRequest(string code) => $"{CoordinationRequestPrefix}{code}.";
     public static string CoordinationReply(string code) => $"{CoordinationReplyPrefix}{code}.";
     public static string CancellationSubmitted(string code, string reason) => $"{CancellationPrefix}{code} chờ Trưởng phòng Kinh doanh xem xét. Lý do: {reason}";
+    public static string SupplementRequest(string code, string by, string content) => $"{SupplementPrefix}{code} từ {by}: {content}";
     public static string CancellationForwarded(string code) => $"{CancellationPrefix}{code} chờ Ban Giám đốc quyết định.";
     public static string CancellationDecided(string code, bool approved, string reason)
     {
@@ -60,6 +63,7 @@ public static partial class NotificationKinds
         if (content.StartsWith(CoordinationRequestPrefix, StringComparison.Ordinal)) return CoordinationRequested;
         if (content.StartsWith(CoordinationReplyPrefix, StringComparison.Ordinal)) return CoordinationReplied;
         if (content.StartsWith(CancellationPrefix, StringComparison.Ordinal)) return CancellationRequest;
+        if (content.StartsWith(SupplementPrefix, StringComparison.Ordinal)) return SupplementRequested;
         if (content.StartsWith("Khu vực ", StringComparison.Ordinal)) return AreaStatusChanged;
         var decision = DecisionPattern().Match(content);
         if (!decision.Success) return General;

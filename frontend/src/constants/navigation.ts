@@ -149,6 +149,10 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       ],
     },
     { title: 'HỢP ĐỒNG', items: [CONTRACT_LIST] },
+    {
+      title: 'KHÁCH HÀNG',
+      items: [{ label: 'Tra cứu khách hàng', path: ROUTES.contractCustomers, icon: 'users', permission: 'contracts.view', module: 'Khách hàng (CUS)' }],
+    },
     { title: 'PHÊ DUYỆT', items: [TRACK_PROGRESS] },
     { title: 'KHU VỰC', items: [AREA_LOOKUP] },
   ],
