@@ -48,6 +48,8 @@ export type Permission =
   | 'payments.cancel'
   | 'payments.cancel-approve'
   | 'payments.create'
+  | 'payments.reconcile'
+  | 'payments.confirm-volume'
   | 'outputs.view'
   | 'outputs.unlock.decide'
   | 'outputs.create'
@@ -106,20 +108,20 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'TP_KT',
     name: 'Trưởng phòng Khai thác',
     department: 'KT',
-    permissions: ['areas.view', 'areas.create', 'areas.update', 'areas.manage', 'outputs.view', 'outputs.lock'],
+    permissions: ['areas.view', 'areas.create', 'areas.update', 'areas.manage', 'outputs.view', 'outputs.lock', 'payments.confirm-volume'],
   },
   NV_KT: {
     code: 'NV_KT',
     name: 'Nhân viên Khai thác',
     department: 'KT',
     // Chỉ xem và sửa khu vực được phân công; tạo khu vực và các thao tác quản lý là của Trưởng phòng.
-    permissions: ['areas.view', 'areas.update', 'outputs.view', 'outputs.create', 'outputs.adjust', 'outputs.submit'],
+    permissions: ['areas.view', 'areas.update', 'outputs.view', 'outputs.create', 'outputs.adjust', 'outputs.submit', 'payments.confirm-volume'],
   },
   NV_KTOAN: {
     code: 'NV_KTOAN',
     name: 'Nhân viên Kế toán',
     department: 'KTOAN',
-    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create'],
+    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create', 'payments.reconcile'],
   },
   NV_PC: {
     code: 'NV_PC',

@@ -62,6 +62,8 @@ import { OutputPeriodsPage } from '@/features/outputs/pages/OutputPeriodsPage';
 import { PaymentCreatePage } from '@/features/payments/pages/PaymentCreatePage';
 import { PaymentDetailPage } from '@/features/payments/pages/PaymentDetailPage';
 import { PaymentListPage } from '@/features/payments/pages/PaymentListPage';
+import { VolumeQueuePage } from '@/features/payments/pages/VolumeQueuePage';
+import { VolumeReviewPage } from '@/features/payments/pages/VolumeReviewPage';
 import { MainLayout } from '@/layouts/MainLayout';
 import { PublicOnly, RequireAuth } from './guards';
 import { BusinessRoute } from './BusinessRoute';
@@ -99,6 +101,7 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.approvalAssignments,
   ROUTES.payments,
   ROUTES.paymentCreate,
+  ROUTES.volumeQueue,
 ]);
 
 /**
@@ -154,6 +157,8 @@ export function AppRoutes() {
             <Route path={ROUTES.outputSources} element={<BusinessRoute permission="outputs.create" apiReady label="Tiếp nhận dữ liệu khu vực"><OutputAreaSourcePage /></BusinessRoute>} />
             <Route path={ROUTES.outputPeriods} element={<BusinessRoute permission="outputs.view" apiReady label="Kỳ sản lượng"><OutputPeriodsPage /></BusinessRoute>} />
             <Route path={ROUTES.outputReviewQueue} element={<BusinessRoute permission="outputs.lock" apiReady label="Kỳ chờ xem xét"><OutputPeriodsPage /></BusinessRoute>} />
+            <Route path={ROUTES.volumeQueue} element={<BusinessRoute permission="payments.confirm-volume" apiReady label="Chờ xác nhận sản lượng"><VolumeQueuePage /></BusinessRoute>} />
+            <Route path="/san-luong/cho-xac-nhan/:code" element={<BusinessRoute permission="payments.confirm-volume" apiReady label="Xác nhận sản lượng"><VolumeReviewPage /></BusinessRoute>} />
             <Route path={ROUTES.outputUnlocks} element={<BusinessRoute permission="outputs.view" apiReady label="Đề nghị mở khóa"><OutputUnlockRequestsPage /></BusinessRoute>} />
             <Route path="/san-luong/de-nghi-mo-khoa/:id" element={<BusinessRoute permission="outputs.view" apiReady label="Chi tiết đề nghị"><OutputUnlockDetailPage /></BusinessRoute>} />
             <Route path="/san-luong/ky/:id/de-nghi-mo-khoa" element={<BusinessRoute permission="outputs.lock" apiReady label="Lập đề nghị mở khóa"><OutputUnlockFormPage /></BusinessRoute>} />

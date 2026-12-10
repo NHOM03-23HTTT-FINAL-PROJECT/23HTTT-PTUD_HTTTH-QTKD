@@ -50,7 +50,36 @@ public sealed record PaymentDetail(
     decimal TotalAmount,
     IReadOnlyList<PaymentCheckItem> Checks,
     PaymentSourceChange? SourceChange,
-    IReadOnlyList<PaymentIssue> Warnings);
+    IReadOnlyList<PaymentIssue> Warnings,
+    PaymentReconciliationView Reconciliation,
+    bool CanSendVolume);
+
+/// <summary>Status is Pending, Confirmed, Discrepancy or Stale (the volume was relocked after the request).</summary>
+public sealed record PaymentVolumeResult(string Status, string? RequestedBy, DateTime? RequestedAt, string? ActorName, DateTime? ActedAt,
+    int Revision, string? Note, IReadOnlyList<Guid> DiscrepancyLineIds);
+
+public sealed record PaymentReconciliationView(PaymentVolumeResult? Volume, DateTime? PriceConfirmedAt, DateTime? SentToCustomerAt);
+
+/// <summary>Difference is the operational quantity minus the charged quantity.</summary>
+public sealed record PaymentVolumeLine(Guid LineId, string ServiceName, string? AreaCode, string Unit, decimal ChargedQuantity,
+    decimal? LockedQuantity, decimal OperationalQuantity, string? Document, decimal Difference);
+
+/// <summary>Blocker explains why the request cannot be answered now; CanAct is false when it is set or the request was answered.</summary>
+public sealed record PaymentVolumeReview(string Code, string StatementStatus, string ContractCode, string CustomerName, string BillingPeriod,
+    int VolumeRevision, PaymentVolumeResult Result, IReadOnlyList<PaymentVolumeLine> Lines, string? Blocker, bool CanAct);
+
+/// <summary>Revision is the locked volume revision the user reviewed.</summary>
+public sealed record PaymentVolumeConfirm(int Revision);
+
+public sealed record PaymentVolumeReport(int Revision, string? Note, IReadOnlyList<Guid>? LineIds);
+
+/// <summary>Tab: pending or done.</summary>
+public sealed record PaymentVolumeQuery(string? Tab = null, string? Search = null, int Page = 1, int PageSize = 20);
+
+public sealed record PaymentVolumeRow(string Code, string CustomerName, string ContractCode, string BillingPeriod, string? RequestedBy,
+    DateTime? RequestedAt, string Status, int Revision, string? ActorName, DateTime? ActedAt);
+
+public sealed record PaymentVolumePage(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Page, int PageSize, int Pending, int Done);
 
 /// <summary>Tab: all, processing, approval or issued.</summary>
 public sealed record PaymentListQuery(string? Search = null, string? Period = null, string? Status = null, string? Tab = null, int Page = 1, int PageSize = 20);

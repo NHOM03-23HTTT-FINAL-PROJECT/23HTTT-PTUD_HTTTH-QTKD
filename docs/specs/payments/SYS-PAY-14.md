@@ -27,7 +27,7 @@ Chỉnh sửa bảng thanh toán khi có sai sót, bị trả về hoặc dữ l
 
 ## Hậu điều kiện
 
-- Thành công: số liệu mới được lưu, phí được tính lại và bảng chuyển sang Đã tính tiền. Kết quả tính tiền và đối soát trước đó không còn giá trị; bảng phải đối soát lại từ SYS-PAY-02 và trình duyệt lại bằng lượt duyệt mới.
+- Thành công: số liệu mới được lưu, phí được tính lại và bảng chuyển sang Đã tính tiền. Kết quả tính tiền và đối soát trước đó không còn giá trị; bảng phải đối soát lại từ SYS-PAY-02-01 và trình duyệt lại bằng lượt duyệt mới.
 - Đã lưu nhưng chưa xác nhận lại tính tiền: bảng ở trạng thái Nháp.
 - Trường hợp A2: yêu cầu chỉnh sửa được lưu ở tình trạng Chờ duyệt và chờ Giám đốc duyệt (SYS-PAY-18); trạng thái và số liệu bảng chưa thay đổi.
 - Trường hợp A1: kết quả đối chiếu dữ liệu nguồn cũ và mới cùng cách xử lý được lưu để truy vết.
@@ -44,7 +44,7 @@ Chỉnh sửa bảng thanh toán khi có sai sót, bị trả về hoặc dữ l
 7. Hệ thống lưu số liệu và dữ liệu nguồn được dùng, chuyển bảng về Nháp (nếu chưa ở Nháp), hủy hiệu lực kết quả tính tiền và đối soát trước đó, ghi lịch sử trạng thái nếu trạng thái thay đổi.
 8. Người dùng kiểm tra bảng đã tính lại và chọn "Xác nhận kết quả tính tiền".
 9. Hệ thống kiểm tra đủ dòng dịch vụ, mọi dòng có đơn giá và tổng tiền không âm (PAY-04); kỳ sản lượng đang khóa và không có thay đổi dữ liệu nguồn chưa xử lý.
-10. Hệ thống chuyển bảng sang Đã tính tiền, ghi lịch sử trạng thái, hiển thị "Chỉnh sửa bảng thanh toán thành công" và nhắc đối soát lại từ SYS-PAY-02.
+10. Hệ thống chuyển bảng sang Đã tính tiền, ghi lịch sử trạng thái, hiển thị "Chỉnh sửa bảng thanh toán thành công" và nhắc đối soát lại từ SYS-PAY-02-01.
 
 ## Dòng thay thế
 

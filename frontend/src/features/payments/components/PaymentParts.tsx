@@ -4,8 +4,9 @@ import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import type { PaymentStatus } from '../types/payment';
-import { formatMoney, formatQuantity, PAYMENT_STATUS, PAYMENT_STEPS } from '../utils/paymentFormat';
+import { formatDateTime } from '@/utils/format';
+import type { PaymentDetail, PaymentStatus } from '../types/payment';
+import { formatMoney, formatQuantity, PAYMENT_STATUS, PAYMENT_STEPS, VOLUME_STATUS } from '../utils/paymentFormat';
 import './Payments.css';
 
 export function PaymentBreadcrumb({ current, code }: { current: string; code?: string }) {
@@ -70,6 +71,7 @@ export type PaymentTableLine = {
   unitPrice: number | null;
   amount?: number;
   changed?: boolean;
+  flagged?: boolean;
 };
 
 export function PaymentLinesTable({ lines, withAmount }: { lines: PaymentTableLine[]; withAmount: boolean }) {
@@ -86,7 +88,7 @@ export function PaymentLinesTable({ lines, withAmount }: { lines: PaymentTableLi
   ];
   return (
     <DataTable columns={columns} rows={lines} rowKey={(l) => l.key} emptyText="Kỳ sản lượng chưa có dòng nào."
-      rowClassName={(l) => l.unitPrice === null ? 'pay-row--danger' : l.changed ? 'pay-row--warning' : undefined} />
+      rowClassName={(l) => l.unitPrice === null || l.flagged ? 'pay-row--danger' : l.changed ? 'pay-row--warning' : undefined} />
   );
 }
 
@@ -100,3 +102,27 @@ export function PaymentTotals({ subtotal, tax, total }: { subtotal: number; tax:
   );
 }
 
+/** Thẻ "Đối soát": sản lượng do Phòng Khai thác xác nhận; đơn giá và xác nhận của khách hàng thuộc bước sau. */
+export function PaymentReconciliationCard({ reconciliation }: { reconciliation: PaymentDetail['reconciliation'] }) {
+  const { volume, priceConfirmedAt, sentToCustomerAt } = reconciliation;
+  const volumeNote = !volume ? 'Chưa gửi'
+    : volume.status === 'Pending' || volume.status === 'Stale'
+      ? `Gửi bởi ${volume.requestedBy ?? '—'}${volume.requestedAt ? ` · ${formatDateTime(volume.requestedAt)}` : ''}`
+      : `${volume.actorName ?? '—'}${volume.actedAt ? ` · ${formatDateTime(volume.actedAt)}` : ''} · phiên bản ${volume.revision}`;
+  const rows: [string, string, ReactNode][] = [
+    ['Sản lượng (Phòng Khai thác)', volumeNote, <StatusBadge {...(volume ? VOLUME_STATUS[volume.status] : { label: 'Chưa gửi' })} />],
+    ['Đơn giá', priceConfirmedAt ? formatDateTime(priceConfirmedAt) : '—',
+      <StatusBadge label={priceConfirmedAt ? 'Đã đối chiếu' : 'Chưa đối chiếu'} tone={priceConfirmedAt ? 'success' : 'neutral'} />],
+    ['Khách hàng xác nhận số liệu', sentToCustomerAt ? formatDateTime(sentToCustomerAt) : '—',
+      <StatusBadge label={sentToCustomerAt ? 'Đã gửi' : 'Chưa gửi'} tone={sentToCustomerAt ? 'success' : 'neutral'} />],
+  ];
+  return (
+    <PaymentCard title="Đối soát">
+      <ul className="pay-recon">
+        {rows.map(([title, note, badge]) => (
+          <li key={title}><div><strong>{title}</strong><span className="pay-sub">{note}</span></div>{badge}</li>
+        ))}
+      </ul>
+    </PaymentCard>
+  );
+}

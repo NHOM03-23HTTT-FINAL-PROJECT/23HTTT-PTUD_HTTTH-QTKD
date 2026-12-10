@@ -30,14 +30,22 @@ public sealed class ReconciliationConfiguration : IEntityTypeConfiguration<Recon
         b.Property(x => x.CompletedAt).HasColumnName("completed_at").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.PriceConfirmedAt).HasColumnName("price_confirmed_at").HasColumnType("timestamp(6) with time zone");
         b.Property(x => x.PriceMismatchNote).HasColumnName("price_mismatch_note").HasColumnType("text");
+        b.Property(x => x.VolumeStatus).HasColumnName("volume_status").HasColumnType("character varying(20)");
+        b.Property(x => x.VolumeRequestedBy).HasColumnName("volume_requested_by").HasColumnType("uuid");
+        b.Property(x => x.VolumeRequestedAt).HasColumnName("volume_requested_at").HasColumnType("timestamp(6) with time zone");
+        b.Property(x => x.VolumeRevision).HasColumnName("volume_revision").HasColumnType("integer");
+        b.Property(x => x.DiscrepancyLineIds).HasColumnName("discrepancy_line_ids").HasColumnType("uuid[]").HasDefaultValueSql("ARRAY[]::uuid[]");
         b.HasIndex(x => x.StatementId).IsUnique().HasDatabaseName("reconciliation_payment_statement_id_key");
         b.HasIndex(x => x.VolumeConfirmedBy).HasDatabaseName("reconciliation_volume_confirmed_by_idx");
         b.HasIndex(x => x.ReconciledBy).HasDatabaseName("reconciliation_reconciled_by_idx");
+        b.HasIndex(x => x.VolumeRequestedBy).HasDatabaseName("reconciliation_volume_requested_by_idx");
         b.HasOne<PaymentStatement>().WithMany().HasForeignKey(x => x.StatementId)
             .HasConstraintName("reconciliation_payment_statement_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.VolumeConfirmedBy)
             .HasConstraintName("reconciliation_volume_confirmed_by_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.ReconciledBy)
             .HasConstraintName("reconciliation_reconciled_by_fkey").OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.VolumeRequestedBy)
+            .HasConstraintName("reconciliation_volume_requested_by_fkey").OnDelete(DeleteBehavior.Restrict);
     }
 }

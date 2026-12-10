@@ -16,4 +16,11 @@ public sealed class Reconciliation
     public DateTime? CompletedAt { get; set; }
     public DateTime? PriceConfirmedAt { get; set; }
     public string? PriceMismatchNote { get; set; }
+    /// <summary>Pending, Confirmed or Discrepancy.</summary>
+    public string? VolumeStatus { get; set; }
+    public Guid? VolumeRequestedBy { get; set; }
+    public DateTime? VolumeRequestedAt { get; set; }
+    /// <summary>Locked volume revision the request was sent for.</summary>
+    public int? VolumeRevision { get; set; }
+    public List<Guid> DiscrepancyLineIds { get; set; } = [];
 }

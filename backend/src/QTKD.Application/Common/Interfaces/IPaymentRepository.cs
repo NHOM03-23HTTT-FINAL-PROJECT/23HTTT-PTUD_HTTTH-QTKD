@@ -26,6 +26,24 @@ public interface IPaymentRepository
 
     void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after);
 
+    /// <summary>With forUpdate the row is tracked and locked until the transaction ends.</summary>
+    Task<PaymentReconciliationRecord?> ReconciliationAsync(Guid statementId, bool forUpdate, CancellationToken ct);
+
+    void AddReconciliation(Reconciliation reconciliation);
+
+    /// <summary>Current operational quantity and source document of each volume line.</summary>
+    Task<IReadOnlyDictionary<Guid, PaymentOperationalLine>> OperationalAsync(IReadOnlyCollection<Guid> volumeLineIds, CancellationToken ct);
+
+    /// <summary>Active operations staff assigned to the statement's areas, or the operations managers when nobody is assigned.</summary>
+    Task<IReadOnlyList<Guid>> VolumeReviewersAsync(Guid statementId, DateTime now, CancellationToken ct);
+
+    /// <summary>Assignee limits the queue to statements with a line in an area currently assigned to that user.</summary>
+    Task<(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Pending, int Done)> VolumeQueueAsync(PaymentVolumeQuery query, Guid? assignee,
+        DateTime now, CancellationToken ct);
+    Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct);
+
+    void Notify(Guid recipient, Guid statementId, string text, DateTime now);
+
     Task SaveAsync(CancellationToken ct);
 
     /// <summary>Runs the operation in one transaction; a second processing statement for the same contract and period becomes PAYMENT_DUPLICATE.</summary>
@@ -71,3 +89,7 @@ public sealed record PaymentStatementRecord(
     IReadOnlyList<PaymentStatementLineRecord> Lines);
 
 public sealed record PaymentStatementLineRecord(PaymentStatementLine Line, string ServiceName, string? AreaCode, string Unit, decimal TaxRate);
+
+public sealed record PaymentReconciliationRecord(Reconciliation Row, string? RequestedByName, string? ActorName);
+
+public sealed record PaymentOperationalLine(decimal Quantity, string? Document);

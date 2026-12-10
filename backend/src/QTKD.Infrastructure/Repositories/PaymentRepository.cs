@@ -5,6 +5,7 @@ using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 using QTKD.Domain.Notifications;
 using QTKD.Infrastructure.Persistence;
 
@@ -215,6 +216,103 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         {
             LogId = Guid.NewGuid(), EntityType = "PaymentStatement", EntityId = statementId, Action = action, ActorId = actorId,
             StatusBefore = before?.ToString(), StatusAfter = after.ToString(),
+        });
+
+    public async Task<PaymentReconciliationRecord?> ReconciliationAsync(Guid statementId, bool forUpdate, CancellationToken ct)
+    {
+        var row = forUpdate
+            ? (await db.Set<Reconciliation>().FromSqlInterpolated($"""
+                SELECT * FROM qtkd.reconciliation WHERE payment_statement_id = {statementId} FOR UPDATE
+                """).ToListAsync(ct)).SingleOrDefault()
+            : await db.Set<Reconciliation>().AsNoTracking().SingleOrDefaultAsync(r => r.StatementId == statementId, ct);
+        if (row is null) return null;
+        var ids = new[] { row.VolumeRequestedBy, row.VolumeConfirmedBy }.OfType<Guid>().ToList();
+        var names = await db.UserAccounts.AsNoTracking().Where(u => ids.Contains(u.UserId)).ToDictionaryAsync(u => u.UserId, u => u.FullName, ct);
+        return new PaymentReconciliationRecord(row,
+            row.VolumeRequestedBy is { } by ? names.GetValueOrDefault(by) : null,
+            row.VolumeConfirmedBy is { } actor ? names.GetValueOrDefault(actor) : null);
+    }
+
+    public void AddReconciliation(Reconciliation reconciliation) => db.Add(reconciliation);
+
+    public async Task<IReadOnlyDictionary<Guid, PaymentOperationalLine>> OperationalAsync(IReadOnlyCollection<Guid> volumeLineIds, CancellationToken ct)
+    {
+        var lines = await db.Set<VolumeLine>().AsNoTracking().Where(l => volumeLineIds.Contains(l.VolumeLineId))
+            .Select(l => new { l.VolumeLineId, l.Quantity, l.SourceKey, l.RecordCode, l.AreaSourceId }).ToListAsync(ct);
+        var sourceIds = lines.Select(l => l.AreaSourceId).OfType<Guid>().ToList();
+        var sources = (await db.Set<AreaOutputSource>().AsNoTracking().Where(s => sourceIds.Contains(s.SourceId))
+                .Select(s => new { s.SourceId, s.Revision, s.Quantity, s.Reference }).ToListAsync(ct))
+            .GroupBy(s => s.SourceId).ToDictionary(g => g.Key, g => g.MaxBy(s => s.Revision)!);
+        return lines.ToDictionary(l => l.VolumeLineId, l => l.AreaSourceId is { } id && sources.TryGetValue(id, out var latest)
+            ? new PaymentOperationalLine(latest.Quantity, latest.Reference)
+            : new PaymentOperationalLine(l.Quantity, l.SourceKey ?? l.RecordCode));
+    }
+
+    public async Task<IReadOnlyList<Guid>> VolumeReviewersAsync(Guid statementId, DateTime now, CancellationToken ct)
+    {
+        var areas = from l in db.Set<PaymentStatementLine>()
+                    join v in db.Set<VolumeLine>() on l.VolumeLineId equals v.VolumeLineId
+                    where l.StatementId == statementId && v.AreaId != null
+                    select v.AreaId!.Value;
+        var staff = await (from a in db.AreaAssignments.AsNoTracking()
+                           join u in db.UserAccounts.AsNoTracking() on a.UserId equals u.UserId
+                           where areas.Contains(a.AreaId) && a.FromDate <= now && (a.ToDate == null || a.ToDate > now)
+                                 && u.Role == UserRole.OperationsStaff && u.Status == UserStatus.Active
+                           select u.UserId).Distinct().ToListAsync(ct);
+        if (staff.Count > 0) return staff;
+        return await db.UserAccounts.AsNoTracking()
+            .Where(u => u.Role == UserRole.OperationsManager && u.Status == UserStatus.Active).Select(u => u.UserId).ToListAsync(ct);
+    }
+
+    public async Task<(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Pending, int Done)> VolumeQueueAsync(PaymentVolumeQuery query,
+        Guid? assignee, DateTime now, CancellationToken ct)
+    {
+        var rows = from r in db.Set<Reconciliation>().AsNoTracking()
+                   join s in Statements on r.StatementId equals s.StatementId
+                   join c in db.Contracts.AsNoTracking() on s.ContractId equals c.ContractId
+                   where r.VolumeStatus != null && r.VolumeRequestedAt != null
+                   select new { R = r, S = s, c.ContractCode };
+        if (assignee is { } user)
+        {
+            var assigned = AssignedStatements(user, now);
+            rows = rows.Where(r => assigned.Contains(r.S.StatementId));
+        }
+        if (query.Search is { } search)
+        {
+            var pattern = $"%{search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+            rows = rows.Where(r => EF.Functions.ILike(r.S.Code, pattern) || EF.Functions.ILike(r.S.CustomerNameSnapshot, pattern)
+                || EF.Functions.ILike(r.ContractCode, pattern));
+        }
+        var pending = await rows.CountAsync(r => r.R.VolumeStatus == "Pending", ct);
+        var done = await rows.CountAsync(r => r.R.VolumeStatus != "Pending", ct);
+        rows = query.Tab == "done" ? rows.Where(r => r.R.VolumeStatus != "Pending") : rows.Where(r => r.R.VolumeStatus == "Pending");
+        var total = await rows.CountAsync(ct);
+        var items = await rows
+            .OrderByDescending(r => r.R.VolumeConfirmedAt ?? r.R.VolumeRequestedAt).ThenByDescending(r => r.S.Code)
+            .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
+            .Select(r => new PaymentVolumeRow(r.S.Code, r.S.CustomerNameSnapshot, r.ContractCode, r.S.BillingPeriod,
+                db.UserAccounts.Where(u => u.UserId == r.R.VolumeRequestedBy).Select(u => u.FullName).FirstOrDefault(),
+                r.R.VolumeRequestedAt, r.R.VolumeStatus!, r.R.VolumeRevision ?? r.S.VolumeRevision,
+                db.UserAccounts.Where(u => u.UserId == r.R.VolumeConfirmedBy).Select(u => u.FullName).FirstOrDefault(), r.R.VolumeConfirmedAt))
+            .ToListAsync(ct);
+        return (items, total, pending, done);
+    }
+
+    public Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct) =>
+        AssignedStatements(userId, now).AnyAsync(id => id == statementId, ct);
+
+    private IQueryable<Guid> AssignedStatements(Guid userId, DateTime now) =>
+        from l in db.Set<PaymentStatementLine>()
+        join v in db.Set<VolumeLine>() on l.VolumeLineId equals v.VolumeLineId
+        join a in db.AreaAssignments on v.AreaId equals a.AreaId
+        where a.UserId == userId && a.FromDate <= now && (a.ToDate == null || a.ToDate > now)
+        select l.StatementId;
+
+    public void Notify(Guid recipient, Guid statementId, string text, DateTime now) =>
+        db.Notifications.Add(new Notification
+        {
+            NotificationId = Guid.NewGuid(), RecipientId = recipient, RecordType = RecordType.PaymentStatement, RecordId = statementId,
+            Content = text, SendStatus = SendStatus.Pending, CreatedAt = now,
         });
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);

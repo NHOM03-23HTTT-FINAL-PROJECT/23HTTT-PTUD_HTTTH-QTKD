@@ -11,9 +11,9 @@ import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
 import { paymentsApi } from '../api/paymentsApi';
 import {
-  PaymentBreadcrumb, PaymentCard, PaymentFacts, PaymentLinesTable, PaymentStatusBadge, PaymentSteps, PaymentTotals,
+  PaymentBreadcrumb, PaymentCard, PaymentFacts, PaymentLinesTable, PaymentReconciliationCard, PaymentStatusBadge, PaymentSteps, PaymentTotals,
 } from '../components/PaymentParts';
-import type { PaymentDetail } from '../types/payment';
+import type { PaymentDetail, PaymentVolumeResult } from '../types/payment';
 import { paymentError } from '../utils/paymentFormat';
 
 export function PaymentDetailPage() {
@@ -44,6 +44,8 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const draft = data.status === 'Draft';
   const failed = data.checks.filter((c) => !c.passed);
   const blocked = !!sourceChange || failed.length > 0;
+  const volume = data.reconciliation.volume;
+  const flagged = volume?.status === 'Discrepancy' ? volume.discrepancyLineIds : [];
 
   async function confirm() {
     setBusy(true);
@@ -59,6 +61,19 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
     }
   }
 
+  async function sendVolume() {
+    setBusy(true);
+    setError('');
+    try {
+      setData(await paymentsApi.sendVolume(data.code));
+      showToast({ title: 'Đã gửi yêu cầu xác nhận sản lượng', description: `${data.code} chờ Phòng Khai thác xác nhận.` });
+    } catch (failure) {
+      setError(paymentError(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <div className="page-header">
@@ -71,12 +86,16 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           {draft && can('payments.create') && (
             <Button disabled={busy || blocked} onClick={() => setConfirming(true)}>Xác nhận kết quả tính tiền</Button>
           )}
+          {data.canSendVolume && can('payments.reconcile') && (
+            <Button disabled={busy} onClick={sendVolume}>{busy ? 'Đang gửi…' : 'Gửi xác nhận sản lượng'}</Button>
+          )}
         </div>
       </div>
       <PaymentSteps status={data.status} />
 
       {error && (
-        <Alert tone="danger" title="Chưa xác nhận được kết quả tính tiền" action={<Button variant="secondary" onClick={reload}>Tải lại</Button>}>
+        <Alert tone="danger" title={draft ? 'Chưa xác nhận được kết quả tính tiền' : 'Chưa gửi được yêu cầu xác nhận sản lượng'}
+          action={<Button variant="secondary" onClick={reload}>Tải lại</Button>}>
           {error}
         </Alert>
       )}
@@ -90,18 +109,23 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
         <Alert tone="danger" title="Chưa thể xác nhận kết quả tính tiền">{failed.map((c) => c.message).join('. ')}</Alert>
       )}
 
-      <PaymentCard title="Nguồn dữ liệu">
-        <PaymentFacts values={[
-          ['Sản lượng', `Phiên bản ${source.volumeRevision}${source.lockedBy ? ` · khóa bởi ${source.lockedBy}` : ''}`],
-          ['Thời điểm khóa', source.lockedAt ? formatDateTime(source.lockedAt) : null],
-          ['Bảng giá', `${source.priceList} · hiệu lực từ ${source.priceListFrom.split('-').reverse().join('/')}`],
-          ['Khách hàng', `${source.customerName} · MST ${source.taxCode}`],
-          ['Người lập', `${data.createdBy} · ${formatDateTime(data.createdAt)}`],
-        ]} />
-      </PaymentCard>
+      {volume && <VolumeAlert volume={volume} />}
+
+      <div className={draft ? undefined : 'pay-columns'}>
+        <PaymentCard title="Nguồn dữ liệu">
+          <PaymentFacts values={[
+            ['Sản lượng', `Phiên bản ${source.volumeRevision}${source.lockedBy ? ` · khóa bởi ${source.lockedBy}` : ''}`],
+            ['Thời điểm khóa', source.lockedAt ? formatDateTime(source.lockedAt) : null],
+            ['Bảng giá', `${source.priceList} · hiệu lực từ ${source.priceListFrom.split('-').reverse().join('/')}`],
+            ['Khách hàng', `${source.customerName} · MST ${source.taxCode}`],
+            ['Người lập', `${data.createdBy} · ${formatDateTime(data.createdAt)}`],
+          ]} />
+        </PaymentCard>
+        {!draft && <PaymentReconciliationCard reconciliation={data.reconciliation} />}
+      </div>
 
       <PaymentCard title="Chi tiết dịch vụ" subtitle="Sản lượng và đơn giá lấy từ nguồn đã duyệt, không chỉnh sửa trực tiếp.">
-        <PaymentLinesTable withAmount lines={data.lines.map((line) => ({ ...line, key: line.lineId }))} />
+        <PaymentLinesTable withAmount lines={data.lines.map((line) => ({ ...line, key: line.lineId, flagged: flagged.includes(line.lineId) }))} />
         <PaymentTotals subtotal={data.subtotal} tax={data.taxAmount} total={data.totalAmount} />
       </PaymentCard>
 
@@ -116,4 +140,23 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
       )}
     </>
   );
+}
+
+function VolumeAlert({ volume }: { volume: PaymentVolumeResult }) {
+  const at = (value: string | null) => (value ? formatDateTime(value) : '—');
+  if (volume.status === 'Pending')
+    return <Alert tone="success" title="Đã gửi yêu cầu xác nhận sản lượng">
+      {volume.requestedBy} gửi lúc {at(volume.requestedAt)}. Bảng chờ Phòng Khai thác đối chiếu và xác nhận.
+    </Alert>;
+  if (volume.status === 'Confirmed')
+    return <Alert tone="success" title="Phòng Khai thác đã xác nhận sản lượng">
+      {volume.actorName} xác nhận lúc {at(volume.actedAt)} trên phiên bản sản lượng {volume.revision}.
+    </Alert>;
+  if (volume.status === 'Discrepancy')
+    return <Alert tone="danger" title="Phòng Khai thác báo sai lệch sản lượng">
+      {volume.actorName} báo lúc {at(volume.actedAt)}: {volume.note} Các dòng sai lệch được đánh dấu bên dưới; cần chỉnh sửa bảng rồi gửi lại.
+    </Alert>;
+  return <Alert tone="warning" title="Yêu cầu xác nhận sản lượng không còn hiệu lực">
+    Kỳ sản lượng đã được khóa lại với phiên bản mới. Xử lý thay đổi dữ liệu nguồn rồi gửi lại yêu cầu.
+  </Alert>;
 }

@@ -3,6 +3,7 @@ using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Notifications;
 using Xunit;
 
 namespace QTKD.UnitTests.Payments;
@@ -12,6 +13,7 @@ public sealed class PaymentServiceTests
 {
     private const string Period = "2026-11";
     private readonly Actor accountant = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Bùi Thu Hà");
+    private readonly Actor operations = new(Guid.NewGuid(), "OperationsStaff", Guid.NewGuid(), "Đỗ Văn Khoa");
     private readonly FakeRepository repository = new();
 
     private PaymentService Service() => new(repository, new Clock());
@@ -20,6 +22,14 @@ public sealed class PaymentServiceTests
     {
         var check = await Service().Check(new(repository.ContractId, Period), CancellationToken.None);
         return await Service().Create(accountant, new(repository.ContractId, Period, check.Preview!.SourceToken), CancellationToken.None);
+    }
+
+    private async Task<PaymentDetail> SendVolume()
+    {
+        repository.Assigned.Add(operations.Id);
+        var draft = await CreateDraft();
+        await Service().Confirm(accountant, draft.Code, CancellationToken.None);
+        return await Service().SendVolume(accountant, draft.Code, CancellationToken.None);
     }
 
     [Fact]
@@ -142,7 +152,7 @@ public sealed class PaymentServiceTests
         repository.Period = repository.Period with { LockedRevision = 4 };
         repository.Lines[0] = repository.Lines[0] with { Quantity = 1_290 };
 
-        var detail = await Service().Get(draft.Code, CancellationToken.None);
+        var detail = await Service().Get(accountant, draft.Code, CancellationToken.None);
         var error = await Assert.ThrowsAsync<BusinessException>(() => Service().Confirm(accountant, draft.Code, CancellationToken.None));
 
         Assert.Equal(4, detail.SourceChange!.NewVolumeRevision);
@@ -160,6 +170,120 @@ public sealed class PaymentServiceTests
         var error = await Assert.ThrowsAsync<BusinessException>(() => Service().Confirm(accountant, draft.Code, CancellationToken.None));
 
         Assert.Equal("PERIOD_UNLOCKED", error.Code);
+    }
+
+    [Fact]
+    public async Task Volume_request_is_sent_once_and_notifies_operations()
+    {
+        var sent = await SendVolume();
+
+        Assert.Equal("Pending", sent.Reconciliation.Volume!.Status);
+        Assert.False(sent.CanSendVolume);
+        var note = Assert.Single(repository.Notices);
+        Assert.Equal(repository.ReviewerId, note.Recipient);
+        Assert.Equal(NotificationKinds.VolumeReconciliation, NotificationKinds.Of(note.Text));
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().SendVolume(accountant, sent.Code, CancellationToken.None));
+        Assert.Equal("VOLUME_RECONCILIATION_EXISTS", error.Code);
+    }
+
+    [Fact]
+    public async Task Volume_request_needs_a_calculated_statement()
+    {
+        var draft = await CreateDraft();
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().SendVolume(accountant, draft.Code, CancellationToken.None));
+
+        Assert.Equal("PAYMENT_NOT_RECONCILABLE", error.Code);
+    }
+
+    [Fact]
+    public async Task Operations_confirms_matching_volume_and_first_answer_wins()
+    {
+        var sent = await SendVolume();
+
+        var review = await Service().ConfirmVolume(operations, sent.Code, new(3), CancellationToken.None);
+
+        Assert.Equal("Confirmed", review.Result.Status);
+        Assert.Equal("Đỗ Văn Khoa", review.Result.ActorName);
+        Assert.False(review.CanAct);
+        Assert.Equal(accountant.Id, repository.Notices[^1].Recipient);
+        var again = await Assert.ThrowsAsync<BusinessException>(() => Service().ConfirmVolume(operations, sent.Code, new(3), CancellationToken.None));
+        Assert.Equal("VOLUME_ALREADY_PROCESSED", again.Code);
+    }
+
+    [Fact]
+    public async Task Confirm_is_refused_while_a_line_differs_from_operations_data()
+    {
+        var sent = await SendVolume();
+        repository.Operational[repository.Lines[1].VolumeLineId] = new(10_400, "PLB-3091");
+
+        var review = await Service().VolumeReview(operations, sent.Code, CancellationToken.None);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().ConfirmVolume(operations, sent.Code, new(3), CancellationToken.None));
+
+        Assert.Equal(-80m, review.Lines.Single(l => l.Difference != 0).Difference);
+        Assert.Equal("VOLUME_DIFFERENCE", error.Code);
+    }
+
+    [Fact]
+    public async Task Discrepancy_needs_a_note_and_lets_accounting_resend()
+    {
+        var sent = await SendVolume();
+        var line = (await Service().VolumeReview(operations, sent.Code, CancellationToken.None)).Lines[1].LineId;
+
+        var missing = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().ReportVolume(operations, sent.Code, new(3, " ", [line]), CancellationToken.None));
+        var review = await Service().ReportVolume(operations, sent.Code, new(3, "Thiếu 80 TEU·ngày", [line]), CancellationToken.None);
+        var detail = await Service().Get(accountant, sent.Code, CancellationToken.None);
+
+        Assert.Equal("VALIDATION", missing.Code);
+        Assert.Equal("Discrepancy", review.Result.Status);
+        Assert.Equal([line], detail.Reconciliation.Volume!.DiscrepancyLineIds);
+        Assert.True(detail.CanSendVolume);
+    }
+
+    [Fact]
+    public async Task Relocked_volume_makes_the_request_stale()
+    {
+        var sent = await SendVolume();
+        repository.Period = repository.Period with { LockedRevision = 4 };
+
+        var review = await Service().VolumeReview(operations, sent.Code, CancellationToken.None);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().ConfirmVolume(operations, sent.Code, new(3), CancellationToken.None));
+
+        Assert.Equal("Stale", review.Result.Status);
+        Assert.NotNull(review.Blocker);
+        Assert.Equal("VOLUME_SOURCE_CHANGED", error.Code);
+    }
+
+    [Fact]
+    public async Task Only_the_statement_creator_may_send_the_volume_request()
+    {
+        var draft = await CreateDraft();
+        await Service().Confirm(accountant, draft.Code, CancellationToken.None);
+        var colleague = new Actor(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Lê Minh Châu");
+
+        var detail = await Service().Get(colleague, draft.Code, CancellationToken.None);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().SendVolume(colleague, draft.Code, CancellationToken.None));
+
+        Assert.False(detail.CanSendVolume);
+        Assert.Equal("FORBIDDEN", error.Code);
+        Assert.Empty(repository.Notices);
+    }
+
+    [Fact]
+    public async Task Unassigned_operations_staff_cannot_open_or_answer_but_the_manager_can()
+    {
+        var sent = await SendVolume();
+        var outsider = new Actor(Guid.NewGuid(), "OperationsStaff", Guid.NewGuid(), "Ngô Hải");
+        var manager = new Actor(Guid.NewGuid(), "OperationsManager", Guid.NewGuid(), "Phạm Dung");
+
+        var hidden = await Assert.ThrowsAsync<BusinessException>(() => Service().VolumeReview(outsider, sent.Code, CancellationToken.None));
+        var refused = await Assert.ThrowsAsync<BusinessException>(() => Service().ConfirmVolume(outsider, sent.Code, new(3), CancellationToken.None));
+        var review = await Service().ConfirmVolume(manager, sent.Code, new(3), CancellationToken.None);
+
+        Assert.Equal("NOT_FOUND", hidden.Code);
+        Assert.Equal("NOT_FOUND", refused.Code);
+        Assert.Equal("Confirmed", review.Result.Status);
     }
 
     [Fact]
@@ -184,7 +308,7 @@ public sealed class PaymentServiceTests
             Service().Create(accountant, new(repository.ContractId, Period, initialCheck.Preview!.SourceToken), CancellationToken.None));
         Assert.Equal("PAYMENT_NOT_ELIGIBLE", createError.Code);
 
-        var detail = await Service().Get(draft.Code, CancellationToken.None);
+        var detail = await Service().Get(accountant, draft.Code, CancellationToken.None);
         Assert.True(detail.SourceChange!.PeriodUnlocked);
         Assert.False(detail.Checks.Single(c => c.Code == "PERIOD").Passed);
 
@@ -193,7 +317,7 @@ public sealed class PaymentServiceTests
 
         // Once relocked with a new revision, the statement must detect the unhandled newer locked version.
         repository.Period = repository.Period with { ActiveUnlockId = null, LockedRevision = 4 };
-        var relockedDetail = await Service().Get(draft.Code, CancellationToken.None);
+        var relockedDetail = await Service().Get(accountant, draft.Code, CancellationToken.None);
         Assert.False(relockedDetail.SourceChange!.PeriodUnlocked);
         Assert.Equal(4, relockedDetail.SourceChange.NewVolumeRevision);
         Assert.False(relockedDetail.Checks.Single(c => c.Code == "PERIOD").Passed);
@@ -263,6 +387,34 @@ public sealed class PaymentServiceTests
 
         public void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after) =>
             History.Add((action, before, after));
+
+        public readonly Guid ReviewerId = Guid.NewGuid();
+        public readonly Dictionary<Guid, PaymentOperationalLine> Operational = [];
+        public readonly List<(Guid Recipient, string Text)> Notices = [];
+        private Reconciliation? reconciliation;
+
+        public Task<PaymentReconciliationRecord?> ReconciliationAsync(Guid statementId, bool forUpdate, CancellationToken ct) =>
+            Task.FromResult(reconciliation is null ? null : new PaymentReconciliationRecord(reconciliation, "Bùi Thu Hà",
+                reconciliation.VolumeConfirmedBy is null ? null : "Đỗ Văn Khoa"));
+
+        public void AddReconciliation(Reconciliation row) => reconciliation = row;
+
+        public Task<IReadOnlyDictionary<Guid, PaymentOperationalLine>> OperationalAsync(IReadOnlyCollection<Guid> volumeLineIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, PaymentOperationalLine>>(volumeLineIds.ToDictionary(id => id,
+                id => Operational.TryGetValue(id, out var o) ? o : new PaymentOperationalLine(Lines.First(l => l.VolumeLineId == id).Quantity, "PCN-1182")));
+
+        public Task<IReadOnlyList<Guid>> VolumeReviewersAsync(Guid statementId, DateTime now, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<Guid>>([ReviewerId]);
+
+        public Task<(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Pending, int Done)> VolumeQueueAsync(PaymentVolumeQuery query,
+            Guid? assignee, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+
+        public readonly HashSet<Guid> Assigned = [];
+
+        public Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct) =>
+            Task.FromResult(Assigned.Contains(userId));
+
+        public void Notify(Guid recipient, Guid statementId, string text, DateTime now) => Notices.Add((recipient, text));
 
         public Task SaveAsync(CancellationToken ct) => Task.CompletedTask;
 
