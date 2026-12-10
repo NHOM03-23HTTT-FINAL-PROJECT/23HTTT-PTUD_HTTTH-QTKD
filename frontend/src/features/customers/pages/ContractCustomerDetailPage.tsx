@@ -4,6 +4,7 @@ import { Button, ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { TextAreaField } from '@/components/form/TextAreaField';
+import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import type { AdjustmentType } from '@/features/contracts/types/appendix';
@@ -13,6 +14,7 @@ import { formatDate, formatDateTime } from '@/utils/format';
 import '@/features/pricing/pages/PriceList.css';
 import '@/features/areas/styles/areas-detail.css';
 import '../components/CustomerHistory.css';
+import '@/features/contracts/pages/Contracts.css';
 import './CustomerPages.css';
 import {
   contractCustomersApi, type ContractCustomerView, type ContractQuery, type CustomerAppendixItem, type CustomerContractItem,
@@ -36,6 +38,7 @@ export function ContractCustomerDetailPage() {
   const [query, setQuery] = useState(EMPTY_QUERY);
   const [draft, setDraft] = useState(EMPTY_QUERY);
   const [contracts, setContracts] = useState<Load<CustomerContractItem[]>>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<Record<string, Load<CustomerAppendixItem[]>>>({});
   const [target, setTarget] = useState<Target | null>(null);
   const [sent, setSent] = useState<{ documentCode: string; requestedAt: string } | null>(null);
@@ -60,7 +63,7 @@ export function ContractCustomerDetailPage() {
         setContracts({ kind: 'error', message: invalid ? 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.' : 'Không tải được danh sách hợp đồng.' });
       });
     return () => controller.abort();
-  }, [code, query, customer.kind]);
+  }, [code, query, customer.kind, attempt]);
 
   const toggle = (contractCode: string) => {
     if (open[contractCode]) { setOpen(({ [contractCode]: _, ...rest }) => rest); return; }
@@ -76,6 +79,17 @@ export function ContractCustomerDetailPage() {
   const badge = CUSTOMER_STATUS_BADGE[c.status];
   const rangeInvalid = Boolean(draft.from && draft.to && draft.from > draft.to);
   const filtered = query.status || query.from || query.to;
+  const clear = (field: keyof ContractQuery) => {
+    setOpen({});
+    setDraft((d) => ({ ...d, [field]: '' }));
+    setQuery((q) => ({ ...q, [field]: '' }));
+  };
+  const statusLabel = Object.entries(CONTRACT_STATUS_BADGE).find(([key]) => serverStatus(key) === query.status)?.[1].label ?? query.status;
+  const chips = [
+    query.status && { field: 'status' as const, label: `Trạng thái: ${statusLabel}` },
+    query.from && { field: 'from' as const, label: `Hiệu lực từ: ${formatDate(query.from)}` },
+    query.to && { field: 'to' as const, label: `Đến: ${formatDate(query.to)}` },
+  ].filter((chip): chip is { field: keyof ContractQuery; label: string } => Boolean(chip));
 
   return (
     <>
@@ -128,8 +142,23 @@ export function ContractCustomerDetailPage() {
           </div>
         </div>
         {rangeInvalid && <p className="price-field-error" role="alert">Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
+        {chips.length > 0 && (
+          <div className="contract-chips" aria-label="Điều kiện đang áp dụng">
+            <span>Đang áp dụng:</span>
+            {chips.map((chip) => (
+              <button key={chip.field} type="button" className="contract-chip" onClick={() => clear(chip.field)}>
+                {chip.label}
+                <Icon name="x" size={12} />
+              </button>
+            ))}
+          </div>
+        )}
         {contracts.kind === 'loading' && <p role="status">Đang tải hợp đồng…</p>}
-        {contracts.kind === 'error' && <Alert tone="danger" title="Không tải được hợp đồng">{contracts.message}</Alert>}
+        {contracts.kind === 'error' && (
+          <Alert tone="danger" title="Không tải được hợp đồng">
+            {contracts.message} <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>
+          </Alert>
+        )}
         {contracts.kind === 'ok' && contracts.data.length === 0 && (
           <p className="price-empty">{filtered ? 'Không có hợp đồng phù hợp điều kiện lọc.' : 'Khách hàng chưa có hợp đồng trong phạm vi của bạn.'}</p>
         )}
@@ -151,7 +180,7 @@ export function ContractCustomerDetailPage() {
                         <td>
                           {k.appendices > 0
                             ? <Button variant="ghost" aria-expanded={Boolean(appendices)} onClick={() => toggle(k.code)}>{appendices ? 'Ẩn' : 'Xem'} {k.appendices} phụ lục</Button>
-                            : 'Không có'}
+                            : 'Hợp đồng chưa có phụ lục'}
                         </td>
                         <td><Button variant="secondary" onClick={() => setTarget({ contractCode: k.code, appendixCode: null })}>Đề nghị bổ sung</Button></td>
                       </tr>
@@ -175,7 +204,7 @@ export function ContractCustomerDetailPage() {
 function AppendixRows({ state, onRequest }: { state: Load<CustomerAppendixItem[]>; onRequest: (code: string) => void }) {
   if (state.kind === 'loading') return <p role="status">Đang tải phụ lục…</p>;
   if (state.kind === 'error') return <p className="price-field-error">{state.message}</p>;
-  if (state.data.length === 0) return <p className="price-empty">Không có phụ lục đã trình hoặc đã ký.</p>;
+  if (state.data.length === 0) return <p className="price-empty">Hợp đồng chưa có phụ lục.</p>;
   return (
     <table className="price-table">
       <thead><tr><th>Mã phụ lục</th><th>Tiêu đề</th><th>Loại điều chỉnh</th><th>Hiệu lực</th><th>Trạng thái</th><th aria-label="Thao tác" /></tr></thead>
