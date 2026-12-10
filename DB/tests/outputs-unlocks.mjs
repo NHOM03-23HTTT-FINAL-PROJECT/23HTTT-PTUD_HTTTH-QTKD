@@ -48,8 +48,11 @@ export async function verifyOutputUnlocks({
     await db.exec('ROLLBACK');
     throw failure;
   }
+  let paymentSeq = 200;
+  const nextPaymentCode = () => `BTT-2027-${++paymentSeq}`;
   const paymentId = randomUUID();
   const fixturePayment = { ...tables.payment_statement[0], payment_statement_id: paymentId,
+    payment_statement_code: nextPaymentCode(),
     billing_period: '2027-03', volume_period_id: period, created_at: new Date().toISOString() };
   await insertFixture('payment_statement', fixturePayment);
   await insertFixture('payment_statement_line', { ...tables.payment_statement_line[0],
@@ -63,7 +66,8 @@ export async function verifyOutputUnlocks({
   await db.exec("BEGIN; SET LOCAL qtkd.history_import = 'on'");
   try {
     await insertFixture('payment_statement', {
-      ...fixturePayment, payment_statement_id: importedPaymentId, status: 'Cancelled', is_locked: false, issued_at: null,
+      ...fixturePayment, payment_statement_id: importedPaymentId,
+      payment_statement_code: nextPaymentCode(), status: 'Cancelled', is_locked: false, issued_at: null,
     });
     await db.exec('COMMIT');
   } catch (failure) {
@@ -307,7 +311,8 @@ export async function verifyOutputUnlocks({
   async function verifyHistoryPaymentScope() {
     async function addPayment(lineId) {
       const id = randomUUID();
-      await insertFixture('payment_statement', { ...fixturePayment, payment_statement_id: id, created_by: ids.accountingReviewer,
+      await insertFixture('payment_statement', { ...fixturePayment, payment_statement_id: id,
+        payment_statement_code: nextPaymentCode(), created_by: ids.accountingReviewer,
         status: 'Cancelled', is_locked: false, issued_at: null, volume_period_version_id: original.id });
       await insertFixture('payment_statement_line', { ...tables.payment_statement_line[0],
         payment_statement_line_id: randomUUID(), payment_statement_id: id, volume_line_id: lineId });

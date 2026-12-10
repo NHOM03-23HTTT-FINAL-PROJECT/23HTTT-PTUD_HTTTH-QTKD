@@ -251,6 +251,7 @@ async function browserFlow(port, apiPort, fixtures) {
 
     const paymentId = randomUUID();
     await insertFixture('payment_statement', { ...tables.payment_statement[0], payment_statement_id: paymentId,
+      payment_statement_code: 'BTT-2027-101',
       billing_period: '2027-01', volume_period_id: periodPage.split('/').at(-1), created_at: new Date().toISOString() });
     await insertFixture('payment_statement_line', { ...tables.payment_statement_line[0],
       payment_statement_line_id: randomUUID(), payment_statement_id: paymentId, volume_line_id: detailPath.split('/').at(-1) });
@@ -896,6 +897,7 @@ try {
     const { versions: [version] } = await request(historyPeriodPath + '/history', accountant, 200);
     const paymentId = randomUUID();
     await insertFixture('payment_statement', { ...tables.payment_statement[0], payment_statement_id: paymentId,
+      payment_statement_code: 'BTT-2027-102',
       billing_period: billingPeriod, volume_period_id: initial.periodId, created_at: new Date().toISOString() });
     await insertFixture('payment_statement_line', { ...tables.payment_statement_line[0], payment_statement_line_id: randomUUID(),
       payment_statement_id: paymentId, volume_line_id: initial.id });
