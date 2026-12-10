@@ -1,5 +1,7 @@
 using System.Net.Mail;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
@@ -169,24 +171,80 @@ public sealed class IdentityService(IIdentityRepository repository, UserManager<
         var user = await repository.FindUser(userId, ct) ?? throw new IdentityFailure(404, "NOT_FOUND");
         return await View(user, ct);
     }
-    public async Task<AuthUser> CreateUser(CreateUserRequest request, CancellationToken ct)
+    public async Task<AuthUser> CreateUser(Guid actorId, CreateUserRequest request, string? idempotencyKey, string? ip, CancellationToken ct)
     {
         var role = IdentityCodes.ParseRole(request.Role); ValidatePassword(request.Password);
         var username = request.Username?.Trim().ToLowerInvariant() ?? "";
         var email = request.Email?.Trim().ToLowerInvariant() ?? "";
         if (!Regex.IsMatch(username, "^[a-z0-9._-]{1,100}$") || !MailAddress.TryCreate(email, out var address)
-            || address.Address != email || email.Length > 254 || string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Length > 200)
-            throw new IdentityFailure(400, "VALIDATION");
+            || address.Address != email || email.Length > 254 || string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Length > 200
+            || idempotencyKey is { Length: 0 or > 128 }) throw new IdentityFailure(400, "VALIDATION");
+        var fullName = request.FullName.Trim();
+        // The password stays out of the fingerprint so it is never stored, even hashed.
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(new { username, email, fullName, request.DepartmentId, request.Role }))));
         await using var transaction = await repository.BeginTransaction(ct);
         await repository.LockAdministration(ct);
+        if (idempotencyKey is not null && await repository.FindIdempotentRequest(actorId, CreateOperation, idempotencyKey, ct) is { } stored)
+        {
+            if (stored.Fingerprint != fingerprint) throw new IdentityFailure(409, "IDEMPOTENCY_CONFLICT");
+            var id = JsonDocument.Parse(stored.Response).RootElement.GetProperty("userId").GetGuid();
+            return await View(await repository.FindUser(id, ct) ?? throw new IdentityFailure(404, "NOT_FOUND"), ct);
+        }
         await ValidateAssignment(role, request.DepartmentId, ct);
-        if (await repository.UserExists(username, email, ct)) throw new IdentityFailure(409, "DUPLICATE_USER");
-        var user = new UserAccount { Username = username, CompanyEmail = email, FullName = request.FullName.Trim(), DepartmentId = request.DepartmentId, Role = role };
+        if (await repository.UsernameExists(username, ct)) throw new IdentityFailure(409, "DUPLICATE_USERNAME");
+        if (await repository.EmailExists(email, ct)) throw new IdentityFailure(409, "DUPLICATE_EMAIL");
+        var user = new UserAccount { Username = username, CompanyEmail = email, FullName = fullName, DepartmentId = request.DepartmentId, Role = role };
         var created = await users.CreateAsync(user, request.Password);
         if (!created.Succeeded) throw new IdentityFailure(400, "VALIDATION");
-        await transaction.CommitAsync(ct);
-        log.LogInformation("USER_CREATED {UserId}", user.UserId);
+        repository.AddAdminAudit("USER_CREATED", actorId, user.UserId, ip, Now, null, user.Status.ToString(), null,
+            new { username, email, fullName, role = IdentityCodes.RoleCodes[role], departmentId = request.DepartmentId });
+        if (idempotencyKey is not null)
+            repository.AddIdempotentRequest(actorId, CreateOperation, idempotencyKey, fingerprint, JsonSerializer.Serialize(new { userId = user.UserId }), Now);
+        await repository.SaveChanges(ct); await transaction.CommitAsync(ct);
+        log.LogInformation("USER_CREATED {ActorId} {UserId}", actorId, user.UserId);
         return await View(user, ct);
+    }
+    public async Task<AuthUser> SuspendUser(Guid actorId, Guid userId, SuspendUserRequest request, string? ip, CancellationToken ct)
+    {
+        var reason = Reason(request.Reason);
+        await using var transaction = await repository.BeginTransaction(ct);
+        await repository.LockAdministration(ct); await repository.LockUser(userId, ct);
+        var user = await repository.FindUser(userId, ct, tracked: true) ?? throw new IdentityFailure(404, "NOT_FOUND");
+        if (actorId == userId) throw new IdentityFailure(409, "SELF_SUSPEND");
+        if (user.Status == UserStatus.Disabled) throw new IdentityFailure(409, "ALREADY_SUSPENDED");
+        if (user.Role == UserRole.SystemAdmin && user.Status == UserStatus.Active && !await repository.HasOtherActiveAdministrator(userId, ct))
+            throw new IdentityFailure(409, "LAST_ADMIN");
+        var before = user.Status.ToString();
+        await repository.RevokeSessions(userId, "disabled", ct);
+        await repository.InvalidatePasswordRecovery(userId, ct);
+        user.Status = UserStatus.Disabled; user.LockedUntil = null; user.FailedLoginCount = 0;
+        repository.AddAdminAudit("USER_SUSPENDED", actorId, userId, ip, Now, before, user.Status.ToString(), reason);
+        await repository.SaveChanges(ct); await transaction.CommitAsync(ct);
+        log.LogInformation("USER_SUSPENDED {ActorId} {UserId}", actorId, userId);
+        return await View(user, ct);
+    }
+    public async Task<AuthUser> ReactivateUser(Guid actorId, Guid userId, ReactivateUserRequest request, string? ip, CancellationToken ct)
+    {
+        var reason = Reason(request.Reason); var role = IdentityCodes.ParseRole(request.Role);
+        await using var transaction = await repository.BeginTransaction(ct);
+        await repository.LockAdministration(ct); await repository.LockUser(userId, ct);
+        var user = await repository.FindUser(userId, ct, tracked: true) ?? throw new IdentityFailure(404, "NOT_FOUND");
+        if (user.Status != UserStatus.Disabled) throw new IdentityFailure(409, "NOT_SUSPENDED");
+        await ValidateAssignment(role, request.DepartmentId, ct);
+        var before = new { role = IdentityCodes.RoleCodes[user.Role], departmentId = user.DepartmentId };
+        user.Status = UserStatus.Active; user.DepartmentId = request.DepartmentId; user.Role = role;
+        user.LockedUntil = null; user.FailedLoginCount = 0;
+        repository.AddAdminAudit("USER_REACTIVATED", actorId, userId, ip, Now, UserStatus.Disabled.ToString(), user.Status.ToString(), reason,
+            new { role = IdentityCodes.RoleCodes[role], departmentId = request.DepartmentId }, before);
+        await repository.SaveChanges(ct); await transaction.CommitAsync(ct);
+        log.LogInformation("USER_REACTIVATED {ActorId} {UserId}", actorId, userId);
+        return await View(user, ct);
+    }
+    public async Task<IReadOnlyList<UserStatusChange>> StatusHistory(Guid userId, CancellationToken ct)
+    {
+        _ = await repository.FindUser(userId, ct) ?? throw new IdentityFailure(404, "NOT_FOUND");
+        return await repository.ListStatusChanges(userId, ct);
     }
     public async Task<AuthUser> UpdateUser(Guid actorId, Guid userId, UpdateUserRequest request, CancellationToken ct)
     {
@@ -283,6 +341,9 @@ public sealed class IdentityService(IIdentityRepository repository, UserManager<
         var jwt = tokens.Issue(user, session);
         return new(jwt.Token, jwt.ExpiresAt, view, session.CreatedAt, session.LastActivityAt + Idle, session.ExpiresAt, previous, refresh, session.Remember);
     }
+    private const string CreateOperation = "users.create";
+    private static string Reason(string? reason) =>
+        string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 1000 ? throw new IdentityFailure(400, "REASON_REQUIRED") : reason.Trim();
     public static void ValidatePassword(string? password)
     {
         if (password is null || password.Length < 12 || Encoding.UTF8.GetByteCount(password) > 72 || !password.Any(char.IsUpper)
