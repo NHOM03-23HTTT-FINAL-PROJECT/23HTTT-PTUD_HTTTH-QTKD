@@ -13,8 +13,10 @@ import { paymentsApi } from '../api/paymentsApi';
 import {
   PaymentBreadcrumb, PaymentCard, PaymentFacts, PaymentLinesTable, PaymentReconciliationCard, PaymentStatusBadge, PaymentSteps, PaymentTotals,
 } from '../components/PaymentParts';
-import type { PaymentDetail, PaymentVolumeResult } from '../types/payment';
+import type { PaymentDetail, PaymentStatus, PaymentVolumeResult } from '../types/payment';
 import { paymentError } from '../utils/paymentFormat';
+
+const REVISABLE: PaymentStatus[] = ['Submitted', 'Approved', 'Signing', 'Signed', 'Issued'];
 
 export function PaymentDetailPage() {
   const code = useParams().code ?? '';
@@ -88,6 +90,9 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           )}
           {data.canEdit && can('payments.create') && (
             <ButtonLink to={ROUTES.paymentEdit(data.code)} variant="secondary">Chỉnh sửa</ButtonLink>
+          )}
+          {REVISABLE.includes(data.status) && can('payments.request-revision') && (
+            <ButtonLink to={ROUTES.paymentRevision(data.code)} variant="secondary">Lập yêu cầu chỉnh sửa</ButtonLink>
           )}
           {data.canReconcile && can('payments.reconcile') && (
             <ButtonLink to={ROUTES.paymentReconcile(data.code)}>Đối soát đơn giá và số liệu</ButtonLink>

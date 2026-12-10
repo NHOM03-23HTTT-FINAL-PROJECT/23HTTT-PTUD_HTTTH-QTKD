@@ -247,3 +247,35 @@ export type PaymentReconcileView = {
   reconciledBy: string | null;
   reconciledAt: string | null;
 };
+
+export type PaymentRevisionSource = 'Review' | 'SourceChange' | 'SignedCheck' | 'CustomerFeedback';
+
+export type PaymentRevisionLine = {
+  volumeLineId: string; serviceName: string; areaCode: string | null; unit: string; quantity: number; unitPrice: number; amount: number;
+  newQuantity: number | null; newAmount: number | null; changed: boolean;
+};
+
+export type PaymentRevisionItem = {
+  id: string; source: PaymentRevisionSource; statementStatus: PaymentStatus | null; lineIds: string[]; description: string; reason: string;
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Withdrawn'; requestedBy: string; requestedAt: string; decidedBy: string | null;
+  comment: string | null; decidedAt: string | null; withdrawnReason: string | null; withdrawnAt: string | null; fileName: string | null;
+  canWithdraw: boolean;
+};
+
+export type PaymentRevisionView = {
+  code: string; status: PaymentStatus; contractCode: string; customerName: string; billingPeriod: string; totalAmount: number;
+  step: { stepName: string; assignee: string | null } | null;
+  signing: { status: 'Signing' | 'PendingSend'; sentAt: string; customerSignerName: string } | null;
+  signed: boolean;
+  sourceChange: PaymentDetail['sourceChange'];
+  lines: PaymentRevisionLine[];
+  requests: PaymentRevisionItem[];
+  canRequest: boolean;
+  blocker: string | null;
+  blockerKind: 'Editable' | 'Closed' | 'Pending' | 'Adjustment' | null;
+  adjustmentCode: string | null;
+};
+
+export type PaymentRevisionForm = {
+  source: PaymentRevisionSource; lineIds: string[]; description: string; reason: string; file: File | null;
+};

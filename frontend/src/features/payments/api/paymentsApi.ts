@@ -1,12 +1,14 @@
 import { api, json } from '@/features/contracts/api/contractHttp';
+import { downloadFile } from '@/features/contracts/api/documentApi';
 import type {
-  PaymentCheckResult, PaymentContractOption, PaymentCustomerResult, PaymentDetail, PaymentEditView, PaymentPage, PaymentReconcileView, PaymentVolumePage,
+  PaymentCheckResult, PaymentContractOption, PaymentCustomerResult, PaymentDetail, PaymentEditView, PaymentPage, PaymentReconcileView, PaymentRevisionForm, PaymentRevisionView, PaymentVolumePage,
   PaymentVolumeReview,
 } from '../types/payment';
 
 const base = '/payments';
 const volume = `${base}/volume-reconciliations`;
 const reconcile = (code: string) => `${base}/${encodeURIComponent(code)}/reconciliation`;
+const revisions = (code: string) => `${base}/${encodeURIComponent(code)}/revision-requests`;
 
 export const paymentsApi = {
   list: (query: URLSearchParams, signal?: AbortSignal) => api<PaymentPage>(`${base}?${query}`, { signal }),
@@ -39,4 +41,17 @@ export const paymentsApi = {
     api<PaymentReconcileView>(`${reconcile(code)}/customer-response`, { method: 'POST', body: json({ result, feedback }) }),
   completeReconciliation: (code: string, note: string) =>
     api<PaymentReconcileView>(`${reconcile(code)}/complete`, { method: 'POST', body: json({ note }) }),
+  revision: (code: string) => api<PaymentRevisionView>(revisions(code)),
+  requestRevision: (code: string, form: PaymentRevisionForm) => {
+    const body = new FormData();
+    body.set('source', form.source);
+    body.set('description', form.description);
+    body.set('reason', form.reason);
+    form.lineIds.forEach((id) => body.append('lineIds', id));
+    if (form.file) body.set('file', form.file);
+    return api<PaymentRevisionView>(revisions(code), { method: 'POST', body });
+  },
+  withdrawRevision: (code: string, id: string, reason: string) =>
+    api<PaymentRevisionView>(`${revisions(code)}/${encodeURIComponent(id)}/withdraw`, { method: 'POST', body: json({ reason }) }),
+  revisionFile: (code: string, id: string, name: string) => downloadFile(`${revisions(code)}/${encodeURIComponent(id)}/file`, name),
 };

@@ -295,3 +295,24 @@
   gap: 12px;
   margin-top: 12px;
 }
+
+.pay-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pay-file > span {
+  flex: 1;
+  font-size: 13px;
+}
+
+.pay-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
