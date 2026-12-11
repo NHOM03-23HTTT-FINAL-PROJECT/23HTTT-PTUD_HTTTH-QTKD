@@ -23,7 +23,7 @@ public sealed class PaymentRevisionService(IPaymentRepository payments, IPayment
         var row = await statements.FindAsync(s.StatementId, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var requests = await repository.RequestsAsync(s.StatementId, ct);
         var adjustment = s.Status is PaymentStatus.Signed or PaymentStatus.Issued ? await repository.AdjustmentInProgressAsync(s.StatementId, ct) : null;
-        var (blocker, kind) = Blocker(s.Status, row.PendingRevision, row.PendingCancellation, adjustment);
+        var (blocker, kind) = Blocker(s.Status, s.CreatedBy == actor.Id, row.PendingRevision, row.PendingCancellation, adjustment);
 
         var source = s.Status is PaymentStatus.Rejected or PaymentStatus.Cancelled ? null
             : await payments.SourceAsync(s.ContractId, s.BillingPeriod, false, ct);
@@ -139,11 +139,15 @@ public sealed class PaymentRevisionService(IPaymentRepository payments, IPayment
         return (file.Name, files.Open(file));
     }
 
-    private static (string? Message, string? Kind) Blocker(PaymentStatus status, bool revisionPending, bool cancellationPending, string? adjustment) =>
+    private static (string? Message, string? Kind) Blocker(PaymentStatus status, bool owner, bool revisionPending, bool cancellationPending,
+        string? adjustment) =>
         status switch
         {
-            PaymentStatus.Draft or PaymentStatus.Calculated or PaymentStatus.Reconciled or PaymentStatus.Revision =>
+            PaymentStatus.Draft or PaymentStatus.Calculated or PaymentStatus.Reconciled or PaymentStatus.Revision when owner =>
                 ("Bảng chưa trình duyệt hoặc đang Yêu cầu sửa nên không cần lập yêu cầu; hãy chỉnh sửa trực tiếp bảng thanh toán.", "Editable"),
+            PaymentStatus.Draft or PaymentStatus.Calculated or PaymentStatus.Reconciled or PaymentStatus.Revision =>
+                ("Bảng chưa trình duyệt hoặc đang Yêu cầu sửa nên không cần lập yêu cầu. Chỉ người lập bảng thanh toán được chỉnh sửa trực tiếp bảng này.",
+                    "Closed"),
             PaymentStatus.Rejected or PaymentStatus.Cancelled =>
                 ("Bảng thanh toán đã Bị từ chối hoặc Đã hủy nên không lập được yêu cầu chỉnh sửa. Nếu vẫn cần thu phí, hãy lập bảng thanh toán mới.", "Closed"),
             _ when revisionPending =>

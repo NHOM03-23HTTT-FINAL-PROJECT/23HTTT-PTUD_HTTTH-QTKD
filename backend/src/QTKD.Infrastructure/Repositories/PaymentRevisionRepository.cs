@@ -145,7 +145,8 @@ public sealed class PaymentRevisionRepository(QtkdDbContext db, IHttpContextAcce
         else if (signed)
         {
             Decide(pending, actor, ChangeRequestStatus.Approved, comment, now);
-            Notify(pending.RequestedBy, statementId, NotificationKinds.PaymentRevisionAdjust(code, comment), now);
+            foreach (var accountant in new[] { pending.RequestedBy, statement.CreatedBy }.Distinct())
+                Notify(accountant, statementId, NotificationKinds.PaymentRevisionAdjust(code, comment), now);
             Audit(actor, statementId, Approved, now, before, new { requestId }, comment);
             outcome = RevisionDecisionOutcome.Done;
         }
@@ -154,8 +155,9 @@ public sealed class PaymentRevisionRepository(QtkdDbContext db, IHttpContextAcce
             Decide(pending, actor, ChangeRequestStatus.Approved, comment, now);
             var assignees = await PaymentWorkflow.StopAsync(db, statementId, ApprovalResult.RevisionRequested, "RevisionApproved", pending.Reason, now, ct);
             if (before is PaymentStatus.Submitted or PaymentStatus.Approved or PaymentStatus.Signing) statement.Status = PaymentStatus.Revision;
-            Notify(pending.RequestedBy, statementId, NotificationKinds.PaymentRevisionApproved(code, comment), now);
-            foreach (var assignee in assignees.Where(a => a != pending.RequestedBy))
+            var accountants = new[] { pending.RequestedBy, statement.CreatedBy }.Distinct().ToList();
+            foreach (var accountant in accountants) Notify(accountant, statementId, NotificationKinds.PaymentRevisionApproved(code, comment), now);
+            foreach (var assignee in assignees.Except(accountants))
                 Notify(assignee, statementId, NotificationKinds.PaymentRevisionStopped(code), now);
             Audit(actor, statementId, Approved, now, before, statement.Status, new { requestId }, comment);
             outcome = RevisionDecisionOutcome.Done;

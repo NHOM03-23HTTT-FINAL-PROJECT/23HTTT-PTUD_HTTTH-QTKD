@@ -57,12 +57,14 @@ public sealed partial class PaymentServiceTests
         var draft = await CreateDraft();
 
         var view = await Revisions().View(accountant, draft.Code, CancellationToken.None);
+        var colleague = await Revisions().View(new Actor(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Kế toán khác"), draft.Code, CancellationToken.None);
         var error = await Assert.ThrowsAsync<BusinessException>(() =>
             Revisions().Create(accountant, draft.Code, Form(), null, null, 0, CancellationToken.None));
         repository.Saved!.Status = PaymentStatus.Cancelled;
         var closed = await Revisions().View(accountant, draft.Code, CancellationToken.None);
 
         Assert.Equal(("Editable", "REVISION_NOT_ALLOWED"), (view.BlockerKind, error.Code));
+        Assert.Equal("Closed", colleague.BlockerKind);
         Assert.Equal("Closed", closed.BlockerKind);
     }
 
