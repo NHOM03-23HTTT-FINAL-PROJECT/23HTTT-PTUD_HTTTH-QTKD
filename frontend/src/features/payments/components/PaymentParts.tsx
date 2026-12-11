@@ -4,7 +4,7 @@ import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import type { PaymentCheckItem, PaymentStatus } from '../types/payment';
+import type { PaymentStatus } from '../types/payment';
 import { formatMoney, formatQuantity, PAYMENT_STATUS, PAYMENT_STEPS } from '../utils/paymentFormat';
 import './Payments.css';
 
@@ -32,12 +32,8 @@ export function PaymentSteps({ status }: { status: PaymentStatus }) {
       {PAYMENT_STEPS.map((step, index) => {
         const state = current >= 0 && index < current ? 'done' : index === current ? 'current' : 'todo';
         return (
-          <li
-            key={step}
-            className={`pay-steps__item pay-steps__item--${state}`}
-            aria-current={state === 'current' ? 'step' : undefined}
-          >
-            <span className="pay-steps__dot">{state === 'done' ? '✓' : index + 1}</span>
+          <li key={step} className={`pay-steps__item pay-steps__item--${state}`} aria-current={state === 'current' ? 'step' : undefined}>
+            <span className="pay-steps__dot">{state === 'done' ? <Icon name="check" /> : index + 1}</span>
             <span className="pay-steps__label">{PAYMENT_STATUS[step].label}</span>
           </li>
         );
@@ -110,15 +106,16 @@ export function PaymentTotals({ subtotal, tax, total }: { subtotal: number; tax:
   );
 }
 
-export function PaymentChecklist({ items }: { items: PaymentCheckItem[] }) {
+export function PaymentChecklist({ items }: { items: { code: string; message: string; passed: boolean }[] }) {
   return (
     <ul className="pay-checks">
       {items.map((item) => (
-        <li key={item.code} className={item.passed ? undefined : 'pay-checks__failed'}>
-          <Icon name={item.passed ? 'check' : 'x-circle'} />
-          {item.message}
+        <li key={item.code} className={item.passed ? 'pay-check pay-check--pass' : 'pay-check pay-check--fail'}>
+          <Icon name={item.passed ? 'check' : 'alert'} />
+          <span>{item.message}</span>
         </li>
       ))}
     </ul>
   );
 }
+

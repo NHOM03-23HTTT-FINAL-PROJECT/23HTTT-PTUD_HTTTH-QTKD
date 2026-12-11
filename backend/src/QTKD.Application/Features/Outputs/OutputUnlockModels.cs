@@ -6,7 +6,7 @@ namespace QTKD.Application.Features.Outputs;
 public sealed record OutputUnlockForm(Guid BaseVersionId, Guid[]? LineIds, string? Discrepancy, string? Reason,
     string? Basis, string? Scope, string? Impact, string? ImpactToken);
 public sealed record OutputUnlockSelection(Guid BaseVersionId, Guid[]? LineIds);
-public sealed record OutputUnlockDecision(bool Approve, string? Note);
+public sealed record OutputUnlockDecision(bool? Approve, string? Note);
 public sealed record OutputLockedVersion(Guid Id, int Revision, DateTime LockedAt, string LockedBy)
 {
     public bool IsRelock { get; init; }

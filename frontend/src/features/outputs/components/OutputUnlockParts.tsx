@@ -10,7 +10,7 @@ import './outputSprint3.css';
 
 const statuses: Record<string, string> = {
   Pending: 'Chờ phê duyệt', Approved: 'Đã chấp thuận', Rejected: 'Bị từ chối',
-  Adjusting: 'Đang điều chỉnh', Completed: 'Đã khóa lại', Stale: 'Cần trình lại',
+  Adjusting: 'Đang điều chỉnh', Completed: 'Đã khóa lại', Stale: 'Cần rà soát',
 };
 
 export function S3Card({ title, subtitle, action, body, children }: {
@@ -102,10 +102,10 @@ export function VersionTable({ versions, current, selected, onSelect, basis }: {
       const latest = current === version.id;
       return <tr key={version.id}>
         {onSelect && <td className="out-s3-choice-cell"><input type="radio" className="out-s3-choice" name="output-version"
-          aria-label={`v${version.revision} · ${latest ? 'Bản chốt gần nhất' : 'Phiên bản lịch sử'}`}
+          aria-label={`v${version.revision} · ${!current ? 'Chưa xác định bản hiện hành' : latest ? 'Bản chốt gần nhất' : 'Phiên bản lịch sử'}`}
           checked={selected === version.id} onChange={() => onSelect(version.id)} /></td>}
         <td>v{version.revision}</td><td>{outputDate(version.lockedAt)}</td><td>{version.lockedBy}</td>
-        <td>{basis?.(version) ?? '—'}</td><td><StatusBadge label={latest ? 'Hiện hành' : 'Lịch sử'} tone={latest ? 'success' : 'neutral'} /></td>
+        <td>{basis?.(version) ?? '—'}</td><td><StatusBadge label={!current ? 'Chưa xác định' : latest ? 'Hiện hành' : 'Lịch sử'} tone={latest ? 'success' : 'neutral'} /></td>
       </tr>;
     })}</tbody>
   </S3Table>;

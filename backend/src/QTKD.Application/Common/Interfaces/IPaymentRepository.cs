@@ -130,7 +130,11 @@ public sealed record PaymentCustomer(Guid Id, string Name, string TaxCode, strin
     DateTime? StatusDecidedAt);
 
 /// <summary>LockedRevision is the latest locked version of the period.</summary>
-public sealed record PaymentPeriod(Guid Id, VolumeStatus Status, int? LockedRevision, string? LockedByName, DateTime? LockedAt);
+public sealed record PaymentPeriod(Guid Id, VolumeStatus Status, int? LockedRevision, string? LockedByName, DateTime? LockedAt,
+    Guid? ActiveUnlockId = null)
+{
+    public bool IsLockedForBilling => Status == VolumeStatus.Locked && ActiveUnlockId is null;
+}
 
 public sealed record PaymentSourceLine(Guid VolumeLineId, Guid ServiceId, string ServiceName, bool Mandatory, Guid? AreaId, string? AreaCode,
     string Unit, decimal Quantity, PaymentPrice? Price);

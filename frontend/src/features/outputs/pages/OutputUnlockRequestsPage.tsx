@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
@@ -19,22 +19,17 @@ import type { LockedVersion, RelockPreview, UnlockDetail, UnlockSummary } from '
 import type { OutputLine } from '../types/output';
 import { outputError } from '../utils/outputErrors';
 import { formatPeriod, outputDate, outputQuantity } from '../utils/outputFormat';
-
-const queueTabs = [['pending', 'Chờ phê duyệt'], ['approved', 'Đã chấp thuận'], ['rejected', 'Bị từ chối']] as const;
-
-function queueGroup(request: UnlockSummary): typeof queueTabs[number][0] {
-  if (request.status === 'Rejected') return 'rejected';
-  if (request.status === 'Pending' || (request.status === 'Stale' && !request.decidedAt)) return 'pending';
-  return 'approved';
-}
+import { inUnlockTab, unlockQueueTabs as queueTabs } from '../utils/outputUnlockView';
 
 export function OutputUnlockRequestsPage() {
   const [params, setParams] = useSearchParams();
   const period = params.get('period') ?? '';
   const code = params.get('code')?.trim() ?? '';
   const [tab, setTab] = useState<typeof queueTabs[number][0]>('pending');
+  const [needsReview, setNeedsReview] = useState(false);
   const query = useOutputRequest(signal => outputsApi.unlockRequests(period, code, undefined, signal), `${period}:${code}`);
-  const requests = code ? query.result : query.result?.filter(r => queueGroup(r) === tab);
+  const requests = code ? query.result : query.result?.filter(r => inUnlockTab(r, tab) &&
+    (tab !== 'all' || !needsReview || r.status === 'Stale'));
   function find(value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set('code', value);
@@ -64,15 +59,20 @@ export function OutputUnlockRequestsPage() {
           onClick={() => setTab(key)} onKeyDown={event => {
             if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
             event.preventDefault();
-            const next = queueTabs[(index + (event.key === 'ArrowLeft' ? 2 : 1)) % queueTabs.length][0];
+            const next = queueTabs[(index + (event.key === 'ArrowLeft' ? queueTabs.length - 1 : 1)) % queueTabs.length][0];
             setTab(next);
             document.getElementById(`unlock-tab-${next}`)?.focus();
           }}>
-          {label}<span>{query.result?.filter(request => queueGroup(request) === key).length ?? 0}</span>
+          {label}<span>{query.result?.filter(request => inUnlockTab(request, key)).length ?? 0}</span>
         </button>)}
       </div>}
+      {!code && tab === 'all' && <label className="out-s3-review-filter">
+        <input type="checkbox" checked={needsReview} onChange={event => setNeedsReview(event.target.checked)} /> Chỉ hiện hồ sơ cần rà soát
+      </label>}
       <div role={code ? undefined : 'tabpanel'} id="unlock-tab-panel" aria-labelledby={code ? undefined : `unlock-tab-${tab}`}>
-        <S3Card title={code ? `Kết quả tra cứu · ${requests.length} đề nghị` : `${requests.length} đề nghị ${queueTabs.find(([key]) => key === tab)?.[1].toLowerCase()}`}>
+        <S3Card title={code ? `Kết quả tra cứu · ${requests.length} đề nghị` : tab === 'all'
+          ? `${requests.length} đề nghị${needsReview ? ' cần rà soát' : ''}`
+          : `${requests.length} đề nghị ${queueTabs.find(([key]) => key === tab)?.[1].toLowerCase()}`}>
           {requests.length ? <OutputUnlockQueueTable requests={requests} />
             : <div className="out-s3-card__body"><p>Chưa có đề nghị phù hợp.</p></div>}
         </S3Card>
@@ -84,9 +84,10 @@ export function OutputUnlockRequestsPage() {
 export function OutputUnlockDetailPage() {
   const id = useParams().id ?? '';
   const query = useOutputRequest(() => outputsApi.unlockDetail(id), id);
+  const detail = query.result ?? query.previousResult;
   return <div className="out-page out-s3">
     <RequestState {...query} />
-    {query.result && <UnlockWorkspace key={id} initial={query.result} reload={query.retry} />}
+    {detail?.request.id === id && <UnlockWorkspace key={id} initial={detail} reload={query.retry} />}
   </div>;
 }
 
@@ -94,6 +95,7 @@ function UnlockWorkspace({ initial, reload }: { initial: UnlockDetail; reload: (
   const { user } = useAuth();
   const { showToast } = useToast();
   const [data, setData] = useState(initial);
+  useEffect(() => setData(initial), [initial]);
   const [decision, setDecision] = useState<'approve' | 'reject' | 'open'>();
   const [note, setNote] = useState('');
   const [rejectReason, setRejectReason] = useState('');
@@ -133,7 +135,12 @@ function UnlockWorkspace({ initial, reload }: { initial: UnlockDetail; reload: (
       if (failure instanceof ApiError && failure.status === 409 && failure.code === 'OUTPUT_UNLOCK_ALREADY_DECIDED') {
         setDecision(undefined);
         await readRecordedDecision();
-      } else setError(outputError(failure));
+      } else {
+        setError(outputError(failure));
+        if (failure instanceof ApiError && failure.code === 'OUTPUT_UNLOCK_STALE') {
+          try { setData(await outputsApi.unlockDetail(request.id)); } catch { /* Keep the current document and retry action visible. */ }
+        }
+      }
     } finally { setDecision(undefined); setBusy(false); }
   }
 
@@ -178,8 +185,11 @@ function UnlockWorkspace({ initial, reload }: { initial: UnlockDetail; reload: (
     {recorded === 'idle' && request.status === 'Rejected' && <Alert tone="warning" title="Đề nghị bị từ chối. Kỳ vẫn khóa.">
       Quyết định và lý do đã được ghi nhận.
     </Alert>}
-    {request.status === 'Stale' && <Alert tone="warning" title="Phiên bản gốc đã thay đổi. Rà soát và trình đề nghị mới theo phiên bản hiện hành."
-      action={manager && <Link to={ROUTES.outputUnlockForm(request.periodId)}>Lập đề nghị mới</Link>} />}
+    {request.status === 'Stale' && <Alert tone="warning" title="Phiên bản gốc đã thay đổi — cần rà soát"
+      action={manager && <Link to={ROUTES.outputUnlockForm(request.periodId)}>Lập đề nghị mới</Link>}>
+      {request.decidedAt ? 'Quyết định trước đây được giữ nguyên; đề nghị này không còn hiệu lực để mở khóa.' : 'Chưa có quyết định. Hồ sơ không còn nằm trong hàng chờ phê duyệt.'}
+      {' '}Trưởng phòng rà soát và lập đề nghị mới theo phiên bản hiện hành nếu vẫn cần điều chỉnh.
+    </Alert>}
     {pendingReceipt ? <>
       <Alert tone="success" title="Đã trình Ban Giám đốc">
         Mã đề nghị {request.code}. Kỳ {period} vẫn Đã khóa cho đến khi được chấp thuận và mở khóa.
@@ -255,22 +265,24 @@ function DecisionCard({ request }: { request: UnlockSummary }) {
 function RelockResult({ detail, locked }: { detail: UnlockDetail; locked?: LockedVersion }) {
   const { periodId, period, contract, resultVersionId, code } = detail.request;
   const index = useOutputRequest(() => outputsApi.history(periodId, ''), periodId);
-  const current = locked ?? index.result?.versions.find(item => item.id === resultVersionId);
-  const versions = index.result?.versions ?? (current ? [current, detail.baseVersion] : [detail.baseVersion]);
+  const produced = locked ?? index.result?.versions.find(item => item.id === resultVersionId);
+  const latestId = index.result?.latestVersionId;
+  const versions = index.result?.versions ?? (produced ? [produced, detail.baseVersion] : [detail.baseVersion]);
   const title = `${contract} · Kỳ ${formatPeriod(period)}`;
   return <>
-    <OutputHeader title={title} badge={<StatusBadge tone="success" label={current ? `Đã khóa · phiên bản ${current.revision}` : 'Đã khóa'} />}
-      subtitle={[detail.lines[0]?.customer, current && `khóa lại bởi ${current.lockedBy} lúc ${outputDate(current.lockedAt)}`].filter(Boolean).join(' · ')}
+    <OutputHeader title={title} badge={<StatusBadge tone="success" label={produced ? `Hồ sơ đã tạo phiên bản ${produced.revision}` : 'Hồ sơ đã khóa lại'} />}
+      subtitle={[detail.lines[0]?.customer, produced && `khóa lại bởi ${produced.lockedBy} lúc ${outputDate(produced.lockedAt)}`].filter(Boolean).join(' · ')}
       trail={`Kỳ sản lượng / ${title}`}
-      actions={<ButtonLink variant="secondary" to={ROUTES.outputHistory(periodId, undefined, current?.id ?? resultVersionId ?? undefined)}>
+      actions={<ButtonLink variant="secondary" to={ROUTES.outputHistory(periodId, undefined, produced?.id ?? resultVersionId ?? undefined)}>
         Lịch sử điều chỉnh và phiên bản
       </ButtonLink>} />
-    <Alert tone="success" title={`Đã khóa lại kỳ ${formatPeriod(period)}${current ? ` · phiên bản ${current.revision}` : ''}`}>
-      Phiên bản v{detail.baseVersion.revision}{current && `, v${current.revision}`}, hồ sơ {code} và lịch sử điều chỉnh đã được liên kết.
+    <Alert tone="success" title={`Kết quả hồ sơ ${code}${produced ? ` · đã tạo phiên bản ${produced.revision}` : ''}`}>
+      Phiên bản v{detail.baseVersion.revision}{produced && `, v${produced.revision}`}, hồ sơ {code} và lịch sử điều chỉnh đã được liên kết.
       Phòng Kế toán có thể đối chiếu phiên bản trước, phiên bản sau và các dòng thay đổi.
     </Alert>
     <S3Card title="Phiên bản của kỳ">
-      <VersionTable versions={versions} current={current?.id} basis={item => item.id === current?.id ? `Khóa lại sau ${code}` : '—'} />
+      <VersionTable versions={versions} current={latestId} basis={item => item.id === (produced?.id ?? resultVersionId)
+        ? `Khóa lại sau ${code}` : item.relockRequestCode ? `Khóa lại sau ${item.relockRequestCode}` : '—'} />
     </S3Card>
     <RequestState error={index.error} retry={index.retry} />
   </>;

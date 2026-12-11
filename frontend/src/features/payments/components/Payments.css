@@ -125,7 +125,6 @@
   flex-direction: column;
   gap: 16px;
 }
-
 .pay-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -147,10 +146,9 @@
   font-weight: 500;
 }
 
-.pay-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
+.pay-empty {
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 
 .pay-title {
@@ -162,10 +160,9 @@
 
 .pay-steps {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 6px;
-  margin: 0;
+  width: 100%;
+  max-width: 1080px;
+  margin: 4px auto;
   padding: 0;
   list-style: none;
   font-size: 13px;
@@ -173,31 +170,37 @@
 }
 
 .pay-steps__item {
-  display: inline-flex;
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 8px;
-  white-space: nowrap;
+  text-align: center;
 }
 
 .pay-steps__item + .pay-steps__item::before {
   content: '';
-  display: inline-block;
-  width: 24px;
-  height: 1px;
-  margin-right: 0;
+  position: absolute;
+  top: 13px;
+  right: calc(50% + 18px);
+  left: calc(-50% + 18px);
+  height: 2px;
   background: var(--border-default);
-  flex-shrink: 0;
+}
+
+.pay-steps__item--done + .pay-steps__item::before {
+  background: var(--accent-strong);
 }
 
 .pay-steps__dot {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 22px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--status-neutral-soft);
-  color: var(--text-secondary);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bg-subtle);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.4;
@@ -220,31 +223,6 @@
 .pay-steps__item--current .pay-steps__dot {
   background: var(--accent-strong);
   color: var(--text-on-color);
-}
-
-.pay-checks {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-}
-
-.pay-checks li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.pay-checks .icon {
-  color: var(--status-success);
-}
-
-.pay-checks__failed,
-.pay-checks__failed .icon {
-  color: var(--status-danger);
 }
 
 .pay-totals {

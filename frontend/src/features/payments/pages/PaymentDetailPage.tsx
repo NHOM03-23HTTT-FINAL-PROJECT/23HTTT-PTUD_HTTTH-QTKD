@@ -73,7 +73,8 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
 
   const { sourceChange } = data;
   const draft = data.status === 'Draft';
-  const blocked = !!sourceChange || data.checks.some((c) => !c.passed);
+  const failed = data.checks.filter((c) => !c.passed);
+  const blocked = !!sourceChange || failed.length > 0;
   const isCreator = !data.createdById || user?.id === data.createdById;
   const canCreatePayments = can('payments.create');
   const submitBlockers = data.approval?.submitBlockers ?? [];
@@ -313,12 +314,16 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           {sourceChange.message}
         </Alert>
       )}
-
       {data.warnings.map((w) => (
         <Alert key={w.code} tone="warning" title="Lưu ý">
           {w.message}
         </Alert>
       ))}
+      {draft && !sourceChange && failed.length > 0 && (
+        <Alert tone="danger" title="Chưa thể xác nhận kết quả tính tiền">
+          {failed.map((c) => c.message).join('. ')}
+        </Alert>
+      )}
 
       {data.status === 'Signed' ? (
         <PaymentSignedInspectionSection

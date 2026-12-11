@@ -48,6 +48,7 @@ public sealed record OutputPeriodDetail(OutputPeriodItem Period, IReadOnlyList<O
     IReadOnlyList<string> Blockers, IReadOnlyList<OutputGroup> Groups)
 {
     public Guid? ActiveUnlockId { get; init; }
+    public Guid? SnapshotVersionId { get; init; }
     public IReadOnlyList<OutputLockBlocker> BlockerDetails { get; init; } = [];
 }
 public sealed record OutputValidation(Service? Service, Area? Area, bool AreaPermitted, bool InTerm, bool Offered, bool HasPrice);

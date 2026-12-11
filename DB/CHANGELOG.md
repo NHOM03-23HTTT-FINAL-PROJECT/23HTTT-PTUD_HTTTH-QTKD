@@ -2,7 +2,9 @@
 
 Tài liệu bàn giao các thay đổi schema cho thành viên tích hợp API, báo cáo và dữ liệu. Nguồn chuẩn là migration EF Core trong `backend/src/QTKD.Infrastructure/Persistence/Migrations`; tài liệu này không thay thế migration.
 
-## 11/12/2026 — Chuẩn hóa nâng cấp & backfill bằng chứng tệp phát hành (SYS-PAY-09)
+- Cấp bổ sung quyền `approvals.track`, `approvals.approve` cho `Accountant` và `payments.view` cho `BoardMember`, `BoardChair` để xem và xử lý bước duyệt được giao.
+
+## 09/12/2026 — Đề xuất gia hạn, không gia hạn và thông báo kết thúc hợp đồng
 
 Migration [`20261211000100_PaymentIssuedFileIntegrity`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261211000100_PaymentIssuedFileIntegrity.cs) chạy sau [`20261209000200_PaymentApprovalAndIssue`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000200_PaymentApprovalAndIssue.cs). [SQL migration](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261211000100_PaymentIssuedFileIntegrity.sql)
 
@@ -22,6 +24,18 @@ Migration [`20261209000200_PaymentApprovalAndIssue`](../backend/src/QTKD.Infrast
 
 - Bổ sung trigger `payment_statement_guard`, `payment_statement_line_guard` và `payment_issued_attachment_guard`: chặn thay đổi số liệu và dòng dịch vụ khi bảng không ở `Draft / Calculated / Reconciled / Revision`; bắt buộc `issued_by`, `issued_at`, `issued_file_id`, `issued_file_sha256` khi chuyển sang `Issued`; khóa hoàn toàn `UPDATE`/`DELETE` trên bảng `Issued` (`is_locked = true`, `PAY-05`) cũng như `attachment` của bảng đã phát hành; chặn bảng `Rejected` quay lại luồng trình duyệt (`APR-04`).
 - Cấp bổ sung quyền `approvals.track`, `approvals.approve` cho `Accountant` và `payments.view` cho `BoardMember`, `BoardChair` để xem và xử lý bước duyệt được giao.
+## 09/12/2026 — Đề xuất gia hạn, không gia hạn và thông báo kết thúc hợp đồng
+
+| Thứ tự | Migration | Thay đổi chính |
+| --- | --- | --- |
+| 1 | [`20261209000050_RenewalAttachmentType`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000050_RenewalAttachmentType.cs) · [SQL](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261209000050_RenewalAttachmentType.sql) | Thêm giá trị `RenewalProposal` vào enum `document_record_type`. |
+| 2 | [`20261209000100_ContractRenewal`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000100_ContractRenewal.cs) · [SQL](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261209000100_ContractRenewal.sql) | Thêm hai bảng `renewal_proposal`, `contract_non_renewal`; thêm cột `attachment.renewal_proposal_id`. |
+
+- `qtkd.renewal_proposal`: mã `GH-yyyy-NNN` (unique), `contract_id`, `proposed_by`, `status` (`Draft`, `PendingDecision`, `AwaitingPayment`, `Approved`, `Rejected`, `Cancelled`, `Closed`, `Renewed`), ngày kết thúc mới, nội dung điều chỉnh, kết quả trao đổi, công nợ quá hạn, hạn thanh toán, quyết định của Trưởng phòng, `appendix_id` của phụ lục gia hạn và `version`. Mỗi hợp đồng có tối đa một đề xuất ở `Draft`, `PendingDecision`, `AwaitingPayment` hoặc `Approved` (index `renewal_proposal_open_key`).
+- `qtkd.attachment.renewal_proposal_id`: tài liệu đính kèm của đề xuất lưu trong `attachment` với `record_type = 'RenewalProposal'`; ràng buộc `attachment_one_target` cập nhật cho loại này.
+- `qtkd.contract_non_renewal`: lý do `CustomerDeclined`, `Other` hoặc `ManagerRejected`, ngày khách hàng thông báo, ghi chú, người và thời điểm ghi nhận. `superseded_at` được đặt khi gửi đề xuất gia hạn mới; mỗi hợp đồng có tối đa một bản ghi chưa bị thay thế.
+
+Lịch sử đề xuất ghi trong `audit_log` với `entity_type = 'RenewalProposal'`; ghi nhận không gia hạn và thông báo kết thúc ghi với `entity_type = 'Contract'` (`CONTRACT_NOT_RENEWED`, `CONTRACT_END_NOTICE_SENT`). Mỗi lần gửi thông báo kết thúc là một dòng `CONTRACT_END_NOTICE_SENT` với `value_after` gồm `delivered` và `recipients`; người nhận nhận thông báo qua bảng `notification`.
 
 ## 08/12/2026 — Mã nghiệp vụ ngắn cho OUT Sprint 3
 

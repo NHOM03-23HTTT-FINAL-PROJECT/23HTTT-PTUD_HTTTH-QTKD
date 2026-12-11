@@ -25,6 +25,7 @@ public sealed class AttachmentConfiguration : IEntityTypeConfiguration<Attachmen
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");
         b.Property(x => x.StatementId).HasColumnName("payment_statement_id").HasColumnType("uuid");
         b.Property(x => x.VolumeLineId).HasColumnName("volume_line_id");
+        b.Property(x => x.RenewalProposalId).HasColumnName("renewal_proposal_id");
         b.Property(x => x.FileName).HasColumnName("file_name").HasColumnType("character varying(255)");
         b.Property(x => x.FilePath).HasColumnName("file_path").HasColumnType("text");
         b.Property(x => x.UploadedBy).HasColumnName("uploaded_by").HasColumnType("uuid");
@@ -33,6 +34,9 @@ public sealed class AttachmentConfiguration : IEntityTypeConfiguration<Attachmen
         b.HasIndex(x => x.StatementId).HasDatabaseName("attachment_payment_statement_id_idx");
         b.HasIndex(x => x.UploadedBy).HasDatabaseName("attachment_uploaded_by_idx");
         b.HasIndex(x => x.VolumeLineId).HasDatabaseName("attachment_volume_line_id_idx");
+        b.HasIndex(x => x.RenewalProposalId).HasDatabaseName("attachment_renewal_proposal_id_idx");
+        b.HasOne<RenewalProposal>().WithMany().HasForeignKey(x => x.RenewalProposalId)
+            .HasConstraintName("attachment_renewal_proposal_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<VolumeLine>().WithMany().HasForeignKey(x => x.VolumeLineId)
             .HasConstraintName("attachment_volume_line_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Contract>().WithMany().HasForeignKey(x => x.ContractId)

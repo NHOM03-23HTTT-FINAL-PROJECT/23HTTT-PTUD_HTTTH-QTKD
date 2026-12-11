@@ -53,7 +53,9 @@ Hai ô tìm kiếm khớp theo **toàn bộ mã** và giữ phạm vi dữ liệ
 Trong môi trường Development, chọn **QTKD Outputs API** trên Swagger UI hoặc mở `/openapi/outputs.json`. Các lệnh ghi cần Bearer token, header `X-QTKD-CSRF: 1` và Origin được phép.
 
 - Lập đề nghị qua `GET /periods/{id}/unlock-preview`, `POST /periods/{id}/unlock-impact` và `POST /periods/{id}/unlock-requests`. Khi trình, gửi `payload` là JSON có `impactToken` cùng các tệp tùy chọn `file-0`, `file-1` theo thứ tự.
-- `POST /unlock-requests/{id}/decision` trả `409 OUTPUT_UNLOCK_ALREADY_DECIDED` khi đã có quyết định. Tải `GET /unlock-requests/{id}` để đọc quyết định hiệu lực. `OUTPUT_UNLOCK_STALE` yêu cầu rà soát phiên bản gốc.
+- `POST /unlock-requests/{id}/decision` yêu cầu `approve` là boolean tường minh; thiếu/null trả `422 VALIDATION` và giữ nguyên hồ sơ. Trả `409 OUTPUT_UNLOCK_ALREADY_DECIDED` khi đã có quyết định. Tải `GET /unlock-requests/{id}` để đọc quyết định hiệu lực. `OUTPUT_UNLOCK_STALE` yêu cầu rà soát phiên bản gốc.
+- `GET /periods/{id}` trả `snapshotVersionId` khi Kế toán đang xem bản chốt của kỳ đang điều chỉnh; dùng ID này để mở dòng qua lịch sử, không gọi chi tiết dòng đang sửa.
+- Hồ sơ `Stale` được giữ trong Tất cả/tra cứu mã, lọc Cần rà soát; không tính vào Chờ phê duyệt. Khi khóa lại làm mất hiệu lực căn cứ, hệ thống thông báo người trình và người đã duyệt nếu có; giữ nguyên thông tin quyết định cũ, không điền `decidedAt` cho hồ sơ chưa quyết định.
 - `GET /unlock-requests` trả `queue` với tên khách hàng, phạm vi, số dòng và mã định danh/trạng thái PAY để dựng bảng trực tiếp. Dashboard BGĐ dùng `status=Pending`. Dữ liệu `queue` chỉ có trong API danh sách đề nghị.
 - Mở và khóa lại qua `POST /unlock-requests/{id}/open`, `GET /unlock-requests/{id}/relock-preview` và `POST /unlock-requests/{id}/relock`. Gửi revision từ lần xem tổng hợp. Nếu đã khóa thành công, gửi lặp trả cùng phiên bản chốt.
 - `GET /periods/{id}/history` trả `isRelock` để phân biệt phiên bản tạo khi khóa lại. `relockRequestCode` chỉ có khi người xem được quyền xem hồ sơ đề nghị tương ứng.

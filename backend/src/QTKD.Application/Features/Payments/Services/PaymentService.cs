@@ -15,7 +15,25 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    public async Task<PaymentOptions> Options(CancellationToken ct) => new(await repository.ContractOptionsAsync(ct));
+    /// <summary>Only contracts and periods a statement can be created for right now.</summary>
+    public async Task<PaymentOptions> Options(CancellationToken ct)
+    {
+        var contracts = new List<PaymentContractOption>();
+        foreach (var option in await repository.ContractOptionsAsync(ct))
+        {
+            var periods = new List<string>();
+            foreach (var period in option.Periods)
+            {
+                if (await repository.SourceAsync(option.ContractId, period, false, ct) is not { } source) continue;
+                var result = Evaluate(source, period);
+                if (result.CanCreate) periods.Add(period);
+                else await NotifySales(source, period, result.Issues, ct);
+            }
+            if (periods.Count > 0) contracts.Add(option with { Periods = periods });
+        }
+        await repository.SaveAsync(ct);
+        return new(contracts);
+    }
 
     public async Task<PaymentPage> List(PaymentListQuery request, CancellationToken ct)
     {
@@ -129,7 +147,7 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
             issues.Add(new("PRICE_LIST_MISSING", $"Hợp đồng {contract.Code} chưa có bảng giá Effective áp dụng trong kỳ {label}. Đã thông báo Phòng Kinh doanh bổ sung."));
 
         var volume = source.Period;
-        if (volume is not { Status: VolumeStatus.Locked, LockedRevision: not null })
+        if (volume is not { IsLockedForBilling: true, LockedRevision: not null })
             issues.Add(new("PERIOD_NOT_LOCKED", volume is null || volume.LockedRevision is null
                 ? $"Kỳ sản lượng {label} chưa khóa. Không thể lập bảng thanh toán từ sản lượng chưa khóa. Đề nghị Phòng Khai thác hoàn tất xác nhận và khóa kỳ."
                 : $"Kỳ sản lượng {label} đang mở khóa để điều chỉnh. Đề nghị Phòng Khai thác hoàn tất xác nhận và khóa lại kỳ."));
@@ -151,7 +169,7 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
 
         var canCreate = issues.Count == 0;
         PaymentPreview? preview = null;
-        if (volume is { Status: VolumeStatus.Locked, LockedRevision: { } revision })
+        if (volume is { IsLockedForBilling: true, LockedRevision: { } revision })
             preview = new(revision, volume.LockedByName, volume.LockedAt, PriceListLabel(source.Lines),
                 source.Lines.Select(l => new PaymentPreviewLine(l.VolumeLineId, l.ServiceName, l.AreaCode, l.Unit, l.Quantity, l.Price?.UnitPrice)).ToList(),
                 Token(revision, source.Lines));
@@ -293,7 +311,7 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
         var missingLines = source.Lines.Count(l => !covered.Contains(l.VolumeLineId));
         var missingMandatory = source.Lines.Count(l => l.Mandatory && !covered.Contains(l.VolumeLineId));
         var unpriced = source.Lines.Where(l => l.Price is null && covered.Contains(l.VolumeLineId)).Select(LineLabel).ToList();
-        var locked = source.Period is { Status: VolumeStatus.Locked } && source.Period.LockedRevision == s.VolumeRevision;
+        var locked = source.Period is { IsLockedForBilling: true } && source.Period.LockedRevision == s.VolumeRevision;
         var linesPassed = record.Lines.Count > 0 && missingLines == 0 && missingMandatory == 0;
         var linesMsg = record.Lines.Count == 0
             ? "Bảng thanh toán chưa có dòng dịch vụ nào (PAY-04)"
@@ -311,7 +329,7 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
                 ? $"Tổng tiền không âm: {Money(s.TotalAmount)} ₫"
                 : "Tổng tiền âm hoặc sai lệch cộng thuế (PAY-04)", s.TotalAmount >= 0 && s.Subtotal >= 0 && s.TaxAmount >= 0 && s.TotalAmount == s.Subtotal + s.TaxAmount),
             new("PERIOD", locked ? $"Kỳ {label} đang khóa, không có điều chỉnh chưa xử lý"
-                : source.Period is { Status: VolumeStatus.Locked } ? $"Kỳ {label} đã khóa lại với phiên bản mới, có thay đổi chưa xử lý"
+                : source.Period is { IsLockedForBilling: true } ? $"Kỳ {label} đã khóa lại với phiên bản mới, có thay đổi chưa xử lý"
                 : $"Kỳ {label} đang mở khóa", locked),
         ];
     }
@@ -320,7 +338,7 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
     {
         var s = record.Statement;
         var label = PeriodLabel(s.BillingPeriod);
-        if (source.Period is not { Status: VolumeStatus.Locked })
+        if (source.Period is not { IsLockedForBilling: true })
             return new($"Kỳ sản lượng {label} đang mở khóa để điều chỉnh. Vui lòng chờ kỳ được khóa lại.", null, true);
         var revision = source.Period.LockedRevision;
         var current = source.Lines.ToDictionary(l => l.VolumeLineId);

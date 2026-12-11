@@ -92,6 +92,9 @@ export function notificationTarget(
     return user.permissions.has('areas.view') && item.recordCode ? { path: ROUTES.areaDetail(item.recordCode) } : null;
   }
   if (item.recordType === 'PaymentStatement') {
+    if (item.kind === 'CancellationRequest')
+      return user.permissions.has('payments.cancel') || user.permissions.has('payments.cancel-approve')
+        ? { path: ROUTES.paymentCancellationDetail(item.recordId) } : null;
     if (item.kind === 'AssignmentRevoked') return null;
     const code = item.recordCode ?? item.recordTitle;
     if (!code || !/^BTT-\d{4}-\d{3,}$/.test(code) || !user.permissions.has('payments.view')) return null;

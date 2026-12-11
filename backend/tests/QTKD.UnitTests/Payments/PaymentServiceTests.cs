@@ -34,6 +34,22 @@ public sealed class PaymentServiceTests
     }
 
     [Fact]
+    public async Task Options_offer_only_periods_that_can_be_created()
+    {
+        repository.Lines[1] = repository.Lines[1] with { Price = null };
+
+        var options = await Service().Options(CancellationToken.None);
+
+        Assert.Empty(options.Contracts);
+        Assert.Equal([repository.OwnerId, repository.OwnerId], repository.Notified);
+
+        repository.Lines[1] = repository.Lines[1] with { Price = repository.Lines[0].Price };
+        options = await Service().Options(CancellationToken.None);
+
+        Assert.Equal(["2026-12", "2026-11"], Assert.Single(options.Contracts).Periods);
+    }
+
+    [Fact]
     public async Task Check_blocks_unlocked_period()
     {
         repository.Period = repository.Period with { Status = VolumeStatus.Confirmed };
@@ -146,6 +162,43 @@ public sealed class PaymentServiceTests
         Assert.Equal("PERIOD_UNLOCKED", error.Code);
     }
 
+    [Fact]
+    public async Task Check_options_create_and_confirm_block_locked_period_with_active_unlock_before_any_line_edit()
+    {
+        var initialCheck = await Service().Check(new(repository.ContractId, Period), CancellationToken.None);
+        var draft = await CreateDraft();
+
+        // Special unlock keeps Status = Locked while setting ActiveUnlockId != null, before any quantity is edited.
+        repository.Period = repository.Period with { ActiveUnlockId = Guid.NewGuid() };
+
+        var check = await Service().Check(new(repository.ContractId, Period), CancellationToken.None);
+        Assert.False(check.CanCreate);
+        Assert.Equal("PERIOD_NOT_LOCKED", Assert.Single(check.Issues).Code);
+        Assert.Contains("đang mở khóa để điều chỉnh", check.Issues[0].Message);
+        Assert.Null(check.Preview);
+
+        var options = await Service().Options(CancellationToken.None);
+        Assert.Empty(options.Contracts);
+
+        var createError = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().Create(accountant, new(repository.ContractId, Period, initialCheck.Preview!.SourceToken), CancellationToken.None));
+        Assert.Equal("PAYMENT_NOT_ELIGIBLE", createError.Code);
+
+        var detail = await Service().Get(draft.Code, CancellationToken.None);
+        Assert.True(detail.SourceChange!.PeriodUnlocked);
+        Assert.False(detail.Checks.Single(c => c.Code == "PERIOD").Passed);
+
+        var confirmError = await Assert.ThrowsAsync<BusinessException>(() => Service().Confirm(accountant, draft.Code, CancellationToken.None));
+        Assert.Equal("PERIOD_UNLOCKED", confirmError.Code);
+
+        // Once relocked with a new revision, the statement must detect the unhandled newer locked version.
+        repository.Period = repository.Period with { ActiveUnlockId = null, LockedRevision = 4 };
+        var relockedDetail = await Service().Get(draft.Code, CancellationToken.None);
+        Assert.False(relockedDetail.SourceChange!.PeriodUnlocked);
+        Assert.Equal(4, relockedDetail.SourceChange.NewVolumeRevision);
+        Assert.False(relockedDetail.Checks.Single(c => c.Code == "PERIOD").Passed);
+    }
+
     private sealed class Clock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 8, 3, 0, 0, TimeSpan.Zero);
@@ -173,7 +226,9 @@ public sealed class PaymentServiceTests
         private static PaymentPrice Price(decimal unitPrice) =>
             new(Guid.NewGuid(), PriceListId, "BG-2025-040", 3, new DateOnly(2026, 1, 1), unitPrice, 8);
 
-        public Task<IReadOnlyList<PaymentContractOption>> ContractOptionsAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PaymentContractOption>> ContractOptionsAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<PaymentContractOption>>(
+                [new(ContractId, "HD-2025-061", "Active", Guid.NewGuid(), "CTCP Cảng Sao Biển", false, ["2026-12", "2026-11"])]);
 
         public Task<PaymentSource?> SourceAsync(Guid contractId, string period, bool lockPeriod, CancellationToken ct) =>
             Task.FromResult<PaymentSource?>(new PaymentSource(

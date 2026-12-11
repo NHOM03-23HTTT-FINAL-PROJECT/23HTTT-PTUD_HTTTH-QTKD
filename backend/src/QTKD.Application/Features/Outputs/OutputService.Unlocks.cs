@@ -131,6 +131,8 @@ public sealed partial class OutputService
         if (actor.Role is not (nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair)) ||
             !await repository.HasPermission(actor, "outputs.unlock.decide", ct)) throw new BusinessException("FORBIDDEN", 403);
         var summary = await VisibleUnlock(actor, id, ct);
+        if (decision.Approve is not bool approve)
+            throw new BusinessException("VALIDATION", 422, new { fields = new[] { "approve" } });
         await repository.Write(async () =>
         {
             var period = await repository.LockPeriod(summary.PeriodId, ct);
@@ -140,13 +142,13 @@ public sealed partial class OutputService
             if (period.ActiveUnlockId.HasValue) throw new BusinessException("OUTPUT_UNLOCK_BUSY");
             await RequireUnlockBase(period, request, ct);
             var note = Reason(decision.Note);
-            request.Status = decision.Approve ? "Approved" : "Rejected";
+            request.Status = approve ? "Approved" : "Rejected";
             request.DecidedAt = Now;
             request.DecidedBy = actor.Id;
             request.DecisionNote = note;
-            await repository.NotifyUnlock(request, "decide", decision.Approve ? "Đề nghị mở khóa đã được chấp thuận." : "Đề nghị mở khóa bị từ chối.", Now, ct);
+            await repository.NotifyUnlock(request, "decide", approve ? "Đề nghị mở khóa đã được chấp thuận." : "Đề nghị mở khóa bị từ chối.", Now, ct);
             await repository.Save(ct);
-            await RecordUnlock(actor, request, decision.Approve ? "OUTPUT_UNLOCK_APPROVED" : "OUTPUT_UNLOCK_REJECTED", ct);
+            await RecordUnlock(actor, request, approve ? "OUTPUT_UNLOCK_APPROVED" : "OUTPUT_UNLOCK_REJECTED", ct);
             return true;
         }, ct);
         return await UnlockDetail(actor, id, ct);
@@ -221,6 +223,8 @@ public sealed partial class OutputService
             foreach (var old in await repository.CurrentUnlocks(period.VolumePeriodId, id, ct))
             {
                 old.Status = "Stale";
+                await repository.NotifyUnlock(old, "stale",
+                    $"Đề nghị {old.PublicCode}: phiên bản gốc đã được thay thế khi kỳ {period.BillingPeriod} khóa lại ở phiên bản v{snapshot.Revision}. Rà soát và lập đề nghị mới nếu vẫn cần điều chỉnh.", now, ct);
                 await RecordUnlock(actor, old, "OUTPUT_UNLOCK_STALE", ct);
             }
             await repository.NotifyUnlock(request, "relock", "Kỳ sản lượng đã khóa lại. Xem phiên bản trước, sau và các dòng thay đổi.", Now, ct);
@@ -239,7 +243,11 @@ public sealed partial class OutputService
             LockedAt = now, LockedBy = actor.Id, Snapshot = JsonSerializer.Serialize(new
             {
                 periodId = period.VolumePeriodId, period.ContractId, period.BillingPeriod, period.Revision,
-                current.Lines, current.Groups, current.Warnings,
+                Lines = current.Lines.Select(line => line with
+                {
+                    PeriodStatus = nameof(VolumeStatus.Locked), LockedRevision = period.Revision,
+                }).ToArray(),
+                current.Groups, current.Warnings,
             }, JsonOptions),
         };
         repository.AddSnapshot(snapshot);
