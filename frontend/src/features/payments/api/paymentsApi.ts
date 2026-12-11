@@ -42,7 +42,7 @@ export const paymentsApi = {
     api<PaymentReconcileView>(`${reconcile(code)}/customer-response`, { method: 'POST', body: json({ result, feedback }) }),
   completeReconciliation: (code: string, note: string) =>
     api<PaymentReconcileView>(`${reconcile(code)}/complete`, { method: 'POST', body: json({ note }) }),
-  revision: (code: string) => api<PaymentRevisionView>(revisions(code)),
+  revision: (code: string, signal?: AbortSignal) => api<PaymentRevisionView>(revisions(code), { signal }),
   requestRevision: (code: string, form: PaymentRevisionForm) => {
     const body = new FormData();
     body.set('source', form.source);

@@ -133,7 +133,7 @@ function RevisionWorkspace({ initial, reload }: { initial: PaymentRevisionView; 
     <>
       <div className="page-header">
         <div className="page-header__title">
-          <div className="pay-title"><h1>Lập yêu cầu chỉnh sửa</h1><PaymentStatusBadge status={data.status} /></div>
+          <div className="pay-title"><h1>{data.canRequest ? 'Lập yêu cầu chỉnh sửa' : 'Yêu cầu chỉnh sửa'}</h1><PaymentStatusBadge status={data.status} /></div>
           <p>{data.code} · {data.customerName} · {data.contractCode} · Kỳ {formatPeriod(data.billingPeriod)}</p>
         </div>
         <div className="page-header__actions">
@@ -147,7 +147,9 @@ function RevisionWorkspace({ initial, reload }: { initial: PaymentRevisionView; 
 
       {data.blocker && (data.blockerKind === 'Adjust'
         ? <Alert tone="success" title="Giám đốc đã duyệt yêu cầu chỉnh sửa">{data.blocker}</Alert>
-        : <Alert tone={data.blockerKind === 'Pending' ? 'warning' : 'danger'} title="Không lập được yêu cầu chỉnh sửa">{data.blocker}</Alert>)}
+        : data.blockerKind === 'Pending'
+          ? <Alert tone="warning" title="Đang có yêu cầu chờ duyệt">{data.blocker}</Alert>
+          : <Alert tone="danger" title="Không lập được yêu cầu chỉnh sửa">{data.blocker}</Alert>)}
       {error && (
         <Alert tone="danger" title="Chưa thực hiện được" action={<Button variant="secondary" onClick={reload}>Tải lại</Button>}>{error}</Alert>
       )}
