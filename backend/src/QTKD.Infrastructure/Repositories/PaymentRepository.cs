@@ -187,6 +187,11 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         return new PaymentStatementRecord(statement, head.ContractCode, head.FullName, head.PriceListCode, head.VersionNo, head.EffectiveFrom, lines);
     }
 
+    public Task<string?> ApprovedRevisionAsync(Guid statementId, CancellationToken ct) =>
+        db.Set<ChangeRequest>().AsNoTracking()
+            .Where(r => r.StatementId == statementId && r.RequestType == ChangeRequestType.Revision && r.Status == ChangeRequestStatus.Approved)
+            .OrderByDescending(r => r.DecidedAt).Select(r => r.Description + " Lý do: " + r.Reason).FirstOrDefaultAsync(ct);
+
     public async Task<string> NextCodeAsync(int year, CancellationToken ct)
     {
         var prefix = $"BTT-{year}-";

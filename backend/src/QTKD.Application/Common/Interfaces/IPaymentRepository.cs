@@ -19,6 +19,9 @@ public interface IPaymentRepository
 
     Task<string> NextCodeAsync(int year, CancellationToken ct);
 
+    /// <summary>Description and reason of the latest approved revision request, if any.</summary>
+    Task<string?> ApprovedRevisionAsync(Guid statementId, CancellationToken ct);
+
     /// <summary>Queues a notification unless one with the same key was already queued.</summary>
     Task NotifyOnceAsync(Guid recipient, Guid contractId, string key, string text, DateTime now, CancellationToken ct);
 

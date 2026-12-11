@@ -419,6 +419,18 @@ public sealed partial class PaymentServiceTests
     }
 
     [Fact]
+    public async Task Statement_under_revision_shows_the_approved_request_as_a_reason()
+    {
+        var draft = await CreateDraft();
+        repository.Saved!.Status = PaymentStatus.Revision;
+        repository.ApprovedRevision = "Ghi trùng 38 cont. Lý do: Giảm 38 cont.";
+
+        var view = await Service().EditView(accountant, draft.Code, CancellationToken.None);
+
+        Assert.Equal("Yêu cầu chỉnh sửa đã được Giám đốc duyệt: Ghi trùng 38 cont. Lý do: Giảm 38 cont.", view.Reasons[0]);
+    }
+
+    [Fact]
     public async Task Keep_source_needs_basis_and_unchanged_amounts()
     {
         var sent = await SendVolume();
@@ -544,6 +556,10 @@ public sealed partial class PaymentServiceTests
         }
 
         public Task<string> NextCodeAsync(int year, CancellationToken ct) => Task.FromResult($"BTT-{year}-001");
+
+        public string? ApprovedRevision;
+
+        public Task<string?> ApprovedRevisionAsync(Guid statementId, CancellationToken ct) => Task.FromResult(ApprovedRevision);
 
         public Task NotifyOnceAsync(Guid recipient, Guid contractId, string key, string text, DateTime now, CancellationToken ct)
         {
