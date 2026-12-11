@@ -9,7 +9,6 @@ namespace QTKD.UnitTests.Customers;
 public sealed class BillingDossierServiceTests
 {
     private static readonly DateTime SuspendedAt = new(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc);
-    private static readonly Guid Decision = Guid.NewGuid();
 
     private sealed class Repository : IBillingDossierRepository
     {
@@ -21,11 +20,11 @@ public sealed class BillingDossierServiceTests
 
         public Task<DossierCustomerRow[]> SuspendedAsync(CancellationToken ct) => Task.FromResult(new[] { new DossierCustomerRow("KH-001", "Alpha", SuspendedAt, "Công nợ") });
         public Task<DossierCustomer?> CustomerAsync(string code, CancellationToken ct) => Task.FromResult<DossierCustomer?>(code == "KH-001"
-            ? new(Guid.Empty, "KH-001", "Alpha", Status, Status == "Suspended" ? Decision : null, Status == "Suspended" ? SuspendedAt : null, "Công nợ", "HD-001: Tiếp tục", Metadata)
+            ? new(Guid.Empty, "KH-001", "Alpha", Status, 1, Status == "Suspended" ? SuspendedAt : null, "Công nợ", "HD-001: Tiếp tục", Metadata)
             : null);
-        public Task<DossierLine[]> LinesAsync(Guid customer, Guid? decision, CancellationToken ct) => Task.FromResult(Lines);
+        public Task<DossierLine[]> LinesAsync(Guid customer, int suspensionNo, CancellationToken ct) => Task.FromResult(Lines);
         public Task<DossierStatement[]> StatementsAsync(Guid customer, CancellationToken ct) => Task.FromResult(Statements);
-        public Task MarkAsync(Actor actor, Guid customer, Guid decision, Guid line, string mark, string? note, CancellationToken ct)
+        public Task MarkAsync(Actor actor, Guid customer, int suspensionNo, Guid line, string mark, string? note, CancellationToken ct)
         { Marked = (line, mark, note); return Task.CompletedTask; }
     }
 

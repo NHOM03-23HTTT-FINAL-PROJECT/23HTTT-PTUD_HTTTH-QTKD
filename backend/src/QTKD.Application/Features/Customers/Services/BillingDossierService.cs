@@ -23,7 +23,7 @@ public sealed class BillingDossierService(IBillingDossierRepository repository)
     {
         RequireAccountant(actor);
         var customer = await Suspended(code, ct);
-        var lines = Unbilled(await repository.LinesAsync(customer.Id, customer.DecisionId, ct));
+        var lines = Unbilled(await repository.LinesAsync(customer.Id, customer.SuspensionNo, ct));
         var suspendedAt = customer.SuspendedAt!.Value;
         var statements = await repository.StatementsAsync(customer.Id, ct);
         return new(customer.Id, customer.Code, customer.Name, suspendedAt, customer.Reason, customer.FollowUpPlan, Plan(customer.ReviewMetadata),
@@ -42,10 +42,10 @@ public sealed class BillingDossierService(IBillingDossierRepository repository)
         if (request.Mark == NeedsClarification && note is null || note?.Length > MaxNoteLength)
             throw new BusinessException("VALIDATION", 400, new { field = "note", message = "Nhập nội dung cần làm rõ (tối đa 2000 ký tự)." });
         var customer = await Suspended(code, ct);
-        var line = Unbilled(await repository.LinesAsync(customer.Id, customer.DecisionId, ct)).SingleOrDefault(l => l.Id == lineId)
+        var line = Unbilled(await repository.LinesAsync(customer.Id, customer.SuspensionNo, ct)).SingleOrDefault(l => l.Id == lineId)
             ?? throw new BusinessException("LINE_NOT_FOUND", 404);
         if (!After(line, customer.SuspendedAt!.Value)) throw new BusinessException("LINE_BEFORE_SUSPENSION");
-        await repository.MarkAsync(actor, customer.Id, customer.DecisionId!.Value, lineId, request.Mark, note, ct);
+        await repository.MarkAsync(actor, customer.Id, customer.SuspensionNo, lineId, request.Mark, note, ct);
     }
 
     /// <summary>Lines already on a statement that is still in force are billed; a rejected or cancelled statement frees them.</summary>
@@ -67,7 +67,7 @@ public sealed class BillingDossierService(IBillingDossierRepository repository)
     private async Task<DossierCustomer> Suspended(string code, CancellationToken ct)
     {
         var customer = await repository.CustomerAsync((code ?? "").Trim(), ct) ?? throw new BusinessException("NOT_FOUND", 404);
-        if (customer.Status != "Suspended" || customer.DecisionId is null || customer.SuspendedAt is null)
+        if (customer.Status != "Suspended" || customer.SuspendedAt is null)
             throw new BusinessException("CUSTOMER_NOT_SUSPENDED");
         return customer;
     }

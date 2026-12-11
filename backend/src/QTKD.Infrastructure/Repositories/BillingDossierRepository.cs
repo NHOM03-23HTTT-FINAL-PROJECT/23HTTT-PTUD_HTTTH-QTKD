@@ -13,6 +13,7 @@ public sealed class BillingDossierRepository(QtkdDbContext db, IHttpContextAcces
 {
     public const string Marked = "BILLING_LINE_MARKED";
     private const string Confirmed = "Confirmed";
+    private const string Suspended = "CUSTOMER_SUSPENDED";
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     public Task<DossierCustomerRow[]> SuspendedAsync(CancellationToken ct) =>
@@ -23,11 +24,15 @@ public sealed class BillingDossierRepository(QtkdDbContext db, IHttpContextAcces
     public async Task<DossierCustomer?> CustomerAsync(string code, CancellationToken ct)
     {
         var c = await db.Set<Customer>().AsNoTracking().SingleOrDefaultAsync(c => c.CustomerCode == code, ct);
-        return c is null ? null : new(c.CustomerId, c.CustomerCode, c.CustomerName, c.Status.ToString(), c.StatusDecisionId, c.StatusDecidedAt,
+        if (c is null) return null;
+        // A customer imported already suspended may have no suspension audit; that still counts as the first suspension.
+        var suspensions = await db.Set<AuditLog>().AsNoTracking()
+            .CountAsync(a => a.EntityType == "Customer" && a.EntityId == c.CustomerId && a.Action == Suspended, ct);
+        return new(c.CustomerId, c.CustomerCode, c.CustomerName, c.Status.ToString(), Math.Max(1, suspensions), c.StatusDecidedAt,
             c.StatusReason, c.StatusFollowUpPlan, c.StatusReviewMetadata);
     }
 
-    public async Task<DossierLine[]> LinesAsync(Guid customer, Guid? decision, CancellationToken ct)
+    public async Task<DossierLine[]> LinesAsync(Guid customer, int suspensionNo, CancellationToken ct)
     {
         var rows = await (from l in db.Set<VolumeLine>().AsNoTracking()
                           join p in db.Set<VolumePeriod>() on l.VolumePeriodId equals p.VolumePeriodId
@@ -44,9 +49,9 @@ public sealed class BillingDossierRepository(QtkdDbContext db, IHttpContextAcces
                              select new { sl.VolumeLineId, st.Status }).ToListAsync(ct)).ToLookup(x => x.VolumeLineId, x => x.Status);
         var files = (await db.Set<Attachment>().AsNoTracking().Where(f => f.VolumeLineId.HasValue && ids.Contains(f.VolumeLineId.Value))
             .OrderBy(f => f.UploadedAt).ToListAsync(ct)).ToLookup(f => f.VolumeLineId!.Value, f => new DossierFile(f.AttachmentId, f.FileName, f.FileSize, f.UploadedAt));
-        var marks = decision is null ? new Dictionary<Guid, BillingLineMark>()
-            : await db.Set<BillingLineMark>().AsNoTracking().Where(m => m.DecisionId == decision && ids.Contains(m.VolumeLineId))
-                .ToDictionaryAsync(m => m.VolumeLineId, ct);
+        var marks = await db.Set<BillingLineMark>().AsNoTracking()
+            .Where(m => m.CustomerId == customer && m.SuspensionNo == suspensionNo && ids.Contains(m.VolumeLineId))
+            .ToDictionaryAsync(m => m.VolumeLineId, ct);
         return rows.Select(r =>
         {
             var mark = marks.GetValueOrDefault(r.l.VolumeLineId);
@@ -63,13 +68,13 @@ public sealed class BillingDossierRepository(QtkdDbContext db, IHttpContextAcces
          orderby s.CreatedAt descending, s.StatementId
          select new DossierStatement(s.StatementId, c.ContractCode, s.BillingPeriod, s.TotalAmount, s.Status, s.CreatedAt)).ToArrayAsync(ct);
 
-    public async Task MarkAsync(Actor actor, Guid customer, Guid decision, Guid line, string mark, string? note, CancellationToken ct)
+    public async Task MarkAsync(Actor actor, Guid customer, int suspensionNo, Guid line, string mark, string? note, CancellationToken ct)
     {
         var now = await db.ClockTimestampAsync(ct);
-        var existing = await db.Set<BillingLineMark>().SingleOrDefaultAsync(m => m.DecisionId == decision && m.VolumeLineId == line, ct);
+        var existing = await db.Set<BillingLineMark>().SingleOrDefaultAsync(m => m.CustomerId == customer && m.SuspensionNo == suspensionNo && m.VolumeLineId == line, ct);
         var before = existing is null ? null : JsonSerializer.Serialize(new { existing.Mark, existing.Note }, Web);
         if (existing is null)
-            db.Add(existing = new BillingLineMark { MarkId = Guid.NewGuid(), CustomerId = customer, DecisionId = decision, VolumeLineId = line });
+            db.Add(existing = new BillingLineMark { MarkId = Guid.NewGuid(), CustomerId = customer, SuspensionNo = suspensionNo, VolumeLineId = line });
         existing.Mark = mark;
         existing.Note = note;
         existing.MarkedBy = actor.Id;
@@ -77,7 +82,7 @@ public sealed class BillingDossierRepository(QtkdDbContext db, IHttpContextAcces
         db.Add(new AuditLog
         {
             LogId = Guid.NewGuid(), EntityType = "Customer", EntityId = customer, Action = Marked, ActorId = actor.Id, ActedAt = now,
-            ValueBefore = before, ValueAfter = JsonSerializer.Serialize(new { volumeLineId = line, decisionId = decision, mark, note }, Web),
+            ValueBefore = before, ValueAfter = JsonSerializer.Serialize(new { volumeLineId = line, suspensionNo, mark, note }, Web),
             Note = note, IpAddress = http?.HttpContext?.Connection.RemoteIpAddress?.ToString()
         });
         await db.SaveChangesAsync(ct);

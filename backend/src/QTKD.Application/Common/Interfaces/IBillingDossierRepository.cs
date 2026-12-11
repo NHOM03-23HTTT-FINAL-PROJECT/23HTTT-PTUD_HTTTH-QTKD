@@ -3,7 +3,7 @@ using QTKD.Domain.Enums;
 
 namespace QTKD.Application.Common.Interfaces;
 
-public sealed record DossierCustomer(Guid Id, string Code, string Name, string Status, Guid? DecisionId, DateTime? SuspendedAt,
+public sealed record DossierCustomer(Guid Id, string Code, string Name, string Status, int SuspensionNo, DateTime? SuspendedAt,
     string? Reason, string? FollowUpPlan, string? ReviewMetadata);
 
 public sealed record DossierFile(Guid Id, string Name, long Size, DateTime UploadedAt);
@@ -22,10 +22,10 @@ public interface IBillingDossierRepository
     Task<DossierCustomerRow[]> SuspendedAsync(CancellationToken ct);
     Task<DossierCustomer?> CustomerAsync(string code, CancellationToken ct);
 
-    /// <summary>Confirmed lines of the customer's contracts in confirmed or locked periods; marks are those of the given decision.</summary>
-    Task<DossierLine[]> LinesAsync(Guid customer, Guid? decision, CancellationToken ct);
+    /// <summary>Confirmed lines of the customer's contracts in confirmed or locked periods; marks are those of the given suspension.</summary>
+    Task<DossierLine[]> LinesAsync(Guid customer, int suspensionNo, CancellationToken ct);
     Task<DossierStatement[]> StatementsAsync(Guid customer, CancellationToken ct);
 
-    /// <summary>Records or replaces the mark of a line for the decision and audits it.</summary>
-    Task MarkAsync(Actor actor, Guid customer, Guid decision, Guid line, string mark, string? note, CancellationToken ct);
+    /// <summary>Records or replaces the mark of a line for the suspension and audits it.</summary>
+    Task MarkAsync(Actor actor, Guid customer, int suspensionNo, Guid line, string mark, string? note, CancellationToken ct);
 }

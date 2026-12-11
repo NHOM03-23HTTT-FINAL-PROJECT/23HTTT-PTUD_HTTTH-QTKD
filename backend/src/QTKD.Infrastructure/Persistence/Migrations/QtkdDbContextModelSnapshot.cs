@@ -771,10 +771,6 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("customer_id");
 
-                    b.Property<Guid>("DecisionId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("decision_id");
-
                     b.Property<string>("Mark")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -794,6 +790,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("note");
 
+                    b.Property<int>("SuspensionNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("suspension_no");
+
                     b.Property<Guid>("VolumeLineId")
                         .HasColumnType("uuid")
                         .HasColumnName("volume_line_id");
@@ -801,9 +801,9 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.HasKey("MarkId")
                         .HasName("billing_line_mark_pkey");
 
-                    b.HasIndex("DecisionId", "VolumeLineId")
+                    b.HasIndex("CustomerId", "SuspensionNo", "VolumeLineId")
                         .IsUnique()
-                        .HasDatabaseName("billing_line_mark_decision_line_key");
+                        .HasDatabaseName("billing_line_mark_suspension_line_key");
 
                     b.ToTable("billing_line_mark", "qtkd");
                 });

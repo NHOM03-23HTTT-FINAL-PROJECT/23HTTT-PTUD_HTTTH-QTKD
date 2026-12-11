@@ -87,14 +87,14 @@ public sealed class BillingDossierRepositoryTests : IDisposable
     {
         var rows = await new BillingDossierRepository(db).SuspendedAsync(default);
         Assert.Equal(new[] { "KH-1" }, rows.Select(r => r.Code));
-        Assert.Equal(decision, (await new BillingDossierRepository(db).CustomerAsync("KH-1", default))!.DecisionId);
+        Assert.Equal(1, (await new BillingDossierRepository(db).CustomerAsync("KH-1", default))!.SuspensionNo);
         Assert.Equal("Suspended", (await new BillingDossierRepository(db).CustomerAsync("KH-1", default))!.Status);
     }
 
     [Fact]
     public async Task Reads_confirmed_lines_of_the_customer_with_billing_and_evidence()
     {
-        var lines = await new BillingDossierRepository(db).LinesAsync(customer, decision, default);
+        var lines = await new BillingDossierRepository(db).LinesAsync(customer, 1, default);
         Assert.Equal(new[] { billed, locked }.Order(), lines.Select(l => l.Id).Order());
         var line = lines.Single(l => l.Id == locked);
         Assert.Equal(("HD-1", "2026-11", VolumeStatus.Locked, "Vận chuyển", 2m, "Kho A"),
@@ -109,17 +109,28 @@ public sealed class BillingDossierRepositoryTests : IDisposable
     public async Task Marking_replaces_the_previous_mark_and_audits_each_change()
     {
         var repository = new BillingDossierRepository(db);
-        await repository.MarkAsync(Accountant, customer, decision, locked, "needs-clarification", "Ngoài phương án", default);
-        await repository.MarkAsync(Accountant, customer, decision, locked, "matches-plan", null, default);
+        await repository.MarkAsync(Accountant, customer, 1, locked, "needs-clarification", "Ngoài phương án", default);
+        await repository.MarkAsync(Accountant, customer, 1, locked, "matches-plan", null, default);
         db.ChangeTracker.Clear();
         var mark = await db.Set<BillingLineMark>().SingleAsync();
         Assert.Equal(("matches-plan", (string?)null, accountant), (mark.Mark, mark.Note, mark.MarkedBy));
-        var line = (await repository.LinesAsync(customer, decision, default)).Single(l => l.Id == locked);
+        Assert.Equal(1, mark.SuspensionNo);
+        var line = (await repository.LinesAsync(customer, 1, default)).Single(l => l.Id == locked);
         Assert.Equal("matches-plan", line.Mark);
-        Assert.Null((await repository.LinesAsync(customer, Guid.NewGuid(), default)).Single(l => l.Id == locked).Mark);
+        Assert.Null((await repository.LinesAsync(customer, 2, default)).Single(l => l.Id == locked).Mark);
         var audits = await db.AuditLogs.Where(a => a.EntityId == customer).OrderBy(a => a.ActedAt).ToListAsync();
         Assert.Equal(2, audits.Count);
         Assert.All(audits, a => Assert.Equal(("Customer", BillingDossierRepository.Marked), (a.EntityType, a.Action)));
         Assert.Contains("needs-clarification", audits.Single(a => a.ValueBefore != null).ValueBefore);
+    }
+
+    [Fact]
+    public async Task Numbers_the_current_suspension_from_the_suspension_audits()
+    {
+        foreach (var at in new[] { new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc) })
+            db.Add(new AuditLog { LogId = Guid.NewGuid(), EntityType = "Customer", EntityId = customer, Action = "CUSTOMER_SUSPENDED", ActorId = accountant, ActedAt = at });
+        db.Add(new AuditLog { LogId = Guid.NewGuid(), EntityType = "Customer", EntityId = other, Action = "CUSTOMER_SUSPENDED", ActorId = accountant, ActedAt = DateTime.UnixEpoch });
+        await db.SaveChangesAsync();
+        Assert.Equal(2, (await new BillingDossierRepository(db).CustomerAsync("KH-1", default))!.SuspensionNo);
     }
 }

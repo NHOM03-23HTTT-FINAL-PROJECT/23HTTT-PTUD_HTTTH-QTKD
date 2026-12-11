@@ -5,7 +5,7 @@ public class BillingLineMark
 {
     public Guid MarkId { get; set; }
     public Guid CustomerId { get; set; }
-    public Guid DecisionId { get; set; }
+    public int SuspensionNo { get; set; }
     public Guid VolumeLineId { get; set; }
     public string Mark { get; set; } = string.Empty;
     public string? Note { get; set; }
