@@ -124,6 +124,11 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           {sourceChange.message}
         </Alert>
       )}
+      {data.status === 'Revision' && !data.canEdit && (
+        <Alert tone="info" title="Bảng đang Yêu cầu sửa">
+          Chỉ người lập bảng ({data.createdBy}) được chỉnh sửa và trình duyệt lại bảng này.
+        </Alert>
+      )}
       {pendingRevision && (
         <Alert tone="warning" title="Đang có yêu cầu chỉnh sửa chờ Giám đốc duyệt">
           {pendingRevision.requestedBy} gửi lúc {formatDateTime(pendingRevision.requestedAt)}. Việc duyệt, ký và phát hành bảng tạm dừng đến khi có quyết định.
