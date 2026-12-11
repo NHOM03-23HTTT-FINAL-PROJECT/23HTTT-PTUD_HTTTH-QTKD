@@ -880,6 +880,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.HasIndex("StatementId")
                         .HasDatabaseName("change_request_payment_statement_id_idx");
 
+                    b.HasIndex(new[] { "StatementId" }, "change_request_one_pending_payment_cancellation")
+                        .IsUnique()
+                        .HasFilter("request_type = 'Cancellation' AND status = 'Pending' AND payment_statement_id IS NOT NULL");
+
                     b.ToTable("change_request", "qtkd");
                 });
 
