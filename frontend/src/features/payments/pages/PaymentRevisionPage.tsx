@@ -123,7 +123,7 @@ function RevisionWorkspace({ initial, reload }: { initial: PaymentRevisionView; 
 
       {data.blocker && <Alert tone={data.blockerKind === 'Pending' ? 'warning' : 'danger'} title="Không lập được yêu cầu chỉnh sửa">{data.blocker}</Alert>}
       {error && (
-        <Alert tone="danger" title="Chưa gửi được yêu cầu" action={<Button variant="secondary" onClick={reload}>Tải lại</Button>}>{error}</Alert>
+        <Alert tone="danger" title="Chưa thực hiện được" action={<Button variant="secondary" onClick={reload}>Tải lại</Button>}>{error}</Alert>
       )}
       {data.sourceChange && data.canRequest && (
         <Alert tone="warning" title="Dữ liệu nguồn đã thay đổi">
@@ -192,7 +192,7 @@ function RevisionWorkspace({ initial, reload }: { initial: PaymentRevisionView; 
             setData(view);
             showToast({ title: 'Đã rút yêu cầu chỉnh sửa', description: `${data.code} tiếp tục quy trình hiện tại.` });
           }}
-          onFailed={(message) => { setWithdrawing(null); setError(message); reload(); }} />
+          onFailed={(message) => { setWithdrawing(null); setError(message); }} />
       )}
     </>
   );
