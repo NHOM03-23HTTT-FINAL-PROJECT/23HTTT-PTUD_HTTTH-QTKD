@@ -115,7 +115,7 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'NV_KTOAN',
     name: 'Nhân viên Kế toán',
     department: 'KTOAN',
-    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create'],
+    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create', 'approvals.track', 'approvals.approve'],
   },
   NV_PC: {
     code: 'NV_PC',
@@ -134,14 +134,14 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'GD',
     name: 'Giám đốc',
     department: 'BGD',
-    permissions: ['contracts.view', 'approvals.track', 'approvals.approve', 'areas.view'],
+    permissions: ['contracts.view', 'payments.view', 'approvals.track', 'approvals.approve', 'areas.view'],
   },
   TGD: {
     code: 'TGD',
     name: 'Tổng Giám đốc',
     department: 'BGD',
     // Giao diện như thành viên Ban Giám đốc, thêm tab "Phân công người duyệt" (SYS-CTR-10).
-    permissions: ['contracts.view', 'approvals.track', 'approvals.approve', 'approvals.assign', 'areas.view'],
+    permissions: ['contracts.view', 'payments.view', 'approvals.track', 'approvals.approve', 'approvals.assign', 'areas.view'],
   },
   QTHT: {
     code: 'QTHT',

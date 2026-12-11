@@ -5,6 +5,7 @@ import { approvalApi, approvalReviewPath } from '@/features/contracts/api/approv
 import { documentRequest } from '@/features/contracts/api/documentApi';
 import { customersApi } from '@/features/customers/api/customersApi';
 import { outputsApi } from '@/features/outputs/api/outputsApi';
+import { paymentsApi } from '@/features/payments/api/paymentsApi';
 import { ApiError as ContractApiError } from '@/features/contracts/api/contractHttp';
 import { ApiError } from '@/lib/http/client';
 import type { ApprovalStepKey } from '@/features/contracts/types/contract';
@@ -89,6 +90,22 @@ export function notificationTarget(
   }
   if (item.recordType === 'Area') {
     return user.permissions.has('areas.view') && item.recordCode ? { path: ROUTES.areaDetail(item.recordCode) } : null;
+  }
+  if (item.recordType === 'PaymentStatement') {
+    if (item.kind === 'AssignmentRevoked') return null;
+    const code = item.recordCode ?? item.recordTitle;
+    if (!code || !/^BTT-\d{4}-\d{3,}$/.test(code) || !user.permissions.has('payments.view')) return null;
+    return {
+      path: ROUTES.paymentDetail(code),
+      verify: async () => {
+        try {
+          return await paymentsApi.get(code);
+        } catch (error) {
+          if (error instanceof ContractApiError) throw new ApiError(error.status, error.code);
+          throw error;
+        }
+      },
+    };
   }
   if (item.recordType === 'Contract' && item.kind === 'AreaStatusChanged') {
     return user.permissions.has('contracts.view') && item.recordCode ? { path: ROUTES.contractDetail(item.recordCode) } : null;

@@ -52,6 +52,7 @@ import { OutputHistoryPage } from '@/features/outputs/pages/OutputHistoryPage';
 import { OutputUnlockFormPage } from '@/features/outputs/pages/OutputUnlockFormPage';
 import { OutputUnlockDetailPage, OutputUnlockRequestsPage } from '@/features/outputs/pages/OutputUnlockRequestsPage';
 import { OutputPeriodsPage } from '@/features/outputs/pages/OutputPeriodsPage';
+import { PaymentApprovalInboxPage } from '@/features/payments/pages/PaymentApprovalInboxPage';
 import { PaymentCreatePage } from '@/features/payments/pages/PaymentCreatePage';
 import { PaymentDetailPage } from '@/features/payments/pages/PaymentDetailPage';
 import { PaymentListPage } from '@/features/payments/pages/PaymentListPage';
@@ -89,6 +90,7 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.approvalAssignments,
   ROUTES.payments,
   ROUTES.paymentCreate,
+  ROUTES.paymentApprovals,
 ]);
 
 /**
@@ -375,6 +377,7 @@ export function AppRoutes() {
             />
             <Route path={ROUTES.payments} element={<BusinessRoute permission="payments.view" apiReady label="Bảng thanh toán"><PaymentListPage /></BusinessRoute>} />
             <Route path={ROUTES.paymentCreate} element={<BusinessRoute permission="payments.create" apiReady label="Lập bảng thanh toán"><PaymentCreatePage /></BusinessRoute>} />
+            <Route path={ROUTES.paymentApprovals} element={<BusinessRoute permission="approvals.approve" apiReady label="Bảng thanh toán chờ duyệt"><PaymentApprovalInboxPage /></BusinessRoute>} />
             <Route path="/bang-thanh-toan/:code" element={<BusinessRoute permission="payments.view" apiReady label="Chi tiết bảng thanh toán"><PaymentDetailPage /></BusinessRoute>} />
             {NAV_PATHS.map((path) => (
               <Route key={path} path={path} element={<NavPlaceholderPage />} />

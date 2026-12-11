@@ -132,6 +132,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       items: [
         { label: 'Bảng thanh toán', path: ROUTES.payments, icon: 'list', permission: 'payments.view', module: 'Thanh toán (PAY)' },
         { label: 'Lập bảng thanh toán', path: ROUTES.paymentCreate, icon: 'file-plus', permission: 'payments.create', module: 'Thanh toán (PAY)' },
+        { label: 'Bảng thanh toán chờ duyệt', path: ROUTES.paymentApprovals, icon: 'inbox', permission: 'approvals.approve', module: 'Thanh toán (PAY)' },
         { label: 'Yêu cầu chỉnh sửa', path: '/bang-thanh-toan/yeu-cau-chinh-sua', icon: 'edit', module: 'Thanh toán (PAY)' },
       ],
     },
@@ -158,6 +159,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       items: [
         APPROVAL_ASSIGNMENTS,
         { label: 'Hồ sơ chờ phê duyệt', path: '/phe-duyet/cho-phe-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'board', module: 'Phê duyệt (APR)' },
+        { label: 'Bảng thanh toán chờ duyệt', path: ROUTES.paymentApprovals, icon: 'inbox', permission: 'approvals.approve', module: 'Thanh toán (PAY)' },
         { label: 'Chờ ký', path: '/hop-dong/cho-ky', icon: 'edit', permission: 'contracts.view', module: 'Hợp đồng (CTR)' },
       ],
     },
@@ -166,7 +168,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       items: [
         CONTRACT_LIST,
         { label: 'Bảng giá', path: '/bang-gia', icon: 'list', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
-        { label: 'Bảng thanh toán', path: '/bang-thanh-toan', icon: 'mail', module: 'Thanh toán (PAY)' },
+        { label: 'Bảng thanh toán', path: '/bang-thanh-toan', icon: 'mail', permission: 'payments.view', module: 'Thanh toán (PAY)' },
         { ...OUTPUT_LIST, label: 'Đề nghị mở khóa kỳ', path: ROUTES.outputUnlocks, icon: 'refresh', permission: 'outputs.unlock.decide' },
         TRACK_PROGRESS,
       ],
