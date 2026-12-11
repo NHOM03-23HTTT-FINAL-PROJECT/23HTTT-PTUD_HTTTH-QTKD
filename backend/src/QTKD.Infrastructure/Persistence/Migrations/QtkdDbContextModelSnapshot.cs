@@ -2385,6 +2385,14 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp(6) with time zone")
                         .HasColumnName("completed_at");
 
+                    b.Property<string>("CustomerContactName")
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("customer_contact_name");
+
+                    b.Property<string>("CustomerEmail")
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("customer_email");
+
                     b.Property<string>("CustomerFeedback")
                         .HasColumnType("text")
                         .HasColumnName("customer_feedback");
@@ -2393,9 +2401,28 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("qtkd.customer_result")
                         .HasColumnName("customer_result");
 
+                    b.Property<DateTime?>("CustomerResultAt")
+                        .HasColumnType("timestamp(6) with time zone")
+                        .HasColumnName("customer_result_at");
+
+                    b.Property<Guid?>("CustomerResultBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_result_by");
+
+                    b.PrimitiveCollection<List<Guid>>("DiscrepancyLineIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("discrepancy_line_ids")
+                        .HasDefaultValueSql("ARRAY[]::uuid[]");
+
                     b.Property<string>("DiscrepancyNote")
                         .HasColumnType("text")
                         .HasColumnName("discrepancy_note");
+
+                    b.Property<Guid?>("PriceCheckedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_checked_by");
 
                     b.Property<DateTime?>("PriceConfirmedAt")
                         .HasColumnType("timestamp(6) with time zone")
@@ -2404,6 +2431,14 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.Property<string>("PriceMismatchNote")
                         .HasColumnType("text")
                         .HasColumnName("price_mismatch_note");
+
+                    b.Property<DateTime?>("PriceMismatchAt")
+                        .HasColumnType("timestamp(6) with time zone")
+                        .HasColumnName("price_mismatch_at");
+
+                    b.Property<string>("ReconcileNote")
+                        .HasColumnType("text")
+                        .HasColumnName("reconcile_note");
 
                     b.Property<Guid?>("ReconciledBy")
                         .HasColumnType("uuid")
@@ -2425,8 +2460,30 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("volume_confirmed_by");
 
+                    b.Property<DateTime?>("VolumeRequestedAt")
+                        .HasColumnType("timestamp(6) with time zone")
+                        .HasColumnName("volume_requested_at");
+
+                    b.Property<Guid?>("VolumeRequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("volume_requested_by");
+
+                    b.Property<int?>("VolumeRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("volume_revision");
+
+                    b.Property<string>("VolumeStatus")
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("volume_status");
+
                     b.HasKey("ReconciliationId")
                         .HasName("reconciliation_pkey");
+
+                    b.HasIndex("CustomerResultBy")
+                        .HasDatabaseName("reconciliation_customer_result_by_idx");
+
+                    b.HasIndex("PriceCheckedBy")
+                        .HasDatabaseName("reconciliation_price_checked_by_idx");
 
                     b.HasIndex("ReconciledBy")
                         .HasDatabaseName("reconciliation_reconciled_by_idx");
@@ -2437,6 +2494,9 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("VolumeConfirmedBy")
                         .HasDatabaseName("reconciliation_volume_confirmed_by_idx");
+
+                    b.HasIndex("VolumeRequestedBy")
+                        .HasDatabaseName("reconciliation_volume_requested_by_idx");
 
                     b.ToTable("reconciliation", "qtkd");
                 });
@@ -4199,6 +4259,18 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("QTKD.Domain.Identity.UserAccount", null)
                         .WithMany()
+                        .HasForeignKey("CustomerResultBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("reconciliation_customer_result_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("PriceCheckedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("reconciliation_price_checked_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
                         .HasForeignKey("ReconciledBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("reconciliation_reconciled_by_fkey");
@@ -4215,6 +4287,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasForeignKey("VolumeConfirmedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("reconciliation_volume_confirmed_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("VolumeRequestedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("reconciliation_volume_requested_by_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.RenewalProposal", b =>

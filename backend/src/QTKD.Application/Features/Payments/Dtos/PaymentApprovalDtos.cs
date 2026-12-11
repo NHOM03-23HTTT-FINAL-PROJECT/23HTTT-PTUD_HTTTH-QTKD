@@ -4,7 +4,7 @@ namespace QTKD.Application.Features.Payments;
 
 public sealed record PaymentStatementRef(Guid Id, string Code, string Status, DateTime? IssuedAt);
 
-public sealed record PaymentReconciliationView(
+public sealed record PaymentApprovalReconciliationSummary(
     bool VolumeConfirmed,
     string? VolumeConfirmedBy,
     DateTime? VolumeConfirmedAt,

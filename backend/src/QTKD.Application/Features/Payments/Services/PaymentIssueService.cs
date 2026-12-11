@@ -182,11 +182,10 @@ public sealed class PaymentIssueService(
                 "PAYMENT_ISSUED",
                 beforeStatus,
                 PaymentStatus.Issued,
-                lifecycle.OriginalStatement is { } orig
+                note: lifecycle.OriginalStatement is { } orig
                     ? $"Phát hành bảng điều chỉnh cho {orig.Code}"
                     : "Phát hành bảng thanh toán",
-                null,
-                JsonSerializer.Serialize(new
+                valueAfter: JsonSerializer.Serialize(new
                 {
                     sessionId = request.SessionId,
                     signedFileId = signedFile.Id,
@@ -205,9 +204,8 @@ public sealed class PaymentIssueService(
                     "PAYMENT_ADJUSTED_BY",
                     PaymentStatus.Issued,
                     PaymentStatus.Issued,
-                    $"Đã được điều chỉnh bởi bảng thanh toán {s.Code}",
-                    null,
-                    JsonSerializer.Serialize(new { adjustedByStatementId = s.StatementId, adjustedByCode = s.Code, issuedAt = now }, Json));
+                    note: $"Đã được điều chỉnh bởi bảng thanh toán {s.Code}",
+                    valueAfter: JsonSerializer.Serialize(new { adjustedByStatementId = s.StatementId, adjustedByCode = s.Code, issuedAt = now }, Json));
             }
 
             await repository.SaveAsync(ct);

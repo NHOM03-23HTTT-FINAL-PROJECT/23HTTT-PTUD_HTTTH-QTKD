@@ -1,6 +1,6 @@
 import type { BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ApiError } from '@/features/contracts/api/contractHttp';
-import type { PaymentStatus, PaymentStepState } from '../types/payment';
+import type { PaymentStatus, PaymentStepState, PaymentVolumeStatus } from '../types/payment';
 
 export const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: BadgeTone }> = {
   Draft: { label: 'Nháp', tone: 'neutral' },
@@ -30,6 +30,13 @@ export const PAYMENT_DECISION_LABEL: Record<string, { label: string; tone: Badge
   Approve: { label: 'Đã duyệt', tone: 'success' },
   RequestRevision: { label: 'Yêu cầu sửa', tone: 'warning' },
   Reject: { label: 'Từ chối', tone: 'danger' },
+};
+
+export const VOLUME_STATUS: Record<PaymentVolumeStatus, { label: string; tone: BadgeTone }> = {
+  Pending: { label: 'Chờ xác nhận', tone: 'warning' },
+  Confirmed: { label: 'Đã xác nhận', tone: 'success' },
+  Discrepancy: { label: 'Có sai lệch', tone: 'danger' },
+  Stale: { label: 'Không còn hiệu lực', tone: 'neutral' },
 };
 
 /** Thứ tự trạng thái trên thanh tiến trình của bảng thanh toán. */

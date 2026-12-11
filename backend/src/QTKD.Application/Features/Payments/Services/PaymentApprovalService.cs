@@ -177,9 +177,8 @@ public sealed class PaymentApprovalService(
                 nextRoundNo > 1 ? "PAYMENT_RESUBMITTED" : "PAYMENT_SUBMITTED",
                 beforeStatus,
                 PaymentStatus.Submitted,
-                note ?? $"Lượt duyệt #{nextRoundNo}",
-                null,
-                JsonSerializer.Serialize(new { roundId, roundNo = nextRoundNo, version = s.Version, note }, Json));
+                note: note ?? $"Lượt duyệt #{nextRoundNo}",
+                valueAfter: JsonSerializer.Serialize(new { roundId, roundNo = nextRoundNo, version = s.Version, note }, Json));
 
             await repository.SaveAsync(ct);
 
@@ -321,7 +320,7 @@ public sealed class PaymentApprovalService(
 
                 // A5 & E9.2: Source data / reconciliation check blocks "approve" (while allowing "revision" / "reject")
                 var sourceChange = PaymentService.SourceChange(record, source);
-                var reconciliationView = PaymentService.BuildReconciliationView(lifecycle.Reconciliation, lifecycle.VolumeConfirmedByName, sourceChange);
+                var reconciliationView = PaymentService.BuildReconciliationSummary(lifecycle.Reconciliation, lifecycle.VolumeConfirmedByName, sourceChange);
                 if (action == "approve")
                 {
                     if (sourceChange is not null)
@@ -445,9 +444,8 @@ public sealed class PaymentApprovalService(
                         "PAYMENT_STEP_APPROVED",
                         beforeStatus,
                         PaymentStatus.Submitted,
-                        comment,
-                        null,
-                        JsonSerializer.Serialize(new { roundId = round.RoundId, stepId = step.StepId, stepOrder = step.StepOrder, stepName = step.StepName }, Json));
+                        note: comment,
+                        valueAfter: JsonSerializer.Serialize(new { roundId = round.RoundId, stepId = step.StepId, stepOrder = step.StepOrder, stepName = step.StepName }, Json));
                 }
                 else if (nextState.Result == "completed")
                 {
@@ -469,9 +467,8 @@ public sealed class PaymentApprovalService(
                         "PAYMENT_APPROVED",
                         beforeStatus,
                         PaymentStatus.Approved,
-                        comment,
-                        null,
-                        JsonSerializer.Serialize(new { roundId = round.RoundId, stepId = step.StepId, roundNo = round.RoundNo }, Json));
+                        note: comment,
+                        valueAfter: JsonSerializer.Serialize(new { roundId = round.RoundId, stepId = step.StepId, roundNo = round.RoundNo }, Json));
                 }
                 else if (nextState.Result == "revision")
                 {
@@ -502,9 +499,8 @@ public sealed class PaymentApprovalService(
                         "PAYMENT_REVISION_REQUESTED",
                         beforeStatus,
                         PaymentStatus.Revision,
-                        storedComment,
-                        null,
-                        JsonSerializer.Serialize(new { roundId = round.RoundId, stepId = step.StepId, revisionDetail, reason = comment }, Json));
+                        note: storedComment,
+                        valueAfter: JsonSerializer.Serialize(new { roundId = round.RoundId, stepId = step.StepId, revisionDetail, reason = comment }, Json));
                 }
                 else
                 {
@@ -535,9 +531,8 @@ public sealed class PaymentApprovalService(
                         "PAYMENT_REJECTED",
                         beforeStatus,
                         PaymentStatus.Rejected,
-                        comment,
-                        null,
-                        JsonSerializer.Serialize(new { roundId = round.RoundId, stepId = step.StepId, reason = comment }, Json));
+                        note: comment,
+                        valueAfter: JsonSerializer.Serialize(new { roundId = round.RoundId, stepId = step.StepId, reason = comment }, Json));
                 }
 
                 await repository.SaveAsync(ct);
@@ -602,7 +597,7 @@ public sealed class PaymentApprovalService(
         foreach (var check in PaymentService.Checks(record, source).Where(c => !c.Passed))
             blockers.Add(new($"CHECK_{check.Code}_FAILED", check.Message));
 
-        var reconciliation = PaymentService.BuildReconciliationView(lifecycle.Reconciliation, lifecycle.VolumeConfirmedByName, sourceChange);
+        var reconciliation = PaymentService.BuildReconciliationSummary(lifecycle.Reconciliation, lifecycle.VolumeConfirmedByName, sourceChange);
         if (!reconciliation.IsValid)
             blockers.Add(new("RECONCILIATION_INCOMPLETE",
                 "Bảng thanh toán chưa hoàn tất đầy đủ 3 bước đối soát (sản lượng Phòng Khai thác, đơn giá bảng giá hiệu lực và xác nhận đồng ý của khách hàng) hoặc kết quả đối soát đã hết hiệu lực (E4.2)."));

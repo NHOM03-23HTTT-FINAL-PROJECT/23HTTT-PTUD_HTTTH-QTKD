@@ -66,6 +66,8 @@ export const ROUTES = {
     return `/san-luong/ky/${period}/lich-su${query.size ? `?${query}` : ''}`;
   },
   outputReviewQueue: '/san-luong/ky/cho-xem-xet',
+  volumeQueue: '/san-luong/cho-xac-nhan',
+  volumeReview: (code: string) => `/san-luong/cho-xac-nhan/${encodeURIComponent(code)}`,
   outputPeriod: (id: string) => `/san-luong/ky/${id}`,
   outputDetail: (id: string) => `/san-luong/${id}`,
   outputEdit: (id: string) => `/san-luong/${id}/dieu-chinh`,
@@ -75,6 +77,8 @@ export const ROUTES = {
   paymentChangeRequests: '/bang-thanh-toan/yeu-cau-chinh-sua',
   paymentSigning: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/gui-ky`,
   paymentDetail: (code: string) => `/bang-thanh-toan/${code}`,
+  paymentReconcile: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/doi-soat`,
+  paymentEdit: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/chinh-sua`,
   notifications: '/thong-bao',
   notificationOpen: (id: string) => `/thong-bao/${encodeURIComponent(id)}`,
   auditLogs: '/quan-tri/nhat-ky',

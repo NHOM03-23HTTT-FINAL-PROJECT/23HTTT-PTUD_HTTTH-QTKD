@@ -9,7 +9,7 @@ using QTKD.Domain.Enums;
 
 namespace QTKD.Application.Features.Payments;
 
-public sealed class PaymentService(IPaymentRepository repository, TimeProvider clock, IContractFileStorage? files = null)
+public sealed partial class PaymentService(IPaymentRepository repository, TimeProvider clock, IPriceMailSender? mail = null, IContractFileStorage? files = null)
 {
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
@@ -76,20 +76,25 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
             await repository.SaveAsync(ct);
             return statement.Code;
         }, ct);
-        return await Get(code, ct, actor);
+        return await Get(actor, code, ct);
     }
 
-    public Task<PaymentDetail> Get(string code, CancellationToken ct) => Get(code, ct, null);
+    public Task<PaymentDetail> Get(string code, CancellationToken ct, Actor? actor = null) =>
+        GetCoreAsync(code, actor, ct);
 
-    public async Task<PaymentDetail> Get(string code, CancellationToken ct, Actor? actor)
+    public Task<PaymentDetail> Get(Actor actor, string code, CancellationToken ct) =>
+        GetCoreAsync(code, actor, ct);
+
+    private async Task<PaymentDetail> GetCoreAsync(string code, Actor? actor, CancellationToken ct)
     {
         var record = await repository.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var s = record.Statement;
         var source = await Load(s.ContractId, s.BillingPeriod, false, ct);
+        var reconciliation = await repository.ReconciliationAsync(s.StatementId, false, ct);
         var lifecycle = await repository.LifecycleAsync(s.StatementId, false, ct);
         var accountingManager = await repository.ActiveDepartmentManagerAsync("KTOAN", ct);
         var boardManager = await repository.ActiveDepartmentManagerAsync("BGD", ct);
-        return ToDetail(record, source, lifecycle, actor, accountingManager, boardManager, files);
+        return ToDetail(record, source, reconciliation, lifecycle, actor, accountingManager, boardManager, files);
     }
 
     public async Task<PaymentDetail> Confirm(Actor actor, string code, CancellationToken ct)
@@ -114,7 +119,7 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
             await repository.SaveAsync(ct);
             return true;
         }, ct);
-        return await Get(code, ct, actor);
+        return await Get(actor, code, ct);
     }
 
     private async Task<PaymentSource> Load(Guid contractId, string period, bool lockPeriod, CancellationToken ct) =>
@@ -197,18 +202,12 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
         out List<PaymentStatementLine> lines)
     {
         var statementId = Guid.NewGuid();
-        lines = source.Lines.Select(l => new PaymentStatementLine
-        {
-            LineId = Guid.NewGuid(), StatementId = statementId, PriceListLineId = l.Price!.PriceListLineId, VolumeLineId = l.VolumeLineId,
-            Quantity = l.Quantity, UnitPrice = l.Price.UnitPrice, Amount = Amount(l.Quantity, l.Price.UnitPrice), IsMandatory = l.Mandatory,
-        }).ToList();
-        var subtotal = lines.Sum(l => l.Amount);
-        var tax = source.Lines.Zip(lines, (s, l) => Math.Round(l.Amount * s.Price!.TaxRate / 100m, 2, MidpointRounding.AwayFromZero)).Sum();
+        (lines, var subtotal, var tax) = Priced(source, statementId);
         var customer = source.Contract.Customer;
         return new PaymentStatement
         {
             StatementId = statementId, Code = code, ContractId = source.Contract.Id, BillingPeriod = period,
-            PriceListId = source.Lines.Select(l => l.Price!).OrderByDescending(p => p.EffectiveFrom).First().PriceListId,
+            PriceListId = LatestPriceList(source),
             VolumePeriodId = source.Period!.Id, VolumeRevision = source.Period.LockedRevision!.Value,
             CustomerNameSnapshot = customer.Name, TaxCodeSnapshot = customer.TaxCode, AddressSnapshot = customer.Address,
             RepresentativeSnapshot = customer.Representative,
@@ -217,9 +216,26 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
         };
     }
 
+    /// <summary>One statement line per locked volume line, priced from the effective price list; every line must have a price.</summary>
+    private static (List<PaymentStatementLine> Lines, decimal Subtotal, decimal Tax) Priced(PaymentSource source, Guid statementId)
+    {
+        var lines = source.Lines.Select(l => new PaymentStatementLine
+        {
+            LineId = Guid.NewGuid(), StatementId = statementId, PriceListLineId = l.Price!.PriceListLineId, VolumeLineId = l.VolumeLineId,
+            Quantity = l.Quantity, UnitPrice = l.Price.UnitPrice, Amount = Amount(l.Quantity, l.Price.UnitPrice), IsMandatory = l.Mandatory,
+        }).ToList();
+        var subtotal = lines.Sum(l => l.Amount);
+        var tax = source.Lines.Zip(lines, (s, l) => Math.Round(l.Amount * s.Price!.TaxRate / 100m, 2, MidpointRounding.AwayFromZero)).Sum();
+        return (lines, subtotal, tax);
+    }
+
+    private static Guid LatestPriceList(PaymentSource source) =>
+        source.Lines.Select(l => l.Price!).OrderByDescending(p => p.EffectiveFrom).First().PriceListId;
+
     internal static PaymentDetail ToDetail(
         PaymentStatementRecord record,
         PaymentSource source,
+        PaymentReconciliationRecord? reconciliation,
         PaymentLifecycleData lifecycle,
         Actor? actor,
         PaymentDepartmentManager? accountingManager,
@@ -227,13 +243,15 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
         IContractFileStorage? fileStorage)
     {
         var s = record.Statement;
+        var viewer = actor?.Id ?? Guid.Empty;
         var activePreSign = s.Status is PaymentStatus.Draft or PaymentStatus.Calculated or PaymentStatus.Reconciled or PaymentStatus.Submitted or PaymentStatus.Revision;
         var change = activePreSign ? SourceChange(record, source) : null;
         var changed = change is null ? [] : ChangedLines(record, source);
         var warnings = Evaluate(source, s.BillingPeriod).Warnings;
         var checks = Checks(record, source);
+        var volume = VolumeResult(reconciliation, s, change);
 
-        var reconciliationView = BuildReconciliationView(lifecycle.Reconciliation, lifecycle.VolumeConfirmedByName, change);
+        var reconciliationSummary = BuildReconciliationSummary(lifecycle.Reconciliation, lifecycle.VolumeConfirmedByName, change);
         var pendingView = lifecycle.PendingChangeRequest is { } pending
             ? new PaymentPendingRequestView(pending.RequestId, pending.RequestType.ToString(), pending.Reason,
                 lifecycle.PendingChangeRequestedByName ?? "Người yêu cầu", pending.RequestedAt)
@@ -266,6 +284,11 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
             checks,
             change,
             warnings,
+            new PaymentReconciliationView(volume, reconciliation?.Row.PriceConfirmedAt, reconciliation?.Row.PriceMismatchAt is not null,
+                reconciliation?.Row.SentToCustomerAt, reconciliation?.Row.CustomerResult?.ToString()),
+            s.Status == PaymentStatus.Calculated && s.CreatedBy == viewer && change is null && volume is null or { Status: "Discrepancy" or "Stale" },
+            s.Status == PaymentStatus.Calculated && s.CreatedBy == viewer && change is null && volume is { Status: "Confirmed" },
+            Editable.Contains(s.Status) && s.CreatedBy == viewer,
             s.Version,
             s.CreatedBy,
             s.SubmissionNote,
@@ -274,23 +297,23 @@ public sealed class PaymentService(IPaymentRepository repository, TimeProvider c
             record.IssuedByName,
             lifecycle.OriginalStatement,
             lifecycle.AdjustedByStatements,
-            reconciliationView,
+            reconciliationSummary,
             pendingView,
             approval,
             issueCheck,
             issueDelivery);
     }
 
-    internal static PaymentReconciliationView BuildReconciliationView(Reconciliation? r, string? volumeConfirmedByName, PaymentSourceChange? sourceChange)
+    internal static PaymentApprovalReconciliationSummary BuildReconciliationSummary(Reconciliation? r, string? volumeConfirmedByName, PaymentSourceChange? sourceChange)
     {
         if (r is null)
-            return new PaymentReconciliationView(false, null, null, false, null, null, null, null, null, false);
+            return new PaymentApprovalReconciliationSummary(false, null, null, false, null, null, null, null, null, false);
 
-        var volumeOk = r.VolumeConfirmedBy is not null && r.VolumeConfirmedAt is not null;
-        var priceOk = r.PriceConfirmedAt is not null;
+        var volumeOk = r.VolumeConfirmedBy is not null && r.VolumeConfirmedAt is not null && (r.VolumeStatus is null || r.VolumeStatus == "Confirmed");
+        var priceOk = r.PriceConfirmedAt is not null && r.PriceMismatchAt is null;
         var customerAgreed = r.CustomerResult == CustomerResult.Agreed;
         var isValid = volumeOk && priceOk && customerAgreed && r.CompletedAt is not null && sourceChange is null;
-        return new PaymentReconciliationView(
+        return new PaymentApprovalReconciliationSummary(
             volumeOk,
             volumeConfirmedByName,
             r.VolumeConfirmedAt,

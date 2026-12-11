@@ -26,6 +26,7 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   CoordinationReplied: 'Phản hồi phối hợp phòng ban',
   CancellationRequest: 'Đề nghị hủy hồ sơ',
   AreaStatusChanged: 'Khu vực thay đổi trạng thái',
+  VolumeReconciliation: 'Xác nhận sản lượng',
 };
 
 export const RECORD_LABELS: Record<NotificationRecordType, string> = {
@@ -95,6 +96,10 @@ export function notificationTarget(
     if (item.kind === 'CancellationRequest')
       return user.permissions.has('payments.cancel') || user.permissions.has('payments.cancel-approve')
         ? { path: ROUTES.paymentCancellationDetail(item.recordId) } : null;
+    if (item.kind === 'VolumeReconciliation' && item.recordTitle) {
+      if (user.permissions.has('payments.confirm-volume')) return { path: ROUTES.volumeReview(item.recordTitle) };
+      return user.permissions.has('payments.view') ? { path: ROUTES.paymentDetail(item.recordTitle) } : null;
+    }
     if (item.kind === 'AssignmentRevoked') return null;
     const code = item.recordCode ?? item.recordTitle;
     if (!code || !/^BTT-\d{4}-\d{3,}$/.test(code) || !user.permissions.has('payments.view')) return null;
@@ -113,6 +118,7 @@ export function notificationTarget(
   if (item.recordType === 'Contract' && item.kind === 'AreaStatusChanged') {
     return user.permissions.has('contracts.view') && item.recordCode ? { path: ROUTES.contractDetail(item.recordCode) } : null;
   }
+
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
   if (item.kind === 'SigningAssigned' || item.kind === 'SigningReady') return user.permissions.has('contracts.view') ? { path: ROUTES.signingInbox } : null;
   // Appendix codes are generated as PL-xxxxxx; everything else is a contract.

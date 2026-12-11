@@ -470,8 +470,31 @@ public sealed class PaymentApprovalServiceTests
         public void Add(PaymentStatement statement, IReadOnlyList<PaymentStatementLine> lines) => throw new NotSupportedException();
 
         public void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after,
-            string? note = null, string? valueBefore = null, string? valueAfter = null) =>
+            string? valueBefore = null, string? valueAfter = null, string? note = null) =>
             History.Add((action, before, after));
+
+        public Task ReplaceLinesAsync(Guid statementId, IReadOnlyList<PaymentStatementLine> lines, CancellationToken ct) =>
+            Task.CompletedTask;
+
+        public Task<PaymentReconciliationRecord?> ReconciliationAsync(Guid statementId, bool forUpdate, CancellationToken ct) =>
+            Task.FromResult<PaymentReconciliationRecord?>(Reconciliation is null
+                ? null
+                : new PaymentReconciliationRecord(Reconciliation, null, null, null, null, null));
+
+        public void AddReconciliation(Reconciliation reconciliation) { }
+        public void RemoveReconciliation(Reconciliation reconciliation) { }
+        public Task<IReadOnlyDictionary<Guid, PaymentOperationalLine>> OperationalAsync(IReadOnlyCollection<Guid> lineIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, PaymentOperationalLine>>(new Dictionary<Guid, PaymentOperationalLine>());
+        public Task<IReadOnlyList<Guid>> VolumeReviewersAsync(Guid contractId, DateTime at, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+        public Task<(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Pending, int Done)> VolumeQueueAsync(PaymentVolumeQuery query, Guid? reviewerId, DateTime at, CancellationToken ct) =>
+            Task.FromResult<(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Pending, int Done)>(([], 0, 0, 0));
+        public Task<bool> AssignedToStatementAsync(Guid userId, Guid contractId, DateTime at, CancellationToken ct) =>
+            Task.FromResult(false);
+        public Task<IReadOnlyList<PaymentCustomerContact>> ContactsAsync(Guid contractId, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<PaymentCustomerContact>>([]);
+        public void Notify(Guid recipient, Guid statementId, string text, DateTime now) =>
+            Notifications.Add((recipient, statementId, text, null));
 
         public Task SaveAsync(CancellationToken ct)
         {

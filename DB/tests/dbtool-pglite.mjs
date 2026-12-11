@@ -113,7 +113,7 @@ try {
         const result = await db.query('SELECT has_table_privilege($1, $2, $3) AS allowed', [role, 'qtkd.' + table, 'SELECT,INSERT,UPDATE,DELETE']);
         assert.equal(result.rows[0].allowed, false, role + ' must not have direct access to ' + table);
       }
-    assert.equal(await count(db, "SELECT count(*) n FROM qtkd.role_permission"), 76, 'grants bootstrapped by migration');
+    assert.equal(await count(db, "SELECT count(*) n FROM qtkd.role_permission"), 79, 'grants bootstrapped by migration');
     assert.equal(await count(db, `SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename='ef_migrations_history' AND rowsecurity`), 1);
     r = await run(port, 'seed');
     assert.equal(r.code, 0, r.out);
