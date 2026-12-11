@@ -1,0 +1,132 @@
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { useAuth } from '@/app/providers/AuthProvider';
+import { Button } from '@/components/button/Button';
+import { Alert } from '@/components/feedback/Alert';
+import { Dialog } from '@/components/feedback/Dialog';
+import { useToast } from '@/components/feedback/Toast';
+import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
+import { formatPeriod } from '@/features/outputs/utils/outputFormat';
+import { paymentWorkflowApi, type AssignmentOptions, type SigningOptions } from '../api/paymentWorkflowApi';
+import { PaymentFacts } from './PaymentParts';
+import { RequestState, workflowError } from './WorkflowUi';
+
+type Props = { paymentId: string; onClose: () => void; onAssigned: () => void };
+
+export function PaymentAssignmentDialog(props: Props) {
+  const request = useOutputRequest((signal) => paymentWorkflowApi.assignment(props.paymentId, signal), props.paymentId);
+  return request.result ? <AssignmentForm {...props} options={request.result} />
+    : <Dialog title="Phân công người duyệt" onClose={props.onClose}
+      actions={<Button variant="secondary" onClick={props.onClose}>Đóng</Button>}>
+      <RequestState {...request} />
+    </Dialog>;
+}
+
+function AssignmentForm({ paymentId, onClose, onAssigned, options }: Props & { options: AssignmentOptions }) {
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const [assignee, setAssignee] = useState('');
+  const assigneeField = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const { payment, candidates, previousSteps } = options;
+  const progress = payment.progress;
+  const self = candidates.some((candidate) => candidate.id === user?.id);
+
+  async function assign(takeOwnership: boolean) {
+    if (!progress || busy || (!takeOwnership && !assignee)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await paymentWorkflowApi.assign(paymentId, progress, takeOwnership ? null : assignee, takeOwnership);
+      showToast({ title: 'Đã phân công người duyệt', description: payment.code });
+      onAssigned();
+    } catch (failure) {
+      setError(workflowError(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Dialog title="Phân công người duyệt" description={`${payment.code} · ${progress?.step ?? 'Phê duyệt'}`}
+    width={540} icon="users" tone="info" initialFocus="first" onClose={() => { if (!busy) onClose(); }}
+    actions={<>
+      <Button variant="secondary" onClick={onClose} disabled={busy}>Đóng</Button>
+      {self && <Button variant="secondary" onClick={() => void assign(true)} disabled={busy}>Tự nhận</Button>}
+      <Button onClick={() => void assign(false)} disabled={busy || !assignee || !progress}>{busy ? 'Đang lưu…' : 'Xác nhận phân công'}</Button>
+    </>}>
+    <div className="sprint-stack">
+      <PaymentFacts values={[[ 'Khách hàng', payment.customerName ], [ 'Hợp đồng', payment.contractCode ],
+        [ 'Kỳ tính phí', formatPeriod(payment.billingPeriod) ]]} />
+      {previousSteps.length > 0 && <div>
+        <strong>Các bước đã hoàn thành</strong>
+        {previousSteps.map((step) => <p key={step.id}>{step.name} · {step.decidedBy ?? step.assignee ?? '—'}
+          {step.comment && <span className="sprint-subline">{step.comment}</span>}</p>)}
+      </div>}
+      {candidates.length > 0
+        ? <div className="sprint-fields sprint-dialog-form"><label htmlFor={assigneeField}>Người duyệt</label>
+          <select id={assigneeField} value={assignee} onChange={(event) => setAssignee(event.target.value)} disabled={busy}>
+            <option value="">Chọn người duyệt</option>
+            {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
+          </select>
+        </div>
+        : <Alert tone="warning" title="Chưa có người duyệt hợp lệ">Bước này vẫn đang chờ phân công.</Alert>}
+      {error && <Alert tone="danger" title="Chưa phân công được">{error}</Alert>}
+    </div>
+  </Dialog>;
+}
+
+type SendProps = { paymentId: string; onClose: () => void; onSent: () => void };
+
+export function PaymentSendSigningDialog(props: SendProps) {
+  const request = useOutputRequest((signal) => paymentWorkflowApi.signingOptions(props.paymentId, signal), props.paymentId);
+  return request.result ? <SendSigningForm {...props} options={request.result} />
+    : <Dialog title="Gửi ký bảng thanh toán" onClose={props.onClose}
+      actions={<Button variant="secondary" onClick={props.onClose}>Đóng</Button>}>
+      <RequestState {...request} />
+    </Dialog>;
+}
+
+function SendSigningForm({ paymentId, onClose, onSent, options }: SendProps & { options: SigningOptions }) {
+  const { showToast } = useToast();
+  const [name, setName] = useState(options.customerName ?? '');
+  const [email, setEmail] = useState(options.customerEmail ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const request = useRef<{ name: string; email: string; key: string }>();
+  const form = useRef<HTMLFormElement>(null);
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !name.trim()) return;
+    const normalizedName = name.trim();
+    const normalizedEmail = email.trim();
+    if (!request.current || request.current.name !== normalizedName || request.current.email !== normalizedEmail) {
+      request.current = { name: normalizedName, email: normalizedEmail, key: crypto.randomUUID() };
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await paymentWorkflowApi.startSigning(paymentId, request.current.key, normalizedName, normalizedEmail);
+      showToast({ title: 'Đã gửi bảng thanh toán cho Giám đốc ký' });
+      onSent();
+    } catch (failure) {
+      setError(workflowError(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Dialog title="Gửi ký bảng thanh toán" description="Giám đốc ký trước, sau đó hệ thống gửi lời mời cho khách hàng."
+    width={540} icon="mail" tone="info" initialFocus="first" onClose={() => { if (!busy) onClose(); }}
+    actions={<><Button variant="secondary" disabled={busy} onClick={onClose}>Đóng</Button>
+      <Button disabled={busy} onClick={() => form.current?.requestSubmit()}>{busy ? 'Đang gửi…' : 'Xác nhận gửi ký'}</Button></>}>
+    <div className="sprint-stack">
+      <PaymentFacts values={[[ 'Đại diện công ty', options.companySigner ]]} />
+      <form ref={form} className="sprint-fields sprint-dialog-form" onSubmit={send}>
+        <label>Họ tên đại diện khách hàng<input value={name} onChange={(event) => setName(event.target.value)} required maxLength={200} disabled={busy} /></label>
+        <label>Email nhận lời mời ký<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} disabled={busy} /></label>
+      </form>
+      {error && <Alert tone="danger" title="Chưa gửi ký được">{error}</Alert>}
+    </div>
+  </Dialog>;
+}

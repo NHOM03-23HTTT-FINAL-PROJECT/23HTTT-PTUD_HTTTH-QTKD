@@ -191,6 +191,7 @@ export function PriceListDetailPage() {
           <p>{p.customerCode} · {p.customerName} · {p.contractCode} · Hiệu lực {formatDate(p.effectiveFrom)} – {formatDate(p.effectiveTo)}{versions.length > 1 && ` · Phiên bản ${p.versionNo}`}{source && <> · Tạo từ <Link className="price-link" to={ROUTES.priceListDetail(source.code)}>{source.code}</Link></>}</p>
         </div>
         <div className="page-header__actions">
+          {user?.permissions.has("prices.view") && <Link className="btn btn--secondary" to={ROUTES.priceListHistory(p.code)}>Lịch sử phiên bản</Link>}
           {readOnly ? <Button variant="secondary" onClick={() => navigate(-1)}>Quay lại</Button> : editing ? <StatusBadge label="Đang chỉnh sửa" tone="warning" /> : <>
           <Button variant="secondary" onClick={() => navigate(ROUTES.priceLists)}>Về danh sách</Button>
           {ov && <div id="price-version-actions"><PriceVersionsPanel versions={[ov]} customerCode={p.customerCode} detail onReload={refresh} /></div>}

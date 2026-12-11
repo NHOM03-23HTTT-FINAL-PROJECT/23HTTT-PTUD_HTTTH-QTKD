@@ -64,6 +64,16 @@ const OUTPUT_LIST: NavItem = {
   permission: 'outputs.view', module: 'Sản lượng (OUT)',
 };
 
+const PRICE_LOOKUP: NavItem = {
+  label: 'Tra cứu bảng giá', path: ROUTES.priceLookup, icon: 'search',
+  permission: 'prices.view', module: 'Bảng giá (PRC)',
+};
+
+const PAYMENT_LOOKUP: NavItem = {
+  label: 'Tra cứu bảng thanh toán', path: ROUTES.paymentLookup, icon: 'search',
+  permission: 'payments.view', module: 'Thanh toán (PAY)',
+};
+
 export const COORDINATION_INBOX: NavItem = {
   label: 'Yêu cầu phối hợp phòng ban', path: ROUTES.coordinationInbox, icon: 'users',
   module: 'Phối hợp phòng ban',
@@ -92,9 +102,11 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       title: 'BẢNG GIÁ',
       items: [
         { label: 'Danh sách bảng giá', path: '/bang-gia', icon: 'file', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
+        PRICE_LOOKUP,
         { label: 'Lập bảng giá', path: '/bang-gia/lap-moi', icon: 'file-plus', permission: 'contracts.create', module: 'Bảng giá (PRC)' },
       ],
     },
+    { title: 'THANH TOÁN', items: [PAYMENT_LOOKUP] },
     { title: 'PHÊ DUYỆT', items: [APPROVAL_ASSIGNMENTS, TRACK_PROGRESS, APPROVAL_HISTORY] },
     { title: 'KHU VỰC', items: [AREA_LOOKUP] },
   ],
@@ -125,6 +137,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         { ...OUTPUT_LIST, label: 'Chờ xác nhận sản lượng', path: ROUTES.volumeQueue, icon: 'inbox', permission: 'payments.confirm-volume' },
       ],
     },
+    { title: 'THANH TOÁN', items: [PAYMENT_LOOKUP] },
   ],
   'ke-toan': [
     { title: 'SẢN LƯỢNG', items: [{ ...OUTPUT_LIST, label: 'Sản lượng đã khóa', icon: 'lock' }] },
@@ -132,12 +145,13 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       title: 'THANH TOÁN',
       items: [
         { label: 'Bảng thanh toán', path: ROUTES.payments, icon: 'list', permission: 'payments.view', module: 'Thanh toán (PAY)' },
+        PAYMENT_LOOKUP,
         { label: 'Lập bảng thanh toán', path: ROUTES.paymentCreate, icon: 'file-plus', permission: 'payments.create', module: 'Thanh toán (PAY)' },
         { label: 'Yêu cầu chỉnh sửa', path: '/bang-thanh-toan/yeu-cau-chinh-sua', icon: 'edit', module: 'Thanh toán (PAY)' },
         { label: 'Đề nghị hủy bảng thanh toán', path: ROUTES.paymentCancellations, icon: 'x-circle', permission: 'payments.cancel', module: 'Thanh toán (PAY)' },
       ],
     },
-    { title: 'BẢNG GIÁ', items: [{ label: 'Tra cứu bảng giá', path: '/bang-gia', icon: 'search', permission: 'prices.view', module: 'Bảng giá (PRC)' }] },
+    { title: 'BẢNG GIÁ', items: [PRICE_LOOKUP] },
     { title: 'KHÁCH HÀNG', items: [{ label: 'Tra cứu khách hàng', path: '/ke-toan/khach-hang', icon: 'users', module: 'Khách hàng (CUS)' }] },
     { title: 'KHU VỰC', items: [AREA_LOOKUP] },
   ],
@@ -173,7 +187,8 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       items: [
         CONTRACT_LIST,
         { label: 'Bảng giá', path: '/bang-gia', icon: 'list', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
-        { label: 'Bảng thanh toán', path: '/bang-thanh-toan', icon: 'mail', module: 'Thanh toán (PAY)' },
+        PRICE_LOOKUP,
+        PAYMENT_LOOKUP,
         { ...OUTPUT_LIST, label: 'Đề nghị mở khóa kỳ', path: ROUTES.outputUnlocks, icon: 'refresh', permission: 'outputs.unlock.decide' },
         TRACK_PROGRESS,
       ],

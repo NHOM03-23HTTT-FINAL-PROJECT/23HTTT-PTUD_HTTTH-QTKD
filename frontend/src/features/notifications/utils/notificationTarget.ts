@@ -3,6 +3,7 @@ import { BOARD_ROLES, LEGAL_ROLES } from '@/constants/roles';
 import { ROUTES } from '@/constants/routes';
 import { approvalApi, approvalReviewPath } from '@/features/contracts/api/approvalApi';
 import { documentRequest } from '@/features/contracts/api/documentApi';
+import { paymentWorkflowApi } from '@/features/payments/api/paymentWorkflowApi';
 import { customersApi } from '@/features/customers/api/customersApi';
 import { outputsApi } from '@/features/outputs/api/outputsApi';
 import { ApiError as ContractApiError } from '@/features/contracts/api/contractHttp';
@@ -100,6 +101,15 @@ export function notificationTarget(
   if (item.recordType === 'PaymentStatement' && item.kind === 'VolumeReconciliation' && item.recordTitle) {
     if (user.permissions.has('payments.confirm-volume')) return { path: ROUTES.volumeReview(item.recordTitle) };
     return user.permissions.has('payments.view') ? { path: ROUTES.paymentDetail(item.recordTitle) } : null;
+  }
+  if (item.recordType === 'PaymentStatement' && user.permissions.has('payments.view')) {
+    return { path: ROUTES.paymentWorkflow(item.recordId), verify: async () => {
+      try { return await paymentWorkflowApi.detail(item.recordId); }
+      catch (error) {
+        if (error instanceof ContractApiError) throw new ApiError(error.status, error.code);
+        throw error;
+      }
+    } };
   }
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
   if (item.kind === 'SigningAssigned' || item.kind === 'SigningReady') return user.permissions.has('contracts.view') ? { path: ROUTES.signingInbox } : null;

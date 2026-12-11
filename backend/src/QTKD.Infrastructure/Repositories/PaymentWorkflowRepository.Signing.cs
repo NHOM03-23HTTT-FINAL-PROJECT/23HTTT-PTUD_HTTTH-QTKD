@@ -1,0 +1,92 @@
+using Microsoft.EntityFrameworkCore;
+using QTKD.Application.Features.Payments;
+using QTKD.Domain.Contracts;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
+using QTKD.Domain.Signatures;
+
+namespace QTKD.Infrastructure.Repositories;
+
+public sealed partial class PaymentWorkflowRepository
+{
+    private const string InvitationPurpose = "SigningInvitation";
+    private IQueryable<MailOutbox> Invitations => db.Set<MailOutbox>()
+        .Where(m => m.RecordType == DocumentRecordType.PaymentStatement && m.Purpose == InvitationPurpose);
+
+    public async Task<PaymentSigner?> Director(CancellationToken ct) =>
+        (await Share(from u in Eligible
+                     join d in db.Departments on u.DepartmentId equals d.DepartmentId
+                     where u.Role == UserRole.BoardChair && d.Code == "BGD" && d.ManagerId == u.UserId
+                     select new PaymentSigner(u.UserId, u.FullName, u.CompanyEmail)).ToListAsync(ct)).SingleOrDefault();
+
+    public async Task<PaymentSigningSource> SigningSource(Guid statement, CancellationToken ct)
+    {
+        var round = await Rounds.AsNoTracking().Where(r => r.StatementId == statement)
+            .OrderByDescending(r => r.RoundNo).FirstOrDefaultAsync(ct);
+        if (round?.Result != ApprovalResult.Completed)
+            throw new BusinessException("PAYMENT_APPROVAL_REQUIRED");
+
+        var source = await (from p in Statements.AsNoTracking()
+                            join contract in db.Contracts on p.ContractId equals contract.ContractId
+                            join customer in db.Set<Customer>() on contract.CustomerId equals customer.CustomerId
+                            join price in db.Set<PriceList>() on p.PriceListId equals price.PriceListId
+                            join volume in db.Set<VolumePeriod>() on p.VolumePeriodId equals volume.VolumePeriodId
+                            where p.StatementId == statement
+                            select new { Payment = p, contract.ContractCode, contract.Status, customer.Email,
+                                volume.LockedAt, volume.ActiveUnlockId, VolumeStatus = volume.Status, PriceVersion = price.Version,
+                                Revision = db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == volume.VolumePeriodId)
+                                    .Max(v => (int?)v.Revision) ?? Math.Max(volume.Revision, 1),
+                                PriceStatus = price.Status }).SingleAsync(ct);
+        var payment = source.Payment;
+        var lines = await ReadLines(statement, true, ct);
+        var amounts = await db.Set<PaymentStatementLine>().AsNoTracking().Where(l => l.StatementId == statement).ToListAsync(ct);
+        var matchesApproval = ApprovedPaymentSnapshot.Matches(round.RecordSnapshot, payment, amounts, source.Revision, source.PriceVersion);
+        var pending = await Requests.AnyAsync(r => r.StatementId == statement && r.Status == ChangeRequestStatus.Pending, ct);
+        var approvedChange = await Requests.AnyAsync(r => r.StatementId == statement && r.Status == ChangeRequestStatus.Approved &&
+            r.DecidedAt >= round.EndedAt, ct);
+        var document = new PaymentSigningDocument(round.RoundId, round.RecordVersion, statement, payment.Code,
+            source.ContractCode, payment.BillingPeriod, payment.CustomerNameSnapshot, payment.TaxCodeSnapshot, payment.AddressSnapshot,
+            payment.RepresentativeSnapshot, payment.PriceListId, source.PriceVersion, payment.VolumePeriodId, source.Revision, payment.Subtotal, payment.TaxAmount,
+            payment.TotalAmount, lines);
+        return new(document, source.Email, matchesApproval && !approvedChange && source.VolumeStatus == VolumeStatus.Locked && source.ActiveUnlockId == null && source.Revision == payment.VolumeRevision &&
+            (source.LockedAt == null || source.LockedAt <= round.SubmittedAt) &&
+            source.PriceStatus != PriceListStatus.Cancelled && source.Status != ContractStatus.Cancelled && lines.Count > 0, pending);
+    }
+
+    public async Task<PaymentSigningRun?> SigningRun(Guid statement, Guid? session, CancellationToken ct)
+    {
+        var query = from s in Sessions
+                    join e in db.Set<SigningEvidence>() on s.SigningSessionId equals e.SigningSessionId
+                    join m in Invitations on s.SigningSessionId equals m.SigningSessionId into mail
+                    from m in mail.DefaultIfEmpty()
+                    where s.StatementId == statement && (session == null || s.SigningSessionId == session)
+                    orderby s.SentAt descending, s.SigningSessionId
+                    select new PaymentSigningRun(s, e, m);
+        return await (db.Database.CurrentTransaction is null ? query.AsNoTracking() : query).FirstOrDefaultAsync(ct);
+    }
+
+    public Task<Guid?> StatementForSession(Guid session, CancellationToken ct) => Sessions.AsNoTracking()
+        .Where(s => s.SigningSessionId == session).Select(s => s.StatementId).SingleOrDefaultAsync(ct);
+
+    public async Task<IReadOnlyList<Guid>> DueInvitations(DateTime now, CancellationToken ct) =>
+        await Invitations.AsNoTracking().Where(m => m.SigningSessionId.HasValue && (m.State == "Pending" || m.State == "Failed") &&
+            m.NextAttemptAt <= now && m.Attempts < 5)
+            .OrderBy(m => m.NextAttemptAt).Select(m => m.SigningSessionId!.Value).Take(10).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Guid>> ExpiredSessions(DateTime now, CancellationToken ct) =>
+        await (from s in Sessions.AsNoTracking()
+               join e in db.Set<SigningEvidence>().AsNoTracking() on s.SigningSessionId equals e.SigningSessionId
+               where s.Status == SigningStatus.Signing && e.ExpiresAt <= now
+               orderby e.ExpiresAt
+               select s.SigningSessionId).Take(30).ToListAsync(ct);
+
+    public void Add(SigningSession session, SigningEvidence evidence)
+    {
+        db.Add(session);
+        db.Add(evidence);
+    }
+
+    public void Add(Attachment file) => db.Add(file);
+    public void Add(MailOutbox mail) => db.Add(mail);
+}

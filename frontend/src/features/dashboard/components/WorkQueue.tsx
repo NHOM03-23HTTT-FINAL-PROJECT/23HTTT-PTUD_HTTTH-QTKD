@@ -83,7 +83,7 @@ type RecordRef = Pick<WorkTask, 'recordType' | 'code' | 'ref'>;
 /** null khi hồ sơ chưa có màn hình. */
 function recordPath({ recordType, code, ref }: RecordRef): string | null {
   switch (recordType) {
-    case 'PaymentStatement':
+    case 'PaymentStatement': return ref ? ROUTES.paymentWorkflow(ref) : ROUTES.paymentLookup;
     case 'PaymentChangeRequest': return null;
     case 'PriceList': return ROUTES.priceListDetail(code);
     case 'Appendix': return ROUTES.appendixDetail(code);
@@ -94,6 +94,8 @@ function recordPath({ recordType, code, ref }: RecordRef): string | null {
 }
 
 function actionPath(action: WorkTaskAction, task: RecordRef): string | null {
+  if (action === 'pay-sign' || action === 'pay-company-sign' || (task.recordType === 'PaymentStatement' && action === 'assign'))
+    return recordPath(task);
   if (action.startsWith('pay-')) return null;
   const appendix = task.recordType === 'Appendix';
   switch (action) {

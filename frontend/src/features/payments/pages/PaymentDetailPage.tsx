@@ -83,6 +83,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
         </div>
         <div className="page-header__actions">
           <ButtonLink to={ROUTES.payments} variant="secondary">Về danh sách</ButtonLink>
+          <ButtonLink to={ROUTES.paymentWorkflow(data.id)} variant="secondary">Tiến độ và ký</ButtonLink>
           {draft && can('payments.create') && (
             <Button disabled={busy || blocked} onClick={() => setConfirming(true)}>Xác nhận kết quả tính tiền</Button>
           )}

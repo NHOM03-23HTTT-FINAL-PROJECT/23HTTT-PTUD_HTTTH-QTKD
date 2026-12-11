@@ -158,11 +158,15 @@ builder.Services.AddScoped<IOutputRepository, OutputRepository>();
 builder.Services.AddScoped<QTKD.Application.Features.Outputs.OutputService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceConfirmationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentCancellationService>();
+builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceLookupService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceApprovalService>();
 builder.Services.AddSingleton<QTKD.Application.Common.Interfaces.IPriceMailSender, QTKD.Infrastructure.Signatures.PriceMailSender>();
 builder.Services.AddScoped<EffectiveContractService>();
 builder.Services.AddScoped<ContractVolumeService>();
 builder.Services.AddScoped<SigningService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentWorkflowService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentSigningService>();
+builder.Services.AddHostedService<PaymentSigningWorker>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Signing").Get<SigningOptions>() ?? new SigningOptions());
 // The existing OTP relay can also deliver signing mail. An explicit SigningMail section owns
 // all signing-mail settings when present, so credentials are never mixed across two relays.

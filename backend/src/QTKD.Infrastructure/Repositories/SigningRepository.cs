@@ -364,7 +364,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
     }
 
     public async Task<IReadOnlyList<Guid>> DueMailAsync(DateTime now, CancellationToken ct) =>
-        await db.Set<MailOutbox>().AsNoTracking().Where(m => m.Purpose == "SigningInvitation" && (m.State == "Pending" || m.State == "Failed") && m.Attempts < 5 && m.NextAttemptAt <= now)
+        await db.Set<MailOutbox>().AsNoTracking().Where(m => m.Purpose == "SigningInvitation" && m.RecordType == DocumentRecordType.Contract && (m.State == "Pending" || m.State == "Failed") && m.Attempts < 5 && m.NextAttemptAt <= now)
             .OrderBy(m => m.NextAttemptAt).Select(m => m.Id).Take(10).ToListAsync(ct);
 
     public async Task DeliverAsync(Guid mailId, Func<string, string, CancellationToken, Task> send, DateTime now, CancellationToken ct)

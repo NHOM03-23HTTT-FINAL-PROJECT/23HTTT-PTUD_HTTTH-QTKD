@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth, type CurrentUser } from '@/app/providers/AuthProvider';
 import { SessionProvider } from '@/app/providers/SessionProvider';
@@ -13,16 +14,21 @@ import './MainLayout.css';
 /** App shell sau đăng nhập: Topbar + Sidebar theo vai trò + vùng làm việc (frame 05.x). */
 export function MainLayout() {
   const { user } = useAuth();
+  const { key: locationKey } = useLocation();
+  const [openOnLocation, setOpenOnLocation] = useState<string>();
+  const menuOpen = openOnLocation === locationKey;
+  const closeMenu = () => setOpenOnLocation(undefined);
   if (!user) return null;
   const workspace = user.departmentInfo.workspace;
 
   return (
     <SessionProvider user={user}>
       <NotificationsProvider userId={user.id}>
-      <div className="app-shell" data-accent={workspace}>
-        <Topbar user={user} />
+      <div className="app-shell" data-accent={workspace} data-mobile-nav={menuOpen}>
+        <Topbar user={user} menuOpen={menuOpen} toggleMenu={() => menuOpen ? closeMenu() : setOpenOnLocation(locationKey)} />
         <div className="app-shell__body">
-          <Sidebar user={user} />
+          <Sidebar user={user} closeMenu={closeMenu} />
+          {menuOpen && <button className="app-shell__nav-backdrop" type="button" onClick={closeMenu} aria-label="Đóng điều hướng" tabIndex={-1} />}
           <main className="app-shell__workspace">
             <Outlet />
           </main>
@@ -33,11 +39,15 @@ export function MainLayout() {
   );
 }
 
-function Topbar({ user }: { user: CurrentUser }) {
+function Topbar({ user, menuOpen, toggleMenu }: { user: CurrentUser; menuOpen: boolean; toggleMenu: () => void }) {
   const workspace = user.departmentInfo.workspace;
 
   return (
     <header className="topbar">
+      <button className="topbar__icon-button topbar__menu-toggle" type="button" onClick={toggleMenu}
+        aria-label="Điều hướng chính" aria-controls="workspace-navigation" aria-expanded={menuOpen}>
+        <Icon name={menuOpen ? 'x' : 'list'} />
+      </button>
       <NavLink to={ROUTES.dashboard} className="topbar__logo">
         <span className="topbar__mark">
           <Icon name="layers" />
@@ -71,7 +81,7 @@ function Topbar({ user }: { user: CurrentUser }) {
 }
 
 /** "Đổi mật khẩu" và "Đăng xuất" nằm trong menu tài khoản trên Topbar, không lặp lại ở Sidebar. */
-function Sidebar({ user }: { user: CurrentUser }) {
+function Sidebar({ user, closeMenu }: { user: CurrentUser; closeMenu: () => void }) {
   const inbox = useApprovalInboxCount(user);
   const areaRecordNavPath = user.departmentInfo.workspace === 'khai-thac' ? ROUTES.areas : ROUTES.areaLookup;
   const groups = WORKSPACE_NAV[user.departmentInfo.workspace]
@@ -82,7 +92,9 @@ function Sidebar({ user }: { user: CurrentUser }) {
     .filter((group) => group.items.length > 0);
 
   return (
-    <nav className="sidebar" aria-label="Điều hướng chính">
+    <nav id="workspace-navigation" className="sidebar" aria-label="Điều hướng chính"
+      onClick={(event) => { if (event.target instanceof Element && event.target.closest("a")) closeMenu(); }}
+      onKeyDown={(event) => { if (event.key === "Escape") closeMenu(); }}>
       <p className="sidebar__group">TỔNG QUAN</p>
       <SidebarLink item={{ label: 'Bảng điều khiển', path: ROUTES.dashboard, icon: 'grid', module: '' }} />
       <SidebarLink item={COORDINATION_INBOX} />
