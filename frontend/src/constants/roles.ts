@@ -56,6 +56,7 @@ export type Permission =
   | 'outputs.adjust'
   | 'outputs.submit'
   | 'outputs.lock'
+  | 'customers.billing-dossier'
   | 'users.manage'
   | 'departments.manage'
   | 'roles.manage'
@@ -121,7 +122,7 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'NV_KTOAN',
     name: 'Nhân viên Kế toán',
     department: 'KTOAN',
-    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create', 'payments.reconcile'],
+    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create', 'payments.reconcile', 'customers.billing-dossier'],
   },
   NV_PC: {
     code: 'NV_PC',

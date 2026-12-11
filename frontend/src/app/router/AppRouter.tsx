@@ -54,6 +54,8 @@ import { OutputDetailPage } from '@/features/outputs/pages/OutputDetailPage';
 import { OutputEditPage } from '@/features/outputs/pages/OutputEditPage';
 import { OutputEntryPage } from '@/features/outputs/pages/OutputEntryPage';
 import { OutputListPage } from '@/features/outputs/pages/OutputListPage';
+import { BillingDossierListPage } from '@/features/customers/pages/BillingDossierListPage';
+import { BillingDossierPage } from '@/features/customers/pages/BillingDossierPage';
 import { OutputPeriodPage } from '@/features/outputs/pages/OutputPeriodPage';
 import { OutputHistoryPage } from '@/features/outputs/pages/OutputHistoryPage';
 import { OutputUnlockFormPage } from '@/features/outputs/pages/OutputUnlockFormPage';
@@ -103,6 +105,7 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.approvalAssignments,
   ROUTES.payments,
   ROUTES.paymentCreate,
+  ROUTES.billingDossiers,
   ROUTES.volumeQueue,
 ]);
 
@@ -157,6 +160,8 @@ export function AppRoutes() {
             <Route path={ROUTES.outputs} element={<BusinessRoute permission="outputs.view" apiReady label="Tra cứu sản lượng"><OutputListPage /></BusinessRoute>} />
             <Route path={ROUTES.outputCreate} element={<BusinessRoute permission="outputs.create" apiReady label="Ghi nhận sản lượng"><OutputEntryPage /></BusinessRoute>} />
             <Route path={ROUTES.outputSources} element={<BusinessRoute permission="outputs.create" apiReady label="Tiếp nhận dữ liệu khu vực"><OutputAreaSourcePage /></BusinessRoute>} />
+            <Route path={ROUTES.billingDossiers} element={<BusinessRoute permission="customers.billing-dossier" apiReady label="Khách hàng tạm ngưng"><BillingDossierListPage /></BusinessRoute>} />
+            <Route path="/ke-toan/khach-hang/:code/ho-so-tinh-phi" element={<BusinessRoute permission="customers.billing-dossier" apiReady label="Hồ sơ tính phí"><BillingDossierPage /></BusinessRoute>} />
             <Route path={ROUTES.outputPeriods} element={<BusinessRoute permission="outputs.view" apiReady label="Kỳ sản lượng"><OutputPeriodsPage /></BusinessRoute>} />
             <Route path={ROUTES.outputReviewQueue} element={<BusinessRoute permission="outputs.lock" apiReady label="Kỳ chờ xem xét"><OutputPeriodsPage /></BusinessRoute>} />
             <Route path={ROUTES.volumeQueue} element={<BusinessRoute permission="payments.confirm-volume" apiReady label="Chờ xác nhận sản lượng"><VolumeQueuePage /></BusinessRoute>} />
