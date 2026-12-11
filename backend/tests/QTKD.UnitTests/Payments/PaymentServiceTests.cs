@@ -206,7 +206,8 @@ public sealed class PaymentServiceTests
             savedLines = lines.ToList();
         }
 
-        public void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after) =>
+        public void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after,
+            string? note = null, string? valueBefore = null, string? valueAfter = null) =>
             History.Add((action, before, after));
 
         public Task SaveAsync(CancellationToken ct) => Task.CompletedTask;
