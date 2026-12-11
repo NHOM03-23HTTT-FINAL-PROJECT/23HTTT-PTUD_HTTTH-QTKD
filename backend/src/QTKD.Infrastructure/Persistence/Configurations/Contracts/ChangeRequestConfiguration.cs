@@ -32,6 +32,8 @@ public sealed class ChangeRequestConfiguration : IEntityTypeConfiguration<Change
         b.Property(x => x.DecidedAt).HasColumnName("decided_at").HasColumnType("timestamp(6) with time zone");
         b.HasIndex(x => x.ContractId).HasDatabaseName("change_request_contract_id_idx");
         b.HasIndex(x => x.StatementId).HasDatabaseName("change_request_payment_statement_id_idx");
+        b.HasIndex(x => x.StatementId, "change_request_one_pending_payment_cancellation").IsUnique()
+            .HasFilter("request_type = 'Cancellation' AND status = 'Pending' AND payment_statement_id IS NOT NULL");
         b.HasIndex(x => x.RequestedBy).HasDatabaseName("change_request_requested_by_idx");
         b.HasIndex(x => x.ApprovedBy).HasDatabaseName("change_request_approved_by_idx");
         b.HasOne<Contract>().WithMany().HasForeignKey(x => x.ContractId)
