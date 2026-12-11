@@ -2,6 +2,27 @@
 
 Tài liệu bàn giao các thay đổi schema cho thành viên tích hợp API, báo cáo và dữ liệu. Nguồn chuẩn là migration EF Core trong `backend/src/QTKD.Infrastructure/Persistence/Migrations`; tài liệu này không thay thế migration.
 
+## 11/12/2026 — Chuẩn hóa nâng cấp & backfill bằng chứng tệp phát hành (SYS-PAY-09)
+
+Migration [`20261211000100_PaymentIssuedFileIntegrity`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261211000100_PaymentIssuedFileIntegrity.cs) chạy sau [`20261209000200_PaymentApprovalAndIssue`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000200_PaymentApprovalAndIssue.cs). [SQL migration](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261211000100_PaymentIssuedFileIntegrity.sql)
+
+- Nâng cấp an toàn, idempotent cho các DB đã áp `20261209000200` bản cũ (chưa có `issued_file_id`, `issued_file_sha256`) lẫn DB mới theo trình tự trong 1 transaction: gỡ trigger → `ADD COLUMN IF NOT EXISTS` → backfill chỉ khi cả 2 cột đều `NULL` từ bằng chứng khớp `qtkd.mail_outbox` (`PaymentIssued`) / `qtkd.audit_log` (`PAYMENT_ISSUED`) (không ghi đè, không ghép chéo khi mâu thuẫn) → hoàn thiện index/FK/CHECK → khôi phục trigger `payment_statement_guard` và `payment_issued_attachment_guard`.
+
+## 09/12/2026 — Phê duyệt & phát hành bảng thanh toán (SYS-PAY-04, SYS-PAY-05, SYS-PAY-09)
+
+Migration [`20261209000200_PaymentApprovalAndIssue`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000200_PaymentApprovalAndIssue.cs) chạy sau [`20261209000100_PaymentStatementCreate`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000100_PaymentStatementCreate.cs). [SQL migration](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261209000200_PaymentApprovalAndIssue.sql)
+
+| Bảng | Cột mới | Ý nghĩa & ràng buộc |
+| --- | --- | --- |
+| `qtkd.payment_statement` | `version integer NOT NULL DEFAULT 1` | Phiên bản nội dung bảng thanh toán (`payment_version_positive: version > 0`), gắn với `approval_round.record_version` và `signing_evidence.document_version`. |
+| `qtkd.payment_statement` | `submission_note text NULL` | Ghi chú trình duyệt của lượt trình hiện hành (`SYS-PAY-04`). |
+| `qtkd.payment_statement` | `issued_by uuid NULL` | FK → `qtkd.user_account(user_account_id)` (`ON DELETE RESTRICT`). Bắt buộc khác `NULL` với mọi lần phát hành mới; giữ `NULL` với dữ liệu lịch sử không có căn cứ `audit_log` (`PAYMENT_ISSUED`). |
+| `qtkd.payment_statement` | `issued_file_id uuid NULL` | FK → `qtkd.attachment(attachment_id)` (`ON DELETE RESTRICT`), ghim bất biến tệp chứng từ đã phát hành để tải và gửi lại luôn trỏ đúng tệp. |
+| `qtkd.payment_statement` | `issued_file_sha256 varchar(64) NULL` | Mã băm SHA-256 hex (64 ký tự) của tệp bản đã ký tại thời điểm phát hành để đối chiếu toàn vẹn nội dung tệp. |
+
+- Bổ sung trigger `payment_statement_guard`, `payment_statement_line_guard` và `payment_issued_attachment_guard`: chặn thay đổi số liệu và dòng dịch vụ khi bảng không ở `Draft / Calculated / Reconciled / Revision`; bắt buộc `issued_by`, `issued_at`, `issued_file_id`, `issued_file_sha256` khi chuyển sang `Issued`; khóa hoàn toàn `UPDATE`/`DELETE` trên bảng `Issued` (`is_locked = true`, `PAY-05`) cũng như `attachment` của bảng đã phát hành; chặn bảng `Rejected` quay lại luồng trình duyệt (`APR-04`).
+- Cấp bổ sung quyền `approvals.track`, `approvals.approve` cho `Accountant` và `payments.view` cho `BoardMember`, `BoardChair` để xem và xử lý bước duyệt được giao.
+
 ## 08/12/2026 — Mã nghiệp vụ ngắn cho OUT Sprint 3
 
 Migration [`20261208000200_OutputPublicCodes`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000200_OutputPublicCodes.cs) chạy sau [`20261208000100_OutputUnlock`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000100_OutputUnlock.cs). [SQL migration](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261208000200_OutputPublicCodes.sql)
