@@ -28,6 +28,11 @@ public sealed class PaymentRevisionRequestsController(PaymentRevisionService ser
     public async Task<PaymentRevisionView> Withdraw(string code, Guid id, PaymentRevisionWithdraw request, CancellationToken ct) =>
         await service.Withdraw(await actor.Get(ct), code, id, request, ct);
 
+    [HttpPost("adjustment")]
+    [RequireCsrf]
+    [Authorize(Policy = "payments.create")]
+    public async Task<PaymentRevisionView> Adjust(string code, CancellationToken ct) => await service.Adjust(await actor.Get(ct), code, ct);
+
     [HttpGet("{id:guid}/file")]
     public async Task<IActionResult> File(string code, Guid id, CancellationToken ct)
     {

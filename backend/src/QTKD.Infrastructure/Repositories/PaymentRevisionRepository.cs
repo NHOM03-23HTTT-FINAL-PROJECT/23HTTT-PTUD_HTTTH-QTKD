@@ -52,6 +52,11 @@ public sealed class PaymentRevisionRepository(QtkdDbContext db, IHttpContextAcce
         db.Set<PaymentStatement>().AsNoTracking().Where(s => s.OriginalStatementId == statementId && !Finished.Contains(s.Status))
             .OrderByDescending(s => s.CreatedAt).Select(s => s.Code).FirstOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<PaymentAdjustmentRow>> AdjustmentsAsync(Guid statementId, CancellationToken ct) =>
+        await db.Set<PaymentStatement>().AsNoTracking().Where(s => s.OriginalStatementId == statementId)
+            .OrderByDescending(s => s.CreatedAt)
+            .Select(s => new PaymentAdjustmentRow(s.Code, s.Status, s.TotalAmount, s.VolumeRevision, s.CreatedAt)).ToListAsync(ct);
+
     public async Task<Guid?> RequestAsync(Actor actor, Guid statementId, PaymentStatus[] from, string code, NewPaymentRevision request,
         CancellationToken ct)
     {

@@ -180,7 +180,10 @@ public sealed record PaymentRevisionStep(string StepName, string? Assignee);
 
 public sealed record PaymentRevisionSigning(string Status, DateTime SentAt, string CustomerSignerName);
 
-/// <summary>BlockerKind: Editable (edit directly), Closed (rejected or cancelled), Pending (a request awaits a decision), Adjustment.</summary>
+public sealed record PaymentAdjustmentItem(string Code, string Status, decimal TotalAmount, int VolumeRevision, DateTime CreatedAt);
+
+/// <summary>BlockerKind: Editable (edit directly), Closed (rejected, cancelled or not the owner), Pending (a request awaits a decision),
+/// Adjustment (an adjustment is in progress), Adjust (an approved request awaits its adjustment statement).</summary>
 public sealed record PaymentRevisionView(
     string Code,
     string Status,
@@ -197,7 +200,9 @@ public sealed record PaymentRevisionView(
     bool CanRequest,
     string? Blocker,
     string? BlockerKind,
-    string? AdjustmentCode);
+    string? AdjustmentCode,
+    bool CanAdjust,
+    IReadOnlyList<PaymentAdjustmentItem> Adjustments);
 
 public sealed class PaymentRevisionCreate
 {

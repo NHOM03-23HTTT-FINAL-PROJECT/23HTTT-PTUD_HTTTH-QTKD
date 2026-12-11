@@ -342,7 +342,7 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
             await tx.CommitAsync(ct);
             return result;
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { ConstraintName: "payment_one_processing" or "payment_statement_code_key" })
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { ConstraintName: "payment_one_processing" or "payment_one_adjustment" or "payment_statement_code_key" })
         {
             db.ChangeTracker.Clear();
             throw new BusinessException("PAYMENT_DUPLICATE", 409, new

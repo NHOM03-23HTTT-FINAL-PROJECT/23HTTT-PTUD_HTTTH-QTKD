@@ -515,6 +515,7 @@ public sealed partial class PaymentServiceTests
         public readonly List<Guid> Notified = [];
         private readonly HashSet<string> keys = [];
         public PaymentStatement? Saved;
+        public PaymentStatement? Adjustment;
         private List<PaymentStatementLine> savedLines = [];
         public readonly List<(string, PaymentStatus?, PaymentStatus)> History = [];
 
@@ -552,6 +553,11 @@ public sealed partial class PaymentServiceTests
 
         public void Add(PaymentStatement statement, IReadOnlyList<PaymentStatementLine> lines)
         {
+            if (statement.OriginalStatementId is not null)
+            {
+                Adjustment = statement;
+                return;
+            }
             Saved = statement;
             savedLines = lines.ToList();
         }

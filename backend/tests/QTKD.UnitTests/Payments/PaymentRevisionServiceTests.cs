@@ -136,6 +136,30 @@ public sealed partial class PaymentServiceTests
         Assert.Single(await Revisions().Pending(CancellationToken.None), r => r.Code == "pending");
     }
 
+    [Fact]
+    public async Task Approved_request_on_a_signed_statement_drafts_one_adjustment_from_current_source()
+    {
+        var code = await Submitted();
+        var id = (await Revisions().Create(accountant, code, Form(), null, null, 0, CancellationToken.None)).Requests[0].Id;
+        repository.Saved!.Status = PaymentStatus.Signed;
+        var pending = await Assert.ThrowsAsync<BusinessException>(() => Revisions().Adjust(accountant, code, CancellationToken.None));
+        await Revisions().Decide(new Actor(Guid.NewGuid(), "BoardMember", Guid.NewGuid(), "Vũ Hải Long"), code, id, new(true, "Đồng ý.", true),
+            CancellationToken.None);
+
+        var ready = await Revisions().View(accountant, code, CancellationToken.None);
+        await Revisions().Adjust(accountant, code, CancellationToken.None);
+        var adjustment = repository.Adjustment!;
+        revisions.Adjustments.Add(new(adjustment.Code, adjustment.Status, adjustment.TotalAmount, adjustment.VolumeRevision, DateTime.UtcNow));
+        var again = await Assert.ThrowsAsync<BusinessException>(() => Revisions().Adjust(accountant, code, CancellationToken.None));
+
+        Assert.Equal(("ADJUSTMENT_NOT_ALLOWED", "ADJUSTMENT_NOT_ALLOWED"), (pending.Code, again.Code));
+        Assert.Equal((true, "Adjust"), (ready.CanAdjust, ready.BlockerKind));
+        Assert.Equal((repository.Saved.StatementId, PaymentStatus.Draft, accountant.Id),
+            (adjustment.OriginalStatementId!.Value, adjustment.Status, adjustment.CreatedBy));
+        Assert.Equal(PaymentStatus.Signed, repository.Saved.Status);
+        Assert.False((await Revisions().View(accountant, code, CancellationToken.None)).CanAdjust);
+    }
+
     private sealed class RevisionRepository : IPaymentRevisionRepository
     {
         public readonly List<PaymentRevisionRow> Rows = [];
@@ -163,6 +187,11 @@ public sealed partial class PaymentServiceTests
             Task.FromResult<IReadOnlyList<PaymentRevisionRow>>(Rows.ToList());
 
         public Task<string?> AdjustmentInProgressAsync(Guid statementId, CancellationToken ct) => Task.FromResult<string?>(null);
+
+        public readonly List<PaymentAdjustmentRow> Adjustments = [];
+
+        public Task<IReadOnlyList<PaymentAdjustmentRow>> AdjustmentsAsync(Guid statementId, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<PaymentAdjustmentRow>>(Adjustments.ToList());
 
         public Task<Guid?> RequestAsync(Actor actor, Guid statementId, PaymentStatus[] from, string code, NewPaymentRevision request, CancellationToken ct)
         {

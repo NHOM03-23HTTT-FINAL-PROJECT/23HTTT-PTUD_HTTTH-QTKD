@@ -23,7 +23,9 @@ public sealed class PaymentRevisionService(IPaymentRepository payments, IPayment
         var row = await statements.FindAsync(s.StatementId, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var requests = await repository.RequestsAsync(s.StatementId, ct);
         var adjustment = s.Status is PaymentStatus.Signed or PaymentStatus.Issued ? await repository.AdjustmentInProgressAsync(s.StatementId, ct) : null;
-        var (blocker, kind) = Blocker(s.Status, s.CreatedBy == actor.Id, row.PendingRevision, row.PendingCancellation, adjustment);
+        var adjustments = await repository.AdjustmentsAsync(s.StatementId, ct);
+        var canAdjust = CanAdjust(s.Status, requests, adjustments) && !row.PendingRevision && !row.PendingCancellation;
+        var (blocker, kind) = Blocker(s.Status, s.CreatedBy == actor.Id, row.PendingRevision, row.PendingCancellation, adjustment, canAdjust);
 
         var source = s.Status is PaymentStatus.Rejected or PaymentStatus.Cancelled ? null
             : await payments.SourceAsync(s.ContractId, s.BillingPeriod, false, ct);
@@ -43,7 +45,49 @@ public sealed class PaymentRevisionService(IPaymentRepository payments, IPayment
             step is null ? null : new(step.StepName, step.Assignee),
             signing is null ? null : new(signing.Status.ToString(), signing.SentAt, signing.CustomerSignerName),
             s.Status is PaymentStatus.Signed or PaymentStatus.Issued, change, lines,
-            requests.Select(r => Item(r, actor)).ToList(), blocker is null, blocker, kind, adjustment);
+            requests.Select(r => Item(r, actor)).ToList(), blocker is null, blocker, kind, adjustment, canAdjust,
+            adjustments.Select(a => new PaymentAdjustmentItem(a.Code, a.Status.ToString(), a.TotalAmount, a.VolumeRevision, a.CreatedAt)).ToList());
+    }
+
+    /// <summary>Drafts an adjustment statement from the current source data; the signed statement keeps its figures.</summary>
+    public async Task<PaymentRevisionView> Adjust(Actor actor, string code, CancellationToken ct)
+    {
+        await payments.WriteAsync(async () =>
+        {
+            var record = await payments.FindAsync(code, true, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+            var original = record.Statement;
+            var row = await statements.FindAsync(original.StatementId, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+            var allowed = CanAdjust(original.Status, await repository.RequestsAsync(original.StatementId, ct),
+                await repository.AdjustmentsAsync(original.StatementId, ct)) && !row.PendingRevision && !row.PendingCancellation;
+            if (!allowed)
+                throw new BusinessException("ADJUSTMENT_NOT_ALLOWED", 409, new
+                {
+                    message = "Bảng không có yêu cầu chỉnh sửa đã duyệt đang chờ lập bảng điều chỉnh, hoặc bảng điều chỉnh đã được lập.",
+                });
+
+            var source = await payments.SourceAsync(original.ContractId, original.BillingPeriod, true, ct)
+                ?? throw new BusinessException("NOT_FOUND", 404);
+            var check = PaymentService.Evaluate(source with { Processing = null, Issued = null }, original.BillingPeriod);
+            if (!check.CanCreate) throw new BusinessException("PAYMENT_NOT_ELIGIBLE", 409, new { message = check.Issues[0].Message, issues = check.Issues });
+
+            var now = DateTime.UtcNow;
+            var statement = PaymentService.Build(source, original.BillingPeriod, actor.Id, now,
+                await payments.NextCodeAsync(now.AddHours(7).Year, ct), out var lines);
+            statement.OriginalStatementId = original.StatementId;
+            payments.Add(statement, lines);
+            payments.AddHistory(statement.StatementId, actor.Id, "PAYMENT_CREATE", null, PaymentStatus.Draft, note: $"Bảng điều chỉnh của {code}");
+            await payments.SaveAsync(ct);
+            return true;
+        }, ct);
+        return await View(actor, code, ct);
+    }
+
+    private static bool CanAdjust(PaymentStatus status, IReadOnlyList<PaymentRevisionRow> requests, IReadOnlyList<PaymentAdjustmentRow> adjustments)
+    {
+        if (status is not (PaymentStatus.Signed or PaymentStatus.Issued)) return false;
+        var approved = requests.Where(r => r.Status == ChangeRequestStatus.Approved).Max(r => r.DecidedAt);
+        var made = adjustments.Where(a => a.Status is not (PaymentStatus.Rejected or PaymentStatus.Cancelled)).Max(a => (DateTime?)a.CreatedAt);
+        return approved is not null && (made is null || made < approved);
     }
 
     public async Task<PaymentRevisionView> Create(Actor actor, string code, PaymentRevisionCreate request, Stream? content, string? fileName,
@@ -140,7 +184,7 @@ public sealed class PaymentRevisionService(IPaymentRepository payments, IPayment
     }
 
     private static (string? Message, string? Kind) Blocker(PaymentStatus status, bool owner, bool revisionPending, bool cancellationPending,
-        string? adjustment) =>
+        string? adjustment, bool canAdjust) =>
         status switch
         {
             PaymentStatus.Draft or PaymentStatus.Calculated or PaymentStatus.Reconciled or PaymentStatus.Revision when owner =>
@@ -154,6 +198,8 @@ public sealed class PaymentRevisionService(IPaymentRepository payments, IPayment
                 ("Bảng đang có yêu cầu chỉnh sửa chờ duyệt. Nội dung bổ sung được gửi sau khi yêu cầu hiện tại được xử lý hoặc được rút.", "Pending"),
             _ when cancellationPending =>
                 ("Bảng đang có đề nghị hủy chờ duyệt. Nội dung chỉnh sửa được gửi sau khi đề nghị hủy được xử lý.", "Pending"),
+            _ when canAdjust =>
+                ("Yêu cầu chỉnh sửa đã được duyệt; nội dung đã ký giữ nguyên. Hãy lập bảng điều chỉnh từ dữ liệu nguồn hiện hành.", "Adjust"),
             _ when adjustment is not null =>
                 ($"Bảng đã có bảng điều chỉnh {adjustment} đang xử lý; sai lệch bổ sung được xử lý trên bảng điều chỉnh đó.", "Adjustment"),
             _ => (null, null),

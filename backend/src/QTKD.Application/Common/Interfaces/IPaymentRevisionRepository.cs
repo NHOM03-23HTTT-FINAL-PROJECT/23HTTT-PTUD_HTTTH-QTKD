@@ -14,6 +14,8 @@ public sealed record NewPaymentRevision(string Source, IReadOnlyList<Guid> LineI
 public sealed record PendingRevisionRow(Guid RequestId, string Code, string ContractCode, string CustomerName, string BillingPeriod,
     PaymentStatus Status, decimal TotalAmount, string Source, string Reason, string RequestedBy, DateTime RequestedAt);
 
+public sealed record PaymentAdjustmentRow(string Code, PaymentStatus Status, decimal TotalAmount, int VolumeRevision, DateTime CreatedAt);
+
 /// <summary>SignedConfirm: the statement was signed after the request and the approval needs confirming; Closed: the statement was
 /// rejected or cancelled, so the request was closed without a decision.</summary>
 public enum RevisionDecisionOutcome { Done, Decided, SignedConfirm, Closed }
@@ -26,6 +28,9 @@ public interface IPaymentRevisionRepository
 
     /// <summary>Code of an adjustment statement of this statement that is still being processed.</summary>
     Task<string?> AdjustmentInProgressAsync(Guid statementId, CancellationToken ct);
+
+    /// <summary>Adjustment statements made from this statement, newest first.</summary>
+    Task<IReadOnlyList<PaymentAdjustmentRow>> AdjustmentsAsync(Guid statementId, CancellationToken ct);
 
     /// <summary>Records a pending request with its evidence and queues the notifications; null when the statement left the given states,
     /// another revision or cancellation request is pending, or an adjustment statement is in progress.</summary>
