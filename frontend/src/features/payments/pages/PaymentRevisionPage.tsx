@@ -1,5 +1,5 @@
 import { type ReactNode, useId, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Alert } from '@/components/feedback/Alert';
@@ -15,7 +15,7 @@ import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
 import { paymentsApi } from '../api/paymentsApi';
 import { PaymentBreadcrumb, PaymentCard, PaymentFacts, PaymentStatusBadge } from '../components/PaymentParts';
-import type { PaymentRevisionItem, PaymentRevisionLine, PaymentRevisionSource, PaymentRevisionView } from '../types/payment';
+import type { PaymentAdjustment, PaymentRevisionItem, PaymentRevisionLine, PaymentRevisionSource, PaymentRevisionView } from '../types/payment';
 import { formatMoney, formatQuantity, PAYMENT_STATUS, paymentError } from '../utils/paymentFormat';
 
 const MAX_TEXT = 2000;
@@ -53,6 +53,7 @@ export function PaymentRevisionPage() {
 
 function RevisionWorkspace({ initial, reload }: { initial: PaymentRevisionView; reload: () => void }) {
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const fileId = useId();
   const [data, setData] = useState(initial);
   const [source, setSource] = useState<PaymentRevisionSource | ''>(initial.sourceChange ? 'SourceChange' : '');
@@ -85,6 +86,28 @@ function RevisionWorkspace({ initial, reload }: { initial: PaymentRevisionView; 
     }
   }
 
+  async function adjust() {
+    setBusy(true);
+    setError('');
+    try {
+      const view = await paymentsApi.adjust(data.code);
+      const created = view.adjustments[0].code;
+      showToast({ title: 'Đã lập bảng điều chỉnh', description: `${created} ở Nháp; kiểm tra số liệu rồi xác nhận kết quả tính tiền.` });
+      navigate(ROUTES.paymentDetail(created));
+    } catch (failure) {
+      setError(paymentError(failure));
+      setBusy(false);
+    }
+  }
+
+  const adjustmentColumns: Column<PaymentAdjustment>[] = [
+    { key: 'code', header: 'Mã bảng', width: 160, render: (a) => <Link to={ROUTES.paymentDetail(a.code)}>{a.code}</Link> },
+    { key: 'ref', header: 'Tham chiếu', render: (a) => `Điều chỉnh ${data.code} · phiên bản sản lượng ${a.volumeRevision}` },
+    { key: 'created', header: 'Lập lúc', width: 160, render: (a) => formatDateTime(a.createdAt) },
+    { key: 'total', header: 'Tổng tiền (₫)', width: 150, align: 'end', render: (a) => formatMoney(a.totalAmount) },
+    { key: 'status', header: 'Trạng thái', width: 150, render: (a) => <PaymentStatusBadge status={a.status} /> },
+  ];
+
   const columns: Column<PaymentRevisionLine>[] = [
     {
       key: 'pick', header: '', width: 48,
@@ -115,13 +138,16 @@ function RevisionWorkspace({ initial, reload }: { initial: PaymentRevisionView; 
         </div>
         <div className="page-header__actions">
           {data.blockerKind === 'Editable' && <ButtonLink to={ROUTES.paymentEdit(data.code)}>Chỉnh sửa bảng thanh toán</ButtonLink>}
+          {data.canAdjust && <Button disabled={busy} onClick={adjust}>{busy ? 'Đang lập…' : 'Lập số liệu bảng điều chỉnh'}</Button>}
           {data.blockerKind === 'Adjustment' && data.adjustmentCode && (
             <ButtonLink to={ROUTES.paymentDetail(data.adjustmentCode)}>Mở bảng điều chỉnh {data.adjustmentCode}</ButtonLink>
           )}
         </div>
       </div>
 
-      {data.blocker && <Alert tone={data.blockerKind === 'Pending' ? 'warning' : 'danger'} title="Không lập được yêu cầu chỉnh sửa">{data.blocker}</Alert>}
+      {data.blocker && (data.blockerKind === 'Adjust'
+        ? <Alert tone="success" title="Giám đốc đã duyệt yêu cầu chỉnh sửa">{data.blocker}</Alert>
+        : <Alert tone={data.blockerKind === 'Pending' ? 'warning' : 'danger'} title="Không lập được yêu cầu chỉnh sửa">{data.blocker}</Alert>)}
       {error && (
         <Alert tone="danger" title="Chưa thực hiện được" action={<Button variant="secondary" onClick={reload}>Tải lại</Button>}>{error}</Alert>
       )}
@@ -147,6 +173,12 @@ function RevisionWorkspace({ initial, reload }: { initial: PaymentRevisionView; 
             ? `${SIGNING[data.signing.status]} · gửi lúc ${formatDateTime(data.signing.sentAt)} · chờ ${data.signing.customerSignerName}` : 'Không có'],
         ]} />
       </PaymentCard>
+
+      {data.adjustments.length > 0 && (
+        <PaymentCard title={`Bảng điều chỉnh của ${data.code}`}>
+          <DataTable columns={adjustmentColumns} rows={data.adjustments} rowKey={(a) => a.code} emptyText="Chưa có bảng điều chỉnh." />
+        </PaymentCard>
+      )}
 
       {data.canRequest && (
         <>

@@ -272,9 +272,13 @@ export type PaymentRevisionView = {
   requests: PaymentRevisionItem[];
   canRequest: boolean;
   blocker: string | null;
-  blockerKind: 'Editable' | 'Closed' | 'Pending' | 'Adjustment' | null;
+  blockerKind: 'Editable' | 'Closed' | 'Pending' | 'Adjustment' | 'Adjust' | null;
   adjustmentCode: string | null;
+  canAdjust: boolean;
+  adjustments: PaymentAdjustment[];
 };
+
+export type PaymentAdjustment = { code: string; status: PaymentStatus; totalAmount: number; volumeRevision: number; createdAt: string };
 
 export type PaymentRevisionForm = {
   source: PaymentRevisionSource; lineIds: string[]; description: string; reason: string; file: File | null;

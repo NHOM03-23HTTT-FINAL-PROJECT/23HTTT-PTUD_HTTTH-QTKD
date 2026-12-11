@@ -54,6 +54,7 @@ export const paymentsApi = {
   },
   withdrawRevision: (code: string, id: string, reason: string) =>
     api<PaymentRevisionView>(`${revisions(code)}/${encodeURIComponent(id)}/withdraw`, { method: 'POST', body: json({ reason }) }),
+  adjust: (code: string) => api<PaymentRevisionView>(`${revisions(code)}/adjustment`, { method: 'POST' }),
   revisionFile: (code: string, id: string, name: string) => downloadFile(`${revisions(code)}/${encodeURIComponent(id)}/file`, name),
   pendingRevisions: (signal?: AbortSignal) => api<PendingPaymentRevision[]>(decisions, { signal }),
   revisionReview: (code: string) => api<PaymentRevisionView>(`${decisions}/${encodeURIComponent(code)}`),
