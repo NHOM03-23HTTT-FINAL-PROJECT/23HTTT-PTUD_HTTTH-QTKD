@@ -54,7 +54,20 @@ public sealed record PaymentDetail(
     PaymentReconciliationView Reconciliation,
     bool CanSendVolume,
     bool CanReconcile,
-    bool CanEdit);
+    bool CanEdit,
+    int Version = 1,
+    Guid? CreatedById = null,
+    string? SubmissionNote = null,
+    bool IsLocked = false,
+    DateTime? IssuedAt = null,
+    string? IssuedBy = null,
+    PaymentStatementRef? OriginalStatement = null,
+    IReadOnlyList<PaymentStatementRef>? AdjustedByStatements = null,
+    PaymentApprovalReconciliationSummary? ApprovalReconciliation = null,
+    PaymentPendingRequestView? PendingChangeRequest = null,
+    PaymentApprovalProgress? Approval = null,
+    PaymentIssuePreview? IssueCheck = null,
+    PaymentDeliveryView? IssueDelivery = null);
 
 /// <summary>Status is Pending, Confirmed, Discrepancy or Stale (the volume was relocked after the request).</summary>
 public sealed record PaymentVolumeResult(string Status, string? RequestedBy, DateTime? RequestedAt, string? ActorName, DateTime? ActedAt,

@@ -162,7 +162,7 @@ public static partial class DemoSeedValidator
             Check(S(period, "contract_id") == S(statement, "contract_id"), "Payment volume contract mismatch");
             Check(S(period, "billing_period") == S(statement, "billing_period"), "Payment billing period mismatch");
             Check(S(period, "status") == "Locked", "Payment requires locked volume");
-            Check(S(statement, "status") != "Issued" || statement["is_locked"]?.GetValue<bool>() == true, "Issued payment is not locked");
+            Check(S(statement, "status") != "Issued" || (statement["is_locked"]?.GetValue<bool>() == true && S(statement, "issued_at") is not null), "Issued payment is not locked");
         }
     }
 

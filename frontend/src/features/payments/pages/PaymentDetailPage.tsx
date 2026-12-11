@@ -1,19 +1,36 @@
-import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useRef, useState, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
+import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
 import { paymentsApi } from '../api/paymentsApi';
 import {
-  PaymentBreadcrumb, PaymentCard, PaymentFacts, PaymentLinesTable, PaymentReconciliationCard, PaymentStatusBadge, PaymentSteps, PaymentTotals,
+  PaymentApprovalAlerts,
+  PaymentDecisionCard,
+  PaymentOpinionsCard,
+  PaymentRouteCard,
+  PaymentSubmissionNoteCard,
+} from '../components/PaymentApprovalSection';
+import { PaymentIssueAlerts, PaymentSignedInspectionSection } from '../components/PaymentIssueSection';
+import {
+  PaymentBreadcrumb,
+  PaymentCard,
+  PaymentChecklist,
+  PaymentFacts,
+  PaymentLinesTable,
+  PaymentStatusBadge,
+  PaymentSteps,
+  PaymentTotals,
 } from '../components/PaymentParts';
-import type { PaymentDetail, PaymentVolumeResult } from '../types/payment';
+import { PaymentSubmitDialog } from '../components/PaymentSubmitDialog';
+import type { PaymentApprovalReconciliationSummary, PaymentDetail, PaymentVolumeResult } from '../types/payment';
 import { paymentError } from '../utils/paymentFormat';
 
 export function PaymentDetailPage() {
@@ -24,35 +41,70 @@ export function PaymentDetailPage() {
       <PaymentBreadcrumb current="Bảng thanh toán" code={code} />
       {request.pending && <p role="status">Đang tải dữ liệu…</p>}
       {!request.pending && request.error && (
-        <Alert tone="danger" title="Không tải được bảng thanh toán" action={<Button variant="secondary" onClick={request.retry}>Thử lại</Button>}>
+        <Alert
+          tone="danger"
+          title="Không tải được bảng thanh toán"
+          action={
+            <Button variant="secondary" onClick={request.retry}>
+              Thử lại
+            </Button>
+          }
+        >
           {request.error}
         </Alert>
       )}
-      {!request.pending && request.result && <PaymentWorkspace key={code} initial={request.result} reload={request.retry} />}
+      {!request.pending && request.result && (
+        <PaymentWorkspace key={code} initial={request.result} reload={request.retry} />
+      )}
     </div>
   );
 }
 
 function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload: () => void }) {
-  const { can } = useAuth();
+  const { user, can } = useAuth();
   const { showToast } = useToast();
   const [data, setData] = useState(initial);
   const [confirming, setConfirming] = useState(false);
+  const [submitOpen, setSubmitOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
-  const { source, sourceChange } = data;
+  const routeSectionRef = useRef<HTMLDivElement>(null);
+
+  const { sourceChange } = data;
   const draft = data.status === 'Draft';
   const failed = data.checks.filter((c) => !c.passed);
   const blocked = !!sourceChange || failed.length > 0;
+  const isCreator = !data.createdById || user?.id === data.createdById;
+  const canCreatePayments = can('payments.create');
+  const submitBlockers = data.approval?.submitBlockers ?? [];
+  // Thiếu Kế toán trưởng được giải thích trong bản xem trước (04.2).
+  const submitBlockedByChecks = !!data.approval && !data.approval.canSubmit &&
+    (submitBlockers.length === 0 || submitBlockers.some((blocker) => blocker.code !== 'NO_ACCOUNTING_MANAGER'));
+  const latestRound = data.approval?.rounds[0];
+
+  const isBoardUser = user?.roles.some((r) => r === 'GD' || r === 'TGD') ?? false;
+  const activeStep = latestRound?.steps.find((s) => s.state === 'InProgress');
+  const step1 = latestRound?.steps.find((s) => s.order === 1);
+  const step2 = latestRound?.steps.find((s) => s.order === 2);
+
+  // Read-only approver view (Frame 05.5): Board viewing before Step 1 completes, or another non-assignee approver
+  const isReadOnlyApproverView =
+    data.status === 'Submitted' &&
+    !data.approval?.canDecide &&
+    ((isBoardUser && (step1?.state !== 'Approved' || (step2?.state === 'InProgress' && step2.assigneeId !== user?.id))) ||
+      (!isCreator && !!activeStep?.assigneeId && activeStep.assigneeId !== user?.id));
   const volume = data.reconciliation.volume;
-  const flagged = volume?.status === 'Discrepancy' ? volume.discrepancyLineIds : [];
 
   async function confirm() {
     setBusy(true);
     setError('');
     try {
       setData(await paymentsApi.confirm(data.code));
-      showToast({ title: 'Đã xác nhận kết quả tính tiền', description: `${data.code} chuyển sang Đã tính tiền.` });
+      showToast({
+        title: 'Đã xác nhận kết quả tính tiền',
+        description: `${data.code} chuyển sang Đã tính tiền.`,
+      });
     } catch (failure) {
       setError(paymentError(failure));
     } finally {
@@ -60,6 +112,33 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
       setConfirming(false);
     }
   }
+
+  async function handleDownloadIssuedFile() {
+    setDownloading(true);
+    setError('');
+    try {
+      const blob = await paymentsApi.openSignedFile(data.code, true, data.issueCheck?.signedFileId);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = data.issueCheck?.signedFileName ?? `${data.code}-issued.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (failure) {
+      setError(paymentError(failure));
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  function scrollToApprovalProgress() {
+    routeSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  const periodText = formatPeriod(data.billingPeriod);
+  const headerSubtitle = computeHeaderSubtitle(data, periodText);
 
   async function sendVolume() {
     setBusy(true);
@@ -75,16 +154,144 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   }
 
   return (
-    <>
+    <div className={draft || data.status === 'Calculated' ? 'pay-page' : 'pay-page pay-workflow'}>
       <div className="page-header">
         <div className="page-header__title">
-          <div className="pay-title"><h1>{data.code}</h1><PaymentStatusBadge status={data.status} /></div>
-          <p>{data.customerName} · {data.contractCode} · Kỳ {formatPeriod(data.billingPeriod)}</p>
+          <div className="pay-title">
+            <h1>
+              {data.code} · {data.customerName}
+            </h1>
+            <PaymentStatusBadge status={data.status} />
+            {data.originalStatement && <StatusBadge label="Bảng điều chỉnh" tone="info" />}
+          </div>
+          <p>{headerSubtitle}</p>
         </div>
+
         <div className="page-header__actions">
-          <ButtonLink to={ROUTES.payments} variant="secondary">Về danh sách</ButtonLink>
-          {draft && can('payments.create') && (
-            <Button disabled={busy || blocked} onClick={() => setConfirming(true)}>Xác nhận kết quả tính tiền</Button>
+          {draft && canCreatePayments && (
+            <>
+              <ButtonLink to={ROUTES.payments} variant="secondary">
+                Hủy
+              </ButtonLink>
+              <Button disabled={busy || blocked} onClick={() => setConfirming(true)}>
+                Xác nhận kết quả tính tiền
+              </Button>
+            </>
+          )}
+
+          {data.status === 'Reconciled' && canCreatePayments && isCreator && (
+            <>
+              {submitBlockedByChecks && (
+                <Button variant="secondary" onClick={reload}>
+                  Đối soát lại
+                </Button>
+              )}
+              <Button
+                disabled={busy || submitBlockedByChecks}
+                title={
+                  submitBlockedByChecks
+                    ? data.approval?.submitBlockers.map((b) => b.message).join(' ')
+                    : undefined
+                }
+                onClick={() => setSubmitOpen(true)}
+              >
+                Trình duyệt
+              </Button>
+            </>
+          )}
+
+          {data.status === 'Submitted' && !isReadOnlyApproverView && (
+            <>
+              <Button variant="secondary" onClick={scrollToApprovalProgress}>
+                Tiến độ phê duyệt
+              </Button>
+              {canCreatePayments && isCreator && !data.approval?.canDecide && (
+                <ButtonLink
+                  to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}&type=Cancellation`}
+                  variant="secondary"
+                >
+                  Yêu cầu hủy
+                </ButtonLink>
+              )}
+            </>
+          )}
+
+          {data.status === 'Rejected' && (
+            <>
+              <Button variant="secondary" onClick={scrollToApprovalProgress}>
+                Lịch sử phê duyệt
+              </Button>
+              {canCreatePayments && <ButtonLink to={ROUTES.paymentCreate}>Lập bảng thanh toán mới</ButtonLink>}
+            </>
+          )}
+
+          {data.status === 'Revision' && (
+            <>
+              <Button variant="secondary" onClick={scrollToApprovalProgress}>
+                Tiến độ phê duyệt
+              </Button>
+              {canCreatePayments && isCreator && (
+                <ButtonLink to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}>
+                  Cập nhật &amp; đối soát lại
+                </ButtonLink>
+              )}
+            </>
+          )}
+
+          {data.status === 'Approved' && canCreatePayments && isCreator && (
+            <>
+              <ButtonLink
+                to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
+                variant="secondary"
+              >
+                Lập yêu cầu chỉnh sửa
+              </ButtonLink>
+              <Button disabled title="Chức năng gửi ký điện tử (SYS-PAY-07) chưa sẵn sàng">
+                Gửi ký điện tử
+              </Button>
+            </>
+          )}
+
+          {data.status === 'Signed' && canCreatePayments && isCreator && (
+            <>
+              <ButtonLink
+                to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
+                variant="secondary"
+              >
+                Lập yêu cầu chỉnh sửa
+              </ButtonLink>
+              <ButtonLink
+                to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}&type=Cancellation`}
+                variant="secondary"
+              >
+                Yêu cầu hủy
+              </ButtonLink>
+            </>
+          )}
+
+          {data.status === 'Issued' && (
+            <>
+              <Button
+                variant="secondary"
+                disabled={downloading || (data.issueCheck?.blockers.some((b) => b.code === 'ISSUED_FILE_EVIDENCE_MISSING') ?? false)}
+                title={
+                  data.issueCheck?.blockers.some((b) => b.code === 'ISSUED_FILE_EVIDENCE_MISSING')
+                    ? 'Thiếu bằng chứng bản phát hành lịch sử'
+                    : undefined
+                }
+                onClick={handleDownloadIssuedFile}
+              >
+                {downloading ? 'Đang tải…' : 'Tải bản phát hành'}
+              </Button>
+              {canCreatePayments && (
+                <ButtonLink
+                  to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
+                  variant="secondary"
+                >
+                  Lập yêu cầu chỉnh sửa
+                </ButtonLink>
+              )}
+            </>
           )}
           {data.canEdit && can('payments.create') && (
             <ButtonLink to={ROUTES.paymentEdit(data.code)} variant="secondary">Chỉnh sửa</ButtonLink>
@@ -97,56 +304,384 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           )}
         </div>
       </div>
+
       <PaymentSteps status={data.status} />
 
       {error && (
-        <Alert tone="danger" title={draft ? 'Chưa xác nhận được kết quả tính tiền' : 'Chưa gửi được yêu cầu xác nhận sản lượng'}
-          action={<Button variant="secondary" onClick={reload}>Tải lại</Button>}>
+        <Alert
+          tone="danger"
+          title="Không thể thực hiện thao tác trên bảng thanh toán"
+          action={
+            <Button variant="secondary" onClick={reload}>
+              Tải lại
+            </Button>
+          }
+        >
           {error}
         </Alert>
       )}
-      {sourceChange && (
-        <Alert tone="warning" title={sourceChange.periodUnlocked ? 'Kỳ sản lượng đang được mở khóa' : 'Dữ liệu nguồn đã thay đổi'}
+
+      <PaymentApprovalAlerts statement={data} readOnlyApproverView={isReadOnlyApproverView} />
+
+      <PaymentIssueAlerts
+        statement={data}
+        canManage={canCreatePayments && isCreator}
+        onDeliveryUpdated={(delivery) => setData((prev) => ({ ...prev, issueDelivery: delivery }))}
+      />
+
+      {sourceChange && data.status !== 'Submitted' && data.status !== 'Reconciled' && (
+        <Alert
+          tone="warning"
+          title={sourceChange.periodUnlocked ? 'Kỳ sản lượng đang được mở khóa' : 'Dữ liệu nguồn đã thay đổi'}
           action={!sourceChange.periodUnlocked && data.canEdit && can('payments.create')
-            ? <ButtonLink to={ROUTES.paymentEdit(data.code)} variant="secondary">Xem và xử lý</ButtonLink> : undefined}>
+            ? <ButtonLink to={ROUTES.paymentEdit(data.code)} variant="secondary">Xem và xử lý</ButtonLink> : undefined}
+        >
           {sourceChange.message}
         </Alert>
       )}
-      {data.warnings.map((w) => <Alert key={w.code} tone="warning" title="Lưu ý">{w.message}</Alert>)}
+      {data.warnings.map((w) => (
+        <Alert key={w.code} tone="warning" title="Lưu ý">
+          {w.message}
+        </Alert>
+      ))}
       {draft && !sourceChange && failed.length > 0 && (
-        <Alert tone="danger" title="Chưa thể xác nhận kết quả tính tiền">{failed.map((c) => c.message).join('. ')}</Alert>
+        <Alert tone="danger" title="Chưa thể xác nhận kết quả tính tiền">
+          {failed.map((c) => c.message).join('. ')}
+        </Alert>
       )}
 
       {volume && <VolumeAlert volume={volume} />}
 
-      <div className={draft ? undefined : 'pay-columns'}>
-        <PaymentCard title="Nguồn dữ liệu">
-          <PaymentFacts values={[
-            ['Sản lượng', `Phiên bản ${source.volumeRevision}${source.lockedBy ? ` · khóa bởi ${source.lockedBy}` : ''}`],
-            ['Thời điểm khóa', source.lockedAt ? formatDateTime(source.lockedAt) : null],
-            ['Bảng giá', `${source.priceList} · hiệu lực từ ${source.priceListFrom.split('-').reverse().join('/')}`],
-            ['Khách hàng', `${source.customerName} · MST ${source.taxCode}`],
-            ['Người lập', `${data.createdBy} · ${formatDateTime(data.createdAt)}`],
-          ]} />
-        </PaymentCard>
-        {!draft && <PaymentReconciliationCard reconciliation={data.reconciliation} />}
-      </div>
+      {data.status === 'Signed' ? (
+        <PaymentSignedInspectionSection
+          statement={data}
+          onReload={reload}
+          onIssued={(updated) => setData(updated)}
+        />
+      ) : (
+        <>
+          <div ref={routeSectionRef}>
+            <PaymentInfoRow
+              statement={data}
+              submitBlockedByChecks={submitBlockedByChecks}
+              isReadOnlyApproverView={isReadOnlyApproverView}
+            />
+          </div>
 
-      <PaymentCard title="Chi tiết dịch vụ" subtitle="Sản lượng và đơn giá lấy từ nguồn đã duyệt, không chỉnh sửa trực tiếp.">
-        <PaymentLinesTable withAmount lines={data.lines.map((line) => ({ ...line, key: line.lineId, flagged: flagged.includes(line.lineId) }))} />
-        <PaymentTotals subtotal={data.subtotal} tax={data.taxAmount} total={data.totalAmount} />
-      </PaymentCard>
+          <PaymentCard
+            title="Dòng dịch vụ"
+            subtitle="Sản lượng tính phí lấy từ phiên bản đã khóa · đơn giá theo bảng giá có hiệu lực trong kỳ"
+            className={draft || data.status === 'Calculated' ? undefined : 'pay-card--table'}
+          >
+            <PaymentLinesTable withAmount lines={data.lines.map((line) => ({ ...line, key: line.lineId }))} />
+            <PaymentTotals subtotal={data.subtotal} tax={data.taxAmount} total={data.totalAmount} />
+          </PaymentCard>
+
+          <PaymentDecisionCard statement={data} onDecided={(updated) => setData(updated)} onReload={reload} />
+        </>
+      )}
 
       {confirming && (
-        <Dialog title="Xác nhận kết quả tính tiền" tone="info" onClose={() => { if (!busy) setConfirming(false); }}
-          actions={<>
-            <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>Quay lại</Button>
-            <Button disabled={busy} onClick={confirm}>Xác nhận</Button>
-          </>}>
-          <p>Bảng {data.code} sẽ chuyển sang Đã tính tiền với tổng tiền thanh toán theo kết quả đang xem.</p>
+        <Dialog
+          title="Xác nhận kết quả tính tiền"
+          tone="info"
+          onClose={() => {
+            if (!busy) setConfirming(false);
+          }}
+          actions={
+            <>
+              <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>
+                Quay lại
+              </Button>
+              <Button disabled={busy} onClick={confirm}>
+                Xác nhận
+              </Button>
+            </>
+          }
+        >
+          <p>
+            Bảng {data.code} sẽ chuyển sang Đã tính tiền với tổng tiền thanh toán theo kết quả đang xem.
+          </p>
         </Dialog>
       )}
-    </>
+
+      {submitOpen && (
+        <PaymentSubmitDialog
+          statement={data}
+          onClose={() => setSubmitOpen(false)}
+          onSubmitted={(updated, roundNo) => {
+            setSubmitOpen(false);
+            setData(updated);
+            showToast({
+              title: roundNo > 1 ? `Đã trình lại ${data.code}` : `Đã trình duyệt ${data.code}`,
+              description: `Đã khởi tạo Lượt duyệt #${roundNo} và gửi thông báo Kế toán trưởng phân công bước đầu (SYS-PAY-16).`,
+            });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function computeHeaderSubtitle(data: PaymentDetail, periodText: string) {
+  const round = data.approval?.rounds[0];
+  if (data.status === 'Submitted' && data.approval?.canDecide && round && data.approval.currentStepOrder) {
+    return `${data.contractCode} · Kỳ ${periodText} · Lập bởi ${data.createdBy} · Lượt duyệt #${round.no} · bước ${data.approval.currentStepOrder}/2 giao bạn`;
+  }
+  if (data.originalStatement) {
+    return `${data.contractCode} · Kỳ ${periodText} (Bảng điều chỉnh cho ${data.originalStatement.code}) · Lập bởi ${data.createdBy}`;
+  }
+  return `${data.contractCode} · Kỳ ${periodText} · Lập bởi ${data.createdBy} · Phòng Kế toán`;
+}
+
+function PaymentInfoRow({
+  statement,
+  submitBlockedByChecks,
+  isReadOnlyApproverView,
+}: {
+  statement: PaymentDetail;
+  submitBlockedByChecks: boolean;
+  isReadOnlyApproverView: boolean;
+}) {
+  // Frames 09.3, 09.5, 09.6 (Issued): Single full-width Nguồn dữ liệu card
+  if (statement.status === 'Issued') {
+    return <PaymentSourceCard statement={statement} />;
+  }
+
+  // Frames 01.5, 01.8 (Draft / Calculated): Kết quả kiểm tra bảng nháp (Left) + Nguồn dữ liệu (Right)
+  if (statement.status === 'Draft' || statement.status === 'Calculated') {
+    return (
+      <div className="pay-columns">
+        <PaymentCard title="Kết quả kiểm tra bảng nháp">
+          <PaymentChecklist items={statement.checks} />
+        </PaymentCard>
+        <PaymentSourceCard statement={statement} />
+      </div>
+    );
+  }
+
+  // Frames 04.1, 04.2, 04.4, 04.5 (Reconciled):
+  // - Normal (04.1): Nguồn dữ liệu (Left) + Đối soát (Right)
+  // - Blocked (04.5): Đối soát (Left) + Nguồn dữ liệu (Right)
+  if (statement.status === 'Reconciled') {
+    if (submitBlockedByChecks && statement.approvalReconciliation) {
+      return (
+        <div className="pay-columns">
+          <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} />
+          <PaymentSourceCard statement={statement} />
+        </div>
+      );
+    }
+    return (
+      <div className="pay-columns">
+        <PaymentSourceCard statement={statement} />
+        {statement.approvalReconciliation ? (
+          <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} />
+        ) : (
+          <PaymentCard title="Kết quả kiểm tra bảng nháp">
+            <PaymentChecklist items={statement.checks} />
+          </PaymentCard>
+        )}
+      </div>
+    );
+  }
+
+  const latestRound = statement.approval?.rounds[0];
+  if (!latestRound) {
+    return <PaymentSourceCard statement={statement} />;
+  }
+
+  // Frame 05.5: Read-only approver view (out-of-order / non-assignee) -> Single full-width Tuyến duyệt card
+  if (isReadOnlyApproverView) {
+    return <PaymentRouteCard statement={statement} readOnlyHint />;
+  }
+
+  const decidedCount = latestRound.steps.filter((s) => s.decision !== null).length;
+  const currentStepOrder = statement.approval?.currentStepOrder;
+  const canShowDecisionContext =
+    statement.status === 'Submitted' &&
+    statement.approval?.canDecide &&
+    statement.approval.decisionWarnings.length === 0;
+
+  // Frames 05.2, 05.3: reviewer context, then the source and reconciliation behind the service lines.
+  if (canShowDecisionContext && statement.approvalReconciliation && (currentStepOrder === 1 || currentStepOrder === 2)) {
+    return (
+      <div className="pay-review-context">
+        <div className="pay-columns">
+          <PaymentRouteCard statement={statement} />
+          {currentStepOrder === 1 ? (
+            <PaymentSubmissionNoteCard round={latestRound} />
+          ) : (
+            <PaymentOpinionsCard statement={statement} includeSubmissionNote />
+          )}
+        </div>
+        <div className="pay-columns">
+          <PaymentSourceCard statement={statement} />
+          <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} />
+        </div>
+      </div>
+    );
+  }
+
+  // Frame 05.9: warning pauses approval; retain the compact reconciliation context.
+  if (statement.status === 'Submitted' && statement.approval?.canDecide && currentStepOrder === 1 && statement.approvalReconciliation) {
+    return (
+      <div className="pay-columns">
+        <PaymentRouteCard statement={statement} />
+        <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} compact />
+      </div>
+    );
+  }
+
+  // Frames 05.3, 05.6, 05.7, Revision (decidedSteps > 0 and not Rejected): Tuyến duyệt (Left) + Ý kiến trong lượt duyệt (Right)
+  if (decidedCount > 0 && statement.status !== 'Rejected') {
+    return (
+      <div className="pay-columns">
+        <PaymentRouteCard statement={statement} />
+        <PaymentOpinionsCard statement={statement} />
+      </div>
+    );
+  }
+
+  // Frames 04.3 (Submitted waiting Step 1 assignment) & 04.6 (Rejected): Tuyến duyệt (Left) + Nguồn dữ liệu (Right)
+  return (
+    <div className="pay-columns">
+      <PaymentRouteCard statement={statement} />
+      <PaymentSourceCard statement={statement} />
+    </div>
+  );
+}
+
+function PaymentSourceCard({ statement }: { statement: PaymentDetail }) {
+  const { source } = statement;
+  const priceFromText = source.priceListFrom.includes('-')
+    ? source.priceListFrom.split('-').reverse().join('/')
+    : source.priceListFrom;
+
+  const lockedText = [
+    `Phiên bản v${source.volumeRevision}`,
+    source.lockedBy,
+    source.lockedAt ? formatDateTime(source.lockedAt) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const thirdItem: [string, ReactNode] = statement.originalStatement
+    ? [
+        'Tham chiếu bảng thanh toán gốc',
+        <span key="orig">
+          <Link to={ROUTES.paymentDetail(statement.originalStatement.code)} className="pay-code-link">
+            {statement.originalStatement.code}
+          </Link>
+          {statement.originalStatement.issuedAt
+            ? ` (Phát hành ${formatDateTime(statement.originalStatement.issuedAt).split(' ')[0]} · Trạng thái ghi chú: Đã được điều chỉnh)`
+            : ' (Trạng thái ghi chú: Đã được điều chỉnh)'}
+        </span>,
+      ]
+    : ['Khách hàng tại thời điểm lập', `${source.customerName} · MST ${source.taxCode}`];
+
+  return (
+    <PaymentCard title="Nguồn dữ liệu">
+      <PaymentFacts
+        stack
+        values={[
+          ['Sản lượng đã khóa', lockedText],
+          ['Bảng giá áp dụng', `${source.priceList} (hiệu lực ${priceFromText})`],
+          thirdItem,
+        ]}
+      />
+    </PaymentCard>
+  );
+}
+
+function PaymentReconciliationCard({
+  statement,
+  reconciliation,
+  compact = false,
+}: {
+  statement: PaymentDetail;
+  reconciliation: PaymentApprovalReconciliationSummary;
+  compact?: boolean;
+}) {
+  const sourceChanged = !!statement.sourceChange && statement.status === 'Reconciled';
+  const newRev = statement.sourceChange?.newVolumeRevision;
+  const priceCode = statement.source.priceList.split('·')[0]?.trim() || statement.source.priceList;
+
+  const volumeBadge = sourceChanged
+    ? { label: 'Hết hiệu lực', tone: 'danger' as const }
+    : reconciliation.volumeConfirmed
+      ? { label: 'Đã xác nhận', tone: 'success' as const }
+      : { label: 'Chưa xong', tone: 'warning' as const };
+
+  const priceBadge = reconciliation.priceConfirmed
+    ? { label: 'Khớp', tone: 'success' as const }
+    : { label: 'Chưa xong', tone: 'warning' as const };
+
+  const customerBadge =
+    reconciliation.customerResult === 'Agreed'
+      ? { label: 'Đã đồng ý', tone: 'success' as const }
+      : reconciliation.customerResult === 'Disagreed'
+        ? { label: 'Chưa thống nhất', tone: 'danger' as const }
+        : { label: 'Chờ phản hồi', tone: 'warning' as const };
+
+  const customerDate = reconciliation.completedAt
+    ? formatDateTime(reconciliation.completedAt).split(' ')[0]
+    : null;
+
+  return (
+    <PaymentCard title="Đối soát">
+      <ul className="pay-route-list">
+        <li className="pay-route-item">
+          <div>
+            <p className="pay-route-item__title pay-route-item__title--regular">
+              {compact ? 'Sản lượng' : 'Sản lượng (Phòng Khai thác)'}
+            </p>
+            <p className="pay-route-item__sub">
+              {sourceChanged
+                ? `Bản đối soát v${statement.source.volumeRevision}${newRev ? ` · Kỳ hiện tại đã lên v${newRev}` : ' · Kỳ sản lượng đã thay đổi'}`
+                : reconciliation.volumeConfirmed
+                  ? compact
+                    ? `Đã xác nhận · v${statement.source.volumeRevision}`
+                    : `Đã xác nhận · phiên bản v${statement.source.volumeRevision}`
+                  : 'Chưa hoàn tất đối soát sản lượng'}
+            </p>
+          </div>
+          <StatusBadge label={volumeBadge.label} tone={volumeBadge.tone} />
+        </li>
+
+        <li className="pay-route-item">
+          <div>
+            <p className="pay-route-item__title pay-route-item__title--regular">
+              {compact ? 'Đơn giá' : 'Đơn giá & bảng giá'}
+            </p>
+            <p className="pay-route-item__sub">
+              {reconciliation.priceConfirmed
+                ? compact
+                  ? 'Khớp'
+                  : `Khớp ${priceCode} · v${statement.source.volumeRevision}`
+                : 'Chưa xác nhận đơn giá'}
+            </p>
+          </div>
+          <StatusBadge label={priceBadge.label} tone={priceBadge.tone} />
+        </li>
+
+        <li className="pay-route-item">
+          <div>
+            <p className="pay-route-item__title pay-route-item__title--regular">
+              {compact ? 'Khách hàng' : 'Khách hàng xác nhận số liệu'}
+            </p>
+            <p className="pay-route-item__sub">
+              {reconciliation.customerResult === 'Agreed'
+                ? compact
+                  ? `Đồng ý${customerDate ? ` ${customerDate.slice(0, 5)}` : ''}`
+                  : `Đã đồng ý${customerDate ? ` · ${customerDate}` : ''}`
+                : reconciliation.customerFeedback || 'Chưa có xác nhận đồng ý của khách hàng'}
+            </p>
+          </div>
+          <StatusBadge label={customerBadge.label} tone={customerBadge.tone} />
+        </li>
+      </ul>
+    </PaymentCard>
   );
 }
 

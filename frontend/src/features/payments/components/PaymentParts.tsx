@@ -26,11 +26,12 @@ export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
 }
 
 export function PaymentSteps({ status }: { status: PaymentStatus }) {
-  const current = PAYMENT_STEPS.indexOf(status);
+  const stepStatus: PaymentStatus = status === 'Rejected' || status === 'Revision' ? 'Submitted' : status;
+  const current = PAYMENT_STEPS.indexOf(stepStatus);
   return (
     <ol className="pay-steps" aria-label="Tiến trình bảng thanh toán">
       {PAYMENT_STEPS.map((step, index) => {
-        const state = index < current ? 'done' : index === current ? 'current' : 'todo';
+        const state = current >= 0 && index < current ? 'done' : index === current ? 'current' : 'todo';
         return (
           <li key={step} className={`pay-steps__item pay-steps__item--${state}`} aria-current={state === 'current' ? 'step' : undefined}>
             <span className="pay-steps__dot">{state === 'done' ? <Icon name="check" /> : index + 1}</span>
@@ -42,9 +43,14 @@ export function PaymentSteps({ status }: { status: PaymentStatus }) {
   );
 }
 
-export function PaymentCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+export function PaymentCard({ title, subtitle, className, children }: {
+  title: string;
+  subtitle?: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <section className="pay-card">
+    <section className={className ? `pay-card ${className}` : 'pay-card'}>
       <header className="pay-card__header">
         <h2>{title}</h2>
         {subtitle && <p>{subtitle}</p>}
@@ -54,9 +60,9 @@ export function PaymentCard({ title, subtitle, children }: { title: string; subt
   );
 }
 
-export function PaymentFacts({ values }: { values: [string, ReactNode][] }) {
+export function PaymentFacts({ values, stack }: { values: [string, ReactNode][]; stack?: boolean }) {
   return (
-    <dl className="pay-facts">
+    <dl className={stack ? 'pay-facts pay-facts--stack' : 'pay-facts'}>
       {values.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value ?? '—'}</dd></div>)}
     </dl>
   );
@@ -77,14 +83,14 @@ export type PaymentTableLine = {
 export function PaymentLinesTable({ lines, withAmount }: { lines: PaymentTableLine[]; withAmount: boolean }) {
   const columns: Column<PaymentTableLine>[] = [
     { key: 'service', header: 'Dịch vụ', render: (l) => l.serviceName },
-    { key: 'area', header: 'Khu vực', width: 140, render: (l) => l.areaCode ?? '—' },
-    { key: 'unit', header: 'Đơn vị', width: 110, render: (l) => l.unit },
-    { key: 'quantity', header: 'Sản lượng tính phí', width: 150, align: 'end', render: (l) => formatQuantity(l.quantity) },
+    { key: 'area', header: 'Khu vực', width: 130, render: (l) => l.areaCode ?? '—' },
+    { key: 'unit', header: 'Đơn vị', width: 90, render: (l) => l.unit },
+    { key: 'quantity', header: 'Sản lượng tính phí', width: 140, align: 'end', render: (l) => formatQuantity(l.quantity) },
     {
-      key: 'price', header: 'Đơn giá (₫)', width: 140, align: 'end',
+      key: 'price', header: 'Đơn giá (₫)', width: 130, align: 'end',
       render: (l) => l.unitPrice === null ? <span className="pay-missing">Chưa có đơn giá</span> : formatMoney(l.unitPrice),
     },
-    ...(withAmount ? [{ key: 'amount', header: 'Thành tiền (₫)', width: 160, align: 'end' as const, render: (l: PaymentTableLine) => l.amount === undefined ? '—' : formatMoney(l.amount) }] : []),
+    ...(withAmount ? [{ key: 'amount', header: 'Thành tiền (₫)', width: 150, align: 'end' as const, render: (l: PaymentTableLine) => l.amount === undefined ? '—' : formatMoney(l.amount) }] : []),
   ];
   return (
     <DataTable columns={columns} rows={lines} rowKey={(l) => l.key} emptyText="Kỳ sản lượng chưa có dòng nào."
@@ -96,9 +102,22 @@ export function PaymentTotals({ subtotal, tax, total }: { subtotal: number; tax:
   return (
     <dl className="pay-totals">
       <div><dt>Cộng tiền dịch vụ</dt><dd>{formatMoney(subtotal)} ₫</dd></div>
-      <div><dt>Tiền thuế</dt><dd>{formatMoney(tax)} ₫</dd></div>
+      <div><dt>Thuế GTGT 8%</dt><dd>{formatMoney(tax)} ₫</dd></div>
       <div className="pay-totals__grand"><dt>Tổng tiền thanh toán</dt><dd>{formatMoney(total)} ₫</dd></div>
     </dl>
+  );
+}
+
+export function PaymentChecklist({ items }: { items: { code: string; message: string; passed: boolean }[] }) {
+  return (
+    <ul className="pay-checks">
+      {items.map((item) => (
+        <li key={item.code} className={item.passed ? 'pay-check pay-check--pass' : 'pay-check pay-check--fail'}>
+          <Icon name={item.passed ? 'check' : 'alert'} />
+          <span>{item.message}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

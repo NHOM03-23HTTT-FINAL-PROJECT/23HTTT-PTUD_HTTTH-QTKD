@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
@@ -8,7 +9,7 @@ using QTKD.Domain.Enums;
 
 namespace QTKD.Application.Features.Payments;
 
-public sealed partial class PaymentService(IPaymentRepository repository, TimeProvider clock, IPriceMailSender mail)
+public sealed partial class PaymentService(IPaymentRepository repository, TimeProvider clock, IPriceMailSender? mail = null, IContractFileStorage? files = null)
 {
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
@@ -78,12 +79,22 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         return await Get(actor, code, ct);
     }
 
-    public async Task<PaymentDetail> Get(Actor actor, string code, CancellationToken ct)
+    public Task<PaymentDetail> Get(string code, CancellationToken ct, Actor? actor = null) =>
+        GetCoreAsync(code, actor, ct);
+
+    public Task<PaymentDetail> Get(Actor actor, string code, CancellationToken ct) =>
+        GetCoreAsync(code, actor, ct);
+
+    private async Task<PaymentDetail> GetCoreAsync(string code, Actor? actor, CancellationToken ct)
     {
         var record = await repository.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var s = record.Statement;
         var source = await Load(s.ContractId, s.BillingPeriod, false, ct);
-        return ToDetail(record, source, await repository.ReconciliationAsync(s.StatementId, false, ct), actor.Id);
+        var reconciliation = await repository.ReconciliationAsync(s.StatementId, false, ct);
+        var lifecycle = await repository.LifecycleAsync(s.StatementId, false, ct);
+        var accountingManager = await repository.ActiveDepartmentManagerAsync("KTOAN", ct);
+        var boardManager = await repository.ActiveDepartmentManagerAsync("BGD", ct);
+        return ToDetail(record, source, reconciliation, lifecycle, actor, accountingManager, boardManager, files);
     }
 
     public async Task<PaymentDetail> Confirm(Actor actor, string code, CancellationToken ct)
@@ -201,7 +212,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
             CustomerNameSnapshot = customer.Name, TaxCodeSnapshot = customer.TaxCode, AddressSnapshot = customer.Address,
             RepresentativeSnapshot = customer.Representative,
             Subtotal = subtotal, TaxAmount = tax, TotalAmount = subtotal + tax, Status = PaymentStatus.Draft,
-            CreatedBy = actor, CreatedAt = now,
+            CreatedBy = actor, CreatedAt = now, Version = 1,
         };
     }
 
@@ -213,32 +224,106 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
             LineId = Guid.NewGuid(), StatementId = statementId, PriceListLineId = l.Price!.PriceListLineId, VolumeLineId = l.VolumeLineId,
             Quantity = l.Quantity, UnitPrice = l.Price.UnitPrice, Amount = Amount(l.Quantity, l.Price.UnitPrice), IsMandatory = l.Mandatory,
         }).ToList();
+        var subtotal = lines.Sum(l => l.Amount);
         var tax = source.Lines.Zip(lines, (s, l) => Math.Round(l.Amount * s.Price!.TaxRate / 100m, 2, MidpointRounding.AwayFromZero)).Sum();
-        return (lines, lines.Sum(l => l.Amount), tax);
+        return (lines, subtotal, tax);
     }
 
     private static Guid LatestPriceList(PaymentSource source) =>
         source.Lines.Select(l => l.Price!).OrderByDescending(p => p.EffectiveFrom).First().PriceListId;
 
-    private static PaymentDetail ToDetail(PaymentStatementRecord record, PaymentSource source, PaymentReconciliationRecord? reconciliation, Guid viewer)
+    internal static PaymentDetail ToDetail(
+        PaymentStatementRecord record,
+        PaymentSource source,
+        PaymentReconciliationRecord? reconciliation,
+        PaymentLifecycleData lifecycle,
+        Actor? actor,
+        PaymentDepartmentManager? accountingManager,
+        PaymentDepartmentManager? boardManager,
+        IContractFileStorage? fileStorage)
     {
         var s = record.Statement;
-        var change = Editable.Contains(s.Status) ? SourceChange(record, source) : null;
+        var viewer = actor?.Id ?? Guid.Empty;
+        var activePreSign = s.Status is PaymentStatus.Draft or PaymentStatus.Calculated or PaymentStatus.Reconciled or PaymentStatus.Submitted or PaymentStatus.Revision;
+        var change = activePreSign ? SourceChange(record, source) : null;
         var changed = change is null ? [] : ChangedLines(record, source);
         var warnings = Evaluate(source, s.BillingPeriod).Warnings;
+        var checks = Checks(record, source);
         var volume = VolumeResult(reconciliation, s, change);
-        return new PaymentDetail(s.StatementId, s.Code, s.Status.ToString(), record.ContractCode, s.CustomerNameSnapshot, s.BillingPeriod,
-            record.CreatedByName, s.CreatedAt,
+
+        var reconciliationSummary = BuildReconciliationSummary(lifecycle.Reconciliation, lifecycle.VolumeConfirmedByName, change);
+        var pendingView = lifecycle.PendingChangeRequest is { } pending
+            ? new PaymentPendingRequestView(pending.RequestId, pending.RequestType.ToString(), pending.Reason,
+                lifecycle.PendingChangeRequestedByName ?? "Người yêu cầu", pending.RequestedAt)
+            : null;
+
+        var approval = PaymentApprovalService.BuildApprovalProgress(record, source, lifecycle, actor, accountingManager, boardManager, change);
+        var issueCheck = s.Status is PaymentStatus.Signed or PaymentStatus.Issued
+            ? PaymentIssueService.BuildIssuePreview(record, lifecycle, actor, fileStorage)
+            : null;
+        var issueDelivery = lifecycle.LatestIssueDelivery is { } delivery
+            ? new PaymentDeliveryView(delivery.Id, delivery.State, delivery.Recipient, delivery.Attempts, delivery.SentAt)
+            : null;
+
+        return new PaymentDetail(
+            s.StatementId,
+            s.Code,
+            s.Status.ToString(),
+            record.ContractCode,
+            s.CustomerNameSnapshot,
+            s.BillingPeriod,
+            record.CreatedByName,
+            s.CreatedAt,
             new PaymentSourceInfo(s.VolumeRevision, source.Period?.LockedByName, source.Period?.LockedAt,
                 $"{record.PriceListCode} · phiên bản {record.PriceListVersionNo}", record.PriceListFrom, s.CustomerNameSnapshot, s.TaxCodeSnapshot),
             record.Lines.Select(l => new PaymentLineView(l.Line.LineId, l.Line.VolumeLineId, l.ServiceName, l.AreaCode, l.Unit, l.Line.Quantity,
                 l.Line.UnitPrice, l.Line.Amount, changed.Contains(l.Line.VolumeLineId))).ToList(),
-            s.Subtotal, s.TaxAmount, s.TotalAmount, Checks(record, source), change, warnings,
+            s.Subtotal,
+            s.TaxAmount,
+            s.TotalAmount,
+            checks,
+            change,
+            warnings,
             new PaymentReconciliationView(volume, reconciliation?.Row.PriceConfirmedAt, reconciliation?.Row.PriceMismatchAt is not null,
                 reconciliation?.Row.SentToCustomerAt, reconciliation?.Row.CustomerResult?.ToString()),
             s.Status == PaymentStatus.Calculated && s.CreatedBy == viewer && change is null && volume is null or { Status: "Discrepancy" or "Stale" },
             s.Status == PaymentStatus.Calculated && s.CreatedBy == viewer && change is null && volume is { Status: "Confirmed" },
-            Editable.Contains(s.Status) && s.CreatedBy == viewer);
+            Editable.Contains(s.Status) && s.CreatedBy == viewer,
+            s.Version,
+            s.CreatedBy,
+            s.SubmissionNote,
+            s.IsLocked,
+            s.IssuedAt,
+            record.IssuedByName,
+            lifecycle.OriginalStatement,
+            lifecycle.AdjustedByStatements,
+            reconciliationSummary,
+            pendingView,
+            approval,
+            issueCheck,
+            issueDelivery);
+    }
+
+    internal static PaymentApprovalReconciliationSummary BuildReconciliationSummary(Reconciliation? r, string? volumeConfirmedByName, PaymentSourceChange? sourceChange)
+    {
+        if (r is null)
+            return new PaymentApprovalReconciliationSummary(false, null, null, false, null, null, null, null, null, false);
+
+        var volumeOk = r.VolumeConfirmedBy is not null && r.VolumeConfirmedAt is not null && (r.VolumeStatus is null || r.VolumeStatus == "Confirmed");
+        var priceOk = r.PriceConfirmedAt is not null && r.PriceMismatchAt is null;
+        var customerAgreed = r.CustomerResult == CustomerResult.Agreed;
+        var isValid = volumeOk && priceOk && customerAgreed && r.CompletedAt is not null && sourceChange is null;
+        return new PaymentApprovalReconciliationSummary(
+            volumeOk,
+            volumeConfirmedByName,
+            r.VolumeConfirmedAt,
+            priceOk,
+            r.PriceConfirmedAt,
+            r.CustomerResult?.ToString(),
+            r.CustomerFeedback,
+            r.SentToCustomerAt,
+            r.CompletedAt,
+            isValid);
     }
 
     internal static IReadOnlyList<PaymentCheckItem> Checks(PaymentStatementRecord record, PaymentSource source)
@@ -247,16 +332,25 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         var label = PeriodLabel(s.BillingPeriod);
         var covered = record.Lines.Select(l => l.Line.VolumeLineId).ToHashSet();
         var missingLines = source.Lines.Count(l => !covered.Contains(l.VolumeLineId));
+        var missingMandatory = source.Lines.Count(l => l.Mandatory && !covered.Contains(l.VolumeLineId));
         var unpriced = source.Lines.Where(l => l.Price is null && covered.Contains(l.VolumeLineId)).Select(LineLabel).ToList();
         var locked = source.Period is { IsLockedForBilling: true } && source.Period.LockedRevision == s.VolumeRevision;
+        var linesPassed = record.Lines.Count > 0 && missingLines == 0 && missingMandatory == 0;
+        var linesMsg = record.Lines.Count == 0
+            ? "Bảng thanh toán chưa có dòng dịch vụ nào (PAY-04)"
+            : missingMandatory > 0
+                ? $"Thiếu {missingMandatory} dòng dịch vụ bắt buộc so với sản lượng đã khóa (PAY-04)"
+                : missingLines == 0
+                    ? $"Đủ {record.Lines.Count} dòng dịch vụ theo sản lượng đã khóa"
+                    : $"Thiếu {missingLines} dòng dịch vụ so với sản lượng đã khóa";
         return
         [
-            new("LINES", missingLines == 0
-                ? $"Đủ {record.Lines.Count} dòng dịch vụ theo sản lượng đã khóa"
-                : $"Thiếu {missingLines} dòng dịch vụ so với sản lượng đã khóa", missingLines == 0),
+            new("LINES", linesMsg, linesPassed),
             new("PRICES", unpriced.Count == 0 ? "Mọi dòng có đơn giá" : $"{unpriced.Count} dòng chưa có đơn giá: {string.Join("; ", unpriced)}",
                 unpriced.Count == 0),
-            new("TOTAL", s.TotalAmount >= 0 ? $"Tổng tiền không âm: {Money(s.TotalAmount)} ₫" : "Tổng tiền âm", s.TotalAmount >= 0),
+            new("TOTAL", s.TotalAmount >= 0 && s.Subtotal >= 0 && s.TaxAmount >= 0 && s.TotalAmount == s.Subtotal + s.TaxAmount
+                ? $"Tổng tiền không âm: {Money(s.TotalAmount)} ₫"
+                : "Tổng tiền âm hoặc sai lệch cộng thuế (PAY-04)", s.TotalAmount >= 0 && s.Subtotal >= 0 && s.TaxAmount >= 0 && s.TotalAmount == s.Subtotal + s.TaxAmount),
             new("PERIOD", locked ? $"Kỳ {label} đang khóa, không có điều chỉnh chưa xử lý"
                 : source.Period is { IsLockedForBilling: true } ? $"Kỳ {label} đã khóa lại với phiên bản mới, có thay đổi chưa xử lý"
                 : $"Kỳ {label} đang mở khóa", locked),
@@ -322,7 +416,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
 
     internal static string PeriodLabel(string period) => $"{period[5..]}/{period[..4]}";
 
-    private static string Money(decimal value) => value.ToString("#,##0.####", Vi);
+    internal static string Money(decimal value) => value.ToString("#,##0.####", Vi);
 
     private static DateTime LocalDate(DateTime utc) => utc.AddHours(7);
 
