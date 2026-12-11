@@ -93,7 +93,7 @@ public sealed partial class OutputRepository
         if (line != null && billing != line.BillingPeriod) return Empty("OUTPUT_INVALID");
         if (await IsLocked(selected, billing, ct)) return Empty("OUTPUT_LOCKED", true);
         var effects = await appendices.Effects(selected, ct);
-        var end = ContractEffectivity.End(contract.EndDate, effects, date);
+        var end = await appendices.End(selected, contract.EndDate, effects, date, ct);
         if (contract.Status == ContractStatus.Cancelled || date < contract.StartDate || date > end) return Empty("OUTPUT_OUTSIDE_TERM");
         var original = await (from i in db.Set<ContractItem>().AsNoTracking()
                               join s in db.Services on i.ServiceId equals s.ServiceId

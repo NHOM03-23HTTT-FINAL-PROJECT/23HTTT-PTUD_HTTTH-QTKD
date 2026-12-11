@@ -14,7 +14,7 @@ public sealed class EffectiveContractRepository(QtkdDbContext db, IContractRepos
     {
         var record = await contracts.FindAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var effects = await effectivity.Effects(record.Id, ct);
-        var end = ContractEffectivity.End(record.EndDate, effects, at);
+        var end = await effectivity.End(record.Id, record.EndDate, effects, at, ct);
         var signed = await effectivity.HasSignatureAsync(record.Id, record.Status, ct);
         var effective = signed && record.Status != "Cancelled" && record.StartDate <= at && at <= end;
         var applicable = effective ? ContractEffectivity.Applicable(effects, at, end) : [];

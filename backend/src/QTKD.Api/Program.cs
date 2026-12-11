@@ -141,6 +141,7 @@ builder.Services.AddScoped<IContractFileStorage>(_ => new ContractFileStorage(
 builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<ContractWithdrawalService>();
 builder.Services.AddScoped<AppendixService>();
+builder.Services.AddScoped<QTKD.Application.Features.ContractExits.ContractExitService>();
 builder.Services.AddScoped<QTKD.Application.Features.Drafts.DocumentDraftService>();
 builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, ContractDraftScope>();
 builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, QTKD.Application.Features.Areas.AreaDraftScope>();
@@ -149,6 +150,7 @@ builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, QTKD.Ap
 builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, QTKD.Application.Features.Outputs.OutputDraftScope>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceListService>();
 builder.Services.AddScoped<IOutputRepository, OutputRepository>();
+builder.Services.AddScoped<QTKD.Application.Features.ContractExits.IContractExitBasis, ContractExitBasisRepository>();
 builder.Services.AddScoped<QTKD.Application.Features.Outputs.OutputService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceConfirmationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceApprovalService>();

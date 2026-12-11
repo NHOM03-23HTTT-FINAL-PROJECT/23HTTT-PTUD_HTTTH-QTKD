@@ -13,7 +13,7 @@ public enum CustomerDecisionType { Suspend, Reactivate }
 public enum ContractDocumentType { Contract, Appendix, CancellationAgreement, TerminationRecord }
 
 /// <summary>qtkd.contract_status</summary>
-public enum ContractStatus { Draft, Submitted, UnderReview, RevisionRequested, Rejected, Approved, Cancelled, Active, Signed, Expired, Signing }
+public enum ContractStatus { Draft, Submitted, UnderReview, RevisionRequested, Rejected, Approved, Cancelled, Active, Signed, Expired, Signing, Terminated }
 
 /// <summary>qtkd.price_list_status</summary>
 public enum PriceListStatus { Draft, Approved, Effective, Expired, Submitted, UnderReview, RevisionRequested, Rejected, Cancelled, Superseded }

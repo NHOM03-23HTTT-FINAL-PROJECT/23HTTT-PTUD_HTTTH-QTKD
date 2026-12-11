@@ -21,13 +21,31 @@ namespace QTKD.IntegrationTests;
 // Exercise real EF filtering and transactional writes. PostgreSQL row locks and enum DDL are not proved by SQLite.
 public sealed class SigningRepositorySqliteTests : IDisposable
 {
+    [Theory]
+    [InlineData(ContractDocumentType.CancellationAgreement)]
+    [InlineData(ContractDocumentType.TerminationRecord)]
+    public async Task Exit_document_cannot_be_signed_after_its_agreed_effective_date(ContractDocumentType kind)
+    {
+        var parent = Document("HD-EXIT-PARENT", kind == ContractDocumentType.CancellationAgreement ? ContractStatus.Signed : ContractStatus.Active);
+        var document = Document("HS-EXIT-LATE", ContractStatus.Approved);
+        document.DocumentType = kind;
+        document.ParentContractId = parent.ContractId;
+        document.StartDate = DateOnly.FromDateTime(now).AddDays(-1);
+        db.AddRange(parent, document);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Repository.LockedAsync<object>(null, document.ContractCode,
+            _ => Task.FromResult<object>(new object()), default, requireLive: true));
+        Assert.Equal("CONTRACT_EXIT_EFFECTIVE_DATE_PASSED", error.Code);
+    }
+
     private readonly SqliteConnection connection = new("Data Source=:memory:;Foreign Keys=False");
     private readonly ReadCommands commands = new();
     private readonly QtkdDbContext db;
     private readonly DateTime now = new(2026, 11, 27, 5, 0, 0, DateTimeKind.Utc);
     private readonly Guid signer = Guid.NewGuid(), other = Guid.NewGuid(), owner = Guid.NewGuid(), customer = Guid.NewGuid(), department = Guid.NewGuid();
     private readonly TimeProvider clock;
-    private SigningRepository Repository => new(db, new AppendixEffectivity(db, clock), clock);
+    private SigningRepository Repository => new(db, new AppendixEffectivity(db, clock), new ContractLifecycle(db, new AppendixEffectivity(db, clock), clock), clock);
     private Actor Signer => new(signer, "BoardMember", department, "Selected signer");
 
     public SigningRepositorySqliteTests()
@@ -201,6 +219,58 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         Assert.Equal(ContractStatus.Approved, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ContractId)).Status);
         Assert.Equal(4, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ContractId)).Version);
         await tx.CommitAsync();
+    }
+
+    [Fact]
+    public async Task Company_signature_of_a_cancellation_agreement_cancels_the_contract_and_ends_its_price_list()
+    {
+        var parent = Document("HD-PARENT", ContractStatus.Active);
+        var (agreement, session, _) = await Add("HS-CANCEL", customerSigned: true);
+        var stored = await db.Contracts.SingleAsync(c => c.ContractId == agreement.ContractId);
+        stored.DocumentType = ContractDocumentType.CancellationAgreement;
+        stored.ParentContractId = parent.ContractId;
+        stored.StartDate = DateOnly.FromDateTime(now);
+        var list = new PriceList { PriceListId = Guid.NewGuid(), PriceListCode = "BG-1", ContractId = parent.ContractId, Status = PriceListStatus.Effective,
+            EffectiveFrom = new(2026, 1, 1), EffectiveTo = new(2027, 12, 31), AppliedFrom = new(2026, 1, 1), AppliedTo = new(2027, 12, 31) };
+        db.AddRange(parent, list);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var descriptor = new SigningDocument(agreement.ContractId, agreement.ContractCode, agreement.Title, "Signing", 4, owner, parent.ContractId, "{}");
+        var record = (await Repository.SessionAsync(agreement.ContractId, session.SigningSessionId, default))!;
+        await Repository.SignAsync(descriptor, record, "company", "canvas",
+            new StagedContractFile { Name = "signed.html", StorageKey = "k", Size = 1, Fingerprint = "f" }, now, default);
+        var cancelled = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == parent.ContractId);
+        Assert.Equal(ContractStatus.Cancelled, cancelled.Status);
+        Assert.Equal(signer, cancelled.CancelledBy);
+        Assert.Contains("HS-CANCEL", cancelled.CancellationReason);
+        Assert.Equal(ContractStatus.Signed, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == agreement.ContractId)).Status);
+        var ended = await db.Set<PriceList>().AsNoTracking().SingleAsync();
+        Assert.Equal(PriceListStatus.Expired, ended.Status);
+        Assert.Equal(DateOnly.FromDateTime(now), ended.AppliedTo);
+    }
+
+    [Fact]
+    public async Task Future_cancellation_waits_for_its_effective_day()
+    {
+        var parent = Document("HD-FUTURE-CANCEL", ContractStatus.Signed);
+        parent.StartDate = DateOnly.FromDateTime(now).AddDays(10);
+        var (agreement, session, _) = await Add("HS-FUTURE-CANCEL", customerSigned: true);
+        var stored = await db.Contracts.SingleAsync(c => c.ContractId == agreement.ContractId);
+        stored.DocumentType = ContractDocumentType.CancellationAgreement;
+        stored.ParentContractId = parent.ContractId;
+        stored.StartDate = DateOnly.FromDateTime(now).AddDays(2);
+        db.Add(parent);
+        db.Add(new ContractExitCase { Id = Guid.NewGuid(), Code = "EXIT-FUTURE", ContractId = parent.ContractId,
+            DocumentId = stored.ContractId, Kind = "cancellation", EffectiveOn = stored.StartDate });
+        await db.SaveChangesAsync();
+        var descriptor = new SigningDocument(agreement.ContractId, agreement.ContractCode, agreement.Title, "Signing", 4, owner, parent.ContractId, "{}");
+        var record = (await Repository.SessionAsync(agreement.ContractId, session.SigningSessionId, default))!;
+        await Repository.SignAsync(descriptor, record, "company", "canvas",
+            new StagedContractFile { Name = "signed.html", StorageKey = "future-k", Size = 1, Fingerprint = "future-f" }, now, default);
+        Assert.Equal(ContractStatus.Signed, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == parent.ContractId)).Status);
+        var dueClock = new FixedClock(now.AddDays(2));
+        await new ContractLifecycle(db, new AppendixEffectivity(db, dueClock), dueClock).Run(default);
+        Assert.Equal(ContractStatus.Cancelled, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == parent.ContractId)).Status);
     }
 
     [Fact]

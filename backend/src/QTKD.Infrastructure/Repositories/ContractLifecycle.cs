@@ -15,16 +15,32 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
     public async Task Run(CancellationToken ct)
     {
         var ids = await db.Contracts.AsNoTracking().Where(c => c.DocumentType == ContractDocumentType.Contract &&
-            c.Status != ContractStatus.Cancelled && c.Status != ContractStatus.Expired).Select(c => c.ContractId).ToListAsync(ct);
+            c.Status != ContractStatus.Cancelled && c.Status != ContractStatus.Expired && c.Status != ContractStatus.Terminated)
+            .Select(c => c.ContractId).ToListAsync(ct);
         foreach (var id in ids)
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var parent = await db.Contracts.Where(c => c.ContractId == id).ForUpdate().SingleAsync(ct);
             await db.Entry(parent).ReloadAsync(ct);
             var today = ContractCalendar.Today(clock);
+            var agreement = await (from exit in db.Set<ContractExitCase>()
+                                   join document in db.Contracts on exit.DocumentId equals (Guid?)document.ContractId
+                                   where exit.ContractId == id && exit.Kind == "cancellation" &&
+                                       document.DocumentType == ContractDocumentType.CancellationAgreement &&
+                                       document.Status == ContractStatus.Signed && document.StartDate <= today
+                                   orderby document.StartDate
+                                   select document).FirstOrDefaultAsync(ct);
+            if (agreement is not null)
+            {
+                var signer = await db.Set<SigningSession>().Where(session => session.ContractId == agreement.ContractId && session.Status == SigningStatus.Succeeded)
+                    .OrderByDescending(session => session.CompanySignedAt).Select(session => (Guid?)session.CompanySignerId).FirstOrDefaultAsync(ct);
+                if (signer is Guid signerId) await CancelByAgreement(agreement, signerId, clock.GetUtcNow().UtcDateTime, ct);
+            }
             var effects = await effectivity.Effects(id, ct);
-            var end = ContractEffectivity.End(parent.EndDate, effects, today);
-            Transition(parent, parent.StartDate, end, today);
+            var terminated = await effectivity.TerminatedOn(id, ct) is not null;
+            var end = await effectivity.End(id, parent.EndDate, effects, today, ct);
+            Transition(parent, parent.StartDate, end, today, terminated: terminated);
+            if (parent.Status == ContractStatus.Terminated) await ExpirePriceLists(id, end, ct);
             var children = await db.Contracts.Where(c => c.ParentContractId == id && c.DocumentType == ContractDocumentType.Appendix).ToListAsync(ct);
             foreach (var child in children)
             {
@@ -38,15 +54,49 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
         }
     }
 
-    private void Transition(Contract document, DateOnly from, DateOnly end, DateOnly today, bool canActivate = true)
+    /// <summary>Ends the price lists of a contract that ended early.</summary>
+    internal async Task CancelByAgreement(Contract agreement, Guid signerId, DateTime now, CancellationToken ct)
+    {
+        if (agreement.StartDate > ContractCalendar.Today(clock)) return;
+        var parent = await db.Contracts.SingleAsync(contract => contract.ContractId == agreement.ParentContractId, ct);
+        if (parent.Status == ContractStatus.Cancelled) return;
+        db.Add(new AuditLog
+        {
+            LogId = Guid.NewGuid(), EntityType = "Contract", EntityId = parent.ContractId, ActorId = signerId,
+            Action = "CONTRACT_CANCELLED", ActedAt = now,
+            StatusBefore = parent.Status.ToString(), StatusAfter = nameof(ContractStatus.Cancelled),
+            ValueAfter = JsonSerializer.Serialize(new { agreement = agreement.ContractCode, effectiveOn = agreement.StartDate })
+        });
+        parent.Status = ContractStatus.Cancelled;
+        parent.CancelledBy = signerId;
+        parent.CancelledAt = now;
+        parent.CancellationReason = $"Hủy ngang theo thỏa thuận {agreement.ContractCode}.";
+        parent.UpdatedAt = now;
+        await ExpirePriceLists(parent.ContractId, agreement.StartDate, ct);
+    }
+
+    internal async Task ExpirePriceLists(Guid contractId, DateOnly end, CancellationToken ct)
+    {
+        var lists = await db.Set<PriceList>().Where(p => p.ContractId == contractId &&
+            (p.Status == PriceListStatus.Approved || p.Status == PriceListStatus.Effective)).ToListAsync(ct);
+        foreach (var list in lists)
+        {
+            list.Status = PriceListStatus.Expired;
+            if (list.AppliedTo > end && end >= list.AppliedFrom) list.AppliedTo = end;
+            list.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        }
+    }
+
+    private void Transition(Contract document, DateOnly from, DateOnly end, DateOnly today, bool canActivate = true, bool terminated = false)
     {
         if (document.Status is not (ContractStatus.Approved or ContractStatus.Signing or ContractStatus.Signed or ContractStatus.Active)) return;
-        var next = today > end ? ContractStatus.Expired : canActivate && document.Status == ContractStatus.Signed && from <= today ? ContractStatus.Active : document.Status;
+        var next = (terminated ? today >= end : today > end) ? terminated ? ContractStatus.Terminated : ContractStatus.Expired
+            : canActivate && document.Status == ContractStatus.Signed && from <= today ? ContractStatus.Active : document.Status;
         if (next == document.Status) return;
         db.Add(new AuditLog
         {
             LogId = Guid.NewGuid(), EntityType = "Contract", EntityId = document.ContractId,
-            Action = next == ContractStatus.Active ? "CONTRACT_ACTIVATED" : "CONTRACT_EXPIRED",
+            Action = next switch { ContractStatus.Active => "CONTRACT_ACTIVATED", ContractStatus.Terminated => "CONTRACT_TERMINATED", _ => "CONTRACT_EXPIRED" },
             ActedAt = clock.GetUtcNow().UtcDateTime, StatusBefore = document.Status.ToString(), StatusAfter = next.ToString(),
             ValueAfter = JsonSerializer.Serialize(new { date = today, effectiveEnd = end }), Note = "Scheduled lifecycle transition"
         });

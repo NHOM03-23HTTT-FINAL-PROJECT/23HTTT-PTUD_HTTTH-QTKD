@@ -93,6 +93,41 @@ public sealed class ContractEffectivityRepositoryTests : IDisposable
     private static AppendixServiceChange Change(string service, string operation) =>
         new() { ServiceCode = service, AreaCode = "PORT-A", Operation = operation };
 
+    [Fact]
+    public async Task Signed_future_cancellation_waits_for_effective_date_and_preserves_signer()
+    {
+        var original = await db.Contracts.SingleAsync(c => c.ContractId == parent);
+        original.StartDate = Day("2026-12-01");
+        var agreement = Document(Guid.NewGuid(), "HS-CANCEL", ContractStatus.Signed, parent);
+        agreement.DocumentType = ContractDocumentType.CancellationAgreement;
+        agreement.StartDate = agreement.EndDate = Day("2026-11-20");
+        db.Add(agreement);
+        db.Add(new ContractExitCase { Id = Guid.NewGuid(), ContractId = parent, DocumentId = agreement.ContractId,
+            Code = agreement.ContractCode, Kind = "cancellation", Status = "ready", EffectiveOn = agreement.StartDate, OwnerId = owner });
+        db.Add(new SigningSession {
+            SigningSessionId = Guid.NewGuid(), ContractId = agreement.ContractId, RecordType = DocumentRecordType.Contract,
+            ProviderSessionId = "test-cancellation", Status = SigningStatus.Succeeded, CompanySignerId = owner,
+            CompanySignedAt = clock.GetUtcNow().UtcDateTime, CustomerSignedAt = clock.GetUtcNow().UtcDateTime,
+            SignedFileId = Guid.NewGuid(), SentBy = owner, SentAt = clock.GetUtcNow().UtcDateTime,
+            ResultAt = clock.GetUtcNow().UtcDateTime, CustomerSignerName = "Customer", CustomerSignerEmail = "test@example.invalid"
+        });
+        await db.SaveChangesAsync();
+        // The same helper is called after the company signature and by the worker.
+        await Lifecycle.CancelByAgreement(agreement, owner, clock.GetUtcNow().UtcDateTime, default);
+        await db.SaveChangesAsync();
+        Assert.Equal(ContractStatus.Signed, original.Status);
+        await Lifecycle.Run(default);
+        Assert.Equal(ContractStatus.Signed, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == parent)).Status);
+        clock.Set("2026-11-20T05:00:00Z");
+        await Lifecycle.Run(default);
+        var cancelled = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == parent);
+        Assert.Equal(ContractStatus.Cancelled, cancelled.Status);
+        Assert.Equal(owner, cancelled.CancelledBy);
+        Assert.Contains(agreement.ContractCode, cancelled.CancellationReason!);
+        await Lifecycle.Run(default);
+        Assert.Single(await db.Set<AuditLog>().Where(log => log.EntityId == parent && log.Action == "CONTRACT_CANCELLED").ToListAsync());
+    }
+
     private static AppendixDraft TermsDraft(string from, string? until = null) => new()
     {
         Title = "Terms", EffectiveFrom = from, ApplicableUntil = until, Reason = "Add terms",

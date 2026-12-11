@@ -196,7 +196,9 @@ public sealed class DatabaseToolingTests
         var tables = source["tables"]!.AsObject().ToDictionary(t => t.Key, t => t.Value!.AsArray().Select(c => c!.GetValue<string>()).ToList());
         var entities = Model.GetEntityTypes().ToDictionary(e => e.GetTableName()!);
         Assert.Equal(231, tables.Values.Sum(c => c.Count));
-        Assert.Equal(["area_output_source", "contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "customer_contact", "document_draft", "idempotency_request", "mail_outbox", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence",
+        Assert.Equal(["area_output_source", "contract_appendix_detail", "contract_cancellation_request", "contract_delivery",
+            "contract_exit", "contract_exit_file", "contract_exit_task", "customer_contact", "document_draft", "idempotency_request",
+            "mail_outbox", "permission", "price_list_customer_response", "role_definition", "role_permission", "signing_evidence",
             "volume_line_version", "volume_period_version"],
             entities.Keys.Where(t => !tables.ContainsKey(t)).Order().ToArray());
         var additions = new Dictionary<string, string[]>

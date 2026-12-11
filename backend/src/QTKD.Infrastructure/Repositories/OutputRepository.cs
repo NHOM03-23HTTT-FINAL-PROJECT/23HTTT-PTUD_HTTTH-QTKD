@@ -211,7 +211,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
                 && await db.AreaServices.AnyAsync(a => a.AreaId == areaId && a.ServiceId == line.ServiceId, ct);
         }
         var effects = await appendices.Effects(contract.ContractId, ct);
-        var end = ContractEffectivity.End(contract.EndDate, effects, date);
+        var end = await appendices.End(contract.ContractId, contract.EndDate, effects, date, ct);
         var inTerm = contract.Status != ContractStatus.Cancelled && date >= contract.StartDate && date <= end;
         var offered = false;
         if (service != null && inTerm)

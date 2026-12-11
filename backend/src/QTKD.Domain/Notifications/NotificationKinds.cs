@@ -27,10 +27,12 @@ public static partial class NotificationKinds
     public const string CoordinationReplied = "CoordinationReplied";
     public const string AreaStatusChanged = "AreaStatusChanged";
     public const string CancellationRequest = "CancellationRequest";
+    public const string ContractExit = "ContractExit";
 
     private const string CoordinationRequestPrefix = "Bạn có yêu cầu phối hợp cho hồ sơ ";
     private const string CoordinationReplyPrefix = "Bạn có phản hồi phối hợp cho hồ sơ ";
     private const string CancellationPrefix = "Đề nghị hủy ";
+    private const string ContractExitPrefix = "Hồ sơ hủy ngang/chấm dứt ";
 
     public static string AreaSuspended(string area, string since) => $"Khu vực {area} đã tạm ngưng từ {since}.";
     public static string AreaReopened(string area, string since) => $"Khu vực {area} đã mở lại hoạt động từ {since}.";
@@ -40,6 +42,7 @@ public static partial class NotificationKinds
     public static string Decision(string title, string status, string? comment) => $"Hồ sơ {title}: {status}. {comment}";
     public static string CoordinationRequest(string code) => $"{CoordinationRequestPrefix}{code}.";
     public static string CoordinationReply(string code) => $"{CoordinationReplyPrefix}{code}.";
+    public static string ContractExitMessage(string code, string message) => $"{ContractExitPrefix}{code}: {message}";
     public static string CancellationSubmitted(string code, string reason) => $"{CancellationPrefix}{code} chờ Trưởng phòng Kinh doanh xem xét. Lý do: {reason}";
     public static string CancellationForwarded(string code) => $"{CancellationPrefix}{code} chờ Ban Giám đốc quyết định.";
     public static string CancellationDecided(string code, bool approved, string reason)
@@ -51,6 +54,7 @@ public static partial class NotificationKinds
     /// <summary>Kind of a stored content. Unknown text (e.g. seed or older messages) is General.</summary>
     public static string Of(string content)
     {
+        if (content.StartsWith(ContractExitPrefix, StringComparison.Ordinal)) return ContractExit;
         if (content.StartsWith("Bạn được chọn ký hồ sơ ", StringComparison.Ordinal)) return SigningAssigned;
         if (content.StartsWith("Hồ sơ sẵn sàng để bạn ký: ", StringComparison.Ordinal)) return SigningReady;
         if (content.StartsWith("Khách hàng từ chối ký hồ sơ ", StringComparison.Ordinal)) return SigningDeclined;
@@ -84,6 +88,7 @@ public static partial class NotificationKinds
         ["signed"] = "đã được ký",
         ["active"] = "đã có hiệu lực",
         ["expired"] = "đã hết hiệu lực",
+        ["terminated"] = "đã chấm dứt",
         ["effective"] = "đã có hiệu lực",
         ["superseded"] = "đã được thay thế",
     };
