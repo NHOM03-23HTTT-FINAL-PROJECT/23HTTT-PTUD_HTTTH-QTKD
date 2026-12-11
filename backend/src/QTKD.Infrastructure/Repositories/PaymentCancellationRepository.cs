@@ -17,6 +17,7 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
     public const string Approved = "PAYMENT_CANCEL_APPROVED";
     public const string Rejected = "PAYMENT_CANCEL_REJECTED";
     public const string Cancelled = "PAYMENT_CANCELLED";
+    public const string CustomerNotice = "PaymentStatementCancelled";
     private const string EntityType = "PaymentStatement";
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -132,6 +133,7 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
         if (approve)
             foreach (var assignee in await CancelStatement(actor, statement, request, pending.Reason, now, ct))
                 if (assignee != pending.RequestedBy) Notify(assignee, id, decided, now);
+        if (approve) await QueueCustomerNotice(actor, statement, now, ct);
         Notify(pending.RequestedBy, id, decided, now);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -159,6 +161,27 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
         statement.Status = PaymentStatus.Cancelled;
         Audit(actor, id, Cancelled, now, before, PaymentStatus.Cancelled, new { requestId = request, reason }, reason);
         return assignees;
+    }
+
+    // Only customers who already received the figures are told; the worker sends it after commit and retries on failure.
+    private async Task QueueCustomerNotice(Actor actor, PaymentStatement statement, DateTime now, CancellationToken ct)
+    {
+        var sent = await db.Set<Reconciliation>().AsNoTracking()
+            .Where(r => r.StatementId == statement.StatementId && r.SentToCustomerAt != null && r.CustomerEmail != null && r.CustomerEmail != "")
+            .Select(r => new { r.CustomerEmail, r.CustomerContactName }).FirstOrDefaultAsync(ct);
+        if (sent is null) return;
+        var period = statement.BillingPeriod.Length == 7 ? $"{statement.BillingPeriod[5..]}/{statement.BillingPeriod[..4]}" : statement.BillingPeriod;
+        db.Add(new MailOutbox
+        {
+            Id = Guid.NewGuid(), RecordType = DocumentRecordType.PaymentStatement, PaymentStatementId = statement.StatementId,
+            Purpose = CustomerNotice, Channel = "Email", Party = "customer", Recipient = sent.CustomerEmail!,
+            Subject = $"Hủy bảng thanh toán {statement.Code} · kỳ {period}",
+            Body = string.Join('\n',
+                $"Kính gửi {(string.IsNullOrWhiteSpace(sent.CustomerContactName) ? "Quý khách" : sent.CustomerContactName)},", "",
+                $"Bảng thanh toán {statement.Code} kỳ {period} của {statement.CustomerNameSnapshot} đã bị hủy.",
+                "Số liệu chúng tôi đã gửi trước đó cho bảng này không còn hiệu lực. Chúng tôi sẽ liên hệ khi có bảng thanh toán thay thế."),
+            State = "Pending", NextAttemptAt = now, CreatedBy = actor.Id, CreatedAt = now
+        });
     }
 
     private async Task<PaymentStatement?> Lock(Guid id, PaymentStatus[] from, CancellationToken ct)

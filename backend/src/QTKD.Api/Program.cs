@@ -180,6 +180,7 @@ if (!builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddHostedService<SigningMailWorker>();
     builder.Services.AddHostedService<ContractLifecycleWorker>();
     builder.Services.AddHostedService<QTKD.Infrastructure.Contracts.ContractDeliveryWorker>();
+    builder.Services.AddHostedService<QTKD.Infrastructure.Payments.PaymentNoticeWorker>();
 }
 builder.Services.AddQtkdPersistence(
     sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Identity") ?? throw new InvalidOperationException("ConnectionStrings:Identity is required."),

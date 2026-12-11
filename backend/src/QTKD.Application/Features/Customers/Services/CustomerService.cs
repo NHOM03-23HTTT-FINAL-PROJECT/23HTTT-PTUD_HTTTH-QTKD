@@ -131,7 +131,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
             before is { } b && b.TryGetProperty("version", out var version) ? version.GetInt32() : null,
             note, changes.Count == 0 ? null : changes.ToArray());
     }
-    private static string Fold(string value) => new string(value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD)
+    internal static string Fold(string value) => new string(value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD)
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
         .Select(c => c == 'đ' ? 'd' : c).ToArray()).Normalize(NormalizationForm.FormC);
 
