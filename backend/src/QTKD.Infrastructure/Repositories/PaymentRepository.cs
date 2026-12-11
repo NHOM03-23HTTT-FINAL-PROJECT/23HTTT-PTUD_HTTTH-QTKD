@@ -608,6 +608,32 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
     public Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct) =>
         AssignedStatements(userId, now).AnyAsync(id => id == statementId, ct);
 
+    private const string FiguresPurpose = "PaymentFigures";
+
+    public async Task<PaymentCustomerActivity> CustomerActivityAsync(Guid statementId, CancellationToken ct)
+    {
+        var sends = await (from m in db.Set<MailOutbox>().AsNoTracking().Where(m => m.Purpose == FiguresPurpose && m.PaymentStatementId == statementId)
+                           join u in db.UserAccounts.AsNoTracking() on m.CreatedBy equals (Guid?)u.UserId
+                           orderby m.CreatedAt
+                           select new PaymentCustomerSend(m.Id, m.Channel, m.Recipient, m.Subject, m.Payload, m.CreatedAt, u.FullName, u.UserId)).ToListAsync(ct);
+        var responses = await (from r in db.Set<CustomerResponse>().AsNoTracking().Where(r => r.StatementId == statementId)
+                               join u in db.UserAccounts.AsNoTracking() on r.RecordedBy equals u.UserId
+                               orderby r.RecordedAt
+                               select new PaymentCustomerAnswerRow(r.CustomerResponseId, r.MailOutboxId, r.Result, r.DocumentName, r.DocumentPath,
+                                   r.DocumentContentType, r.DocumentSize, r.Snapshot, r.RecordedAt, u.FullName)).ToListAsync(ct);
+        return new PaymentCustomerActivity(sends, responses);
+    }
+
+    public async Task<PaymentCustomerLink?> CustomerLinkAsync(Guid sendId, CancellationToken ct) =>
+        await (from m in db.Set<MailOutbox>().AsNoTracking()
+               where m.Id == sendId && m.Purpose == FiguresPurpose && m.Channel == "Email" && m.CreatedBy != null && m.PaymentStatementId != null
+               join s in db.Set<PaymentStatement>().AsNoTracking() on m.PaymentStatementId equals (Guid?)s.StatementId
+               select new PaymentCustomerLink(s.Code, m.CreatedBy!.Value)).SingleOrDefaultAsync(ct);
+
+    public void AddCustomerSend(MailOutbox send) => db.Add(send);
+
+    public void AddCustomerResponse(CustomerResponse response) => db.Add(response);
+
     public async Task<IReadOnlyList<PaymentCustomerContact>> ContactsAsync(Guid customerId, CancellationToken ct) =>
         await db.Set<CustomerContactPerson>().AsNoTracking()
             .Where(c => c.CustomerId == customerId && c.RemovedAt == null && c.Email != "")

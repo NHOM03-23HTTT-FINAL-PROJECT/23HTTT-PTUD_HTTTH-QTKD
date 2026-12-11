@@ -1,4 +1,5 @@
 using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Contracts;
 using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
@@ -17,7 +18,21 @@ public sealed class PaymentServiceTests
     private readonly FakeRepository repository = new();
 
     private readonly FakeMail mail = new();
-    private PaymentService Service() => new(repository, new Clock(), mail);
+    private readonly FakeStorage storage = new();
+    private PaymentService Service() => new(repository, new Clock(), mail, storage, new() { PublicBaseUrl = "https://qtkd.test", LinkLifetimeHours = 1 });
+
+    private Task<PaymentReconcileView> Answer(string code, string result, string? feedback = null) =>
+        Service().RecordCustomerResponse(accountant, code, new(result, feedback, "2026-12-08"), new MemoryStream([1, 2, 3]), "xac-nhan.pdf", 3, CancellationToken.None);
+
+    private async Task<PaymentDetail> SentToCustomer()
+    {
+        var statement = await ConfirmedVolume();
+        await Service().ConfirmPrices(accountant, statement.Code, CancellationToken.None);
+        await Service().SendToCustomer(accountant, statement.Code, new("Đặng Mỹ Linh", "linh@saobienport.vn"), CancellationToken.None);
+        return statement;
+    }
+
+    private string LinkToken() => System.Text.RegularExpressions.Regex.Match(mail.LastHtml, "payment-responses/public/([0-9A-F]+)").Groups[1].Value;
 
     private async Task<PaymentDetail> CreateDraft()
     {
@@ -305,7 +320,7 @@ public sealed class PaymentServiceTests
         await Service().SendToCustomer(accountant, statement.Code, new("Đặng Mỹ Linh", "linh@saobienport.vn"), CancellationToken.None);
         var incomplete = await Assert.ThrowsAsync<BusinessException>(() =>
             Service().CompleteReconciliation(accountant, statement.Code, new(null), CancellationToken.None));
-        await Service().RecordCustomerResponse(accountant, statement.Code, new("Agreed", null), CancellationToken.None);
+        await Answer(statement.Code, "Agreed");
         var done = await Service().CompleteReconciliation(accountant, statement.Code, new("Đã đối chiếu với bảng giá."), CancellationToken.None);
 
         Assert.Equal("PRICE_NOT_CONFIRMED", early.Code);
@@ -353,15 +368,149 @@ public sealed class PaymentServiceTests
         await Service().SendToCustomer(accountant, statement.Code, new("Đặng Mỹ Linh", "linh@saobienport.vn"), CancellationToken.None);
 
         var noFeedback = await Assert.ThrowsAsync<BusinessException>(() =>
-            Service().RecordCustomerResponse(accountant, statement.Code, new("Disagreed", ""), CancellationToken.None));
-        var view = await Service().RecordCustomerResponse(accountant, statement.Code, new("Disagreed", "Lưu bãi thiếu 80 TEU·ngày"),
-            CancellationToken.None);
+            Answer(statement.Code, "Disagreed", ""));
+        var view = await Answer(statement.Code, "Disagreed", "Lưu bãi thiếu 80 TEU·ngày");
         var resend = await Assert.ThrowsAsync<BusinessException>(() =>
             Service().SendToCustomer(accountant, statement.Code, new("Đặng Mỹ Linh", "linh@saobienport.vn"), CancellationToken.None));
 
         Assert.Equal("VALIDATION", noFeedback.Code);
         Assert.Equal(["Khách hàng đồng ý số liệu"], view.Missing);
         Assert.Equal("CUSTOMER_ALREADY_ANSWERED", resend.Code);
+    }
+
+    [Fact]
+    public async Task Email_send_keeps_every_send_with_its_own_link_and_the_figures_file()
+    {
+        var statement = await SentToCustomer();
+        var first = LinkToken();
+        await Service().SendToCustomer(accountant, statement.Code, new("Đặng Mỹ Linh", "linh@saobienport.vn"), CancellationToken.None);
+        var view = await Service().GetReconciliation(accountant, statement.Code, CancellationToken.None);
+
+        Assert.Equal(2, repository.Sends.Count);
+        Assert.All(repository.Sends, s => Assert.Equal(("PaymentFigures", "Email"), (s.Purpose, s.Channel)));
+        Assert.DoesNotContain(first, repository.Sends[0].Payload!);
+        Assert.Equal($"{statement.Code}_{Period}.docx", mail.LastAttachment);
+        Assert.Equal(["Send", "Send"], view.History!.Select(h => h.Kind));
+        Assert.Equal("Email", view.Customer.Channel);
+        var closed = await Assert.ThrowsAsync<BusinessException>(() => Service().PublicView(first, CancellationToken.None));
+        Assert.Equal(410, closed.Status);
+    }
+
+    [Fact]
+    public async Task Handover_send_needs_the_downloaded_file_and_is_logged_once()
+    {
+        var statement = await ConfirmedVolume();
+        await Service().ConfirmPrices(accountant, statement.Code, CancellationToken.None);
+        var file = await Service().Export(accountant, statement.Code, CancellationToken.None);
+        var request = new PaymentSendToCustomer("Đặng Mỹ Linh", null, "ExportFile", "docx", "2026-12-08", "token", file.Stamp);
+        var id = Guid.NewGuid();
+
+        var missing = await Assert.ThrowsAsync<BusinessException>(() => Service().SendToCustomer(accountant, statement.Code, request, CancellationToken.None));
+        await Service().SendToCustomer(accountant, statement.Code, request, CancellationToken.None, id);
+        var replay = await Service().SendToCustomer(accountant, statement.Code, request, CancellationToken.None, id);
+        var reused = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().SendToCustomer(accountant, statement.Code, request with { Name = "Người khác" }, CancellationToken.None, id));
+        var stale = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().SendToCustomer(accountant, statement.Code, request with { ContentStamp = file.Stamp + 1 }, CancellationToken.None, Guid.NewGuid()));
+
+        Assert.NotEmpty(file.Content);
+        Assert.Equal("HANDOVER_DOWNLOAD_REQUIRED", missing.Code);
+        Assert.Equal(id, Assert.Single(repository.Sends).Id);
+        Assert.Equal("ExportFile", replay.Customer.Channel);
+        Assert.Empty(mail.Sent);
+        Assert.Equal("IDEMPOTENCY_KEY_REUSED", reused.Code);
+        Assert.Equal("PAYMENT_CHANGED", stale.Code);
+    }
+
+    [Fact]
+    public async Task Handover_send_needs_a_valid_recipient_format_and_date()
+    {
+        var statement = await ConfirmedVolume();
+        await Service().ConfirmPrices(accountant, statement.Code, CancellationToken.None);
+        var request = new PaymentSendToCustomer("Đặng Mỹ Linh", null, "ExportFile", "docx", "2026-12-09", "token", 1);
+
+        var future = await Assert.ThrowsAsync<BusinessException>(() => Service().SendToCustomer(accountant, statement.Code, request, CancellationToken.None, Guid.NewGuid()));
+        var format = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().SendToCustomer(accountant, statement.Code, request with { Format = "pdf" }, CancellationToken.None, Guid.NewGuid()));
+        var channel = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().SendToCustomer(accountant, statement.Code, request with { Channel = "Fax" }, CancellationToken.None, Guid.NewGuid()));
+
+        Assert.All([future, format, channel], e => Assert.Equal("VALIDATION", e.Code));
+        Assert.Empty(repository.Sends);
+    }
+
+    [Fact]
+    public async Task Offline_answer_needs_a_send_and_an_evidence_document()
+    {
+        var statement = await ConfirmedVolume();
+        await Service().ConfirmPrices(accountant, statement.Code, CancellationToken.None);
+
+        var early = await Assert.ThrowsAsync<BusinessException>(() => Answer(statement.Code, "Agreed"));
+        await Service().SendToCustomer(accountant, statement.Code, new("Đặng Mỹ Linh", "linh@saobienport.vn"), CancellationToken.None);
+        var noDocument = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().RecordCustomerResponse(accountant, statement.Code, new("Agreed", null, "2026-12-08"), null, null, 0, CancellationToken.None));
+        var future = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().RecordCustomerResponse(accountant, statement.Code, new("Agreed", null, "2026-12-09"), new MemoryStream([1]), "a.pdf", 1, CancellationToken.None));
+        var executable = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().RecordCustomerResponse(accountant, statement.Code, new("Agreed", null, "2026-12-08"), new MemoryStream([1]), "a.exe", 1, CancellationToken.None));
+        var view = await Answer(statement.Code, "Agreed");
+
+        Assert.Equal("NOT_SENT_TO_CUSTOMER", early.Code);
+        Assert.Equal("DOCUMENT_REQUIRED", noDocument.Code);
+        Assert.Equal("VALIDATION", future.Code);
+        Assert.Equal("VALIDATION", executable.Code);
+        Assert.Equal("k/xac-nhan.pdf", Assert.Single(storage.Discarded));
+        var saved = Assert.Single(repository.Responses);
+        Assert.Equal((repository.Sends[0].Id, "xac-nhan.pdf", CustomerResult.Agreed), (saved.MailOutboxId, saved.DocumentName, saved.Result));
+        Assert.Equal("Agreed", view.Customer.Result);
+        Assert.Equal(["Send", "Agreed"], view.History!.Select(h => h.Kind));
+    }
+
+    [Fact]
+    public async Task Customer_answers_once_through_the_emailed_link()
+    {
+        var statement = await SentToCustomer();
+        var token = LinkToken();
+        Assert.Null((await Service().PublicView(token, CancellationToken.None)).Result);
+
+        var answered = await Service().PublicRespond(token, new("Agreed", null), CancellationToken.None);
+        await Service().PublicRespond(token, new("Disagreed", "Đổi ý"), CancellationToken.None);
+        var done = await Service().CompleteReconciliation(accountant, statement.Code, new(null), CancellationToken.None);
+
+        Assert.Equal("Agreed", answered.Result);
+        var saved = Assert.Single(repository.Responses);
+        Assert.Equal((CustomerResult.Agreed, accountant.Id, "text/plain"), (saved.Result, saved.RecordedBy, saved.DocumentContentType));
+        Assert.Contains(repository.Notices, n => n.Recipient == accountant.Id && n.Text == $"Khách hàng đã đồng ý số liệu thanh toán {statement.Code}.");
+        Assert.Equal("Reconciled", done.Status);
+    }
+
+    [Fact]
+    public async Task Customer_must_give_a_reason_to_disagree_through_the_link()
+    {
+        await SentToCustomer();
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().PublicRespond(LinkToken(), new("Disagreed", " "), CancellationToken.None));
+
+        Assert.Equal("VALIDATION", error.Code);
+        Assert.Empty(repository.Responses);
+    }
+
+    [Fact]
+    public async Task Link_stops_working_once_the_statement_is_edited_and_unknown_tokens_are_refused()
+    {
+        var statement = await SentToCustomer();
+        var token = LinkToken();
+        repository.Period = repository.Period with { LockedRevision = 4 };
+        repository.Lines[0] = repository.Lines[0] with { Quantity = 1_300 };
+        var edit = await Service().EditView(accountant, statement.Code, CancellationToken.None);
+        await Service().SaveEdit(accountant, statement.Code, new(edit.Token), CancellationToken.None);
+
+        var closed = await Assert.ThrowsAsync<BusinessException>(() => Service().PublicRespond(token, new("Agreed", null), CancellationToken.None));
+        var unknown = await Assert.ThrowsAsync<BusinessException>(() => Service().PublicView("ABC", CancellationToken.None));
+
+        Assert.Equal(410, closed.Status);
+        Assert.Equal(404, unknown.Status);
+        Assert.Empty(repository.Responses);
     }
 
     [Fact]
@@ -449,10 +598,14 @@ public sealed class PaymentServiceTests
     private sealed class FakeMail : IPriceMailSender
     {
         public readonly List<string> Sent = [];
+        public string LastHtml = "";
+        public string LastAttachment = "";
 
         public Task Send(string recipient, string subject, string body, string htmlBody, string attachmentName, byte[] attachment, CancellationToken ct)
         {
             Sent.Add(recipient);
+            LastHtml = htmlBody;
+            LastAttachment = attachmentName;
             return Task.CompletedTask;
         }
     }
@@ -492,6 +645,18 @@ public sealed class PaymentServiceTests
         Assert.False(relockedDetail.SourceChange!.PeriodUnlocked);
         Assert.Equal(4, relockedDetail.SourceChange.NewVolumeRevision);
         Assert.False(relockedDetail.Checks.Single(c => c.Code == "PERIOD").Passed);
+    }
+
+    private sealed class FakeStorage : IContractFileStorage
+    {
+        public readonly List<string> Discarded = [];
+
+        public Task<StagedContractFile> StageAsync(Stream content, string filename, long length, CancellationToken ct) =>
+            Task.FromResult(new StagedContractFile { Name = filename, Size = length, StorageKey = "k/" + filename });
+
+        public void Discard(StagedContractFile file) => Discarded.Add(file.StorageKey);
+
+        public Stream Open(FileMetadata file) => new MemoryStream();
     }
 
     private sealed class Clock : TimeProvider
@@ -590,6 +755,21 @@ public sealed class PaymentServiceTests
             Guid? assignee, DateTime now, CancellationToken ct) => throw new NotSupportedException();
 
         public readonly HashSet<Guid> Assigned = [];
+        public readonly List<MailOutbox> Sends = [];
+        public readonly List<CustomerResponse> Responses = [];
+
+        public Task<PaymentCustomerActivity> CustomerActivityAsync(Guid statementId, CancellationToken ct) =>
+            Task.FromResult(new PaymentCustomerActivity(
+                Sends.Select(m => new PaymentCustomerSend(m.Id, m.Channel, m.Recipient, m.Subject, m.Payload, m.CreatedAt, "Bùi Thu Hà", m.CreatedBy!.Value)).ToList(),
+                Responses.Select(r => new PaymentCustomerAnswerRow(r.CustomerResponseId, r.MailOutboxId, r.Result, r.DocumentName, r.DocumentPath,
+                    r.DocumentContentType, r.DocumentSize, r.Snapshot, r.RecordedAt, "Bùi Thu Hà")).ToList()));
+
+        public Task<PaymentCustomerLink?> CustomerLinkAsync(Guid sendId, CancellationToken ct) =>
+            Task.FromResult(Sends.Where(m => m.Id == sendId && m.Channel == "Email").Select(m => new PaymentCustomerLink(Saved!.Code, m.CreatedBy!.Value)).FirstOrDefault());
+
+        public void AddCustomerSend(MailOutbox send) => Sends.Add(send);
+
+        public void AddCustomerResponse(CustomerResponse response) => Responses.Add(response);
 
         public Task<IReadOnlyList<PaymentCustomerContact>> ContactsAsync(Guid customerId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<PaymentCustomerContact>>([new("Đặng Mỹ Linh", "linh@saobienport.vn", true)]);

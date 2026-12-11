@@ -407,6 +407,31 @@ export type PaymentVolumeRow = {
 export type PaymentVolumePage = { items: PaymentVolumeRow[]; total: number; page: number; pageSize: number; pending: number; done: number };
 
 export type PaymentCustomerResult = 'Agreed' | 'Disagreed';
+export type PaymentSendChannel = 'Email' | 'ExportFile';
+
+export type PaymentCustomerHistory = {
+  id: string;
+  round: number;
+  kind: 'Send' | PaymentCustomerResult;
+  channel: PaymentSendChannel | null;
+  at: string;
+  by: string;
+  recipient: string | null;
+  detail: string | null;
+  outdated: boolean;
+  documentName: string | null;
+};
+
+export type PaymentSendInput = {
+  channel: PaymentSendChannel;
+  name: string;
+  email?: string;
+  handoverDate?: string;
+  handoverToken?: string;
+  contentStamp?: number;
+};
+
+export type PaymentResponseInput = { result: PaymentCustomerResult; responseDate: string; feedback: string; file: File | null };
 
 export type PaymentPriceLine = {
   lineId: string;
@@ -440,6 +465,7 @@ export type PaymentReconcileView = {
     feedback: string | null;
     recordedBy: string | null;
     recordedAt: string | null;
+    channel: PaymentSendChannel | null;
   };
   contacts: { name: string; email: string; primary: boolean }[];
   missing: string[];
@@ -447,4 +473,6 @@ export type PaymentReconcileView = {
   note: string | null;
   reconciledBy: string | null;
   reconciledAt: string | null;
+  history: PaymentCustomerHistory[];
+  contentStamp: number | null;
 };

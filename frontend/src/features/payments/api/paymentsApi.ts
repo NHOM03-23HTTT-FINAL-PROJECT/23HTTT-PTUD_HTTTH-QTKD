@@ -12,9 +12,10 @@ import type {
   PaymentPage,
   PaymentSubmitOutcome,
   PaymentSubmitPreview,
-  PaymentCustomerResult,
   PaymentEditView,
   PaymentReconcileView,
+  PaymentResponseInput,
+  PaymentSendInput,
   PaymentVolumePage,
   PaymentVolumeReview,
 } from '../types/payment';
@@ -22,6 +23,21 @@ import type {
 const base = '/payments';
 const volume = `${base}/volume-reconciliations`;
 const reconcile = (code: string) => `${base}/${encodeURIComponent(code)}/reconciliation`;
+
+async function downloadFile(path: string, name: string): Promise<Response> {
+  const response = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${(await getContractAccessToken()) ?? ''}` } });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    throw new ApiError(String(body.code ?? 'FILE_UNAVAILABLE'), response.status, body);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return response;
+}
 
 export function newPaymentIdempotencyKey() {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -113,10 +129,29 @@ export const paymentsApi = {
   confirmPrices: (code: string) => api<PaymentReconcileView>(`${reconcile(code)}/price-confirm`, { method: 'POST' }),
   priceMismatch: (code: string, note: string) =>
     api<PaymentReconcileView>(`${reconcile(code)}/price-mismatch`, { method: 'POST', body: json({ note }) }),
-  sendToCustomer: (code: string, name: string, email: string) =>
-    api<PaymentReconcileView>(`${reconcile(code)}/send`, { method: 'POST', body: json({ name, email }) }),
-  customerResponse: (code: string, result: PaymentCustomerResult, feedback: string) =>
-    api<PaymentReconcileView>(`${reconcile(code)}/customer-response`, { method: 'POST', body: json({ result, feedback }) }),
+  sendToCustomer: (code: string, input: PaymentSendInput) =>
+    api<PaymentReconcileView>(`${reconcile(code)}/send`, {
+      method: 'POST',
+      body: json(input.channel === 'Email' ? input : { ...input, format: 'docx' }),
+    }),
+  /** Downloads the figures file to hand over and returns the token and stamp that the handover record must carry. */
+  async exportFigures(code: string) {
+    const response = await downloadFile(`${reconcile(code)}/export?handover=true`, `${code}.docx`);
+    const token = response.headers.get('X-QTKD-Handover');
+    const stamp = Number(response.headers.get('X-QTKD-Content-Stamp'));
+    if (!token || !stamp) throw new ApiError('HANDOVER_DOWNLOAD_REQUIRED', 409);
+    return { token, stamp };
+  },
+  customerResponse(code: string, input: PaymentResponseInput) {
+    const form = new FormData();
+    form.set('result', input.result);
+    form.set('responseDate', input.responseDate);
+    form.set('feedback', input.feedback);
+    if (input.file) form.set('file', input.file);
+    return api<PaymentReconcileView>(`${reconcile(code)}/customer-response`, { method: 'POST', body: form });
+  },
+  downloadCustomerDocument: (code: string, responseId: string, name: string) =>
+    downloadFile(`${reconcile(code)}/customer-response/${encodeURIComponent(responseId)}/document`, name),
   completeReconciliation: (code: string, note: string) =>
     api<PaymentReconcileView>(`${reconcile(code)}/complete`, { method: 'POST', body: json({ note }) }),
 };

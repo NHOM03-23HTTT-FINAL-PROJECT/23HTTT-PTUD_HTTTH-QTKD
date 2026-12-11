@@ -3,13 +3,15 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 
 namespace QTKD.Application.Features.Payments;
 
-public sealed partial class PaymentService(IPaymentRepository repository, TimeProvider clock, IPriceMailSender? mail = null, IContractFileStorage? files = null)
+public sealed partial class PaymentService(IPaymentRepository repository, TimeProvider clock, IPriceMailSender? mail = null, IContractFileStorage? files = null,
+    SigningOptions? links = null)
 {
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 

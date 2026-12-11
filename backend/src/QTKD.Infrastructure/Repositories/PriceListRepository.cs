@@ -136,10 +136,10 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
                            orderby m.CreatedAt
                            select new PriceListSend(m.Id, m.PriceListId!.Value, m.Channel, m.Recipient, m.Subject, m.Body, m.ContentVersion ?? 1, m.Payload, m.CreatedAt, u.FullName))
             .ToListAsync(ct);
-        var responses = await (from r in db.Set<PriceListCustomerResponse>().AsNoTracking().Where(r => ids.Contains(r.PriceListId))
+        var responses = await (from r in db.Set<CustomerResponse>().AsNoTracking().Where(r => r.PriceListId != null && ids.Contains(r.PriceListId.Value))
                                join u in db.Set<UserAccount>().AsNoTracking() on r.RecordedBy equals u.UserId
                                orderby r.RecordedAt
-                               select new PriceListResponse(r.PriceListCustomerResponseId, r.PriceListId, r.MailOutboxId, r.Version, r.Result, r.DocumentName, r.DocumentPath,
+                               select new PriceListResponse(r.CustomerResponseId, r.PriceListId!.Value, r.MailOutboxId, r.Version!.Value, r.Result, r.DocumentName, r.DocumentPath,
                                    r.DocumentContentType, r.DocumentSize, r.Snapshot, r.RecordedAt, u.FullName))
             .ToListAsync(ct);
         return new PriceActivity(sends, responses);
@@ -223,7 +223,7 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
         await tx.CommitAsync(ct);
     }
 
-    public async Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct, Guid? onlySendId = null, string? notice = null)
+    public async Task RecordResponseAsync(Guid priceListId, int version, CustomerResponse response, CancellationToken ct, Guid? onlySendId = null, string? notice = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockAndCheckAsync(priceListId, version, ct);
@@ -231,7 +231,7 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
             .Where(m => m.Purpose == SendPurpose && m.PriceListId == priceListId && m.ContentVersion == version)
             .OrderByDescending(m => m.CreatedAt).Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct)
             ?? throw new BusinessException("NOT_SENT", 409, new { message = "Chưa gửi bảng giá này cho khách hàng." });
-        if (onlySendId != null && (sendId != onlySendId || await db.Set<PriceListCustomerResponse>().AnyAsync(x => x.MailOutboxId == sendId, ct)))
+        if (onlySendId != null && (sendId != onlySendId || await db.Set<CustomerResponse>().AnyAsync(x => x.MailOutboxId == sendId, ct)))
             throw new BusinessException("LINK_CLOSED", 410);
         response.MailOutboxId = sendId;
         db.Add(response);
@@ -239,7 +239,7 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
             db.Notifications.Add(new Notification
             {
                 NotificationId = Guid.NewGuid(), RecipientId = response.RecordedBy, RecordType = RecordType.PriceList, RecordId = priceListId,
-                Content = notice, SourceEventKey = $"price:response:{response.PriceListCustomerResponseId}", SendStatus = SendStatus.Pending,
+                Content = notice, SourceEventKey = $"price:response:{response.CustomerResponseId}", SendStatus = SendStatus.Pending,
                 CreatedAt = response.RecordedAt
             });
         await db.SaveChangesAsync(ct);

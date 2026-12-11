@@ -402,7 +402,7 @@ public sealed class PriceListServiceTests
         public Task<CustomerContact> CustomerContactAsync(string customerCode, CancellationToken ct) => throw new NotSupportedException();
         public Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> priceListIds, CancellationToken ct) => Task.FromResult(new PriceActivity(Sends, []));
         public Task RecordSendAsync(Guid priceListId, int version, QTKD.Domain.Entities.MailOutbox send, Func<Task>? deliver, CancellationToken ct) => throw new NotSupportedException();
-        public Task RecordResponseAsync(Guid priceListId, int version, QTKD.Domain.Entities.PriceListCustomerResponse response, CancellationToken ct, Guid? onlySendId = null, string? notice = null) => throw new NotSupportedException();
+        public Task RecordResponseAsync(Guid priceListId, int version, QTKD.Domain.Entities.CustomerResponse response, CancellationToken ct, Guid? onlySendId = null, string? notice = null) => throw new NotSupportedException();
         public Task<PriceLink?> LinkAsync(Guid sendId, CancellationToken ct) => throw new NotSupportedException();
         public Task<PriceListResponse?> ResponseAsync(Guid priceListId, Guid responseId, CancellationToken ct) => throw new NotSupportedException();
     }
