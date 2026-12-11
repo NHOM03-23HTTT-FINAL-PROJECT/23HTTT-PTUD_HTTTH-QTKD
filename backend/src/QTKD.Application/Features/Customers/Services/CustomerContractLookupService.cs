@@ -15,7 +15,7 @@ public sealed class CustomerContractLookupService(ICustomerContractLookupReposit
 
     public async Task<ContractCustomerPage> Customers(Actor actor, string? keyword, int? page, int? size, CancellationToken ct)
     {
-        var term = (keyword ?? "").Trim().ToLowerInvariant();
+        var term = CustomerService.Fold(keyword ?? "");
         var (p, s) = (page ?? 1, size ?? 20);
         if (p < 1 || !Sizes.Contains(s) || term.Length > 200) throw new BusinessException("INVALID_QUERY", 400);
         var (items, total) = await repository.CustomersAsync(actor, term, p, s, ct);

@@ -77,7 +77,14 @@ export function PaymentCancellationDetailPage() {
     </nav>
   );
   if (state.kind === 'loading') return <>{crumbs}<p role="status">Đang tải bảng thanh toán…</p></>;
-  if (state.kind === 'error') return <>{crumbs}<Alert tone="danger" title="Không mở được bảng thanh toán">{state.message}</Alert></>;
+  if (state.kind === 'error') return (
+    <>
+      {crumbs}
+      <Alert tone="danger" title="Không mở được bảng thanh toán">
+        {state.message} <Button variant="secondary" onClick={() => { setState({ kind: 'loading' }); load(); }}>Thử lại</Button>
+      </Alert>
+    </>
+  );
 
   const { statement: s, requests, runningStep, runningSigning, sentToCustomerAt, canRequestCancellation, canDecide } = state.data;
   const pending = requests.find((r) => r.status === 'Pending');

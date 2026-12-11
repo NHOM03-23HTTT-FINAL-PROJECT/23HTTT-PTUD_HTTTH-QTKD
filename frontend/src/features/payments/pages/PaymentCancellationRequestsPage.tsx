@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -13,14 +14,16 @@ type State = { kind: 'loading' } | { kind: 'ok'; items: PendingCancellation[] } 
 export function PaymentCancellationRequestsPage() {
   const navigate = useNavigate();
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
+    setState({ kind: 'loading' });
     paymentCancellationApi.pending(controller.signal)
       .then((items) => setState({ kind: 'ok', items }))
       .catch(() => { if (!controller.signal.aborted) setState({ kind: 'error' }); });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
   return (
     <>
@@ -32,7 +35,11 @@ export function PaymentCancellationRequestsPage() {
       </div>
       <section className="price-card">
         {state.kind === 'loading' && <p role="status">Đang tải đề nghị hủy…</p>}
-        {state.kind === 'error' && <Alert tone="danger" title="Không tải được danh sách">Vui lòng tải lại trang.</Alert>}
+        {state.kind === 'error' && (
+          <Alert tone="danger" title="Không tải được danh sách">
+            Vui lòng thử lại. <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>
+          </Alert>
+        )}
         {state.kind === 'ok' && state.items.length === 0 && <p className="price-empty">Không có đề nghị hủy nào đang chờ duyệt.</p>}
         {state.kind === 'ok' && state.items.length > 0 && (
           <div className="price-table-wrap">
