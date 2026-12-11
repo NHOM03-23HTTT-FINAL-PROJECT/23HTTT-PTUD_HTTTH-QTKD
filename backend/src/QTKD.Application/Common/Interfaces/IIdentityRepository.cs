@@ -13,7 +13,8 @@ public interface IIdentityRepository
     Task<Guid?> FindUserId(string identifier, CancellationToken ct);
     Task<UserAccount?> FindUser(Guid id, CancellationToken ct, bool tracked = false);
     Task<List<UserAccount>> ListUsers(CancellationToken ct);
-    Task<bool> UserExists(string username, string email, CancellationToken ct);
+    Task<bool> UsernameExists(string username, CancellationToken ct);
+    Task<bool> EmailExists(string email, CancellationToken ct);
     Task<bool> HasOtherActiveAdministrator(Guid id, CancellationToken ct);
 
     Task<LoginTrace?> FindPreviousLogin(Guid userId, CancellationToken ct);
@@ -45,6 +46,10 @@ public interface IIdentityRepository
     Task ReplaceGrants(UserRole role, string[] permissions, CancellationToken ct);
 
     void AddUserAudit(string action, Guid userId, string? ip, DateTime at, object? valueAfter = null);
+    void AddAdminAudit(string action, Guid actorId, Guid userId, string? ip, DateTime at, string? statusBefore, string? statusAfter, string? reason, object? valueAfter = null, object? valueBefore = null);
+    Task<List<UserStatusChange>> ListStatusChanges(Guid userId, CancellationToken ct);
+    Task<(string Fingerprint, string Response)?> FindIdempotentRequest(Guid actorId, string operation, string key, CancellationToken ct);
+    void AddIdempotentRequest(Guid actorId, string operation, string key, string fingerprint, string response, DateTime at);
 }
 
 public interface IIdentityTransaction : IAsyncDisposable

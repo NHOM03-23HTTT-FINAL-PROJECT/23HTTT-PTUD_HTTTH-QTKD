@@ -13,6 +13,9 @@ public sealed record AuthResult(string AccessToken, DateTime AccessTokenExpiresA
 public sealed record SessionView(string Status, AuthUser User, DateTime SignedInAt, DateTime IdleExpiresAt, DateTime ExpiresAt);
 public sealed record CreateUserRequest(string Username, string Email, string FullName, Guid DepartmentId, string? Role, string Password);
 public sealed record UpdateUserRequest(string FullName, Guid DepartmentId, string? Role, string Status);
+public sealed record SuspendUserRequest(string? Reason);
+public sealed record ReactivateUserRequest(string? Reason, Guid DepartmentId, string? Role);
+public sealed record UserStatusChange(string Action, string? StatusBefore, string? StatusAfter, string? Reason, string? ActorName, DateTime At);
 public sealed record DepartmentRequest(string Code, string Name);
 public sealed record GrantsRequest(string[] Permissions);
 public sealed record ResourceAccess(string Permission, bool InScope, Guid? OwnerId = null, Guid? AssigneeId = null, bool StateAllowsAction = true);
@@ -36,8 +39,11 @@ public interface IIdentityService
     Task<bool> HasPermission(Guid userId, string permission, CancellationToken ct);
     Task<IReadOnlyList<AuthUser>> Users(CancellationToken ct);
     Task<AuthUser> User(Guid userId, CancellationToken ct);
-    Task<AuthUser> CreateUser(CreateUserRequest request, CancellationToken ct);
+    Task<AuthUser> CreateUser(Guid actorId, CreateUserRequest request, string? idempotencyKey, string? ip, CancellationToken ct);
     Task<AuthUser> UpdateUser(Guid actorId, Guid userId, UpdateUserRequest request, CancellationToken ct);
+    Task<AuthUser> SuspendUser(Guid actorId, Guid userId, SuspendUserRequest request, string? ip, CancellationToken ct);
+    Task<AuthUser> ReactivateUser(Guid actorId, Guid userId, ReactivateUserRequest request, string? ip, CancellationToken ct);
+    Task<IReadOnlyList<UserStatusChange>> StatusHistory(Guid userId, CancellationToken ct);
     Task<IReadOnlyList<Department>> Departments(CancellationToken ct);
     Task<Department> SaveDepartment(Guid? id, DepartmentRequest request, CancellationToken ct);
     Task<object> Roles(CancellationToken ct);
