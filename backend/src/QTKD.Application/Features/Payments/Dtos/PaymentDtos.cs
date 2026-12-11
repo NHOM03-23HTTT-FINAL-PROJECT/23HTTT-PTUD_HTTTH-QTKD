@@ -50,7 +50,20 @@ public sealed record PaymentDetail(
     decimal TotalAmount,
     IReadOnlyList<PaymentCheckItem> Checks,
     PaymentSourceChange? SourceChange,
-    IReadOnlyList<PaymentIssue> Warnings);
+    IReadOnlyList<PaymentIssue> Warnings,
+    int Version = 1,
+    Guid? CreatedById = null,
+    string? SubmissionNote = null,
+    bool IsLocked = false,
+    DateTime? IssuedAt = null,
+    string? IssuedBy = null,
+    PaymentStatementRef? OriginalStatement = null,
+    IReadOnlyList<PaymentStatementRef>? AdjustedByStatements = null,
+    PaymentReconciliationView? Reconciliation = null,
+    PaymentPendingRequestView? PendingChangeRequest = null,
+    PaymentApprovalProgress? Approval = null,
+    PaymentIssuePreview? IssueCheck = null,
+    PaymentDeliveryView? IssueDelivery = null);
 
 /// <summary>Tab: all, processing, approval or issued.</summary>
 public sealed record PaymentListQuery(string? Search = null, string? Period = null, string? Status = null, string? Tab = null, int Page = 1, int PageSize = 20);

@@ -60,6 +60,7 @@ builder.Services.AddSingleton<PasswordRecoveryQueue>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PasswordRecoveryQueue>());
 builder.Services.AddAuthOpenApi();
 builder.Services.AddOutputsOpenApi();
+builder.Services.AddPaymentsOpenApi();
 builder.Services.AddScoped<ContractApprovalService>();
 builder.Services.AddSingleton<WorkflowEngine>();
 builder.Services.AddScoped<ContractCoordinationService>();
@@ -180,6 +181,8 @@ builder.Services.AddQtkdPersistence(
     enumNames);
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentApprovalService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentIssueService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesManagerDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AccountingDashboardService>();
@@ -276,6 +279,7 @@ if (app.Environment.IsDevelopment())
     {
         options.SwaggerEndpoint("/openapi/v1.json", "QTKD Authentication API");
         options.SwaggerEndpoint("/openapi/outputs.json", "QTKD Outputs API");
+        options.SwaggerEndpoint("/openapi/payments.json", "QTKD Payments API");
     });
 }
 app.UseCors();

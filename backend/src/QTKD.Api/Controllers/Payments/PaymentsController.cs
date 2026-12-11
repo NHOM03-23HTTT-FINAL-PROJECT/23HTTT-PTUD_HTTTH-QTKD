@@ -9,7 +9,11 @@ namespace QTKD.Api.Controllers.Payments;
 [ApiController]
 [Route("api/v1/payments")]
 [Authorize(Policy = "payments.view")]
-public sealed class PaymentsController(PaymentService service, ICurrentActor actor) : ControllerBase
+public sealed class PaymentsController(
+    PaymentService service,
+    PaymentApprovalService approvals,
+    PaymentIssueService issuance,
+    ICurrentActor actor) : ControllerBase
 {
     [HttpGet]
     public Task<PaymentPage> List([FromQuery] PaymentListQuery query, CancellationToken ct) => service.List(query, ct);
@@ -29,11 +33,81 @@ public sealed class PaymentsController(PaymentService service, ICurrentActor act
     public async Task<PaymentDetail> Create(PaymentCreateRequest request, CancellationToken ct) =>
         await service.Create(await actor.Get(ct), request, ct);
 
+    [HttpGet("approvals/inbox")]
+    [Authorize(Policy = "approvals.approve")]
+    public async Task<PaymentApprovalInboxPage> ApprovalInbox([FromQuery] bool done = false, CancellationToken ct = default) =>
+        await approvals.Inbox(await actor.Get(ct), done, ct);
+
     [HttpGet("{code}")]
-    public Task<PaymentDetail> Get(string code, CancellationToken ct) => service.Get(code, ct);
+    public async Task<PaymentDetail> Get(string code, CancellationToken ct) =>
+        await service.Get(code, ct, await actor.Get(ct));
 
     [HttpPost("{code}/calculate")]
     [Authorize(Policy = "payments.create")]
     [RequireCsrf]
-    public async Task<PaymentDetail> Confirm(string code, CancellationToken ct) => await service.Confirm(await actor.Get(ct), code, ct);
+    public async Task<PaymentDetail> Confirm(string code, CancellationToken ct) =>
+        await service.Confirm(await actor.Get(ct), code, ct);
+
+    [HttpGet("{code}/submit-preview")]
+    [Authorize(Policy = "payments.create")]
+    public async Task<PaymentSubmitPreview> SubmitPreview(string code, CancellationToken ct) =>
+        await approvals.SubmitPreview(await actor.Get(ct), code, ct);
+
+    [HttpPost("{code}/submit")]
+    [Authorize(Policy = "payments.create")]
+    [RequireCsrf]
+    public async Task<PaymentSubmitOutcome> Submit(
+        string code,
+        PaymentSubmitRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken ct) =>
+        await approvals.Submit(await actor.Get(ct), code, request, idempotencyKey, ct);
+
+    [HttpPost("{code}/decisions")]
+    [Authorize(Policy = "approvals.approve")]
+    [RequireCsrf]
+    public async Task<PaymentDecisionOutcome> Decide(
+        string code,
+        PaymentDecisionRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken ct) =>
+        await approvals.Decide(await actor.Get(ct), code, request, idempotencyKey, ct);
+
+    [HttpGet("{code}/issue-preview")]
+    public async Task<PaymentIssuePreview> IssuePreview(string code, CancellationToken ct) =>
+        await issuance.IssuePreview(await actor.Get(ct), code, ct);
+
+    [HttpPost("{code}/issue")]
+    [Authorize(Policy = "payments.create")]
+    [RequireCsrf]
+    public async Task<PaymentIssueOutcome> Issue(
+        string code,
+        PaymentIssueRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken ct) =>
+        await issuance.Issue(await actor.Get(ct), code, request, idempotencyKey, ct);
+
+    [HttpPost("{code}/issue-delivery/retry")]
+    [Authorize(Policy = "payments.create")]
+    [RequireCsrf]
+    public async Task<PaymentDeliveryView> RetryIssueDelivery(
+        string code,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken ct) =>
+        await issuance.RetryDelivery(await actor.Get(ct), code, idempotencyKey, ct);
+
+    [HttpGet("{code}/signed-file")]
+    public async Task<IActionResult> DownloadSignedFile(
+        string code,
+        [FromQuery] bool download = false,
+        [FromQuery] Guid? fileId = null,
+        CancellationToken ct = default)
+    {
+        var (file, content) = await issuance.DownloadSignedOrIssuedFile(code, ct, fileId);
+        if (download)
+            return File(content, file.ContentType, file.Name);
+
+        Response.Headers.ContentDisposition = $"inline; filename=\"{Uri.EscapeDataString(file.Name)}\"";
+        return File(content, file.ContentType);
+    }
 }
