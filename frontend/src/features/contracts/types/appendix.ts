@@ -1,7 +1,7 @@
 import type { ApprovalRound } from './contract';
 export type DocumentStatus = 'draft' | 'submitted' | 'under-review' | 'revision-requested' | 'rejected' | 'approved' | 'signing' | 'signed' | 'active' | 'expired' | 'cancelled';
 export type AdjustmentType = 'extension' | 'services' | 'terms' | 'other';
-export type AppendixServiceChange = { serviceCode: string; areaCode: string | null; operation: 'add' | 'remove' };
+export type AppendixServiceChange = { serviceCode: string; areaCode: string | null; operation: 'add' | 'remove'; serviceName?: string; areaName?: string };
 export type AppendixDraft = {
   title: string; adjustmentTypes: AdjustmentType[]; effectiveFrom: string; applicableUntil: string | null; reason: string;
   extensionBaseEndDate: string | null; newContractEndDate: string | null; serviceChanges: AppendixServiceChange[];
