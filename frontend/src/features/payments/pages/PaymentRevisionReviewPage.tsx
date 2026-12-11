@@ -113,15 +113,17 @@ function Review({ initial, reload }: { initial: PaymentRevisionView; reload: () 
             ['Nguồn phát hiện', SOURCES.find((s) => s.value === latest.source)?.label ?? latest.source],
             ['Trạng thái bảng', `${PAYMENT_STATUS[data.status].label} · ${formatMoney(data.totalAmount)} ₫`
               + (latest.statementStatus && latest.statementStatus !== data.status ? ` (lúc gửi: ${PAYMENT_STATUS[latest.statementStatus].label})` : '')],
-            ['Mô tả sai sót', latest.description],
-            ['Lý do điều chỉnh', latest.reason],
-            ['Dòng dịch vụ', lines.length ? lines.map((l) => l.serviceName).join(', ') : 'Không chọn'],
-            ['Xử lý bảng khi duyệt', data.signed ? 'Giữ nguyên nội dung đã ký, Kế toán lập bảng điều chỉnh' : 'Dừng quy trình, chuyển sang Yêu cầu sửa'],
             ['Bước duyệt đang chạy', data.step ? `${data.step.stepName} · ${data.step.assignee ?? 'Chờ phân công'}` : 'Không có'],
             ['Phiên ký đang chạy', data.signing
               ? `${SIGNING[data.signing.status]} · gửi lúc ${formatDateTime(data.signing.sentAt)} · chờ ${data.signing.customerSignerName}` : 'Không có'],
             ['Tệp căn cứ', latest.fileName
               ? <button type="button" className="pay-link" onClick={() => download(latest.id, latest.fileName!)}>{latest.fileName}</button> : 'Không có'],
+          ]} />
+          <PaymentFacts rows values={[
+            ['Mô tả sai sót', latest.description],
+            ['Lý do điều chỉnh', latest.reason],
+            ['Dòng dịch vụ', lines.length ? lines.map((l) => l.serviceName).join(', ') : 'Không chọn'],
+            ['Xử lý bảng khi duyệt', data.signed ? 'Giữ nguyên nội dung đã ký, Kế toán lập bảng điều chỉnh' : 'Dừng quy trình, chuyển sang Yêu cầu sửa'],
           ]} />
         </PaymentCard>
       )}

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
@@ -204,27 +204,32 @@ export function RevisionHistory({ view, download, onWithdraw }: {
   return (
     <PaymentCard title="Yêu cầu chỉnh sửa">
       {view.requests.length === 0 ? <p className="pay-empty">Chưa có yêu cầu chỉnh sửa.</p> : (
-        <ol className="history-timeline">
-          {view.requests.map((r, index) => (
-            <li key={r.id} className={`history-timeline__item${index === 0 ? ' history-timeline__item--latest' : ''}`}>
-              <span className="history-timeline__title">
-                <StatusBadge label={REQUEST_STATUS[r.status].label} tone={REQUEST_STATUS[r.status].tone} />
-              </span>
-              <span className="history-timeline__meta">
-                {r.requestedBy} gửi · {formatDateTime(r.requestedAt)} · {SOURCES.find((s) => s.value === r.source)?.label ?? r.source}
-                {r.statementStatus && ` · bảng đang ${PAYMENT_STATUS[r.statementStatus].label}`}
-              </span>
-              <div className="history-timeline__detail">
-                <p>Sai sót: {r.description}</p>
-                <p>Lý do: {r.reason}</p>
-                {r.lineIds.length > 0 && <p>Dòng: {view.lines.filter((l) => r.lineIds.includes(l.volumeLineId)).map((l) => l.serviceName).join(', ')}</p>}
-                {r.fileName && <p><button type="button" className="pay-link" onClick={() => download(r)}>{r.fileName}</button></p>}
-                {r.decidedAt && <p>{r.decidedBy} quyết định lúc {formatDateTime(r.decidedAt)}. Ý kiến: {r.comment}</p>}
-                {r.withdrawnAt && <p>Rút lúc {formatDateTime(r.withdrawnAt)}. Lý do: {r.withdrawnReason}</p>}
-                {r.canWithdraw && onWithdraw && <Button variant="secondary" onClick={() => onWithdraw(r)}>Rút yêu cầu</Button>}
-              </div>
-            </li>
-          ))}
+        <ol className="pay-requests">
+          {view.requests.map((r) => {
+            const facts: [string, ReactNode][] = [
+              ['Nguồn phát hiện', SOURCES.find((s) => s.value === r.source)?.label ?? r.source],
+              ['Trạng thái bảng lúc gửi', r.statementStatus ? PAYMENT_STATUS[r.statementStatus].label : '—'],
+              ['Mô tả sai sót', r.description],
+              ['Lý do điều chỉnh', r.reason],
+              ['Dòng dịch vụ', r.lineIds.length
+                ? view.lines.filter((l) => r.lineIds.includes(l.volumeLineId)).map((l) => l.serviceName).join(', ') : 'Không chọn'],
+              ['Tệp căn cứ', r.fileName ? <button type="button" className="pay-link" onClick={() => download(r)}>{r.fileName}</button> : 'Không có'],
+            ];
+            if (r.decidedAt) facts.push(['Quyết định', `${r.decidedBy} · ${formatDateTime(r.decidedAt)}\n${r.comment}`]);
+            if (r.withdrawnAt) facts.push(['Rút yêu cầu', `${formatDateTime(r.withdrawnAt)}\n${r.withdrawnReason}`]);
+            return (
+              <li key={r.id} className="pay-request">
+                <div className="pay-request__head">
+                  <StatusBadge label={REQUEST_STATUS[r.status].label} tone={REQUEST_STATUS[r.status].tone} />
+                  <span>{r.requestedBy} gửi lúc {formatDateTime(r.requestedAt)}</span>
+                  {r.canWithdraw && onWithdraw && (
+                    <div className="pay-actions"><Button variant="secondary" onClick={() => onWithdraw(r)}>Rút yêu cầu</Button></div>
+                  )}
+                </div>
+                <PaymentFacts rows values={facts} />
+              </li>
+            );
+          })}
         </ol>
       )}
     </PaymentCard>

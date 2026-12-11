@@ -54,9 +54,9 @@ export function PaymentCard({ title, subtitle, children }: { title: string; subt
   );
 }
 
-export function PaymentFacts({ values }: { values: [string, ReactNode][] }) {
+export function PaymentFacts({ values, rows }: { values: [string, ReactNode][]; rows?: boolean }) {
   return (
-    <dl className="pay-facts">
+    <dl className={rows ? 'pay-facts pay-facts--rows' : 'pay-facts'}>
       {values.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value ?? '—'}</dd></div>)}
     </dl>
   );
