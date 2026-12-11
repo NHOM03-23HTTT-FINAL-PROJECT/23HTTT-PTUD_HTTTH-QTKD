@@ -48,7 +48,8 @@ export type ContractStatus =
   | 'signed'
   | 'active'
   | 'expired'
-  | 'cancelled';
+  | 'cancelled'
+  | 'terminated';
 
 /** Bộ lọc tổng hợp chỉ dùng khi tra danh sách; không phải trạng thái lưu của hợp đồng. */
 export type ContractStatusFilter = ContractStatus | 'in-progress' | 'needs-action' | 'later-step' | 'expiring';

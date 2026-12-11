@@ -249,6 +249,12 @@ export function ContractDetailPage() {
               </p>
             </div>
             <div className="page-header__actions">
+              {isOwner && user.permissions.has('contracts.create') && contract.status === 'signed' && (
+                <ButtonLink to={ROUTES.contractExitCreate(code, 'cancellation')} variant="secondary">Lập hồ sơ hủy ngang</ButtonLink>
+              )}
+              {isOwner && user.permissions.has('contracts.create') && contract.status === 'active' && (
+                <ButtonLink to={ROUTES.contractExitCreate(code, 'termination')} variant="secondary">Lập hồ sơ chấm dứt trước hạn</ButtonLink>
+              )}
               {isOwner && user.permissions.has('contracts.create') && ['approved', 'signing', 'signed', 'active'].includes(contract.status) && (
                 <ButtonLink to={ROUTES.appendixCreate(code)} variant="secondary">+ Tạo phụ lục</ButtonLink>
               )}
@@ -602,6 +608,7 @@ function CancelDialog({
         <TextAreaField
           label="Lý do hủy"
           required
+          maxLength={4000}
           value={reason}
           error={error}
           hint="Lý do được lưu cùng người hủy và thời điểm hủy."

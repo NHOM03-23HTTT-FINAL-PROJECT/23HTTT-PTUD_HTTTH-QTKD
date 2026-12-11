@@ -23,6 +23,11 @@ const DECISION_HINT: Record<ApprovalDecision, string> = {
   revision: 'Trả hồ sơ để người phụ trách chỉnh sửa.',
   reject: 'Kết thúc lượt duyệt hiện tại.',
 };
+const EXIT_HINT: Record<ApprovalDecision, string> = {
+  approve: 'Duyệt văn bản; Kinh doanh tạo phiên ký với khách hàng.',
+  revision: '',
+  reject: 'Hồ sơ khép lại, hợp đồng giữ nguyên hiệu lực.',
+};
 const label = (decision: ApprovalDecision, step: string) => decision === 'revision' ? 'Yêu cầu chỉnh sửa'
   : decision === 'reject' ? 'Từ chối' : step === 'board' ? 'Phê duyệt' : step === 'legal' ? 'Chấp thuận và trình Ban Giám đốc' : 'Chấp thuận';
 
@@ -166,20 +171,20 @@ export function ContractApprovalPanel({ contract, user, onRefresh, children }: {
         {doc.steps.filter(s => s.order < (own?.order ?? 0)).map(s =>
           <div key={s.id}><strong>{STEP_LABELS[s.key]} · {s.assigneeName}</strong><span>{s.comment ?? 'Đã chấp thuận'}{s.decidedAt ? ` · ${formatDateTime(s.decidedAt)}` : ''}</span></div>)}
       </details>}
-      <div className="review-panel__decisions" role="radiogroup" aria-label="Chọn quyết định">{DECISIONS.map(d =>
+      <div className="review-panel__decisions" role="radiogroup" aria-label="Chọn quyết định">{DECISIONS.filter(d => d !== 'revision' || doc?.documentType !== 'exit').map(d =>
         <label key={d}
           className={`review-option review-option--${d}${decision === d ? ' review-option--selected' : ''}`}
         >
           <input type="radio" name={choiceName} checked={decision === d} disabled={disabled}
             aria-label={label(d, step)} onChange={() => { setDecision(d); setCommentError(''); }} />
-          <span><strong>{label(d, step)}</strong><small>{DECISION_HINT[d]}</small></span>
+          <span><strong>{label(d, step)}</strong><small>{doc?.documentType === 'exit' ? EXIT_HINT[d] : DECISION_HINT[d]}</small></span>
         </label>)}</div>
       <TextAreaField label={decision === 'approve' ? step === 'legal' ? 'Kết luận rà soát pháp lý' : step === 'board' ? 'Ý kiến phê duyệt' : 'Ý kiến rà soát'
         : decision === 'revision' ? 'Nội dung cần chỉnh sửa và lý do' : 'Lý do từ chối'} required maxLength={4000} value={comment} error={commentError} disabled={disabled}
         hint={doc.appendix && step === 'legal' && decision === 'approve' ? 'Ghi rõ kết quả đối chiếu với hợp đồng gốc và các phụ lục liên quan, kể cả phụ lục chồng lấn thời gian áp dụng.' : undefined}
         onChange={e => { setComment(e.target.value); setCommentError(''); }} />
       <div className="review-panel__actions"><Button block variant={decision === 'reject' ? 'danger' : 'primary'} disabled={actionDisabled || decisionBlocked} onClick={() => {
-        if (!comment.trim()) { setCommentError('Nhập ý kiến/kết luận hoặc lý do bắt buộc.'); return; } setConfirm(true);
+        if (!comment.trim()) { setCommentError('Nhập ý kiến/kết luận hoặc lý do bắt buộc.'); requestAnimationFrame(() => document.querySelector<HTMLElement>('.review-panel [aria-invalid="true"]')?.focus()); return; } setConfirm(true);
       }}>{label(decision, step)}</Button></div>
     </>}
     {doc && step === 'legal' && <LegalCoordinationPanel key={doc.roundId} document={doc} editable={view.kind === 'decide' && !actionDisabled} />}

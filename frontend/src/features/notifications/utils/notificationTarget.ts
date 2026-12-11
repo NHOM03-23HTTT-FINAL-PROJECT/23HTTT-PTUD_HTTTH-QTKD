@@ -24,6 +24,7 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   CoordinationRequested: 'Yêu cầu phối hợp phòng ban',
   CoordinationReplied: 'Phản hồi phối hợp phòng ban',
   CancellationRequest: 'Đề nghị hủy hồ sơ',
+  ContractExit: 'Xử lý hủy ngang hoặc chấm dứt',
   AreaStatusChanged: 'Khu vực thay đổi trạng thái',
 };
 
@@ -85,10 +86,11 @@ export function notificationTarget(
     return user.permissions.has('contracts.view') && item.recordCode ? { path: ROUTES.contractDetail(item.recordCode) } : null;
   }
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
+  if (item.kind === 'ContractExit') return { path: ROUTES.contractExits };
   if (item.kind === 'SigningAssigned' || item.kind === 'SigningReady') return user.permissions.has('contracts.view') ? { path: ROUTES.signingInbox } : null;
   // Appendix codes are generated as PL-xxxxxx; everything else is a contract.
   if (item.kind === 'SigningDeclined') return user.permissions.has('contracts.view') && item.recordCode
-    ? { path: ROUTES.signingProgress(item.recordCode, item.recordCode.startsWith('PL-') ? 'appendix' : 'contract') } : null;
+    ? { path: ROUTES.signingProgress(item.recordCode, item.recordCode.startsWith('PL-') ? 'appendix' : item.recordCode.startsWith('HS-') ? 'exit' : 'contract') } : null;
   if (item.kind === 'CoordinationRequested') return { path: ROUTES.coordinationInbox };
   if (item.kind === 'CoordinationReplied') return { path: `${ROUTES.coordinationInbox}?hop=da-gui` };
   if (item.kind === 'CancellationRequest') {

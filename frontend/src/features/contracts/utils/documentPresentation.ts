@@ -15,12 +15,13 @@ export const SIGNING_BADGES: Record<SigningStatus, { label: string; tone: BadgeT
   Declined: { label: 'Từ chối ký', tone: 'danger' },
 };
 const ERRORS: Record<string, string> = {
+  CONTRACT_EXIT_EFFECTIVE_DATE_PASSED: 'Ngày hiệu lực dự kiến của văn bản hủy/chấm dứt đã qua. Không thể ký hồi tố; cần thống nhất lại ngày hiệu lực và trình duyệt lại văn bản.',
   NOT_OWNER: 'Chỉ người phụ trách hồ sơ mới được thực hiện thao tác này.', FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
   NOT_FOUND: 'Hồ sơ không tồn tại hoặc không thuộc phạm vi được xem.', CONFLICT: 'Hồ sơ đã thay đổi. Hãy tải lại dữ liệu mới nhất trước khi tiếp tục.',
   STATUS: 'Trạng thái hồ sơ không còn cho phép thao tác này.', PARENT_STATUS: 'Trạng thái hợp đồng gốc không cho phép xử lý phụ lục.',
   CONTRACT_LIFECYCLE_ENDED: 'Hợp đồng đã kết thúc hiệu lực. Không thể tiếp tục xử lý hồ sơ.', APPENDIX_LIFECYCLE_ENDED: 'Phụ lục đã hết thời hạn áp dụng.',
   APPENDIX_DETAILS_UNAVAILABLE: 'Phụ lục cũ chưa có đầy đủ thông tin điều chỉnh. Vui lòng liên hệ người phụ trách để bổ sung từ hồ sơ gốc.',
-  CANCELLATION_PENDING: 'Hồ sơ đang có đề nghị hủy chờ xử lý.', EXTENSION_OVERLAP: 'Khoảng gia hạn trùng với một phụ lục khác, kể cả phụ lục đang nháp.',
+  CANCELLATION_PENDING: 'Hồ sơ đang có đề nghị hủy chờ xử lý.', CONTRACT_EXIT_INELIGIBLE: 'Hợp đồng gốc không còn phù hợp để ký văn bản hủy ngang/chấm dứt (đã bắt đầu hiệu lực hoặc đã kết thúc).', EXTENSION_OVERLAP: 'Khoảng gia hạn trùng với một phụ lục khác, kể cả phụ lục đang nháp.',
   INVALID_EXTENSION: 'Ngày gia hạn chưa hợp lệ. Kiểm tra mốc kết thúc hiện hành, ngày kết thúc mới và thời gian áp dụng.',
   EXTENSION_BASE_CHANGED: 'Mốc gia hạn đã thay đổi. Hãy tải lại hợp đồng và chọn mốc mới nhất.', EXTENSION_BASE_NOT_SIGNED: 'Phụ lục gia hạn trước đó cần được ký trước khi gửi ký phụ lục này.',
   APPENDIX_DATES_OUTSIDE_CONTRACT: 'Thời gian áp dụng phụ lục nằm ngoài thời hạn hợp đồng và phần gia hạn.',
