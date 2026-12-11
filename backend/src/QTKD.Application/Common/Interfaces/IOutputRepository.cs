@@ -13,6 +13,7 @@ public interface IOutputRepository
     Task<(IReadOnlyList<OutputListItem> Items, int Total)> List(Actor actor, OutputFilter filters, DateTime now, CancellationToken ct);
     Task<OutputListItem> Get(Actor actor, Guid lineId, DateTime now, CancellationToken ct);
     Task<FileMetadata> File(Actor actor, Guid lineId, Guid fileId, DateTime now, CancellationToken ct);
+    Task<FileMetadata> VersionEvidence(Guid lineId, Guid fileId, CancellationToken ct);
     Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, CancellationToken ct);
     Task<OutputPeriodDetail> Period(Actor actor, Guid id, DateTime now, CancellationToken ct);
     Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct);
@@ -27,6 +28,8 @@ public interface IOutputRepository
     Task<VolumeLine?> ReceivedAreaSource(Guid sourceId, CancellationToken ct);
     Task<VolumePeriod?> LockExistingPeriod(Guid contractId, string period, CancellationToken ct);
     void AddAreaSource(AreaOutputSource source);
+    /// <summary>The handover already using this document number for the contract in the billing period.</summary>
+    Task<AreaOutputSource?> AreaSourceWithReference(Guid areaId, Guid contractId, string reference, CancellationToken ct);
     Task<bool> IsLocked(Guid contractId, string period, CancellationToken ct);
     Task<VolumePeriod> LockForEntry(Guid contractId, string period, CancellationToken ct);
     Task<VolumePeriod> LockPeriod(Guid id, CancellationToken ct);
@@ -37,4 +40,25 @@ public interface IOutputRepository
     void AddSnapshot(VolumePeriodVersion snapshot);
     Task Notify(VolumePeriod period, Actor actor, string action, Guid? submitter, string text, bool missingPrice, DateTime now, CancellationToken ct);
     Task Save(CancellationToken ct);
+    Task<Guid?> ActiveUnlock(Guid period, CancellationToken ct);
+    Task<bool> UnlockIncludes(Guid unlock, Guid line, CancellationToken ct);
+    Task<IReadOnlyList<OutputUnlockSummary>> UnlockRequests(Actor actor, Guid? period, Guid? id, DateTime now, CancellationToken ct,
+        string? code = null, string? status = null, bool includeQueue = false);
+    Task<OutputUnlock> Unlock(Guid id, bool tracking, CancellationToken ct);
+    Task<OutputLockedVersion[]> LockedVersions(Guid period, CancellationToken ct, Actor? unlockViewer = null, DateTime? asOf = null);
+    Task<string> LockedSnapshot(Guid period, Guid version, CancellationToken ct);
+    Task<Dictionary<Guid, string>> PublicLineCodes(Guid[] ids, CancellationToken ct);
+    Task<OutputPaymentReference[]> PaymentReferences(Guid period, Guid[]? lines, CancellationToken ct);
+    Task<OutputPaymentReference[]> HistoryPaymentReferences(Actor actor, Guid period, Guid version, Guid? line, Guid? statement, CancellationToken ct);
+    Task<bool> HasPermission(Actor actor, string permission, CancellationToken ct);
+    Task<(Guid Id, Guid[] Lines)?> OverlappingUnlock(Guid period, Guid[] lines, CancellationToken ct);
+    Task<OutputUnlock[]> CurrentUnlocks(Guid period, Guid except, CancellationToken ct);
+    Task NotifyUnlock(OutputUnlock request, string action, string message, DateTime now, CancellationToken ct);
+    void AddUnlock(OutputUnlock request);
+    Task<string> HistoryAccess(Actor actor, Guid period, Guid? line, DateTime now, CancellationToken ct);
+    Task<Guid[]> VisibleHistoryLines(Actor actor, Guid period, Guid? line, DateTime now, CancellationToken ct);
+    Task<OutputVersionChange[]> VersionChanges(IReadOnlyDictionary<Guid, int> versions, CancellationToken ct);
+    Task<OutputLockBlocker[]> LockBlockers(Guid period, CancellationToken ct);
+    Task<OutputReconciliationHold?> OpenHold(Guid line, CancellationToken ct);
+    void AddHold(OutputReconciliationHold hold);
 }

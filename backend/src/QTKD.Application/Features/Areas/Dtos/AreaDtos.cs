@@ -224,33 +224,48 @@ public class SuspendedAreaDashboardDto
     public string? ChangedAt { get; set; }
 }
 
+public record AreaPriceListQuery(string? Customer = null, string? Service = null, string? Status = null);
+
 public class AreaPriceListDto
 {
     public string Code { get; set; } = string.Empty;
     public string Customer { get; set; } = string.Empty;
     public string Contract { get; set; } = string.Empty;
     public string Services { get; set; } = string.Empty;
+    public decimal UnitPrice { get; set; }
+    public string Unit { get; set; } = string.Empty;
     public string From { get; set; } = string.Empty;
     public string To { get; set; } = string.Empty;
     public string Status { get; set; } = "active";
 }
 
+public sealed record AreaContractQuery(bool IncludeChildren = false, string? Q = null, string? Status = null,
+    string? ContractType = null, string? RenewalStatus = null, bool ExpiringOnly = false, int Page = 1, int Size = 10);
+
+public sealed record AreaContractServiceDto(string ServiceName, string AreaCode);
+
 public class AreaContractItemDto
 {
     public string Code { get; set; } = string.Empty;
     public string Customer { get; set; } = string.Empty;
+    public string? CustomerCode { get; set; }
+    public string? TaxCode { get; set; }
+    public string? ContractType { get; set; }
+    public IReadOnlyList<AreaContractServiceDto> Services { get; set; } = [];
     public string From { get; set; } = string.Empty;
     public string To { get; set; } = string.Empty;
-    public decimal Volume { get; set; }
-    public string VolumeUnit { get; set; } = "container";
+    public string Status { get; set; } = string.Empty;
+    public string? RenewalStatus { get; set; }
+    public string Owner { get; set; } = string.Empty;
+    /// <summary>Set only for contracts expiring soon.</summary>
+    public int? DaysRemaining { get; set; }
+    public bool NeedsCoordination { get; set; }
+    /// <summary>The contract record itself can be opened.</summary>
+    public bool CanOpen { get; set; }
 }
 
-public class AreaOutputSummaryDto
-{
-    public string Period { get; set; } = string.Empty;
-    public int Lifts { get; set; }
-    public int StorageTeuDays { get; set; }
-}
+/// <summary>The out-of-scope counts are null for the limited information level.</summary>
+public sealed record AreaContractSummaryDto(int Active, int Expiring, int NeedsCoordination, int? OutOfScopeActive, int? OutOfScopeExpiring);
 
 public class AreaReferencesDto
 {
@@ -261,6 +276,79 @@ public class AreaReferencesDto
 
 public class AreaContractsDto
 {
+    /// <summary>"full" or "limited".</summary>
+    public string Level { get; set; } = "full";
+    public AreaContractSummaryDto Summary { get; set; } = new(0, 0, 0, null, null);
     public List<AreaContractItemDto> Items { get; set; } = new();
-    public AreaOutputSummaryDto? Output { get; set; }
+    public int Total { get; set; }
+    public int Page { get; set; } = 1;
+    public int Size { get; set; } = 10;
+}
+
+/// <summary>From/To are business-calendar dates, both inclusive.</summary>
+public sealed record AreaHistoryQuery(DateOnly? From = null, DateOnly? To = null, Guid? ActorId = null, string? Action = null,
+    int Page = 1, int Size = 20);
+
+public sealed record AreaHistoryExportRequest(string Format, DateOnly? From = null, DateOnly? To = null, Guid? ActorId = null,
+    string? Action = null);
+
+public sealed record AreaFieldChangeDto(string Field, string Label, string? Before, string? After);
+
+public sealed record AreaHistoryActorDto(Guid Id, string Code, string Name);
+
+public class AreaHistoryEventDto
+{
+    public string At { get; set; } = string.Empty;
+    public string? ActorCode { get; set; }
+    public string ActorName { get; set; } = string.Empty;
+    public string Action { get; set; } = string.Empty;
+    public string ActionLabel { get; set; } = string.Empty;
+    public string? StatusBefore { get; set; }
+    public string? StatusAfter { get; set; }
+    public List<AreaFieldChangeDto> Changes { get; set; } = [];
+    /// <summary>True for rows written before the old values were recorded.</summary>
+    public bool BeforeMissing { get; set; }
+    public string? Detail { get; set; }
+    public string? Reason { get; set; }
+    /// <summary>Code of the parent area whose change reached this area.</summary>
+    public string? InheritedFrom { get; set; }
+}
+
+public class AreaHistoryPageDto
+{
+    public int Total { get; set; }
+    public int Page { get; set; }
+    public int Size { get; set; }
+    public List<AreaHistoryActorDto> Actors { get; set; } = [];
+    public List<AreaHistoryEventDto> Items { get; set; } = [];
+}
+
+public sealed record AreaReportFile(byte[] Content, string FileName, string ContentType);
+
+/// <summary>From/To are billing periods (yyyy-MM), both inclusive; SubArea is the code of a sub-area of the area.</summary>
+public sealed record AreaOutputQuery(string? From = null, string? To = null, string? Customer = null, string? Service = null,
+    string? SubArea = null, bool IncludeChildren = false);
+
+public sealed record AreaOutputExportRequest(string Format, string? From = null, string? To = null, string? Customer = null,
+    string? Service = null, string? SubArea = null, bool IncludeChildren = false);
+
+public sealed record AreaOutputTotalDto(string Unit, decimal Quantity);
+
+public sealed record AreaOutputAreaOptionDto(string Code, string Name);
+
+/// <summary>PeriodStatus: open, reconciled or locked.</summary>
+public sealed record AreaOutputRowDto(string Period, string Customer, Guid ContractId, string Contract, string Service, decimal Quantity,
+    string Unit, Guid AreaId, string AreaCode, string AreaName, string PeriodStatus);
+
+public class AreaOutputsDto
+{
+    public string From { get; set; } = string.Empty;
+    public string To { get; set; } = string.Empty;
+    /// <summary>False when the viewer has no access to the output module, so contract numbers are not links.</summary>
+    public bool CanOpenOutputs { get; set; }
+    public List<AreaOutputTotalDto> Totals { get; set; } = [];
+    public List<string> Customers { get; set; } = [];
+    public List<string> Services { get; set; } = [];
+    public List<AreaOutputAreaOptionDto> SubAreas { get; set; } = [];
+    public List<AreaOutputRowDto> Items { get; set; } = [];
 }

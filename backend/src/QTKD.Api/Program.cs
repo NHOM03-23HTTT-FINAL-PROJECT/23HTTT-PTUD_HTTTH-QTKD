@@ -34,7 +34,11 @@ using TokenOptions = QTKD.Application.Features.Identity.TokenOptions;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 21 * 1024 * 1024);
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true).AddEnvironmentVariables();
-builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
+builder.Logging.AddSimpleConsole(options =>
+{
+    options.SingleLine = true;
+    options.TimestampFormat = "HH:mm:ss ";
+});
 builder.Services.AddOptions<TokenOptions>().BindConfiguration("Jwt").ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddOptions<DatabaseOptions>().BindConfiguration("ConnectionStrings").ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -59,6 +63,8 @@ builder.Services.AddSingleton<IPasswordRecoveryMailSender, SmtpPasswordRecoveryM
 builder.Services.AddSingleton<PasswordRecoveryQueue>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PasswordRecoveryQueue>());
 builder.Services.AddAuthOpenApi();
+builder.Services.AddOutputsOpenApi();
+builder.Services.AddPaymentsOpenApi();
 builder.Services.AddScoped<ContractApprovalService>();
 builder.Services.AddSingleton<WorkflowEngine>();
 builder.Services.AddScoped<ContractCoordinationService>();
@@ -139,6 +145,7 @@ builder.Services.AddScoped<ICurrentActor, CurrentActor>();
 builder.Services.AddScoped<IContractFileStorage>(_ => new ContractFileStorage(
     Path.GetFullPath(builder.Configuration["Storage:Root"] ?? Path.Combine(builder.Environment.ContentRootPath, ".data", "uploads"))));
 builder.Services.AddScoped<ContractService>();
+builder.Services.AddScoped<QTKD.Application.Features.Contracts.Renewals.ContractRenewalService>();
 builder.Services.AddScoped<ContractWithdrawalService>();
 builder.Services.AddScoped<AppendixService>();
 builder.Services.AddScoped<QTKD.Application.Features.ContractExits.ContractExitService>();
@@ -153,9 +160,12 @@ builder.Services.AddScoped<IOutputRepository, OutputRepository>();
 builder.Services.AddScoped<QTKD.Application.Features.ContractExits.IContractExitBasis, ContractExitBasisRepository>();
 builder.Services.AddScoped<QTKD.Application.Features.Outputs.OutputService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceConfirmationService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentCancellationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceApprovalService>();
 builder.Services.AddSingleton<QTKD.Application.Common.Interfaces.IPriceMailSender, QTKD.Infrastructure.Signatures.PriceMailSender>();
 builder.Services.AddScoped<EffectiveContractService>();
+builder.Services.AddScoped<BillingDossierService>();
+builder.Services.AddScoped<ContractVolumeService>();
 builder.Services.AddScoped<SigningService>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Signing").Get<SigningOptions>() ?? new SigningOptions());
 // The existing OTP relay can also deliver signing mail. An explicit SigningMail section owns
@@ -174,20 +184,27 @@ if (!builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddHostedService<SigningMailWorker>();
     builder.Services.AddHostedService<ContractLifecycleWorker>();
     builder.Services.AddHostedService<QTKD.Infrastructure.Contracts.ContractDeliveryWorker>();
+    builder.Services.AddHostedService<QTKD.Infrastructure.Payments.PaymentNoticeWorker>();
 }
 builder.Services.AddQtkdPersistence(
     sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Identity") ?? throw new InvalidOperationException("ConnectionStrings:Identity is required."),
     enumNames);
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentApprovalService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentIssueService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesManagerDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AccountingDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.LegalDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.BoardDashboardService>();
+builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AdminActivityService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsStaffDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.OperationsManagerDashboardService>();
 builder.Services.AddScoped<ICustomerStatusSource, PostgresCustomerStatusSource>();
+builder.Services.AddScoped<CustomerContractLookupService>();
 builder.Services.AddScoped<CustomerService>();
+builder.Services.AddScoped<CustomerHistoryService>();
 builder.Services.AddScoped<QTKD.Application.Features.Prices.PriceVersionService>();
 builder.Services.AddScoped<QTKD.Application.Features.Prices.IPriceRepository, QTKD.Infrastructure.Repositories.PriceRepository>();
 builder.Services.AddOptions<QTKD.Infrastructure.Pricing.PriceEffectivityOptions>().BindConfiguration("Pricing:Effectivity");
@@ -199,6 +216,15 @@ builder.Services.AddOptions<NotificationDeliveryOptions>().BindConfiguration("No
 builder.Services.AddHostedService<NotificationDeliveryWorker>();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<AreasService>();
+builder.Services.AddScoped<QTKD.Application.Features.Areas.Import.AreaImportService>();
+builder.Services.AddScoped<IAreaImportRepository, QTKD.Infrastructure.Repositories.AreaImportRepository>();
+builder.Services.AddSingleton<IAreaImportWorkbook, QTKD.Infrastructure.Reports.AreaImportWorkbook>();
+builder.Services.AddHttpClient<IAreaGeocoder, QTKD.Infrastructure.Reports.NominatimGeocoder>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Geocoding:BaseUrl"] ?? "https://nominatim.openstreetmap.org/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("QTKD-ERP/1.0");
+});
 
 var app = builder.Build();
 app.Use(async (context, next) =>
@@ -261,7 +287,12 @@ app.Use(async (context, next) =>
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();
-    app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "QTKD Authentication API"));
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "QTKD Authentication API");
+        options.SwaggerEndpoint("/openapi/outputs.json", "QTKD Outputs API");
+        options.SwaggerEndpoint("/openapi/payments.json", "QTKD Payments API");
+    });
 }
 app.UseCors();
 app.UseAuthentication();

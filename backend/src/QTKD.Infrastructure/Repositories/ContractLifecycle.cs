@@ -7,10 +7,12 @@ using QTKD.Domain.Contracts;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Notifications;
+using QTKD.Infrastructure.Repositories.Contracts;
 
 namespace QTKD.Infrastructure.Repositories;
 
-public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effectivity, TimeProvider clock)
+public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effectivity, ContractRenewalRepository renewals, TimeProvider clock)
 {
     public async Task Run(CancellationToken ct)
     {
@@ -39,14 +41,18 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
             var effects = await effectivity.Effects(id, ct);
             var terminated = await effectivity.TerminatedOn(id, ct) is not null;
             var end = await effectivity.End(id, parent.EndDate, effects, today, ct);
+            var before = parent.Status;
             Transition(parent, parent.StartDate, end, today, terminated: terminated);
             if (parent.Status == ContractStatus.Terminated) await ExpirePriceLists(id, end, ct);
+            if (before != ContractStatus.Expired && parent.Status == ContractStatus.Expired) await Expired(parent, effects, end, ct);
             var children = await db.Contracts.Where(c => c.ParentContractId == id && c.DocumentType == ContractDocumentType.Appendix).ToListAsync(ct);
             foreach (var child in children)
             {
                 var effect = effects.SingleOrDefault(a => a.Id == child.ContractId);
+                var was = child.Status;
                 if (effect is not null) Transition(child, effect.From, effect.Until is DateOnly until && until < end ? until : end, today,
                     canActivate: parent.Status == ContractStatus.Active);
+                if (was != ContractStatus.Active && child.Status == ContractStatus.Active) await Renewed(child, ct);
             }
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -85,6 +91,40 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
             if (list.AppliedTo > end && end >= list.AppliedFrom) list.AppliedTo = end;
             list.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         }
+    }
+
+    /// <summary>Tells the owner and Sales manager, sends the end notice once and closes any open renewal proposal.</summary>
+    private async Task Expired(Contract parent, IReadOnlyList<AppendixEffect> effects, DateOnly end, CancellationToken ct)
+    {
+        var contract = await renewals.ContractAsync(parent.ContractId, false, ct);
+        if (contract is null) return;
+        var pending = effects.Where(a => a.NewEnd > end && a.Reserves && !a.IsSigned).Select(a => a.Code).FirstOrDefault();
+        var message = NotificationKinds.ContractExpired(parent.ContractCode, end.AddDays(1).ToString("dd/MM/yyyy"), pending);
+        renewals.Notify(parent.OwnerId, parent.ContractId, message);
+        if (await renewals.SalesManagerAsync(parent.OwningDepartmentId, ct) is Guid manager && manager != parent.OwnerId)
+            renewals.Notify(manager, parent.ContractId, message);
+        if (!(await renewals.NoticesAsync(parent.ContractId, ct)).Any(n => n.Delivered))
+            await renewals.AddEndNoticeAsync(contract, null, ct);
+        if (await renewals.OpenProposalAsync(parent.ContractId, ct) is { } open)
+        {
+            var status = open.Status;
+            open.Status = RenewalProposalStatus.Closed;
+            open.CloseReason = "Hợp đồng đã hết hiệu lực.";
+            open.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+            open.Version++;
+            renewals.Audit(null, "RenewalProposal", open.ProposalId, "RENEWAL_CLOSED", status, open.Status, null, open.CloseReason);
+        }
+    }
+
+    private async Task Renewed(Contract appendix, CancellationToken ct)
+    {
+        var proposal = await db.Set<RenewalProposal>().SingleOrDefaultAsync(p => p.AppendixId == appendix.ContractId && p.Status == RenewalProposalStatus.Approved, ct);
+        if (proposal is null) return;
+        proposal.Status = RenewalProposalStatus.Renewed;
+        proposal.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        proposal.Version++;
+        renewals.Audit(null, "RenewalProposal", proposal.ProposalId, "RENEWAL_RENEWED", RenewalProposalStatus.Approved, proposal.Status,
+            new { appendixCode = appendix.ContractCode });
     }
 
     private void Transition(Contract document, DateOnly from, DateOnly end, DateOnly today, bool canActivate = true, bool terminated = false)

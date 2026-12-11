@@ -19,7 +19,7 @@ import {
 } from '../types/contract';
 
 type Options = { customers: Customer[]; areas: Area[]; services: ContractServiceOption[]; templates: ContractTemplate[]; contractTypes: string[] };
-type Filters = { areas: Area[]; contractTypes: string[]; coordinationDepartments: string[] };
+type Filters = { areas: Area[]; contractTypes: string[]; coordinationDepartments: string[]; owners: { id: string; name: string }[] };
 
 let options: Options = {
   customers: [],
@@ -33,6 +33,7 @@ let filters: Filters = {
   areas: [],
   contractTypes: [],
   coordinationDepartments: [],
+  owners: [],
 };
 
 const cache = new Map<string, Contract>();
@@ -115,6 +116,10 @@ export const contractsApi = {
 
   async getDetail(request: { code: string }) {
     return remember(await action<Contract>(`/contracts/${encodeURIComponent(request.code)}`));
+  },
+
+  async lockedVolumes(code: string) {
+    return action<{ periods: import('../types/contract').LockedVolumePeriod[] }>(`/contracts/${encodeURIComponent(code)}/locked-volumes`);
   },
 
   async update(request: UpdateContractRequest) {

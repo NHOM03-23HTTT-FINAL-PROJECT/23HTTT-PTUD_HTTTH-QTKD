@@ -5,10 +5,13 @@ namespace QTKD.Domain.Entities;
 public sealed class PaymentStatement
 {
     public Guid StatementId { get; set; }
+    public string Code { get; set; } = "";
     public Guid ContractId { get; set; }
     public string BillingPeriod { get; set; } = "";
     public Guid PriceListId { get; set; }
     public Guid VolumePeriodId { get; set; }
+    public Guid? VolumePeriodVersionId { get; set; }
+    public int VolumeRevision { get; set; }
     public string CustomerNameSnapshot { get; set; } = "";
     public string TaxCodeSnapshot { get; set; } = "";
     public string AddressSnapshot { get; set; } = "";
@@ -20,6 +23,11 @@ public sealed class PaymentStatement
     public Guid? OriginalStatementId { get; set; }
     public Guid CreatedBy { get; set; }
     public DateTime CreatedAt { get; set; }
+    public int Version { get; set; } = 1;
+    public string? SubmissionNote { get; set; }
     public DateTime? IssuedAt { get; set; }
+    public Guid? IssuedBy { get; set; }
+    public Guid? IssuedFileId { get; set; }
+    public string? IssuedFileSha256 { get; set; }
     public bool IsLocked { get; set; }
 }

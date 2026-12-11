@@ -45,6 +45,10 @@ public class ContractsController : ControllerBase
         await _service.Get(
             await _actor.Get(ct), code, ct);
 
+    [HttpGet("{code}/locked-volumes")]
+    public async Task<ContractVolumes> LockedVolumes(string code, [FromServices] ContractVolumeService volumes, CancellationToken ct) =>
+        await volumes.Get(await _actor.Get(ct), code, ct);
+
     [HttpPost]
     [Authorize(Policy = "contracts.create")]
     [Authorize(Policy = "customers.view")]

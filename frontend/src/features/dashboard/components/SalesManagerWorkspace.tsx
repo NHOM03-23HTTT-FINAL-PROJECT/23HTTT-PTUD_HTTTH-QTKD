@@ -1,4 +1,5 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { CurrentUser } from '@/app/providers/AuthProvider';
 import { ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
@@ -6,6 +7,7 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import type { ContractStatus } from '@/features/contracts/types/contract';
 import { CONTRACT_STATUS_BADGE } from '@/features/contracts/utils/contractStatus';
+import { renewalsApi, type PendingRenewal } from '@/features/contracts/api/renewalsApi';
 import { customersApi } from '@/features/customers/api/customersApi';
 import type { CustomerStatusDecisionItem } from '@/features/customers/types/customerList';
 import { formatDate } from '@/utils/format';
@@ -60,6 +62,32 @@ function RecentDecisionsCard({ user }: { user: CurrentUser }) {
   );
 }
 
+const RENEWAL_COLUMNS: Column<PendingRenewal>[] = [
+  { key: 'code', header: 'Đề xuất', width: 130, render: (row) => <Link to={ROUTES.renewalDetail(row.code)}>{row.code}</Link> },
+  { key: 'contract', header: 'Hợp đồng', render: (row) => <>{row.contractCode} · {row.customerName}</> },
+  { key: 'owner', header: 'Người phụ trách', width: 170, render: (row) => row.ownerName },
+  { key: 'end', header: 'Kết thúc mới', width: 120, render: (row) => formatDate(row.newEndDate) },
+  { key: 'debt', header: 'Công nợ', width: 150, render: (row) => row.overdueDebt ? <StatusBadge label="Quá hạn" tone="danger" /> : <StatusBadge label="Không quá hạn" tone="success" /> },
+];
+
+function PendingRenewalsCard() {
+  const [rows, setRows] = useState<PendingRenewal[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    renewalsApi.pending().then((next) => active && setRows(next)).catch(() => active && setFailed(true));
+    return () => { active = false; };
+  }, []);
+  return (
+    <TableCard title="Đề xuất gia hạn chờ quyết định" subtitle="Quyết định trước khi người phụ trách lập phụ lục gia hạn">
+      {failed ? <p className="pending-records__message">Không tải được đề xuất gia hạn.</p>
+        : rows === null ? <p className="pending-records__message">Đang tải…</p>
+        : rows.length === 0 ? <p className="pending-records__message">Không có đề xuất gia hạn chờ quyết định.</p>
+        : <DataTable columns={RENEWAL_COLUMNS} rows={rows} rowKey={(row) => row.code} />}
+    </TableCard>
+  );
+}
+
 export function SalesManagerWorkspace({ user, forbidden }: { user: CurrentUser; forbidden?: string }) {
   const { state, reload } = useWorkspaceData(user, salesDashboardApi.getManager);
   const data = state.kind === 'ready' ? state.data : null;
@@ -70,6 +98,7 @@ export function SalesManagerWorkspace({ user, forbidden }: { user: CurrentUser; 
         { label: 'HĐ/PL đang rà soát', value: String(data.counts.reviewing), hint: documentBreakdown(data.tasks.filter((task) => task.kind === 'Review')), icon: 'eye', to: `${ROUTES.approvalSales}?state=reviewing` },
         { label: 'Bảng giá chờ duyệt', value: String(data.counts.priceReview), hint: 'Chờ bạn duyệt', icon: 'list', to: `${ROUTES.priceLists}?trang-thai=cho-toi-xu-ly` },
         { label: 'HĐ/PL ở Pháp chế, BGĐ', value: String(data.counts.laterStep), hint: documentBreakdown(data.waiting.filter((row) => row.kind === 'Review')), icon: 'workflow', to: `${ROUTES.contracts}?status=later-step` },
+        { label: 'Hợp đồng sắp hết hạn', value: String(data.counts.expiring), hint: 'Còn tối đa 30 ngày', icon: 'clock', to: `${ROUTES.contracts}?status=expiring`, alert: data.counts.expiring > 0 },
         { label: 'Khách hàng tạm ngưng', value: String(data.counts.suspendedCustomers), hint: 'Chờ xem xét lại', icon: 'pause', to: `${ROUTES.customers}?trang-thai=suspended` },
       ]
     : [];
@@ -106,6 +135,7 @@ export function SalesManagerWorkspace({ user, forbidden }: { user: CurrentUser; 
               <TableCard title="Hợp đồng của phòng theo trạng thái" subtitle="Mỗi số mở danh sách đã lọc" viewAllTo={ROUTES.contracts}>
                 <DataTable columns={STATUS_COLUMNS} rows={data.contractsByStatus} rowKey={(row) => row.status} />
               </TableCard>
+              <PendingRenewalsCard />
               <RecentDecisionsCard user={user} />
               <SuspendedAreasCard user={user} />
             </div>

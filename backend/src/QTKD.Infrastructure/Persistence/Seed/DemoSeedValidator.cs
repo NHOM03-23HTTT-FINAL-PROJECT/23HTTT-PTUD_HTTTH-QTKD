@@ -19,7 +19,9 @@ public static partial class DemoSeedValidator
         {
             "contract_cancellation_request", "contract_delivery", "idempotency_request",
             "contract_appendix_detail", "signing_evidence", "mail_outbox", "price_list_customer_response",
-            "customer_contact", "area_output_source", "volume_line_version", "volume_period_version", "document_draft",
+            "customer_contact", "area_output_source", "volume_line_version", "volume_period_version", "document_draft", "area_import",
+            "output_unlock", "output_unlock_line", "output_unlock_evidence", "output_reconciliation_hold",
+            "renewal_proposal", "contract_non_renewal", "billing_line_mark",
             "contract_exit", "contract_exit_file", "contract_exit_task"
         };
 
@@ -161,7 +163,7 @@ public static partial class DemoSeedValidator
             Check(S(period, "contract_id") == S(statement, "contract_id"), "Payment volume contract mismatch");
             Check(S(period, "billing_period") == S(statement, "billing_period"), "Payment billing period mismatch");
             Check(S(period, "status") == "Locked", "Payment requires locked volume");
-            Check(S(statement, "status") != "Issued" || statement["is_locked"]?.GetValue<bool>() == true, "Issued payment is not locked");
+            Check(S(statement, "status") != "Issued" || (statement["is_locked"]?.GetValue<bool>() == true && S(statement, "issued_at") is not null), "Issued payment is not locked");
         }
     }
 

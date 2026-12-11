@@ -7,6 +7,7 @@ using QTKD.Infrastructure.Persistence;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 using QTKD.Infrastructure.Repositories;
+using QTKD.Infrastructure.Repositories.Contracts;
 using Area = QTKD.Domain.Entities.Area;
 using Service = QTKD.Domain.Entities.Service;
 using UserRole = QTKD.Domain.Identity.UserRole;
@@ -61,7 +62,7 @@ public sealed class ContractEffectivityRepositoryTests : IDisposable
     private Actor Actor => new(owner, "SalesStaff", department, "Sales owner");
     private AppendixEffectivity Effectivity => new(db, clock);
     private EffectiveContractRepository Repository => new(db, new ContractRepository(db), Effectivity);
-    private ContractLifecycle Lifecycle => new(db, Effectivity, clock);
+    private ContractLifecycle Lifecycle => new(db, Effectivity, new ContractRenewalRepository(db, Effectivity, clock), clock);
 
     private Contract Document(Guid id, string code, ContractStatus status, Guid? parentId = null) => new()
     {

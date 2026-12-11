@@ -1,3 +1,4 @@
+import { CONTRACT_STATUS_BADGE } from '@/features/contracts/utils/contractStatus';
 import { useState } from 'react';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
@@ -18,7 +19,7 @@ const SECTIONS: { key: SectionKey; label: string; defaultOn: boolean }[] = [
   { key: 'services', label: 'Dịch vụ khai thác', defaultOn: true },
   { key: 'staff', label: 'Nhân sự phụ trách', defaultOn: true },
   { key: 'priceLists', label: 'Bảng giá dịch vụ đang hiệu lực', defaultOn: true },
-  { key: 'contracts', label: 'Hợp đồng & sản lượng kỳ gần nhất', defaultOn: true },
+  { key: 'contracts', label: 'Hợp đồng liên kết', defaultOn: true },
   { key: 'history', label: 'Lịch sử biến động (Audit log)', defaultOn: false },
 ];
 
@@ -91,7 +92,7 @@ function buildProfileHtml(area: Area, chain: Area[], children: Area[], records: 
         s.status === 'ok'
           ? table(
               ['Mã bảng giá', 'Khách hàng · Hợp đồng', 'Dịch vụ', 'Hiệu lực'],
-              s.data.map((x) => [x.code, `${x.customer} · ${x.contract}`, x.services, `${formatDate(x.from)} – ${formatDate(x.to)}`]),
+              s.data.filter((x) => x.status === 'active').map((x) => [x.code, `${x.customer} · ${x.contract}`, x.services, `${formatDate(x.from)} – ${formatDate(x.to)}`]),
             )
           : unavailable('bảng giá')
       }`,
@@ -100,13 +101,15 @@ function buildProfileHtml(area: Area, chain: Area[], children: Area[], records: 
   if (sections.has('contracts')) {
     const s = records.contracts;
     parts.push(
-      `<h2>Hợp đồng &amp; sản lượng kỳ gần nhất</h2>${
-        s.status === 'ok'
-          ? `${s.data.output ? `<p>Kỳ ${escape(s.data.output.period)}: ${s.data.output.lifts.toLocaleString('vi-VN')} container nâng hạ · ${s.data.output.storageTeuDays.toLocaleString('vi-VN')} TEU-ngày lưu bãi</p>` : ''}${table(
-              ['Số hợp đồng', 'Khách hàng', 'Hiệu lực', 'Sản lượng'],
-              s.data.items.map((x) => [x.code, x.customer, `${formatDate(x.from)} – ${formatDate(x.to)}`, `${x.volume.toLocaleString('vi-VN')} ${x.volumeUnit}`]),
-            )}`
-          : unavailable('hợp đồng và sản lượng')
+      `<h2>Hợp đồng liên kết</h2>${
+        s.status !== 'ok'
+          ? unavailable('hợp đồng')
+          : !s.data
+            ? '<p class="muted">Bạn không có quyền xem hợp đồng.</p>'
+            : table(
+                ['Số hợp đồng', 'Khách hàng', 'Dịch vụ', 'Hiệu lực', 'Trạng thái'],
+                s.data.items.map((x) => [x.code, x.customer, x.services.map((v) => v.serviceName).join(', '), `${formatDate(x.from)} – ${formatDate(x.to)}`, CONTRACT_STATUS_BADGE[x.status].label]),
+              )
       }`,
     );
   }

@@ -1,0 +1,8 @@
+.billing-section { margin-top: 16px; }
+.billing-section h2 { display: flex; align-items: center; gap: 8px; }
+.billing-count { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--bg-subtle, #f1f5f9); color: var(--text-secondary, #475569); }
+.billing-plan { margin: 0; padding-left: 18px; font-size: 14px; display: grid; gap: 4px; }
+.billing-actions { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.billing-marks { border: 0; margin: 0 0 12px; padding: 0; display: flex; gap: 20px; font-size: 14px; }
+.billing-marks legend { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.billing-marks label { display: inline-flex; align-items: center; gap: 6px; }

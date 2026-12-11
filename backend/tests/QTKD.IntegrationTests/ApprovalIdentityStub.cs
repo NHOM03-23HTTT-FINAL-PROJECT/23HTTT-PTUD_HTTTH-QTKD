@@ -15,7 +15,10 @@ internal sealed class ApprovalIdentityStub(IReadOnlyDictionary<Guid, AuthUser> u
     public Task<SessionView> Session(Guid user, Guid session, bool activity, CancellationToken ct) => throw new NotSupportedException();
     public Task<AuthResult> ChangePassword(Guid user, Guid session, PasswordRequest request, string? token, string? ip, CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<AuthUser>> Users(CancellationToken ct) => throw new NotSupportedException();
-    public Task<AuthUser> CreateUser(CreateUserRequest request, CancellationToken ct) => throw new NotSupportedException();
+    public Task<AuthUser> CreateUser(Guid actor, CreateUserRequest request, string? key, string? ip, CancellationToken ct) => throw new NotSupportedException();
+    public Task<AuthUser> SuspendUser(Guid actor, Guid user, SuspendUserRequest request, string? ip, CancellationToken ct) => throw new NotSupportedException();
+    public Task<AuthUser> ReactivateUser(Guid actor, Guid user, ReactivateUserRequest request, string? ip, CancellationToken ct) => throw new NotSupportedException();
+    public Task<IReadOnlyList<UserStatusChange>> StatusHistory(Guid user, CancellationToken ct) => throw new NotSupportedException();
     public Task<AuthUser> UpdateUser(Guid actor, Guid user, UpdateUserRequest request, CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<Department>> Departments(CancellationToken ct) => throw new NotSupportedException();
     public Task<Department> SaveDepartment(Guid? id, DepartmentRequest request, CancellationToken ct) => throw new NotSupportedException();

@@ -58,9 +58,12 @@ public class CancellationDecision
 
 public class ContractQuery
 {
+    public const int ExpiryThresholdDays = 30;
     public string? DocumentType { get; set; } = "contract";
     public string? CustomerCode { get; set; }
     public Guid? OwnerId { get; set; }
+    /// <summary>Applies only with the expiring filter.</summary>
+    public string? RenewalStatus { get; set; }
     public DateOnly? EffectiveFrom { get; set; }
     public DateOnly? EffectiveTo { get; set; }
     public string? Keyword { get; set; } = string.Empty;

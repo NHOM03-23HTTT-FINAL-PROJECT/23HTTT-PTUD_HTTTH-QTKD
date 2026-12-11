@@ -125,6 +125,8 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
         if (lineId is not { } id) return null;
         var view = await repository.Get(actor, id, Now, ct);
         if (view.PeriodStatus == "Locked") throw new BusinessException("OUTPUT_LOCKED");
+        if (await repository.ActiveUnlock(view.PeriodId, ct) is { } unlock && !await repository.UnlockIncludes(unlock, id, ct))
+            throw new BusinessException("OUTPUT_UNLOCK_OUTSIDE_SCOPE", 403);
         return view.Version ?? throw new BusinessException("OUTPUT_STALE");
     }
 
@@ -145,7 +147,7 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
             return await repository.Write(async () =>
             {
                 var period = await repository.LockPeriod(view.PeriodId, ct);
-                Open(period);
+                await RequireOutputWrite(period, id, ct);
                 now = Now;
                 var line = await repository.Edit(actor, id, now, ct);
                 if (line.Version is null || line.Version != request.Version) throw new BusinessException("OUTPUT_STALE");
@@ -162,11 +164,11 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
                 Apply(line, input, facts!.Area, actor, now);
                 line.Version++;
                 var file = File(id, actor, staged, now);
-                repository.AddAdjustment(file, Version(line, file, actor, now, before, reason));
+                repository.AddAdjustment(file, Version(line, file, actor, now, before, reason, period.ActiveUnlockId));
                 InvalidateReview(period);
                 await repository.Save(ct);
                 await audit.AppendAsync(new AuditEntry(actor.Id, "OUTPUT_ADJUSTED", "VolumeLine", id,
-                    new { line.Version, period.Revision, reason }, null), ct);
+                    new { line.Version, period.Revision, reason, period.ActiveUnlockId }, null), ct);
                 if (drafts is not null) await drafts.DeleteAsync(actor.Id, DraftKeys.EditOutput(id), ct);
                 var result = await repository.Get(actor, id, now, ct);
                 keep = true;
@@ -210,18 +212,7 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
                     period.ReturnReason = reason;
                     break;
                 case "lock":
-                    var snapshot = new VolumePeriodVersion
-                    {
-                        VolumePeriodVersionId = Guid.NewGuid(), VolumePeriodId = id, Revision = period.Revision,
-                        LockedAt = now, LockedBy = actor.Id, Snapshot = JsonSerializer.Serialize(new
-                        {
-                            periodId = id, period.ContractId, period.BillingPeriod, period.Revision, current.Lines, current.Groups, current.Warnings,
-                        }, JsonOptions),
-                    };
-                    repository.AddSnapshot(snapshot);
-                    period.Status = VolumeStatus.Locked;
-                    period.LockedBy = actor.Id;
-                    period.LockedAt = now;
+                    ClosePeriod(period, current, actor, now);
                     break;
                 default: throw new ArgumentOutOfRangeException(nameof(action));
             }
@@ -333,6 +324,7 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
     private static void InvalidateReview(VolumePeriod period)
     {
         period.Revision++;
+        if (period.ActiveUnlockId.HasValue) return;
         period.Status = VolumeStatus.Draft;
         period.SubmittedRevision = null;
         period.SubmittedBy = null;
@@ -358,9 +350,10 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
         line.ServiceId, line.AreaId, line.AreaCodeSnapshot, line.AreaNameSnapshot, line.Quantity, line.Unit, line.PerformedAt,
         line.ConfirmationStatus, line.ConfirmedBy, line.ConfirmedAt, line.AreaSourceId, line.AreaSourceRevision,
     }, JsonOptions);
-    private static VolumeLineVersion Version(VolumeLine line, Attachment file, Actor actor, DateTime now, string? before = null, string? reason = null) => new()
+    private static VolumeLineVersion Version(VolumeLine line, Attachment file, Actor actor, DateTime now, string? before = null,
+        string? reason = null, Guid? unlock = null) => new()
     {
         VolumeLineId = line.VolumeLineId, Version = line.Version!.Value, BeforeData = before, AfterData = Snapshot(line),
-        AttachmentId = file.AttachmentId, Reason = reason, ChangedBy = actor.Id, ChangedAt = now,
+        AttachmentId = file.AttachmentId, Reason = reason, ChangedBy = actor.Id, ChangedAt = now, UnlockId = unlock,
     };
 }

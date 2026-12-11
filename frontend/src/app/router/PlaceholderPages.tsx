@@ -1,12 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useUnsavedChanges } from '@/app/providers/SessionProvider';
 import { ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { InputField } from '@/components/form/InputField';
 import { findNavItem } from '@/constants/navigation';
-import type { Permission } from '@/constants/roles';
 import { ROUTES } from '@/constants/routes';
 import { RequirePermission } from './guards';
 import './PlaceholderPages.css';
@@ -72,30 +71,6 @@ function UnsavedDraftProbe({ formName }: { formName: string }) {
         onChange={(e) => setDraftName(e.target.value)}
       />
     </section>
-  );
-}
-
-const RECORD_KINDS: Record<'contract' | 'payment', { name: string; permission: Permission; module: string }> = {
-  contract: { name: 'Hợp đồng', permission: 'contracts.view', module: 'Hợp đồng (CTR)' },
-  payment: { name: 'Bảng thanh toán', permission: 'payments.view', module: 'Thanh toán (PAY)' },
-};
-
-/** Đích của đường dẫn hồ sơ (ví dụ link trong email): kiểm tra quyền rồi hiển thị trang giữ chỗ. */
-export function RecordPlaceholderPage({ kind }: { kind: keyof typeof RECORD_KINDS }) {
-  const { code = '' } = useParams();
-  const config = RECORD_KINDS[kind];
-
-  return (
-    <RequirePermission permission={config.permission} label={`${config.name} ${code}`}>
-      <PlaceholderLayout
-        eyebrow={config.module}
-        title={`${config.name} ${code}`}
-      >
-        <Alert tone="info" title="Đã mở đúng hồ sơ được yêu cầu">
-          Màn hình chi tiết thuộc {config.module} chưa được xây dựng.
-        </Alert>
-      </PlaceholderLayout>
-    </RequirePermission>
   );
 }
 

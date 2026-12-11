@@ -1,0 +1,196 @@
+@startuml UC-CHUNG-07-xem-trang-lam-viec-theo-vai-tro
+' UC-CHUNG-07 – Xem trang làm việc theo vai trò
+' Nguồn: docs/specs/common/UC-CHUNG-07.md
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam TitleFontSize 16
+skinparam ArrowColor #32536C
+skinparam ActorBackgroundColor #E7F0F7
+skinparam ActorBorderColor #32536C
+skinparam BoundaryBackgroundColor #E7F0F7
+skinparam BoundaryBorderColor #32536C
+skinparam ControlBackgroundColor #E7F0F7
+skinparam ControlBorderColor #32536C
+skinparam DatabaseBackgroundColor #E7F0F7
+skinparam DatabaseBorderColor #32536C
+skinparam SequenceLifeLineBorderColor #32536C
+skinparam SequenceLifeLineBackgroundColor #D6E8F7
+skinparam SequenceGroupBorderColor #32536C
+skinparam SequenceGroupHeaderFontStyle bold
+
+title <b>UC-CHUNG-07 · Xem trang làm việc theo vai trò</b>
+hide footbox
+autonumber "<b>[000]"
+
+actor "Người dùng" as User
+boundary "Giao diện trang làm việc" as UI
+control "Dịch vụ trang làm việc" as Dash
+control "Dịch vụ hồ sơ liên quan" as Rec
+database "Cơ sở dữ liệu" as Db
+
+== Bước 1–5: Xác định vai trò, dựng khung trang ==
+
+activate User
+User -> UI : Đăng nhập thành công hoặc chọn "Bảng điều khiển"
+activate UI
+UI -> Dash : Yêu cầu khung trang làm việc bằng phiên đang dùng
+activate Dash
+Dash -> Db : Đọc vai trò, phòng ban, danh sách quyền, thời điểm đăng nhập trước
+activate Db
+Db --> Dash : Thông tin tài khoản và quyền
+deactivate Db
+alt E2 – Phiên hết hạn
+  Dash --> UI : Phiên không còn hiệu lực
+  UI --> User : Chuyển đến đăng nhập (UC-CHUNG-01); đăng nhập lại rồi mở lại trang làm việc
+  note over User, Db : Use case kết thúc
+else Phiên hợp lệ
+  Dash --> UI : Vai trò, quyền, số thông báo chưa đọc
+  deactivate Dash
+  UI -> UI : Chọn bố cục và màu phân hệ theo vai trò, dựng thanh bên theo quyền
+  alt A12 – Bị chuyển về do không đủ quyền với trang đã yêu cầu
+    UI --> User : Cảnh báo "Bạn không có quyền truy cập trang đã yêu cầu" kèm tên trang, đặt trên hàng thẻ KPI
+  else Vừa đăng nhập
+    UI --> User : Lời chào, họ tên, vai trò, phòng ban, ngày hiện tại; "Đăng nhập thành công" kèm lần đăng nhập trước
+  else Chọn "Bảng điều khiển"
+    UI --> User : Lời chào, họ tên, vai trò, phòng ban, ngày hiện tại
+  end
+  UI --> User : Số thông báo chưa đọc trên biểu tượng chuông (UC-CHUNG-05)
+
+  == Bước 6–7: Tải các khối (mỗi khối tải độc lập) ==
+
+  par Hàng thẻ KPI (tối đa 5 thẻ của vai trò)
+    UI -> Dash : Yêu cầu thẻ chỉ số của vai trò (A1–A10)
+    activate Dash
+    Dash -> Db : Đếm hồ sơ theo trạng thái trong phạm vi quyền, cảnh báo quá hạn / sắp đến hạn
+    activate Db
+    Db --> Dash : Số đếm từng thẻ
+    deactivate Db
+    alt E1 – Lỗi tải khối
+      Dash --> UI : Lỗi
+      UI --> User : "Không tải được dữ liệu" kèm nút "Tải lại"; các khối khác không bị ảnh hưởng
+    else Thành công
+      Dash --> UI : Thẻ chỉ số (thẻ cần hành động xếp trước thẻ thống kê)
+      UI --> User : Hiển thị hàng thẻ KPI, số 0 không cảnh báo
+    end
+    deactivate Dash
+  else Hồ sơ chờ tôi xử lý và Việc nên làm đầu tiên
+    UI -> Dash : Yêu cầu nhóm "Cần tôi xử lý" (tối đa 8 dòng, theo chip loại hồ sơ)
+    activate Dash
+    Dash -> Db : Đọc hồ sơ cần người dùng hành động, bước, tình trạng bước, phân công, ngày chờ
+    activate Db
+    Db --> Dash : Danh sách hồ sơ
+    deactivate Db
+    Dash -> Dash : Sắp xếp theo quy tắc ưu tiên (quá hạn → chờ phân công → giao cho tôi → bị trả về → việc chủ động)
+    alt E1 – Lỗi tải khối
+      Dash --> UI : Lỗi
+      UI --> User : Khối và thẻ "Việc nên làm đầu tiên" cùng báo lỗi, không kết luận "không có việc"
+    else A11 – Không có hồ sơ chờ xử lý
+      Dash --> UI : Danh sách rỗng
+      UI --> User : "Bạn không có hồ sơ chờ xử lý" ở thẻ "Việc nên làm đầu tiên" và khối hồ sơ chờ
+    else Có hồ sơ
+      Dash --> UI : Danh sách đã sắp xếp, số lượng theo loại hồ sơ
+      UI --> User : Thẻ "Việc nên làm đầu tiên" (dòng đầu), khối "Hồ sơ chờ tôi xử lý", chip loại hồ sơ kèm số lượng
+    end
+    deactivate Dash
+  else Đang chờ người khác
+    UI -> Dash : Yêu cầu nhóm "Đang chờ người khác" (tối đa 8 dòng)
+    activate Dash
+    Dash -> Db : Đọc hồ sơ do người dùng phụ trách / đã trình đang ở bước của người khác
+    activate Db
+    Db --> Dash : Hồ sơ, bước hiện tại, người đang xử lý, số ngày chờ
+    deactivate Db
+    alt E1 – Lỗi tải khối
+      Dash --> UI : Lỗi
+      UI --> User : "Không tải được dữ liệu" kèm nút "Tải lại"
+    else Thành công
+      Dash --> UI : Danh sách
+      UI --> User : Khối "Đang chờ người khác" kèm nút "Xem tiến độ"
+    end
+    deactivate Dash
+  else Khối riêng của vai trò và truy cập nhanh
+    UI -> Dash : Yêu cầu khối riêng theo vai trò (bảng gần đây, khối lượng theo người, tổng quan...)
+    activate Dash
+    Dash -> Db : Đọc dữ liệu trong phạm vi quyền của vai trò
+    activate Db
+    Db --> Dash : Dữ liệu khối riêng
+    deactivate Db
+    alt E1 – Lỗi tải khối
+      Dash --> UI : Lỗi
+      UI --> User : "Không tải được dữ liệu" kèm nút "Tải lại"
+    else Thành công
+      Dash --> UI : Dữ liệu khối riêng
+      UI --> User : Khối riêng và liên kết truy cập nhanh; khối không có quyền thì không hiển thị
+    end
+    deactivate Dash
+  end
+
+  == Bước 8–9: Mở hồ sơ, danh sách hoặc thao tác ==
+
+  alt Chọn dòng hồ sơ, chip loại hồ sơ, thẻ chỉ số hoặc liên kết truy cập nhanh
+    User -> UI : Chọn dòng hồ sơ / chip / thẻ chỉ số / liên kết
+    UI -> Rec : Kiểm tra hồ sơ còn tồn tại, quyền truy cập, trạng thái bước
+    activate Rec
+    Rec -> Db : Đọc hồ sơ trong phạm vi người dùng
+    activate Db
+    Db --> Rec : Hồ sơ và trạng thái mới nhất
+    deactivate Db
+    alt E4 – Không còn quyền với hồ sơ
+      Rec --> UI : Từ chối truy cập
+      UI --> User : "Bạn không có quyền truy cập nội dung này"; ở lại trang làm việc
+    else E3 – Bước đã hoàn thành, lượt duyệt kết thúc hoặc đã được phân công
+      Rec --> UI : Hồ sơ ở trạng thái mới nhất
+      UI --> User : Mở ở chế độ xem, không cho thao tác trên bước cũ
+      UI -> Dash : Tải lại khối tương ứng
+      Dash --> UI : Dữ liệu cập nhật
+    else E2 – Phiên hết hạn
+      Rec --> UI : Phiên không còn hiệu lực
+      UI --> User : Chuyển đến đăng nhập (UC-CHUNG-01)
+    else Hồ sơ hợp lệ
+      Rec --> UI : Hồ sơ được phép truy cập
+      UI --> User : Mở màn hình hồ sơ / danh sách đã lọc (số đếm khớp số dòng)
+    end
+    deactivate Rec
+  else A13 – Chọn biểu tượng chuông rồi chọn một thông báo
+    User -> UI : Chọn thông báo
+    UI --> User : Xử lý theo UC-CHUNG-05 từ bước 4
+  else A14 – Trưởng phòng Pháp chế / Tổng Giám đốc phân công hoặc tự nhận trên dòng Chờ phân công
+    User -> UI : Chọn "Phân công" hoặc "Tự nhận"
+    UI -> Dash : Yêu cầu danh sách người được chọn
+    activate Dash
+    Dash -> Db : Đọc người đang hoạt động, đúng vai trò và bộ phận của bước, khối lượng hiện tại
+    activate Db
+    Db --> Dash : Danh sách người đủ điều kiện
+    deactivate Db
+    Dash --> UI : Người được chọn kèm khối lượng
+    deactivate Dash
+    UI --> User : Hiển thị lựa chọn người duyệt (người nghỉ, bị khóa, khác bộ phận không có trong danh sách)
+    User -> UI : Xác nhận người được giao (hoặc "Tự nhận")
+    UI -> Dash : Yêu cầu ghi nhận phân công
+    activate Dash
+    Dash -> Db : Ghi người phân công, người được giao, thời điểm; kiểm tra hồ sơ chưa được phân công
+    activate Db
+    alt E5 – Người khác đã phân công trước
+      Db --> Dash : Hồ sơ đã có người được giao
+      Dash --> UI : Không ghi đè, kèm họ tên người đã được giao
+      UI --> User : "Hồ sơ đã được phân công cho <họ tên>"; tải lại danh sách
+    else Ghi nhận thành công
+      Db --> Dash : Đã lưu
+      Dash -> Db : Tạo thông báo cho người được giao
+      Dash --> UI : Phân công thành công
+      UI --> User : Dòng chuyển sang "Đang chờ người khác" (hoặc "Cần tôi xử lý" khi tự nhận); cập nhật thẻ chỉ số, khối lượng theo người, "Việc nên làm đầu tiên"
+    end
+    deactivate Db
+    deactivate Dash
+  end
+end
+deactivate UI
+deactivate User
+
+note over User, Db
+  Trang chỉ đọc dữ liệu trong phạm vi quyền của vai trò, không đổi dữ liệu nghiệp vụ, trạng thái hồ sơ,
+  người được phân công hay trạng thái đọc thông báo (trừ thao tác phân công ở A14).
+  Nội dung từng khối theo vai trò: A1 NV Kinh doanh, A2 TP Kinh doanh, A3 NV Khai thác, A4 TP Khai thác,
+  A5 Kế toán, A6 NV Pháp chế, A7 TP Pháp chế, A8 Ban Giám đốc, A9 Tổng Giám đốc, A10 Quản trị hệ thống.
+end note
+
+@enduml

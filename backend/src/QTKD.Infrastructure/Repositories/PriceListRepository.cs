@@ -5,6 +5,7 @@ using QTKD.Application.Features.Pricing;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Notifications;
 using QTKD.Infrastructure.Persistence;
 using Area = QTKD.Domain.Entities.Area;
 using Service = QTKD.Domain.Entities.Service;
@@ -13,7 +14,7 @@ using UserAccount = QTKD.Domain.Identity.UserAccount;
 namespace QTKD.Infrastructure.Repositories;
 
 /// <summary>SYS-PRC-01 data access. Contract scope mirrors the appendix repository: staff see their own contracts, managers their department's.</summary>
-public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : IPriceListRepository
+public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : IPriceListRepository, IAreaPriceListSource
 {
     public const string CancellationNotice = "PriceListCancelled";
     private static readonly PriceListStatus[] Ended = [PriceListStatus.Cancelled, PriceListStatus.Superseded, PriceListStatus.Expired];
@@ -110,6 +111,12 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
         return await Load(ScopedLists(actor), ct);
     }
 
+    // Accounting has no contract scope; a list becomes Effective only after it has been sent to them.
+    public async Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct) =>
+        actor.Role == "Accountant"
+            ? await Load(db.Set<PriceList>().AsNoTracking().Where(p => p.Status == PriceListStatus.Effective), ct)
+            : await ListAsync(actor, ct);
+
     public async Task<CustomerContact> CustomerContactAsync(string customerCode, CancellationToken ct)
     {
         var c = await db.Set<Customer>().AsNoTracking().Where(x => x.CustomerCode == customerCode)
@@ -136,6 +143,16 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
                                    r.DocumentContentType, r.DocumentSize, r.Snapshot, r.RecordedAt, u.FullName))
             .ToListAsync(ct);
         return new PriceActivity(sends, responses);
+    }
+
+    public async Task<PriceLink?> LinkAsync(Guid sendId, CancellationToken ct)
+    {
+        var send = await db.Set<MailOutbox>().AsNoTracking()
+            .Where(m => m.Id == sendId && m.Purpose == SendPurpose && m.Channel == "Email" && m.PriceListId != null && m.CreatedBy != null)
+            .Select(m => new { PriceListId = m.PriceListId!.Value, SenderId = m.CreatedBy!.Value }).SingleOrDefaultAsync(ct);
+        if (send == null) return null;
+        var list = (await Load(db.Set<PriceList>().AsNoTracking().Where(p => p.PriceListId == send.PriceListId), ct)).SingleOrDefault();
+        return list == null ? null : new PriceLink(list, send.SenderId);
     }
 
     public async Task<PriceListResponse?> ResponseAsync(Guid priceListId, Guid responseId, CancellationToken ct) =>
@@ -206,7 +223,7 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
         await tx.CommitAsync(ct);
     }
 
-    public async Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct)
+    public async Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct, Guid? onlySendId = null, string? notice = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockAndCheckAsync(priceListId, version, ct);
@@ -214,8 +231,17 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
             .Where(m => m.Purpose == SendPurpose && m.PriceListId == priceListId && m.ContentVersion == version)
             .OrderByDescending(m => m.CreatedAt).Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct)
             ?? throw new BusinessException("NOT_SENT", 409, new { message = "Chưa gửi bảng giá này cho khách hàng." });
+        if (onlySendId != null && (sendId != onlySendId || await db.Set<PriceListCustomerResponse>().AnyAsync(x => x.MailOutboxId == sendId, ct)))
+            throw new BusinessException("LINK_CLOSED", 410);
         response.MailOutboxId = sendId;
         db.Add(response);
+        if (notice != null)
+            db.Notifications.Add(new Notification
+            {
+                NotificationId = Guid.NewGuid(), RecipientId = response.RecordedBy, RecordType = RecordType.PriceList, RecordId = priceListId,
+                Content = notice, SourceEventKey = $"price:response:{response.PriceListCustomerResponseId}", SendStatus = SendStatus.Pending,
+                CreatedAt = response.RecordedAt
+            });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
     }

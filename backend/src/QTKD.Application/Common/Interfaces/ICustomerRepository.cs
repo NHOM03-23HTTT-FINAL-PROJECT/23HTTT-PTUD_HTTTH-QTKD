@@ -21,6 +21,7 @@ public interface ICustomerRepository
     Task SaveReceipt(Guid actor, string operation, string key, string hash, Guid customer, string response, CancellationToken ct);
     Task<CustomerRecord?> Find(CustomerActor viewer, string code, bool forUpdate, CancellationToken ct);
     Task<CustomerRecord?> Find(CustomerActor viewer, Guid id, CancellationToken ct);
+    Task<CustomerRecord?> FindForContractReader(QTKD.Domain.Contracts.Actor reader, string code, CancellationToken ct);
     Task<(CustomerRecord[] Items, int Total)> Search(CustomerActor viewer, string term, string status, string sort, int page, int size, CancellationToken ct);
     Task<CustomerAuditRecord[]> History(Guid customer, CancellationToken ct);
     Task<CustomerDecision[]> Decisions(Guid customer, CancellationToken ct);

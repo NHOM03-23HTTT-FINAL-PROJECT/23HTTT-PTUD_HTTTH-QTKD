@@ -55,6 +55,22 @@ public sealed class AuditLogRepositorySqliteTests : IDisposable
         Guid? entity = null, string? action = null, int page = 1, int size = 20) => new(from, to, actor, type, entity, action, page, size);
 
     [Fact]
+    public async Task Department_filter_uses_the_actors_current_department()
+    {
+        var sales = Guid.NewGuid();
+        db.Set<UserAccount>().Single(u => u.UserId == alice).DepartmentId = sales;
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        Add(alice, "LOGIN_SUCCESS", 1);
+        Add(bob, "LOGIN_SUCCESS", 2);
+
+        var (items, total) = await new AuditLogRepository(db)
+            .SearchAsync(new AuditQuery(null, null, null, null, null, null, 1, 20, sales), default);
+
+        Assert.Equal((1, alice), (total, items.Single().ActorId));
+    }
+
+    [Fact]
     public async Task Search_filters_newest_first_with_actor_name_and_pages()
     {
         var old = Add(alice, "CONTRACT_CREATED", 1);
@@ -96,6 +112,27 @@ public sealed class AuditLogRepositorySqliteTests : IDisposable
         Assert.Equal("HD-000001", (await repository.FindAsync(contractLog.LogId, default))!.EntityCode);
         Assert.Equal("KV-01", (await repository.FindAsync(areaLog.LogId, default))!.EntityCode);
         Assert.Null((await repository.FindAsync(goneLog.LogId, default))!.EntityCode);
+    }
+
+    [Fact]
+    public async Task Object_code_filter_ignores_case_and_covers_price_lists()
+    {
+        var priceList = Guid.NewGuid();
+        db.Set<QTKD.Domain.Entities.Contract>().Add(new() { ContractId = contract, ContractCode = "HD-000001", Title = "HĐ" });
+        db.Set<PriceList>().Add(new() { PriceListId = priceList, PriceListCode = "BG-000001", ContractId = contract });
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        var contractLog = Add(alice, "CONTRACT_SUBMITTED", 1);
+        var priceLog = Add(alice, "PRICE_LIST_CREATED", 2, "PriceList", priceList);
+
+        var repository = new AuditLogRepository(db);
+        var (byContract, _) = await repository.SearchAsync(Query() with { ObjectCode = "hd-000001" }, default);
+        var (byPriceList, _) = await repository.SearchAsync(Query() with { ObjectCode = "BG-000001" }, default);
+        var (unknown, total) = await repository.SearchAsync(Query() with { ObjectCode = "HD-999999" }, default);
+
+        Assert.Equal([contractLog.LogId], byContract.Select(i => i.Id));
+        Assert.Equal((priceLog.LogId, "BG-000001"), (byPriceList.Single().Id, byPriceList.Single().EntityCode));
+        Assert.Equal((0, 0), (unknown.Count, total));
     }
 
     [Fact]

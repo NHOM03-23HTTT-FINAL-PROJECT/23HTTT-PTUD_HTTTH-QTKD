@@ -207,7 +207,15 @@ export type ContractListItem = Pick<
   | 'status'
   | 'ownerName'
   | 'updatedAt'
-  > & { stepLabel?: string; areaCodes: string[]; documentType?: 'contract' | 'appendix'; parentCode?: string | null };
+  > & { stepLabel?: string; areaCodes: string[]; documentType?: 'contract' | 'appendix'; parentCode?: string | null; daysRemaining?: number | null; renewalStatus?: RenewalStatus | null };
+
+export type RenewalStatus = 'none' | 'proposing' | 'approved' | 'appendix-in-progress' | 'renewed' | 'not-renewed';
+
+export type LockedVolumePeriod = {
+  billingPeriod: string;
+  lockedAt: string;
+  lines: { service: string; unit: string; quantity: number }[];
+};
 
 export type ContractScope = 'own' | 'department' | 'granted' | 'assigned';
 
@@ -217,6 +225,8 @@ export type ContractListQuery = {
   status: ContractStatusFilter | '';
   areaCode: string;
   contractType: string;
+  ownerId?: string;
+  renewalStatus?: RenewalStatus | '';
   page: number;
   size: number;
 };

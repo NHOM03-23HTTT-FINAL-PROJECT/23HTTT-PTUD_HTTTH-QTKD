@@ -7,6 +7,7 @@ import { ROUTES } from '@/constants/routes';
 import { approvalReviewPath } from '@/features/contracts/api/approvalApi';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
 import { boardDashboardApi, type BoardDashboard, type BoardDecision, type BoardPendingContract, type BoardUnassigned } from '../api/boardDashboardApi';
+import { OutputUnlockQueueCard } from '@/features/outputs/components/OutputUnlockQueueCard';
 import type { SalesProgressState } from '../api/salesDashboardApi';
 import type { ActivityItem, Badge, ContractProgress, StatItem } from '../types/dashboard';
 import { useSelfAssign, WorkloadCard } from './assignmentShared';
@@ -194,10 +195,13 @@ export function BoardWorkspace({ user, forbidden, chair = false }: { user: Curre
       />
       <WorkspaceNotices forbidden={forbidden} state={state} onRetry={reload} />
       {notice && <Alert tone={notice.tone} title={notice.message} />}
+      {data && <>
+        <StatGrid stats={stats} />
+        <FirstTaskCard task={data.tasks[0]} />
+      </>}
+      {!forbidden && user.permissions.has('outputs.view') && user.permissions.has('outputs.unlock.decide') && <OutputUnlockQueueCard />}
       {data && (
         <>
-          <StatGrid stats={stats} />
-          <FirstTaskCard task={data.tasks[0]} />
           <TaskQueueCard
             tasks={data.tasks}
             types={['Contract', 'Appendix', 'TerminationDocument', 'PriceList', 'PaymentStatement', 'CancelRequest']}

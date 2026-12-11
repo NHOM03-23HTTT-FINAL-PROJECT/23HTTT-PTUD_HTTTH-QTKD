@@ -34,15 +34,21 @@ public static class QtkdPersistence
         services.AddScoped<ISalesDashboardRepository, SalesDashboardRepository>();
         services.AddScoped<ISalesManagerDashboardRepository, SalesManagerDashboardRepository>();
         services.AddScoped<IAccountingDashboardRepository, AccountingDashboardRepository>();
+        services.AddScoped<IAreaPriceListSource, PriceListRepository>();
         services.AddScoped<ILegalDashboardRepository, LegalDashboardRepository>();
         services.AddScoped<IAdminDashboardRepository, AdminDashboardRepository>();
         services.AddScoped<IBoardDashboardRepository, BoardDashboardRepository>();
         services.AddScoped<IOperationsDashboardRepository, OperationsDashboardRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
+        services.AddScoped<ICustomerHistoryRepository, CustomerHistoryRepository>();
         services.AddScoped<INotificationDeliveryRepository, NotificationDeliveryRepository>();
+        services.AddScoped<IBillingDossierRepository, BillingDossierRepository>();
         services.AddScoped<ContractRepository>();
         services.AddScoped<IContractRepository>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IContractManagementRepository>(sp => sp.GetRequiredService<ContractRepository>());
+        services.AddScoped<IAreaContractSource>(sp => sp.GetRequiredService<ContractRepository>());
+        services.AddScoped<ICustomerContractLookupRepository>(sp => sp.GetRequiredService<ContractRepository>());
+        services.AddScoped<IAreaOutputSource, AreaOutputReads>();
         services.AddScoped<IAppendixRepository, AppendixRepository>();
         services.AddScoped<QTKD.Application.Features.ContractExits.IContractExitRepository, ContractExitRepository>();
         services.AddScoped<QTKD.Application.Features.ContractExits.IContractExitContext, ContractExitContextRepository>();
@@ -50,17 +56,23 @@ public static class QtkdPersistence
         services.AddScoped<AppendixEffectivity>();
         services.AddScoped<IAppendixEffectivity>(sp => sp.GetRequiredService<AppendixEffectivity>());
         services.AddScoped<IPriceListRepository, PriceListRepository>();
+        services.AddScoped<IPaymentCancellationRepository, PaymentCancellationRepository>();
         services.AddScoped<IPriceApprovalRepository, PriceApprovalRepository>();
         services.AddScoped<IContractWithdrawalRepository, ContractWithdrawalRepository>();
         services.AddScoped<IContractEffectiveRepository, EffectiveContractRepository>();
+        services.AddScoped<IContractVolumeRepository, ContractVolumeRepository>();
         services.AddScoped<ContractLifecycle>();
+        services.AddScoped<QTKD.Infrastructure.Repositories.Contracts.ContractRenewalRepository>();
+        services.AddScoped<IContractRenewalRepository>(sp => sp.GetRequiredService<QTKD.Infrastructure.Repositories.Contracts.ContractRenewalRepository>());
         services.AddScoped<ISigningRepository, SigningRepository>();
         services.AddScoped<IApprovalAssignmentRepository, ApprovalAssignmentRepository>();
         services.AddScoped<IApprovalStore, ContractApprovalRepository>();
         services.AddScoped<IContractCoordinationRepository, ContractCoordinationRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IIdentityRepository, IdentityRepository>();
         services.AddScoped<IAreaRepository, AreaRepository>();
+        services.AddSingleton<IReportWriter, QTKD.Infrastructure.Reports.ReportWriter>();
         return services;
     }
 

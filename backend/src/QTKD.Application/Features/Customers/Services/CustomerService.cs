@@ -81,7 +81,7 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
         string? reason, CancellationToken ct, object? decision = null) =>
         repository.Audit(new(actor, after.Id, "Customer", action, before?.Status, after.Status,
             before is null ? null : Snapshot(before), Snapshot(after, decision), reason), ct);
-    private static CustomerHistory ReadHistory(CustomerAuditRecord record)
+    internal static CustomerHistory ReadHistory(CustomerAuditRecord record)
     {
         using var afterDocument = JsonDocument.Parse(record.ValueAfter!);
         var after = afterDocument.RootElement;
@@ -131,12 +131,21 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
             before is { } b && b.TryGetProperty("version", out var version) ? version.GetInt32() : null,
             note, changes.Count == 0 ? null : changes.ToArray());
     }
-    private static string Fold(string value) => new string(value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD)
+    internal static string Fold(string value) => new string(value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD)
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
         .Select(c => c == 'đ' ? 'd' : c).ToArray()).Normalize(NormalizationForm.FormC);
 
     public async Task<CustomerView> Get(Guid actorId, string code, CancellationToken ct) =>
         await View(await Find(await Actor(actorId, ct), code, ct), ct);
+
+    /// <summary>Identity and contact only, without history or status decisions.</summary>
+    public async Task<CustomerView> GetForContractReader(QTKD.Domain.Contracts.Actor reader, string code, CancellationToken ct)
+    {
+        var row = await repository.FindForContractReader(reader, Code(code), ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        return new(row.Code, row.Name, row.TaxCode, row.Address, row.Representative, row.ContactName, row.ContactTitle,
+            row.Phone, row.Email, row.Group, row.Services, Status(row.Status), row.OwnerId, row.OwnerName, row.Version,
+            row.CreatedAt, row.CreatedBy, [], row.LegacyInterestedServices, []);
+    }
 
     public async Task<CustomerSearchResult> Search(Guid actorId, string? keyword, string? status, string? sort, int page, int size, CancellationToken ct)
     {

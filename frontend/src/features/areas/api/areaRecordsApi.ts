@@ -1,14 +1,15 @@
-import { apiRequest } from '@/lib/http/client';
+import { ApiError, apiRequest } from '@/lib/http/client';
 import {
   AreaRecordsError,
-  type AreaContract,
+  type AreaContractList,
+  type AreaContractQuery,
   type AreaPriceList,
   type AreaRecordData,
   type AreaRecordGroup,
   type AreaService,
   type AreaStaff,
 } from '../types/area';
-import type { AreaContractsServerDto, AreaPriceListServerDto, AreaServerDto } from './areaDto';
+import type { AreaPriceListServerDto, AreaServerDto } from './areaDto';
 
 /** Giá trị mặc định khi BE chưa trả nhóm dịch vụ / ngày bắt đầu / điện thoại của dòng liên kết. */
 const DEFAULT_SERVICE_GROUP = 'Dịch vụ cảng';
@@ -46,48 +47,53 @@ async function priceLists(areaId: string): Promise<AreaPriceList[]> {
     customer: p.customer,
     contract: p.contract,
     services: p.services,
+    unitPrice: p.unitPrice,
+    unit: p.unit,
     from: p.from,
     to: p.to,
-    status: p.status === 'approved' ? 'approved' : 'active',
+    status: p.status as AreaPriceList['status'],
   }));
 }
 
-async function contracts(areaId: string): Promise<AreaRecordData['contracts']> {
-  const res = await apiRequest<AreaContractsServerDto>(`${path(areaId)}/contracts`);
-  return {
-    items: (res?.items ?? []).map((c) => ({
-      code: c.code,
-      customer: c.customer,
-      from: c.from,
-      to: c.to,
-      volume: Number(c.volume || 0),
-      volumeUnit: (c.volumeUnit || 'container') as AreaContract['volumeUnit'],
-    })),
-    output: res?.output
-      ? {
-          period: res.output.period || '10/2026',
-          lifts: Number(res.output.lifts || 0),
-          storageTeuDays: Number(res.output.storageTeuDays || 0),
-          periods: Number(res.output.periods || 1),
-        }
-      : null,
-  };
+/** null khi người dùng không có quyền xem hợp đồng. */
+export async function fetchAreaContracts(areaId: string, query: Partial<AreaContractQuery>): Promise<AreaContractList | null> {
+  const params = new URLSearchParams();
+  Object.entries(query).forEach(([key, value]) => value && params.set(key, String(value)));
+  try {
+    return await apiRequest<AreaContractList>(`${path(areaId)}/contracts?${params}`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return null;
+    throw error;
+  }
+}
+
+/** Gộp mọi trang, cho số trên tab, file lý lịch và danh sách loại hợp đồng để lọc. */
+export async function fetchAllAreaContracts(areaId: string, includeChildren = false): Promise<AreaContractList | null> {
+  const result = await fetchAreaContracts(areaId, { includeChildren, size: 20 });
+  for (let page = 2; result && result.items.length < result.total; page++) {
+    const next = await fetchAreaContracts(areaId, { includeChildren, size: 20, page });
+    if (!next?.items.length) break;
+    result.items.push(...next.items);
+  }
+  return result;
 }
 
 /** UC-ARE-13: một nhóm thông tin liên kết của khu vực; lỗi tải trả nhóm rỗng để các nhóm khác vẫn hiển thị. */
 export async function loadAreaRecords<G extends AreaRecordGroup>(areaId: string, group: G): Promise<AreaRecordData[G]> {
-  const empty: AreaRecordData = { services: [], staff: [], priceLists: [], contracts: { items: [], output: null } };
+  const empty: AreaRecordData = { services: [], staff: [], priceLists: [], contracts: null };
   const loaders: { [K in AreaRecordGroup]: () => Promise<AreaRecordData[K]> } = {
     services: () => services(areaId),
     staff: () => staff(areaId),
     priceLists: () => priceLists(areaId),
-    contracts: () => contracts(areaId),
+    contracts: () => fetchAllAreaContracts(areaId),
   };
   const load = loaders[group] as (() => Promise<AreaRecordData[G]>) | undefined;
   if (!load) throw new AreaRecordsError(group);
   try {
     return await load();
   } catch {
+    // Bảng giá, hợp đồng không được hiện "chưa có dữ liệu" khi thật ra tải lỗi.
+    if (group === 'priceLists' || group === 'contracts') throw new AreaRecordsError(group);
     return empty[group];
   }
 }

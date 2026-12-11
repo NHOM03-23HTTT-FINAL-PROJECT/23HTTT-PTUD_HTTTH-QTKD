@@ -5,6 +5,7 @@ import { approvalApi, approvalReviewPath } from '@/features/contracts/api/approv
 import { documentRequest } from '@/features/contracts/api/documentApi';
 import { customersApi } from '@/features/customers/api/customersApi';
 import { outputsApi } from '@/features/outputs/api/outputsApi';
+import { paymentsApi } from '@/features/payments/api/paymentsApi';
 import { ApiError as ContractApiError } from '@/features/contracts/api/contractHttp';
 import { ApiError } from '@/lib/http/client';
 import type { ApprovalStepKey } from '@/features/contracts/types/contract';
@@ -26,6 +27,7 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   CancellationRequest: 'Đề nghị hủy hồ sơ',
   ContractExit: 'Xử lý hủy ngang hoặc chấm dứt',
   AreaStatusChanged: 'Khu vực thay đổi trạng thái',
+  VolumeReconciliation: 'Xác nhận sản lượng',
 };
 
 export const RECORD_LABELS: Record<NotificationRecordType, string> = {
@@ -71,6 +73,15 @@ export function notificationTarget(
     } };
   }
   if (item.recordType === 'VolumePeriod' && user.permissions.has('outputs.view')) {
+    if (user.permissions.has('outputs.unlock.decide')) {
+      return { path: `${ROUTES.outputUnlocks}?period=${item.recordId}`, verify: async () => {
+        try { return await outputsApi.unlockRequests(item.recordId); }
+        catch (error) {
+          if (error instanceof ContractApiError) throw new ApiError(error.status, error.code);
+          throw error;
+        }
+      } };
+    }
     return { path: ROUTES.outputPeriod(item.recordId), verify: async () => {
       try { return await outputsApi.period(item.recordId); }
       catch (error) {
@@ -82,9 +93,33 @@ export function notificationTarget(
   if (item.recordType === 'Area') {
     return user.permissions.has('areas.view') && item.recordCode ? { path: ROUTES.areaDetail(item.recordCode) } : null;
   }
+  if (item.recordType === 'PaymentStatement') {
+    if (item.kind === 'CancellationRequest')
+      return user.permissions.has('payments.cancel') || user.permissions.has('payments.cancel-approve')
+        ? { path: ROUTES.paymentCancellationDetail(item.recordId) } : null;
+    if (item.kind === 'VolumeReconciliation' && item.recordTitle) {
+      if (user.permissions.has('payments.confirm-volume')) return { path: ROUTES.volumeReview(item.recordTitle) };
+      return user.permissions.has('payments.view') ? { path: ROUTES.paymentDetail(item.recordTitle) } : null;
+    }
+    if (item.kind === 'AssignmentRevoked') return null;
+    const code = item.recordCode ?? item.recordTitle;
+    if (!code || !/^BTT-\d{4}-\d{3,}$/.test(code) || !user.permissions.has('payments.view')) return null;
+    return {
+      path: ROUTES.paymentDetail(code),
+      verify: async () => {
+        try {
+          return await paymentsApi.get(code);
+        } catch (error) {
+          if (error instanceof ContractApiError) throw new ApiError(error.status, error.code);
+          throw error;
+        }
+      },
+    };
+  }
   if (item.recordType === 'Contract' && item.kind === 'AreaStatusChanged') {
     return user.permissions.has('contracts.view') && item.recordCode ? { path: ROUTES.contractDetail(item.recordCode) } : null;
   }
+
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
   if (item.kind === 'ContractExit') return { path: ROUTES.contractExits };
   if (item.kind === 'SigningAssigned' || item.kind === 'SigningReady') return user.permissions.has('contracts.view') ? { path: ROUTES.signingInbox } : null;

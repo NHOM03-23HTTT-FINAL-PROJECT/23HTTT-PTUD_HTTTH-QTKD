@@ -199,3 +199,130 @@
   color: var(--text-secondary);
 }
 
+
+.area-price-active td {
+  background: var(--bg-success-subtle, #f0fdf4);
+}
+
+.area-import__template {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+}
+
+.area-import__template div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.area-import__template small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.area-import__drop {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 24px 16px;
+  border: 1px dashed var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.area-import__drop svg {
+  color: var(--text-secondary);
+}
+
+.area-import__drop small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.area-import__drop--error {
+  border-color: var(--status-danger);
+}
+
+.area-import .alert {
+  margin-top: 16px;
+}
+
+.area-import__error,
+.area-import__drop small.area-import__error {
+  color: var(--status-danger);
+}
+
+.area-import__stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.area-import__stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.area-import__stats strong {
+  color: var(--text-primary);
+  font-size: 18px;
+}
+
+.area-import__stats .area-import__stat--valid {
+  background: var(--status-success-soft);
+}
+
+.area-import__stats .area-import__stat--error {
+  background: var(--status-danger-soft);
+}
+
+.area-import__table {
+  max-height: 420px;
+  margin-top: 16px;
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+}
+
+.area-import__table .lookup-table {
+  border: 0;
+}
+
+.area-import__row--error td {
+  background: var(--status-danger-soft);
+}
+
+.area-import__report {
+  margin-right: auto;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.area-import__report:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

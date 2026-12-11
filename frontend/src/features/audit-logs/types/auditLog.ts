@@ -7,7 +7,7 @@ export type AuditLogItem = {
   action: string;
   entityType: string;
   entityId: string | null;
-  /** Mã hợp đồng hoặc khu vực còn tồn tại; null khi đối tượng đã mất hoặc thuộc loại khác. */
+  /** Mã hợp đồng, khu vực, khách hàng hoặc bảng giá còn tồn tại; null khi đối tượng đã mất hoặc thuộc loại khác. */
   entityCode: string | null;
   statusBefore: string | null;
   statusAfter: string | null;
@@ -47,6 +47,7 @@ export type AuditFilters = {
   actorId: string;
   entityType: string;
   entityId: string;
+  departmentId?: string;
   action: string;
   page: number;
   pageSize: number;

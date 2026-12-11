@@ -355,6 +355,10 @@
       },
       {
         "role": "LegalStaff",
+        "permission_code": "areas.view"
+      },
+      {
+        "role": "LegalStaff",
         "permission_code": "contracts.view"
       },
       {
@@ -364,6 +368,10 @@
       {
         "role": "LegalStaff",
         "permission_code": "approvals.review-legal"
+      },
+      {
+        "role": "LegalManager",
+        "permission_code": "areas.view"
       },
       {
         "role": "LegalManager",
@@ -1219,10 +1227,12 @@
     "payment_statement": [
       {
         "payment_statement_id": "00000000-0000-4000-8000-000000004e21",
+        "payment_statement_code": "BTT-2026-001",
         "contract_id": "00000000-0000-4000-8000-0000000036b1",
         "billing_period": "2026-10",
         "price_list_id": "00000000-0000-4000-8000-000000003e81",
         "volume_period_id": "00000000-0000-4000-8000-000000004651",
+        "volume_revision": 1,
         "customer_name_snapshot": "Công ty Logistics Minh An Demo",
         "tax_code_snapshot": "0000000001",
         "address_snapshot": "Địa chỉ giả lập, Thành phố Hồ Chí Minh",
@@ -1233,6 +1243,7 @@
         "status": "Issued",
         "created_by": "00000000-0000-4000-8000-0000000007d5",
         "created_at": "2026-11-01T02:00:00.000Z",
+        "version": 1,
         "issued_at": "2026-11-02T02:00:00.000Z",
         "is_locked": true
       }
@@ -1270,7 +1281,9 @@
         "customer_result": "Agreed",
         "customer_feedback": "Đồng ý số liệu demo.",
         "reconciled_by": "00000000-0000-4000-8000-0000000007d5",
-        "completed_at": "2026-11-01T02:30:00.000Z"
+        "completed_at": "2026-11-01T02:30:00.000Z",
+        "volume_status": "Confirmed",
+        "volume_revision": 1
       }
     ],
     "change_request": [

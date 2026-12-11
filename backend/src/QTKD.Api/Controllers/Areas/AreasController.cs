@@ -179,13 +179,13 @@ public class AreasController : ControllerBase
         await _service.GetReferencesAsync(await _actor.Get(ct), idOrCode, ct);
 
     /// <summary>
-    /// Danh sách bảng giá áp dụng tại khu vực (UC-ARE-13 tab Bảng giá).
+    /// Các dòng giá áp dụng tại khu vực mà người dùng được xem; lọc theo khách hàng, dịch vụ, trạng thái.
     /// </summary>
     [HttpGet("{idOrCode}/price-lists")]
     [Authorize(Policy = "areas.view")]
     [ProducesResponseType(typeof(List<AreaPriceListDto>), StatusCodes.Status200OK)]
-    public async Task<List<AreaPriceListDto>> GetPriceLists(string idOrCode, CancellationToken ct) =>
-        await _service.GetPriceListsAsync(await _actor.Get(ct), idOrCode, ct);
+    public async Task<List<AreaPriceListDto>> GetPriceLists(string idOrCode, [FromQuery] AreaPriceListQuery query, CancellationToken ct) =>
+        await _service.GetPriceListsAsync(await _actor.Get(ct), idOrCode, query, ct);
 
     /// <summary>
     /// Danh sách hợp đồng và sản lượng tại khu vực (UC-ARE-13 tab Hợp đồng & Sản lượng).
@@ -193,6 +193,56 @@ public class AreasController : ControllerBase
     [HttpGet("{idOrCode}/contracts")]
     [Authorize(Policy = "areas.view")]
     [ProducesResponseType(typeof(AreaContractsDto), StatusCodes.Status200OK)]
-    public async Task<AreaContractsDto> GetContracts(string idOrCode, CancellationToken ct) =>
-        await _service.GetContractsAsync(await _actor.Get(ct), idOrCode, ct);
+    public async Task<AreaContractsDto> GetContracts(string idOrCode, [FromQuery] AreaContractQuery query, CancellationToken ct) =>
+        await _service.GetContractsAsync(await _actor.Get(ct), idOrCode, query, ct);
+
+    /// <summary>
+    /// Dòng thời gian biến động của khu vực, mới nhất trước; chỉ Trưởng phòng Khai thác và Ban Giám đốc.
+    /// </summary>
+    [HttpGet("{idOrCode}/history")]
+    [Authorize(Policy = "areas.view")]
+    [ProducesResponseType(typeof(AreaHistoryPageDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<AreaHistoryPageDto> GetHistory(string idOrCode, [FromQuery] AreaHistoryQuery query, CancellationToken ct) =>
+        await _service.GetHistoryAsync(await _actor.Get(ct), idOrCode, query, ct);
+
+    /// <summary>
+    /// Xuất lịch sử biến động theo điều kiện lọc ra .xlsx hoặc .pdf và ghi nhận lượt xuất.
+    /// </summary>
+    [HttpPost("{idOrCode}/history/exports")]
+    [Authorize(Policy = "areas.view")]
+    [RequireCsrf]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ExportHistory(string idOrCode, [FromBody] AreaHistoryExportRequest request, CancellationToken ct)
+    {
+        var file = await _service.ExportHistoryAsync(await _actor.Get(ct), Ip, idOrCode, request, ct);
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    /// <summary>
+    /// Sản lượng ghi nhận tại khu vực theo kỳ: tổng theo đơn vị tính và bảng chi tiết, mặc định 3 kỳ gần nhất.
+    /// </summary>
+    [HttpGet("{idOrCode}/outputs")]
+    [Authorize(Policy = "areas.view")]
+    [ProducesResponseType(typeof(AreaOutputsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<AreaOutputsDto> GetOutputs(string idOrCode, [FromQuery] AreaOutputQuery query, CancellationToken ct) =>
+        await _service.GetOutputsAsync(await _actor.Get(ct), idOrCode, query, ct);
+
+    /// <summary>
+    /// Xuất sản lượng khu vực theo điều kiện lọc ra .xlsx hoặc .pdf và ghi nhận lượt xuất.
+    /// </summary>
+    [HttpPost("{idOrCode}/outputs/exports")]
+    [Authorize(Policy = "areas.view")]
+    [RequireCsrf]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ExportOutputs(string idOrCode, [FromBody] AreaOutputExportRequest request, CancellationToken ct)
+    {
+        var file = await _service.ExportOutputsAsync(await _actor.Get(ct), Ip, idOrCode, request, ct);
+        return File(file.Content, file.ContentType, file.FileName);
+    }
 }

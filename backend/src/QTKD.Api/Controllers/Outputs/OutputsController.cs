@@ -11,7 +11,7 @@ namespace QTKD.Api.Controllers.Outputs;
 [ApiController]
 [Route("api/v1/outputs")]
 [Authorize(Policy = "outputs.view")]
-public sealed class OutputsController(OutputService service, ICurrentActor actor) : ControllerBase
+public sealed partial class OutputsController(OutputService service, ICurrentActor actor) : ControllerBase
 {
     private const long MaxRequest = 50 * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -73,7 +73,7 @@ public sealed class OutputsController(OutputService service, ICurrentActor actor
         await service.ReceiveAreaSource(await actor.Get(ct), id, request, true, ct);
 
     [HttpGet("~/api/v1/areas/{areaId:guid}/output-sources")]
-    [Authorize(Policy = "areas.manage")]
+    [Authorize(Policy = "areas.view")]
     public async Task<IReadOnlyList<AreaSourceItem>> AreaHandovers(Guid areaId, CancellationToken ct) =>
         await service.AreaSources(await actor.Get(ct), areaId, ct);
 
@@ -83,7 +83,7 @@ public sealed class OutputsController(OutputService service, ICurrentActor actor
         await service.AreaHandoverOptions(await actor.Get(ct), areaId, ct);
 
     [HttpGet("~/api/v1/areas/{areaId:guid}/output-sources/{id:guid}/files/{revision:int}")]
-    [Authorize(Policy = "areas.manage")]
+    [Authorize(Policy = "areas.view")]
     public Task<IActionResult> DownloadHandover(Guid areaId, Guid id, int revision, CancellationToken ct) =>
         DownloadAreaSource(areaId, id, revision, ct);
 

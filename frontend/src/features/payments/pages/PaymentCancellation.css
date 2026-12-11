@@ -1,0 +1,4 @@
+.payment-filter { flex-wrap: wrap; align-items: flex-end; margin: 0 0 16px; }
+.payment-filter label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-secondary, #475569); min-width: 160px; }
+.payment-filter__actions { display: flex; gap: 8px; }
+.payment-dialog__facts { margin: 0 0 12px; }

@@ -1,0 +1,122 @@
+import { api, ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
+import type {
+  PaymentApprovalInboxPage,
+  PaymentCheckResult,
+  PaymentContractOption,
+  PaymentDecisionOutcome,
+  PaymentDecisionPayload,
+  PaymentDeliveryView,
+  PaymentDetail,
+  PaymentIssueOutcome,
+  PaymentIssuePreview,
+  PaymentPage,
+  PaymentSubmitOutcome,
+  PaymentSubmitPreview,
+  PaymentCustomerResult,
+  PaymentEditView,
+  PaymentReconcileView,
+  PaymentVolumePage,
+  PaymentVolumeReview,
+} from '../types/payment';
+
+const base = '/payments';
+const volume = `${base}/volume-reconciliations`;
+const reconcile = (code: string) => `${base}/${encodeURIComponent(code)}/reconciliation`;
+
+export function newPaymentIdempotencyKey() {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+async function openPaymentSignedBlob(code: string, download: boolean, fileId?: string | null) {
+  const token = await getContractAccessToken();
+  const headers = new Headers();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const params = new URLSearchParams({ download: download ? 'true' : 'false' });
+  if (fileId) params.set('fileId', fileId);
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1${base}/${encodeURIComponent(code)}/signed-file?${params}`, { headers });
+  } catch {
+    throw new ApiError('NETWORK', 0);
+  }
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    throw new ApiError(String(body.code ?? 'SIGNED_FILE_UNAVAILABLE'), response.status, body);
+  }
+  return await response.blob();
+}
+
+export const paymentsApi = {
+  list: (query: URLSearchParams, signal?: AbortSignal) => api<PaymentPage>(`${base}?${query}`, { signal }),
+  options: () => api<{ contracts: PaymentContractOption[] }>(`${base}/options`),
+  check: (contractId: string, billingPeriod: string) =>
+    api<PaymentCheckResult>(`${base}/check`, { method: 'POST', body: json({ contractId, billingPeriod }) }),
+  create: (contractId: string, billingPeriod: string, sourceToken: string) =>
+    api<PaymentDetail>(base, { method: 'POST', body: json({ contractId, billingPeriod, sourceToken }) }),
+  get: (code: string) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}`),
+  confirm: (code: string) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/calculate`, { method: 'POST' }),
+
+  submitPreview: (code: string) =>
+    api<PaymentSubmitPreview>(`${base}/${encodeURIComponent(code)}/submit-preview`),
+  submit: (code: string, baseVersion: number, note: string | null, idempotencyKey: string) =>
+    api<PaymentSubmitOutcome>(`${base}/${encodeURIComponent(code)}/submit`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: json({ baseVersion, note }),
+    }),
+
+  approvalInbox: (done = false, signal?: AbortSignal) =>
+    api<PaymentApprovalInboxPage>(`${base}/approvals/inbox?done=${done ? 'true' : 'false'}`, { signal }),
+  decide: (code: string, payload: PaymentDecisionPayload, idempotencyKey: string) =>
+    api<PaymentDecisionOutcome>(`${base}/${encodeURIComponent(code)}/decisions`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: json(payload),
+    }),
+
+  issuePreview: (code: string) =>
+    api<PaymentIssuePreview>(`${base}/${encodeURIComponent(code)}/issue-preview`),
+  issue: (
+    code: string,
+    baseVersion: number,
+    sessionId: string,
+    signedFileId: string,
+    signedFileSha256: string,
+    idempotencyKey: string,
+  ) =>
+    api<PaymentIssueOutcome>(`${base}/${encodeURIComponent(code)}/issue`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: json({ baseVersion, sessionId, signedFileId, signedFileSha256 }),
+    }),
+  retryIssueDelivery: (code: string, idempotencyKey: string) =>
+    api<PaymentDeliveryView>(`${base}/${encodeURIComponent(code)}/issue-delivery/retry`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }),
+  openSignedFile: openPaymentSignedBlob,
+  editView: (code: string) => api<PaymentEditView>(`${base}/${encodeURIComponent(code)}/edit`),
+  saveEdit: (code: string, token: string) =>
+    api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/edit`, { method: 'POST', body: json({ token }) }),
+  keepSource: (code: string, token: string, basis: string) =>
+    api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/source-review`, { method: 'POST', body: json({ token, basis }) }),
+  sendVolume: (code: string) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/volume-reconciliation`, { method: 'POST' }),
+  volumeQueue: (query: URLSearchParams, signal?: AbortSignal) => api<PaymentVolumePage>(`${volume}?${query}`, { signal }),
+  volumeReview: (code: string) => api<PaymentVolumeReview>(`${volume}/${encodeURIComponent(code)}`),
+  confirmVolume: (code: string, revision: number) =>
+    api<PaymentVolumeReview>(`${volume}/${encodeURIComponent(code)}/confirm`, { method: 'POST', body: json({ revision }) }),
+  reportVolume: (code: string, revision: number, note: string, lineIds: string[]) =>
+    api<PaymentVolumeReview>(`${volume}/${encodeURIComponent(code)}/discrepancy`, { method: 'POST', body: json({ revision, note, lineIds }) }),
+  reconciliation: (code: string) => api<PaymentReconcileView>(reconcile(code)),
+  confirmPrices: (code: string) => api<PaymentReconcileView>(`${reconcile(code)}/price-confirm`, { method: 'POST' }),
+  priceMismatch: (code: string, note: string) =>
+    api<PaymentReconcileView>(`${reconcile(code)}/price-mismatch`, { method: 'POST', body: json({ note }) }),
+  sendToCustomer: (code: string, name: string, email: string) =>
+    api<PaymentReconcileView>(`${reconcile(code)}/send`, { method: 'POST', body: json({ name, email }) }),
+  customerResponse: (code: string, result: PaymentCustomerResult, feedback: string) =>
+    api<PaymentReconcileView>(`${reconcile(code)}/customer-response`, { method: 'POST', body: json({ result, feedback }) }),
+  completeReconciliation: (code: string, note: string) =>
+    api<PaymentReconcileView>(`${reconcile(code)}/complete`, { method: 'POST', body: json({ note }) }),
+};

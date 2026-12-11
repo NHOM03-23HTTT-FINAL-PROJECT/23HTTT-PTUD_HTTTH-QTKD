@@ -81,7 +81,7 @@ public sealed class ContractExitScenarioTests : IDisposable
     {
         var period = new VolumePeriod { VolumePeriodId = Guid.NewGuid(), ContractId = contractId, BillingPeriod = month, Revision = 1, Status = status };
         var rows = lines.Select(line => new VolumeLine { VolumeLineId = Guid.NewGuid(), VolumePeriodId = period.VolumePeriodId, ServiceId = storage,
-            Quantity = line.Quantity, Unit = "ngày", PerformedAt = DateTime.Parse(line.Date + "T01:00:00Z").ToUniversalTime() }).ToArray();
+            PublicCode = "SL-" + Guid.NewGuid().ToString("N"), Quantity = line.Quantity, Unit = "ngày", PerformedAt = DateTime.Parse(line.Date + "T01:00:00Z").ToUniversalTime() }).ToArray();
         db.Add(period);
         db.AddRange(rows);
         if (status == VolumeStatus.Locked)
@@ -96,6 +96,7 @@ public sealed class ContractExitScenarioTests : IDisposable
     {
         var statement = new PaymentStatement { StatementId = Guid.NewGuid(), ContractId = contractId, BillingPeriod = month,
             VolumePeriodId = period, Status = status, TotalAmount = total, OriginalStatementId = original };
+        statement.Code = "BTT-TEST-" + statement.StatementId.ToString("N");
         db.Add(statement);
         foreach (var line in lines)
         {
@@ -312,7 +313,7 @@ public sealed class ContractExitScenarioTests : IDisposable
         document.Status = ContractStatus.Signed;
         db.SaveChanges();
         Assert.Equal(new DateOnly(2026, 12, 8), await effectivity.EffectiveEndAsync(contractId, new(2026, 12, 8), default));
-        await new ContractLifecycle(db, effectivity, clock).Run(default);
+        await new ContractLifecycle(db, effectivity, new QTKD.Infrastructure.Repositories.Contracts.ContractRenewalRepository(db, effectivity, clock), clock).Run(default);
         db.ChangeTracker.Clear();
         Assert.Equal(ContractStatus.Terminated, db.Contracts.Single(c => c.ContractId == contractId).Status);
         Assert.Equal(PriceListStatus.Expired, db.Set<PriceList>().Single(p => p.ContractId == contractId).Status);

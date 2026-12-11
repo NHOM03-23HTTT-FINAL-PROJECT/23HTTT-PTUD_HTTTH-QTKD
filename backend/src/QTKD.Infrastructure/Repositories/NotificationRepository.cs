@@ -51,15 +51,18 @@ public sealed class NotificationRepository(QtkdDbContext db) : INotificationRepo
             ? db.Contracts.Where(k => k.ContractId == n.RecordId).Select(k => k.Title).FirstOrDefault()
             : n.RecordType == RecordType.Customer
                 ? db.Set<QTKD.Domain.Entities.Customer>().Where(c => c.CustomerId == n.RecordId)
-                    .Select(c => c.CustomerCode).FirstOrDefault()
-                : n.RecordType == RecordType.PriceList
-                    ? db.Set<QTKD.Domain.Entities.PriceList>().Where(p => p.PriceListId == n.RecordId).Select(p => p.PriceListCode).FirstOrDefault()
-                    : n.RecordType == RecordType.Area
-                        ? db.Areas.Where(a => a.AreaId == n.RecordId).Select(a => a.AreaCode).FirstOrDefault()
+                    .Select(c => c.CustomerName).FirstOrDefault()
+                : n.RecordType == RecordType.Area
+                    ? db.Areas.Where(a => a.AreaId == n.RecordId).Select(a => a.AreaName).FirstOrDefault()
+                    : n.RecordType == RecordType.PaymentStatement
+                        ? db.Set<QTKD.Domain.Entities.PaymentStatement>().Where(s => s.StatementId == n.RecordId).Select(s => s.Code).FirstOrDefault()
                         : null,
         n.RecordType == RecordType.Contract
             ? db.Contracts.Where(k => k.ContractId == n.RecordId).Select(k => k.ContractCode).FirstOrDefault()
-            : n.RecordType == RecordType.Area
-                ? db.Areas.Where(a => a.AreaId == n.RecordId).Select(a => a.AreaCode).FirstOrDefault()
-                : null));
+            : n.RecordType == RecordType.PaymentStatement
+                ? db.Set<QTKD.Domain.Entities.PaymentStatement>().Where(p => p.StatementId == n.RecordId)
+                    .Select(p => p.Code).FirstOrDefault()
+                : n.RecordType == RecordType.Area
+                    ? db.Areas.Where(a => a.AreaId == n.RecordId).Select(a => a.AreaCode).FirstOrDefault()
+                    : null));
 }

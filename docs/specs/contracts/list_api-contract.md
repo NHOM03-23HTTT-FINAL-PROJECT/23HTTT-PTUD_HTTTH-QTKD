@@ -70,3 +70,26 @@ Tiền tố `/api/v1/approvals`, cần đăng nhập. `{id}` là `contract_id` (
 Kết quả ghi: `{document, pendingTask}`. Mã lỗi: 400 `VALIDATION` / `IDEMPOTENCY_KEY_REQUIRED` / `INVALID_ASSIGNEE`; 403 `FORBIDDEN` / `NOT_ASSIGNEE` / `CSRF_REJECTED`; 404 `NOT_FOUND`; 409 `STEP_DONE` / `STEP_NOT_READY` / `VERSION_MISMATCH` / `IDEMPOTENCY_CONFLICT` / `ASSIGNMENT_IMMUTABLE` / `WORKFLOW_SNAPSHOT_MISSING` / `WORKFLOW_CONFIGURATION_INVALID`. Phân công: 403 `FORBIDDEN` khi không phải trưởng bộ phận phụ trách bước, 409 `ASSIGNMENT_IMMUTABLE` khi bước đã bắt đầu, 400 `INVALID_ASSIGNEE` khi người được chọn không hợp lệ.
 
 Thông báo trong ứng dụng: `GET /api/v1/notifications` (100 thông báo mới nhất của người gọi).
+
+## Đề xuất gia hạn và không gia hạn (SYS-CTR-23, SYS-CTR-24)
+
+Các endpoint dưới `/api/v1` cần quyền `contracts.view`; ghi cần CSRF. Người phụ trách là Nhân viên Kinh doanh sở hữu hợp đồng; Trưởng phòng là Trưởng phòng Kinh doanh quản lý phòng sở hữu hợp đồng.
+
+| Method | Đường dẫn | Hành vi |
+|---|---|---|
+| GET | `/contracts/{code}/renewal` | Tình trạng gia hạn (`none`, `proposing`, `approved`, `appendix-in-progress`, `renewed`, `not-renewed`), ngày kết thúc hiện hành, đề xuất đang mở, ghi nhận không gia hạn, lịch sử thông báo kết thúc, các bộ phận sẽ nhận thông báo và quyền thao tác. Người phụ trách, Trưởng phòng, Ban Giám đốc và Trưởng phòng Pháp chế xem được; người khác nhận 404. |
+| POST | `/contracts/{code}/renewal-proposals` | Lập đề xuất (multipart: `payload` JSON + `files`). `submit: true` gửi Trưởng phòng, ngược lại lưu nháp. |
+| GET/PUT | `/renewal-proposals/{code}` | Xem; sửa nháp hoặc đề xuất chờ thanh toán (kèm `version`, `removeFiles`, `submit`). |
+| POST | `/renewal-proposals/{code}/cancel` | Người phụ trách hủy trước khi được chấp thuận; `{version, reason}`. |
+| POST | `/renewal-proposals/{code}/decide` | Trưởng phòng quyết định `{version, decision: approve \| require-payment \| return \| reject, comment, paymentDueDate}`. Ý kiến bắt buộc trừ khi chấp thuận đề xuất không có công nợ quá hạn; `require-payment` chỉ khi có công nợ quá hạn. `reject` ghi nhận không gia hạn và gửi thông báo kết thúc. |
+| POST | `/renewal-proposals/{code}/appendix` | Liên kết phụ lục gia hạn vừa lập `{version, appendixCode}`. Khi phụ lục Có hiệu lực, tác vụ vòng đời chuyển đề xuất sang `Renewed`. |
+| GET | `/renewal-proposals/pending` | Đề xuất chờ quyết định của phòng Trưởng phòng quản lý. |
+| GET | `/renewal-proposals/{code}/files/{fileId}` | Tải tài liệu đính kèm. |
+| POST | `/contracts/{code}/non-renewal` | Ghi nhận không gia hạn `{reason: CustomerDeclined \| Other, noticeDate, note}`; đóng đề xuất đang mở và gửi thông báo kết thúc. |
+| POST | `/contracts/{code}/end-notices` | Gửi lại thông báo kết thúc (đã ghi nhận không gia hạn hoặc đã hết hiệu lực). |
+
+Mã lỗi: 403 `NOT_OWNER`/`FORBIDDEN`; 404 `NOT_FOUND`; 409 `CONTRACT_NOT_ACTIVE` (`details.status`), `RENEWAL_OPEN_EXISTS` (`details.code`, `details.status`), `RENEWAL_EXTENDED`, `NON_RENEWAL_EXISTS`, `NO_APPROVER`, `CONFLICT` (phiên bản cũ hoặc đề xuất đã đổi trạng thái); 422 `VALIDATION` với `details.fieldErrors`.
+
+Thông báo kết thúc gửi cho Trưởng phòng Khai thác, Nhân viên Khai thác đang phụ trách khu vực của hợp đồng và Nhân viên Kế toán, ghi người nhận và thời điểm gửi; không có người nhận thì lưu `delivered = false` để gửi lại. Khi tác vụ vòng đời chuyển hợp đồng sang Hết hiệu lực, hệ thống báo người phụ trách và Trưởng phòng, gửi thông báo kết thúc nếu chưa gửi được lần nào và đóng đề xuất đang mở, trong cùng giao dịch với việc chuyển trạng thái. Tác vụ hiện chạy mỗi 30 giây thay vì lúc 00:00; mỗi hợp đồng chỉ chuyển một lần nên không gửi trùng.
+
+Bộ lọc `renewalStatus=none` của danh sách sắp hết hạn và thẻ hợp đồng của khu vực ("Chưa có phụ lục gia hạn") gồm `none`, `proposing` và `approved`.

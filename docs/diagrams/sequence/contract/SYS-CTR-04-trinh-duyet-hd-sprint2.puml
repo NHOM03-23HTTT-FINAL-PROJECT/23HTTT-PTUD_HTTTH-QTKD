@@ -1,0 +1,121 @@
+@startuml SYS-CTR-04-trinh-duyet-hop-dong-phu-luc
+' SYS-CTR-04 – Trình duyệt hợp đồng / phụ lục hợp đồng
+' Nguồn: sys-spec-hợp-đồng-sprint-2.md (SYS-CTR-04)
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam TitleFontSize 16
+skinparam ArrowColor #32536C
+skinparam ActorBackgroundColor #E7F0F7
+skinparam ActorBorderColor #32536C
+skinparam BoundaryBackgroundColor #E7F0F7
+skinparam BoundaryBorderColor #32536C
+skinparam ControlBackgroundColor #E7F0F7
+skinparam ControlBorderColor #32536C
+skinparam DatabaseBackgroundColor #E7F0F7
+skinparam DatabaseBorderColor #32536C
+skinparam SequenceLifeLineBorderColor #32536C
+skinparam SequenceLifeLineBackgroundColor #D6E8F7
+skinparam SequenceGroupBorderColor #32536C
+skinparam SequenceGroupHeaderFontStyle bold
+
+title <b>SYS-CTR-04 · Trình duyệt hợp đồng / phụ lục hợp đồng</b>
+hide footbox
+autonumber "<b>[000]"
+
+actor "Nhân viên Kinh doanh\n(người phụ trách)" as User
+boundary "Giao diện hợp đồng / phụ lục" as UI
+control "Dịch vụ quản lý hợp đồng" as Svc
+database "Cơ sở dữ liệu" as Db
+
+== Bước 1–5: Kiểm tra trước khi trình ==
+
+activate User
+User -> UI : Mở chi tiết hợp đồng / phụ lục, chọn "Gửi trình duyệt"
+activate UI
+UI -> Svc : Yêu cầu kiểm tra điều kiện trình duyệt
+activate Svc
+Svc -> Db : Đọc hồ sơ, người phụ trách, trạng thái, hạng mục, khu vực, tệp, lượt duyệt đang có
+activate Db
+Db --> Svc : Dữ liệu hồ sơ
+deactivate Db
+
+opt A3 – Trình duyệt phụ lục
+  Svc -> Db : Đọc hợp đồng gốc, phụ lục khác đang duyệt, nội dung thay đổi, ngày hiệu lực
+  activate Db
+  Db --> Svc : Dữ liệu hợp đồng gốc và phụ lục
+  deactivate Db
+end
+
+alt E1 – Không phải người phụ trách hồ sơ
+  Svc --> UI : Từ chối, không đủ quyền
+  UI --> User : Thông báo không đủ quyền; hồ sơ giữ nguyên
+else E2 – Hồ sơ không ở trạng thái Draft / Yêu cầu chỉnh sửa
+  Svc --> UI : Trạng thái mới nhất, từ chối trình
+  UI --> User : Hiển thị trạng thái mới nhất; nếu đã Đã trình thì không tạo thêm lượt duyệt
+else E3 – Thiếu thông tin bắt buộc
+  Svc --> UI : Danh sách thông tin còn thiếu
+  UI --> User : Chỉ rõ thông tin thiếu; bổ sung theo SYS-CTR-03 rồi trình lại
+else E4 – Hạng mục dùng khu vực đã Tạm ngưng
+  Svc --> UI : Các hạng mục cần đổi khu vực
+  UI --> User : Chặn trình; đổi khu vực theo SYS-CTR-03 rồi trình lại
+else E5 – Phòng chưa có Trưởng phòng Kinh doanh
+  Svc --> UI : Chưa xác định người duyệt bước đầu
+  UI --> User : Thông báo phòng chưa có Trưởng phòng Kinh doanh; không tạo lượt duyệt
+else E8 – A3: hợp đồng gốc có phụ lục khác đang trong quy trình duyệt
+  Svc --> UI : Mã phụ lục đang được duyệt
+  UI --> User : Chặn trình; chờ phụ lục đó có kết quả rồi trình lại
+else E9 – A3: phụ lục không có thay đổi hoặc ngày hiệu lực không hợp lệ
+  Svc --> UI : Lỗi: không có thay đổi so với hợp đồng gốc / ngày hiệu lực ngoài thời hạn
+  UI --> User : Chỉ rõ lỗi; không tạo lượt duyệt
+else Đủ điều kiện
+  Svc --> UI : Thông tin hồ sơ, tuyến duyệt (kèm đối chiếu trước/sau với hợp đồng gốc nếu là phụ lục)
+  alt Hợp đồng
+    UI --> User : Hộp thoại xác nhận: mã hợp đồng, khách hàng, tuyến TP Kinh doanh → Pháp chế → Ban Giám đốc
+  else A3 – Phụ lục
+    UI --> User : Hộp thoại xác nhận thêm mã phụ lục, mã hợp đồng gốc, ngày hiệu lực, tóm tắt thay đổi trước/sau
+  end
+
+  == Bước 6–9: Xác nhận trình ==
+
+  alt A2 – Người dùng chọn "Hủy" hoặc đóng hộp thoại
+    User -> UI : Hủy / đóng hộp thoại
+    UI --> User : Đóng hộp thoại; không tạo lượt duyệt, hồ sơ giữ nguyên
+  else Xác nhận trình
+    User -> UI : Chọn "Xác nhận trình"
+    UI -> Svc : Yêu cầu trình duyệt (khóa chống gửi lặp)
+    Svc -> Db : Đọc lại hồ sơ, trạng thái, người duyệt bước đầu
+    activate Db
+    Db --> Svc : Dữ liệu hiện hành
+    deactivate Db
+    alt E2 – Hồ sơ đã bị thay đổi trạng thái hoặc đã được trình bởi lần gửi trước
+      Svc --> UI : Trạng thái mới nhất, không tạo thêm lượt duyệt
+      UI --> User : Hiển thị trạng thái mới nhất
+    else Hợp lệ
+      Svc -> Db : Tạo lượt duyệt 3 bước (Rà soát kinh doanh → Rà soát pháp lý → Phê duyệt), lưu nội dung hồ sơ tại lúc trình
+      activate Db
+      note right of Svc
+        Bước 1 giao Trưởng phòng Kinh doanh của phòng người phụ trách;
+        bước 2, 3 Chưa đến lượt. Phụ lục lưu kèm đối chiếu với hợp đồng gốc.
+        A1: hồ sơ Yêu cầu chỉnh sửa → lượt duyệt mới từ bước 1,
+        kết quả các lượt trước giữ trong lịch sử.
+      end note
+      Svc -> Db : Chuyển hồ sơ sang Đã trình, khóa chỉnh sửa, ghi người trình và thời điểm trình
+      Svc -> Db : Ghi thông báo cho Trưởng phòng Kinh doanh
+      alt E6 – Không lưu được kết quả trình duyệt
+        Db --> Svc : Lỗi ghi dữ liệu (hoàn tác, không để lượt duyệt dở dang hoặc trùng)
+        Svc --> UI : Trình duyệt thất bại
+        UI --> User : Thông báo thất bại; thử lại khi sự cố được khắc phục
+      else Lưu thành công
+        Db --> Svc : Đã lưu
+        deactivate Db
+        Svc --> UI : Trình duyệt thành công (hợp đồng gốc giữ nguyên nếu là phụ lục)
+        UI --> User : "Gửi trình duyệt thành công"; hồ sơ Đã trình, bước 1 chờ tiếp nhận
+      end
+    end
+  end
+end
+deactivate Svc
+deactivate UI
+deactivate User
+
+@enduml

@@ -14,7 +14,7 @@ export type SalesDashboard = {
 
 export type SalesManagerDashboard = {
   generatedAt: string;
-  counts: { pendingAccept: number; reviewing: number; priceReview: number; laterStep: number; suspendedCustomers: number };
+  counts: { pendingAccept: number; reviewing: number; priceReview: number; laterStep: number; suspendedCustomers: number; expiring: number };
   tasks: WorkTask[];
   waiting: WorkWaiting[];
   contractsByStatus: { status: string; count: number }[];

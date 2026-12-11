@@ -28,12 +28,22 @@ public static partial class NotificationKinds
     public const string AreaStatusChanged = "AreaStatusChanged";
     public const string CancellationRequest = "CancellationRequest";
     public const string ContractExit = "ContractExit";
+    public const string SupplementRequested = "SupplementRequested";
+    public const string VolumeReconciliation = "VolumeReconciliation";
 
     private const string CoordinationRequestPrefix = "Bạn có yêu cầu phối hợp cho hồ sơ ";
     private const string CoordinationReplyPrefix = "Bạn có phản hồi phối hợp cho hồ sơ ";
     private const string CancellationPrefix = "Đề nghị hủy ";
     private const string ContractExitPrefix = "Hồ sơ hủy ngang/chấm dứt ";
+    private const string SupplementPrefix = "Đề nghị bổ sung hồ sơ ";
+    private const string VolumePrefix = "Đối soát sản lượng ";
 
+    public static string VolumeRequested(string code, string period, string by) =>
+        $"{VolumePrefix}{code}: {by} đề nghị xác nhận sản lượng kỳ {period}.";
+    public static string VolumeConfirmed(string code, string by, int revision) =>
+        $"{VolumePrefix}{code}: {by} đã xác nhận sản lượng phiên bản v{revision}.";
+    public static string VolumeDiscrepancy(string code, string by, string note) =>
+        $"{VolumePrefix}{code}: {by} báo sai lệch sản lượng. Ghi chú: {note}";
     public static string AreaSuspended(string area, string since) => $"Khu vực {area} đã tạm ngưng từ {since}.";
     public static string AreaReopened(string area, string since) => $"Khu vực {area} đã mở lại hoạt động từ {since}.";
     public static string Assigned(string stepLabel, string title) => $"Bạn được phân công {stepLabel} hồ sơ {title}.";
@@ -44,12 +54,36 @@ public static partial class NotificationKinds
     public static string CoordinationReply(string code) => $"{CoordinationReplyPrefix}{code}.";
     public static string ContractExitMessage(string code, string message) => $"{ContractExitPrefix}{code}: {message}";
     public static string CancellationSubmitted(string code, string reason) => $"{CancellationPrefix}{code} chờ Trưởng phòng Kinh doanh xem xét. Lý do: {reason}";
+    public static string SupplementRequest(string code, string by, string content) => $"{SupplementPrefix}{code} từ {by}: {content}";
     public static string CancellationForwarded(string code) => $"{CancellationPrefix}{code} chờ Ban Giám đốc quyết định.";
+    public static string PaymentCancellationSubmitted(string code, string reason) => $"{CancellationPrefix}{code} chờ Ban Giám đốc quyết định. Lý do: {reason}";
     public static string CancellationDecided(string code, bool approved, string reason)
     {
         var result = approved ? "đã được chấp thuận" : "không được chấp thuận";
         return $"{CancellationPrefix}{code} {result}." + (reason.Length == 0 ? "" : $" Ý kiến: {reason}");
     }
+
+    public static string RenewalSubmitted(string proposal, string contract, string customer) =>
+        $"Đề xuất gia hạn {proposal} cho hợp đồng {contract} ({customer}) chờ bạn quyết định.";
+    public static string RenewalCancelled(string proposal, string contract, string reason) =>
+        $"Đề xuất gia hạn {proposal} cho hợp đồng {contract} đã bị hủy. Lý do: {reason}";
+    public static string RenewalDecided(string proposal, string contract, string decision, string? comment)
+    {
+        var result = decision switch
+        {
+            "approve" => "đã được chấp thuận. Lập phụ lục gia hạn để hoàn tất",
+            "require-payment" => "chờ khách hàng thanh toán công nợ quá hạn trước khi quyết định",
+            "return" => "được trả lại để bổ sung",
+            _ => "không được chấp thuận; hợp đồng được ghi nhận không gia hạn",
+        };
+        return $"Đề xuất gia hạn {proposal} cho hợp đồng {contract} {result}." + (string.IsNullOrEmpty(comment) ? "" : $" Ý kiến: {comment}");
+    }
+    public static string ContractEnding(string contract, string customer, string end, string areas, string services) =>
+        $"Hợp đồng {contract} ({customer}) không gia hạn, kết thúc ngày {end}. Khu vực: {areas}. Dịch vụ: {services}. " +
+        "Ngừng ghi nhận sản lượng có ngày thực hiện sau ngày kết thúc và chốt thanh toán kỳ cuối.";
+    public static string ContractExpired(string contract, string since, string? pendingAppendix) =>
+        $"Hợp đồng {contract} đã hết hiệu lực từ {since}." +
+        (pendingAppendix is null ? "" : $" Phụ lục gia hạn {pendingAppendix} chưa ký xong nên không kéo dài hợp đồng; báo cáo Trưởng phòng Kinh doanh hướng xử lý.");
 
     /// <summary>Kind of a stored content. Unknown text (e.g. seed or older messages) is General.</summary>
     public static string Of(string content)
@@ -64,6 +98,8 @@ public static partial class NotificationKinds
         if (content.StartsWith(CoordinationRequestPrefix, StringComparison.Ordinal)) return CoordinationRequested;
         if (content.StartsWith(CoordinationReplyPrefix, StringComparison.Ordinal)) return CoordinationReplied;
         if (content.StartsWith(CancellationPrefix, StringComparison.Ordinal)) return CancellationRequest;
+        if (content.StartsWith(SupplementPrefix, StringComparison.Ordinal)) return SupplementRequested;
+        if (content.StartsWith(VolumePrefix, StringComparison.Ordinal)) return VolumeReconciliation;
         if (content.StartsWith("Khu vực ", StringComparison.Ordinal)) return AreaStatusChanged;
         var decision = DecisionPattern().Match(content);
         if (!decision.Success) return General;

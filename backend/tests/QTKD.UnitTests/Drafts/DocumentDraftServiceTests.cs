@@ -62,6 +62,27 @@ public sealed class DocumentDraftServiceTests
         Assert.Equal(3, draft.BaseVersion);
     }
 
+    [Theory]
+    [InlineData("contract-new")]
+    [InlineData("contract-edit:HD-1")]
+    [InlineData("appendix-new:HD-1")]
+    public async Task DeletedDraftCannotBeResurrectedByAnotherTabWithoutExplicitChoice(string key)
+    {
+        var (service, _) = Service();
+        var saved = await service.Save(Owner, Session, key, Request("""{"title":"Tab A"}"""), default);
+        await service.Discard(Owner, key, default);
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() =>
+            service.Save(Owner, Session, key, Request("""{"title":"Tab B"}""", saved.Version), default));
+        Assert.Equal("DRAFT_CHANGED", error.Code);
+        Assert.Equal(409, error.Status);
+        Assert.Null(await service.Get(Owner, Session, key, default));
+        Assert.Equal(JsonValueKind.Null, JsonSerializer.SerializeToElement(error.Details).GetProperty("latest").ValueKind);
+
+        await service.Save(Owner, Session, key, Request("""{"title":"Tab B"}""", saved.Version, force: true), default);
+        Assert.Equal("Tab B", (await service.Get(Owner, Session, key, default))!.Values.GetProperty("title").GetString());
+    }
+
     [Fact]
     public async Task DraftsBelongToTheirAuthor()
     {
@@ -186,10 +207,11 @@ public sealed class DocumentDraftServiceTests
         public Task<StoredDocumentDraft?> GetAsync(Guid userId, string formKey, CancellationToken ct) =>
             Task.FromResult(Rows.GetValueOrDefault((userId, formKey)));
 
-        public Task SaveAsync(Guid userId, StoredDocumentDraft draft, CancellationToken ct)
+        public Task<bool> SaveAsync(Guid userId, StoredDocumentDraft draft, int? expectedVersion, CancellationToken ct)
         {
+            if (Rows.GetValueOrDefault((userId, draft.FormKey))?.Version != expectedVersion) return Task.FromResult(false);
             Rows[(userId, draft.FormKey)] = draft;
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
 
         public Task DeleteAsync(Guid userId, string formKey, CancellationToken ct)

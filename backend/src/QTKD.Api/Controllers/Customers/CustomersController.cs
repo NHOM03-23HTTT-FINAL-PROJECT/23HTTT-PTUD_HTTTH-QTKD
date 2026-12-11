@@ -11,6 +11,16 @@ using QTKD.Application.Features.Identity;
 namespace QTKD.Api.Controllers.Customers;
 
 [ApiController]
+[Route("api/v1/customers/{code}/summary")]
+[Authorize(Policy = "contracts.view")]
+public sealed class CustomerSummaryController(CustomerService service, ICurrentActor currentActor) : ControllerBase
+{
+    [HttpGet]
+    public async Task<CustomerView> Get(string code, CancellationToken ct) =>
+        await service.GetForContractReader(await currentActor.Get(ct), code, ct);
+}
+
+[ApiController]
 [Route("api/v1/customers")]
 [Authorize(Policy = "customers.view")]
 [TypeFilter(typeof(CustomerPersistenceExceptionFilter))]

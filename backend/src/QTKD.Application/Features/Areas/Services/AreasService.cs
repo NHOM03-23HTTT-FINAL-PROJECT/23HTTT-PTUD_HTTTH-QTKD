@@ -12,7 +12,9 @@ namespace QTKD.Application.Features.Areas;
 /// applies the hierarchy rules (unique code, unique name per parent, max 3 levels, no cycle, row version) and records
 /// every write in the audit log in the same save as the change.
 /// </summary>
-public sealed partial class AreasService(IAreaRepository repository, TimeProvider clock, IDocumentDraftRepository? drafts = null)
+public sealed partial class AreasService(IAreaRepository repository, TimeProvider clock, IDocumentDraftRepository? drafts = null,
+    IAreaPriceListSource? prices = null, IAreaContractSource? contracts = null, IReportWriter? reports = null,
+    IAreaOutputSource? outputs = null)
 {
     private const int MaxLevel = 3;
 

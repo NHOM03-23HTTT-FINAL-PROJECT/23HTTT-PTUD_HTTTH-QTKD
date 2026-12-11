@@ -24,6 +24,8 @@ export type Permission =
   | 'customers.create'
   | 'customers.update'
   | 'customers.change-tax'
+  /** Xem lịch sử thay đổi khách hàng có bộ lọc – Trưởng phòng Kinh doanh và Quản trị hệ thống. */
+  | 'customers.history'
   | 'prices.view'
   | 'prices.manage'
   /** Tạm ngưng / kích hoạt lại khách hàng (UC-CUS-03 / 04) – chỉ Trưởng phòng Kinh doanh. */
@@ -43,11 +45,18 @@ export type Permission =
   /** Phân công nhân sự, gán dịch vụ, tạm ngưng/mở lại khu vực – chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4). */
   | 'areas.manage'
   | 'payments.view'
+  | 'payments.cancel'
+  | 'payments.cancel-approve'
+  | 'payments.create'
+  | 'payments.reconcile'
+  | 'payments.confirm-volume'
   | 'outputs.view'
+  | 'outputs.unlock.decide'
   | 'outputs.create'
   | 'outputs.adjust'
   | 'outputs.submit'
   | 'outputs.lock'
+  | 'customers.billing-dossier'
   | 'users.manage'
   | 'departments.manage'
   | 'roles.manage'
@@ -100,46 +109,46 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'TP_KT',
     name: 'Trưởng phòng Khai thác',
     department: 'KT',
-    permissions: ['areas.view', 'areas.create', 'areas.update', 'areas.manage', 'outputs.view', 'outputs.lock'],
+    permissions: ['areas.view', 'areas.create', 'areas.update', 'areas.manage', 'outputs.view', 'outputs.lock', 'payments.confirm-volume'],
   },
   NV_KT: {
     code: 'NV_KT',
     name: 'Nhân viên Khai thác',
     department: 'KT',
     // Chỉ xem và sửa khu vực được phân công; tạo khu vực và các thao tác quản lý là của Trưởng phòng.
-    permissions: ['areas.view', 'areas.update', 'outputs.view', 'outputs.create', 'outputs.adjust', 'outputs.submit'],
+    permissions: ['areas.view', 'areas.update', 'outputs.view', 'outputs.create', 'outputs.adjust', 'outputs.submit', 'payments.confirm-volume'],
   },
   NV_KTOAN: {
     code: 'NV_KTOAN',
     name: 'Nhân viên Kế toán',
     department: 'KTOAN',
-    permissions: ['outputs.view', 'areas.view'],
+    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create', 'payments.reconcile', 'customers.billing-dossier', 'approvals.track', 'approvals.approve'],
   },
   NV_PC: {
     code: 'NV_PC',
     name: 'Nhân viên Pháp chế',
     department: 'PC',
-    permissions: ['contracts.view', 'approvals.track', 'approvals.review-legal'],
+    permissions: ['contracts.view', 'approvals.track', 'approvals.review-legal', 'areas.view'],
   },
   TP_PC: {
     code: 'TP_PC',
     name: 'Trưởng phòng Pháp chế',
     department: 'PC',
     // Giao diện như Nhân viên Pháp chế, thêm tab "Phân công người duyệt" (SYS-CTR-10).
-    permissions: ['contracts.view', 'approvals.track', 'approvals.review-legal', 'approvals.assign'],
+    permissions: ['contracts.view', 'approvals.track', 'approvals.review-legal', 'approvals.assign', 'areas.view'],
   },
   GD: {
     code: 'GD',
     name: 'Giám đốc',
     department: 'BGD',
-    permissions: ['contracts.view', 'approvals.track', 'approvals.approve', 'areas.view'],
+    permissions: ['contracts.view', 'payments.view', 'approvals.track', 'approvals.approve', 'areas.view'],
   },
   TGD: {
     code: 'TGD',
     name: 'Tổng Giám đốc',
     department: 'BGD',
     // Giao diện như thành viên Ban Giám đốc, thêm tab "Phân công người duyệt" (SYS-CTR-10).
-    permissions: ['contracts.view', 'approvals.track', 'approvals.approve', 'approvals.assign', 'areas.view'],
+    permissions: ['contracts.view', 'payments.view', 'approvals.track', 'approvals.approve', 'approvals.assign', 'areas.view'],
   },
   QTHT: {
     code: 'QTHT',

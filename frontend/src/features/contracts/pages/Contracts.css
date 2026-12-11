@@ -28,3 +28,5 @@
 .contract-suspended-areas__action {
   margin-top: 8px;
 }
+.contract-detail-main{display:flex;min-width:0;flex:1;flex-direction:column;gap:16px;align-self:stretch}.contract-detail-main>.contract-card{flex:none}
+.contract-performance h2{font-size:15px;font-weight:600}.contract-performance h3{font-size:13px;font-weight:600}

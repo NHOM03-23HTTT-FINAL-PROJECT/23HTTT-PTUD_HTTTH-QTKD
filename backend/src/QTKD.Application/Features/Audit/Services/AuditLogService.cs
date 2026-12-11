@@ -16,7 +16,7 @@ public sealed class AuditLogService(IAuditLogRepository repository, TimeProvider
         var (items, total) = await repository.SearchAsync(query, ct);
         await repository.AppendAsync(new(actor.Id, AuditActions.Search, AuditActions.EntityType, null, new
         {
-            query.From, query.To, query.ActorId, query.EntityType, query.EntityId, query.Action, query.Page, query.PageSize,
+            query.From, query.To, query.ActorId, query.EntityType, query.EntityId, query.ObjectCode, query.Action, query.DepartmentId, query.Page, query.PageSize,
         }, ip), ct);
         return new(items.Select(ToItem).ToList(), total, query.Page, query.PageSize, query.From, query.To);
     }

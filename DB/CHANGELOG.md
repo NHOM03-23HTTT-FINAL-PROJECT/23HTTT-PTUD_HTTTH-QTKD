@@ -2,6 +2,66 @@
 
 Tài liệu bàn giao các thay đổi schema cho thành viên tích hợp API, báo cáo và dữ liệu. Nguồn chuẩn là migration EF Core trong `backend/src/QTKD.Infrastructure/Persistence/Migrations`; tài liệu này không thay thế migration.
 
+- Cấp bổ sung quyền `approvals.track`, `approvals.approve` cho `Accountant` và `payments.view` cho `BoardMember`, `BoardChair` để xem và xử lý bước duyệt được giao.
+
+## 09/12/2026 — Đề xuất gia hạn, không gia hạn và thông báo kết thúc hợp đồng
+
+Migration [`20261211000100_PaymentIssuedFileIntegrity`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261211000100_PaymentIssuedFileIntegrity.cs) chạy sau [`20261209000200_PaymentApprovalAndIssue`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000200_PaymentApprovalAndIssue.cs). [SQL migration](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261211000100_PaymentIssuedFileIntegrity.sql)
+
+- Nâng cấp an toàn, idempotent cho các DB đã áp `20261209000200` bản cũ (chưa có `issued_file_id`, `issued_file_sha256`) lẫn DB mới theo trình tự trong 1 transaction: gỡ trigger → `ADD COLUMN IF NOT EXISTS` → backfill chỉ khi cả 2 cột đều `NULL` từ bằng chứng khớp `qtkd.mail_outbox` (`PaymentIssued`) / `qtkd.audit_log` (`PAYMENT_ISSUED`) (không ghi đè, không ghép chéo khi mâu thuẫn) → hoàn thiện index/FK/CHECK → khôi phục trigger `payment_statement_guard` và `payment_issued_attachment_guard`.
+
+## 09/12/2026 — Phê duyệt & phát hành bảng thanh toán (SYS-PAY-04, SYS-PAY-05, SYS-PAY-09)
+
+Migration [`20261209000200_PaymentApprovalAndIssue`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000200_PaymentApprovalAndIssue.cs) chạy sau [`20261209000100_PaymentStatementCreate`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000100_PaymentStatementCreate.cs). [SQL migration](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261209000200_PaymentApprovalAndIssue.sql)
+
+| Bảng | Cột mới | Ý nghĩa & ràng buộc |
+| --- | --- | --- |
+| `qtkd.payment_statement` | `version integer NOT NULL DEFAULT 1` | Phiên bản nội dung bảng thanh toán (`payment_version_positive: version > 0`), gắn với `approval_round.record_version` và `signing_evidence.document_version`. |
+| `qtkd.payment_statement` | `submission_note text NULL` | Ghi chú trình duyệt của lượt trình hiện hành (`SYS-PAY-04`). |
+| `qtkd.payment_statement` | `issued_by uuid NULL` | FK → `qtkd.user_account(user_account_id)` (`ON DELETE RESTRICT`). Bắt buộc khác `NULL` với mọi lần phát hành mới; giữ `NULL` với dữ liệu lịch sử không có căn cứ `audit_log` (`PAYMENT_ISSUED`). |
+| `qtkd.payment_statement` | `issued_file_id uuid NULL` | FK → `qtkd.attachment(attachment_id)` (`ON DELETE RESTRICT`), ghim bất biến tệp chứng từ đã phát hành để tải và gửi lại luôn trỏ đúng tệp. |
+| `qtkd.payment_statement` | `issued_file_sha256 varchar(64) NULL` | Mã băm SHA-256 hex (64 ký tự) của tệp bản đã ký tại thời điểm phát hành để đối chiếu toàn vẹn nội dung tệp. |
+
+- Bổ sung trigger `payment_statement_guard`, `payment_statement_line_guard` và `payment_issued_attachment_guard`: chặn thay đổi số liệu và dòng dịch vụ khi bảng không ở `Draft / Calculated / Reconciled / Revision`; bắt buộc `issued_by`, `issued_at`, `issued_file_id`, `issued_file_sha256` khi chuyển sang `Issued`; khóa hoàn toàn `UPDATE`/`DELETE` trên bảng `Issued` (`is_locked = true`, `PAY-05`) cũng như `attachment` của bảng đã phát hành; chặn bảng `Rejected` quay lại luồng trình duyệt (`APR-04`).
+- Cấp bổ sung quyền `approvals.track`, `approvals.approve` cho `Accountant` và `payments.view` cho `BoardMember`, `BoardChair` để xem và xử lý bước duyệt được giao.
+## 09/12/2026 — Đề xuất gia hạn, không gia hạn và thông báo kết thúc hợp đồng
+
+| Thứ tự | Migration | Thay đổi chính |
+| --- | --- | --- |
+| 1 | [`20261209000050_RenewalAttachmentType`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000050_RenewalAttachmentType.cs) · [SQL](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261209000050_RenewalAttachmentType.sql) | Thêm giá trị `RenewalProposal` vào enum `document_record_type`. |
+| 2 | [`20261209000100_ContractRenewal`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000100_ContractRenewal.cs) · [SQL](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261209000100_ContractRenewal.sql) | Thêm hai bảng `renewal_proposal`, `contract_non_renewal`; thêm cột `attachment.renewal_proposal_id`. |
+
+- `qtkd.renewal_proposal`: mã `GH-yyyy-NNN` (unique), `contract_id`, `proposed_by`, `status` (`Draft`, `PendingDecision`, `AwaitingPayment`, `Approved`, `Rejected`, `Cancelled`, `Closed`, `Renewed`), ngày kết thúc mới, nội dung điều chỉnh, kết quả trao đổi, công nợ quá hạn, hạn thanh toán, quyết định của Trưởng phòng, `appendix_id` của phụ lục gia hạn và `version`. Mỗi hợp đồng có tối đa một đề xuất ở `Draft`, `PendingDecision`, `AwaitingPayment` hoặc `Approved` (index `renewal_proposal_open_key`).
+- `qtkd.attachment.renewal_proposal_id`: tài liệu đính kèm của đề xuất lưu trong `attachment` với `record_type = 'RenewalProposal'`; ràng buộc `attachment_one_target` cập nhật cho loại này.
+- `qtkd.contract_non_renewal`: lý do `CustomerDeclined`, `Other` hoặc `ManagerRejected`, ngày khách hàng thông báo, ghi chú, người và thời điểm ghi nhận. `superseded_at` được đặt khi gửi đề xuất gia hạn mới; mỗi hợp đồng có tối đa một bản ghi chưa bị thay thế.
+
+Lịch sử đề xuất ghi trong `audit_log` với `entity_type = 'RenewalProposal'`; ghi nhận không gia hạn và thông báo kết thúc ghi với `entity_type = 'Contract'` (`CONTRACT_NOT_RENEWED`, `CONTRACT_END_NOTICE_SENT`). Mỗi lần gửi thông báo kết thúc là một dòng `CONTRACT_END_NOTICE_SENT` với `value_after` gồm `delivered` và `recipients`; người nhận nhận thông báo qua bảng `notification`.
+
+## 08/12/2026 — Mã nghiệp vụ ngắn cho OUT Sprint 3
+
+Migration [`20261208000200_OutputPublicCodes`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000200_OutputPublicCodes.cs) chạy sau [`20261208000100_OutputUnlock`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000100_OutputUnlock.cs). [SQL migration](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261208000200_OutputPublicCodes.sql)
+
+| Bảng | Cột mới | Quy tắc cấp mã |
+| --- | --- | --- |
+| `qtkd.volume_line` | `public_code varchar(27) NOT NULL` | `SL-2027-000036`. Sequence `qtkd.output_line_code_seq`, lấy năm từ kỳ sản lượng. Cấp khi tạo dòng nhập tay hoặc tiếp nhận dòng mới từ ARE. |
+| `qtkd.output_unlock` | `public_code varchar(27) NOT NULL` | `MK-2026-000006`. Sequence `qtkd.output_unlock_code_seq`, lấy năm trình theo giờ Việt Nam. Cấp khi trình thành công. |
+
+- Mỗi bảng có unique index trên `public_code`. Trigger PostgreSQL cấp mã khi tạo và khóa mã sau khi cấp. Sequence chạy liên tục qua các năm. Phần số có tối thiểu 6 chữ số và có thể nhảy số khi giao dịch rollback.
+- Migration cấp mã cho cả dữ liệu cũ, kể cả dòng lịch sử chưa xác nhận. UUID, `volume_line.record_code` cũ và snapshot đã chốt được bảo toàn.
+- Tích hợp báo cáo dùng `public_code` làm nhãn hiển thị và dùng UUID để liên kết dữ liệu. API trả mã ngắn ở trường `code` và nhận cả mã cũ khi tra cứu. [Hướng dẫn API OUT](../docs/specs/outputs/list_api-output.md#tra-cứu-bằng-mã-nghiệp-vụ-out-sprint-3)
+
+Đã kiểm tra build .NET và frontend, `npm run test:ef-parity --prefix DB`, DbTool migrate và seed lại trên DB tách biệt, cùng `npm run test:outputs --prefix DB` trên PostgreSQL local với Edge. Các ca backfill, giữ snapshot, tra cứu mã cũ và cấp mã đồng thời đều đạt.
+
+Migration đã được kiểm chứng trên DB test local. DB dùng chung chưa được áp migration trong lượt này. Khi bàn giao môi trường, kiểm tra đúng kết nối bằng `npm run migrate:status --prefix DB` và áp migration trước khi chạy bản API mới. [Hướng dẫn migration](README.md#chạy-với-supabase)
+
+## 08/12/2026 — Lượt nhập khu vực từ bảng tính
+
+| Thứ tự | Migration | Thay đổi chính |
+| --- | --- | --- |
+| 1 | [`20261208000200_AreaImport`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261208000200_AreaImport.cs) · [SQL](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261208000200_AreaImport.sql) | Thêm bảng `qtkd.area_import` lưu mỗi lượt nhập khu vực đã ghi nhận. |
+
+Bảng `qtkd.area_import`: `import_code` dạng `NK-yyyy-NNN` (unique), tập tin nguồn (`file_name`, `file_key`, `file_size` tối đa 5 MB), báo cáo kết quả (`report_key`, `report_size`), `imported_by` → `user_account`, `imported_at`, `created_count` (> 0) và `error_count`. Lượt kiểm tra hoặc hủy không ghi dòng nào; mỗi khu vực được tạo có nhật ký `AREA_CREATED` ghi mã lượt nhập trong `note`.
+
 ## 28/11/2026 — Tiếp nhận sản lượng từ khu vực và bỏ ngoại lệ OUT
 
 Phạm vi: bàn giao ARE-05 → tiếp nhận OUT → xác nhận lại nguồn → trình và khóa kỳ; kèm thay đổi từ commit `7570540` về từ chối ghi nhận không hợp lệ. Hai migration bên dưới mang mốc ngày 27/11/2026; ngày trên là ngày ghi chú bàn giao.

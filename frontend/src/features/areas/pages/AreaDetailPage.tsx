@@ -9,14 +9,13 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { formatDateTime, todayIso } from '@/utils/format';
 import { areasApi } from '../api/areasApi';
+import { AreaHistoryTab } from '../components/AreaHistoryTab';
+import { AreaOutputsTab } from '../components/AreaOutputsTab';
 import { AreaOutputHandovers } from '../components/AreaOutputHandovers';
 import {
   AreaMap,
   ChildrenTab,
   ContractsTab,
-  expiresSoon,
-  HistoryTab,
-  isContractActive,
   PriceListsTab,
   ServicesTab,
   StaffTab,
@@ -33,6 +32,7 @@ import type {
   AreaField,
   AreaFieldChange,
   AreaPathChange,
+  AreaPriceList,
   AreaRecordData,
   AreaRecordGroup,
   AreaRef,
@@ -58,7 +58,7 @@ export type AreaDetailState = {
 /** Hộp thoại thao tác chỉ dành cho Trưởng phòng Khai thác. */
 type Operation = { kind: 'staff' } | { kind: 'end-staff'; person: AreaStaff } | { kind: 'services' } | { kind: 'status' };
 
-type TabKey = 'tong-quan' | 'phan-khu-con' | 'dich-vu' | 'nhan-su' | 'bang-gia' | 'hop-dong' | 'lich-su';
+type TabKey = 'tong-quan' | 'phan-khu-con' | 'dich-vu' | 'nhan-su' | 'bang-gia' | 'hop-dong' | 'ban-giao' | 'lich-su';
 
 const TABS: { key: TabKey; label: string; group?: AreaRecordGroup }[] = [
   { key: 'tong-quan', label: 'Tổng quan' },
@@ -67,6 +67,7 @@ const TABS: { key: TabKey; label: string; group?: AreaRecordGroup }[] = [
   { key: 'nhan-su', label: 'Nhân sự phụ trách', group: 'staff' },
   { key: 'bang-gia', label: 'Bảng giá dịch vụ', group: 'priceLists' },
   { key: 'hop-dong', label: 'Hợp đồng & Sản lượng', group: 'contracts' },
+  { key: 'ban-giao', label: 'Bàn giao sản lượng' },
   { key: 'lich-su', label: 'Lịch sử biến động' },
 ];
 
@@ -129,7 +130,7 @@ export function AreaNotFound() {
 function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next: Area) => void }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [changingParent, setChangingParent] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -142,6 +143,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
   const canUpdate = can('areas.update');
   // Phân công nhân sự, gán dịch vụ, tạm ngưng: chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4).
   const canManage = can('areas.manage');
+  const canHandOver = user?.primaryRole.code === 'TP_KT';
 
   // Các lối tắt quản lý mở đúng hộp thoại sau khi Trưởng phòng chọn khu vực từ sidebar.
   const requestedAction = searchParams.get('action');
@@ -200,11 +202,10 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
 
   function tabCount(key: TabKey, group?: AreaRecordGroup): number | undefined {
     if (key === 'phan-khu-con') return children.length;
-    if (key === 'lich-su') return area.history.length;
     if (!group) return undefined;
     const groupState = records.state[group];
     if (groupState.status !== 'ok') return undefined;
-    return group === 'contracts' ? (groupState.data as AreaRecordData['contracts']).items.length : (groupState.data as unknown[]).length;
+    return group === 'contracts' ? (groupState.data as AreaRecordData['contracts'])?.total : (groupState.data as unknown[]).length;
   }
 
   const chainNodes: ChainNode[] = [
@@ -438,9 +439,10 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
         />
       )}
       {tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
-      {tab === 'hop-dong' && <ContractsTab area={area} state={records.state.contracts} onRetry={() => records.retry('contracts')} />}
-      {tab === 'hop-dong' && canManage && <AreaOutputHandovers area={area} />}
-      {tab === 'lich-su' && <HistoryTab area={area} />}
+      {tab === 'hop-dong' && <ContractsTab area={area} />}
+      {tab === 'hop-dong' && <AreaOutputsTab area={area} />}
+      {tab === 'ban-giao' && <AreaOutputHandovers area={area} canHandOver={canHandOver} />}
+      {tab === 'lich-su' && <AreaHistoryTab area={area} />}
 
       {changingParent && (
         <ChangeParentFlow
@@ -493,9 +495,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
           area={area}
           parent={parent}
           childCount={children.length}
-          activeContracts={
-            records.state.contracts.status === 'ok' ? records.state.contracts.data.items.filter((c) => isContractActive(c)).length : null
-          }
+          activeContracts={records.state.contracts.status === 'ok' ? (records.state.contracts.data?.summary.active ?? null) : null}
           onClose={() => setOperation(null)}
           onDone={(next) => {
             setOperation(null);
@@ -592,11 +592,11 @@ function OverviewSummary({ items, records }: { items: Area[]; records: AreaRecor
   const today = todayIso();
   const prices = records.priceLists;
   const contracts = records.contracts;
-  // Như tab Bảng giá (13.5): gồm bảng giá đang áp dụng và đã duyệt chờ hiệu lực.
-  const activePrices = prices.status === 'ok' ? prices.data.length : null;
-  const upcomingPrices = prices.status === 'ok' ? prices.data.filter((p) => p.status === 'approved' && p.from > today).length : null;
-  const activeContracts = contracts.status === 'ok' ? contracts.data.items.filter((c) => isContractActive(c)) : null;
-  const output = contracts.status === 'ok' ? contracts.data.output : null;
+  const countLists = (match: (p: AreaPriceList) => boolean) =>
+    prices.status === 'ok' ? new Set(prices.data.filter(match).map((p) => p.code)).size : null;
+  const activePrices = countLists((p) => p.status === 'active');
+  const upcomingPrices = countLists((p) => p.status === 'approved' && p.from > today);
+  const summary = contracts.status === 'ok' ? contracts.data?.summary : undefined;
 
   const pending = (state: { status: string }, value: ReactNode) => (state.status === 'ok' ? value : state.status === 'error' ? '—' : '…');
 
@@ -616,16 +616,11 @@ function OverviewSummary({ items, records }: { items: Area[]; records: AreaRecor
       />
       <SummaryCard
         label="Hợp đồng đang khai thác"
-        value={pending(contracts, activeContracts?.length)}
-        note={`${activeContracts?.filter((c) => expiresSoon(c)).length ?? 0} hợp đồng hết hạn ≤ 30 ngày`}
+        value={pending(contracts, summary?.active ?? '—')}
+        note={summary ? `${summary.expiring} hợp đồng hết hạn ≤ 30 ngày` : 'Không có dữ liệu hợp đồng'}
         icon="list"
       />
-      <SummaryCard
-        label={`Sản lượng kỳ ${output?.period ?? 'gần nhất'}`}
-        value={pending(contracts, output ? output.lifts.toLocaleString('vi-VN') : '0')}
-        note="container nâng hạ"
-        icon="activity"
-      />
+      <SummaryCard label="Sản lượng kỳ gần nhất" value="—" note="Chưa có dữ liệu" icon="activity" />
     </div>
   );
 }

@@ -45,7 +45,7 @@ public sealed class SigningRepositorySqliteTests : IDisposable
     private readonly DateTime now = new(2026, 11, 27, 5, 0, 0, DateTimeKind.Utc);
     private readonly Guid signer = Guid.NewGuid(), other = Guid.NewGuid(), owner = Guid.NewGuid(), customer = Guid.NewGuid(), department = Guid.NewGuid();
     private readonly TimeProvider clock;
-    private SigningRepository Repository => new(db, new AppendixEffectivity(db, clock), new ContractLifecycle(db, new AppendixEffectivity(db, clock), clock), clock);
+    private SigningRepository Repository => new(db, new AppendixEffectivity(db, clock), new ContractLifecycle(db, new AppendixEffectivity(db, clock), new QTKD.Infrastructure.Repositories.Contracts.ContractRenewalRepository(db, new AppendixEffectivity(db, clock), clock), clock), clock);
     private Actor Signer => new(signer, "BoardMember", department, "Selected signer");
 
     public SigningRepositorySqliteTests()
@@ -269,7 +269,7 @@ public sealed class SigningRepositorySqliteTests : IDisposable
             new StagedContractFile { Name = "signed.html", StorageKey = "future-k", Size = 1, Fingerprint = "future-f" }, now, default);
         Assert.Equal(ContractStatus.Signed, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == parent.ContractId)).Status);
         var dueClock = new FixedClock(now.AddDays(2));
-        await new ContractLifecycle(db, new AppendixEffectivity(db, dueClock), dueClock).Run(default);
+        await new ContractLifecycle(db, new AppendixEffectivity(db, dueClock), new QTKD.Infrastructure.Repositories.Contracts.ContractRenewalRepository(db, new AppendixEffectivity(db, dueClock), dueClock), dueClock).Run(default);
         Assert.Equal(ContractStatus.Cancelled, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == parent.ContractId)).Status);
     }
 

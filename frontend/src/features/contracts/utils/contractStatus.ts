@@ -11,6 +11,7 @@ import type {
   Contract,
   ContractStatus,
   ContractStatusFilter,
+  RenewalStatus,
 } from '../types/contract';
 
 export const SIGNING_NOUN: Record<SigningKind, string> = { contract: 'hợp đồng', appendix: 'phụ lục', exit: 'văn bản hủy ngang/chấm dứt' };
@@ -47,6 +48,22 @@ export function contractStatusFilterLabel(value: ContractStatusFilter): string {
   if (value === 'expiring') return 'Sắp hết hạn (30 ngày)';
   return value === 'in-progress' ? 'Đang duyệt' : CONTRACT_STATUS_BADGE[value].label;
 }
+
+export const RENEWAL_BADGE: Record<RenewalStatus, { label: string; tone: BadgeTone }> = {
+  none: { label: 'Chưa có đề xuất', tone: 'neutral' },
+  proposing: { label: 'Đang đề xuất', tone: 'info' },
+  approved: { label: 'Được chấp thuận, chưa có phụ lục gia hạn', tone: 'warning' },
+  'appendix-in-progress': { label: 'Đang lập phụ lục gia hạn', tone: 'info' },
+  renewed: { label: 'Đã gia hạn', tone: 'success' },
+  'not-renewed': { label: 'Không gia hạn', tone: 'danger' },
+};
+
+export const RENEWAL_FILTER_OPTIONS: { value: RenewalStatus; label: string }[] = [
+  { value: 'none', label: 'Chưa có phụ lục gia hạn' },
+  { value: 'appendix-in-progress', label: RENEWAL_BADGE['appendix-in-progress'].label },
+  { value: 'renewed', label: RENEWAL_BADGE.renewed.label },
+  { value: 'not-renewed', label: RENEWAL_BADGE['not-renewed'].label },
+];
 
 export const STEP_LABELS: Record<ApprovalStepKey, string> = {
   sales: 'Trưởng phòng Kinh doanh',

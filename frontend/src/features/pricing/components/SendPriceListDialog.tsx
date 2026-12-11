@@ -96,7 +96,7 @@ export function SendPriceListDialog({ data, onClose, onSent }: Props) {
         <Button onClick={submit} disabled={busy || (channel === 'Email' && choices !== null && !contactId)}>{buttonText}</Button>
       </>}>
       <div className="dialog__body price-dialog">
-        <p className="price-card__hint">{channel === 'Email' ? 'Kiểm tra người nhận và nội dung trước khi gửi bảng giá.' : 'Tải file Word, trao cho người nhận rồi xác nhận để lưu vào lịch sử.'}</p>
+        <p className="price-card__hint">{channel === 'Email' ? 'Email kèm liên kết riêng để khách hàng trả lời Đồng ý hoặc Không đồng ý. Kiểm tra người nhận và nội dung trước khi gửi.' : 'Tải file Word, trao cho người nhận rồi xác nhận để lưu vào lịch sử.'}</p>
         <div className="scope-cards">
           {(['Email', 'ExportFile'] as const).map(c => (
             <label key={c} className={`scope-card${channel === c ? ' scope-card--on' : ''}`}>
