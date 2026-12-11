@@ -760,6 +760,54 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_log", "qtkd");
                 });
 
+            modelBuilder.Entity("QTKD.Domain.Entities.BillingLineMark", b =>
+                {
+                    b.Property<Guid>("MarkId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("mark_id");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<Guid>("DecisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decision_id");
+
+                    b.Property<string>("Mark")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("mark");
+
+                    b.Property<DateTime>("MarkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("marked_at");
+
+                    b.Property<Guid>("MarkedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("marked_by");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("VolumeLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("volume_line_id");
+
+                    b.HasKey("MarkId")
+                        .HasName("billing_line_mark_pkey");
+
+                    b.HasIndex("DecisionId", "VolumeLineId")
+                        .IsUnique()
+                        .HasDatabaseName("billing_line_mark_decision_line_key");
+
+                    b.ToTable("billing_line_mark", "qtkd");
+                });
+
             modelBuilder.Entity("QTKD.Domain.Entities.ChangeRequest", b =>
                 {
                     b.Property<Guid>("RequestId")
@@ -3738,6 +3786,30 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ActorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("audit_log_actor_id_fkey");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Entities.BillingLineMark", b =>
+                {
+                    b.HasOne("QTKD.Domain.Entities.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("billing_line_mark_customer_id_fkey");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("MarkedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("billing_line_mark_marked_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.VolumeLine", null)
+                        .WithMany()
+                        .HasForeignKey("VolumeLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("billing_line_mark_volume_line_id_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.ChangeRequest", b =>

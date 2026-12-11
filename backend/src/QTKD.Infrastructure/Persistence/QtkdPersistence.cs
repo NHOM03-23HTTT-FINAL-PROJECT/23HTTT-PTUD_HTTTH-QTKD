@@ -42,6 +42,7 @@ public static class QtkdPersistence
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<ICustomerHistoryRepository, CustomerHistoryRepository>();
         services.AddScoped<INotificationDeliveryRepository, NotificationDeliveryRepository>();
+        services.AddScoped<IBillingDossierRepository, BillingDossierRepository>();
         services.AddScoped<ContractRepository>();
         services.AddScoped<IContractRepository>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IContractManagementRepository>(sp => sp.GetRequiredService<ContractRepository>());

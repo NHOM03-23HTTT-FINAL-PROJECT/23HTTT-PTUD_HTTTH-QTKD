@@ -84,6 +84,7 @@ public sealed class CustomerContractLookupRepositoryTests : IDisposable
 
     [Theory]
     [InlineData("alpha", 1)]
+    [InlineData("cong ty alpha", 1)]
     [InlineData("0100000001", 1)]
     [InlineData("kh-000002", 0)]
     public async Task Customers_match_name_code_or_tax_code(string term, int expected) =>

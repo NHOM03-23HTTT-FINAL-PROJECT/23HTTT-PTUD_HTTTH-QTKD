@@ -103,7 +103,7 @@ try {
     assert.match(r.out, new RegExp(`${migrationCount} applied, 0 pending`));
     r = await run(port, 'check');
     assert.equal(r.code, 0, r.out);
-    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 48);
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 49);
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('customer_profile_data','customer_operation','customer_status_outbox','customer_status_delegation')"), 0);
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('contract_appendix_detail','signing_evidence','mail_outbox') AND rowsecurity"), 3, 'appendix and signing tables exist with RLS enabled');
     for (const role of ['anon', 'authenticated'])
@@ -113,7 +113,7 @@ try {
         const result = await db.query('SELECT has_table_privilege($1, $2, $3) AS allowed', [role, 'qtkd.' + table, 'SELECT,INSERT,UPDATE,DELETE']);
         assert.equal(result.rows[0].allowed, false, role + ' must not have direct access to ' + table);
       }
-    assert.equal(await count(db, "SELECT count(*) n FROM qtkd.role_permission"), 79, 'grants bootstrapped by migration');
+    assert.equal(await count(db, "SELECT count(*) n FROM qtkd.role_permission"), 80, 'grants bootstrapped by migration');
     assert.equal(await count(db, `SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename='ef_migrations_history' AND rowsecurity`), 1);
     r = await run(port, 'seed');
     assert.equal(r.code, 0, r.out);

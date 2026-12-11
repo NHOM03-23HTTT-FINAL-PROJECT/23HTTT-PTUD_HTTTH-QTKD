@@ -24,6 +24,7 @@ export function PaymentCancellationListPage() {
   const [query, setQuery] = useState(EMPTY);
   const [draft, setDraft] = useState(EMPTY);
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -36,7 +37,7 @@ export function PaymentCancellationListPage() {
         setState({ kind: 'error', message: code === 'INVALID_QUERY' ? 'Điều kiện lọc không hợp lệ.' : 'Không tải được danh sách. Vui lòng thử lại.' });
       });
     return () => controller.abort();
-  }, [query]);
+  }, [query, attempt]);
 
   return (
     <>
@@ -65,7 +66,11 @@ export function PaymentCancellationListPage() {
           </div>
         </form>
         {state.kind === 'loading' && <p role="status">Đang tải bảng thanh toán…</p>}
-        {state.kind === 'error' && <Alert tone="danger" title="Không tải được bảng thanh toán">{state.message}</Alert>}
+        {state.kind === 'error' && (
+          <Alert tone="danger" title="Không tải được bảng thanh toán">
+            {state.message} <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>
+          </Alert>
+        )}
         {state.kind === 'ok' && state.data.items.length === 0 && (
           <p className="price-empty">Không có bảng thanh toán phù hợp.</p>
         )}

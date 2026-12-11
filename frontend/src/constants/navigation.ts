@@ -139,7 +139,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       ],
     },
     { title: 'BẢNG GIÁ', items: [{ label: 'Tra cứu bảng giá', path: '/bang-gia', icon: 'search', permission: 'prices.view', module: 'Bảng giá (PRC)' }] },
-    { title: 'KHÁCH HÀNG', items: [{ label: 'Tra cứu khách hàng', path: '/ke-toan/khach-hang', icon: 'users', module: 'Khách hàng (CUS)' }] },
+    { title: 'KHÁCH HÀNG', items: [{ label: 'Khách hàng tạm ngưng', path: ROUTES.billingDossiers, icon: 'users', permission: 'customers.billing-dossier', module: 'Khách hàng (CUS)' }] },
     { title: 'KHU VỰC', items: [AREA_LOOKUP] },
   ],
   'phap-che': [
