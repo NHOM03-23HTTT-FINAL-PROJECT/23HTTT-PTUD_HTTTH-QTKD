@@ -7,7 +7,7 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ApiError } from '@/lib/http/client';
-import { formatDate, formatDateTime } from '@/utils/format';
+import { formatAuditDateTime, formatDate } from '@/utils/format';
 import '@/features/pricing/pages/PriceList.css';
 import { exportAreaHistory, fetchAreaHistory } from '../api/areaHistoryApi';
 import type { Area, AreaHistoryAction, AreaHistoryEvent, AreaHistoryPage, AreaHistoryQuery } from '../types/area';
@@ -40,7 +40,7 @@ const NO_FILTER = { hfrom: '', hto: '', hactor: '', haction: '' };
 type State = { status: 'loading' } | { status: 'error' } | { status: 'forbidden' } | { status: 'ok'; data: AreaHistoryPage };
 
 function actorLine(event: AreaHistoryEvent) {
-  return [formatDateTime(event.at), event.actorCode, event.actorName].filter(Boolean).join(' · ');
+  return [formatAuditDateTime(event.at), event.actorCode, event.actorName].filter(Boolean).join(' · ');
 }
 
 /** Các dòng gạch đầu dòng dưới mỗi sự kiện; dòng trạng thái hiển thị riêng. */
@@ -113,7 +113,7 @@ export function AreaHistoryTab({ area }: { area: Area }) {
     <section className="area-card">
       <div className="area-card__heading-row">
         <div className="area-card__heading">
-          <h2>Lịch sử biến động{data ? ` (${data.total})` : ''}</h2>
+          <h2>Lịch sử biến động{data ? ` (${data.totalUnfiltered})` : ''}</h2>
           <p>Dòng thời gian từ khi khởi tạo · mới nhất trước · chỉ xem, không sửa hay xóa</p>
         </div>
         <Button variant="secondary" disabled={!data} onClick={() => setExporting(true)}>Xuất báo cáo</Button>
@@ -192,6 +192,9 @@ export function AreaHistoryTab({ area }: { area: Area }) {
           })}
         </ol>
       )}
+      {data && data.total === 0 && data.totalUnfiltered > 0 && (
+        <footer className="area-card__footer">Hiển thị 0 / {data.totalUnfiltered} sự kiện</footer>
+      )}
       {data && data.total > 0 && (
         <Pagination
           page={query.page}
@@ -206,7 +209,7 @@ export function AreaHistoryTab({ area }: { area: Area }) {
 
       {selected && (
         <Dialog
-          title={`${selected.actionLabel} · ${formatDateTime(selected.at)}`}
+          title={`${selected.actionLabel} · ${formatAuditDateTime(selected.at)}`}
           description={[selected.actorCode, selected.actorName, selected.reason && `Lý do: ${selected.reason}`].filter(Boolean).join(' · ')}
           width={640}
           onClose={() => setSelected(null)}

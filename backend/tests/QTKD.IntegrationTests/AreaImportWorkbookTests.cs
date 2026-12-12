@@ -39,8 +39,10 @@ public sealed class AreaImportWorkbookTests
             s.Cell(2, 1).Value = "KV-HP";
             s.Cell(2, 2).Value = "Cảng Hải Phòng";
             s.Cell(2, 3).Value = "CANG";
-            s.Cell(2, 5).Value = "Đình Vũ, Hải Phòng";
-            s.Cell(2, 6).Value = 125000.5;
+            s.Cell(2, 5).Value = 20.84;
+            s.Cell(2, 6).Value = 106.77;
+            s.Cell(2, 7).Value = "Đình Vũ, Hải Phòng";
+            s.Cell(2, 8).Value = 125000.5;
             s.Cell(4, 1).Value = "KV-HP-B1";
             s.Cell(4, 4).Value = "KV-HP";
         });
@@ -49,7 +51,22 @@ public sealed class AreaImportWorkbookTests
 
         Assert.Equal([2, 4], rows.Select(r => r.Row));
         Assert.Equal(("KV-HP", "Cảng Hải Phòng", "CANG", "Đình Vũ, Hải Phòng", "125000.5"), (rows[0].Code, rows[0].Name, rows[0].Type, rows[0].Address, rows[0].AreaM2));
+        Assert.Equal(("20.84", "106.77"), (rows[0].Latitude, rows[0].Longitude));
         Assert.Equal("KV-HP", rows[1].Parent);
+    }
+
+    [Fact]
+    public void Legacy_template_without_coordinate_headers_still_loads()
+    {
+        var row = Assert.Single(workbook.Read(Filled(sheet =>
+        {
+            sheet.Columns(5, 6).Delete();
+            sheet.Cell(2, 1).Value = "KV-HP";
+        })));
+
+        Assert.Equal("KV-HP", row.Code);
+        Assert.Null(row.Latitude);
+        Assert.Null(row.Longitude);
     }
 
     [Fact]
@@ -83,8 +100,8 @@ public sealed class AreaImportWorkbookTests
 
         using var book = new XLWorkbook(new MemoryStream(report));
         var sheet = book.Worksheet("Khu vực");
-        Assert.Equal(("Kết quả", "Ghi chú"), (sheet.Cell(1, 9).GetString(), sheet.Cell(1, 10).GetString()));
-        Assert.Equal(("KV-HP", "Lỗi", "Thiếu tên khu vực"), (sheet.Cell(2, 1).GetString(), sheet.Cell(2, 9).GetString(), sheet.Cell(2, 10).GetString()));
+        Assert.Equal(("Kết quả", "Ghi chú"), (sheet.Cell(1, 11).GetString(), sheet.Cell(1, 12).GetString()));
+        Assert.Equal(("KV-HP", "Lỗi", "Thiếu tên khu vực"), (sheet.Cell(2, 1).GetString(), sheet.Cell(2, 11).GetString(), sheet.Cell(2, 12).GetString()));
         Assert.Single(workbook.Read(report));
     }
 

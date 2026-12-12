@@ -8,6 +8,7 @@ function parts(value: string | number | Date) {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
     hour12: false,
   });
   const map: Record<string, string> = {};
@@ -19,6 +20,12 @@ function parts(value: string | number | Date) {
 export function formatDateTime(value: string | number | Date): string {
   const p = parts(value);
   return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
+}
+
+/** Định dạng "2026-10-27 17:45:03" cho nhật ký theo giờ Việt Nam. */
+export function formatAuditDateTime(value: string | number | Date): string {
+  const p = parts(value);
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
 }
 
 /** Định dạng "08:02 · 28/10/2026" (menu tài khoản). */

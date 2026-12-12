@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Areas.Dtos;
 using QTKD.Domain.Contracts;
@@ -8,7 +9,7 @@ using QTKD.Domain.Identity;
 
 namespace QTKD.Application.Features.Areas;
 
-/// <summary>Output volume recorded at an area by billing period: totals per unit, detail rows and report export.</summary>
+/// <summary>Output volume recorded at an area by billing period: totals by measure and unit, detail rows and report export.</summary>
 public sealed partial class AreasService
 {
     private const string OutputExported = "AREA_OUTPUT_EXPORTED";
@@ -66,7 +67,7 @@ public sealed partial class AreasService
             [
                 $"Kỳ: {PeriodText(view.From)} – {PeriodText(view.To)}",
                 $"Điều kiện lọc: {(filters.Count == 0 ? "không" : string.Join("; ", filters))}",
-                $"Tổng hợp: {(view.Totals.Count == 0 ? "chưa có sản lượng" : string.Join("; ", view.Totals.Select(t => $"{Number(t.Quantity)} {t.Unit}")))}",
+                $"Tổng hợp: {(view.Totals.Count == 0 ? "chưa có sản lượng" : string.Join("; ", view.Totals.Select(t => $"{t.Label}: {Number(t.Quantity)} {t.Unit}")))}",
                 $"Người xuất: {actor.Name}",
                 $"Thời điểm xuất: {now:dd/MM/yyyy HH:mm:ss}",
             ],
@@ -116,11 +117,76 @@ public sealed partial class AreasService
             .ThenBy(r => r.Service).ThenBy(r => r.AreaCode)
             .ToList();
         return new OutputViewData(from, to,
-            rows.GroupBy(r => r.Unit).Select(g => new AreaOutputTotalDto(g.Key, g.Sum(r => r.Quantity))).OrderBy(t => t.Unit).ToList(),
+            OutputTotals(rows),
             lines.Select(l => l.CustomerName).Distinct().Order().ToList(),
             lines.Select(l => l.ServiceName).Distinct().Order().ToList(),
             subAreas.Select(a => new AreaOutputAreaOptionDto(a.AreaCode, a.AreaName)).ToList(),
             rows);
+    }
+
+    private enum OutputMeasure
+    {
+        Other,
+        Container20Ft,
+        Container40Ft,
+        Container45Ft,
+        BulkCargo,
+        VehicleVisits,
+        StorageDays,
+    }
+
+    private static readonly (OutputMeasure Measure, string Label, string Unit)[] Measures =
+    [
+        (OutputMeasure.Container20Ft, "Container 20ft", "cont"),
+        (OutputMeasure.Container40Ft, "Container 40ft", "cont"),
+        (OutputMeasure.Container45Ft, "Container 45ft", "cont"),
+        (OutputMeasure.BulkCargo, "Hàng rời", "tấn"),
+        (OutputMeasure.VehicleVisits, "Lượt tàu / phương tiện", "lượt"),
+        (OutputMeasure.StorageDays, "Lưu kho bãi", "TEU·ngày"),
+    ];
+
+    private static readonly Regex ContainerLength = new(@"\b(20|40|45)\s*[-–]?\s*(?:ft\b|feet\b|foot\b|[′'])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static OutputMeasure ClassifyMeasure(AreaOutputRowDto row)
+    {
+        var size = ContainerLength.Match($"{row.Unit} {row.Service}");
+        if (size.Success)
+            return size.Groups[1].Value switch
+            {
+                "20" => OutputMeasure.Container20Ft,
+                "40" => OutputMeasure.Container40Ft,
+                _ => OutputMeasure.Container45Ft,
+            };
+
+        if (row.Unit.Equals("tấn", StringComparison.OrdinalIgnoreCase) ||
+            row.Service.Contains("hàng rời", StringComparison.OrdinalIgnoreCase))
+            return OutputMeasure.BulkCargo;
+        if (row.Unit.Equals("lượt", StringComparison.OrdinalIgnoreCase))
+            return OutputMeasure.VehicleVisits;
+        if (row.Service.Contains("lưu bãi", StringComparison.OrdinalIgnoreCase) ||
+            row.Service.Contains("lưu kho", StringComparison.OrdinalIgnoreCase))
+            return OutputMeasure.StorageDays;
+        return OutputMeasure.Other;
+    }
+
+    private static List<AreaOutputTotalDto> OutputTotals(List<AreaOutputRowDto> rows)
+    {
+        if (rows.Count == 0) return [];
+        var groups = rows.GroupBy(ClassifyMeasure).ToDictionary(g => g.Key, g => g.ToList());
+        var totals = new List<AreaOutputTotalDto>();
+        foreach (var (measure, label, unit) in Measures)
+        {
+            if (groups.TryGetValue(measure, out var group))
+                totals.AddRange(group.GroupBy(r => r.Unit, StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(g => g.Key).Select(g => new AreaOutputTotalDto(g.Key, g.Sum(r => r.Quantity), label)));
+            else
+                totals.Add(new(unit, 0, label));
+        }
+        if (groups.TryGetValue(OutputMeasure.Other, out var other))
+            totals.AddRange(other.GroupBy(r => (r.Service, r.Unit)).OrderBy(g => g.Key.Service).ThenBy(g => g.Key.Unit)
+                .Select(g => new AreaOutputTotalDto(g.Key.Unit, g.Sum(r => r.Quantity), g.Key.Service)));
+        return totals;
     }
 
     /// <summary>Defaults to the latest three billing periods up to the current month.</summary>

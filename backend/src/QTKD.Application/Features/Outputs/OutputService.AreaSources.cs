@@ -10,7 +10,7 @@ namespace QTKD.Application.Features.Outputs;
 
 public sealed partial class OutputService
 {
-    public Task<OutputOptions> AreaHandoverOptions(Actor actor, Guid areaId, CancellationToken ct)
+    public Task<AreaHandoverOptions> AreaHandoverOptions(Actor actor, Guid areaId, CancellationToken ct)
     {
         RequireAreaManager(actor);
         return repository.AreaHandoverOptions(actor, areaId, Now, ct);
@@ -62,7 +62,7 @@ public sealed partial class OutputService
         var keep = false;
         try
         {
-            return await repository.Write(async () =>
+            var result = await repository.Write(async () =>
             {
                 var now = Now;
                 var previous = sourceId.HasValue ? await repository.LockAreaSource(actor, id, areaId, now, ct) : null;
@@ -73,21 +73,24 @@ public sealed partial class OutputService
                 var contract = await repository.AreaHandoverContract(actor, areaId, request.ContractId, now, ct);
                 var period = await repository.LockExistingPeriod(contract.ContractId, billing, ct);
                 var received = previous == null ? null : await repository.ReceivedAreaSource(id, ct);
-                if (period is { Status: VolumeStatus.Locked, ActiveUnlockId: null })
+                if (period is { Status: VolumeStatus.Locked } && (period.ActiveUnlockId is null || previous is null))
                     throw new BusinessException("OUTPUT_LOCKED", 409, new
                     {
                         period = billing,
+                        periodId = period.VolumePeriodId,
                         fieldErrors = new Dictionary<string, string> { ["performedAt"] = $"Kỳ {PeriodText(billing)} đã khóa." },
                     });
                 if (period != null) await RequireOutputWrite(period, received?.VolumeLineId, ct);
-                if (previous == null && await repository.AreaSourceWithReference(areaId, contract.ContractId, reference, ct) is { } existing)
+                if (previous == null && await repository.AreaSourceWithReference(contract.ContractId, billing, reference, ct) is { } existing)
                     throw new BusinessException("OUTPUT_SOURCE_REFERENCE_EXISTS", 409, new
                     {
                         sourceId = existing.SourceId,
+                        areaId = existing.AreaId,
+                        areaCode = existing.AreaCode,
                         period = existing.BillingPeriod,
                         fieldErrors = new Dictionary<string, string>
                         {
-                            ["reference"] = $"Số chứng từ đã được bàn giao cho hợp đồng tại khu vực này (kỳ {PeriodText(existing.BillingPeriod)}).",
+                            ["reference"] = $"Số chứng từ đã được bàn giao cho hợp đồng trong kỳ {PeriodText(billing)}.",
                         },
                     });
                 now = Now;
@@ -106,10 +109,10 @@ public sealed partial class OutputService
                     InvalidateReview(period);
                 await repository.Save(ct);
                 await RecordAreaSource(actor, "AREA_OUTPUT_HANDED_OVER", source, null, ct);
-                var result = (await repository.AreaSources(actor, areaId, now, ct)).Single(x => x.Id == id);
-                keep = true;
-                return result;
+                return (await repository.AreaSources(actor, areaId, now, ct)).Single(x => x.Id == id);
             }, ct);
+            keep = true;
+            return result;
         }
         finally { if (!keep && staged != null) storage.Discard(staged); }
     }

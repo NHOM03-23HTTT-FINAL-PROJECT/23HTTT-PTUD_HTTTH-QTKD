@@ -693,15 +693,28 @@ function LookupTree({ result, expandAll, onOpen }: LookupTreeProps) {
 
 /** Kết quả lượt nhập; dòng hợp lệ lúc kiểm tra nhưng lỗi lúc lưu được nêu riêng. */
 function ImportSummary({ result, checked }: { result: AreaImportResult; checked: AreaImportCheck }) {
+  const [reportFailed, setReportFailed] = useState(false);
   const wasValid = new Set(checked.rows.filter((r) => r.valid).map((r) => r.row));
   const changed = result.rows.filter((r) => !r.valid && wasValid.has(r.row));
   const title = `Đã nhập ${result.createdCount} khu vực, ${result.errorCount} dòng lỗi`;
   const unlocated = result.rows.filter((r) => r.valid && r.note).length;
   const located = unlocated > 0 ? ` ${unlocated} khu vực chưa có tọa độ vì không tìm được từ địa chỉ, chọn vị trí trên bản đồ ở màn hình sửa khu vực.` : '';
+  async function downloadReport() {
+    setReportFailed(false);
+    try {
+      await areaImportApi.report(result.importCode);
+    } catch {
+      setReportFailed(true);
+    }
+  }
+
   const report = (
-    <button type="button" className="alert__link" onClick={() => areaImportApi.report(result.importCode).catch(() => undefined)}>
-      Tải báo cáo kết quả
-    </button>
+    <>
+      <button type="button" className="alert__link" onClick={downloadReport}>
+        Tải báo cáo kết quả
+      </button>
+      {reportFailed && <p className="area-inline-error" role="alert">Không tải được báo cáo kết quả. Vui lòng thử lại.</p>}
+    </>
   );
   if (changed.length > 0) {
     const [first] = changed;
