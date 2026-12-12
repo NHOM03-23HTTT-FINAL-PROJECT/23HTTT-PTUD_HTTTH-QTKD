@@ -7,6 +7,9 @@ namespace QTKD.Application.Common.Interfaces;
 public interface IAppendixRepository
 {
     Task<AppendixDocument?> GetAsync(Actor actor, string code, bool forUpdate, CancellationToken ct);
+    /// <summary>Display names keyed by "service:CODE" or "area:CODE".</summary>
+    Task<IReadOnlyDictionary<string, string>> CatalogNamesAsync(IReadOnlyCollection<string> codes, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
     Task<ContractRecord?> ParentAsync(Actor actor, string code, bool forUpdate, CancellationToken ct);
     Task<IReadOnlyList<AppendixDocument>> ListAsync(Actor actor, AppendixQuery query, CancellationToken ct);
     Task<int> CountAsync(Actor actor, AppendixQuery query, CancellationToken ct);

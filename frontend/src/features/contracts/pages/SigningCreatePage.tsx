@@ -8,7 +8,8 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { InputField } from '@/components/form/InputField';
 import { SelectField } from '@/components/form/SelectField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
-import { ROUTES } from '@/constants/routes';
+import { ROUTES, type SigningKind } from '@/constants/routes';
+import { SIGNING_NOUN } from '../utils/contractStatus';
 import { ApiError } from '../api/contractHttp';
 import { signingApi } from '../api/signingApi';
 import { ContractUnavailable } from '../components/ContractDetailParts';
@@ -25,7 +26,7 @@ const EMPTY: Inputs = { companySignerId: '', customerSignerName: '', customerSig
 const FORM_ID = 'create-signing-form';
 const activeSession = (sessions: SigningSummary[]) => sessions.find(session => ['PendingSend', 'Signing', 'Succeeded'].includes(session.status));
 
-export function SigningCreatePage({ kind = 'contract' }: { kind?: 'contract' | 'appendix' }) {
+export function SigningCreatePage({ kind = 'contract' }: { kind?: SigningKind }) {
   const { code = '' } = useParams();
   const navigate = useNavigate();
   const { can, user } = useAuth();
@@ -52,8 +53,9 @@ export function SigningCreatePage({ kind = 'contract' }: { kind?: 'contract' | '
   const formRef = useRef<HTMLFormElement>(null);
   const dirty = Boolean(baseline && JSON.stringify(values) !== baseline);
   const appendix = kind === 'appendix';
-  const detail = appendix ? ROUTES.appendixDetail(code) : ROUTES.contractDetail(code);
-  useUnsavedChanges(dirty ? `Gửi ký ${appendix ? 'phụ lục' : 'hợp đồng'} – ${code}` : null);
+  const detail = appendix ? ROUTES.appendixDetail(code) : kind === 'exit' ? ROUTES.contractExit(code) : ROUTES.contractDetail(code);
+  const noun = SIGNING_NOUN[kind];
+  useUnsavedChanges(dirty ? `Gửi ký ${noun} – ${code}` : null);
 
   useEffect(() => {
     if (!dirty) return;
@@ -146,14 +148,14 @@ export function SigningCreatePage({ kind = 'contract' }: { kind?: 'contract' | '
   const badge = documentBadge(options.status);
   return <>
     <nav className="breadcrumb" aria-label="Đường dẫn"><Link to={ROUTES.contracts} onClick={event => guardLink(event, ROUTES.contracts)}>Hợp đồng</Link><span className="breadcrumb__separator">/</span>{appendix && preview.parentCode && <><Link to={ROUTES.contractDetail(preview.parentCode)} onClick={event => guardLink(event, ROUTES.contractDetail(preview.parentCode))}>{preview.parentCode}</Link><span className="breadcrumb__separator">/</span></>}<Link to={detail} onClick={event => guardLink(event, detail)}>{code}</Link><span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">Gửi ký</span></nav>
-    <div className="page-header"><div className="page-header__title"><h1>Gửi ký {appendix ? 'phụ lục' : 'hợp đồng'}</h1><p>{code} · Trường có dấu * là bắt buộc. Nội dung hồ sơ chỉ đọc.</p></div><div className="page-header__actions"><Button variant="secondary" disabled={submitting} onClick={() => leave(detail)}>Hủy</Button>{existing ? <Button disabled={submitting} onClick={() => leave(ROUTES.signingProgress(code, kind))}>Theo dõi ký kết</Button> : <Button type="submit" form={FORM_ID} disabled={submitting || !allowed || options.companySigners.length === 0}>{submitting ? 'Đang gửi yêu cầu…' : 'Gửi yêu cầu ký'}</Button>}</div></div>
+    <div className="page-header"><div className="page-header__title"><h1>Gửi ký {noun}</h1><p>{code} · Trường có dấu * là bắt buộc. Nội dung hồ sơ chỉ đọc.</p></div><div className="page-header__actions"><Button variant="secondary" disabled={submitting} onClick={() => leave(detail)}>Hủy</Button>{existing ? <Button disabled={submitting} onClick={() => leave(ROUTES.signingProgress(code, kind))}>Theo dõi ký kết</Button> : <Button type="submit" form={FORM_ID} disabled={submitting || !allowed || options.companySigners.length === 0}>{submitting ? 'Đang gửi yêu cầu…' : 'Gửi yêu cầu ký'}</Button>}</div></div>
     {error && <Alert tone="danger" title="Chưa thể gửi yêu cầu ký" action={conflict ? <button className="alert__link" type="button" onClick={() => dirty ? setConfirm('reload') : reloadData()}>Tải lại hồ sơ</button> : undefined}>{error}</Alert>}
     {existing && <Alert tone="info" title="Hồ sơ đã có phiên ký">Mở quá trình ký kết để xem trạng thái phiên ký hiện tại.</Alert>}
     {!approved && !existing && <Alert tone="warning" title="Hồ sơ chưa sẵn sàng gửi ký">Chỉ hồ sơ đã được phê duyệt mới có thể gửi ký.</Alert>}
     {!can('contracts.create') && <Alert tone="warning" title="Bạn không có quyền gửi ký">Liên hệ người phụ trách hồ sơ để thực hiện yêu cầu ký.</Alert>}
     {can('contracts.create') && !owner && <Alert tone="warning" title="Chỉ người phụ trách hồ sơ được gửi ký">Liên hệ người phụ trách hồ sơ để thực hiện yêu cầu ký.</Alert>}
     <div className="contract-layout"><form id={FORM_ID} ref={formRef} className="contract-card contract-form" onSubmit={send} noValidate aria-busy={submitting}>
-      <SigningDocumentSummary options={options} kind={kind} />
+      <SigningDocumentSummary options={options} kind={appendix ? 'appendix' : 'contract'} />
       <hr className="contract-divider" />
       <ContractSection title="5. Người ký phía doanh nghiệp" description="Chọn người có thẩm quyền ký phía doanh nghiệp."><SelectField label="Người ký phía doanh nghiệp" required options={options.companySigners.map(signer => ({ value: signer.id, label: `${signer.name}${signer.email ? ` · ${signer.email}` : ''}` }))} placeholder="Chọn người ký phía doanh nghiệp" value={values.companySignerId} onChange={value => change('companySignerId', value)} disabled={submitting || !allowed} error={errors.companySignerId} />{options.companySigners.length === 0 && <p className="signing-field-hint">Chưa có người ký đủ điều kiện. Vui lòng liên hệ quản trị hệ thống.</p>}</ContractSection>
       <hr className="contract-divider" />

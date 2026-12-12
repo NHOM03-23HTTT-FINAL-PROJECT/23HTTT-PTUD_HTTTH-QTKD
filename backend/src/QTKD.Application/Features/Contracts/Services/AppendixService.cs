@@ -26,7 +26,19 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
             !await contracts.HasPendingCancellationAsync(current.Parent.Id, ct);
         var resolved = await Resolve(current, ct);
         if (current.Document.Status == "Approved" && resolved.Document.EndDate < ContractCalendar.Today(time)) live = false;
-        return Detail(resolved, actor, live);
+        var detail = Detail(resolved, actor, live);
+        if (detail["serviceChanges"] is JsonArray changes && changes.Count > 0)
+        {
+            var codes = changes.OfType<JsonObject>().SelectMany(c => new[] { c["serviceCode"]?.ToString(), c["areaCode"]?.ToString() })
+                .OfType<string>().Distinct().ToArray();
+            var names = await repository.CatalogNamesAsync(codes, ct);
+            foreach (var change in changes.OfType<JsonObject>())
+            {
+                if (change["serviceCode"]?.ToString() is string service && names.TryGetValue("service:" + service, out var serviceName)) change["serviceName"] = serviceName;
+                if (change["areaCode"]?.ToString() is string area && names.TryGetValue("area:" + area, out var areaName)) change["areaName"] = areaName;
+            }
+        }
+        return detail;
     }
     public async Task<JsonObject> List(Actor actor, AppendixQuery query, CancellationToken ct)
     {

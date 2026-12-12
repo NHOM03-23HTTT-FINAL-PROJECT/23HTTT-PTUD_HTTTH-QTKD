@@ -16,7 +16,7 @@ public static class SigningDocumentHtml
 .doc p{margin:4px 0;color:inherit}.doc .nation{text-align:center;font-weight:700;margin:0}.doc .motto{text-align:center;font-weight:700;margin:0}
 .doc .motto span{border-bottom:1px solid currentColor;padding-bottom:2px}.doc .doc-title{text-align:center;font-size:22px;font-weight:700;margin:28px 0 4px;text-transform:uppercase}
 .doc .doc-sub{text-align:center;font-style:italic;margin:0}.doc .doc-no{text-align:center;margin:0 0 20px}.doc .intro{font-style:italic;margin:16px 0}
-.doc h3{font-size:17px;margin:20px 0 6px;font-weight:700}.doc .party{margin:12px 0}.doc .party-name{font-weight:700;text-transform:uppercase}
+.doc h3{font-size:17px;margin:20px 0 6px;font-weight:700}.doc h4{font-size:16px;margin:12px 0 4px;font-weight:600}.doc .party{margin:12px 0}.doc .party-name{font-weight:700;text-transform:uppercase}
 .doc table{width:100%;border-collapse:collapse;margin:8px 0;font-size:16px}.doc th,.doc td{border:1px solid #475569;padding:6px 8px;text-align:left;vertical-align:top}
 .doc th{background:#f1f5f9;text-align:center}.doc td.c{text-align:center}.doc .terms{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;margin:4px 0}
 .doc .muted{color:#64748b;font-style:italic}.doc .sign-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:36px;text-align:center}
@@ -37,6 +37,8 @@ public static class SigningDocumentHtml
         var document = Obj(root, "document");
         var appendix = Obj(root, "appendix");
         var isAppendix = appendix is not null;
+        var exit = Text(root, "exit");
+        var isExit = exit != "";
         var parties = Obj(root, "signingParties");
         var company = parties is { } p1 ? Obj(p1, "company") : null;
         var identity = company is { } c1 ? Obj(c1, "identity") : null;
@@ -45,14 +47,15 @@ public static class SigningDocumentHtml
 
         html.Append("<article class=\"doc\">");
         html.Append("<p class=\"nation\">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p><p class=\"motto\"><span>Độc lập - Tự do - Hạnh phúc</span></p>");
-        html.Append($"<p class=\"doc-title\">{(isAppendix ? "Phụ lục hợp đồng" : "Hợp đồng dịch vụ")}</p>");
+        html.Append($"<p class=\"doc-title\">{(isExit ? exit == "CancellationAgreement" ? "Thỏa thuận hủy ngang hợp đồng" : "Biên bản chấm dứt hợp đồng"
+            : isAppendix ? "Phụ lục hợp đồng" : "Hợp đồng dịch vụ")}</p>");
         var title = Text(document, "Title");
         if (title != "") html.Append($"<p class=\"doc-sub\">{E(title)}</p>");
         var code = Text(document, "ContractCode");
         html.Append("<p class=\"doc-no\">");
         if (code != "") html.Append($"Số: {E(code)}");
         var parentCode = Text(root, "parentCode");
-        if (isAppendix && parentCode != "") html.Append($"<br>Kèm theo Hợp đồng số: {E(parentCode)}");
+        if ((isAppendix || isExit) && parentCode != "") html.Append($"<br>Kèm theo Hợp đồng số: {E(parentCode)}");
         html.Append("</p>");
         html.Append("<p class=\"intro\">Hôm nay, các bên gồm có:</p>");
 
@@ -78,13 +81,15 @@ public static class SigningDocumentHtml
         Line(html, "Email nhận liên kết ký", Text(signer, "email"));
         html.Append("</div>");
 
-        html.Append(isAppendix
+        html.Append(isExit ? "<p class=\"intro\">Hai bên thống nhất kết thúc hợp đồng nêu trên với các nội dung sau:</p>"
+            : isAppendix
             ? "<p class=\"intro\">Hai bên thống nhất ký kết phụ lục này để điều chỉnh hợp đồng nêu trên với các nội dung sau:</p>"
             : "<p class=\"intro\">Hai bên thống nhất ký kết hợp đồng với các điều khoản sau:</p>");
 
         var article = 0;
         string Article(string name) => $"<h3>Điều {++article}. {E(name)}</h3>";
-        if (isAppendix) RenderAppendix(html, root, appendix!.Value, Article);
+        if (isExit) RenderExit(html, Text(document, "Content"), Article);
+        else if (isAppendix) RenderAppendix(html, root, appendix!.Value, Article);
         else RenderContract(html, root, document, Article);
 
         if (root.TryGetProperty("attachments", out var attachments) && attachments.ValueKind == JsonValueKind.Array && attachments.GetArrayLength() > 0)
@@ -96,7 +101,9 @@ public static class SigningDocumentHtml
             html.Append("</ul>");
         }
         html.Append(Article("Điều khoản thi hành"));
-        html.Append(isAppendix
+        html.Append(isExit
+            ? "<p>Văn bản có hiệu lực kể từ thời điểm hai bên hoàn tất ký kết. Các nghĩa vụ nêu trên được thực hiện theo thời hạn đã thống nhất.</p>"
+            : isAppendix
             ? "<p>Phụ lục này là bộ phận không tách rời của hợp đồng nêu trên. Các nội dung khác của hợp đồng không được điều chỉnh tại phụ lục này giữ nguyên hiệu lực.</p>"
             : "<p>Hợp đồng có hiệu lực kể từ thời điểm hai bên hoàn tất ký kết theo thời hạn nêu tại văn bản này.</p>");
         html.Append("<p class=\"muted\">Văn bản được ký mô phỏng trên bảng trắng; không phải chữ ký số có chứng thư.</p>");
@@ -106,6 +113,33 @@ public static class SigningDocumentHtml
         SignBlock(html, "Đại diện Bên B", representative, customerSignature);
         html.Append("</div></article>");
         return html.ToString();
+    }
+
+    private static void RenderExit(StringBuilder html, string content, Func<string, string> article)
+    {
+        var table = new List<string[]>();
+        void Flush()
+        {
+            if (table.Count == 0) return;
+            html.Append("<table><thead><tr>").Append(string.Concat(table[0].Select(cell => $"<th>{E(cell)}</th>"))).Append("</tr></thead><tbody>");
+            foreach (var row in table.Skip(1)) html.Append("<tr>").Append(string.Concat(row.Select(cell => $"<td>{E(cell)}</td>"))).Append("</tr>");
+            html.Append("</tbody></table>");
+            table.Clear();
+        }
+        foreach (var line in content.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (line.StartsWith('|') && line.EndsWith('|') && line.Length > 1)
+            {
+                table.Add(line[1..^1].Split('|').Select(cell => cell.Trim()).ToArray());
+                continue;
+            }
+            Flush();
+            if (line.StartsWith("Điều ") && line.IndexOf(". ", StringComparison.Ordinal) is var dot and > 0)
+                html.Append(article(line[(dot + 2)..]));
+            else if (line.StartsWith("## ")) html.Append($"<h4>{E(line[3..])}</h4>");
+            else html.Append($"<p>{E(line)}</p>");
+        }
+        Flush();
     }
 
     private static void RenderContract(StringBuilder html, JsonElement root, JsonElement? document, Func<string, string> article)

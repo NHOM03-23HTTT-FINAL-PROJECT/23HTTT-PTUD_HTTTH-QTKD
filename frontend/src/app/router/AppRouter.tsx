@@ -21,6 +21,7 @@ import { ContractCustomerListPage } from '@/features/customers/pages/ContractCus
 import { ApprovalInboxPage } from '@/features/contracts/pages/ApprovalInboxPage';
 import { ContractCreatePage } from '@/features/contracts/pages/ContractCreatePage';
 import { ContractDetailPage } from '@/features/contracts/pages/ContractDetailPage';
+import { ContractExitCreatePage, ContractExitDetailPage, ContractExitListPage } from '@/features/contracts/pages/ContractExitPages';
 import { RenewalProposalFormPage } from '@/features/contracts/pages/RenewalProposalFormPage';
 import { RenewalProposalPage } from '@/features/contracts/pages/RenewalProposalPage';
 import { ContractReviewPage } from '@/features/contracts/pages/ContractReviewPage';
@@ -77,6 +78,7 @@ import { NavPlaceholderPage, NotFoundPage } from './PlaceholderPages';
 
 /** Đường dẫn trong menu đã có màn hình thật, không dùng trang giữ chỗ. */
 const IMPLEMENTED_PATHS = new Set<string>([
+  ROUTES.contractExits,
   ROUTES.coordinationInbox,
   ROUTES.auditLogs,
   ROUTES.changePassword,
@@ -140,6 +142,12 @@ export function AppRoutes() {
         <Route element={<RequireAuth />}>
           <Route path={ROUTES.forcedPasswordChange} element={<ForcedPasswordChangePage />} />
           <Route element={<MainLayout />}>
+            <Route path={ROUTES.contractExits} element={<ContractExitListPage />} />
+            <Route path="/hop-dong/huy-ngang-cham-dut/:code" element={<ContractExitDetailPage />} />
+            <Route path="/hop-dong/huy-ngang-cham-dut/:code/gui-ky" element={<BusinessRoute permission="contracts.create" apiReady label="Gửi ký văn bản hủy ngang/chấm dứt"><SigningCreatePage kind="exit" /></BusinessRoute>} />
+            <Route path="/hop-dong/huy-ngang-cham-dut/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady label="Theo dõi ký văn bản hủy ngang/chấm dứt"><SigningProgressPage kind="exit" /></BusinessRoute>} />
+            <Route path="/hop-dong/:code/lap-ho-so-huy-ngang" element={<BusinessRoute permission="contracts.create" apiReady label="Lập hồ sơ hủy ngang"><ContractExitCreatePage kind="cancellation" /></BusinessRoute>} />
+            <Route path="/hop-dong/:code/lap-ho-so-cham-dut" element={<BusinessRoute permission="contracts.create" apiReady label="Lập hồ sơ chấm dứt"><ContractExitCreatePage kind="termination" /></BusinessRoute>} />
             <Route path={ROUTES.signingInbox} element={<BusinessRoute permission="contracts.view" apiReady label="Hồ sơ chờ ký"><SigningInboxPage /></BusinessRoute>} />
             <Route path="/hop-dong/:parentCode/phu-luc/tao-moi" element={<BusinessRoute permission="contracts.create" apiReady label="Tạo phụ lục"><AppendixCreatePage /></BusinessRoute>} />
             <Route path="/phu-luc/:code" element={<BusinessRoute permission="contracts.view" apiReady label="Chi tiết phụ lục"><AppendixDetailPage /></BusinessRoute>} />

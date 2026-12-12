@@ -183,7 +183,10 @@ public sealed class ContractApprovalRepository(
                 contractRecord.PaymentTerms, attachments[id].ToList(), pending.Length == 0 ? null : pending, contractRecord.ContractType,
                 contractRecord.StartDate, contractRecord.EndDate, services[id].ToList(), contractRecord.ContractCode,
                 source.SubmittedByName, contractRecord.UpdatedAt,
-                contractRecord.DocumentType == ContractDocumentType.Appendix ? "appendix" : "contract",
+                contractRecord.DocumentType switch
+                {
+                    ContractDocumentType.Appendix => "appendix", ContractDocumentType.Contract => "contract", _ => "exit"
+                },
                 AppendixOf(contractRecord, appendices, services)), contractRecord.OwnerId);
         }
         return wanted.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
@@ -250,7 +253,7 @@ public sealed class ContractApprovalRepository(
         ContractStatus.RevisionRequested => "revision-requested", ContractStatus.Approved => "approved",
         ContractStatus.Signing => "signing", ContractStatus.Signed => "signed",
         ContractStatus.Active => "active", ContractStatus.Expired => "expired",
-        ContractStatus.Rejected => "rejected", ContractStatus.Cancelled => "cancelled", _ => "draft"
+        ContractStatus.Rejected => "rejected", ContractStatus.Cancelled => "cancelled", ContractStatus.Terminated => "terminated", _ => "draft"
     };
 
     private static string Result(ApprovalResult value) => value switch

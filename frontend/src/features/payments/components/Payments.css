@@ -560,6 +560,7 @@
 
 .pay-button--danger-outline:hover:not(:disabled) {
   background: var(--status-danger-soft);
+}
 .data-table__cell:has(> .pay-sub, > .pay-note) {
   flex-direction: column;
   align-items: flex-start;

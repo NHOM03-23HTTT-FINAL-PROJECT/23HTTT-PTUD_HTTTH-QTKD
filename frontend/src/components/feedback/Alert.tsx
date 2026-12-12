@@ -26,7 +26,7 @@ export function Alert({ tone, title, children, action }: AlertProps) {
       <Icon name={TONE_ICON[tone]} className="alert__icon" />
       <div className="alert__text">
         <p className="alert__title">{title}</p>
-        {children && <p className="alert__body">{children}</p>}
+        {children && <div className="alert__body">{children}</div>}
         {action && <div className="alert__action">{action}</div>}
       </div>
     </div>

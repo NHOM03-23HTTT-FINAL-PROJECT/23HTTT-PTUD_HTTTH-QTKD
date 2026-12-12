@@ -84,6 +84,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       items: [
         { ...CONTRACT_LIST, label: 'Hợp đồng của tôi' },
         { label: 'Tạo hợp đồng', path: '/hop-dong/tao-moi', icon: 'file-plus', permission: 'contracts.create', module: 'Hợp đồng (CTR)' },
+        { label: 'Hồ sơ hủy ngang / chấm dứt', path: ROUTES.contractExits, icon: 'file', permission: 'contracts.create', module: 'Hợp đồng (CTR)' },
         { label: 'Cần chỉnh sửa', path: '/hop-dong/can-chinh-sua', icon: 'edit', permission: 'contracts.create', badge: 1, module: 'Hợp đồng (CTR)' },
         { label: 'Hồ sơ chờ tôi duyệt', path: '/phe-duyet/cho-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'sales', module: 'Phê duyệt (APR)' },
       ],
@@ -99,6 +100,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
     { title: 'KHU VỰC', items: [AREA_LOOKUP] },
   ],
   'khai-thac': [
+    { title: 'HỢP ĐỒNG', items: [{ label: 'Xác nhận sản lượng và chi phí', path: ROUTES.contractExits, icon: 'inbox', permission: 'outputs.view', module: 'Hợp đồng (CTR)' }] },
     {
       title: 'KHU VỰC',
       items: [
@@ -127,6 +129,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
     },
   ],
   'ke-toan': [
+    { title: 'HỢP ĐỒNG', items: [{ label: 'Xác nhận nghĩa vụ tài chính', path: ROUTES.contractExits, icon: 'inbox', permission: 'outputs.view', module: 'Hợp đồng (CTR)' }] },
     { title: 'SẢN LƯỢNG', items: [{ ...OUTPUT_LIST, label: 'Sản lượng đã khóa', icon: 'lock' }] },
     {
       title: 'THANH TOÁN',
@@ -147,6 +150,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       title: 'RÀ SOÁT PHÁP LÝ',
       items: [
         APPROVAL_ASSIGNMENTS,
+        { label: 'Rà soát hủy ngang / chấm dứt', path: ROUTES.contractExits, icon: 'inbox', permission: 'approvals.review-legal', module: 'Hợp đồng (CTR)' },
         { label: 'Chờ rà soát pháp lý', path: '/phe-duyet/cho-ra-soat', icon: 'shield', permission: 'approvals.review-legal', approvalStep: 'legal', module: 'Phê duyệt (APR)' },
         { label: 'Đã rà soát', path: '/phe-duyet/da-ra-soat', icon: 'check', permission: 'approvals.review-legal', module: 'Phê duyệt (APR)' },
       ],
