@@ -144,6 +144,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
   // Phân công nhân sự, gán dịch vụ, tạm ngưng: chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4).
   const canManage = can('areas.manage');
   const canHandOver = user?.primaryRole.code === 'TP_KT';
+  const canViewHistory = canHandOver || user?.primaryRole.code === 'GD' || user?.primaryRole.code === 'TGD';
 
   // Các lối tắt quản lý mở đúng hộp thoại sau khi Trưởng phòng chọn khu vực từ sidebar.
   const requestedAction = searchParams.get('action');
@@ -272,7 +273,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       )}
 
       <div className="area-tabs" role="tablist" aria-label="Nhóm thông tin">
-        {TABS.map((item) => {
+        {TABS.filter((item) => item.key !== 'lich-su' || canViewHistory).map((item) => {
           const count = tabCount(item.key, item.group);
           return (
             <button
@@ -393,7 +394,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
                   <span className="side-card__label">Phiên bản</span>
                   <span className="side-card__value">
                     Phiên bản {area.version}
-                    {versionEntry.at ? ` · ${formatDateTime(versionEntry.at)} · ${versionEntry.by}` : ''}
+                    {canViewHistory && versionEntry.at ? ` · ${formatDateTime(versionEntry.at)} · ${versionEntry.by}` : ''}
                   </span>
                 </div>
                 <div className="side-card__item">
@@ -402,7 +403,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
                     {area.createdAt ? `${area.createdBy} · ${formatDateTime(area.createdAt)}` : 'Chưa có nhật ký tạo (dữ liệu nạp sẵn)'}
                   </span>
                 </div>
-                <div className="side-card__item">
+                {canViewHistory && <div className="side-card__item">
                   <span className="side-card__label">Nhật ký gần nhất (ARE-11)</span>
                   <span className="side-card__value">
                     {lastEntry ? (
@@ -415,7 +416,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
                       'Chưa có nhật ký'
                     )}
                   </span>
-                </div>
+                </div>}
               </section>
             </aside>
           </div>
@@ -439,8 +440,15 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
         />
       )}
       {tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
-      {tab === 'hop-dong' && <ContractsTab area={area} />}
-      {tab === 'hop-dong' && <AreaOutputsTab area={area} />}
+      {tab === 'hop-dong' && (
+        <>
+          <AreaOutputsTab area={area} />
+          <details className="area-contract-lookup" open={['q', 'status', 'type', 'renewal', 'expiring', 'children', 'page'].some((key) => searchParams.has(key))}>
+            <summary>Tra cứu hợp đồng tại khu vực</summary>
+            <ContractsTab area={area} />
+          </details>
+        </>
+      )}
       {tab === 'ban-giao' && <AreaOutputHandovers area={area} canHandOver={canHandOver} />}
       {tab === 'lich-su' && <AreaHistoryTab area={area} />}
 

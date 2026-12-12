@@ -79,6 +79,7 @@ export type AreaHistoryQuery = { from: string; to: string; actorId: string; acti
 
 export type AreaHistoryPage = {
   total: number;
+  totalUnfiltered: number;
   page: number;
   size: number;
   actors: { id: string; code: string; name: string }[];
@@ -523,7 +524,7 @@ export interface AreaOutputs {
   from: string;
   to: string;
   canOpenOutputs: boolean;
-  totals: { unit: string; quantity: number }[];
+  totals: { unit: string; quantity: number; label: string }[];
   customers: string[];
   services: string[];
   subAreas: { code: string; name: string }[];

@@ -104,7 +104,10 @@ public sealed class AreasServiceTests
 
         Assert.Equal((kho.AreaId, 2, "/KV-KHO/KV-BAI", 2), (bai.ParentAreaId, moved.Level, moved.HierarchyPath, moved.RowVersion));
         Assert.Equal((3, "/KV-KHO/KV-BAI/KV-BLOCK", 2), (block.Level, block.HierarchyPath, block.RowVersion));
-        Assert.Equal("AREA_PARENT_CHANGED", Assert.Single(repository.Saved)!.Action);
+        Assert.Equal([block.AreaId, bai.AreaId], repository.Saved.Select(a => a!.AreaId));
+        Assert.All(repository.Saved, audit => Assert.Equal("AREA_PARENT_CHANGED", audit!.Action));
+        Assert.Contains("/KV-CANG/KV-BAI/KV-BLOCK", repository.Saved[0]!.ValueBefore);
+        Assert.Contains("/KV-KHO/KV-BAI/KV-BLOCK", repository.Saved[0]!.ValueAfter);
     }
 
     [Fact]
@@ -136,7 +139,9 @@ public sealed class AreasServiceTests
 
         Assert.All(new[] { cang, bai, block }, a => Assert.Equal(ActiveStatus.Suspended, a.Status));
         Assert.Equal(ActiveStatus.Active, kho.Status);
-        var audit = Assert.Single(repository.Saved)!;
+        Assert.Equal([bai.AreaId, block.AreaId, cang.AreaId], repository.Saved.Select(a => a!.AreaId));
+        Assert.All(repository.Saved.Take(2), a => Assert.Contains("KV-CANG", a!.ValueAfter));
+        var audit = repository.Saved[^1]!;
         Assert.Equal(("AREA_STATUS_CHANGED", "Active", "Suspended", "Bảo trì"), (audit.Action, audit.StatusBefore, audit.StatusAfter, audit.Note));
     }
 
@@ -162,7 +167,7 @@ public sealed class AreasServiceTests
         Assert.Contains("Khu vực KV-CANG - KV-CANG đã tạm ngưng từ", first.Content);
         Assert.Contains("Hợp đồng HD-000001 có 2 hạng mục bị ảnh hưởng: Lưu kho · KV-BAI, Nâng hạ · KV-BLOCK.", first.Content);
         Assert.Equal($"area-suspended:{cang.AreaId:N}:2:{hd1:N}", first.Key);
-        Assert.Single(repository.Saved);
+        Assert.Equal(3, repository.Saved.Count);
     }
 
     [Fact]
@@ -816,12 +821,16 @@ public sealed class AreasServiceTests
     [Fact]
     public async Task History_includes_parent_suspensions_and_moves_that_reached_the_area()
     {
+        block.ParentAreaId = kho.AreaId;
         repository.HistoryByArea = id =>
-            id == block.AreaId ? [new("AREA_CREATED", At(2), null, null, null, "An", UserRole.OperationsManager)]
-            : id == bai.AreaId ? [new("AREA_STATUS_CHANGED", At(1), "Active", "Suspended", "Trước khi tạo", "An", UserRole.OperationsManager),
-                new("AREA_STATUS_CHANGED", At(3), "Active", "Suspended", "Bảo trì", "An", UserRole.OperationsManager),
-                new("AREA_STATUS_CHANGED", At(4), "Suspended", "Active", "Xong", "An", UserRole.OperationsManager)]
-            : id == cang.AreaId ? [new("AREA_PARENT_CHANGED", At(5), null, null, "Điều chuyển", "An", UserRole.OperationsManager)]
+            id == block.AreaId
+            ? [new("AREA_CREATED", At(2), null, null, null, "An", UserRole.OperationsManager),
+                new("AREA_STATUS_CHANGED", At(3), "Active", "Suspended", "Bảo trì", "An", UserRole.OperationsManager,
+                    ValueAfter: """{"inheritedFrom":"KV-BAI"}"""),
+                new("AREA_PARENT_CHANGED", At(5), null, null, null, "An", UserRole.OperationsManager,
+                    ValueBefore: """{"hierarchyPath":"/KV-CANG/KV-BAI/KV-BLOCK"}""",
+                    ValueAfter: """{"hierarchyPath":"/KV-KHO/KV-BLOCK","inheritedFrom":"KV-CANG"}""")]
+            : id == kho.AreaId ? [new("AREA_STATUS_CHANGED", At(1), "Active", "Suspended", "Chưa thuộc khu vực", "An", UserRole.OperationsManager)]
             : [];
 
         var items = (await Service().GetHistoryAsync(actor, "KV-BLOCK", new(), default)).Items;
@@ -829,6 +838,8 @@ public sealed class AreasServiceTests
         Assert.Equal([("parent", "KV-CANG"), ("suspend", "KV-BAI"), ("create", null)],
             items.Select(i => (i.Action, i.InheritedFrom)));
         Assert.Equal(("Hoạt động", "Tạm ngưng"), (items[1].StatusBefore, items[1].StatusAfter));
+        Assert.Equal("hierarchyPath", Assert.Single(items[0].Changes).Field);
+        Assert.Empty(items[1].Changes);
     }
 
     [Fact]
@@ -858,13 +869,17 @@ public sealed class AreasServiceTests
     [InlineData("SalesManager")]
     public async Task Only_operations_manager_and_board_see_or_export_history(string role)
     {
-        var other = new Actor(Guid.NewGuid(), role, Guid.NewGuid(), "X");
+        var other = new Actor(repository.User.UserId, role, Guid.NewGuid(), "X");
         await Fails(() => Service().GetHistoryAsync(other, "KV-KHO", new(), default), "FORBIDDEN", 403);
         await Fails(() => Service().ExportHistoryAsync(other, null, "KV-KHO", new("xlsx"), default), "FORBIDDEN", 403);
         Assert.Empty(repository.Saved);
 
+        repository.History = [new("AREA_UPDATED", At(3), null, null, "Biên bản", "An", UserRole.OperationsManager)];
+        if (role == "OperationsStaff") repository.Assigned.Add(kho.AreaId);
+        Assert.Empty((await Service().GetByIdOrCodeAsync(other, "KV-KHO", default)).History);
+
         var board = new Actor(Guid.NewGuid(), "BoardMember", Guid.NewGuid(), "GĐ");
-        Assert.Equal(0, (await Service().GetHistoryAsync(board, "KV-KHO", new(), default)).Total);
+        Assert.Equal(1, (await Service().GetHistoryAsync(board, "KV-KHO", new(), default)).Total);
     }
 
     private sealed class CapturingReports : IReportWriter
@@ -926,15 +941,17 @@ public sealed class AreasServiceTests
     public async Task Outputs_default_to_the_last_three_periods_and_total_each_unit_separately()
     {
         Output("2026-10", "HD-2", "Hãng B", "Lưu bãi", 10, "ngày");
-        Output("2026-11", "HD-1", "Hãng A", "Nâng hạ", 4, "cont 20ft", VolumeStatus.Draft);
-        Output("2026-11", "HD-1", "Hãng A", "Nâng hạ", 6, "cont 20ft", VolumeStatus.Draft);
-        Output("2026-11", "HD-3", "Hãng A", "Nâng hạ", 2, "cont 40ft", VolumeStatus.Confirmed);
+        Output("2026-11", "HD-1", "Hãng A", "Nâng hạ container 20ft", 4, "cont", VolumeStatus.Draft);
+        Output("2026-11", "HD-1", "Hãng A", "Nâng hạ container 20ft", 6, "cont", VolumeStatus.Draft);
+        Output("2026-11", "HD-3", "Hãng A", "Nâng hạ container 40ft", 2, "cont", VolumeStatus.Confirmed);
 
         var result = await OutputService().GetOutputsAsync(actor, "KV-BAI", new(), default);
 
         Assert.Equal(("2026-09", "2026-11"), (outputs.Queried.From, outputs.Queried.To));
         Assert.Equal([bai.AreaId], outputs.Queried.AreaIds);
-        Assert.Equal([new("cont 20ft", 10), new("cont 40ft", 2), new AreaOutputTotalDto("ngày", 10)], result.Totals);
+        Assert.Equal(6, result.Totals.Count);
+        Assert.Equal([new("cont", 10, "Container 20ft"), new("cont", 2, "Container 40ft"),
+            new AreaOutputTotalDto("ngày", 10, "Lưu kho bãi")], result.Totals.Where(t => t.Quantity > 0));
         Assert.Equal([("2026-11", "HD-1", 10m, "open"), ("2026-11", "HD-3", 2m, "reconciled"), ("2026-10", "HD-2", 10m, "locked")],
             result.Items.Select(r => (r.Period, r.Contract, r.Quantity, r.PeriodStatus)));
         Assert.True(result.CanOpenOutputs);
@@ -949,7 +966,7 @@ public sealed class AreasServiceTests
         var result = await OutputService().GetOutputsAsync(actor, "KV-BAI", new(Customer: "hãng b", From: "2026-01", To: "2026-11"), default);
 
         Assert.Equal(["HD-2"], result.Items.Select(r => r.Contract));
-        Assert.Equal([new AreaOutputTotalDto("ngày", 10)], result.Totals);
+        Assert.Equal(new AreaOutputTotalDto("ngày", 10, "Lưu kho bãi"), Assert.Single(result.Totals.Where(t => t.Quantity > 0)));
         Assert.Equal(["Hãng A", "Hãng B"], result.Customers);
         Assert.Equal(["Lưu bãi", "Nâng hạ"], result.Services);
         Assert.Equal(["KV-BLOCK"], result.SubAreas.Select(a => a.Code));
@@ -1044,6 +1061,8 @@ public sealed class AreasServiceTests
             Replaced.Add(serviceIds);
             return Task.CompletedTask;
         }
+        public void AddAudit(AreaAuditEntry audit) => Saved.Add(audit);
+
         public async Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct, Func<Task>? alongside = null)
         {
             if (SaveFailure is not null) throw SaveFailure;

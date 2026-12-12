@@ -10,7 +10,6 @@ import { ApiError } from '@/lib/http/client';
 import '@/features/pricing/pages/PriceList.css';
 import { exportAreaOutputs, fetchAreaOutputs } from '../api/areaOutputsApi';
 import type { Area, AreaOutputPeriodStatus, AreaOutputQuery, AreaOutputRow, AreaOutputs } from '../types/area';
-import { SummaryCard } from './AreaRecordTabs';
 import { ReportExportDialog, type ReportFormat } from './ReportExportDialog';
 
 const PERIOD_STATUS: Record<Exclude<AreaOutputPeriodStatus, 'open'>, { label: string; tone: BadgeTone }> = {
@@ -93,9 +92,10 @@ export function AreaOutputsTab({ area }: { area: Area }) {
 
   const data = state.status === 'ok' ? state.data : null;
   const range = data ? `${periodLabel(data.from)} – ${periodLabel(data.to)}` : '';
+  const filtered = !!(query.customer || query.service || query.subArea || query.includeChildren);
   type Chip = { label: string; clear: Record<string, string> };
   const chips = ([
-    (query.from || query.to) && !periodError && range && { label: range, clear: { ofrom: '', oto: '' } },
+    (query.from || query.to || filtered) && !periodError && range && { label: range, clear: { ofrom: '', oto: '' } },
     query.customer && { label: query.customer, clear: { ocustomer: '' } },
     query.service && { label: query.service, clear: { oservice: '' } },
     query.subArea && { label: `Phân khu ${query.subArea}`, clear: { osub: '' } },
@@ -104,11 +104,11 @@ export function AreaOutputsTab({ area }: { area: Area }) {
   const from = query.from || data?.from || '';
   const to = query.to || data?.to || '';
   const periods = periodOptions(from, to);
-  const filtered = !!(query.customer || query.service || query.subArea || query.includeChildren);
+
 
   return (
     <>
-      <div className="area-report-filter">
+      <div className="area-report-filter area-report-filter--output">
         <label className="area-field">
           <span>Từ kỳ</span>
           <select className="price-input" value={from} onChange={(e) => apply({ ofrom: e.target.value })}>
@@ -184,11 +184,14 @@ export function AreaOutputsTab({ area }: { area: Area }) {
 
       {data && data.items.length > 0 && (
         <>
-          <div className="summary-cards">
+          <dl className="area-output-totals">
             {data.totals.map((total) => (
-              <SummaryCard key={total.unit} label={total.unit} value={quantityFormat.format(total.quantity)} note={`kỳ ${range}`} icon="activity" />
+              <div className="area-card area-output-total" key={`${total.label}:${total.unit}`}>
+                <dt>{total.label}</dt>
+                <dd><strong>{quantityFormat.format(total.quantity)}</strong><small>{total.unit}</small></dd>
+              </div>
             ))}
-          </div>
+          </dl>
           <section className="area-card">
             <div className="area-card__heading">
               <h2>Chi tiết theo hợp đồng và kỳ</h2>

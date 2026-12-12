@@ -17,6 +17,9 @@ public sealed record OutputFilter(Guid? CustomerId, Guid? ContractId, Guid? Serv
 public sealed record OutputUpload(Stream Content, string Name, long Length);
 public sealed record OutputChoice(Guid Id, string Label, string? Unit = null, bool RequiresArea = false);
 public sealed record OutputContract(Guid Id, string Code, Guid CustomerId, string Customer, DateTime? SignedAt = null);
+public sealed record AreaHandoverService(Guid Id, string Label, string Unit, IReadOnlyList<Guid> ContractIds);
+public sealed record AreaHandoverOptionsDto(IReadOnlyList<OutputContract> Contracts, IReadOnlyList<AreaHandoverService> Services);
+
 public sealed record OutputOptions(IReadOnlyList<OutputContract> Contracts, IReadOnlyList<OutputChoice> Services, IReadOnlyList<OutputChoice> Areas);
 public sealed record OutputFilterOptions(IReadOnlyList<OutputChoice> Customers, IReadOnlyList<OutputContract> Contracts,
     IReadOnlyList<OutputChoice> Services, IReadOnlyList<OutputChoice> Areas, IReadOnlyList<string> Statuses);

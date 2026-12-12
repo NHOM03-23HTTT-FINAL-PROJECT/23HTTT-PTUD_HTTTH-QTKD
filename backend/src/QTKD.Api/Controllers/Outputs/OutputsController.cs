@@ -79,7 +79,7 @@ public sealed partial class OutputsController(OutputService service, ICurrentAct
 
     [HttpGet("~/api/v1/areas/{areaId:guid}/output-sources/options")]
     [Authorize(Policy = "areas.manage")]
-    public async Task<OutputOptions> AreaHandoverOptions(Guid areaId, CancellationToken ct) =>
+    public async Task<AreaHandoverOptionsDto> AreaHandoverOptions(Guid areaId, CancellationToken ct) =>
         await service.AreaHandoverOptions(await actor.Get(ct), areaId, ct);
 
     [HttpGet("~/api/v1/areas/{areaId:guid}/output-sources/{id:guid}/files/{revision:int}")]

@@ -1,5 +1,5 @@
 import { api, ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
-import type { AreaHandover, AreaSource, Evidence, OutputDraft, OutputLine, OutputOptions, OutputPeriod, PeriodDetail, OutputFilterOptions, OutputInputOptions } from '../types/output';
+import type { AreaHandover, AreaHandoverOptions, AreaSource, Evidence, OutputDraft, OutputLine, OutputOptions, OutputPeriod, PeriodDetail, OutputFilterOptions, OutputInputOptions } from '../types/output';
 import type { HistoryIndex, HistoryPayment, LockedVersion, PaymentImpact, ReconciliationHold, RelockPreview, UnlockDetail, UnlockForm, UnlockPreview, UnlockSummary, VersionDetail } from '../types/unlock';
 
 type NewDraft = OutputDraft & { sourceKey: string; file: File | null };
@@ -61,7 +61,7 @@ export const outputsApi = {
     `${areaSources}/${source.id}/${source.outputId ? 'revise' : 'receive'}`,
     { method: 'POST', body: json({ revision: source.revision, outputVersion: source.outputVersion }) }),
   handovers: (id: string) => api<AreaSource[]>(areaHandovers(id)),
-  handoverOptions: (id: string) => api<OutputOptions>(`${areaHandovers(id)}/options`),
+  handoverOptions: (id: string) => api<AreaHandoverOptions>(`${areaHandovers(id)}/options`),
   handOver: (areaId: string, handover: AreaHandover, file: File | null, sourceId?: string) =>
     api<AreaSource>(sourceId ? `${areaHandovers(areaId)}/${sourceId}` : areaHandovers(areaId),
       { method: 'POST', body: form(handover, [file]) }),

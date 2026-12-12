@@ -13,7 +13,7 @@ public sealed class AreaImportWorkbook : IAreaImportWorkbook
 
     public static readonly string[] Headers =
     [
-        "Mã khu vực*", "Tên khu vực*", "Mã loại mặt bằng*", "Mã khu vực cha", "Địa chỉ",
+        "Mã khu vực*", "Tên khu vực*", "Mã loại mặt bằng*", "Mã khu vực cha", "Vĩ độ", "Kinh độ", "Địa chỉ",
         "Diện tích (m²)*", "Sức chứa thiết kế*", "Mô tả kỹ thuật",
     ];
 
@@ -23,6 +23,8 @@ public sealed class AreaImportWorkbook : IAreaImportWorkbook
         ["Tên khu vực*", "Bắt buộc", "Tối đa 200 ký tự. Không trùng tên khu vực khác cùng khu vực cha, kể cả dòng khác trong tập tin."],
         ["Mã loại mặt bằng*", "Bắt buộc", "Một mã ở trang Loại mặt bằng."],
         ["Mã khu vực cha", "Không", "Để trống với khu vực cấp 1. Là mã khu vực đang hoạt động trong danh mục hoặc mã của dòng khác trong tập tin. Cây tối đa 3 cấp."],
+        ["Vĩ độ", "Không", "Từ -90 đến 90. Nhập cả vĩ độ và kinh độ hoặc để trống cả hai."],
+        ["Kinh độ", "Không", "Từ -180 đến 180."],
         ["Địa chỉ", "Không", "Địa chỉ đầy đủ (số nhà, đường, phường/xã, tỉnh/thành). Khi nhập, hệ thống tìm tọa độ GPS từ địa chỉ; không tìm được thì khu vực vẫn được tạo và chọn vị trí trên bản đồ sau. Địa chỉ không lưu vào hồ sơ khu vực."],
         ["Diện tích (m²)*", "Bắt buộc", "Số dương."],
         ["Sức chứa thiết kế*", "Bắt buộc", "Số dương."],
@@ -42,8 +44,8 @@ public sealed class AreaImportWorkbook : IAreaImportWorkbook
         }
         areas.SheetView.FreezeRows(1);
         areas.Columns(1, Headers.Length).Width = 20;
-        areas.Column(5).Width = 40;
-        areas.Column(8).Width = 40;
+        areas.Column(7).Width = 40;
+        areas.Column(10).Width = 40;
 
         var guide = book.Worksheets.Add("Hướng dẫn");
         guide.Cell(1, 1).InsertData(new[] { new[] { "Cột", "Bắt buộc", "Định dạng và quy tắc" } }.Concat(Guide));
@@ -79,6 +81,8 @@ public sealed class AreaImportWorkbook : IAreaImportWorkbook
             throw Invalid($"Thiếu trang \"{Sheet}\".");
         var columns = Columns(sheet);
         var missing = Headers.Where(h => !columns.ContainsKey(h)).ToList();
+        // Continue to read the original template, which had neither coordinate column.
+        if (missing.Count == 2 && missing.Contains("Vĩ độ") && missing.Contains("Kinh độ")) missing.Clear();
         if (missing.Count > 0)
             throw Invalid($"Thiếu tiêu đề cột {string.Join(", ", missing.Select(h => $"\"{h}\""))}.", missing);
 
@@ -86,11 +90,12 @@ public sealed class AreaImportWorkbook : IAreaImportWorkbook
         var last = sheet.LastRowUsed()?.RowNumber() ?? 1;
         for (var r = 2; r <= last; r++)
         {
-            var values = Headers.Select(h => Value(sheet.Cell(r, columns[h]))).ToArray();
+            var values = Headers.Select(h => columns.TryGetValue(h, out var col) ? Value(sheet.Cell(r, col)) : null).ToArray();
             if (values.All(string.IsNullOrWhiteSpace)) continue;
             if (rows.Count == MaxRows)
                 throw Invalid($"Tập tin có quá {MaxRows} dòng dữ liệu.");
-            rows.Add(new(r, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]));
+            rows.Add(new(r, values[0], values[1], values[2], values[3], values[6], values[7], values[8], values[9],
+                values[4], values[5]));
         }
         if (rows.Count == 0)
             throw Invalid("Trang Khu vực không có dòng dữ liệu.");

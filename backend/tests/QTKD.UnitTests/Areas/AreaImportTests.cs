@@ -123,18 +123,23 @@ public sealed class AreaImportTests
         Assert.Equal(0, storage.Discarded);
     }
 
-    [Fact]
-    public async Task Rows_taken_since_the_check_are_reported_and_the_rest_imported()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rows_taken_since_the_check_are_reported_and_the_rest_imported(bool codeTaken)
     {
         workbook.Rows = [Row(2, "KV-CL-B5", "Bãi B5", "KV-CL"), Row(3, "KV-CL-B5-A", parent: "KV-CL-B5"), Row(4, "KV-CL-B6", parent: "KV-CL")];
         var check = await Service().CheckAsync("f.xlsx", [1], CancellationToken.None);
         Assert.Equal(3, check.ValidCount);
 
-        repository.Areas.Add(Existing("KV-CL-B9", "Bãi B5", 2, Port));
+        repository.BeforeCatalogLock = () => repository.Areas.Add(codeTaken
+            ? Existing("KV-CL-B5", "Bãi khác", 2, Port)
+            : Existing("KV-CL-B9", "Bãi B5", 2, Port));
         var result = await Service().ImportAsync(manager, null, "f.xlsx", [1], CancellationToken.None);
 
         Assert.Equal((1, 2), (result.CreatedCount, result.ErrorCount));
-        Assert.Equal("Tên khu vực đã tồn tại trong cùng khu vực cha", At(result.Rows, 2).Note);
+        Assert.Equal(codeTaken ? "Mã khu vực đã tồn tại trong danh mục" : "Tên khu vực đã tồn tại trong cùng khu vực cha",
+            At(result.Rows, 2).Note);
         Assert.Equal("Khu vực cha ở dòng 2 không hợp lệ", At(result.Rows, 3).Note);
         Assert.Equal("KV-CL-B6", Assert.Single(repository.Saved).AreaCode);
     }
@@ -187,6 +192,25 @@ public sealed class AreaImportTests
     }
 
     [Fact]
+    public async Task Explicit_coordinates_are_validated_and_saved_without_geocoding()
+    {
+        workbook.Rows =
+        [
+            Row(2, "KV-T1", address: "Hải Phòng") with { Latitude = "20.84", Longitude = "106.77" },
+            Row(3, "KV-T2") with { Latitude = "20.84" },
+            Row(4, "KV-T3") with { Latitude = "20.84", Longitude = "181" },
+        ];
+
+        var preview = await Service().CheckAsync("f.xlsx", [1], CancellationToken.None);
+        var saved = await Service().ImportAsync(manager, null, "f.xlsx", [1], CancellationToken.None);
+
+        Assert.Equal((1, 2), (preview.ValidCount, preview.ErrorCount));
+        Assert.Equal((1, 2), (saved.CreatedCount, saved.ErrorCount));
+        Assert.Equal("20.84, 106.77", Assert.Single(repository.Saved).Coordinates);
+        Assert.Empty(geocoder.Asked);
+    }
+
+    [Fact]
     public async Task Lookups_stop_after_the_per_import_limit()
     {
         workbook.Rows = Enumerable.Range(0, AreaImportService.MaxAddressLookups + 2)
@@ -218,6 +242,14 @@ public sealed class AreaImportTests
         public List<AreaAuditEntry> Audits { get; } = [];
         public AreaImport? Import { get; private set; }
         public bool Fail { get; set; }
+
+        public Action? BeforeCatalogLock { get; set; }
+
+        public Task<T> WithCatalogLockAsync<T>(Func<Task<T>> save, CancellationToken ct)
+        {
+            BeforeCatalogLock?.Invoke();
+            return save();
+        }
 
         public Task<List<Area>> AreasAsync(CancellationToken ct) => Task.FromResult(Areas.ToList());
         public Task<string> NextCodeAsync(int year, CancellationToken ct) => Task.FromResult($"NK-{year}-008");

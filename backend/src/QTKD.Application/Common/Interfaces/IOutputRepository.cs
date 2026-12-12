@@ -20,7 +20,7 @@ public interface IOutputRepository
     Task<DateTime?> SigningCompletedAt(Contract contract, CancellationToken ct);
     Task<OutputValidation> Validate(Actor actor, Contract contract, OutputDraft line, DateOnly date, DateTime now, CancellationToken ct);
     Task<bool> SourceExists(string kind, string key, CancellationToken ct);
-    Task<OutputOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct);
+    Task<AreaHandoverOptionsDto> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct);
     Task<IReadOnlyList<AreaSourceItem>> AreaSources(Actor actor, Guid? areaId, DateTime now, CancellationToken ct);
     Task<AreaOutputSource> LockAreaSource(Actor actor, Guid id, Guid? areaId, DateTime now, CancellationToken ct);
     Task<AreaOutputSource> AreaSourceEvidence(Actor actor, Guid id, int revision, Guid? areaId, DateTime now, CancellationToken ct);
@@ -29,7 +29,7 @@ public interface IOutputRepository
     Task<VolumePeriod?> LockExistingPeriod(Guid contractId, string period, CancellationToken ct);
     void AddAreaSource(AreaOutputSource source);
     /// <summary>The handover already using this document number for the contract in the billing period.</summary>
-    Task<AreaOutputSource?> AreaSourceWithReference(Guid areaId, Guid contractId, string reference, CancellationToken ct);
+    Task<AreaOutputSource?> AreaSourceWithReference(Guid contractId, string period, string reference, CancellationToken ct);
     Task<bool> IsLocked(Guid contractId, string period, CancellationToken ct);
     Task<VolumePeriod> LockForEntry(Guid contractId, string period, CancellationToken ct);
     Task<VolumePeriod> LockPeriod(Guid id, CancellationToken ct);

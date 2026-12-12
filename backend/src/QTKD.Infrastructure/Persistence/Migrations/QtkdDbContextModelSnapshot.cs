@@ -761,8 +761,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.HasKey("SourceId", "Revision")
                         .HasName("area_output_source_pkey");
 
-                    b.HasIndex("AreaId", "ContractId", "Reference")
-                        .IsUnique()
+                    b.HasIndex("ContractId", "BillingPeriod", "Reference")
                         .HasDatabaseName("area_output_source_reference_key")
                         .HasFilter("revision = 1");
 

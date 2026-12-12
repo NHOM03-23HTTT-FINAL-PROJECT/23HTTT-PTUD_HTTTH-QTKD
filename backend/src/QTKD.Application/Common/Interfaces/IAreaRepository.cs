@@ -64,6 +64,7 @@ public interface IAreaRepository
     /// Saves pending changes and, when given, the audit row in the same SaveChanges; <paramref name="alongside"/> runs in
     /// the same transaction, so either both take effect or neither does.
     /// </summary>
+    void AddAudit(AreaAuditEntry audit);
     Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct, Func<Task>? alongside = null);
 
     /// <summary>Audit rows of the area, oldest first, with the actor's name and role.</summary>

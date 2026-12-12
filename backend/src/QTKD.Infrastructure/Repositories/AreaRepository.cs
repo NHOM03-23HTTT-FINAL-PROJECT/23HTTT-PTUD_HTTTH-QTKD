@@ -131,17 +131,17 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
             db.AreaServices.Add(new AreaService { AreaId = areaId, ServiceId = serviceId });
     }
 
+    public void AddAudit(AreaAuditEntry audit) =>
+        db.Add(new AuditLog
+        {
+            LogId = Guid.NewGuid(), EntityType = AuditEntityType, EntityId = audit.AreaId, Action = audit.Action,
+            ActorId = audit.ActorId, StatusBefore = audit.StatusBefore, StatusAfter = audit.StatusAfter,
+            Note = audit.Note, IpAddress = audit.IpAddress, ValueBefore = audit.ValueBefore, ValueAfter = audit.ValueAfter,
+        });
+
     public async Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct, Func<Task>? alongside = null)
     {
-        if (audit is not null)
-        {
-            db.Add(new AuditLog
-            {
-                LogId = Guid.NewGuid(), EntityType = AuditEntityType, EntityId = audit.AreaId, Action = audit.Action,
-                ActorId = audit.ActorId, StatusBefore = audit.StatusBefore, StatusAfter = audit.StatusAfter,
-                Note = audit.Note, IpAddress = audit.IpAddress, ValueBefore = audit.ValueBefore, ValueAfter = audit.ValueAfter,
-            });
-        }
+        if (audit is not null) AddAudit(audit);
         if (alongside is null)
         {
             await db.SaveChangesAsync(ct);

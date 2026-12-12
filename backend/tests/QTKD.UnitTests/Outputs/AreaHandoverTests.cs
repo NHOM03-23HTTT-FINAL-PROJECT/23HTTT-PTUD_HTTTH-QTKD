@@ -52,31 +52,40 @@ public sealed class AreaHandoverTests
         Assert.Equal(0, storage.Staged);
     }
 
-    [Fact]
-    public async Task Locked_period_is_rejected()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Locked_period_rejects_new_handover_and_returns_period_id(bool hasSpecialUnlock)
     {
-        repository.OpenPeriod = new VolumePeriod { VolumePeriodId = Guid.NewGuid(), BillingPeriod = "2026-11", Status = VolumeStatus.Locked };
+        repository.OpenPeriod = new VolumePeriod
+        {
+            VolumePeriodId = Guid.NewGuid(), BillingPeriod = "2026-11", Status = VolumeStatus.Locked,
+            ActiveUnlockId = hasSpecialUnlock ? Guid.NewGuid() : null,
+        };
 
         var error = await Assert.ThrowsAsync<BusinessException>(() =>
             Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None));
 
         Assert.Equal(("OUTPUT_LOCKED", 409), (error.Code, error.Status));
         Assert.Equal("Kỳ 11/2026 đã khóa.", FieldErrors(error)["performedAt"]);
+        Assert.Equal(repository.OpenPeriod.VolumePeriodId, error.Details!.GetType().GetProperty("periodId")!.GetValue(error.Details));
         Assert.Empty(repository.Sources);
     }
 
     [Fact]
-    public async Task Document_number_already_handed_over_for_the_contract_in_the_area_is_rejected_in_any_period()
+    public async Task Document_number_is_unique_per_contract_and_period_across_areas()
     {
         await Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None);
         var nextMonth = Request(reference: "pcn-1") with { PerformedAt = new DateTimeOffset(2026, 12, 5, 3, 0, 0, TimeSpan.Zero) };
 
         var error = await Assert.ThrowsAsync<BusinessException>(() =>
-            Service().HandOverAreaSource(manager, AreaId, null, nextMonth, File(), CancellationToken.None));
+            Service().HandOverAreaSource(manager, Guid.NewGuid(), null, Request(reference: "pcn-1"), File(), CancellationToken.None));
 
         Assert.Equal(("OUTPUT_SOURCE_REFERENCE_EXISTS", 409), (error.Code, error.Status));
-        Assert.Equal("Số chứng từ đã được bàn giao cho hợp đồng tại khu vực này (kỳ 11/2026).", FieldErrors(error)["reference"]);
+        Assert.Equal("Số chứng từ đã được bàn giao cho hợp đồng trong kỳ 11/2026.", FieldErrors(error)["reference"]);
         Assert.Single(repository.Sources);
+        await Service().HandOverAreaSource(manager, AreaId, null, nextMonth, File(), CancellationToken.None);
+        Assert.Equal(2, repository.Sources.Count);
     }
 
     [Fact]
@@ -199,8 +208,8 @@ public sealed class AreaHandoverTests
         public Task<OutputValidation> Validate(Actor actor, Contract contract, OutputDraft line, DateOnly date, DateTime now, CancellationToken ct) =>
             Task.FromResult(new OutputValidation(new Service { ServiceId = ServiceId, Unit = "cont" }, null, true, InTerm, true, true));
 
-        public Task<AreaOutputSource?> AreaSourceWithReference(Guid areaId, Guid contractId, string reference, CancellationToken ct) =>
-            Task.FromResult(Sources.FirstOrDefault(s => s.Revision == 1 && s.AreaId == areaId && s.ContractId == contractId && s.Reference == reference));
+        public Task<AreaOutputSource?> AreaSourceWithReference(Guid contractId, string period, string reference, CancellationToken ct) =>
+            Task.FromResult(Sources.FirstOrDefault(s => s.Revision == 1 && s.ContractId == contractId && s.BillingPeriod == period && s.Reference == reference));
 
         public Task<AreaOutputSource> LockAreaSource(Actor actor, Guid id, Guid? areaId, DateTime now, CancellationToken ct) =>
             Task.FromResult(Sources.Where(s => s.SourceId == id).MaxBy(s => s.Revision) ?? throw new BusinessException("NOT_FOUND", 404));
@@ -222,7 +231,7 @@ public sealed class AreaHandoverTests
         public Task<OutputPeriodDetail> Period(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> SourceExists(string kind, string key, CancellationToken ct) => throw new NotSupportedException();
-        public Task<OutputOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<AreaHandoverOptionsDto> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<AreaOutputSource> AreaSourceEvidence(Actor actor, Guid id, int revision, Guid? areaId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> IsLocked(Guid contractId, string period, CancellationToken ct) => throw new NotSupportedException();
         public Task<VolumePeriod> LockForEntry(Guid contractId, string period, CancellationToken ct) => throw new NotSupportedException();
