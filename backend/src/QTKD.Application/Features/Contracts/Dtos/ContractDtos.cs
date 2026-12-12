@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace QTKD.Application.Features.Contracts;
 
 public class ServiceDraft
@@ -8,6 +10,8 @@ public class ServiceDraft
     public string Unit { get; set; } = string.Empty;
     public bool RequiresArea { get; set; }
     public string AreaCode { get; set; } = string.Empty;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? EstimatedQuantity { get; set; }
 }
 
 public class ContractDraft
@@ -73,6 +77,13 @@ public class ContractQuery
     public int Page { get; set; } = 1;
     public int Size { get; set; } = 10;
     public string? View { get; set; } = "all";
+    public string[] Statuses { get; set; } = [];
+    public string[] AreaCodes { get; set; } = [];
+    public string[] ContractTypes { get; set; } = [];
+    public Guid[] OwnerIds { get; set; } = [];
+    public string[] RenewalStatuses { get; set; } = [];
+    public string? Sort { get; set; }
+    public bool Descending { get; set; }
 }
 
 public class FileMetadata

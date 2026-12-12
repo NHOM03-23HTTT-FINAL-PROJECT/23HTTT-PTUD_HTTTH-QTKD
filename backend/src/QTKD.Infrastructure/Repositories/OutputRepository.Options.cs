@@ -17,6 +17,16 @@ public sealed partial class OutputRepository
         if (filter.ContractId is Guid contract) lines = lines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && p.ContractId == contract));
         if (filter.ServiceId is Guid service) lines = lines.Where(l => l.ServiceId == service);
         if (filter.AreaId is Guid area) lines = lines.Where(l => l.AreaId == area);
+        if (filter.CustomerIds is { Length: > 0 } customers) lines = lines.Where(l => AllPeriods.Any(p =>
+            p.VolumePeriodId == l.VolumePeriodId && db.Contracts.Any(c => c.ContractId == p.ContractId && customers.Contains(c.CustomerId))));
+        if (filter.ContractIds is { Length: > 0 } contracts) lines = lines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && contracts.Contains(p.ContractId)));
+        if (filter.ServiceIds is { Length: > 0 } services) lines = lines.Where(l => services.Contains(l.ServiceId));
+        if (filter.AreaIds is { Length: > 0 } areas) lines = lines.Where(l => l.AreaId.HasValue && areas.Contains(l.AreaId.Value));
+        if (filter.Statuses is { Length: > 0 } statuses && statuses.Contains("Locked") != statuses.Contains("Open"))
+        {
+            var locked = statuses.Contains("Locked");
+            lines = lines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && (p.Status == VolumeStatus.Locked && p.ActiveUnlockId == null) == locked));
+        }
         if (!string.IsNullOrWhiteSpace(filter.Code))
         {
             var code = filter.Code.Trim();
@@ -40,26 +50,28 @@ public sealed partial class OutputRepository
     public async Task<OutputFilterOptions> FilterOptions(Actor actor, OutputFilter filter, DateTime now, CancellationToken ct)
     {
         // Date -> customer/contract -> service -> area -> lock state. Never derive choices from a page.
-        var dated = FilterLines(ScopedLines(actor, now), filter with { CustomerId = null, ContractId = null, ServiceId = null, AreaId = null, Status = null, Code = null });
+        var dated = FilterLines(ScopedLines(actor, now), filter with { CustomerId = null, ContractId = null, ServiceId = null, AreaId = null, Status = null, Code = null, CustomerIds = null, ContractIds = null, ServiceIds = null, AreaIds = null, Statuses = null });
         var customerRows = await (from c in db.Contracts.AsNoTracking()
                                join customer in db.Set<Customer>() on c.CustomerId equals customer.CustomerId
                                where AllPeriods.Any(p => p.ContractId == c.ContractId && dated.Any(l => l.VolumePeriodId == p.VolumePeriodId))
                                select new { customer.CustomerId, customer.CustomerName })
             .Distinct().OrderBy(c => c.CustomerName).ToListAsync(ct);
         var customers = customerRows.Select(c => new OutputChoice(c.CustomerId, c.CustomerName)).ToArray();
+        var selectedCustomers = filter.CustomerIds ?? [];
         var contracts = await (from c in db.Contracts.AsNoTracking()
                                join customer in db.Set<Customer>() on c.CustomerId equals customer.CustomerId
                                where (!filter.CustomerId.HasValue || c.CustomerId == filter.CustomerId) &&
+                                   (selectedCustomers.Length == 0 || selectedCustomers.Contains(c.CustomerId)) &&
                                    AllPeriods.Any(p => p.ContractId == c.ContractId && dated.Any(l => l.VolumePeriodId == p.VolumePeriodId))
                                orderby c.ContractCode
                                select new OutputContract(c.ContractId, c.ContractCode, customer.CustomerId, customer.CustomerName, null)).ToListAsync(ct);
-        var scoped = FilterLines(dated, new(filter.CustomerId, filter.ContractId, null, null, null, null, null));
+        var scoped = FilterLines(dated, new(filter.CustomerId, filter.ContractId, null, null, null, null, null, CustomerIds: filter.CustomerIds, ContractIds: filter.ContractIds));
         var services = await db.Services.AsNoTracking().Where(s => scoped.Any(l => l.ServiceId == s.ServiceId))
             .OrderBy(s => s.ServiceName).Select(s => new OutputChoice(s.ServiceId, s.ServiceName, s.Unit, s.RequiresArea)).ToListAsync(ct);
-        var serviced = FilterLines(scoped, new(null, null, filter.ServiceId, null, null, null, null));
+        var serviced = FilterLines(scoped, new(null, null, filter.ServiceId, null, null, null, null, ServiceIds: filter.ServiceIds));
         var areas = await db.Areas.AsNoTracking().Where(a => serviced.Any(l => l.AreaId == a.AreaId))
             .OrderBy(a => a.AreaCode).Select(a => new OutputChoice(a.AreaId, a.AreaCode + " · " + a.AreaName, null, false)).ToListAsync(ct);
-        var final = FilterLines(serviced, new(null, null, null, filter.AreaId, null, null, null));
+        var final = FilterLines(serviced, new(null, null, null, filter.AreaId, null, null, null, AreaIds: filter.AreaIds));
         var states = await AllPeriods.Where(p => final.Any(l => l.VolumePeriodId == p.VolumePeriodId))
             .Select(p => p.Status == VolumeStatus.Locked && p.ActiveUnlockId == null).Distinct().ToListAsync(ct);
         return new(customers, contracts, services, areas, states.Order().Select(locked => locked ? "Locked" : "Open").ToArray());

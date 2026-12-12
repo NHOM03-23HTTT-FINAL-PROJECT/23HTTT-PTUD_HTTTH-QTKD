@@ -1,5 +1,8 @@
 /* Token lấy từ Figma "PTUD ERP – App shell & Dashboard theo vai trò" (collection Base + Phân hệ). */
 :root {
+  --ocean-accent: #2563a6;
+  --ocean-soft: #edf3f9;
+  --table-row-height: 63px;
   --brand-primary: #0ea5e9;
   --brand-primary-soft: #e0f2fe;
 
@@ -38,7 +41,8 @@
   --accent-strong: #1d4ed8;
   --accent-soft: #eff6ff;
 
-  --shadow-toast: 0 8px 24px rgba(15, 23, 41, 0.14);
+  --shadow-section: 0 1px 4px rgb(23 28 34 / 8%);
+  --shadow-toast: 0 6px 20px rgb(23 28 34 / 16%);
   --shadow-popover: var(--shadow-toast);
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -73,4 +77,29 @@
   --accent: #06b6d4;
   --accent-strong: #0e7490;
   --accent-soft: #ecfeff;
+}
+
+/* Neutral Enterprise · Figma refine -05. Also applied to dialogs rendered in a portal. */
+[data-ui-theme='contract'] {
+  --text-primary: #171c22;
+  --text-secondary: #626970;
+  --text-muted: #626970;
+  --bg-workspace: #f5f6f8;
+  --bg-sidebar: #f5f5f5;
+  --bg-panel: #f1f2f3;
+  --bg-subtle: var(--bg-panel);
+  --border-default: #e7e8ea;
+  --border-strong: #838992;
+  --accent: var(--ocean-accent);
+  --accent-strong: #202c3b;
+  --accent-soft: var(--ocean-soft);
+  --status-danger: #a33e36;
+  --status-success: #267b65;
+  --status-warning: #94651f;
+  --status-info: var(--ocean-accent);
+  --related-add-color: #2a7768;
+  --contract-section-shadow: var(--shadow-section);
+  --button-height: 36px;
+  --button-compact-height: 28px;
+  --button-radius: 999px;
 }

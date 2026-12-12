@@ -8,7 +8,7 @@ import type { SalesProgressState } from '../api/salesDashboardApi';
 import type { Badge, ContractProgress, StatItem } from '../types/dashboard';
 import { DashboardHeader, PanelCard, ProgressCard, StatGrid, TableCard } from './DashboardCards';
 import { PriceTasksCard } from './PriceTasksCard';
-import { FirstTaskCard, PAYMENT_UNAVAILABLE, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { FirstTaskCard, PAYMENT_UNAVAILABLE, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
 import { Stack } from './workspaceShared';
 
 const badge = (label: string, tone: BadgeTone): Badge => ({ label, tone });
@@ -102,8 +102,7 @@ export function AccountingWorkspace({ user, forbidden }: { user: CurrentUser; fo
         <>
           <StatGrid stats={stats} />
           <FirstTaskCard task={data.tasks[0]} />
-          <TaskQueueCard tasks={data.tasks} types={['VolumePeriod', 'PaymentStatement', 'PaymentChangeRequest']} showAssignment />
-          <WaitingCard rows={data.waiting} />
+          <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
           <div className="dash-main">
             <div className="dash-main__primary">
               <TableCard title="Bảng thanh toán gần đây" subtitle="Tình trạng phê duyệt, ký điện tử và phát hành phân biệt rõ">

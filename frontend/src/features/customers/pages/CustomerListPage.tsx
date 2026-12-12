@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { QuickPreview } from '@/components/data-table/RecordViews';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { Button } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Pagination } from '@/components/data-table/Pagination';
 import { Alert } from '@/components/feedback/Alert';
@@ -12,7 +14,6 @@ import { ROUTES } from '@/constants/routes';
 import { formatDateTime } from '@/utils/format';
 import { customersApi } from '../api/customersApi';
 import {
-  CUSTOMER_PAGE_SIZES,
   CustomerSearchError,
   type CustomerListItem,
   type CustomerSearchQuery,
@@ -21,7 +22,6 @@ import {
   type CustomerStatusFilter,
 } from '../types/customerList';
 import {
-  CUSTOMER_SORT_LABELS,
   DEFAULT_CUSTOMER_QUERY,
   KEYWORD_MAX_LENGTH,
   readCustomerQuery,
@@ -29,6 +29,7 @@ import {
   validateCustomerQuery,
 } from '../utils/customerSearch';
 import { CUSTOMER_STATUS_BADGE } from './CustomerDetailPage';
+import { CustomerCreateForm } from '../components/CustomerCreateForm';
 import './CustomerPages.css';
 import './CustomerList.css';
 
@@ -38,17 +39,10 @@ const STATUS_OPTIONS: { value: CustomerStatusFilter; label: string }[] = [
   { value: 'all', label: 'Tất cả' },
 ];
 
-const STATUS_SCOPE_TEXT: Record<CustomerStatusFilter, string> = {
-  active: 'Trạng thái Hoạt động',
-  suspended: 'Trạng thái Tạm ngưng',
-  all: 'Hoạt động và Tạm ngưng',
-};
-
 const COLUMNS: Column<CustomerListItem>[] = [
   {
     key: 'code',
     header: 'Mã khách hàng',
-    width: 130,
     render: (row) => (
       <Link to={ROUTES.customerDetail(row.code)} className="customer-list__code">
         {row.code}
@@ -58,32 +52,15 @@ const COLUMNS: Column<CustomerListItem>[] = [
   {
     key: 'name',
     header: 'Tên khách hàng',
-    render: (row) => (
-      <span className="customer-list__name">
-        <span>{row.name}</span>
-        <span className="customer-list__address">{row.address}</span>
-      </span>
-    ),
+    render: (row) => row.name,
   },
-  { key: 'taxCode', header: 'Mã số thuế', width: 140, render: (row) => row.taxCode },
+  { key: 'taxCode', header: 'Mã số thuế', render: (row) => row.taxCode },
   {
     key: 'status',
     header: 'Trạng thái',
-    width: 120,
     render: (row) => <StatusBadge label={CUSTOMER_STATUS_BADGE[row.status].label} tone={CUSTOMER_STATUS_BADGE[row.status].tone} />,
   },
-  { key: 'updatedAt', header: 'Cập nhật', width: 110, render: (row) => row.updatedAt ? formatDateTime(row.updatedAt).slice(0, 10) : 'Chưa rõ' },
-  {
-    key: 'actions',
-    header: '',
-    width: 80,
-    align: 'end',
-    render: (row) => (
-      <Link to={ROUTES.customerDetail(row.code)} className="btn btn--ghost" aria-label={`Xem ${row.code} – ${row.name}`}>
-        Xem
-      </Link>
-    ),
-  },
+  { key: 'updatedAt', header: 'Cập nhật lần cuối', render: (row) => row.updatedAt ? formatDateTime(row.updatedAt).slice(0, 10) : '—' },
 ];
 
 type LoadState =
@@ -95,22 +72,39 @@ type LoadState =
 /** UC-CUS-05 · Tìm khách hàng phục vụ công việc Kinh doanh – frame 05.1 → 05.4. */
 export function CustomerListPage() {
   const { user, can } = useAuth();
+  const [selectedCode, setSelectedCode] = useState<string>();
   const actorKey = user ? [user.id, user.signedInAt, user.department, ...user.roles, ...[...user.permissions].sort()].join('|') : '';
   const { endSession } = useSession();
   // Trưởng phòng (có quyền đổi trạng thái) xem cả phòng; nhân viên chỉ xem khách hàng mình phụ trách.
-  const scopeText = can('customers.change-status') ? 'trong phạm vi phòng Kinh doanh' : 'trong số khách hàng bạn phụ trách';
+  const scopeText = can('customers.change-status') ? 'Phòng Kinh doanh' : 'Khách hàng bạn phụ trách';
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => readCustomerQuery(searchParams), [searchParams]);
   const problems = useMemo(() => validateCustomerQuery(query), [query]);
-  const queryKey = searchParams.toString();
+  const queryKey = toCustomerQueryParams(query).toString();
+  const createOpen = can('customers.create') && searchParams.get('tao') === '1';
 
   const [draft, setDraft] = useState(query.keyword);
+  const [showUpdated, setShowUpdated] = useState(false);
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   // Kết quả cuối cùng hợp lệ, giữ hiển thị trong lúc tải trang mới.
   const lastResult = useRef<CustomerSearchResult | null>(null);
   const resultScope = useRef('');
   const [retryCount, setRetryCount] = useState(0);
+  const [created, setCreated] = useState<{ actorKey: string; code: string; replayed: boolean } | null>(null);
   const requestId = useRef(0);
+
+  function openCreate() {
+    const params = new URLSearchParams(searchParams);
+    params.set('tao', '1');
+    setCreated(null);
+    setSearchParams(params, { replace: true });
+  }
+
+  function closeCreate() {
+    const params = new URLSearchParams(searchParams);
+    params.delete('tao');
+    setSearchParams(params, { replace: true });
+  }
 
   useEffect(() => setDraft(query.keyword), [query.keyword]);
 
@@ -142,13 +136,17 @@ export function CustomerListPage() {
     // Đổi điều kiện lọc hay số dòng thì về trang 1.
     if (!('page' in patch)) next.page = 1;
     setRetryCount(0);
-    setSearchParams(toCustomerQueryParams(next));
+    const target = toCustomerQueryParams(next);
+    if (!('status' in patch)) searchParams.getAll('trang-thai-chon').forEach(status => target.append('trang-thai-chon', status));
+    setSearchParams(target);
   }
 
-  function handleSearch(event: FormEvent) {
-    event.preventDefault();
-    update({ keyword: draft.trim() });
-  }
+  useEffect(() => {
+    if (createOpen || draft.trim() === query.keyword) return;
+    const timer = window.setTimeout(() => update({ keyword: draft.trim() }), 250);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, queryKey, createOpen]);
 
   function clearFilters() {
     setDraft('');
@@ -159,32 +157,36 @@ export function CustomerListPage() {
   const filtered =
     query.keyword !== '' || query.status !== DEFAULT_CUSTOMER_QUERY.status || query.sort !== DEFAULT_CUSTOMER_QUERY.sort;
   const shown = resultScope.current !== actorKey ? null : state.kind === 'ok' ? state.result : state.kind === 'loading' ? lastResult.current : null;
-  const hasSuspended = (shown?.items ?? []).some((item) => item.status === 'suspended');
+  const selected = shown?.items.find(row => row.code === selectedCode);
   const statusLabel = STATUS_OPTIONS.find((o) => o.value === query.status)?.label ?? '';
+  const columns = showUpdated ? COLUMNS : COLUMNS.filter(column => column.key !== 'updatedAt');
 
   return (
     <>
-      <nav className="breadcrumb" aria-label="Đường dẫn">
-        <span>Khách hàng</span>
-        <span className="breadcrumb__separator">/</span>
-        <span className="breadcrumb__current" aria-current="page">
-          Danh sách
-        </span>
-      </nav>
-
       <div className="page-header">
         <div className="page-header__title">
           <h1>Danh sách khách hàng</h1>
-          <p>Tìm theo mã, tên hoặc mã số thuế {scopeText}.</p>
         </div>
-        {can('customers.create') && (
+        {can('customers.create') && !createOpen && (
           <div className="page-header__actions">
-            {can('customers.create') && <ButtonLink to={ROUTES.customerCreate}>+ Tạo khách hàng</ButtonLink>}
+            <Button onClick={openCreate}><Icon name="user-plus" size={16} /> Thêm khách hàng</Button>
           </div>
         )}
       </div>
 
-      <form className="customer-filters" role="search" onSubmit={handleSearch}>
+      {createOpen && <CustomerCreateForm onClose={closeCreate} onCreated={(code, replayed) => {
+        setCreated({ actorKey, code, replayed });
+        setRetryCount(count => count + 1);
+        closeCreate();
+      }} />}
+      {created?.actorKey === actorKey && <Alert tone="success" title="Đã tạo khách hàng">
+        {created.replayed && 'Đây là kết quả của yêu cầu đã xử lý trước đó. '}
+        <Link className="alert__link" to={ROUTES.customerDetail(created.code)}>Xem {created.code}</Link>
+      </Alert>}
+
+      {!createOpen && <>
+      <div className="customer-lookup-toolbar">
+      <ListFilters search={
         <label className="customer-filters__search">
           <Icon name="search" />
           <span className="visually-hidden">Từ khóa</span>
@@ -192,7 +194,7 @@ export function CustomerListPage() {
             type="search"
             value={draft}
             maxLength={KEYWORD_MAX_LENGTH}
-            placeholder="Tìm theo mã khách hàng, tên hoặc mã số thuế"
+            placeholder="Tìm mã, tên khách hàng, mã số thuế…"
             onChange={(e) => setDraft(e.target.value)}
           />
           {draft && (
@@ -201,38 +203,12 @@ export function CustomerListPage() {
             </button>
           )}
         </label>
-        <div className="segmented" role="radiogroup" aria-label="Trạng thái">
-          {STATUS_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={query.status === option.value}
-              className={query.status === option.value ? 'segmented__option segmented__option--active' : 'segmented__option'}
-              onClick={() => update({ status: option.value, keyword: draft.trim() })}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-        <label className="customer-filters__sort">
-          <span className="visually-hidden">Sắp xếp</span>
-          <select value={query.sort} onChange={(e) => update({ sort: e.target.value as CustomerSort })}>
-            {(Object.keys(CUSTOMER_SORT_LABELS) as CustomerSort[]).map((sort) => (
-              <option key={sort} value={sort}>
-                Sắp xếp: {CUSTOMER_SORT_LABELS[sort]}
-              </option>
-            ))}
-          </select>
-          <Icon name="chevron" />
-        </label>
-        <Button type="submit">Tìm kiếm</Button>
-        {filtered && (
-          <button type="button" className="customer-filters__reset" onClick={clearFilters}>
-            Xóa bộ lọc
-          </button>
-        )}
-      </form>
+      }>
+        <SingleChoiceFilter label="Trạng thái" options={STATUS_OPTIONS} value={query.status} onChange={status => update({ status })} />
+        <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới"
+          disabled={state.kind === 'loading' || problems.length > 0} onClick={() => setRetryCount(n => n + 1)}><Icon name="refresh" size={16} /></Button>
+      </ListFilters>
+      </div>
 
       {problems.length > 0 && (
         <Alert
@@ -248,40 +224,15 @@ export function CustomerListPage() {
         </Alert>
       )}
 
-      {problems.length === 0 && hasSuspended && query.status !== 'active' && (
-        <Alert tone="info" title="Khách hàng Tạm ngưng vẫn có trong kết quả">
-          Xuất hiện trong kết quả tra cứu không đồng nghĩa được chọn để tạo giao dịch dịch vụ mới. Đối chiếu mã khách hàng và mã
-          số thuế để phân biệt khách hàng trùng tên.
-        </Alert>
-      )}
-
       {problems.length === 0 && (
-        <section className="customer-results" aria-busy={state.kind === 'loading'}>
+        <section className="customer-results customer-lookup-surface" aria-label="Kết quả tra cứu" aria-busy={state.kind === 'loading'}>
           <div className="customer-results__header">
-            {state.kind === 'error' ? (
-              <>
-                <h2>Kết quả tìm kiếm</h2>
-                <p>
-                  {query.keyword ? `Từ khóa "${query.keyword}" · ` : ''}
-                  {STATUS_SCOPE_TEXT[query.status]}
-                </p>
-              </>
-            ) : (
-              <>
-                <h2>
-                  {!shown
-                    ? 'Đang tải danh sách…'
-                    : query.keyword
-                      ? `${shown.total} kết quả cho "${query.keyword}"`
-                      : `${shown.total} khách hàng${query.status === 'all' ? '' : ` ${statusLabel}`}`}
-                </h2>
-                <p>
-                  {query.keyword
-                    ? `${STATUS_SCOPE_TEXT[query.status]} · trong phạm vi của bạn`
-                    : can('customers.change-status') ? 'Chỉ gồm khách hàng trong phạm vi phòng Kinh doanh' : 'Chỉ gồm khách hàng bạn phụ trách'}
-                </p>
-              </>
-            )}
+            <h2>{shown ? `${shown.total} khách hàng` : state.kind === 'loading' ? 'Đang tải danh sách…' : 'Kết quả'}</h2>
+            <div className="customer-results__controls">
+              <p>{scopeText}</p>
+              <Button variant="ghost" className="btn--icon" aria-label="Cột cập nhật lần cuối" title="Cập nhật lần cuối"
+                aria-pressed={showUpdated} onClick={() => setShowUpdated(value => !value)}><Icon name="grid" size={16} /></Button>
+            </div>
           </div>
 
           {state.kind === 'error' && (
@@ -295,8 +246,7 @@ export function CustomerListPage() {
                   </button>
                 }
               >
-                Đã xảy ra lỗi khi tải dữ liệu{state.reference ? ` (mã lỗi ${state.reference})` : ''}. Đây không phải kết quả
-                "không có khách hàng"; các điều kiện tìm kiếm vẫn được giữ.
+                {state.reference ? `Mã lỗi ${state.reference}.` : 'Hãy thử lại.'}
               </Alert>
             </div>
           )}
@@ -327,33 +277,37 @@ export function CustomerListPage() {
                     Xóa bộ lọc
                   </Button>
                 )}
-                {can('customers.create') && (
-                  <Link to={ROUTES.customerCreate} className="btn btn--ghost">
-                    Tạo khách hàng mới
-                  </Link>
-                )}
               </div>
             </div>
           )}
 
           {shown && state.kind !== 'error' && state.kind !== 'forbidden' && shown.total > 0 && (
-            <DataTable columns={COLUMNS} rows={shown.items} rowKey={(row) => row.code} />
+            <div className="record-preview-layout"><div className={showUpdated ? 'customer-lookup-table customer-lookup-table--updated' : 'customer-lookup-table'}>
+            <DataTable columns={columns} rows={shown.items} rowKey={(row) => row.code}
+              paginate={false} onRowClick={row => setSelectedCode(row.code)}
+              rowClassName={row => row.code === selected?.code ? 'record-row--selected' : undefined}
+              sortableKeys={columns.map(column => column.key)}
+              sort={{ key: query.sort.startsWith("updated-") ? "updatedAt" : query.sort.split("-")[0], descending: query.sort.endsWith("-desc") }}
+              onSort={sort => update({ sort: ((sort.key === "updatedAt" ? "updated" : sort.key) + (sort.descending ? "-desc" : "-asc")) as CustomerSort })} />
+            </div>{selected && <QuickPreview title="Thông tin khách hàng" name={selected.name} code={selected.code}
+              to={ROUTES.customerDetail(selected.code)} onClose={() => setSelectedCode(undefined)}
+              fields={[['Trạng thái', <StatusBadge {...CUSTOMER_STATUS_BADGE[selected.status]} />],
+                ['Mã số thuế', selected.taxCode], ['Địa chỉ', selected.address]]} />}</div>
           )}
-        </section>
-      )}
-
-      {problems.length === 0 && shown && state.kind !== 'error' && shown.total > 0 && (
+      {shown && shown.total > 0 && (
         <Pagination
           page={shown.page}
           total={shown.total}
           size={shown.size}
-          sizes={CUSTOMER_PAGE_SIZES}
+          arrows
           unit={query.keyword ? 'kết quả' : 'khách hàng'}
           disabled={state.kind === 'loading'}
           onPageChange={(page) => update({ page })}
-          onSizeChange={(size) => update({ size })}
         />
       )}
+        </section>
+      )}
+      </>}
     </>
   );
 }

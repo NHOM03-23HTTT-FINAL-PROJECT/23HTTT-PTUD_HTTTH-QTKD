@@ -29,11 +29,11 @@ export const priceListsApi = {
   options: (contractCode: string, signal?: AbortSignal) =>
     documentRequest<PriceListOptions>(`/contracts/${encodeURIComponent(contractCode)}/price-list-options`, { signal }),
 
-  async create(contractCode: string, draft: PriceListDraft): Promise<PriceListDetail> {
+  async create(contractCode: string, draft: PriceListDraft, options?: { preserveFormDraft?: boolean }): Promise<PriceListDetail> {
     const lines = lineInputs(draft);
     const result = await documentRequest<{ priceList: PriceListDetail }>(`/contracts/${encodeURIComponent(contractCode)}/price-lists`, {
       method: 'POST',
-      body: json({ effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo, lines }),
+      body: json({ effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo, lines, preserveFormDraft: options?.preserveFormDraft }),
     });
     return result.priceList;
   },
@@ -49,8 +49,10 @@ export const priceListsApi = {
 
   get: (code: string, signal?: AbortSignal) => documentRequest<PriceListFull>(`/price-lists/${encodeURIComponent(code)}`, { signal }),
 
-  async list(signal?: AbortSignal): Promise<PriceListSummary[]> {
-    return (await documentRequest<{ items: PriceListSummary[] }>('/price-lists', { signal })).items;
+  async list(signal?: AbortSignal, contractCode?: string): Promise<PriceListSummary[]> {
+    const path = contractCode ? `/price-lists?${new URLSearchParams({ contractCode })}` : '/price-lists';
+    const { items } = await documentRequest<{ items: PriceListSummary[] }>(path, { signal });
+    return contractCode ? items.filter(item => item.contractCode === contractCode) : items;
   },
 
   send: (code: string, input: SendPriceListInput) =>

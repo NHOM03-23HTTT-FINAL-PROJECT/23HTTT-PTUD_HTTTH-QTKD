@@ -1,7 +1,7 @@
 import type { CurrentUser } from '@/app/providers/AuthProvider';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { Link } from 'react-router-dom';
+import { Icon } from '@/components/icon/Icon';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
-import { Alert } from '@/components/feedback/Alert';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { approvalReviewPath } from '@/features/contracts/api/approvalApi';
@@ -10,10 +10,11 @@ import { boardDashboardApi, type BoardDashboard, type BoardDecision, type BoardP
 import { OutputUnlockQueueCard } from '@/features/outputs/components/OutputUnlockQueueCard';
 import type { SalesProgressState } from '../api/salesDashboardApi';
 import type { ActivityItem, Badge, ContractProgress, StatItem } from '../types/dashboard';
-import { useSelfAssign, WorkloadCard } from './assignmentShared';
-import { ActivityCard, DashboardHeader, PanelCard, ProgressCard, StatGrid, TableCard } from './DashboardCards';
-import { FirstTaskCard, TaskQueueCard, type SelfAssign, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { WorkloadCard } from './assignmentShared';
+import { ActivityCard, PanelCard, ProgressCard, TableCard } from './DashboardCards';
+import { DashboardRecordQueue, FirstTaskCard, WorkspaceNotices, useWorkspaceData } from './WorkQueue';
 import { CodeLink, documentBreakdown } from './workspaceShared';
+import './SalesOverview.css';
 
 const LEGAL_BADGE: Record<BoardDecision, { label: string; tone: BadgeTone }> = {
   Approve: { label: 'Đạt', tone: 'success' },
@@ -41,13 +42,6 @@ const CONTRACT_COLUMNS: Column<BoardPendingContract>[] = [
       </div>
     ) : 'Chưa có kết luận'),
   },
-  {
-    key: 'action',
-    header: 'Thao tác',
-    width: 110,
-    align: 'end',
-    render: (row) => <ButtonLink to={approvalReviewPath(row.id, 'board')} variant="secondary">{row.reviewing ? 'Phê duyệt' : 'Tiếp nhận'}</ButtonLink>,
-  },
 ];
 
 const PROGRESS_BADGE: Record<SalesProgressState, Badge> = {
@@ -73,29 +67,16 @@ function progressOf(data: NonNullable<BoardDashboard['progress']>): ContractProg
 
 const RESULT_TITLE = 'Kết quả phê duyệt gần nhất';
 
-function unassignedColumns(selfAssign: SelfAssign): Column<BoardUnassigned>[] {
-  const target = (row: BoardUnassigned) => (row.recordType === 'PriceList' ? `${ROUTES.priceListDetail(row.code)}?action=assign` : ROUTES.approvalAssignments);
+function unassignedColumns(): Column<BoardUnassigned>[] {
+  const target = (row: BoardUnassigned) => row.recordType === 'PriceList'
+    ? ROUTES.priceListDetail(row.code)
+    : `${ROUTES.approvalAssignments}?${new URLSearchParams({ 'ho-so': row.id })}`;
   return [
     { key: 'code', header: 'Mã', width: 125, render: (row) => <CodeLink code={row.code} to={target(row)} /> },
     { key: 'customer', header: 'Khách hàng', render: (row) => row.customer },
     { key: 'type', header: 'Loại', width: 120, render: (row) => row.recordLabel },
     { key: 'value', header: 'Giá trị', width: 140, align: 'end', render: (row) => (row.value ? formatMoney(row.value) : '—') },
     { key: 'since', header: 'Đến bước lúc', width: 120, render: (row) => formatDate(row.since) },
-    {
-      key: 'action',
-      header: 'Thao tác',
-      width: 210,
-      render: (row) => (
-        <div className="queue-actions">
-          <ButtonLink to={target(row)} variant="secondary">Phân công</ButtonLink>
-          {row.recordType !== 'PriceList' && (
-            <Button variant="ghost" disabled={selfAssign.busyRef !== null} onClick={() => selfAssign.run({ ref: row.id, code: row.code })}>
-              {selfAssign.busyRef === row.id ? 'Đang nhận…' : 'Tự nhận'}
-            </Button>
-          )}
-        </div>
-      ),
-    },
   ];
 }
 
@@ -140,7 +121,6 @@ const OVERVIEW_COLUMNS: Column<OverviewRow>[] = [
 
 export function BoardWorkspace({ user, forbidden, chair = false }: { user: CurrentUser; forbidden?: string; chair?: boolean }) {
   const { state, reload } = useWorkspaceData(user, boardDashboardApi.get);
-  const { selfAssign, notice } = useSelfAssign(user, 'board', reload);
   const data = state.kind === 'ready' ? state.data : null;
   const month = new Date(data?.generatedAt ?? Date.now());
 
@@ -175,45 +155,35 @@ export function BoardWorkspace({ user, forbidden, chair = false }: { user: Curre
       : [...workStats, { label: 'Đang yêu cầu sửa hoặc bị từ chối', value: String(data.counts.negativeThisMonth), hint: monthLabel, icon: 'alert', to: `${thisMonth}&result=open` }];
 
   return (
-    <>
-      <DashboardHeader
-        name={user.fullName}
-        greeting={!data
-          ? 'Theo dõi hồ sơ được giao phê duyệt.'
-          : chair
-            ? `Bạn có ${data.tasks.length} hồ sơ chờ xử lý: ${data.counts.pendingAssign} hồ sơ đang chờ bạn phân công người phê duyệt.`
-            : `Bạn có ${data.tasks.length} hồ sơ chờ quyết định${data.counts.toSign > 0 ? `, trong đó ${data.counts.toSign} phiên ký chờ chữ ký của bạn` : ''}.`}
-        meta={workspaceMeta(user)}
-        customActions={
-          <>
-            {chair
-              ? <ButtonLink to={ROUTES.approvalAssignments} variant="secondary">Phân công người duyệt</ButtonLink>
-              : <ButtonLink to={ROUTES.approvalBoardDone} variant="secondary">Đã phê duyệt</ButtonLink>}
-            <ButtonLink to={ROUTES.approvalBoard}>Hồ sơ chờ phê duyệt</ButtonLink>
-          </>
-        }
-      />
+    <div className="sales-overview">
+      <header className="page-header">
+        <div className="page-header__title">
+          <h1>Tổng quan Ban Giám đốc</h1>
+          {data && <p>{new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full', timeZone: 'Asia/Ho_Chi_Minh' }).format(month)}</p>}
+        </div>
+      </header>
       <WorkspaceNotices forbidden={forbidden} state={state} onRetry={reload} />
-      {notice && <Alert tone={notice.tone} title={notice.message} />}
       {data && <>
-        <StatGrid stats={stats} />
-        <FirstTaskCard task={data.tasks[0]} />
+        <div className="sales-overview__stats">{stats.map(stat => {
+          const content = <>
+            <div className="sales-overview__heading"><span>{stat.label}</span>{stat.icon && <Icon name={stat.icon} size={16} />}</div>
+            <strong className="sales-overview__value" data-tone={stat.alert ? 'warning' : undefined}>{stat.value}</strong>
+            <p>{stat.hint}</p>
+          </>;
+          return stat.to
+            ? <Link key={stat.label} className="sales-overview__panel stat-card--link" to={stat.to}>{content}</Link>
+            : <section key={stat.label} className="sales-overview__panel">{content}</section>;
+        })}</div>
+        {data.tasks[0] && <FirstTaskCard task={data.tasks[0]} />}
+        <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
       </>}
       {!forbidden && user.permissions.has('outputs.view') && user.permissions.has('outputs.unlock.decide') && <OutputUnlockQueueCard />}
       {data && (
         <>
-          <TaskQueueCard
-            tasks={data.tasks}
-            types={['Contract', 'Appendix', 'TerminationDocument', 'PriceList', 'PaymentStatement', 'CancelRequest']}
-            showAssignment
-            selfAssign={selfAssign}
-            viewAllTo={ROUTES.approvalBoard}
-          />
-          <WaitingCard rows={data.waiting} />
           {chair ? (
             <>
               <TableCard title="Hồ sơ chờ phân công" subtitle="Hồ sơ đến bước Phê duyệt, chưa có người được giao" viewAllTo={ROUTES.approvalAssignments}>
-                <DataTable columns={unassignedColumns(selfAssign)} rows={data.unassigned} rowKey={(row) => row.id} emptyText="Không có hồ sơ chờ phân công." />
+                <DataTable openRowLink columns={unassignedColumns()} rows={data.unassigned} rowKey={(row) => row.id} emptyText="Không có hồ sơ chờ phân công." />
               </TableCard>
               <WorkloadCard user={user} stepKey="board" title="Khối lượng phê duyệt theo người" subtitle="Thành viên Ban Giám đốc đang hoạt động" doingLabel="Đang phê duyệt" />
               <TableCard title="Tổng quan toàn công ty" subtitle="Số hợp đồng theo trạng thái và hồ sơ cần quyết định" viewAllTo={ROUTES.contracts}>
@@ -224,7 +194,7 @@ export function BoardWorkspace({ user, forbidden, chair = false }: { user: Curre
             <div className="dash-main">
               <div className="dash-main__primary">
                 <TableCard title="Hợp đồng chờ phê duyệt" subtitle="Giao cho tôi" viewAllTo={ROUTES.approvalBoard}>
-                  <DataTable columns={CONTRACT_COLUMNS} rows={data.pendingContracts} rowKey={(row) => row.id} emptyText="Bạn không có hợp đồng nào cần phê duyệt." />
+                  <DataTable openRowLink columns={CONTRACT_COLUMNS} rows={data.pendingContracts} rowKey={(row) => row.id} emptyText="Bạn không có hợp đồng nào cần phê duyệt." />
                 </TableCard>
                 {data.results.length > 0 ? (
                   <ActivityCard
@@ -251,6 +221,6 @@ export function BoardWorkspace({ user, forbidden, chair = false }: { user: Curre
           )}
         </>
       )}
-    </>
+    </div>
   );
 }

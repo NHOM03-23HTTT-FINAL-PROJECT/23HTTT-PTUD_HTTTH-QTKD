@@ -7,6 +7,7 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { SigningMilestones } from '@/features/contracts/components/SigningMilestones';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
@@ -76,6 +77,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
 
   const { sourceChange } = data;
   const draft = data.status === 'Draft';
+  const trackingSigning = data.status === 'Approved' || data.status === 'Signing' || data.status === 'Signed';
   const failed = data.checks.filter((c) => !c.passed);
   const blocked = !!sourceChange || failed.length > 0;
   const isCreator = !data.createdById || user?.id === data.createdById;
@@ -253,9 +255,6 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
               >
                 Lập yêu cầu chỉnh sửa
               </ButtonLink>
-              <Button disabled title="Chức năng gửi ký điện tử (SYS-PAY-07) chưa sẵn sàng">
-                Gửi ký điện tử
-              </Button>
             </>
           )}
 
@@ -318,6 +317,20 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
       </div>
 
       <PaymentSteps status={data.status} />
+      {trackingSigning && <section className="signing-workspace__section">
+        <div className="signing-workspace__heading">
+          <h2>Tiến độ ký kết</h2>
+          <StatusBadge label={data.status === 'Signed' ? 'Đã ký' : data.status === 'Signing' ? 'Đang ký' : 'Chưa tạo phiên'}
+            tone={data.status === 'Signed' ? 'success' : data.status === 'Signing' ? 'info' : 'neutral'} />
+        </div>
+        <SigningMilestones approved sessionCreated={data.status === 'Signing' || !!data.issueCheck?.sessionId}
+          signing={data.status === 'Signing'}
+          bothSigned={['company', 'customer'].every(party => data.issueCheck?.signatures.some(signature => signature.party === party && signature.signedAt))}
+          completed={data.status === 'Signed' && data.issueCheck?.sessionStatus === 'Succeeded'} />
+        {data.status !== 'Signed' && <p className="signing-workspace__hint">
+          {data.status === 'Approved' ? 'Chưa hỗ trợ tạo phiên ký điện tử từ bảng thanh toán.' : 'Chi tiết chữ ký hiển thị khi có dữ liệu kiểm tra bản đã ký.'}
+        </p>}
+      </section>}
 
       {error && (
         <Alert
@@ -520,7 +533,7 @@ function PaymentInfoRow({
 
   // Frame 05.5: Read-only approver view (out-of-order / non-assignee) -> Single full-width Tuyến duyệt card
   if (isReadOnlyApproverView) {
-    return <PaymentRouteCard statement={statement} readOnlyHint />;
+    return <PaymentRouteCard statement={statement} />;
   }
 
   const decidedCount = latestRound.steps.filter((s) => s.decision !== null).length;
@@ -535,12 +548,12 @@ function PaymentInfoRow({
     return (
       <div className="pay-review-context">
         <div className="pay-columns">
-          <PaymentRouteCard statement={statement} />
           {currentStepOrder === 1 ? (
             <PaymentSubmissionNoteCard round={latestRound} />
           ) : (
             <PaymentOpinionsCard statement={statement} includeSubmissionNote />
           )}
+          <PaymentRouteCard statement={statement} />
         </div>
         <div className="pay-columns">
           <PaymentSourceCard statement={statement} />
@@ -554,8 +567,8 @@ function PaymentInfoRow({
   if (statement.status === 'Submitted' && statement.approval?.canDecide && currentStepOrder === 1 && statement.approvalReconciliation) {
     return (
       <div className="pay-columns">
-        <PaymentRouteCard statement={statement} />
         <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} compact />
+        <PaymentRouteCard statement={statement} />
       </div>
     );
   }
@@ -564,8 +577,8 @@ function PaymentInfoRow({
   if (decidedCount > 0 && statement.status !== 'Rejected') {
     return (
       <div className="pay-columns">
-        <PaymentRouteCard statement={statement} />
         <PaymentOpinionsCard statement={statement} />
+        <PaymentRouteCard statement={statement} />
       </div>
     );
   }
@@ -573,8 +586,8 @@ function PaymentInfoRow({
   // Frames 04.3 (Submitted waiting Step 1 assignment) & 04.6 (Rejected): Tuyến duyệt (Left) + Nguồn dữ liệu (Right)
   return (
     <div className="pay-columns">
-      <PaymentRouteCard statement={statement} />
       <PaymentSourceCard statement={statement} />
+      <PaymentRouteCard statement={statement} />
     </div>
   );
 }

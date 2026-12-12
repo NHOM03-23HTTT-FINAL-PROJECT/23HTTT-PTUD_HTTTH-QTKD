@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
 import { sessionStore } from '@/lib/auth/session';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Pagination } from '@/components/data-table/Pagination';
+import { SingleChoiceFilter } from '@/components/data-table/ListFilters';
 import { Alert } from '@/components/feedback/Alert';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
@@ -12,7 +13,6 @@ import { ROUTES } from '@/constants/routes';
 import { areasApi } from '../api/areasApi';
 import { areaImportApi, type AreaImportCheck, type AreaImportResult } from '../api/areaImportApi';
 import { AreaImportDialog } from '../components/AreaImportDialog';
-import { LevelBadge } from '../components/HierarchyChain';
 import {
   AREA_PAGE_SIZE,
   AreaSearchError,
@@ -132,7 +132,8 @@ const VARIANT_TEXT: Record<LookupVariant, { crumb: string; title: string; defaul
   'assign-staff': { crumb: 'Phân công nhân sự', title: 'Chọn khu vực cần phân công nhân sự', defaultView: 'table' },
 };
 
-type LoadState = { kind: 'loading' } | { kind: 'ok'; result: AreaSearchResult } | { kind: 'error' } | { kind: 'forbidden' };
+type LookupResult = { view: ViewMode; result: AreaSearchResult };
+type LoadState = { kind: 'loading' } | ({ kind: 'ok' } & LookupResult) | { kind: 'error' } | { kind: 'forbidden' };
 
 /**
  * UC-ARE-12 · Tra cứu danh sách và tìm kiếm khu vực khai thác (12.1 → 12.6), dùng chung cho "Danh sách khu vực" (01.0)
@@ -156,9 +157,11 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
   const [contractDraft, setContractDraft] = useState(query.contract ?? '');
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [retryCount, setRetryCount] = useState(0);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const advancedId = useId();
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState<{ result: AreaImportResult; checked: AreaImportCheck } | null>(null);
-  const lastResult = useRef<AreaSearchResult | null>(null);
+  const lastResult = useRef<LookupResult | null>(null);
   const requestId = useRef(0);
   const searchInput = useRef<HTMLInputElement>(null);
   const [tree, setTree] = useState<Area[]>(() => areasApi.getTree());
@@ -168,18 +171,29 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
     });
   }, []);
   const parentOptions = useMemo(() => tree.filter((a) => a.level < 3), [tree]);
+  const parentNames = useMemo(() => new Map(tree.map(area => [area.code, area.name])), [tree]);
+  const childCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const area of tree) {
+      if (area.parentCode) counts.set(area.parentCode, (counts.get(area.parentCode) ?? 0) + 1);
+    }
+    return counts;
+  }, [tree]);
 
   useEffect(() => setDraft(query.keyword), [query.keyword]);
   useEffect(() => setCustomerDraft(query.customer ?? ''), [query.customer]);
   useEffect(() => setContractDraft(query.contract ?? ''), [query.contract]);
 
-  // Tự tìm sau khi ngừng gõ (debounce – 12.2).
+  // Tự áp dụng cả bộ lọc nâng cao sau khi ngừng gõ.
   useEffect(() => {
-    if (draft.trim() === query.keyword) return;
-    const timer = window.setTimeout(() => update({ keyword: draft.trim() }), DEBOUNCE_MS);
+    const keyword = draft.trim();
+    const customer = customerDraft.trim();
+    const contract = contractDraft.trim();
+    if (keyword === query.keyword && customer === (query.customer ?? '') && contract === (query.contract ?? '')) return;
+    const timer = window.setTimeout(() => update({ keyword, customer, contract }), DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft]);
+  }, [draft, customerDraft, contractDraft, queryKey]);
 
   useEffect(() => {
     if (!user) return;
@@ -189,8 +203,9 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
       .search({ ...query, userId: user.id, signedInAt: user.signedInAt, all: view === 'tree', retry: retryCount > 0 })
       .then((result) => {
         if (id !== requestId.current) return;
-        lastResult.current = result;
-        setState({ kind: 'ok', result });
+        const loaded = { view, result };
+        lastResult.current = loaded;
+        setState({ kind: 'ok', ...loaded });
       })
       .catch((error) => {
         if (id !== requestId.current) return;
@@ -223,7 +238,8 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
 
   const filtered = query.keyword !== '' || query.status !== DEFAULT_QUERY.status || query.type !== '' || query.parentCode !== '' || !!query.incomplete || !!query.assignedOnly || !!query.staffing
     || !!query.customer || !!query.contract;
-  const shown = state.kind === 'ok' ? state.result : state.kind === 'loading' ? lastResult.current : null;
+  const loaded = state.kind === 'ok' ? state : state.kind === 'loading' ? lastResult.current : null;
+  const shown = loaded?.view === view ? loaded.result : null;
   const subtitle =
     variant === 'change-parent'
       ? 'Tìm và chọn khu vực cần điều chỉnh phân cấp. Hệ thống sẽ mở trực tiếp thao tác đổi khu vực cha.'
@@ -238,40 +254,20 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
 
   return (
     <>
-      <nav className="breadcrumb" aria-label="Đường dẫn">
+      {managerAction && <nav className="breadcrumb" aria-label="Đường dẫn">
         <span>Khu vực khai thác</span>
         <span className="breadcrumb__separator">/</span>
         <span className="breadcrumb__current" aria-current="page">
           {text.crumb}
         </span>
-      </nav>
+      </nav>}
 
       <div className="page-header">
         <div className="page-header__title">
           <h1>{text.title}</h1>
-          <p>{subtitle}</p>
+          {managerAction && <p>{subtitle}</p>}
         </div>
         <div className="page-header__actions">
-          {variant === 'list' ? (
-            <ButtonLink to={ROUTES.areaHierarchy} variant="secondary">
-              Xem sơ đồ phân cấp
-            </ButtonLink>
-          ) : (
-            <div className="area-segmented" role="radiogroup" aria-label="Kiểu hiển thị">
-              {(['table', 'tree'] as ViewMode[]).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  role="radio"
-                  aria-checked={view === mode}
-                  className={view === mode ? 'area-segmented__option area-segmented__option--active' : 'area-segmented__option'}
-                  onClick={() => update({ page: 1 }, mode)}
-                >
-                  {mode === 'table' ? 'Dạng bảng' : 'Sơ đồ cây'}
-                </button>
-              ))}
-            </div>
-          )}
           {canCreate && !managerAction && <Button variant="secondary" onClick={() => setImporting(true)}>Nhập từ tập tin</Button>}
           {canCreate && !managerAction && <ButtonLink to={ROUTES.areaCreate}>Thêm mới khu vực</ButtonLink>}
         </div>
@@ -292,8 +288,10 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
         />
       )}
 
-      <form className="area-filters" role="search" onSubmit={handleSearch}>
-        <div className="area-filters__row">
+      <form className="area-filters area-lookup-toolbar" role="search" onSubmit={handleSearch}>
+        <div className="area-filters__row" onScroll={event => {
+          event.currentTarget.querySelectorAll<HTMLDetailsElement>('details[open]').forEach(filter => { filter.open = false; });
+        }}>
           <label className="area-filters__search">
             <Icon name="search" />
             <span className="visually-hidden">Từ khóa</span>
@@ -302,7 +300,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
               type="search"
               value={draft}
               maxLength={KEYWORD_MAX_LENGTH}
-              placeholder="Tìm theo mã hoặc tên khu vực (có dấu / không dấu)"
+              placeholder="Tìm mã, tên khu vực…"
               onChange={(e) => setDraft(e.target.value)}
             />
             {draft && (
@@ -311,27 +309,14 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
               </button>
             )}
           </label>
-          <div className="area-segmented" role="radiogroup" aria-label="Trạng thái">
-            {STATUS_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={query.status === option.value}
-                className={query.status === option.value ? 'area-segmented__option area-segmented__option--active' : 'area-segmented__option'}
-                onClick={() => update({ status: option.value, keyword: draft.trim() })}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <SingleChoiceFilter label="Trạng thái" options={STATUS_OPTIONS} value={query.status} onChange={status => update({ status })} />
           <label className={query.type ? 'area-filters__select area-filters__select--active' : 'area-filters__select'}>
             <span className="visually-hidden">Loại mặt bằng</span>
             <select value={query.type} onChange={(e) => update({ type: e.target.value as AreaTypeCode | '' })}>
-              <option value="">Loại mặt bằng: Tất cả</option>
+              <option value="">Loại mặt bằng</option>
               {AREA_TYPES.map((t) => (
                 <option key={t.value} value={t.value}>
-                  Loại mặt bằng: {t.label}
+                  {t.label}
                 </option>
               ))}
             </select>
@@ -340,7 +325,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
           <label className={query.parentCode ? 'area-filters__select area-filters__select--active' : 'area-filters__select'}>
             <span className="visually-hidden">Khu vực cấp cha</span>
             <select value={query.parentCode} onChange={(e) => update({ parentCode: e.target.value })}>
-              <option value="">Khu vực cấp cha: Tất cả</option>
+              <option value="">Khu vực cấp cha</option>
               {parentOptions.map((a) => (
                 <option key={a.code} value={a.code}>
                   {a.level === 2 ? '  ' : ''}
@@ -349,6 +334,29 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
               ))}
             </select>
             <Icon name="chevron" />
+          </label>
+          <Button variant="secondary" className="area-advanced-toggle" aria-expanded={advancedOpen} aria-controls={advancedId}
+            onClick={() => setAdvancedOpen(open => !open)}>
+            <Icon name="list" size={16} /> Nâng cao <Icon name="chevron" size={14} />
+          </Button>
+          <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới"
+            disabled={state.kind === 'loading'} onClick={() => setRetryCount(count => count + 1)}>
+            <Icon name="refresh" size={16} />
+          </Button>
+        </div>
+        <div className="area-advanced-filters" id={advancedId} hidden={!advancedOpen}>
+          <div className="area-filters__row">
+          <label className="area-filters__search">
+            <Icon name="users" />
+            <span className="visually-hidden">Khách hàng</span>
+            <input type="search" value={customerDraft} maxLength={KEYWORD_MAX_LENGTH} placeholder="Tìm khách hàng…"
+              onChange={event => setCustomerDraft(event.target.value)} />
+          </label>
+          <label className="area-filters__search">
+            <Icon name="file" />
+            <span className="visually-hidden">Hợp đồng</span>
+            <input type="search" value={contractDraft} maxLength={KEYWORD_MAX_LENGTH} placeholder="Tìm hợp đồng…"
+              onChange={event => setContractDraft(event.target.value)} />
           </label>
           <label className={query.incomplete ? 'area-filters__select area-filters__select--active' : 'area-filters__select'}>
             <span className="visually-hidden">Thông số kỹ thuật</span>
@@ -381,34 +389,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
               <Icon name="chevron" />
             </label>
           )}
-          <button type="button" className="area-filters__reset" onClick={reset}>
-            Đặt lại
-          </button>
-          <Button type="submit">Tìm kiếm</Button>
-        </div>
-        <div className="area-filters__row">
-          <label className="area-filters__search">
-            <Icon name="users" />
-            <span className="visually-hidden">Khách hàng</span>
-            <input
-              type="search"
-              value={customerDraft}
-              maxLength={KEYWORD_MAX_LENGTH}
-              placeholder="Khách hàng: mã, tên hoặc mã số thuế"
-              onChange={(e) => setCustomerDraft(e.target.value)}
-            />
-          </label>
-          <label className="area-filters__search">
-            <Icon name="file" />
-            <span className="visually-hidden">Hợp đồng</span>
-            <input
-              type="search"
-              value={contractDraft}
-              maxLength={KEYWORD_MAX_LENGTH}
-              placeholder="Hợp đồng: mã hoặc tiêu đề"
-              onChange={(e) => setContractDraft(e.target.value)}
-            />
-          </label>
+          </div>
         </div>
 
         {filtered && (
@@ -428,6 +409,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
             {query.parentCode && (
               <Chip label={`Khu vực cha: ${parentLabel?.name ?? query.parentCode}`} onRemove={() => update({ parentCode: '' })} />
             )}
+            <button type="button" className="area-filters__reset" onClick={reset}>Đặt lại</button>
           </div>
         )}
       </form>
@@ -437,26 +419,24 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
           Quyền của tài khoản đã thay đổi; hệ thống không hiển thị dữ liệu khu vực.
         </Alert>
       ) : (
-        <section className="area-results" aria-busy={state.kind === 'loading'}>
+        <section className="area-results area-lookup-surface" aria-busy={state.kind === 'loading'}>
           <div className="area-results__header">
             <h2>
               {state.kind === 'error'
                 ? 'Kết quả'
                 : !shown
                   ? 'Đang tải danh sách…'
-                  : view === 'tree'
-                    ? `Sơ đồ phân cấp mặt bằng · ${shown.total} ${RESULT_SUFFIX[query.status]}`
-                    : `Kết quả: ${shown.total} ${RESULT_SUFFIX[query.status]}`}
+                  : `${shown.total} ${RESULT_SUFFIX[query.status]}`}
             </h2>
-            {state.kind !== 'error' && (
-              <p>
-                {view === 'tree'
-                  ? 'Mở rộng / thu gọn từng nhánh'
-                  : query.keyword
-                    ? `Khớp không phân biệt dấu với "${query.keyword}"`
-                    : 'Sắp xếp: Thứ tự phân cấp'}
-              </p>
-            )}
+            <div className="area-results__controls">
+              {state.kind !== 'error' && view === 'table' && <p><Icon name="list" size={14} /> Thứ tự phân cấp</p>}
+              <div className="area-view-toggle" role="group" aria-label="Kiểu hiển thị">
+                <Button variant="ghost" aria-pressed={view === 'table'} aria-label="Dạng bảng" title="Dạng bảng"
+                  onClick={() => view !== 'table' && update({ page: 1 }, 'table')}><Icon name="grid" size={16} /></Button>
+                <Button variant="ghost" aria-pressed={view === 'tree'} aria-label="Sơ đồ cây" title="Sơ đồ cây"
+                  onClick={() => view !== 'tree' && update({ page: 1 }, 'tree')}><Icon name="workflow" size={16} /></Button>
+              </div>
+            </div>
           </div>
 
           {state.kind === 'error' && (
@@ -489,25 +469,23 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
           )}
 
           {state.kind !== 'error' && shown && shown.total > 0 && view === 'table' && (
-            <AreaErrorBoundary><LookupTable rows={shown.items} targetFor={detailTarget} onOpen={(code) => navigate(detailTarget(code))} /></AreaErrorBoundary>
+            <AreaErrorBoundary><LookupTable rows={shown.items} parentNames={parentNames} targetFor={detailTarget} onOpen={(code) => navigate(detailTarget(code))} /></AreaErrorBoundary>
           )}
           {state.kind !== 'error' && shown && shown.total > 0 && view === 'tree' && (
-            <AreaErrorBoundary><LookupTree key={queryKey} result={shown} expandAll={filtered} onOpen={(code) => navigate(detailTarget(code))} /></AreaErrorBoundary>
+            <AreaErrorBoundary><LookupTree key={queryKey} result={shown} childCounts={childCounts} expandAll={filtered} onOpen={(code) => navigate(detailTarget(code))} /></AreaErrorBoundary>
           )}
-        </section>
-      )}
-
       {view === 'table' && state.kind !== 'error' && shown && shown.total > 0 && (
         <Pagination
           page={shown.page}
           total={shown.total}
           size={AREA_PAGE_SIZE}
-          sizes={[AREA_PAGE_SIZE]}
+          arrows
           unit="khu vực"
           disabled={state.kind === 'loading'}
           onPageChange={(page) => update({ page })}
-          onSizeChange={() => undefined}
         />
+      )}
+        </section>
       )}
     </>
   );
@@ -534,7 +512,12 @@ function openOnKey(event: KeyboardEvent, open: () => void) {
 }
 
 /** 12.1 · Bảng kết quả: nhấp một dòng để mở chi tiết khu vực (UC-ARE-13). */
-function LookupTable({ rows, targetFor, onOpen }: { rows: AreaListItem[]; targetFor: (code: string) => string; onOpen: (code: string) => void }) {
+function LookupTable({ rows, parentNames, targetFor, onOpen }: {
+  rows: AreaListItem[];
+  parentNames: ReadonlyMap<string, string>;
+  targetFor: (code: string) => string;
+  onOpen: (code: string) => void;
+}) {
   return (
     <div className="lookup-table__wrap">
       <table className="lookup-table">
@@ -544,10 +527,8 @@ function LookupTable({ rows, targetFor, onOpen }: { rows: AreaListItem[]; target
             <th scope="col">Tên khu vực</th>
             <th scope="col">Loại mặt bằng</th>
             <th scope="col">Khu vực cấp cha</th>
-            <th scope="col">Cấp</th>
             <th scope="col">Diện tích (m²)</th>
             <th scope="col">Sức chứa</th>
-            <th scope="col">Phân khu con</th>
             <th scope="col">Trạng thái</th>
           </tr>
         </thead>
@@ -561,11 +542,9 @@ function LookupTable({ rows, targetFor, onOpen }: { rows: AreaListItem[]; target
               </td>
               <td>{row.name}</td>
               <td>{areaTypeLabel(row.type)}</td>
-              <td>{row.parentCode ?? '—'}</td>
-              <td>{row.level}</td>
+              <td>{row.parentCode ? parentNames.get(row.parentCode) ?? row.parentCode : '—'}</td>
               <td>{formatAreaNumber(row.areaSize)}</td>
               <td>{formatCapacity(row.capacity, row.capacityUnit)}</td>
-              <td>{row.childCount}</td>
               <td>
                 {(() => { const b = getAreaStatusBadge(row.status); return <StatusBadge label={b.label} tone={b.tone} />; })()}
               </td>
@@ -579,13 +558,14 @@ function LookupTable({ rows, targetFor, onOpen }: { rows: AreaListItem[]; target
 
 type LookupTreeProps = {
   result: AreaSearchResult;
+  childCounts: ReadonlyMap<string, number>;
   /** Đang lọc: mở hết các nhánh để thấy mọi kết quả; mặc định chỉ mở nhánh đầu tiên. */
   expandAll: boolean;
   onOpen: (code: string) => void;
 };
 
 /** 12.3 · Sơ đồ cây Cấp 1 → Cấp 2 → Cấp 3 theo đúng bộ lọc; khu vực cha không khớp điều kiện hiển thị mờ để giữ ngữ cảnh. */
-function LookupTree({ result, expandAll, onOpen }: LookupTreeProps) {
+function LookupTree({ result, childCounts, expandAll, onOpen }: LookupTreeProps) {
   const nodes = useMemo(() => {
     const matched = new Set(result.items.map((a) => a.code));
     const all = [...result.items, ...result.context];
@@ -635,9 +615,8 @@ function LookupTree({ result, expandAll, onOpen }: LookupTreeProps) {
       <table className="lookup-table lookup-tree" role="treegrid">
         <thead>
           <tr>
-            <th scope="col">Khu vực (Cấp 1 → Cấp 2 → Cấp 3)</th>
+            <th scope="col">Khu vực</th>
             <th scope="col">Loại mặt bằng</th>
-            <th scope="col">Cấp</th>
             <th scope="col">Diện tích (m²)</th>
             <th scope="col">Sức chứa</th>
             <th scope="col">Phân khu con</th>
@@ -652,7 +631,8 @@ function LookupTree({ result, expandAll, onOpen }: LookupTreeProps) {
             return (
               <tr key={area.code} aria-level={depth + 1} aria-expanded={hasChildren ? open : undefined} className={context ? 'lookup-tree__context' : undefined}>
                 <td>
-                  <span className="lookup-tree__cell" style={{ paddingLeft: depth * 28 }}>
+                  <span className={depth ? 'lookup-tree__cell lookup-tree__cell--branch' : 'lookup-tree__cell'}
+                    style={{ marginInlineStart: depth * 24 }}>
                     {hasChildren ? (
                       <button
                         type="button"
@@ -673,12 +653,9 @@ function LookupTree({ result, expandAll, onOpen }: LookupTreeProps) {
                   </span>
                 </td>
                 <td>{areaTypeLabel(area.type)}</td>
-                <td>
-                  <LevelBadge level={area.level} />
-                </td>
                 <td>{formatAreaNumber(area.areaSize)}</td>
                 <td>{formatCapacity(area.capacity, area.capacityUnit)}</td>
-                <td>{area.childCount}</td>
+                <td>{childCounts.get(area.code) ?? 0}</td>
                 <td>
                   {(() => { const b = getAreaStatusBadge(area.status); return <StatusBadge label={b.label} tone={b.tone} />; })()}
                 </td>

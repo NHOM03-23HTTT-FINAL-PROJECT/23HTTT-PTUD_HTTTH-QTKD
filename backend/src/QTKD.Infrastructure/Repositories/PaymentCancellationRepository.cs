@@ -37,13 +37,25 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
     {
         var statements = db.Set<PaymentStatement>().AsNoTracking();
         if (f.Status is { } status) statements = statements.Where(s => s.Status == status);
+        if (f.Statuses is { Length: > 0 } statuses) statements = statements.Where(s => statuses.Contains(s.Status));
         if (f.Period is { } period) statements = statements.Where(s => s.BillingPeriod == period);
         if (f.Term.Length > 0)
             statements = statements.Where(s => s.CustomerNameSnapshot.ToLower().Contains(f.Term)
                 || db.Contracts.Any(c => c.ContractId == s.ContractId && c.ContractCode.ToLower().Contains(f.Term)));
         var total = await statements.CountAsync(ct);
-        var items = await Rows(statements.OrderByDescending(s => s.CreatedAt).ThenBy(s => s.StatementId)
-            .Skip((f.Page - 1) * f.Size).Take(f.Size)).ToArrayAsync(ct);
+        var ordered = f.Sort switch
+        {
+            "contract" => SortBy(s => db.Contracts.Where(c => c.ContractId == s.ContractId).Select(c => c.ContractCode).FirstOrDefault()),
+            "period" => SortBy(s => s.BillingPeriod),
+            "customer" => SortBy(s => s.CustomerNameSnapshot),
+            "total" => SortBy(s => s.TotalAmount),
+            "date" => SortBy(s => s.CreatedAt),
+            "status" => SortBy(s => s.Status),
+            _ => statements.OrderByDescending(s => s.CreatedAt),
+        };
+        IOrderedQueryable<PaymentStatement> SortBy<T>(System.Linq.Expressions.Expression<Func<PaymentStatement, T>> key) =>
+            f.Descending ? statements.OrderByDescending(key) : statements.OrderBy(key);
+        var items = await Rows(ordered.ThenBy(s => s.StatementId).Skip((f.Page - 1) * f.Size).Take(f.Size)).ToArrayAsync(ct);
         return (items, total);
     }
 

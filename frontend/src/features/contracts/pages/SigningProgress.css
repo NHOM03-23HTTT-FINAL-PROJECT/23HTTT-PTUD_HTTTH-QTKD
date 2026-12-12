@@ -1,23 +1,47 @@
-.signing-progress__table-wrap{overflow-x:auto;border:1px solid var(--border-default);border-radius:10px}
-.signing-progress__table{width:100%;min-width:700px;border-collapse:collapse;font-size:12px;text-align:left}
-.signing-progress__table th,.signing-progress__table td{padding:12px;border-bottom:1px solid var(--border-default);vertical-align:top;overflow-wrap:anywhere}
-.signing-progress__table thead th{background:var(--bg-subtle);color:var(--text-secondary);font-size:11px;font-weight:600}
-.signing-progress__table tbody th{color:var(--accent-strong);font-weight:500}
-.signing-progress__table tbody tr:last-child>*{border-bottom:0}
-.signing-progress__table small{display:block;margin-top:4px;color:var(--text-secondary)}
-.signing-progress__history{display:flex;flex-direction:column;gap:12px;margin:0;padding-left:16px;font-size:12px}
-.signing-progress__history li::marker{color:var(--accent)}
-.signing-progress__history time{display:block;color:var(--text-secondary)}
-.signing-progress__id{overflow-wrap:anywhere}
-.signing-progress__previous,.signing-progress__cancel{display:flex;flex-direction:column;gap:16px}
-.signing-progress__session-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
-
-/* Earlier signing attempts: one compact row each, expandable for party details. */
-.signing-progress__attempts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.signing-progress__attempts details { border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; background: var(--bg-surface, #fff); }
-.signing-progress__attempts summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; cursor: pointer; min-height: 44px; }
-.signing-progress__attempts summary:focus-visible { outline: 3px solid var(--accent, #3b82f6); outline-offset: 2px; border-radius: 8px; }
-.signing-progress__attempt-no { font-weight: 600; min-width: 48px; }
-.signing-progress__attempts time { color: var(--text-secondary, #475569); font-size: 14px; }
-.signing-progress__attempt-reason { flex: 1 1 160px; min-width: 0; color: var(--text-secondary, #475569); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.signing-progress__attempt-body { padding: 0 14px 14px; border-top: 1px solid var(--border-default, #e2e8f0); }
+.signing-workspace, .signing-workspace__column { display: grid; gap: 16px; min-width: 0; align-content: start; }
+.signing-workspace__header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.signing-workspace__back .icon { transform: rotate(180deg); }
+.signing-workspace__layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+.signing-workspace__section { display: grid; gap: 12px; min-width: 0; padding: 16px; border-radius: 8px; background: var(--bg-surface); box-shadow: var(--shadow-section); }
+.signing-workspace__heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border-default); }
+.signing-workspace__heading h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.signing-workspace__heading > span:not(.status-badge), .signing-workspace__hint { font-size: 13px; color: var(--text-secondary); }
+.signing-workspace__hint { display: flex; align-items: center; gap: 6px; margin: 0; padding-top: 12px; border-top: 1px solid var(--border-default); }
+.signing-workspace__steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 12px 0; list-style: none; }
+.signing-workspace__steps li { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 0 4px; text-align: center; }
+.signing-workspace__steps li:not(:last-child)::after { content: ''; position: absolute; top: 13px; left: calc(50% + 14px); width: calc(100% - 28px); height: 2px; background: var(--border-default); }
+.signing-workspace__steps li[data-state='done']::after { background: var(--accent-strong); }
+.signing-workspace__steps li > span { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid var(--border-strong); border-radius: 50%; color: var(--text-secondary); font-size: 12px; }
+.signing-workspace__steps li:is([data-state='current'], [data-state='done']) > span { border-color: var(--accent-strong); background: var(--accent-strong); color: var(--text-on-color); }
+.signing-workspace__steps strong { margin-top: 4px; font-size: 13px; font-weight: 600; }
+.signing-workspace__steps small { font-size: 12px; color: var(--text-secondary); }
+.signing-workspace__parties { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.signing-workspace__parties > div { display: grid; justify-items: start; align-content: start; gap: 8px; min-width: 0; }
+.signing-workspace__parties > div + div { padding-inline-start: 16px; border-inline-start: 1px solid var(--border-default); }
+.signing-workspace__parties h3 { display: flex; gap: 6px; align-items: center; margin: 0; font-size: 14px; font-weight: 600; }
+.signing-workspace__facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
+.signing-workspace__facts--stack { grid-template-columns: minmax(0, 1fr); }
+.signing-workspace__facts dt { margin-bottom: 3px; color: var(--text-secondary); font-size: 12px; }
+.signing-workspace__facts dd { margin: 0; overflow-wrap: anywhere; }
+.signing-workspace__files { width: 100%; border-collapse: collapse; text-align: start; font-size: 13px; }
+.signing-workspace__files th, .signing-workspace__files td { padding: 8px 0; text-align: start; }
+.signing-workspace__files tbody tr + tr { border-top: 1px solid var(--border-default); }
+.signing-workspace__files th { font-weight: 500; overflow-wrap: anywhere; }
+.signing-workspace__files td { padding-inline-start: 12px; color: var(--text-secondary); }
+.signing-workspace__file-actions { display: flex; justify-content: flex-end; gap: 4px; }
+.signing-workspace__related:not([open]) { display: block; }
+.signing-workspace__related summary { cursor: pointer; font-weight: 600; }
+.signing-workspace__related .side-card { padding: 12px 0 0; border: 0; border-top: 1px solid var(--border-default); border-radius: 0; box-shadow: none; }
+.signing-workspace__preview iframe { width: 100%; height: min(68dvh, 700px); border: 1px solid var(--border-default); }
+.signing-progress__attempts { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.signing-progress__attempts summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 0; cursor: pointer; }
+.signing-progress__attempts .signing-workspace__parties { padding: 12px 0; border-top: 1px solid var(--border-default); }
+.signing-progress__id { overflow-wrap: anywhere; }
+.signing-progress__cancel { display: grid; gap: 12px; }
+@media (max-width: 760px) {
+  .signing-workspace__layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 440px) {
+  .signing-workspace__parties, .signing-workspace__facts { grid-template-columns: minmax(0, 1fr); }
+  .signing-workspace__parties > div + div { padding: 12px 0 0; border-inline-start: 0; border-top: 1px solid var(--border-default); }
+}

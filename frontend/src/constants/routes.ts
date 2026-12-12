@@ -8,7 +8,7 @@ export const ROUTES = {
   changePassword: '/doi-mat-khau',
   forcedPasswordChange: '/doi-mat-khau-lan-dau',
   customers: '/khach-hang',
-  customerCreate: '/khach-hang/tao-moi',
+  customerCreate: '/khach-hang?tao=1',
   customerDetail: (code: string) => `/khach-hang/${code}`,
   customerEdit: (code: string) => `/khach-hang/${code}/chinh-sua`,
   customerSuspend: (code: string) => `/khach-hang/${code}/tam-ngung`,

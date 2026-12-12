@@ -149,6 +149,13 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
         var ordered = sort switch
         {
             "code-asc" => query.OrderBy(c => c.CustomerCode),
+            "code-desc" => query.OrderByDescending(c => c.CustomerCode),
+            "name-desc" => query.OrderByDescending(Expression.Lambda<Func<Customer, string>>(Folded(Expression.Property(parameter, nameof(Customer.CustomerName))), parameter)).ThenBy(c => c.CustomerCode),
+            "taxCode-asc" => query.OrderBy(c => c.TaxCode).ThenBy(c => c.CustomerCode),
+            "taxCode-desc" => query.OrderByDescending(c => c.TaxCode).ThenBy(c => c.CustomerCode),
+            "status-asc" => query.OrderBy(c => c.Status).ThenBy(c => c.CustomerCode),
+            "status-desc" => query.OrderByDescending(c => c.Status).ThenBy(c => c.CustomerCode),
+            "updated-asc" => query.OrderBy(c => c.CustomerUpdatedAt == null).ThenBy(c => c.CustomerUpdatedAt).ThenBy(c => c.CustomerCode),
             "name-asc" => query.OrderBy(Expression.Lambda<Func<Customer, string>>(Folded(Expression.Property(parameter, nameof(Customer.CustomerName))), parameter)).ThenBy(c => c.CustomerCode),
             _ => query.OrderBy(c => c.CustomerUpdatedAt == null).ThenByDescending(c => c.CustomerUpdatedAt).ThenBy(c => c.CustomerCode)
         };

@@ -13,6 +13,7 @@ export type Handover = { token: string; stamp?: number; person: string; date: st
 
 type Props = {
   title: string;
+  width?: number;
   /** sessionStorage key that keeps a downloaded handover across a reload. */
   storageKey: string;
   initialPerson: string;
@@ -76,18 +77,18 @@ export function SendToCustomerDialog(props: Props) {
 
   const buttonText = channel === 'Email' ? 'Gửi email' : handover ? 'Xác nhận đã trao file' : 'Tải file Word';
   return (
-    <Dialog title={title} width={600} initialFocus="last" onClose={() => { if (!busy) onClose(); }}
+    <Dialog title={title} width={props.width ?? 600} className="customer-confirmation-dialog" initialFocus="last" onClose={() => { if (!busy) onClose(); }}
       actions={<>
         <Button variant="secondary" onClick={onClose} disabled={busy}>Hủy</Button>
-        <Button onClick={submit} disabled={busy || (channel === 'Email' && !!emailBlocked)}>{buttonText}</Button>
+        <Button onClick={submit} disabled={busy || (channel === 'Email' && !!emailBlocked)}>{busy ? (channel === 'ExportFile' && !handover ? 'Đang tải…' : 'Đang xử lý…') : buttonText}</Button>
       </>}>
       <div className="dialog__body price-dialog">
         <p className="price-card__hint">{channel === 'Email' ? hints.email : hints.export}</p>
-        <div className="scope-cards">
+        <div className="customer-confirmation-options">
           {(['Email', 'ExportFile'] as const).map(c => (
-            <label key={c} className={`scope-card${channel === c ? ' scope-card--on' : ''}`}>
+            <label key={c} className={`customer-confirmation-option${channel === c ? ' customer-confirmation-option--on' : ''}`}>
               <input type="radio" name="channel" disabled={busy || !!handover} checked={channel === c} onChange={() => { setChannel(c); setError(null); }} />
-              <span><strong>{c === 'Email' ? 'Gửi qua email' : 'Export file (gặp trực tiếp)'}</strong>
+              <span><strong>{c === 'Email' ? 'Gửi qua email' : 'Trao trực tiếp'}</strong>
                 <small>{c === 'Email' ? hints.emailCard : hints.exportCard}</small></span>
             </label>
           ))}
@@ -96,7 +97,7 @@ export function SendToCustomerDialog(props: Props) {
           <InputField label="Người nhận trực tiếp" disabled={!!handover} required value={person} onChange={e => setPerson(e.target.value)} error={fields.recipientName ?? fields.name} />
           <p className="price-attach"><Icon name="file" /> {attachment}</p>
           <InputField label="Ngày trao" disabled={!!handover} required type="date" max={todayIso()} value={date} onChange={e => setDate(e.target.value)} error={fields.handoverDate} />
-          {handover && <Alert tone="info" title="File Word đã tải xong">Sau khi trao file cho {handover.person}, bấm “Xác nhận đã trao file”.</Alert>}
+          {handover && <Alert tone="info" title="File Word đã tải xong">Bấm “Xác nhận đã trao file” sau khi trao cho người nhận.</Alert>}
         </>}
         {unknown && <Alert tone="danger" title={channel === 'Email' ? errorTitles.email : handover ? errorTitles.confirm : errorTitles.download}>{view.message}</Alert>}
       </div>

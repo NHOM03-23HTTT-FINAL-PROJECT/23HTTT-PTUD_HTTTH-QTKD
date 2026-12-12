@@ -13,8 +13,8 @@ namespace QTKD.Api.Controllers.Customers;
 public sealed class ContractCustomersController(CustomerContractLookupService service, ICurrentActor actor) : ControllerBase
 {
     [HttpGet]
-    public async Task<ContractCustomerPage> Search(string? keyword, int? page, int? size, CancellationToken ct) =>
-        await service.Customers(await actor.Get(ct), keyword, page, size, ct);
+    public async Task<ContractCustomerPage> Search(string? keyword, int? page, int? size, [FromQuery] string[]? statuses, string? sort, bool? descending, CancellationToken ct) =>
+        await service.Customers(await actor.Get(ct), keyword, page, size, ct, statuses, sort, descending ?? false);
 
     [HttpGet("{code}")]
     public async Task<ContractCustomerView> Get(string code, CancellationToken ct) =>

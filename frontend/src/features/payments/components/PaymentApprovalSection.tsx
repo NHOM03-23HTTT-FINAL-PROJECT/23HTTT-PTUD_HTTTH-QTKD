@@ -4,7 +4,7 @@ import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { TextAreaField } from '@/components/form/TextAreaField';
-import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { ApprovalProgressCard } from '@/components/feedback/ApprovalProgressCard';
 import { ApiError } from '@/features/contracts/api/contractHttp';
 import { formatDateTime } from '@/utils/format';
 import { newPaymentIdempotencyKey, paymentsApi } from '../api/paymentsApi';
@@ -119,61 +119,32 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView }: Payme
   return null;
 }
 
-export function PaymentRouteCard({
-  statement,
-  readOnlyHint,
-}: {
-  statement: PaymentDetail;
-  readOnlyHint?: boolean;
-}) {
+export function PaymentRouteCard({ statement, refresh }: { statement: PaymentDetail; refresh?: () => void }) {
   const rounds = statement.approval?.rounds ?? [];
-  const [selectedRoundId, setSelectedRoundId] = useState<string | null>(null);
-  if (rounds.length === 0) return null;
-
-  const round = rounds.find((r) => r.id === selectedRoundId) ?? rounds[0];
-  const subtitle = computeRouteSubtitle(round, statement.approval?.currentStepOrder ?? null, readOnlyHint);
-
-  return (
-    <PaymentCard title="Tuyến duyệt" subtitle={subtitle}>
-      {rounds.length > 1 && (
-        <div className="pay-round-tabs" role="tablist" aria-label="Các lượt phê duyệt">
-          {rounds.map((r) => {
-            const active = r.id === round.id;
-            return (
-              <button
-                key={r.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={active ? 'pay-round-chip pay-round-chip--active' : 'pay-round-chip'}
-                onClick={() => setSelectedRoundId(r.id)}
-              >
-                Lượt #{r.no}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      <ol className="pay-route-list">
-        {round.steps.map((step) => {
-          const badge = PAYMENT_STEP_BADGE[step.state] ?? { label: step.state, tone: 'neutral' as const };
-          return (
-            <li key={step.id} className="pay-route-item">
-              <div className="pay-route-item__main">
-                <span className="pay-route-item__index">{step.order}</span>
-                <div>
-                  <p className="pay-route-item__title">{formatStepTitle(step)}</p>
-                  <p className="pay-route-item__sub">{formatStepSubtitle(round, step)}</p>
-                </div>
-              </div>
-              <StatusBadge label={badge.label} tone={badge.tone} />
-            </li>
-          );
-        })}
-      </ol>
-    </PaymentCard>
-  );
+  if (!rounds.length) return null;
+  return <ApprovalProgressCard refresh={refresh} rounds={[...rounds].sort((a, b) => b.no - a.no).map(round => ({
+    id: round.id, label: 'Lượt duyệt ' + round.no, version: round.recordVersion, by: round.submittedByName, at: round.submittedAt,
+    badge: {
+      label: { Running: 'Đang xử lý', Completed: 'Hoàn thành', RevisionRequested: 'Yêu cầu chỉnh sửa', Rejected: 'Từ chối', Withdrawn: 'Đã rút' }[round.result],
+      tone: round.result === 'Completed' ? 'success' : round.result === 'Rejected' ? 'danger' : 'warning',
+    },
+    snapshot: round.snapshot && <dl className="price-progress__facts">
+      <div><dt>Mã bảng thanh toán</dt><dd>{String(round.snapshot.code ?? '—')}</dd></div>
+      <div><dt>Hợp đồng</dt><dd>{String(round.snapshot.contractCode ?? '—')}</dd></div>
+      <div><dt>Kỳ tính phí</dt><dd>{String(round.snapshot.billingPeriod ?? '—')}</dd></div>
+      {round.submissionNote && <div><dt>Ghi chú trình</dt><dd>{round.submissionNote}</dd></div>}
+    </dl>,
+    steps: round.steps.map(step => ({
+      id: step.id, label: formatStepTitle(step),
+      state: step.state === 'Approved' ? 'done' : step.state === 'InProgress' ? 'reviewing'
+        : step.state === 'WaitingAssignment' ? 'unassigned' : step.state === 'Skipped' ? 'skipped'
+        : step.state === 'RevisionRequested' || step.state === 'Rejected' ? 'stopped' : 'waiting',
+      badge: PAYMENT_STEP_BADGE[step.state] ?? { label: step.state },
+      meta: step.assigneeName || undefined,
+      time: step.decidedAt || step.assignedAt ? { value: (step.decidedAt || step.assignedAt)!, label: formatDateTime((step.decidedAt || step.assignedAt)!) } : undefined,
+      comment: step.comment || step.revisionDetail || undefined,
+    })),
+  }))} />;
 }
 
 export function PaymentSubmissionNoteCard({ round }: { round: PaymentApprovalRoundView }) {
@@ -558,58 +529,4 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
 
 function formatStepTitle(step: PaymentApprovalStepView) {
   return step.order === 1 ? 'Duyệt kế toán (Phòng Kế toán)' : 'Phê duyệt (Ban Giám đốc)';
-}
-
-function formatStepSubtitle(round: PaymentApprovalRoundView, step: PaymentApprovalStepView) {
-  if (step.state === 'Approved') {
-    return `${step.assigneeName ?? 'Người duyệt'} · Đã duyệt${step.decidedAt ? ` ${formatDateTime(step.decidedAt)}` : ''}`;
-  }
-  if (step.state === 'RevisionRequested') {
-    return `${step.assigneeName ?? 'Người duyệt'} · Yêu cầu chỉnh sửa${step.decidedAt ? ` ${formatDateTime(step.decidedAt)}` : ''}`;
-  }
-  if (step.state === 'Rejected') {
-    return `${step.assigneeName ?? 'Người duyệt'} · Đã từ chối${step.decidedAt ? ` ${formatDateTime(step.decidedAt)}` : ''}`;
-  }
-  if (step.state === 'InProgress') {
-    return `${step.assigneeName ?? 'Đã phân công'} (người được phân công · SYS-PAY-16)`;
-  }
-  if (step.state === 'WaitingAssignment') {
-    return step.order === 1
-      ? 'Chờ Kế toán trưởng phân công (SYS-PAY-16)'
-      : 'Chờ Giám đốc phân công (SYS-PAY-16)';
-  }
-  if (step.state === 'Skipped') {
-    return round.result === 'Rejected'
-      ? 'Không thực hiện do bước trước đã từ chối'
-      : 'Không thực hiện do lượt duyệt đã dừng';
-  }
-  return 'Chờ Giám đốc phân công sau bước 1';
-}
-
-function computeRouteSubtitle(
-  round: PaymentApprovalRoundView,
-  currentStepOrder?: number | null,
-  readOnlyHint?: boolean,
-) {
-  if (round.result === 'Rejected') {
-    return `Lượt duyệt #${round.no} · Đã kết thúc (Từ chối)`;
-  }
-  if (round.result === 'Completed') {
-    return `Tuyến cố định 2 bước · Lượt duyệt #${round.no} · Hoàn tất`;
-  }
-  if (round.result === 'RevisionRequested') {
-    return `Tuyến cố định 2 bước · Lượt duyệt #${round.no} · Đã dừng (Yêu cầu sửa)`;
-  }
-  if (readOnlyHint) {
-    return `Tuyến cố định 2 bước · Lượt duyệt #${round.no} (chế độ chỉ đọc)`;
-  }
-  const step1 = round.steps.find((s) => s.order === 1);
-  const step2 = round.steps.find((s) => s.order === 2);
-  if (step1?.state === 'Approved' && step2?.state === 'WaitingAssignment') {
-    return `Tuyến cố định 2 bước · Lượt duyệt #${round.no} · Đang ở bước 2/2`;
-  }
-  if (currentStepOrder === 1 && round.submissionNote) {
-    return `Tuyến cố định 2 bước · Lượt duyệt #${round.no} · Ghi chú trình: ${round.submissionNote}`;
-  }
-  return `Tuyến cố định 2 bước · Lượt duyệt #${round.no} (Duyệt kế toán → Phê duyệt)`;
 }

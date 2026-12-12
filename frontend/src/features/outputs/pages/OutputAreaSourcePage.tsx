@@ -22,7 +22,8 @@ export function OutputAreaSourcePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const focus = params.get('source');
-  const rows = (source.result ?? []).filter(row => !focus || row.id === focus);
+  const rows = source.result ?? [];
+  const detail = rows.find(row => row.id === focus);
 
   async function receive(row: AreaSource) {
     setBusy(true);
@@ -43,21 +44,32 @@ export function OutputAreaSourcePage() {
   }
 
   return <div className="out-page">
-    <OutputHeader title="Tiếp nhận dữ liệu khu vực" trail="Tiếp nhận dữ liệu khu vực"
-      subtitle="Chọn bản ghi đã xác nhận theo ARE-05 để ghi nhận vào kỳ sản lượng."
+    <OutputHeader title={focus ? 'Chi tiết nguồn khu vực' : 'Tiếp nhận dữ liệu khu vực'} trail="Tiếp nhận dữ liệu khu vực"
       actions={<ButtonLink to={ROUTES.outputs} variant="secondary">Về danh sách</ButtonLink>} />
-    <EntryTabs sources />
+    {!focus && <EntryTabs sources />}
     <Panel title="Nguồn dữ liệu khu vực">
       <RequestState {...source} />
       {error && <Notice tone="danger">{error}</Notice>}
-      {!source.pending && !source.error && (rows.length === 0
-        ? <p>{focus ? 'Dòng nguồn chưa có phiên bản mới để tiếp nhận.' : 'Chưa có dữ liệu đã bàn giao cần tiếp nhận trong phạm vi phụ trách.'}</p>
-        : <AreaSourceTable rows={rows} busy={busy} download={download}
-          action={row => (!row.outputId || can('outputs.adjust')) && <div className="out-actions">
-            <Button disabled={busy} onClick={() => { setError(''); setSelected(row); }}>
-              {row.outputId ? 'Cập nhật phiên bản' : 'Tiếp nhận'}
-            </Button>
-          </div>} />)}
+      {!source.pending && !source.error && (focus ? detail ? <>
+        <Facts values={[
+          ['Mã dòng nguồn', detail.reference], ['Phiên bản', String(detail.revision)],
+          ['Khách hàng', detail.customer], ['Hợp đồng', detail.contractCode],
+          ['Dịch vụ', detail.service], ['Khu vực', detail.areaName],
+          ['Sản lượng', outputQuantity(detail.quantity, detail.unit)], ['Kỳ', formatPeriod(detail.billingPeriod)],
+          ['Thời điểm thực hiện', outputDate(detail.performedAt)], ['Người bàn giao', detail.confirmedBy],
+          ['Thời điểm bàn giao', outputDate(detail.confirmedAt)],
+        ]} />
+        {detail.locked && <p>Kỳ đã khóa</p>}
+        <div className="out-actions">
+          <ButtonLink to={ROUTES.outputSources} variant="ghost">Quay lại nguồn dữ liệu</ButtonLink>
+          <Button variant="secondary" disabled={busy} onClick={() => download(detail)}>Tải chứng từ</Button>
+          {detail.outputId && <ButtonLink to={ROUTES.outputDetail(detail.outputId)} variant="secondary">Xem sản lượng</ButtonLink>}
+          {(!detail.outputId || can('outputs.adjust')) && <Button disabled={busy}
+            onClick={() => { setError(''); setSelected(detail); }}>{detail.outputId ? 'Cập nhật phiên bản' : 'Tiếp nhận'}</Button>}
+        </div>
+      </> : <p>Dòng nguồn chưa có phiên bản mới để tiếp nhận.</p> : rows.length
+        ? <AreaSourceTable rows={rows} />
+        : <p>Chưa có dữ liệu đã bàn giao cần tiếp nhận trong phạm vi phụ trách.</p>)}
     </Panel>
     {selected && <Dialog title={selected.outputId ? 'Tiếp nhận bản xác nhận lại' : 'Tiếp nhận sản lượng đã xác nhận'}
       onClose={() => { if (!busy) setSelected(undefined); }}

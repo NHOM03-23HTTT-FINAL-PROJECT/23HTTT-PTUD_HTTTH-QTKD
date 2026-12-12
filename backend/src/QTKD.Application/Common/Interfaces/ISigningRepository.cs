@@ -35,6 +35,10 @@ public sealed record SigningDocument(Guid Id, string Code, string Title, string 
 public sealed record SigningSessionData(Guid Id, string Status, Guid CompanySignerId, string CompanySignerName,
     string CustomerSignerName, string CustomerSignerEmail, DateTime SentAt, DateTime? CustomerSignedAt,
     DateTime? CompanySignedAt, DateTime? ResultAt, DateTime ExpiresAt, string? Reason,
-    Guid? SignedFileId, IReadOnlyList<SigningMailData> Deliveries);
+    Guid? SignedFileId, IReadOnlyList<SigningMailData> Deliveries)
+{
+    public string? RequestedByName { get; init; }
+    public string? SourceSnapshot { get; init; }
+}
 public sealed record SigningMailData(string Party, string State, int Attempts, DateTime? SentAt);
 public sealed record SigningSessionRecord(SigningSessionData Summary, SigningEvidence Evidence);

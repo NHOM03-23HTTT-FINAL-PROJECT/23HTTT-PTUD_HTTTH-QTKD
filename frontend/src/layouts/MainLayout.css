@@ -219,21 +219,74 @@
   flex-direction: column;
   gap: 2px;
   flex-shrink: 0;
-  width: 256px;
+  width: 224px;
   padding: 8px 12px 16px;
   overflow-y: auto;
   border-right: 1px solid var(--border-default);
-  background: var(--bg-surface);
+  background: var(--bg-sidebar, #f5f5f5);
 }
 
 .sidebar__section {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e7e8ea;
+}
+
+.sidebar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding-inline-start: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sidebar__toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.sidebar__toggle-glyph {
+  width: 14px;
+  height: 12px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: linear-gradient(currentColor, currentColor) 4px center / 1px 100% no-repeat;
+}
+.sidebar__toggle:hover { background: var(--bg-surface); }
+.sidebar--collapsed { width: 56px; padding-inline: 8px; }
+.sidebar--collapsed .sidebar__header { justify-content: center; padding-inline-start: 0; }
+.sidebar--collapsed .sidebar__item { justify-content: center; padding: 0; }
+.sidebar--collapsed .sidebar__header > span,
+.sidebar--collapsed .sidebar__group,
+.sidebar--collapsed .sidebar__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sidebar--collapsed .sidebar__badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding-inline: 3px;
 }
 
 .sidebar__group {
-  padding: 14px 0 6px 12px;
+  padding: 4px 0 4px 8px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.66px;
@@ -244,15 +297,15 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
-  height: 40px;
-  padding: 0 10px 0 12px;
+  min-height: 34px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  font-size: 14px;
-  color: var(--text-secondary);
+  font-size: 13px;
+  color: #515963;
   text-align: left;
 }
 
@@ -267,20 +320,9 @@
 
 .sidebar__item--active,
 .sidebar__item--active:hover {
-  background: var(--accent-soft);
+  background: var(--ocean-soft);
   font-weight: 600;
-  color: var(--accent-strong);
-}
-
-.sidebar__item--active::before {
-  content: '';
-  position: absolute;
-  top: 10px;
-  left: 0;
-  width: 3px;
-  height: 20px;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
+  color: var(--ocean-accent);
 }
 
 .sidebar__label {
@@ -290,15 +332,103 @@
 
 .sidebar__badge {
   padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--accent-soft);
   font-size: 11px;
   font-weight: 600;
-  color: var(--accent-strong);
+  color: #202c3b;
 }
 
 @media (max-width: 1100px) {
   .topbar__search {
     display: none;
   }
+}
+.app-shell__workspace.finance-workspace {
+  background: #f5f5f5;
+}
+
+.sidebar__children {
+  margin: 4px 0 6px 15px;
+  padding-left: 8px;
+  border-left: 1px solid #d9dde3;
+}
+
+.accounting-payments {
+  display: grid;
+  gap: 16px;
+}
+
+.finance-workspace .accounting-payments :is(.finance-list, .pay-card, .list-filters) {
+  padding-inline: 0;
+  box-shadow: none;
+}
+
+.finance-workspace .accounting-payments .list-filters {
+  border-bottom: 1px solid var(--border-default);
+}
+
+.accounting-payments__count {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.finance-period-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.finance-period-filter input {
+  height: 36px;
+  padding-inline: 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  font: inherit;
+}
+
+.finance-workspace :is(.pay-card, .out-panel, .price-card, .finance-list, .list-filters) {
+  min-width: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-section);
+}
+
+.finance-workspace .pay-page {
+  gap: 16px;
+}
+
+.finance-workspace .page-header {
+  min-height: 0;
+  margin: 0;
+}
+
+.finance-workspace .page-header h1 {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+.finance-workspace .pay-card > :not(.data-table) {
+  margin-inline: 0;
+}
+
+.finance-workspace .pay-card--table .pay-card__header {
+  padding-block: 0 12px;
+}
+
+.finance-workspace :is(.finance-list, .pay-card--table) .data-table {
+  border: 0;
+  border-radius: 0;
+}
+
+.finance-workspace :is(.finance-list, .pay-card--table) .data-table__row {
+  min-height: 53px;
+  padding-inline: 0;
+}
+
+.finance-workspace .out-table tbody td {
+  height: 53px;
 }

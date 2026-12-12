@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { Button } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
-import { ROUTES } from '@/constants/routes';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
@@ -91,7 +90,7 @@ function VolumeWorkspace({ initial, reload }: { initial: PaymentVolumeReview; re
           <p>{data.customerName} · {data.contractCode} · Kỳ {formatPeriod(data.billingPeriod)}</p>
         </div>
         <div className="page-header__actions">
-          <ButtonLink to={ROUTES.volumeQueue} variant="secondary">Về danh sách</ButtonLink>
+
           {pending && <>
             <Button variant="secondary" disabled={busy || !data.canAct} onClick={() => setReporting(true)}>Báo sai lệch</Button>
             <Button disabled={busy || !data.canAct || differing.length > 0}

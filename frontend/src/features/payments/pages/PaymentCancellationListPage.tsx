@@ -1,6 +1,10 @@
+import { CheckboxFilter, ListFilters } from '@/components/data-table/ListFilters';
+import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
+import { Icon } from '@/components/icon/Icon';
+import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { Pagination } from '@/components/data-table/Pagination';
 import { Alert } from '@/components/feedback/Alert';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
@@ -9,17 +13,17 @@ import '@/features/pricing/pages/PriceList.css';
 import './PaymentCancellation.css';
 import { formatDate, formatMoney } from '@/utils/format';
 import {
-  PAYMENT_STATUS_LABEL, PAYMENT_STATUS_TONE, paymentCancellationApi, type PaymentStatementPage, type PaymentStatementQuery,
+  PAYMENT_STATUS_LABEL, PAYMENT_STATUS_TONE, paymentCancellationApi, type PaymentStatementItem, type PaymentStatementPage, type PaymentStatementQuery,
 } from '../api/paymentCancellationApi';
 
-const SIZES = [10, 20, 50] as const;
+const SIZES = [10] as const;
 
 type State = { kind: 'loading' } | { kind: 'ok'; data: PaymentStatementPage } | { kind: 'error'; message: string };
 
-const EMPTY: PaymentStatementQuery = { q: '', status: '', period: '', page: 1, size: 20 };
+const EMPTY: PaymentStatementQuery = { q: '', status: '', period: '', page: 1, size: 10 };
 
 /** Danh sách bảng thanh toán để Kế toán chọn bảng cần đề nghị hủy. */
-export function PaymentCancellationListPage() {
+export function PaymentCancellationListPage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState(EMPTY);
   const [draft, setDraft] = useState(EMPTY);
@@ -40,31 +44,23 @@ export function PaymentCancellationListPage() {
   }, [query, attempt]);
 
   return (
-    <>
-      <div className="page-header">
+    <div className="pay-page">
+      {!embedded && <div className="page-header">
         <div className="page-header__title">
-          <h1>Đề nghị hủy bảng thanh toán</h1>
-          <p>Chọn bảng thanh toán chưa phát hành cần hủy và gửi đề nghị để Ban Giám đốc quyết định.</p>
+          <h1>Đề nghị hủy</h1>
         </div>
-      </div>
-      <section className="price-card">
-        <form className="price-filter payment-filter" role="search" onSubmit={(e) => { e.preventDefault(); setQuery({ ...draft, page: 1, size: query.size }); }}>
-          <label>Hợp đồng hoặc khách hàng
-            <input className="price-input" placeholder="Mã hợp đồng hoặc tên khách hàng" maxLength={200} value={draft.q}
-              onChange={(e) => setDraft((d) => ({ ...d, q: e.target.value }))} />
-          </label>
-          <label>Kỳ tính phí<input className="price-input" type="month" value={draft.period} onChange={(e) => setDraft((d) => ({ ...d, period: e.target.value }))} /></label>
-          <label>Trạng thái
-            <select className="price-input" value={draft.status} onChange={(e) => setDraft((d) => ({ ...d, status: e.target.value }))}>
-              <option value="">Tất cả</option>
-              {Object.entries(PAYMENT_STATUS_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <div className="payment-filter__actions">
-            <Button type="submit" variant="secondary">Lọc</Button>
-            <Button variant="ghost" onClick={() => { setDraft(EMPTY); setQuery(EMPTY); }}>Đặt lại</Button>
-          </div>
-        </form>
+        <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" disabled={state.kind === 'loading'} onClick={() => setAttempt(n => n + 1)}><Icon name="refresh" size={16} /></Button>
+      </div>}
+        <ListFilters onSearch={event => { event.preventDefault(); setQuery({ ...draft, sort: query.sort, descending: query.descending, page: 1, size: query.size }); }} search={
+          <input className="price-input" type="search" aria-label="Hợp đồng hoặc khách hàng" placeholder="Mã hợp đồng hoặc tên khách hàng" maxLength={200} value={draft.q}
+            onChange={event => setDraft(old => ({ ...old, q: event.target.value }))} />
+        }>
+          <label>Kỳ tính phí <input className="price-input" type="month" value={draft.period} onChange={event => setDraft(old => ({ ...old, period: event.target.value }))} /></label>
+          <CheckboxFilter label="Trạng thái" value={draft.statuses ?? []} options={Object.entries(PAYMENT_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
+            onChange={statuses => setDraft(old => ({ ...old, statuses }))} />
+          <Button variant="ghost" onClick={() => { setDraft(EMPTY); setQuery(EMPTY); }}>Đặt lại</Button>
+        </ListFilters>
+      <section className="finance-list" aria-busy={state.kind === 'loading'}>
         {state.kind === 'loading' && <p role="status">Đang tải bảng thanh toán…</p>}
         {state.kind === 'error' && (
           <Alert tone="danger" title="Không tải được bảng thanh toán">
@@ -76,33 +72,26 @@ export function PaymentCancellationListPage() {
         )}
         {state.kind === 'ok' && state.data.items.length > 0 && (
           <>
-            <div className="price-table-wrap">
-              <table className="price-table price-table--clickable">
-                <thead><tr><th>Bảng thanh toán</th><th>Khách hàng</th><th>Tổng tiền</th><th>Ngày lập</th><th>Trạng thái</th></tr></thead>
-                <tbody>
-                  {state.data.items.map((s) => (
-                    <tr key={s.id} onClick={() => navigate(ROUTES.paymentCancellationDetail(s.id))}>
-                      <td>
-                        <Link to={ROUTES.paymentCancellationDetail(s.id)} onClick={(e) => e.stopPropagation()}><strong>{s.contractCode}</strong></Link>
-                        <div className="price-table__sub">Kỳ {s.billingPeriod}</div>
-                      </td>
-                      <td>{s.customerName}</td>
-                      <td>{formatMoney(s.totalAmount)}</td>
-                      <td>{formatDate(s.createdAt)}</td>
-                      <td>
-                        <StatusBadge label={PAYMENT_STATUS_LABEL[s.status] ?? s.status} tone={PAYMENT_STATUS_TONE[s.status] ?? 'neutral'} />
-                        {s.pendingCancellation && <div className="price-table__sub">Đề nghị hủy chờ duyệt</div>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable paginate={false} columns={columns} rows={state.data.items} rowKey={row => row.id} onRowClick={row => navigate(ROUTES.paymentCancellationDetail(row.id))}
+              sortableKeys={['contract', 'customer', 'period', 'total', 'date', 'status']} sort={query.sort ? { key: query.sort, descending: !!query.descending } : undefined}
+              onSort={sort => setQuery(old => ({ ...old, page: 1, sort: sort.key, descending: sort.descending }))} />
             <Pagination page={state.data.page} total={state.data.total} size={state.data.size} sizes={SIZES} unit="bảng thanh toán"
               onPageChange={(page) => setQuery((q) => ({ ...q, page }))} onSizeChange={(size) => setQuery((q) => ({ ...q, size, page: 1 }))} />
           </>
         )}
       </section>
-    </>
+    </div>
   );
 }
+  const columns: Column<PaymentStatementItem>[] = [
+    { key: 'code', header: 'Mã bảng', width: 130, render: row => <Link to={ROUTES.paymentCancellationDetail(row.id)}>{row.code}</Link> },
+    { key: 'customer', header: 'Khách hàng', render: row => row.customerName },
+    { key: 'contract', header: 'Hợp đồng', render: row => row.contractCode },
+    { key: 'period', header: 'Kỳ', width: 90, render: row => formatPeriod(row.billingPeriod) },
+    { key: 'total', header: 'Tổng tiền', align: 'end', render: row => formatMoney(row.totalAmount) },
+    { key: 'date', header: 'Ngày lập', render: row => formatDate(row.createdAt) },
+    { key: 'status', header: 'Trạng thái', render: row => <>
+      <StatusBadge label={PAYMENT_STATUS_LABEL[row.status] ?? row.status} tone={PAYMENT_STATUS_TONE[row.status] ?? 'neutral'} />
+    </> },
+    { key: 'cancellation', header: 'Đề nghị hủy', render: row => row.pendingCancellation ? <StatusBadge label="Chờ duyệt" tone="warning" /> : '—' },
+  ];

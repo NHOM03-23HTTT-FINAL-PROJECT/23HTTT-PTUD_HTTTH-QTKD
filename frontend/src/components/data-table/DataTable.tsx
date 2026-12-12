@@ -1,5 +1,10 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Icon } from '@/components/icon/Icon';
+import { Pagination, LIST_PAGE_SIZE } from './Pagination';
+import { isRowClick, openPrimaryRowLink } from './rowNavigation';
 import './DataTable.css';
+
+export type TableSort = { key: string; descending: boolean };
 
 export type Column<Row> = {
   key: string;
@@ -17,23 +22,53 @@ type DataTableProps<Row> = {
   emptyText?: string;
   /** Lớp thêm cho từng dòng, ví dụ tô nổi dòng bị ảnh hưởng. */
   rowClassName?: (row: Row) => string | undefined;
+  onRowClick?: (row: Row) => void;
+  openRowLink?: boolean;
+  sort?: TableSort;
+  onSort?: (sort: TableSort) => void;
+  sortableKeys?: readonly string[];
+  paginate?: boolean;
+  paginationUnit?: string;
 };
 
-export function DataTable<Row>({ columns, rows, rowKey, emptyText = 'Chưa có dữ liệu.', rowClassName }: DataTableProps<Row>) {
+export function DataTable<Row>({ columns, rows, rowKey, emptyText = 'Chưa có dữ liệu.', rowClassName, onRowClick, openRowLink, sort, onSort, sortableKeys, paginate = true, paginationUnit = 'mục' }: DataTableProps<Row>) {
+  const [requestedPage, setPage] = useState(1);
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(rows.length / LIST_PAGE_SIZE)));
+  const visibleRows = paginate ? rows.slice((page - 1) * LIST_PAGE_SIZE, page * LIST_PAGE_SIZE) : rows;
   return (
+    <>
     <div className="data-table" role="table">
       <div className="data-table__row data-table__row--head" role="row">
         {columns.map((column) => (
-          <div key={column.key} role="columnheader" className={cellClass(column)} style={cellStyle(column)}>
-            {column.header}
+          <div key={column.key} role="columnheader" aria-sort={sort?.key === column.key ? sort.descending ? "descending" : "ascending" : undefined} className={cellClass(column)} style={cellStyle(column)}>
+            {onSort && sortableKeys?.includes(column.key) ? (
+              <button className="data-table__sort" type="button" onClick={() => {
+                setPage(1);
+                onSort({ key: column.key, descending: sort?.key === column.key && !sort.descending });
+              }}>
+                {column.header}<Icon name="chevron" size={14} className={sort?.key === column.key && !sort.descending ? "data-table__sort--ascending" : undefined} />
+              </button>
+            ) : column.header}
           </div>
         ))}
       </div>
       {rows.length === 0 ? (
         <p className="data-table__empty">{emptyText}</p>
       ) : (
-        rows.map((row) => (
-          <div key={rowKey(row)} className={['data-table__row', rowClassName?.(row)].filter(Boolean).join(' ')} role="row">
+        visibleRows.map((row) => (
+          <div key={rowKey(row)} className={['data-table__row', (onRowClick || openRowLink) && 'data-table__row--clickable', rowClassName?.(row)].filter(Boolean).join(' ')} role="row"
+            tabIndex={onRowClick && !openRowLink ? 0 : undefined}
+            onKeyDown={onRowClick && !openRowLink ? event => {
+              if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+                event.preventDefault();
+                onRowClick(row);
+              }
+            } : undefined}
+            onClick={(onRowClick || openRowLink) ? event => {
+              if (onRowClick) {
+                if (isRowClick(event)) onRowClick(row);
+              } else openPrimaryRowLink(event);
+            } : undefined}>
             {columns.map((column) => (
               <div key={column.key} role="cell" className={cellClass(column)} style={cellStyle(column)}>
                 {column.render(row)}
@@ -43,6 +78,9 @@ export function DataTable<Row>({ columns, rows, rowKey, emptyText = 'Chưa có d
         ))
       )}
     </div>
+    {paginate && rows.length > LIST_PAGE_SIZE && <Pagination page={page} size={LIST_PAGE_SIZE} total={rows.length}
+      arrows unit={paginationUnit} onPageChange={setPage} />}
+    </>
   );
 }
 

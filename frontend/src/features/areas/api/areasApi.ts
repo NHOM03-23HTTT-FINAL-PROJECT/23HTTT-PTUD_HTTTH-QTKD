@@ -1,6 +1,7 @@
 import { apiRequest, ApiError } from '@/lib/http/client';
 import { parseAreaNumber } from '../utils/areaValidation';
 import {
+  AREA_PAGE_SIZE,
   AreaSearchError,
   CreateAreaError,
   UpdateAreaError,
@@ -225,8 +226,8 @@ export const areasApi = {
       if (request.staffing) params.set('staffing', request.staffing);
       if (request.customer) params.set('customer', request.customer);
       if (request.contract) params.set('contract', request.contract);
-      params.set('pageNumber', String(request.page || 1));
-      params.set('pageSize', String(request.all ? 1000 : 10));
+      params.set('pageNumber', String(request.all ? 1 : request.page || 1));
+      params.set('pageSize', String(request.all ? 1000 : AREA_PAGE_SIZE));
 
       const paged = await apiRequest<AreaPageServerDto>(`/areas?${params.toString()}`);
 

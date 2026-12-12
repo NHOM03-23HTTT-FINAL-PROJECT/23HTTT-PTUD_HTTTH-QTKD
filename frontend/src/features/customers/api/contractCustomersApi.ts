@@ -13,9 +13,11 @@ export type ContractQuery = { status: string; from: string; to: string };
 const base = (code: string) => `/contract-customers/${encodeURIComponent(code)}`;
 
 export const contractCustomersApi = {
-  search(keyword: string, page: number, size: number, signal?: AbortSignal) {
+  search(keyword: string, page: number, size: number, signal?: AbortSignal, list?: { statuses: string[]; sort: string; descending: boolean }) {
     const params = new URLSearchParams({ page: String(page), size: String(size) });
     if (keyword) params.set('keyword', keyword);
+    list?.statuses.forEach(status => params.append('statuses', status));
+    if (list?.sort) { params.set('sort', list.sort); params.set('descending', String(list.descending)); }
     return apiRequest<ContractCustomerPage>(`/contract-customers?${params}`, { signal });
   },
   get: (code: string, signal?: AbortSignal) => apiRequest<ContractCustomerView>(base(code), { signal }),

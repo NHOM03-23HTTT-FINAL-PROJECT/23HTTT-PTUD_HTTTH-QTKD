@@ -1,5 +1,5 @@
 import {
-  CUSTOMER_PAGE_SIZES,
+  CUSTOMER_PAGE_SIZE,
   type CustomerSearchQuery,
   type CustomerSort,
   type CustomerStatusFilter,
@@ -10,12 +10,19 @@ export const DEFAULT_CUSTOMER_QUERY: CustomerSearchQuery = {
   status: 'active',
   sort: 'updated-desc',
   page: 1,
-  size: CUSTOMER_PAGE_SIZES[0],
+  size: CUSTOMER_PAGE_SIZE,
 };
 
 export const KEYWORD_MAX_LENGTH = 100;
 
 export const CUSTOMER_SORT_LABELS: Record<CustomerSort, string> = {
+  'updated-asc': 'Cập nhật cũ nhất',
+  'name-desc': 'Tên Z → A',
+  'code-desc': 'Mã giảm dần',
+  'taxCode-asc': 'Mã số thuế tăng dần',
+  'taxCode-desc': 'Mã số thuế giảm dần',
+  'status-asc': 'Trạng thái tăng dần',
+  'status-desc': 'Trạng thái giảm dần',
   'updated-desc': 'Cập nhật gần nhất',
   'name-asc': 'Tên khách hàng A → Z',
   'code-asc': 'Mã khách hàng tăng dần',
@@ -41,9 +48,6 @@ export function validateCustomerQuery(query: CustomerSearchQuery): string[] {
   if (!STATUS_FILTERS.includes(query.status)) problems.push('Trạng thái chỉ gồm Hoạt động, Tạm ngưng hoặc Tất cả.');
   if (!(query.sort in CUSTOMER_SORT_LABELS)) problems.push('Kiểu sắp xếp không được hỗ trợ.');
   if (!Number.isInteger(query.page) || query.page < 1) problems.push('Số trang phải là số nguyên từ 1.');
-  if (!(CUSTOMER_PAGE_SIZES as readonly number[]).includes(query.size)) {
-    problems.push(`Số dòng mỗi trang chỉ gồm ${CUSTOMER_PAGE_SIZES.join(', ')}.`);
-  }
   return problems;
 }
 
@@ -55,7 +59,7 @@ export function readCustomerQuery(params: URLSearchParams): CustomerSearchQuery 
     status: (params.get('trang-thai') ?? DEFAULT_CUSTOMER_QUERY.status) as CustomerStatusFilter,
     sort: (params.get('sap-xep') ?? DEFAULT_CUSTOMER_QUERY.sort) as CustomerSort,
     page: number('trang', DEFAULT_CUSTOMER_QUERY.page),
-    size: number('so-dong', DEFAULT_CUSTOMER_QUERY.size),
+    size: CUSTOMER_PAGE_SIZE,
   };
 }
 
@@ -66,6 +70,5 @@ export function toCustomerQueryParams(query: CustomerSearchQuery): URLSearchPara
   if (query.status !== DEFAULT_CUSTOMER_QUERY.status) params.set('trang-thai', query.status);
   if (query.sort !== DEFAULT_CUSTOMER_QUERY.sort) params.set('sap-xep', query.sort);
   if (query.page !== DEFAULT_CUSTOMER_QUERY.page) params.set('trang', String(query.page));
-  if (query.size !== DEFAULT_CUSTOMER_QUERY.size) params.set('so-dong', String(query.size));
   return params;
 }

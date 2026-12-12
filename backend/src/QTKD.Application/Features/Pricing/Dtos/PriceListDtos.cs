@@ -5,6 +5,7 @@ namespace QTKD.Application.Features.Pricing;
 /// <summary>SYS-PRC-01 request. Dates are yyyy-MM-dd strings like the other contract requests.</summary>
 public sealed class CreatePriceList
 {
+    public bool PreserveFormDraft { get; set; }
     public string EffectiveFrom { get; set; } = "";
     public string EffectiveTo { get; set; } = "";
     public List<PriceLineInput> Lines { get; set; } = [];

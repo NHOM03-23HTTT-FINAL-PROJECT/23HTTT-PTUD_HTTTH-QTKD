@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Alert } from '@/components/feedback/Alert';
@@ -32,6 +32,21 @@ const errors: Record<string, string> = {
   CONTACT_CHANNEL_REQUIRED: 'Nhập điện thoại hoặc email của người liên hệ.', INVALID_CONTACT_NAME_ROLE: 'Kiểm tra họ tên, chức vụ và vai trò.',
   NO_CHANGES: 'Chưa có thay đổi để lưu.', VALIDATION: 'Kiểm tra các thông tin bắt buộc.',
 };
+function ContactsTable({ people, actions }: { people: ContactPerson[]; actions?: (person: ContactPerson) => ReactNode }) {
+  if (!people.length) return <p className="customer-contact-empty">Chưa có người liên hệ.</p>;
+  return <div className="customer-table-scroll">
+    <table className="record-table">
+      <thead><tr><th scope="col">Họ và tên</th><th scope="col">Chức vụ</th><th scope="col">Điện thoại</th>
+        <th scope="col">Email</th><th scope="col">Vai trò</th>{actions && <th scope="col">Thao tác</th>}</tr></thead>
+      <tbody>{people.map(person => <tr key={person.id}>
+        <td>{person.name}</td><td>{person.title || '—'}</td><td>{person.phone || '—'}</td><td>{person.email || '—'}</td>
+        <td>{person.isPrimary ? <><span className="customer-contact-primary">Liên hệ chính</span>{person.role && <div>{person.role}</div>}</> : person.role || '—'}</td>
+        {actions && <td>{actions(person)}</td>}
+      </tr>)}</tbody>
+    </table>
+  </div>;
+}
+
 export function CurrentContactSummary({ customer }: { customer: EditContext['customer'] }) {
   const [people, setPeople] = useState<ContactPerson[]>();
   const [error, setError] = useState(false);
@@ -44,16 +59,18 @@ export function CurrentContactSummary({ customer }: { customer: EditContext['cus
     return () => { active = false; };
   }, [customer.code, customer.version, attempt]);
   return <>
-    <div className="directory-person"><div><strong>Liên lạc chung của doanh nghiệp</strong>
-      <p>{[customer.phone, customer.email].filter(Boolean).join(' · ') || 'Chưa có số điện thoại hoặc email chung'}</p></div></div>
+    <dl className="customer-detail__grid">
+      <div className="customer-detail__item"><dt>Email doanh nghiệp</dt><dd>{customer.email || '—'}</dd></div>
+      {customer.phone && <div className="customer-detail__item"><dt>Điện thoại doanh nghiệp</dt><dd>{customer.phone}</dd></div>}
+    </dl>
     {error && <Alert tone="warning" title="Chưa tải được danh sách người liên hệ"
       action={<Button variant="ghost" onClick={() => setAttempt(n => n + 1)}>Thử lại</Button>} />}
     {!error && !people && <p>Đang tải danh sách người liên hệ…</p>}
-    {people && !people.some(p => p.isPrimary) && <p>Chưa có liên hệ chính</p>}
-    {people?.map(p => <article className="directory-person" key={p.id} aria-label={p.name}><div>
-      <strong>{p.name}</strong>{p.isPrimary && <span className="directory-tag">Liên hệ chính</span>}
-      <p>{[p.title, p.role].filter(Boolean).join(' · ')}</p><p>{[p.phone, p.email].filter(Boolean).join(' · ')}</p>
-    </div></article>)}
+    {people && <>
+      <hr className="customer-card__divider" />
+      {people.length > 0 && <ContactsTable people={people} />}
+      {!people.some(person => person.isPrimary) && <p className="customer-contact-empty">Chưa có người liên hệ chính.</p>}
+    </>}
   </>;
 }
 
@@ -177,17 +194,16 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
   const chosen = mode === 'new-primary' ? values.name : person?.name;
   return <>
     {tax ? context.canChangeTax && <Button variant="secondary" disabled={busy} onClick={() => void open('tax')}>Thay đổi mã số thuế</Button> :
-      <FormSection title="Người liên hệ hiện hành" layout="stack">
-        <p>{context.contacts.find(p => p.isPrimary)?.name
-          ? 'Liên hệ chính hiện tại · ' + context.contacts.find(p => p.isPrimary)!.name : 'Chưa có liên hệ chính'}</p>
-        {context.contacts.map(p => <article className="directory-person" key={p.id} aria-label={p.name}>
-          <div><strong>{p.name}</strong>{p.isPrimary && <span className="directory-tag">Liên hệ chính</span>}
-            <p>{[p.title, p.role].filter(Boolean).join(' · ')}</p><p>{[p.email, p.phone].filter(Boolean).join(' · ')}</p></div>
-          {context.canUpdate && <div className="directory-actions"><Button variant="ghost" onClick={() => void open('edit-person', p)}>Sửa</Button>
-            <Button variant="ghost" onClick={() => void open('remove-person', p)}>Loại</Button></div>}
-        </article>)}
-        {context.canUpdate && <div className="directory-actions"><Button variant="secondary" disabled={busy} onClick={() => void open('add-person')}>Thêm người liên hệ</Button>
-          <Button variant="secondary" disabled={busy} onClick={() => void open('primary')}>Đặt người liên hệ chính</Button></div>}
+      <FormSection title={`Người liên hệ (${context.contacts.length})`} layout="stack">
+        {context.canUpdate && <div className="directory-actions customer-contact-actions">
+          <Button variant="secondary" disabled={busy} onClick={() => void open('add-person')}>+ Thêm liên hệ</Button>
+          {context.contacts.length > 0 && <Button variant="ghost" disabled={busy} onClick={() => void open('primary')}>Đặt liên hệ chính</Button>}
+        </div>}
+        <ContactsTable people={context.contacts} actions={context.canUpdate ? person => <details className="customer-contact-menu">
+          <summary aria-label={`Thao tác với ${person.name}`}>⋯</summary>
+          <Button variant="ghost" disabled={busy} onClick={() => void open('edit-person', person)}>Sửa</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => void open('remove-person', person)}>Loại</Button>
+        </details> : undefined} />
       </FormSection>}
     {!mode && message && <Alert tone="warning" title={message} />}
     {!mode && success && <p role="status">{success}</p>}

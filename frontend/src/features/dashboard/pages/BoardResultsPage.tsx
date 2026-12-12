@@ -132,7 +132,7 @@ function Results({ user }: { user: CurrentUser }) {
       {state.kind === 'ready' && (
         <section className="contract-results">
           <div className="contract-results__header"><h2>{rows.length} quyết định</h2><p>Chỉ gồm quyết định do chính bạn ghi nhận.</p></div>
-          <DataTable columns={COLUMNS} rows={rows} rowKey={(row) => `${row.recordType}:${row.code}:${row.roundNo}`} emptyText="Không có quyết định phù hợp bộ lọc." />
+          <DataTable openRowLink columns={COLUMNS} rows={rows} rowKey={(row) => `${row.recordType}:${row.code}:${row.roundNo}`} emptyText="Không có quyết định phù hợp bộ lọc." />
         </section>
       )}
     </>

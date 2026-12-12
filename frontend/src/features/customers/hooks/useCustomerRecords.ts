@@ -9,13 +9,12 @@ export type GroupState<T> = { status: 'loading' } | { status: 'ok'; data: T } | 
 
 export type CustomerRecordsState = { [G in CustomerRecordGroup]: GroupState<CustomerRecordsByGroup[G]> };
 
-const GROUPS: CustomerRecordGroup[] = ['contracts', 'priceLists', 'payments'];
 
 /**
- * Tải ba nhóm hồ sơ liên quan song song. Một nhóm lỗi chỉ báo tại nhóm đó, không coi là danh sách rỗng và
+ * Tải các nhóm hồ sơ khả dụng song song. Một nhóm lỗi chỉ báo tại nhóm đó, không coi là danh sách rỗng và
  * được thử lại riêng (06.9 – A5.5).
  */
-export function useCustomerRecords(code: string) {
+export function useCustomerRecords(code: string, canViewContracts: boolean, canViewPrices: boolean) {
   const { user } = useAuth();
   const { endSession } = useSession();
   const tickets = useRef({ contracts: 0, priceLists: 0, payments: 0 });
@@ -48,9 +47,12 @@ export function useCustomerRecords(code: string) {
   );
 
   useEffect(() => {
-    GROUPS.forEach((group) => load(group, false));
-    return () => { GROUPS.forEach(group => { tickets.current[group]++; }); };
-  }, [load]);
+    const groups: CustomerRecordGroup[] = [];
+    if (canViewContracts) groups.push('contracts');
+    if (canViewPrices) groups.push('priceLists');
+    groups.forEach(group => load(group, false));
+    return () => { groups.forEach(group => { tickets.current[group]++; }); };
+  }, [canViewContracts, canViewPrices, load]);
 
   return { state, retry: (group: CustomerRecordGroup) => load(group, true) };
 }

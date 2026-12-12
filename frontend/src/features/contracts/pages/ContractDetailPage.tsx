@@ -1,3 +1,5 @@
+import { ContractSidebar } from '../components/ContractRelatedRecords';
+import { ContractSection } from '../components/ContractFormParts';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
@@ -24,27 +26,30 @@ import { ContractActionError, CreateContractError, type Contract, type SubmitChe
 import { CONTRACT_STATUS_BADGE, EDITABLE_STATUSES, RENEWAL_BADGE, STEP_LABELS } from '../utils/contractStatus';
 import './Contracts.css';
 import { DocumentLifecyclePanel } from '../components/DocumentLifecyclePanel';
-import { formatDateTime } from '@/utils/format';
-import { RelatedAppendices } from '../components/RelatedAppendices';
-import { ContractPerformance, CustomerContactCard } from '../components/ExpiringContractParts';
+import { Icon, type IconName } from '@/components/icon/Icon';
+import { formatDate, formatDateTime, formatTime, todayIso } from '@/utils/format';
+import { CustomerContactCard } from '../components/ExpiringContractParts';
 import { deliveredNotice, NonRenewalDialog, RenewalAlerts, renewalFailure, useContractRenewal } from '../components/ContractRenewalParts';
 import { renewalsApi } from '../api/renewalsApi';
 
-export type ContractDetailState = { created?: boolean; replayed?: boolean; updated?: boolean; backTo?: string };
+export type ContractDetailState = { created?: boolean; replayed?: boolean; updated?: boolean; backTo?: string; attachmentUploadFailed?: boolean; estimateSaveFailed?: boolean };
 export type ContractListState = { cancelled?: string };
 
 type Load =
   | { kind: 'loading' }
   | { kind: 'ok'; contract: Contract }
   | { kind: 'forbidden' | 'not-found' | 'error' };
-const HISTORY_LABELS: Record<string, string> = {
-  CONTRACT_CREATED: 'Tạo hồ sơ',
-  CONTRACT_UPDATED: 'Chỉnh sửa hồ sơ',
-  CONTRACT_CANCELLED: 'Hủy nháp',
-  CONTRACT_FILE_ADDED: 'Thêm tệp đính kèm',
-  CONTRACT_FILE_REMOVED: 'Bỏ tệp đính kèm',
-  CANCELLATION_REQUESTED: 'Gửi đề nghị hủy',
-  CANCELLATION_DECIDED: 'Quyết định đề nghị hủy',
+const HISTORY_EVENTS: Record<string, { label: string; icon: IconName }> = {
+  CONTRACT_CREATED: { label: 'Tạo hồ sơ', icon: 'file-plus' },
+  CONTRACT_UPDATED: { label: 'Cập nhật hồ sơ', icon: 'edit' },
+  CONTRACT_SUBMITTED: { label: 'Trình duyệt', icon: 'arrow-right' },
+  CONTRACT_APPROVED: { label: 'Phê duyệt', icon: 'check' },
+  CONTRACT_REJECTED: { label: 'Từ chối', icon: 'x-circle' },
+  CONTRACT_CANCELLED: { label: 'Hủy hồ sơ', icon: 'x-circle' },
+  CONTRACT_FILE_ADDED: { label: 'Thêm tệp', icon: 'file-plus' },
+  CONTRACT_FILE_REMOVED: { label: 'Bỏ tệp', icon: 'file' },
+  CANCELLATION_REQUESTED: { label: 'Gửi đề nghị hủy', icon: 'arrow-right' },
+  CANCELLATION_DECIDED: { label: 'Xử lý đề nghị hủy', icon: 'file' },
 };
 
 /** SYS-CTR-06 · Xem chi tiết hợp đồng – kèm thao tác theo quyền và trạng thái (03, 04, 05, 07, 08, 09). */
@@ -141,6 +146,19 @@ export function ContractDetailPage() {
     EDITABLE_STATUSES.includes(contract.status);
   const badge = CONTRACT_STATUS_BADGE[contract.status];
   const inForce = ['signed', 'active', 'expired'].includes(contract.status);
+  const mayCreateRelated = isOwner && user.permissions.has('contracts.create');
+  const relatedRecords = {
+    code: contract.code,
+    contractId: contract.id,
+    showLockedVolume: true,
+    showAppendices: true,
+    canAddAppendix: mayCreateRelated && ['approved', 'signing', 'signed', 'active'].includes(contract.status),
+    active: contract.status === 'active',
+    canAddPrice: mayCreateRelated && ['draft', 'approved', 'signed', 'active'].includes(contract.status),
+  };
+  const canCancelSigned = mayCreateRelated && contract.status === 'signed' && contract.effectiveFrom > todayIso();
+  const canTerminate = mayCreateRelated && contract.status === 'active';
+  const hasLifecycleActions = canCancelSigned || canTerminate || renewal?.canPropose || renewal?.canRecordNonRenewal;
   const suspendedItems = contract.services.filter((item) => item.requiresArea && item.areaCode && item.areaActive === false);
 
   function apply(next: Contract | null, nextNotice: PageNotice | null) {
@@ -284,15 +302,6 @@ export function ContractDetailPage() {
               </p>
             </div>
             <div className="page-header__actions">
-              {isOwner && user.permissions.has('contracts.create') && contract.status === 'signed' && (
-                <ButtonLink to={ROUTES.contractExitCreate(code, 'cancellation')} variant="secondary">Lập hồ sơ hủy ngang</ButtonLink>
-              )}
-              {isOwner && user.permissions.has('contracts.create') && contract.status === 'active' && (
-                <ButtonLink to={ROUTES.contractExitCreate(code, 'termination')} variant="secondary">Lập hồ sơ chấm dứt trước hạn</ButtonLink>
-              )}
-              {isOwner && user.permissions.has('contracts.create') && ['approved', 'signing', 'signed', 'active'].includes(contract.status) && (
-                <ButtonLink to={ROUTES.appendixCreate(code)} variant="secondary">+ Tạo phụ lục</ButtonLink>
-              )}
               {isOwner && user.permissions.has('contracts.create') && contract.status === 'approved' && (
                 <ButtonLink to={ROUTES.signing(code)}>Gửi ký</ButtonLink>
               )}
@@ -328,18 +337,40 @@ export function ContractDetailPage() {
                       : 'Gửi trình duyệt'}
                 </Button>
               )}
-              {!editable && (
-                <ButtonLink to={ROUTES.contracts} variant="secondary">
-                  Danh sách hợp đồng
-                </ButtonLink>
-              )}
               {renewal?.canResendNotice && (
                 <Button variant="secondary" disabled={resending} onClick={() => void resendNotice()}>Gửi lại thông báo</Button>
               )}
-              {renewal?.canRecordNonRenewal && (
-                <Button variant="secondary" onClick={() => { setNotice(null); setNonRenewalOpen(true); }}>Ghi nhận không gia hạn</Button>
+              {hasLifecycleActions && (
+                <details className="contract-lifecycle-menu"
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || !event.currentTarget.open) return;
+                    event.stopPropagation();
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector('summary')?.focus();
+                  }}>
+                  <summary className="btn btn--secondary">
+                    Thao tác hợp đồng <Icon name="chevron" size={14} />
+                  </summary>
+                  <div className="contract-lifecycle-menu__items" onClick={(event) => {
+                    if ((event.target as HTMLElement).closest('a, button')) {
+                      const menu = event.currentTarget.parentElement as HTMLDetailsElement;
+                      menu.open = false;
+                      menu.querySelector('summary')?.focus();
+                    }
+                  }}>
+                    {renewal?.canPropose && <Link to={ROUTES.renewalCreate(code)}>Đề xuất gia hạn</Link>}
+                    {renewal?.canRecordNonRenewal && <button type="button" onClick={() => {
+                      setNotice(null);
+                      setNonRenewalOpen(true);
+                    }}>Ghi nhận không gia hạn</button>}
+                    {canCancelSigned && <Link to={ROUTES.contractExitCreate(code, 'cancellation')}>Hủy hợp đồng</Link>}
+                    {canTerminate && <Link to={ROUTES.contractExitCreate(code, 'termination')}>Chấm dứt hợp đồng</Link>}
+                  </div>
+                </details>
               )}
-              {renewal?.canPropose && <ButtonLink to={ROUTES.renewalCreate(code)}>Đề xuất gia hạn</ButtonLink>}
               {renewal?.contractStatus === 'Expired' && renewal.appendix && !['Signed', 'Active', 'Expired'].includes(renewal.appendix.status) && (
                 <ButtonLink to={ROUTES.appendixDetail(renewal.appendix.code)} variant="secondary">Mở {renewal.appendix.code} (chờ ký)</ButtonLink>
               )}
@@ -356,6 +387,16 @@ export function ContractDetailPage() {
               Đã tạo hồ sơ {contract.code} ở trạng thái Nháp và ghi nhận bạn là người phụ trách. Có thể bổ sung
               tệp đính kèm ngay; hồ sơ chưa gửi phê duyệt.
               {arrival.replayed ? ' Đây là kết quả của yêu cầu đã được xử lý trước đó.' : ''}
+            </Alert>
+          )}
+          {arrival?.attachmentUploadFailed && !notice && (
+            <Alert tone="warning" title="Một số tệp chưa tải lên">
+              Hợp đồng đã lưu. Kiểm tra danh sách tệp và thêm lại các tệp còn thiếu.
+            </Alert>
+          )}
+          {arrival?.estimateSaveFailed && !notice && (
+            <Alert tone="warning" title="Chưa xác nhận được số lượng ước tính">
+              Hợp đồng đã lưu. Kiểm tra số lượng từng hạng mục trước khi tiếp tục.
             </Alert>
           )}
           {arrival?.updated && !notice && (
@@ -381,11 +422,6 @@ export function ContractDetailPage() {
               </ul>
               Trạng thái và hiệu lực hợp đồng giữ nguyên. Vui lòng trao đổi với khách hàng và lập phụ lục chuyển địa điểm
               nếu cần.
-              {isOwner && user.permissions.has('contracts.create') && ['approved', 'signing', 'signed', 'active'].includes(contract.status) && (
-                <div className="contract-suspended-areas__action">
-                  <ButtonLink to={ROUTES.appendixCreate(code)} variant="secondary">Lập phụ lục chuyển địa điểm</ButtonLink>
-                </div>
-              )}
             </Alert>
           )}
           {!editable && isOwner && contract.status === 'submitted' && (
@@ -402,52 +438,64 @@ export function ContractDetailPage() {
           <div className={`contract-layout contract-detail-layout${reviewCard ? ' contract-detail-layout--review' : ''}`}>
             <div className="contract-detail-main">
               <ContractInfoSections contract={contract} />
-              {inForce && <ContractPerformance key={contract.code} code={contract.code} />}
+              {!!contract.history?.length && (
+                <ContractSection title="Lịch sử thay đổi" summary={`${contract.history.length} thay đổi`}>
+                  <div className="contract-history__head" aria-hidden="true"><span>Thời gian</span><span>Hoạt động</span><span>Người thực hiện</span></div>
+                  <ol className="contract-history">
+                    {[...contract.history].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map((entry, index) => {
+                      const automated = entry.note === 'Scheduled lifecycle transition';
+                      const event = HISTORY_EVENTS[entry.action] ?? { label: 'Cập nhật hồ sơ', icon: 'edit' as const };
+                      const note = automated ? 'Chuyển trạng thái tự động'
+                        : entry.note?.replace(/^Lượt (\d+)$/u, 'Lượt duyệt $1');
+                      return (
+                        <li key={`${entry.at}-${index}`}>
+                          <span className="contract-history__node"><Icon name={automated ? 'clock' : event.icon} size={14} /></span>
+                          <time className="contract-history__time" dateTime={entry.at}>
+                            <strong>{formatTime(entry.at)}</strong><span>{formatDate(entry.at)}</span>
+                          </time>
+                          <div className="contract-history__content">
+                            <strong>{event.label}</strong>
+                            {note && <p>{note}</p>}
+                          </div>
+                          <div className="contract-history__meta">
+                            <Icon name={automated ? 'workflow' : 'user'} size={14} />
+                            <span>{automated ? 'Hệ thống' : entry.byName?.trim() || '—'}</span>
+
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </ContractSection>
+              )}
             </div>
-            <aside className="contract-layout__side">
+            <ContractSidebar records={relatedRecords} progress={<ProgressSummaryCard contract={contract} refresh={() => setRetry(value => value + 1)} />}>
               {reviewCard}
               <ManagementInfoCard contract={contract} />
               {inForce && user.permissions.has('customers.view') && <CustomerContactCard key={contract.customerCode} customerCode={contract.customerCode} />}
               {editable ? (
                 <section className="side-card">
-                  <h2 className="side-card__title">Tệp đính kèm ({contract.attachments.length})</h2>
-                  <p className="side-card__subtitle">
-                    Tệp được gắn với {contract.code}; trạng thái hồ sơ không đổi khi đính kèm.
-                  </p>
                   <FileUploadField
+                    headerTitle={`Tệp đính kèm (${contract.attachments.length})`}
                     multiple={false}
                     onDownload={(file) => contractsApi.download(contract.code, file.id!, file.name)}
                     label="Tệp hợp đồng"
                     files={contract.attachments}
                     disabled={uploading}
-                    buttonLabel={uploading ? 'Đang cập nhật…' : '+ Tải tệp lên'}
+                    buttonLabel={uploading ? 'Đang tải…' : 'Thêm tệp'}
                     onChange={(files) => void setAttachments(files)}
                   />
                 </section>
               ) : (
                 <AttachmentList contract={contract} />
               )}
-              <ProgressSummaryCard contract={contract} />
-            </aside>
+            </ContractSidebar>
           </div>
         </>}
       </ContractApprovalPanel>
 
       <DocumentLifecyclePanel key={contract.code} code={contract.code} actionTarget={lifecycleActions}
         noticeTarget={lifecycleNotices} onChanged={() => setRetry(n => n + 1)} />
-
-      {<RelatedAppendices key={code} code={code} />}
-      {!!contract.history?.length && (
-        <section className="contract-card contract-section">
-          <h2>Lịch sử thay đổi</h2>
-          {contract.history.map((entry, index) => (
-            <p key={`${entry.at}-${index}`}>
-              {formatDateTime(entry.at)} · {entry.byName} · {HISTORY_LABELS[entry.action] ?? 'Cập nhật hồ sơ'}
-              {entry.note ? ` · ${entry.note}` : ''}
-            </p>
-          ))}
-        </section>
-      )}
 
       {submitCheck && (
         <SubmitDialog

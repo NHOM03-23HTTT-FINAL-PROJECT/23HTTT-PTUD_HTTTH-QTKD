@@ -1,0 +1,46 @@
+.price-progress__group, .price-progress__snapshot { display: grid; gap: 12px; }
+.price-progress__group, .price-progress__disclosure, .price-progress__updated {
+  border-top: 1px solid #e7e8ea;
+  padding-top: 12px;
+}
+.price-progress__heading, .price-progress__updated, .price-progress__file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.price-progress__heading > span:not(.status-badge), .price-progress__updated, .price-progress__file small {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.price-progress__facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.price-progress__snapshot--wide .price-progress__facts { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+.price-progress__facts dt { font-size: 12px; color: var(--text-secondary); }
+.price-progress__facts dd { margin: 4px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.price-progress__disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+  list-style: none;
+}
+.price-progress__disclosure > summary::-webkit-details-marker { display: none; }
+.price-progress__disclosure > summary strong { flex: 1; font-size: 14px; font-weight: 500; }
+.price-progress__disclosure > summary > span:not(.icon):not(.status-badge) { color: var(--text-secondary); }
+.price-progress__disclosure[open] > summary { margin-bottom: 12px; }
+.price-progress__disclosure[open] > summary > .icon:last-child { transform: rotate(180deg); }
+.price-progress__disclosure > summary small, .price-progress__file small { display: block; }
+.price-progress__disclosure > summary small { color: var(--text-secondary); }
+.price-progress__group h3, .price-progress__disclosure h3 { margin: 0; font-size: 14px; font-weight: 500; }
+.price-progress__disclosure > h3 { margin-block: 12px; }
+.price-progress__file > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+:is(.price-progress, .approval-progress) .status-badge { padding: 0; background: transparent; }
+:is(.price-progress, .approval-progress) .status-badge__dot { display: none; }
+:is(.price-progress, .approval-progress) .contract-steps__comment { padding: 0; background: transparent; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.side-card.approval-progress { gap: 12px; padding: 16px; border: 0; box-shadow: var(--shadow-section); }
+.dialog.approval-progress-dialog { max-height: calc(100dvh - 32px); }
+.approval-progress-dialog__body { min-height: 0; overflow: auto; }
+.approval-progress-dialog > :is(.dialog__header, .dialog__actions) { flex-shrink: 0; }
+.approval-progress__document { white-space: pre-wrap; overflow-wrap: anywhere; }

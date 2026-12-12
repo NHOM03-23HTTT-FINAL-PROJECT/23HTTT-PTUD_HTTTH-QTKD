@@ -53,13 +53,13 @@ export function AppendixAttachments({ appendix, editable, disabled = false, onCh
     catch (cause) { if (mounted.current) setError(documentErrorMessage(cause)); }
   }
   return <section className="side-card">
-    <h2 className="side-card__title">Tệp đính kèm ({appendix.attachments.length})</h2>
-    {editable ? <FileUploadField label="Tệp phụ lục" files={appendix.attachments} multiple={false}
-      disabled={disabled || busy} buttonLabel={busy ? 'Đang cập nhật…' : 'Tải tệp lên'}
+    {editable ? <FileUploadField headerTitle={`Tệp đính kèm (${appendix.attachments.length})`} label="Tệp phụ lục" files={appendix.attachments} multiple={false}
+      disabled={disabled || busy} buttonLabel={busy ? 'Đang tải…' : 'Thêm tệp'}
       onChange={files => void change(files)} onDownload={download} error={error} /> : <>
+      <h2 className="side-card__title">Tệp đính kèm ({appendix.attachments.length})</h2>
       {appendix.attachments.length ? <ul className="file-list">{appendix.attachments.map(file => <li className="file-list__item" key={file.id}>
         <Icon name="file" className="file-list__icon" />
-        <button type="button" className="file-list__name" onClick={() => { setError(''); void download(file); }}>{file.name}</button>
+        <button type="button" className="file-list__name" title={file.name} onClick={() => { setError(''); void download(file); }}>{file.name}</button>
         <span className="file-list__size">{formatFileSize(file.size)}</span>
       </li>)}</ul> : <p className="side-card__subtitle">Chưa có tệp đính kèm.</p>}
       {error && <p role="alert" className="field__error">{error}</p>}

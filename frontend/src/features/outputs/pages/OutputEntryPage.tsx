@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
@@ -25,6 +25,9 @@ const emptyRow = (): DraftRow => ({ id: crypto.randomUUID(), serviceId: '', area
 export function OutputEntryPage() {
   const options = useOutputRequest(signal => outputsApi.inputOptions('', '', '', signal));
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const target = params.get('contract') ?? '';
+  const appliedTarget = useRef('');
   const [customer, setCustomer] = useState('');
   const [contract, setContract] = useState('');
   const [period, setPeriod] = useState('');
@@ -36,9 +39,10 @@ export function OutputEntryPage() {
   const draft = useFormDraft({
     store: formStore,
     value: { customer, contract, period, rows: rows.map(({ file: _, ready: __, ...row }) => row) },
-    dirty: !!(customer || contract || period) || rows.length > 1 || rows.some(row => rowFields.some(key => !!row[key])),
+    dirty: (!target && !!(customer || contract)) || !!period || rows.length > 1 || rows.some(row => rowFields.some(key => !!row[key])),
     enabled: !busy,
     onRestore: saved => {
+      appliedTarget.current = target;
       setCustomer(saved.customer); setContract(saved.contract); setPeriod(saved.period);
       setRows(saved.rows.map(row => ({ ...row, file: null, ready: false })));
       setCheck(undefined);
@@ -46,6 +50,15 @@ export function OutputEntryPage() {
     onReset: () => { setCustomer(''); setContract(''); setPeriod(''); setRows([emptyRow()]); setCheck(undefined); setError(''); },
   });
   const contracts = options.result?.contracts ?? [];
+  useEffect(() => {
+    if (!target || appliedTarget.current === target || !options.result) return;
+    appliedTarget.current = target;
+    const selected = options.result.contracts.find(item => item.code === target);
+    if (selected) {
+      setCustomer(selected.customerId);
+      setContract(selected.id);
+    } else setError('Hợp đồng này chưa thể ghi nhận sản lượng.');
+  }, [options.result, target]);
   const customers = [...new Map(contracts.map(x => [x.customerId, { id: x.customerId, label: x.customer }])).values()];
   const lines = () => rows.map(row => ({ ...toDraft(row), file: row.file, sourceKey: row.sourceKey }));
   const failed = check?.lines.some(line => line.error);

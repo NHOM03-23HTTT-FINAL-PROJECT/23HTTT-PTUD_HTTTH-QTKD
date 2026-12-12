@@ -1,9 +1,10 @@
-import { PriceVersionsPanel, type PriceVersion } from '@/features/pricing/PriceVersionsPanel';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { PRICE_LIST_STATUS_BADGE } from '@/features/pricing/utils/priceListPresentation';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
+import { Pagination } from '@/components/data-table/Pagination';
 import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { InputField } from '@/components/form/InputField';
@@ -17,25 +18,24 @@ import { customerRecordsApi } from '../api/customerRecordsApi';
 import type { GroupErrorReason, GroupState } from '../hooks/useCustomerRecords';
 import type { Customer, CustomerField } from '../types/customer';
 import type { ContractRecord, PaymentRecord, PriceListVersion } from '../types/customerRecords';
+import { CUSTOMER_PAGE_SIZE } from '../types/customerList';
 import { CUSTOMER_FIELD_LABELS } from '../utils/customerChanges';
 import {
   CONTRACT_STATUS_LABELS,
   contractBadge,
   contractStatusAt,
-  overlapRange,
   priceApplies,
-  priceStatus,
   type ContractStatusKey,
-  type PriceStatus,
 } from '../utils/customerRecords';
 import { DecisionItem } from './CustomerStatusPanels';
 
 /* ---------- Phần dùng chung ---------- */
 
-function FilterBar({ children, onApply }: { children: ReactNode; onApply: () => void }) {
+function FilterBar({ children, onApply, label }: { children: ReactNode; onApply: () => void; label?: string }) {
   return (
     <form
-      className="record-filters"
+      className={label ? 'record-filters customer-tab-toolbar' : 'record-filters'}
+      aria-label={label}
       onSubmit={(e) => {
         e.preventDefault();
         onApply();
@@ -109,384 +109,161 @@ function Loading({ label }: { label: string }) {
 
 type ContractFilters = { date: string; status: 'all' | ContractStatusKey; service: string };
 
+function contractServices(contract: ContractRecord): string[] {
+  return contract.services ?? (contract.service ? [contract.service] : []);
+}
+
 export function ContractsTab({ state, onRetry }: { state: GroupState<ContractRecord[]>; onRetry: () => void }) {
   const today = todayIso();
   const [draft, setDraft] = useState<ContractFilters>({ date: today, status: 'all', service: 'all' });
   const [applied, setApplied] = useState(draft);
   const [selected, setSelected] = useState<string | null>(null);
-  const dateRef = useRef<HTMLInputElement>(null);
+  const [page, setPage] = useState(1);
 
   if (state.status === 'loading') return <Loading label="hợp đồng" />;
   if (state.status === 'error') return <GroupError label="danh sách hợp đồng" reason={state.reason} onRetry={onRetry} />;
 
-  const contracts = state.data;
-  const services = [...new Set(contracts.map((c) => c.service))];
+  const services = [...new Set(state.data.flatMap(contractServices))];
   const date = applied.date || today;
-  const rows = contracts.filter(
-    (c) => (applied.status === 'all' || contractStatusAt(c, date) === applied.status) && (applied.service === 'all' || c.service === applied.service),
-  );
-  const current = rows.find((c) => c.code === selected) ?? rows[0];
-  const filteredView = applied.status !== 'all' || applied.service !== 'all';
+  const rows = state.data.filter(contract =>
+    (applied.status === 'all' || contractStatusAt(contract, date) === applied.status) &&
+    (applied.service === 'all' || contractServices(contract).includes(applied.service)));
 
   return (
     <>
-      <FilterBar onApply={() => setApplied(draft)}>
-        <InputField
-          ref={dateRef}
-          label="Thời điểm đối chiếu"
-          type="date"
-          value={draft.date}
-          onChange={(e) => setDraft({ ...draft, date: e.target.value })}
-        />
-        <SelectField
-          label="Trạng thái hợp đồng"
-          placeholder="Tất cả trạng thái"
+      <FilterBar label="Lọc hợp đồng" onApply={() => { setApplied(draft); setPage(1); setSelected(null); }}>
+        <InputField label="Thời điểm đối chiếu" type="date" value={draft.date} onChange={event => setDraft({ ...draft, date: event.target.value })} />
+        <SelectField label="Trạng thái" placeholder="Tất cả trạng thái"
           options={Object.entries(CONTRACT_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
           value={draft.status === 'all' ? '' : draft.status}
-          onChange={(value) => setDraft({ ...draft, status: (value || 'all') as ContractFilters['status'] })}
-        />
-        <SelectField
-          label="Dịch vụ"
-          placeholder="Tất cả dịch vụ"
-          options={services.map((s) => ({ value: s, label: s }))}
+          onChange={value => setDraft({ ...draft, status: (value || 'all') as ContractFilters['status'] })} />
+        <SelectField label="Dịch vụ" placeholder="Tất cả dịch vụ"
+          options={services.map(service => ({ value: service, label: service }))}
           value={draft.service === 'all' ? '' : draft.service}
-          onChange={(value) => setDraft({ ...draft, service: value || 'all' })}
-        />
+          onChange={value => setDraft({ ...draft, service: value || 'all' })} />
       </FilterBar>
-
-      {rows.length === 0 ? (
-        <section className="customer-results">
-          <div className="customer-results__header">
-            <h2>{filteredView ? '0 hợp đồng phù hợp' : 'Chưa có hợp đồng'}</h2>
-            <p>
-              {applied.status !== 'all' ? `${CONTRACT_STATUS_LABELS[applied.status]} tại ${formatDate(date)}` : `Đối chiếu tại ${formatDate(date)}`} ·
-              trong phạm vi quyền
-            </p>
-          </div>
-          <EmptyRecords
-            icon="file"
-            title="Không có hợp đồng phù hợp"
-            action={
-              <Button variant="secondary" onClick={() => dateRef.current?.focus()}>
-                Điều chỉnh điều kiện
-              </Button>
-            }
-          >
-            Không có hợp đồng nào của khách hàng trong phạm vi bạn được xem khớp điều kiện
-            {applied.status !== 'all' ? `: ${CONTRACT_STATUS_LABELS[applied.status].toLowerCase()} tại ${formatDate(date)}` : ''}. Điều
-            chỉnh thời điểm hoặc trạng thái để tra cứu lại.
-          </EmptyRecords>
-        </section>
-      ) : (
-        <div className="customer-layout">
-          <section className="customer-results customer-layout__main">
-            <CardHeader title={`${rows.length} hợp đồng của khách hàng`} subtitle={`Trong phạm vi quyền · đối chiếu tại ${formatDate(date)}`} />
-            <table className="record-table">
-              <thead>
-                <tr>
-                  <th scope="col">Mã hợp đồng</th>
-                  <th scope="col">Dịch vụ</th>
-                  <th scope="col">Thời hạn</th>
-                  <th scope="col">Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((contract) => {
-                  const badge = contractBadge(contract, date);
-                  return (
-                    <tr key={contract.code} className={contract === current ? 'record-table__row--selected' : undefined}>
-                      <td>
-                        <button
-                          type="button"
-                          className="record-table__code"
-                          aria-pressed={contract === current}
-                          onClick={() => setSelected(contract.code)}
-                        >
-                          {contract.code}
-                        </button>
-                      </td>
-                      <td>
-                        <span className="record-table__main">{contract.service}</span>
-                        <span className="record-table__sub">{contract.note}</span>
-                      </td>
-                      <td>
-                        {formatDate(contract.start)} – {formatDate(contract.end)}
-                      </td>
-                      <td>
-                        <StatusBadge label={badge.label} tone={badge.tone} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </section>
-          {current && (
-            <aside className="customer-layout__side">
-              <section className="side-card">
-                <div>
-                  <h2 className="side-card__title">
-                    {current.code} · {current.service}
-                  </h2>
-                  <p className="side-card__subtitle">Hợp đồng đang chọn</p>
-                </div>
-                <dl className="customer-detail__grid customer-detail__grid--single">
-                  <DecisionItem label="Thời hạn">
-                    {formatDate(current.start)} – {formatDate(current.end)}
-                  </DecisionItem>
-                  <DecisionItem label="Ngày ký">{current.signedAt ? formatDate(current.signedAt) : 'Chưa ký'}</DecisionItem>
-                  <DecisionItem label="Phụ lục">{current.appendix ?? 'Không có'}</DecisionItem>
-                  <DecisionItem label="Bảng giá gắn hợp đồng">{current.priceList ?? '—'}</DecisionItem>
-                  <DecisionItem label="Thông tin khách hàng trên hợp đồng">
-                    {current.signedAt ? `Theo bản lưu khi ký ${formatDate(current.signedAt)}` : 'Theo hồ sơ hiện tại cho tới khi ký'}
-                  </DecisionItem>
+      <section className="customer-card">
+      <CardHeader title="Hợp đồng" />
+      {rows.length === 0 ? <p className="customer-contact-empty">Không có hợp đồng phù hợp.</p> : <div className="customer-table-scroll">
+        <table className="record-table">
+          <thead><tr>
+            <th scope="col">Mã hợp đồng</th><th scope="col">Loại hợp đồng</th><th scope="col">Dịch vụ</th>
+            <th scope="col">Bắt đầu</th><th scope="col">Kết thúc</th><th scope="col">Trạng thái</th>
+          </tr></thead>
+          <tbody>{rows.slice((page - 1) * CUSTOMER_PAGE_SIZE, page * CUSTOMER_PAGE_SIZE).map(contract => {
+            const expanded = selected === contract.code;
+            const items = contractServices(contract);
+            const detailId = 'customer-contract-' + contract.code;
+            return <Fragment key={contract.code}>
+              <tr>
+                <td><button className="record-table__code customer-record-toggle" type="button" aria-expanded={expanded}
+                  aria-controls={expanded ? detailId : undefined} onClick={() => setSelected(expanded ? null : contract.code)}>
+                  <Icon name="chevron" size={14} />{contract.code}
+                </button></td>
+                <td>{contract.contractType || '—'}</td><td>{items.length} dịch vụ</td>
+                <td>{formatDate(contract.start)}</td><td>{formatDate(contract.end)}</td><td><StatusBadge {...contractBadge(contract, date)} /></td>
+              </tr>
+              {expanded && <tr id={detailId}><td colSpan={6} className="customer-record-expanded">
+                <strong>{contract.note || contract.code}</strong>
+                <dl className="customer-detail__grid">
+                  <DecisionItem label="Dịch vụ">{items.length ? <ul>{items.map(item => <li key={item}>{item}</li>)}</ul> : '—'}</DecisionItem>
+                  {contract.pendingStep && <DecisionItem label="Bước phê duyệt">{contract.pendingStep}</DecisionItem>}
+                  <DecisionItem label="Ngày ký">{contract.signedAt ? formatDate(contract.signedAt) : '—'}</DecisionItem>
+                  {contract.appendix && <DecisionItem label="Phụ lục">{contract.appendix}</DecisionItem>}
+                  {contract.priceList && <DecisionItem label="Bảng giá">{contract.priceList}</DecisionItem>}
                 </dl>
-                {/* A4: mở chi tiết vẫn kiểm tra lại quyền tại trang hợp đồng. */}
-                <Link to={ROUTES.contractDetail(current.code)} className="btn btn--secondary">
-                  Mở chi tiết hợp đồng
-                </Link>
-              </section>
-            </aside>
-          )}
-        </div>
-      )}
+                <Link to={ROUTES.contractDetail(contract.code)} className="btn btn--secondary">Chi tiết hợp đồng</Link>
+              </td></tr>}
+            </Fragment>;
+          })}</tbody>
+        </table>
+      </div>}
+      {rows.length > 0 && <Pagination page={page} total={rows.length} size={CUSTOMER_PAGE_SIZE} arrows unit="hợp đồng"
+        onPageChange={next => { setPage(next); setSelected(null); }} />}
+      </section>
     </>
   );
 }
 
-/* ---------- Tab Bảng giá (06.3 / 06.4) ---------- */
-
-const PRICE_BADGE: Record<PriceStatus, { tone: BadgeTone; label: (date: string) => string }> = {
-  current: { tone: 'success', label: () => 'Hiện hành' },
-  'at-date': { tone: 'info', label: (date) => `Áp dụng tại ${formatDate(date)}` },
-  replaced: { tone: 'neutral', label: () => 'Đã thay thế' },
-  upcoming: { tone: 'neutral', label: () => 'Chưa hiệu lực' },
-  pending: { tone: 'info', label: () => 'Chờ duyệt' },
-  conflict: { tone: 'warning', label: () => 'Cần làm rõ' },
-};
-
-function rangeText(from: string, to?: string) {
-  return `${formatDate(from)} – ${to ? formatDate(to) : 'nay'}`;
-}
-
-type PriceFilters = { date: string; service: string; contract: string };
-
-export function PriceListsTab({
-  state,
-  customer,
-  onRetry,
-}: {
-  state: GroupState<PriceListVersion[]>;
-  customer: Customer;
-  onRetry: () => void;
-}) {
-  const today = todayIso();
-  const services = useMemo(() => (state.status === 'ok' ? [...new Set(state.data.map((v) => v.service))] : []), [state]);
-  const [draft, setDraft] = useState<PriceFilters>({ date: today, service: '', contract: 'all' });
-  const [applied, setApplied] = useState(draft);
+export function PriceListsTab({ state, onRetry }: { state: GroupState<PriceListVersion[]>; onRetry: () => void }) {
+  const [mode, setMode] = useState<'all' | 'applied'>('all');
+  const [date, setDate] = useState(todayIso);
+  const [service, setService] = useState('');
+  const [contract, setContract] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
 
   if (state.status === 'loading') return <Loading label="bảng giá" />;
   if (state.status === 'error') return <GroupError label="bảng giá" reason={state.reason} onRetry={onRetry} />;
-  if (state.data.length === 0) {
-    return (
-      <section className="customer-results">
-        <EmptyRecords icon="list" title="Khách hàng chưa có bảng giá">
-          Không có bảng giá nào gắn với khách hàng trong phạm vi bạn được xem.
-        </EmptyRecords>
-      </section>
-    );
-  }
 
-  if ('readiness' in state.data[0]) return <PriceVersionsPanel versions={state.data as PriceVersion[]} customerCode={customer.code} onReload={onRetry} />;
+  const services = [...new Set(state.data.flatMap(version => version.items.map(item => item.name)))];
+  const contracts = [...new Set(state.data.flatMap(version => version.contractCode ? [version.contractCode] : []))];
+  const rows = state.data.filter(version =>
+    (mode === 'all' || (date && priceApplies(version, date))) &&
+    (!service || version.items.some(item => item.name === service)) &&
+    (!contract || version.contractCode === contract));
+  const resetPage = () => { setPage(1); setSelected(null); };
 
-  const service = applied.service || services[0];
-  const date = applied.date || today;
-  const contracts = [...new Set(state.data.map((v) => v.contractCode).filter((c): c is string => Boolean(c)))];
-  // A5.4: bảng giá gắn hợp đồng chỉ vào kết quả khi khớp hợp đồng đã chọn.
-  const versions = state.data
-    .filter((v) => v.service === service && (applied.contract === 'all' || v.contractCode === applied.contract))
-    .sort((a, b) => b.from.localeCompare(a.from));
-  const applicable = versions.filter((v) => priceApplies(v, date));
-  const conflict = new Set(applicable.map((v) => v.code)).size > 1;
-  const chosen = applicable.length === 1 ? applicable[0] : undefined;
-  const currentOfChosen = chosen && versions.find((v) => v.code === chosen.code && priceApplies(v, today));
-  const historical = chosen && !priceApplies(chosen, today);
-  const shown = conflict ? applicable : versions;
-
-  return (
-    <>
-      <FilterBar onApply={() => setApplied(draft)}>
-        <InputField label="Thời điểm áp dụng" type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
-        <SelectField
-          label="Dịch vụ"
-          placeholder="Chọn dịch vụ"
-          options={services.map((s) => ({ value: s, label: s }))}
-          value={draft.service || services[0]}
-          onChange={(value) => setDraft({ ...draft, service: value })}
-        />
-        <SelectField
-          label="Hợp đồng"
-          placeholder="Tất cả hợp đồng"
-          options={contracts.map((c) => ({ value: c, label: c }))}
-          value={draft.contract === 'all' ? '' : draft.contract}
-          onChange={(value) => setDraft({ ...draft, contract: value || 'all' })}
-        />
-      </FilterBar>
-
-      {conflict && (
-        <Alert tone="warning" title="Chưa xác định được giá áp dụng">
-          Có {applicable.length} bảng giá cùng hiệu lực tại {formatDate(date)} và trùng phạm vi dịch vụ "{service}". Hệ thống không tự chọn
-          bảng giá; liên hệ người phụ trách bảng giá để làm rõ trước khi dùng cho giao dịch.
-        </Alert>
-      )}
-      {historical && chosen && (
-        <Alert tone="info" title={`Đang xem giá lịch sử tại ${formatDate(date)}`}>
-          Phiên bản {chosen.version} ({rangeText(chosen.from, chosen.to)}) là bảng giá áp dụng tại thời điểm đã chọn – không phải giá
-          hiện hành.
-          {currentOfChosen && ` Giá hiện hành là phiên bản ${currentOfChosen.version} từ ${formatDate(currentOfChosen.from)}.`}
-        </Alert>
-      )}
-      {applicable.length === 0 && (
-        <Alert tone="warning" title="Chưa có giá phù hợp">
-          Không có bảng giá đã duyệt cho dịch vụ "{service}" tại {formatDate(date)}. Hệ thống không tự chọn giá thay nhân viên.
-        </Alert>
-      )}
-
-      <section className="customer-results">
-        <CardHeader
-          title={conflict ? 'Bảng giá trùng hiệu lực và phạm vi' : 'Bảng giá theo thời điểm'}
-          subtitle={conflict ? 'Cần làm rõ trước khi sử dụng' : 'Chỉ gồm bảng giá gắn với hợp đồng của khách hàng và đúng phạm vi dịch vụ'}
-        />
-        <table className="record-table">
-          <thead>
+  return <>
+    <div className="customer-tab-toolbar" role="group" aria-label="Lọc bảng giá">
+      <SelectField label="Chế độ tra cứu" value={mode} placeholder="Chọn chế độ"
+        options={[{ value: 'all', label: 'Tất cả bảng giá' }, { value: 'applied', label: 'Giá đã áp dụng theo ngày' }]}
+        onChange={value => { setMode(value === 'applied' ? 'applied' : 'all'); resetPage(); }} />
+      {mode === 'applied' && <InputField label="Ngày áp dụng" type="date" required value={date}
+        onChange={event => { setDate(event.target.value); resetPage(); }} />}
+      <SelectField label="Dịch vụ" value={service} placeholder="Tất cả dịch vụ"
+        options={services.map(value => ({ value, label: value }))} onChange={value => { setService(value); resetPage(); }} />
+      <SelectField label="Hợp đồng" value={contract} placeholder="Tất cả hợp đồng"
+        options={contracts.map(value => ({ value, label: value }))} onChange={value => { setContract(value); resetPage(); }} />
+    </div>
+    <section className="customer-card">
+    <CardHeader title="Bảng giá" />
+    {rows.length === 0 ? <p className="customer-contact-empty">
+      {mode === 'all' ? 'Không có bảng giá phù hợp.' : date ? 'Không có bảng giá đã áp dụng vào ngày đã chọn.' : 'Chọn ngày để tra cứu giá áp dụng.'}
+    </p> : <div className="customer-table-scroll">
+      <table className="record-table">
+        <thead><tr>
+          <th scope="col">Mã bảng giá</th><th scope="col">Hợp đồng</th><th scope="col">Phiên bản</th>
+          <th scope="col">{mode === 'applied' ? 'Áp dụng từ' : 'Bắt đầu'}</th><th scope="col">{mode === 'applied' ? 'Áp dụng đến' : 'Kết thúc'}</th>
+          <th scope="col">Trạng thái hiện tại</th>
+        </tr></thead>
+        <tbody>{rows.slice((page - 1) * CUSTOMER_PAGE_SIZE, page * CUSTOMER_PAGE_SIZE).map(version => {
+          const expanded = selected === version.id;
+          const detailId = 'customer-price-' + version.id;
+          const from = mode === 'applied' ? version.appliedFrom : version.from;
+          const to = mode === 'applied' ? version.appliedTo : version.to;
+          const badge = PRICE_LIST_STATUS_BADGE[version.status ?? ''] ?? {
+            label: version.status || (version.state === 'pending' ? 'Chờ duyệt' : 'Đã duyệt'), tone: 'neutral' as const,
+          };
+          return <Fragment key={version.id}>
             <tr>
-              <th scope="col">Mã bảng giá</th>
-              <th scope="col">Phiên bản</th>
-              <th scope="col">Hiệu lực</th>
-              <th scope="col">Phạm vi áp dụng</th>
-              <th scope="col">Trạng thái</th>
+              <td><button className="record-table__code customer-record-toggle" type="button" aria-expanded={expanded}
+                aria-controls={expanded ? detailId : undefined} onClick={() => setSelected(expanded ? null : version.id)}>
+                <Icon name="chevron" size={14} />{version.code}
+              </button></td>
+              <td>{version.contractCode || '—'}</td><td>{version.version}</td>
+              <td>{from ? formatDate(from) : '—'}</td>
+              <td>{to ? formatDate(to) : '—'}</td>
+              <td><StatusBadge {...badge} /></td>
             </tr>
-          </thead>
-          <tbody>
-            {shown.map((version) => {
-              const status: PriceStatus = conflict ? 'conflict' : priceStatus(version, date, today);
-              const rowClass = conflict ? 'record-table__row--warning' : version === chosen ? 'record-table__row--selected' : undefined;
-              return (
-                <tr key={version.id} className={rowClass}>
-                  <td className="record-table__code-text">{version.code}</td>
-                  <td>v{version.version}</td>
-                  <td>{rangeText(version.from, version.to)}</td>
-                  <td>
-                    <span className="record-table__main">{version.service}</span>
-                    <span className="record-table__sub">
-                      {version.contractCode ? `Gắn ${version.contractCode}` : 'Bảng giá riêng của khách hàng'}
-                    </span>
-                  </td>
-                  <td>
-                    <StatusBadge label={PRICE_BADGE[status].label(date)} tone={PRICE_BADGE[status].tone} />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </section>
-
-      {conflict && (
-        <div className="customer-layout">
-          <section className="customer-card customer-layout__main">
-            <div className="customer-card__heading">
-              <h2>Phạm vi trùng lặp</h2>
-            </div>
-            <dl className="customer-detail__grid customer-detail__grid--single">
-              <DecisionItem label="Khoảng thời gian trùng">
-                {(() => {
-                  const range = overlapRange(applicable);
-                  return rangeText(range.from, range.to);
-                })()}
-              </DecisionItem>
-              <DecisionItem label="Dịch vụ trùng">{service}</DecisionItem>
-              <DecisionItem label="Kết quả">Chưa có giá áp dụng duy nhất – không hiển thị đơn giá đề xuất</DecisionItem>
-            </dl>
-          </section>
-          <aside className="customer-layout__side">
-            <section className="side-card">
-              <h2 className="side-card__title">Người phụ trách bảng giá</h2>
-              <dl className="customer-detail__grid customer-detail__grid--single">
-                <DecisionItem label="Kinh doanh">{customer.ownerName}</DecisionItem>
-                {(() => {
-                  const latest = [...applicable].sort((a, b) => (b.approvedAt ?? '').localeCompare(a.approvedAt ?? ''))[0];
-                  return (
-                    latest?.approvedAt && (
-                      <DecisionItem label="Phê duyệt gần nhất">
-                        {latest.approvedBy} · {formatDate(latest.approvedAt)}
-                      </DecisionItem>
-                    )
-                  );
-                })()}
-              </dl>
-            </section>
-          </aside>
-        </div>
-      )}
-
-      {chosen && (
-        <div className="customer-layout">
-          <section className="customer-results customer-layout__main">
-            <CardHeader
-              title={`Đơn giá – ${chosen.code} phiên bản ${chosen.version}`}
-              subtitle={`${historical ? 'Giá lịch sử' : 'Giá hiện hành'} · hiển thị theo bản đã duyệt và lưu`}
-            />
-            <table className="record-table">
-              <thead>
-                <tr>
-                  <th scope="col">Hạng mục</th>
-                  <th scope="col">Đơn vị tính</th>
-                  <th scope="col">Đơn giá</th>
-                </tr>
-              </thead>
-              <tbody>
-                {chosen.items.map((item) => (
-                  <tr key={item.name}>
-                    <td>{item.name}</td>
-                    <td>{item.unit}</td>
-                    <td>{formatMoney(item.price)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-          <aside className="customer-layout__side">
-            <section className="side-card">
-              <h2 className="side-card__title">Thông tin phiên bản</h2>
-              <dl className="customer-detail__grid customer-detail__grid--single">
-                <DecisionItem label="Phiên bản">
-                  {chosen.version}
-                  {(() => {
-                    const next = versions.find((v) => v.code === chosen.code && v.version === chosen.version + 1);
-                    if (next && chosen.to && chosen.to < today) return ` · Đã thay thế bởi v${next.version}`;
-                    return priceApplies(chosen, today) ? ' · Hiện hành' : '';
-                  })()}
-                </DecisionItem>
-                <DecisionItem label="Hiệu lực">{rangeText(chosen.from, chosen.to)}</DecisionItem>
-                {chosen.approvedAt && (
-                  <DecisionItem label="Phê duyệt">
-                    {chosen.approvedBy} · {formatDate(chosen.approvedAt)}
-                  </DecisionItem>
-                )}
-                <DecisionItem label="Quan hệ">
-                  {chosen.contractCode ? `Gắn ${chosen.contractCode} của khách hàng (đã kiểm tra)` : 'Bảng giá riêng của khách hàng'}
-                </DecisionItem>
-              </dl>
-            </section>
-          </aside>
-        </div>
-      )}
-    </>
-  );
+            {expanded && <tr id={detailId}><td colSpan={6} className="customer-record-expanded">
+              <table className="record-table">
+                <thead><tr><th scope="col">Dịch vụ</th><th scope="col">Khu vực</th><th scope="col">Đơn vị tính</th><th scope="col">Đơn giá</th></tr></thead>
+                <tbody>{version.items.filter(item => !service || item.name === service).map((item, index) =>
+                  <tr key={index}><td>{item.name}</td><td>{item.area || '—'}</td><td>{item.unit || '—'}</td><td>{formatMoney(item.price)}</td></tr>)}
+                </tbody>
+              </table>
+              <Link to={ROUTES.priceListDetail(version.code)} className="btn btn--secondary">Chi tiết bảng giá</Link>
+            </td></tr>}
+          </Fragment>;
+        })}</tbody>
+      </table>
+    </div>}
+    {rows.length > 0 && <Pagination page={page} total={rows.length} size={CUSTOMER_PAGE_SIZE} arrows unit="bảng giá"
+      onPageChange={next => { setPage(next); setSelected(null); }} />}
+    </section>
+  </>;
 }
-
-/* ---------- Tab Bảng thanh toán (06.5 / 06.6) ---------- */
 
 const PAYMENT_STATE: Record<PaymentRecord['state'], { label: string; tone: BadgeTone }> = {
   reconciling: { label: 'Đang đối soát', tone: 'info' },

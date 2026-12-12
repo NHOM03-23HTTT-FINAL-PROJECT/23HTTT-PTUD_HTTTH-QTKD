@@ -8,24 +8,22 @@ import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { BOARD_ROLES } from '@/constants/roles';
 import { ROUTES } from '@/constants/routes';
-import { formatDateTime, todayIso } from '@/utils/format';
+import { formatDateTime } from '@/utils/format';
 import { areasApi } from '../api/areasApi';
 import { AreaHistoryTab } from '../components/AreaHistoryTab';
 import { AreaOutputsTab } from '../components/AreaOutputsTab';
 import { AreaOutputHandovers } from '../components/AreaOutputHandovers';
 import {
-  AreaMap,
+  AreaAccessDenied,
   ChildrenTab,
   ContractsTab,
   PriceListsTab,
   ServicesTab,
   StaffTab,
-  SummaryCard,
 } from '../components/AreaRecordTabs';
 import { EndStaffDialog, ServicesDialog, StaffAssignDialog, StatusDialog } from '../components/AreaOperationDialogs';
 import { ChangeParentFlow } from '../components/ChangeParentFlow';
 import { ExportProfileDialog } from '../components/ExportProfileDialog';
-import { HierarchyChain, type ChainNode } from '../components/HierarchyChain';
 import { PathChangeTable } from '../components/PathChangeTable';
 import { useAreaRecords, type AreaRecordsState } from '../hooks/useAreaRecords';
 import type {
@@ -33,14 +31,13 @@ import type {
   AreaField,
   AreaFieldChange,
   AreaPathChange,
-  AreaPriceList,
   AreaRecordData,
   AreaRecordGroup,
   AreaRef,
   AreaStaff,
   AreaStatus,
 } from '../types/area';
-import { AREA_FIELD_LABELS, currentVersionEntry } from '../utils/areaChanges';
+import { AREA_FIELD_LABELS } from '../utils/areaChanges';
 import { areaTypeLabel, formatAreaSize, formatCapacity, getAreaStatusBadge } from '../utils/areaFormat';
 import { ancestryOf, childrenOf } from '../utils/areaHierarchy';
 import './Areas.css';
@@ -59,18 +56,15 @@ export type AreaDetailState = {
 /** Hộp thoại thao tác chỉ dành cho Trưởng phòng Khai thác. */
 type Operation = { kind: 'staff' } | { kind: 'end-staff'; person: AreaStaff } | { kind: 'services' } | { kind: 'status' };
 
-type TabKey = 'tong-quan' | 'phan-khu-con' | 'dich-vu' | 'nhan-su' | 'bang-gia' | 'hop-dong' | 'ban-giao' | 'lich-su';
-
-const CONTRACT_FILTER_KEYS = ['q', 'status', 'type', 'renewal', 'expiring', 'children', 'page'];
+type TabKey = 'tong-quan' | 'phan-khu-con' | 'dich-vu' | 'bang-gia' | 'hop-dong' | 'san-luong' | 'lich-su';
 
 const TABS: { key: TabKey; label: string; group?: AreaRecordGroup }[] = [
   { key: 'tong-quan', label: 'Tổng quan' },
-  { key: 'phan-khu-con', label: 'Phân khu con' },
-  { key: 'dich-vu', label: 'Dịch vụ khai thác', group: 'services' },
-  { key: 'nhan-su', label: 'Nhân sự phụ trách', group: 'staff' },
-  { key: 'bang-gia', label: 'Bảng giá dịch vụ', group: 'priceLists' },
-  { key: 'hop-dong', label: 'Hợp đồng & Sản lượng', group: 'contracts' },
-  { key: 'ban-giao', label: 'Bàn giao sản lượng' },
+  { key: 'phan-khu-con', label: 'Phân khu' },
+  { key: 'dich-vu', label: 'Dịch vụ', group: 'services' },
+  { key: 'bang-gia', label: 'Bảng giá', group: 'priceLists' },
+  { key: 'hop-dong', label: 'Hợp đồng', group: 'contracts' },
+  { key: 'san-luong', label: 'Sản lượng' },
   { key: 'lich-su', label: 'Lịch sử biến động' },
 ];
 
@@ -80,6 +74,10 @@ const TABS: { key: TabKey; label: string; group?: AreaRecordGroup }[] = [
  */
 export function AreaDetailPage() {
   const { code = '' } = useParams();
+  return <AreaDetailLoader key={code} code={code} />;
+}
+
+function AreaDetailLoader({ code }: { code: string }) {
   const [area, setArea] = useState<Area | null | undefined>(() => areasApi.getArea(code));
   const [loading, setLoading] = useState(() => !area);
 
@@ -141,13 +139,20 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
   const { showToast } = useToast();
   const [exportedAt, setExportedAt] = useState<string | null>(null);
   const state = location.state as AreaDetailState | null;
-  const records = useAreaRecords(area.id);
   // Cập nhật/điều chỉnh phân cấp: Trưởng phòng và Nhân viên Khai thác được giao quyền (UC-ARE-04 / 02).
   const canUpdate = can('areas.update');
   // Phân công nhân sự, gán dịch vụ, tạm ngưng: chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4).
   const canManage = can('areas.manage');
-  const canHandOver = user?.primaryRole.code === 'TP_KT';
-  const canViewHistory = canHandOver || (user ? BOARD_ROLES.includes(user.primaryRole.code) : false);
+  const role = user?.primaryRole.code;
+  const isOperationsManager = role === 'TP_KT';
+  const canViewHandover = can('outputs.view');
+  const canHandOver = isOperationsManager && canViewHandover && canManage;
+  const isBoard = !!role && BOARD_ROLES.includes(role);
+  const canViewHistory = isOperationsManager || isBoard;
+  const canViewOutput = isOperationsManager || role === 'NV_KT' || role === 'NV_KTOAN' || isBoard;
+  const canViewContracts = can('contracts.view') || isOperationsManager || role === 'NV_KT';
+  const canViewPrices = can('prices.view');
+  const records = useAreaRecords(area.id, canViewPrices, canViewContracts);
 
   // Các lối tắt quản lý mở đúng hộp thoại sau khi Trưởng phòng chọn khu vực từ sidebar.
   const requestedAction = searchParams.get('action');
@@ -177,13 +182,24 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
   const chain = ancestryOf(tree, area.code);
   const parent = chain.length > 1 ? chain[chain.length - 2] : null;
   const children = childrenOf(tree, area.code);
-  const neighbor = parent ? childrenOf(tree, parent.code).find((a) => a.code !== area.code) : undefined;
   const listPath = ROUTES.areaLookup;
   const changedFields = new Set<AreaField>(state?.updated?.changes.map((c) => c.field) ?? []);
   if (state?.hierarchy) changedFields.add('parentCode');
 
-  const requestedTab = searchParams.get('tab') as TabKey | null;
-  const tab = TABS.some((t) => t.key === requestedTab) ? requestedTab! : 'tong-quan';
+  const requestedTab = searchParams.get('tab');
+  const normalizedTab = requestedTab === 'ban-giao' ? 'san-luong' : requestedTab;
+  const tab = TABS.find(item => item.key === normalizedTab)?.key ?? 'tong-quan';
+  const visibleTabs = TABS.filter(item => {
+    switch (item.key) {
+      case 'bang-gia': return canViewPrices;
+      case 'hop-dong': return canViewContracts;
+      case 'san-luong': return canViewOutput;
+      case 'lich-su': return canViewHistory;
+      default: return true;
+    }
+  });
+  const denied = !visibleTabs.some(item => item.key === tab);
+  const showHandover = requestedTab === 'ban-giao' || searchParams.get('view') === 'ban-giao';
   // Giữ state điều hướng để banner kết quả thao tác không mất khi đổi tab.
   const selectTab = (key: TabKey) => setSearchParams(key === 'tong-quan' ? {} : { tab: key }, { replace: true, state: location.state });
 
@@ -199,9 +215,6 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
   }
 
   const badge = getAreaStatusBadge(area.status);
-  const versionEntry = currentVersionEntry(area);
-  const history = area.history || [];
-  const lastEntry = history.length > 0 ? history[history.length - 1] : null;
   const openArea = (code: string) => navigate(ROUTES.areaDetail(code));
 
   function tabCount(key: TabKey, group?: AreaRecordGroup): number | undefined {
@@ -209,27 +222,16 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
     if (!group) return undefined;
     const groupState = records.state[group];
     if (groupState.status !== 'ok') return undefined;
-    return group === 'contracts' ? (groupState.data as AreaRecordData['contracts'])?.total : (groupState.data as unknown[]).length;
+    if (group === 'contracts') return (groupState.data as AreaRecordData['contracts'])?.total;
+    if (group === 'priceLists') return new Set((groupState.data as AreaRecordData['priceLists']).map(price => price.code)).size;
+    return (groupState.data as unknown[]).length;
   }
 
-  const chainNodes: ChainNode[] = [
-    ...chain.map((node) => ({
-      code: node.code,
-      name: node.name,
-      level: node.level,
-      linked: true,
-      current: node.code === area.code,
-      note: node.code === area.code ? (state?.created ? 'Vừa tạo' : 'Đang xem') : undefined,
-    })),
-    ...children.map((child) => ({ code: child.code, name: child.name, level: child.level, linked: true })),
-  ];
 
   return (
     <>
       <nav className="breadcrumb" aria-label="Đường dẫn">
-        <span>Khu vực khai thác</span>
-        <span className="breadcrumb__separator">/</span>
-        <Link to={listPath}>Tra cứu khu vực</Link>
+        <Link to={listPath}>Khu vực</Link>
         <span className="breadcrumb__separator">/</span>
         <span className="breadcrumb__current" aria-current="page">
           {area.code}
@@ -242,19 +244,11 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
             <h1>{area.name}</h1>
             <StatusBadge label={badge.label} tone={badge.tone} />
           </div>
-          <p>
-            {area.code} · {areaTypeLabel(area.type)} · Cấp {area.level}
-            {parent ? ` · Thuộc ${parent.name} (${parent.code})` : ' · Khu vực Cấp 1 độc lập'}
-            {!canUpdate && ' · Chế độ chỉ xem'}
-          </p>
         </div>
         <div className="page-header__actions">
           <Button variant="secondary" onClick={() => setExporting(true)}>
-            Xuất file lý lịch
+            Xuất lý lịch
           </Button>
-          <ButtonLink to={listPath} variant="secondary">
-            Về tra cứu
-          </ButtonLink>
           {canUpdate && (
             <AreaActionsMenu
               area={area}
@@ -276,7 +270,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       )}
 
       <div className="area-tabs" role="tablist" aria-label="Nhóm thông tin">
-        {TABS.filter((item) => item.key !== 'lich-su' || canViewHistory).map((item) => {
+        {visibleTabs.map((item) => {
           const count = tabCount(item.key, item.group);
           return (
             <button
@@ -293,18 +287,20 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
         })}
       </div>
 
+      {denied && <AreaAccessDenied description={tab === 'san-luong'
+        ? 'Bạn chưa được cấp quyền xem dữ liệu sản lượng.' : 'Bạn chưa được cấp quyền xem thông tin này.'} />}
       {tab === 'tong-quan' && (
         <>
-          <OverviewSummary items={children} records={records.state} />
+          <OverviewSummary childCount={children.length} records={records.state} canViewPrices={canViewPrices}
+            canViewContracts={canViewContracts} onSelect={selectTab} />
           <div className="area-layout">
             <div className="area-layout__main">
               <section className="area-card">
                 <div className="area-card__heading">
-                  <h2>Thông tin định danh &amp; thông số kỹ thuật</h2>
+                  <h2>Thông tin khu vực</h2>
                 </div>
                 <dl className="area-detail__grid">
                   <DetailItem label="Mã khu vực" changed={changedFields.has('code')} value={<span className="area-code">{area.code}</span>} />
-                  <DetailItem label="Tên khu vực" changed={changedFields.has('name')} value={area.name} />
                   <DetailItem label="Loại mặt bằng" changed={changedFields.has('type')} value={areaTypeLabel(area.type)} />
                   <DetailItem
                     label="Khu vực cấp cha"
@@ -312,23 +308,26 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
                     value={
                       parent ? (
                         <Link to={ROUTES.areaDetail(parent.code)} className="area-detail__link">
-                          {parent.code} · {parent.name}
+                          {parent.name}
                         </Link>
                       ) : (
-                        'Không có – khu vực Cấp 1'
+                        'Không có'
                       )
                     }
                   />
                   <DetailItem label="Cấp phân cấp" value={`Cấp ${area.level}`} />
-                  <DetailItem label="Trạng thái" value={<StatusBadge label={badge.label} tone={badge.tone} />} />
-                  <DetailItem label="Tọa độ GPS" changed={changedFields.has('gps')} value={area.gps || '—'} />
+                </dl>
+                <hr className="area-card__divider" />
+                <div className="area-card__heading"><h2>Thông số kỹ thuật</h2></div>
+                <dl className="area-detail__grid">
                   <DetailItem label="Diện tích mặt bằng" changed={changedFields.has('areaSize')} value={formatAreaSize(area.areaSize)} />
                   <DetailItem
                     label="Sức chứa thiết kế"
                     changed={changedFields.has('capacity') || changedFields.has('capacityUnit')}
                     value={formatCapacity(area.capacity, area.capacityUnit)}
                   />
-                  <DetailItem label="Mô tả quy chuẩn kỹ thuật" changed={changedFields.has('standards')} value={area.standards || '—'} wide />
+                  <DetailItem label="Tọa độ GPS" changed={changedFields.has('gps')} value={area.gps || 'Chưa cập nhật'} />
+                  <DetailItem label="Quy chuẩn kỹ thuật" changed={changedFields.has('standards')} value={area.standards || 'Chưa cập nhật'} />
                 </dl>
               </section>
 
@@ -372,54 +371,47 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
                 <section className="area-card">
                   <div className="area-card__heading">
                     <h2>Thay đổi cấu trúc phân cấp</h2>
-                    <p>Thông tin snapshot trên bảng giá, hợp đồng đã phát sinh được giữ nguyên (ARE-08).</p>
                   </div>
                   <PathChangeTable changes={state.hierarchy.changes} saved />
                 </section>
               )}
 
-              <AreaMap area={area} items={children} neighbor={neighbor} />
+              <StaffTab state={records.state.staff} onAssign={canManage ? () => setOperation({ kind: 'staff' }) : undefined}
+                onEnd={canManage ? (person) => setOperation({ kind: 'end-staff', person }) : undefined}
+                onRetry={() => records.retry('staff')} />
             </div>
 
             <aside className="area-layout__side">
               <section className="side-card">
-                <h2 className="side-card__title">Vị trí trong sơ đồ phân cấp</h2>
-                <p className="side-card__subtitle">Tối đa 3 cấp logic (ARE-03).</p>
-                <HierarchyChain nodes={chainNodes} />
-                <div className="side-card__item">
-                  <span className="side-card__label">Đường dẫn phân cấp (HierarchyPath)</span>
-                  <span className="side-card__value">{area.path}</span>
-                </div>
+                <h2 className="side-card__title">Cấu trúc phân cấp</h2>
+                <ul className="area-profile-tree">
+                  {(chain.length ? chain : [area]).reduceRight<ReactNode>((branch, node) => (
+                    <li key={node.code}>
+                      <AreaTreeLabel area={node} current={node.code === area.code} />
+                      {branch ? <ul>{branch}</ul> : children.length > 0 && <ul>
+                        {children.map(child => <li key={child.code}><AreaTreeLabel area={child} /></li>)}
+                      </ul>}
+                    </li>
+                  ), null)}
+                </ul>
+                {children.length > 0 && <Button variant="ghost" onClick={() => selectTab('phan-khu-con')}>Xem phân khu <Icon name="arrow-right" size={14} /></Button>}
               </section>
               <section className="side-card">
-                <h2 className="side-card__title">Tạo &amp; cập nhật</h2>
+                <h2 className="side-card__title">Thông tin quản lý</h2>
                 <div className="side-card__item">
                   <span className="side-card__label">Phiên bản</span>
-                  <span className="side-card__value">
-                    Phiên bản {area.version}
-                    {canViewHistory && versionEntry.at ? ` · ${formatDateTime(versionEntry.at)} · ${versionEntry.by}` : ''}
-                  </span>
+                  <span className="side-card__value">{area.version}</span>
                 </div>
                 <div className="side-card__item">
                   <span className="side-card__label">Người tạo</span>
                   <span className="side-card__value">
-                    {area.createdAt ? `${area.createdBy} · ${formatDateTime(area.createdAt)}` : 'Chưa có nhật ký tạo (dữ liệu nạp sẵn)'}
+                    {area.createdAt ? area.createdBy : 'Chưa ghi nhận'}
                   </span>
                 </div>
-                {canViewHistory && (
+                {area.createdAt && (
                   <div className="side-card__item">
-                    <span className="side-card__label">Nhật ký gần nhất (ARE-11)</span>
-                    <span className="side-card__value">
-                      {lastEntry ? (
-                        lastEntry.changes?.length
-                          ? `${lastEntry.action}: ${lastEntry.changes.map((c) => (AREA_FIELD_LABELS[c.field] || c.field).toLowerCase()).join(', ')}`
-                          : `${lastEntry.action}${lastEntry.detail ? ` – ${lastEntry.detail}` : ''}`
-                      ) : area.createdAt ? (
-                        `Tạo mới khu vực lúc ${formatDateTime(area.createdAt)}`
-                      ) : (
-                        'Chưa có nhật ký'
-                      )}
-                    </span>
+                    <span className="side-card__label">Ngày tạo</span>
+                    <span className="side-card__value">{formatDateTime(area.createdAt)}</span>
                   </div>
                 )}
               </section>
@@ -428,7 +420,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
         </>
       )}
 
-      {tab === 'phan-khu-con' && <ChildrenTab area={area} items={children} onOpen={openArea} />}
+      {tab === 'phan-khu-con' && <ChildrenTab items={children} onOpen={openArea} />}
       {tab === 'dich-vu' && (
         <ServicesTab
           state={records.state.services}
@@ -436,26 +428,19 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
           onRetry={() => records.retry('services')}
         />
       )}
-      {tab === 'nhan-su' && (
-        <StaffTab
-          state={records.state.staff}
-          onAssign={canManage ? () => setOperation({ kind: 'staff' }) : undefined}
-          onEnd={canManage ? (person) => setOperation({ kind: 'end-staff', person }) : undefined}
-          onRetry={() => records.retry('staff')}
-        />
-      )}
-      {tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
-      {tab === 'hop-dong' && (
-        <>
-          <AreaOutputsTab area={area} />
-          <details className="area-contract-lookup" open={CONTRACT_FILTER_KEYS.some((key) => searchParams.has(key))}>
-            <summary>Tra cứu hợp đồng tại khu vực</summary>
-            <ContractsTab area={area} />
-          </details>
-        </>
-      )}
-      {tab === 'ban-giao' && <AreaOutputHandovers area={area} canHandOver={canHandOver} />}
-      {tab === 'lich-su' && <AreaHistoryTab area={area} />}
+      {!denied && tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
+      {!denied && tab === 'hop-dong' && <ContractsTab area={area} />}
+      {!denied && tab === 'san-luong' && <>
+        {canViewHandover && <div className="area-output-views" aria-label="Chế độ xem sản lượng">
+          <Button variant={showHandover ? 'ghost' : 'secondary'} aria-pressed={!showHandover} onClick={() => selectTab('san-luong')}>Tra cứu sản lượng</Button>
+          <Button variant={showHandover ? 'secondary' : 'ghost'} aria-pressed={showHandover}
+            onClick={() => setSearchParams({ tab: 'san-luong', view: 'ban-giao' }, { replace: true, state: location.state })}>Bàn giao</Button>
+        </div>}
+        {showHandover && canViewHandover && <AreaOutputHandovers area={area} canHandOver={canHandOver} />}
+        {showHandover && !canViewHandover && <AreaAccessDenied description="Bạn chưa được cấp quyền xem bàn giao sản lượng." />}
+        {!showHandover && <AreaOutputsTab area={area} />}
+      </>}
+      {!denied && tab === 'lich-su' && <AreaHistoryTab area={area} />}
 
       {changingParent && (
         <ChangeParentFlow
@@ -480,7 +465,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
           onClose={() => setOperation(null)}
           onDone={(person) => {
             afterOperation('staff', 'Đã phân công nhân sự', `${person.name} phụ trách ${area.code}.`);
-            selectTab('nhan-su');
+            selectTab('tong-quan');
           }}
         />
       )}
@@ -530,6 +515,9 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
           chain={chain}
           items={children}
           records={records.state}
+          canViewPrices={canViewPrices}
+          canViewContracts={canViewContracts}
+          canViewHistory={canViewHistory}
           onClose={() => setExporting(false)}
           onExported={(at) => {
             setExporting(false);
@@ -600,42 +588,43 @@ function ResultBanners({ area, parent, state }: { area: Area; parent: Area | nul
   );
 }
 
-/** 13.1 · Thẻ tóm tắt số phân khu, bảng giá, hợp đồng, sản lượng; số liệu liên kết chưa tải xong thì hiển thị "…". */
-function OverviewSummary({ items, records }: { items: Area[]; records: AreaRecordsState }) {
-  const today = todayIso();
+function OverviewSummary({ childCount, records, canViewPrices, canViewContracts, onSelect }: {
+  childCount: number;
+  records: AreaRecordsState;
+  canViewPrices: boolean;
+  canViewContracts: boolean;
+  onSelect: (tab: TabKey) => void;
+}) {
   const prices = records.priceLists;
   const contracts = records.contracts;
-  const countLists = (match: (p: AreaPriceList) => boolean) =>
-    prices.status === 'ok' ? new Set(prices.data.filter(match).map((p) => p.code)).size : null;
-  const activePrices = countLists((p) => p.status === 'active');
-  const upcomingPrices = countLists((p) => p.status === 'approved' && p.from > today);
-  const summary = contracts.status === 'ok' ? contracts.data?.summary : undefined;
-
-  const pending = (state: { status: string }, value: ReactNode) => (state.status === 'ok' ? value : state.status === 'error' ? '—' : '…');
+  const services = records.services;
+  const loadingValue = (status: string) => status === 'error' ? '—' : '…';
+  const metrics: { tab: TabKey; label: string; value: ReactNode; note: string }[] = [
+    { tab: 'phan-khu-con', label: 'Phân khu', value: childCount, note: 'Trực thuộc' },
+    { tab: 'dich-vu', label: 'Dịch vụ', value: services.status === 'ok' ? services.data.length : loadingValue(services.status), note: 'Được phép cung cấp' },
+  ];
+  if (canViewPrices) metrics.push({
+    tab: 'bang-gia', label: 'Bảng giá', note: 'Đang áp dụng',
+    value: prices.status === 'ok' ? new Set(prices.data.filter(price => price.status === 'active').map(price => price.code)).size : loadingValue(prices.status),
+  });
+  if (canViewContracts) metrics.push({
+    tab: 'hop-dong', label: 'Hợp đồng', note: 'Đang khai thác',
+    value: contracts.status === 'ok' ? contracts.data?.summary.active ?? '—' : loadingValue(contracts.status),
+  });
 
   return (
-    <div className="summary-cards">
-      <SummaryCard
-        label="Phân khu con"
-        value={items.length}
-        note={items.length ? items.map((c) => c.name).join(', ') : 'Chưa có phân khu con'}
-        icon="layers"
-      />
-      <SummaryCard
-        label="Bảng giá đang hiệu lực"
-        value={pending(prices, activePrices)}
-        note={prices.status === 'error' ? 'Không tải được dữ liệu bảng giá' : `${upcomingPrices ?? 0} bảng giá sắp hiệu lực`}
-        icon="file"
-      />
-      <SummaryCard
-        label="Hợp đồng đang khai thác"
-        value={pending(contracts, summary?.active ?? '—')}
-        note={summary ? `${summary.expiring} hợp đồng hết hạn ≤ 30 ngày` : 'Không có dữ liệu hợp đồng'}
-        icon="list"
-      />
-      <SummaryCard label="Sản lượng kỳ gần nhất" value="—" note="Chưa có dữ liệu" icon="activity" />
+    <div className="area-overview-metrics">
+      {metrics.map(metric => <button key={metric.tab} type="button" onClick={() => onSelect(metric.tab)}>
+        <span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.note}</small>
+      </button>)}
     </div>
   );
+}
+
+function AreaTreeLabel({ area, current }: { area: Area; current?: boolean }) {
+  const info = <><strong>{area.name}</strong><small>{area.code}</small></>;
+  return current ? <span className="area-profile-tree__label area-profile-tree__label--current" aria-current="page">{info}</span>
+    : <Link className="area-profile-tree__label" to={ROUTES.areaDetail(area.code)}>{info}</Link>;
 }
 
 function DetailItem({ label, value, wide, changed }: { label: string; value: ReactNode; wide?: boolean; changed?: boolean }) {

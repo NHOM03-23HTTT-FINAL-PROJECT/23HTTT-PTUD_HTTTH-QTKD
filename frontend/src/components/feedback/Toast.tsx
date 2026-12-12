@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Icon } from '@/components/icon/Icon';
+import { NotificationToast, type AlertTone } from './Alert';
 import './Toast.css';
 
 type ToastMessage = {
@@ -7,6 +7,7 @@ type ToastMessage = {
   title: string;
   description?: string;
   appearance?: 'output-decision';
+  tone?: AlertTone;
 };
 
 type ToastContextValue = {
@@ -34,7 +35,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="toast-region" aria-live="polite">
+      <div className="toast-region" id="app-toast-region">
         {toasts.map((toast) => (
           <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} />
         ))}
@@ -49,17 +50,9 @@ function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: 
     return () => window.clearTimeout(timer);
   }, [toast.id, onDismiss]);
 
-  return (
-    <div className={toast.appearance ? `toast toast--${toast.appearance}` : 'toast'} role="status" onClick={() => onDismiss(toast.id)}>
-      <span className="toast__icon">
-        <Icon name="check" size={toast.appearance === 'output-decision' ? 18 : 20} />
-      </span>
-      <div className="toast__text">
-        <p className="toast__title">{toast.title}</p>
-        {toast.description && <p className="toast__description">{toast.description}</p>}
-      </div>
-    </div>
-  );
+  return <NotificationToast tone={toast.tone ?? 'success'} title={toast.title} onDismiss={() => onDismiss(toast.id)}>
+    {toast.description}
+  </NotificationToast>;
 }
 
 export function useToast() {

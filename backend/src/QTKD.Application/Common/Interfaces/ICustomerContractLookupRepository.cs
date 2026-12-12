@@ -16,7 +16,7 @@ public sealed record ContractPeriodFilter(ContractStatus? Status, DateOnly? From
 /// <summary>Customers, contracts and appendices reached through the actor's contract scope.</summary>
 public interface ICustomerContractLookupRepository
 {
-    Task<(LookupCustomerRow[] Items, int Total)> CustomersAsync(Actor actor, string term, int page, int size, CancellationToken ct);
+    Task<(LookupCustomerRow[] Items, int Total)> CustomersAsync(Actor actor, string term, int page, int size, CancellationToken ct, string[]? statuses = null, string? sort = null, bool descending = false);
     Task<LookupCustomer?> CustomerAsync(Actor actor, string code, CancellationToken ct);
     Task<LookupContractRow[]> ContractsAsync(Actor actor, Guid customer, ContractPeriodFilter filter, CancellationToken ct);
     Task<LookupContractRow?> ContractAsync(Actor actor, Guid customer, string contractCode, CancellationToken ct);

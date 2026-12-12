@@ -34,7 +34,12 @@ public sealed class PaymentCancellationService(IPaymentCancellationRepository re
         var period = string.IsNullOrWhiteSpace(query.Period) ? null : query.Period.Trim();
         if (period is not null && !Regex.IsMatch(period, "^[0-9]{4}-(0[1-9]|1[0-2])$", RegexOptions.CultureInvariant))
             throw new BusinessException("INVALID_QUERY", 400);
-        var (items, total) = await repository.SearchAsync(new(status, (query.Q ?? "").Trim().ToLowerInvariant(), period, page, size), ct);
+        var selected = query.Statuses ?? [];
+        if (selected.Length > 20 || selected.Any(value => !Enum.GetNames<PaymentStatus>().Contains(value)) ||
+            query.Sort is not (null or "" or "contract" or "period" or "customer" or "total" or "date" or "status"))
+            throw new BusinessException("INVALID_QUERY", 400);
+        var (items, total) = await repository.SearchAsync(new(status, (query.Q ?? "").Trim().ToLowerInvariant(), period, page, size,
+            selected.Length == 0 ? null : selected.Select(Enum.Parse<PaymentStatus>).ToArray(), query.Sort, query.Descending), ct);
         return new(items.Select(Item).ToArray(), total, page, size);
     }
 

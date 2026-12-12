@@ -10,10 +10,12 @@
 .review-panel__head h2 { font-size: 15px; font-weight: 600; }
 .review-panel__head p, .review-panel__text { font-size: 12px; color: var(--text-secondary); }
 .review-panel__actions .btn { white-space: normal; }
-.review-panel__previous { padding: 10px 12px; border-radius: 8px; background: var(--bg-subtle); font-size: 12px; }
+.review-panel__previous { padding-block: 10px; border-block: 1px solid var(--border-default); font-size: 13px; }
 .review-panel__previous summary { cursor: pointer; font-weight: 600; }
 .review-panel__previous > div { display: grid; gap: 2px; margin-top: 8px; overflow-wrap: anywhere; }
 .review-panel__previous span { color: var(--text-secondary); white-space: pre-wrap; }
+.review-panel__previous time { font-size: 12px; color: var(--text-secondary); }
+.review-panel__previous p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .review-panel__decisions { display: grid; gap: 6px; }
 .review-option {
   display: flex;
@@ -34,6 +36,23 @@
 .review-option--reject.review-option--selected { border-color: var(--danger); background: var(--danger-soft); }
 .review-option--reject input { accent-color: var(--danger); }
 .review-option:has(input:disabled) { opacity: .6; cursor: default; }
+.review-panel--manager { border-color: var(--border-default); }
+.review-panel--manager .review-option { border: 0; padding: 6px 0; background: transparent; }
+
+.dialog.approval-confirm-dialog { max-height: calc(100dvh - 32px); }
+.approval-confirm-dialog > :is(.dialog__header, .dialog__actions) { flex-shrink: 0; }
+.approval-confirm-dialog__body { display: grid; gap: 16px; min-height: 0; overflow: auto; }
+.approval-confirm-dialog__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.approval-confirm-dialog__summary dt { font-size: 12px; color: var(--text-secondary); }
+.approval-confirm-dialog__summary dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.approval-confirm-dialog__comment { padding-block: 12px; border-block: 1px solid var(--border-default); }
+.approval-confirm-dialog__comment h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.approval-confirm-dialog__comment p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .review-panel .review-coordination__head,
 .review-panel .review-coordination .review-panel__actions {
   display: flex;

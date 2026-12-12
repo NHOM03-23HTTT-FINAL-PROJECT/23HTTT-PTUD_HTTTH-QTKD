@@ -68,6 +68,12 @@
 }
 
 .account-menu__signed-in {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 4px 10px 10px;
   font-size: 12px;
   color: var(--text-muted);
 }

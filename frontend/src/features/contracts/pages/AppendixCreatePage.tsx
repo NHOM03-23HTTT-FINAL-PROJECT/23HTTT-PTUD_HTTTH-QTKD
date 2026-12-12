@@ -1,3 +1,6 @@
+import { ContractManagementCard } from '../components/ContractManagementCard';
+import { ContractSidebar } from '../components/ContractRelatedRecords';
+import { useContractStepScroll } from '../hooks/useContractStepScroll';
 import { cloneElement, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { renewalsApi } from '../api/renewalsApi';
@@ -6,7 +9,6 @@ import { Button } from '@/components/button/Button';
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
-import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { useFormDraft } from '@/hooks/useFormDraft';
@@ -64,6 +66,7 @@ function CreateForm({ options, owner, canCreate, breadcrumb, reload }: { options
   }));
   const form = useAppendixDraftForm(blank);
   const formRef = useRef<HTMLFormElement>(null);
+  useContractStepScroll(formRef);
   const request = useRef<{ payload: string; key: string } | null>(null);
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -117,15 +120,21 @@ function CreateForm({ options, owner, canCreate, breadcrumb, reload }: { options
       const anchor = (event.target as HTMLElement).closest('a');
       if (anchor && form.dirty) { event.preventDefault(); destination.current = anchor.pathname; setLeave('cancel'); }
     } })}
-    <div className="page-header"><div className="page-header__title"><h1>Tạo phụ lục hợp đồng</h1><p>{options.parent.code} · Phụ lục mới · Trường có dấu * là bắt buộc. Hợp đồng gốc chỉ đọc và không bị thay đổi.</p></div><div className="page-header__actions"><DraftNote draft={autosave} /><Button variant="secondary" disabled={saving} onClick={() => { destination.current = null; if (form.dirty) setLeave('cancel'); else back(); }}>Hủy</Button><Button type="submit" form={FORM_ID} disabled={disabled}>{saving ? 'Đang lưu…' : 'Lưu nháp'}</Button></div></div>
+    <div className="page-header"><div className="page-header__title"><h1>Tạo phụ lục hợp đồng</h1><p>{options.parent.code} · Phụ lục mới · Trường có dấu * là bắt buộc. Hợp đồng gốc chỉ đọc và không bị thay đổi.</p></div></div>
     <DraftBanner draft={autosave} disabled={saving} />
     {(!canCreate || !parentAllowed) && <Alert tone="warning" title="Chưa thể tạo phụ lục">Tài khoản hoặc trạng thái hợp đồng gốc không còn cho phép tạo phụ lục.</Alert>}
     {failure && <Alert tone="danger" title="Chưa thể lưu phụ lục" action={failure.conflict ? <button type="button" className="alert__link" disabled={saving} onClick={() => form.dirty ? setLeave('reload') : reload()}>Tải lại dữ liệu mới nhất</button> : <button type="button" className="alert__link" disabled={saving} onClick={() => void save()}>Thử lại</button>}>{failure.message} Nội dung đã nhập được giữ nguyên.</Alert>}
     <div className="contract-layout"><form id={FORM_ID} ref={formRef} className="contract-card contract-form appendix-form" noValidate aria-busy={saving} onSubmit={event => void save(event)}><AppendixFormFields draft={form.draft} setField={form.setField} errors={form.errors} options={options} disabled={disabled} onServiceOptionsStateChange={setServiceOptions} /></form>
-      <aside className="contract-layout__side"><section className="side-card"><h2 className="side-card__title">Thông tin quản lý</h2><p className="side-card__subtitle">Hệ thống ghi nhận khi lưu nháp.</p><div className="side-card__item"><span className="side-card__label">Mã phụ lục</span><span className="side-card__value">Hệ thống cấp khi lưu</span></div><div className="side-card__item"><span className="side-card__label">Trạng thái</span><StatusBadge label="Nháp" tone="neutral" /></div><div className="side-card__item"><span className="side-card__label">Người phụ trách</span><span className="side-card__value">{owner}</span></div><div className="side-card__item"><span className="side-card__label">Hợp đồng gốc</span><Link to={ROUTES.contractDetail(options.parent.code)} onClick={event => { if (form.dirty) { event.preventDefault(); destination.current = null; setLeave('cancel'); } }}>{options.parent.code}</Link></div></section>
-      <section className="side-card contract-attachment-locked"><div className="contract-side-title"><h2 className="side-card__title">Tệp đính kèm</h2><Icon name="lock" size={16} /></div><p>Bổ sung được sau khi phụ lục đã lưu và có mã định danh.</p><button type="button" className="file-upload__button" disabled>+ Tải tệp lên</button></section>
-      <section className="side-card"><h2 className="side-card__title">Kiểm tra khi lưu</h2><ul className="side-card__notes"><li>Quyền tạo phụ lục và trạng thái hợp đồng gốc.</li><li>Dữ liệu hợp lệ theo từng loại điều chỉnh.</li><li>Kiểm tra xung đột hiệu lực, gia hạn và dịch vụ giữa các phụ lục.</li></ul></section></aside>
+      <ContractSidebar records={{ code: options.parent.code, contractId: options.parent.id }} onNavigate={path => { destination.current = path; if (form.dirty) setLeave("cancel"); else navigate(path); }}><ContractManagementCard description="Hệ thống ghi nhận khi lưu nháp." fields={[
+        ['Mã phụ lục', 'Hệ thống cấp khi lưu'],
+        ['Trạng thái', <StatusBadge label="Nháp" tone="neutral" />],
+        ['Người phụ trách', owner],
+        ['Hợp đồng gốc', <Link to={ROUTES.contractDetail(options.parent.code)} onClick={event => { if (form.dirty) { event.preventDefault(); destination.current = null; setLeave('cancel'); } }}>{options.parent.code}</Link>],
+      ]} />
+      <section className="side-card contract-attachment-locked"><div className="contract-section__title-row contract-side-title"><h2 className="side-card__title">Tệp đính kèm</h2><button type="button" className="file-upload__button" disabled>Thêm tệp</button></div><p>Bổ sung được sau khi phụ lục đã lưu và có mã định danh.</p></section>
+      <section className="side-card"><h2 className="side-card__title">Kiểm tra khi lưu</h2><ul className="side-card__notes"><li>Quyền tạo phụ lục và trạng thái hợp đồng gốc.</li><li>Dữ liệu hợp lệ theo từng loại điều chỉnh.</li><li>Kiểm tra xung đột hiệu lực, gia hạn và dịch vụ giữa các phụ lục.</li></ul></section></ContractSidebar>
     </div>
+    <div className="contract-form-actions"><DraftNote draft={autosave} /><Button variant="secondary" disabled={saving} onClick={() => { destination.current = null; if (form.dirty) setLeave('cancel'); else back(); }}>Hủy</Button><Button type="submit" form={FORM_ID} disabled={disabled}>{saving ? 'Đang lưu…' : 'Lưu nháp'}</Button></div>
     {leave && <Dialog title={leave === 'reload' ? 'Tải lại dữ liệu hợp đồng?' : 'Rời biểu mẫu tạo phụ lục?'} width={480} initialFocus="first" onClose={() => setLeave(null)} actions={<><Button variant="secondary" onClick={() => setLeave(null)}>Tiếp tục nhập</Button><Button variant="danger" onClick={() => { if (leave === 'reload') void autosave.discard().then(reload); else back(); }}>{leave === 'reload' ? 'Bỏ thay đổi và tải lại' : 'Rời biểu mẫu'}</Button></>}><p className="dialog__body">{leave === 'reload' ? 'Nội dung đã nhập chưa được lưu. Tiếp tục thao tác sẽ bỏ các thay đổi này.' : 'Thông tin đã nhập được giữ trong bản nháp của bạn; mở lại Thêm phụ lục để tiếp tục. Hệ thống chưa tạo phụ lục.'}</p></Dialog>}
   </>;
 }

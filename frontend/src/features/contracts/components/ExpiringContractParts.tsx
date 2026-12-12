@@ -1,64 +1,6 @@
 import { useEffect, useState } from 'react';
-import { DataTable, type Column } from '@/components/data-table/DataTable';
-import { Alert } from '@/components/feedback/Alert';
 import { customersApi } from '@/features/customers/api/customersApi';
 import type { Customer } from '@/features/customers/types/customer';
-import { formatDateTime } from '@/utils/format';
-import { contractsApi } from '../api/contractsApi';
-import { ContractActionError, type LockedVolumePeriod } from '../types/contract';
-
-type VolumeRow = { period: string; lockedAt: string; service: string; unit: string; quantity: number };
-
-const VOLUME_COLUMNS: Column<VolumeRow>[] = [
-  { key: 'period', header: 'Kỳ', width: 90, render: (row) => row.period.split('-').reverse().join('/') },
-  { key: 'service', header: 'Dịch vụ', render: (row) => row.service },
-  { key: 'unit', header: 'Đơn vị', width: 100, render: (row) => row.unit },
-  { key: 'quantity', header: 'Số lượng', width: 110, align: 'end', render: (row) => row.quantity.toLocaleString('vi-VN') },
-  { key: 'lockedAt', header: 'Chốt lúc', width: 150, render: (row) => formatDateTime(row.lockedAt) },
-];
-
-type VolumeLoad =
-  | { kind: 'loading' | 'forbidden' | 'error' }
-  | { kind: 'ok'; periods: LockedVolumePeriod[] };
-
-export function ContractPerformance({ code }: { code: string }) {
-  const [load, setLoad] = useState<VolumeLoad>({ kind: 'loading' });
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setLoad({ kind: 'loading' });
-    contractsApi
-      .lockedVolumes(code)
-      .then(({ periods }) => active && setLoad({ kind: 'ok', periods }))
-      .catch((error) => active && setLoad({ kind: error instanceof ContractActionError && error.code === 'FORBIDDEN' ? 'forbidden' : 'error' }));
-    return () => {
-      active = false;
-    };
-  }, [code, retry]);
-
-  return (
-    <section className="contract-card contract-section contract-performance">
-      <h2>Tình hình thực hiện</h2>
-      <h3>Sản lượng · các kỳ đã khóa (bản chốt mới nhất)</h3>
-      {load.kind === 'loading' && <p className="contract-loading" role="status">Đang tải sản lượng…</p>}
-      {load.kind === 'forbidden' && <p className="side-card__subtitle">Bạn không có quyền xem.</p>}
-      {load.kind === 'error' && (
-        <Alert tone="danger" title="Không tải được sản lượng" action={<button type="button" className="alert__link" onClick={() => setRetry((n) => n + 1)}>Tải lại</button>}>
-          Các thông tin khác của hợp đồng vẫn hiển thị.
-        </Alert>
-      )}
-      {load.kind === 'ok' && (load.periods.length === 0
-        ? <p className="side-card__subtitle">Chưa có sản lượng đã khóa.</p>
-        : <DataTable
-            columns={VOLUME_COLUMNS}
-            rows={load.periods.flatMap((p) => p.lines.map((line) => ({ ...line, period: p.billingPeriod, lockedAt: p.lockedAt })))}
-            rowKey={(row) => JSON.stringify([row.period, row.service, row.unit])}
-          />)}
-      <h3>Công nợ</h3>
-      <p className="side-card__subtitle">Chưa có nguồn dữ liệu công nợ.</p>
-    </section>
-  );
-}
 
 export function CustomerContactCard({ customerCode }: { customerCode: string }) {
   const [customer, setCustomer] = useState<Customer | null>(null);

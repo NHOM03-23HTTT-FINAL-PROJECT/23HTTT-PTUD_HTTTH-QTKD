@@ -69,3 +69,34 @@
 .btn:disabled {
   cursor: not-allowed;
 }
+
+[data-ui-theme='contract'] .btn {
+  min-height: var(--button-height);
+  padding: 0 14px;
+  border-radius: var(--button-radius);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+[data-ui-theme='contract'] .btn--secondary {
+  border-color: var(--accent-strong);
+  background: transparent;
+  color: var(--accent-strong);
+}
+
+[data-ui-theme='contract'] .btn--ghost {
+  min-height: var(--button-compact-height);
+  padding-inline: 6px;
+}
+
+[data-ui-theme='contract'] .btn--danger-outline { background: transparent; }
+[data-ui-theme='contract'] .btn:hover:not(:disabled):is(.btn--secondary, .btn--danger-outline) { background: var(--bg-subtle); }
+[data-ui-theme='contract'] .btn:disabled { opacity: 0.5; }
+
+.btn.btn--icon {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+}

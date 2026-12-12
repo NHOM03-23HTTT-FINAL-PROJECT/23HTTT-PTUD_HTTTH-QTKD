@@ -44,6 +44,7 @@ export function useContractDraftForm(initial: ContractDraft) {
     ...clientErrors,
     ...serverErrors,
     serviceAreas: { ...clientErrors.serviceAreas, ...serverErrors.serviceAreas },
+    serviceQuantities: { ...clientErrors.serviceQuantities, ...serverErrors.serviceQuantities },
   };
 
   function setField<K extends keyof ContractDraft>(field: K, value: ContractDraft[K]) {
@@ -110,12 +111,15 @@ export function useContractDraftForm(initial: ContractDraft) {
       serviceAreas: Object.fromEntries(
         Object.entries(current.serviceAreas ?? {}).filter(([key]) => key !== id),
       ),
+      serviceQuantities: Object.fromEntries(
+        Object.entries(current.serviceQuantities ?? {}).filter(([key]) => key !== id),
+      ),
     }));
   }
 
   function chooseService(id: string, code: string) {
     const service = options.services.find((item) => item.serviceCode === code);
-    if (service) updateService(id, { ...service, areaCode: '' });
+    if (service) updateService(id, { ...service, areaCode: '', estimatedQuantity: null });
   }
 
   function removeService(id: string) {

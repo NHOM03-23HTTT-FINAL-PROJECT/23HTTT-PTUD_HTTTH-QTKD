@@ -1,5 +1,11 @@
+import { CheckboxFilter, ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
+import { sortRows } from '@/components/data-table/sortRows';
+import type { TableSort } from '@/components/data-table/DataTable';
+import { ContractWorkspaceTabs } from '../components/ContractWorkspaceTabs';
+import { Icon } from '@/components/icon/Icon';
+import { ContractSidebar } from '../components/ContractRelatedRecords';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useUnsavedChanges } from '@/app/providers/SessionProvider';
 import { Alert } from '@/components/feedback/Alert';
@@ -128,11 +134,23 @@ const columns: Column<ExitCase>[] = [
 
 export function ContractExitListPage() {
   const { user } = useAuth();
-  const stage = exitStage(user?.primaryRole.code);
+  if (user?.departmentInfo.workspace === 'phap-che' && user.permissions.has('approvals.review-legal')) {
+    return <Navigate replace to={ROUTES.approvalLegal + '?tab=exits'} />;
+  }
+  return <ContractExitQueue />;
+}
+
+export function ContractExitQueue({ legal = false, onCount }: { legal?: boolean; onCount?: (count: number) => void }) {
+  const { user, can } = useAuth();
+  const stage = legal ? 'legal' : exitStage(user?.primaryRole.code);
   const [rows, setRows] = useState<ExitCase[] | null>(null);
   const [error, setError] = useState<unknown>();
   const [reload, setReload] = useState(0);
-  const [filter, setFilter] = useState('all');
+  const [filters, setFilters] = useState<string[]>([]);
+  const [kind, setKind] = useState('');
+  const [draft, setDraft] = useState('');
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<TableSort>();
   useEffect(() => {
     const controller = new AbortController();
     setError(undefined);
@@ -144,35 +162,67 @@ export function ContractExitListPage() {
     });
     return () => controller.abort();
   }, [reload, user?.id]);
-  const filtered = rows?.filter(row => {
+  const scopedRows = legal ? rows?.filter(row => row.tasks.some(task => task.stage === 'legal')) : rows;
+  const count = scopedRows?.length;
+  useEffect(() => { if (count !== undefined) onCount?.(count); }, [count, onCount]);
+  const keyword = legal ? draft.trim().toLocaleLowerCase('vi') : search;
+  const filtered = scopedRows?.filter(row => {
     const currentTask = stage ? row.tasks.find(task => task.stage === stage) : undefined;
     const status = stage ? currentTask?.status : row.status;
-    return status && (filter === 'all' || (filter === 'confirmed' ? ['confirmed', 'ready'].includes(status) : !['confirmed', 'ready'].includes(status)));
+    return status && (!kind || kind === row.kind) && (!filters.length || filters.includes(['confirmed', 'ready'].includes(status) ? 'confirmed' : 'open')) &&
+      (!keyword || [row.code, row.contractCode, row.customerName].some(value => value.toLocaleLowerCase('vi').includes(keyword)));
   });
   return <>
-    <Header title={stage ? STAGE_NAMES[stage] : 'Hồ sơ hủy ngang / chấm dứt'} description="Theo dõi hồ sơ và các yêu cầu trong phạm vi của bạn.">
-      <Button variant="secondary" onClick={() => { setError(undefined); setReload(n => n + 1); }}>Làm mới</Button>
+    {!legal && <><Header title={stage ? STAGE_NAMES[stage] : 'Hồ sơ hủy ngang / chấm dứt'} description="Theo dõi hồ sơ và các yêu cầu trong phạm vi của bạn.">
+      <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" onClick={() => { setError(undefined); setReload(n => n + 1); }}><Icon name="refresh" size={16} /></Button>
+      {user?.departmentInfo.workspace === "kinh-doanh" && can("contracts.create") && (
+        <ButtonLink to={ROUTES.contractCreate}><Icon name="file-plus" size={16} /> Tạo hợp đồng</ButtonLink>
+      )}
     </Header>
+    <ContractWorkspaceTabs active="exits" /></>}
     <Failure error={error} />
     <section className="contract-card" aria-busy={!rows && !error}>
-      <div className="contract-filters"><SelectField label="Trạng thái" placeholder="Chọn trạng thái" value={filter} onChange={setFilter} options={[
-        { value: 'all', label: 'Tất cả' }, { value: 'open', label: 'Cần xử lý' }, { value: 'confirmed', label: 'Đã xác nhận' },
-      ]} /></div>
-      {!rows && !error ? <p role="status" className="contract-loading">Đang tải hồ sơ…</p> : <DataTable
-        columns={stage ? columns.map(column => column.key === 'status' ? {
+      <ListFilters onSearch={legal ? undefined : event => { event.preventDefault(); setSearch(draft.trim().toLocaleLowerCase("vi")); }} search={
+        <input className="price-input" type="search" aria-label="Tìm hồ sơ" placeholder="Tìm mã hồ sơ, hợp đồng hoặc khách hàng" value={draft} onChange={event => setDraft(event.target.value)} />
+      }>
+        {legal && <SingleChoiceFilter label="Loại hồ sơ" value={kind} onChange={setKind}
+          options={[{ value: '', label: 'Loại hồ sơ' }, ...Object.entries(KINDS).map(([value, label]) => ({ value, label }))]} />}
+        <CheckboxFilter label={legal ? 'Trạng thái xác nhận' : 'Trạng thái'} value={filters} onChange={setFilters} options={[
+          { value: "open", label: "Cần xử lý" }, { value: "confirmed", label: "Đã xác nhận" },
+        ]} />
+      </ListFilters>
+      {legal && rows && <div className="contract-results__header contract-results__header--row">
+        <h2>{filtered?.length ?? 0} đề nghị</h2>
+        <SingleChoiceFilter label="Sắp xếp" value={sort?.key === 'date' && !sort.descending ? 'asc' : 'desc'}
+          onChange={value => setSort({ key: 'date', descending: value === 'desc' })}
+          options={[{ value: 'desc', label: 'Ngày giảm dần' }, { value: 'asc', label: 'Ngày tăng dần' }]} />
+      </div>}
+      {!rows && !error ? <p role="status" className="contract-loading">Đang tải hồ sơ…</p> : <DataTable openRowLink
+        columns={legal ? [
+          ...columns.filter(column => column.key !== 'contract' && column.key !== 'status'),
+          { key: 'contract', header: 'Hợp đồng', render: row => row.contractCode },
+          { key: 'customer', header: 'Khách hàng', render: row => row.customerName },
+          { key: 'status', header: 'Trạng thái xác nhận', render: row => {
+            const task = row.tasks.find(item => item.stage === 'legal');
+            return <ExitBadge status={task?.status ?? row.status} task={task} />;
+          } },
+        ] : stage ? columns.map(column => column.key === 'status' ? {
           ...column, render: (row: ExitCase) => <ExitBadge status={row.tasks.find(task => task.stage === stage)?.status ?? row.status} task={row.tasks.find(task => task.stage === stage)} />,
-        } : column) : columns} rows={filtered ?? []} rowKey={row => row.code} emptyText="Không có hồ sơ trong phạm vi này." />}
+        } : column) : columns} sortableKeys={legal ? ['code', 'kind', 'contract', 'customer', 'date', 'status'] : columns.map(column => column.key)} sort={sort} onSort={setSort}
+        rows={sortRows(filtered ?? [], sort ?? (legal ? { key: 'date', descending: true } : undefined), { code: row => row.code, kind: row => KINDS[row.kind], contract: row => row.contractCode,
+          customer: row => row.customerName, date: row => row.effectiveOn, status: row => stage ? row.tasks.find(task => task.stage === stage)?.status ?? row.status : row.status })} rowKey={row => row.code} emptyText="Không có hồ sơ trong phạm vi này." />}
     </section>
   </>;
 }
 
 function ParentSummary({ record }: { record: ExitOptions }) {
-  return <ContractSection title="Thông tin hợp đồng gốc"><dl className="contract-summary">
+  return <ContractSection title="1. Hợp đồng gốc"><dl className="contract-summary">
     <Summary label="Mã hợp đồng" value={record.code} />
     <Summary label="Tên hợp đồng" value={record.title} />
     <Summary label="Khách hàng" value={record.customerName} />
     <Summary label="Ngày ký" value={showDate(record.signedOn)} />
-    <Summary label="Thời gian hiệu lực" value={`${showDate(record.startDate)} – ${showDate(record.endDate)}`} />
+    <Summary label="Bắt đầu hiệu lực" value={showDate(record.startDate)} />
+    <Summary label="Kết thúc hiệu lực" value={showDate(record.endDate)} />
     <Summary label="Trạng thái" value={documentBadge(record.status).label} />
   </dl></ContractSection>;
 }
@@ -184,9 +234,13 @@ function Notice({ draft, required }: { draft: ExitDraft; required?: number | nul
   if (haveActual && actual < 0) return <Alert tone="danger" title="Ngày chấm dứt chưa hợp lệ">Ngày chấm dứt phải bằng hoặc sau ngày đề nghị.</Alert>;
   if (!haveActual) return null;
   const warning = required != null && actual < required;
-  return <Alert tone={warning ? 'warning' : 'info'} title="Thời hạn báo trước">
-    {required != null ? `Theo hợp đồng: ${required} ngày. ` : ''}Báo trước thực tế: {actual} ngày.
-  </Alert>;
+  return <div className="contract-exit-notice">
+    <dl className="contract-summary">
+      <Summary label="Báo trước tối thiểu" value={required == null ? "—" : required + " ngày"} />
+      <Summary label="Báo trước thực tế" value={actual + " ngày"} />
+    </dl>
+    {warning && <p role="status"><Icon name="alert" size={14} /> Chưa đáp ứng thời hạn báo trước.</p>}
+  </div>;
 }
 
 type DraftErrors = Partial<Record<'title' | 'requestingParty' | 'requestedOn' | 'effectiveOn' | 'reason', string>>;
@@ -195,12 +249,16 @@ type DraftScope = { signedOn?: string | null; startDate: string; endDate: string
 function DraftFields({ draft, onChange, busy, required, errors = {} }: { draft: ExitDraft; onChange: (draft: ExitDraft) => void; busy: boolean; required?: number | null; errors?: DraftErrors }) {
   const change = (field: keyof ExitDraft, value: string) => onChange({ ...draft, [field]: value });
   const cancellation = draft.kind === 'cancellation';
-  return <ContractSection title="Thông tin đề nghị">
+  return <ContractSection title="2. Thông tin đề nghị">
     <div className="contract-grid">
-      <InputField label="Tên hồ sơ" required maxLength={500} value={draft.title} disabled={busy} error={errors.title}
-        hint={cancellation ? 'Ví dụ: Hủy ngang HĐ 2026/015 do khách hàng thay đổi kế hoạch.' : 'Ví dụ: Chấm dứt trước hạn HĐ 2025/120 theo đề nghị của khách hàng.'}
-        onChange={event => change('title', event.target.value)} />
-      <SelectField label="Bên đề nghị" required value={draft.requestingParty} disabled={busy} placeholder="Chọn bên đề nghị" options={PARTIES} error={errors.requestingParty} onChange={value => change('requestingParty', value)} />
+      <div className="contract-span-2"><InputField label="Tên hồ sơ" required maxLength={500} value={draft.title} disabled={busy} error={errors.title}
+        onChange={event => change('title', event.target.value)} /></div>
+      <fieldset className="contract-span-2 contract-exit-party">
+        <legend>Bên đề nghị <span className="field__required">*</span></legend>
+        {PARTIES.map(party => <label key={party.value}><input type="radio" name="exit-requesting-party" value={party.value}
+          checked={draft.requestingParty === party.value} disabled={busy} required onChange={() => change("requestingParty", party.value)} /> {party.label}</label>)}
+        {errors.requestingParty && <p className="field__error">{errors.requestingParty}</p>}
+      </fieldset>
       <InputField type="date" label="Ngày nhận/lập đề nghị" required value={draft.requestedOn} max={todayIso()} disabled={busy} error={errors.requestedOn}
         hint="Ngày bên đề nghị gửi yêu cầu; không sau hôm nay." onChange={event => change('requestedOn', event.target.value)} />
       <InputField type="date" label={cancellation ? 'Ngày hủy dự kiến' : 'Ngày chấm dứt dự kiến'} required value={draft.effectiveOn} disabled={busy} error={errors.effectiveOn}
@@ -284,17 +342,36 @@ function CreateExit({ code, kind }: { code: string; kind: ExitKind }) {
     {options && draft && showErrors && <InvalidNotice count={Object.keys(draftErrors(draft, options)).length} />}
     {options && draft ? <form onSubmit={save} noValidate>
       <div className="contract-layout contract-layout--exit">
-        <div className="contract-card contract-form"><ParentSummary record={options} /><hr className="contract-divider" />
+        <div className="contract-card contract-form contract-exit-main"><ParentSummary record={options} />
           {options.existing ? <Alert tone="warning" title="Hợp đồng đã có hồ sơ đang xử lý"><Link to={exitDetail(options.existing.code)}>{options.existing.code}</Link></Alert>
             : <DraftFields draft={draft} onChange={setDraft} busy={busy} required={options.noticeRequiredDays} errors={showErrors ? draftErrors(draft, options) : undefined} />}
         </div>
-        <aside className="contract-layout__side"><section className="side-card"><h2 className="side-card__title">Quy trình xử lý</h2><ol>
-          <li>Kinh doanh lập hồ sơ nháp và gửi yêu cầu xác nhận.</li>
-          <li>Trưởng phòng Pháp chế và Trưởng phòng Khai thác phân công người xử lý (nhân viên xử lý ngay, không cần tiếp nhận); hai bộ phận xử lý song song: Pháp chế rà soát điều khoản và nghĩa vụ, Khai thác {kind === 'cancellation' ? 'tập hợp chi phí chuẩn bị vận hành' : 'chốt ngày ngừng dịch vụ và sản lượng'}.</li>
-          <li>Khi cả hai đã xác nhận, Kế toán xác nhận số tiền phải thu/phải trả.</li>
-          <li>Bộ phận nào cũng có thể yêu cầu Kinh doanh bổ sung hồ sơ hoặc đàm phán lại với khách hàng; Kinh doanh ghi kết quả đàm phán kèm tài liệu và hồ sơ quay về bộ phận đó.</li>
-          <li>Khi ba bộ phận đã xác nhận, Kinh doanh trình Giám đốc. Giám đốc được phân công tiếp nhận văn bản, rồi duyệt hoặc từ chối kèm lý do; sau khi duyệt, Kinh doanh tạo phiên ký với khách hàng.</li>
-        </ol></section></aside>
+        <ContractSidebar records={{ code }}>
+          <section className="side-card contract-exit-flow">
+            <h2 className="side-card__title">Quy trình xử lý</h2>
+            <ol>
+              <li aria-current="step"><strong>Kinh doanh</strong><p>Lập hồ sơ, gửi xác nhận</p></li>
+              <li><strong>Pháp chế &amp; Khai thác</strong><p>Xử lý song song</p>
+                <ul><li><strong>Pháp chế</strong><p>Điều khoản và nghĩa vụ</p></li>
+                  <li><strong>Khai thác</strong><p>{kind === "cancellation" ? "Chi phí chuẩn bị vận hành" : "Ngày ngừng dịch vụ và sản lượng"}</p></li></ul>
+              </li>
+              <li><strong>Kế toán</strong><p>Xác nhận khoản phải thu, phải trả</p></li>
+              <li><strong>Giám đốc</strong><p>Phê duyệt đề nghị</p></li>
+              <li><strong>Ký kết</strong><p>Kinh doanh tạo phiên ký với khách hàng</p></li>
+            </ol>
+            <details>
+              <summary>Chi tiết quy trình</summary>
+              <div className="contract-exit-flow__diagram" aria-label="Luồng xử lý hồ sơ">
+                <strong>Kinh doanh</strong>
+                <small>Xử lý song song</small>
+                <div><strong>Pháp chế</strong><strong>Khai thác</strong></div>
+                <small>Sau khi cả hai xác nhận</small>
+                <strong>Kế toán</strong><strong>Giám đốc</strong><strong>Ký kết</strong>
+              </div>
+              <p>Các bộ phận có thể yêu cầu Kinh doanh bổ sung hồ sơ hoặc đàm phán lại.</p>
+            </details>
+          </section>
+        </ContractSidebar>
       </div>
       <div className="page-header__actions"><ButtonLink to={ROUTES.contractDetail(code)} variant="secondary">Hủy</ButtonLink>
         <Button type="submit" disabled={busy || !!options.existing}>Lưu nháp</Button></div>
@@ -601,8 +678,8 @@ function ExitDetail({ code }: { code: string }) {
       {reviewAction}
       {owner && doc?.status === 'approved' && <ButtonLink to={ROUTES.signing(doc.code, 'exit')}>Gửi ký</ButtonLink>}
       {doc && ['signing', 'signed'].includes(doc.status) && <ButtonLink to={ROUTES.signingProgress(doc.code, 'exit')} variant="secondary">Theo dõi ký kết</ButtonLink>}
-      <ButtonLink to={EXIT_PATH} variant="secondary">Về danh sách</ButtonLink>
-      <Button variant="secondary" disabled={working} onClick={() => { setError(undefined); setReload(n => n + 1); }}>Làm mới</Button>
+
+      <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" disabled={working} onClick={() => { setError(undefined); setReload(n => n + 1); }}><Icon name="refresh" size={16} /></Button>
     </Header>
     <Failure error={error} />
     {reviewNotice}
@@ -641,7 +718,7 @@ function ExitDetail({ code }: { code: string }) {
         {(record.negotiations?.length ?? 0) > 0 && <><hr className="contract-divider" /><Negotiations record={record} owner={owner} working={working} pendingChanges={changeSinceSave} save={save} /></>}
         {task && <><hr className="contract-divider" /><StagePanel key={`${record.code}:${task.stage}:${reload}`} record={record} task={task} reload={reload} save={save} onRecordUpdated={setRecord} /></>}
       </div>
-      <aside className="contract-layout__side">
+      <ContractSidebar records={{ code: record.contractCode }}>
         {reviewCard}
         <section className="side-card"><h2 className="side-card__title">Tiến độ xác nhận</h2>
           <div className="side-card__item"><span className="side-card__label">Hồ sơ</span><ExitBadge status={record.status} /></div>
@@ -662,7 +739,7 @@ function ExitDetail({ code }: { code: string }) {
             event.target.value = '';
           }} />}
         </section>
-      </aside>
+      </ContractSidebar>
     </div>
   </>;
   if (!doc || !user) return page({});

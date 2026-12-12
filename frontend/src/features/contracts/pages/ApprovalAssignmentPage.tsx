@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
-import { SelectField } from '@/components/form/SelectField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { ApiError } from '@/lib/http/client';
-import { formatDateTime, formatMoney } from '@/utils/format';
+import { formatDateTime } from '@/utils/format';
+import { ROUTES } from '@/constants/routes';
 import { approvalApi, type AssignmentCandidate, type AssignmentItem, type ReviewDocument, type ReviewStep } from '../api/approvalApi';
 import type { ApprovalStepKey } from '../types/contract';
 import './Contracts.css';
@@ -78,12 +79,19 @@ export function ApprovalAssignmentPage() {
     setItems((current) => current?.map((item) => (item.document.id === document.id ? { ...item, document } : item)) ?? null);
   }
 
+  const [params] = useSearchParams();
+  const selectedId = params.get('ho-so');
+  const selected = items?.find(item => item.document.id === selectedId);
   const columns: Column<AssignmentItem>[] = [
+    { key: 'code', header: 'Mã hồ sơ', width: 144, render: ({ document }) =>
+      <Link className="contract-list__code" to={{ search: new URLSearchParams({ 'ho-so': document.id }).toString() }}>{document.code || document.id}</Link> },
     {
       key: 'contract', header: 'Hồ sơ',
-      render: ({ document }) => <span className="contract-list__stack"><strong>{document.title}{document.documentType === 'appendix' && <> <StatusBadge label="Phụ lục" tone="info" /></>}{document.documentType === 'exit' && <> <StatusBadge label="Văn bản hủy ngang/chấm dứt" tone="info" /></>}</strong><small>{document.customerName} · lập bởi {document.ownerName} · {formatMoney(document.value)}</small></span>,
+      render: ({ document }) => document.title,
     },
-    { key: 'submitted', header: 'Trình lúc', width: 150, render: ({ document }) => <span className="contract-list__stack"><span>{formatDateTime(document.submittedAt)}</span><small>Lượt {document.roundNo}</small></span> },
+    { key: 'customer', header: 'Khách hàng', render: ({ document }) => document.customerName },
+    { key: 'submitted', header: 'Trình lúc', width: 160, render: ({ document }) => formatDateTime(document.submittedAt) },
+    { key: 'round', header: 'Lượt duyệt', width: 90, render: ({ document }) => document.roundNo },
     {
       key: 'steps', header: 'Bước bạn phụ trách',
       render: ({ document, managedSteps }) => (
@@ -94,11 +102,6 @@ export function ApprovalAssignmentPage() {
               <li key={step.id}>
                 <span className="contract-list__stack"><strong>{STEP_NAMES[step.key]}</strong><small>{step.assigneeName ?? 'Chưa có người duyệt'}</small></span>
                 <StatusBadge label={state.label} tone={state.tone} />
-                {canAssign(document, step) && (
-                  <Button onClick={() => { setNotice(null); setTarget({ document, step }); }}>
-                    Phân công
-                  </Button>
-                )}
               </li>
             );
           })}
@@ -113,12 +116,29 @@ export function ApprovalAssignmentPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Phân công người duyệt</h1>
-          <p>Chỉ hồ sơ đã đến bước của bộ phận bạn và đang chờ phân công. Mỗi bước được giao một lần, có thể tự nhận; người được giao không thay đổi.</p>
+          <p>Hồ sơ đang chờ bộ phận bạn phân công người duyệt.</p>
         </div>
       </div>
       {notice && <Alert tone="success" title="Đã phân công">{notice}</Alert>}
 
-      <section className="contract-results">
+      {selectedId && !loadError ? <section className="contract-results" aria-busy={!items}>
+        <div className="contract-results__header contract-results__header--row">
+          <h2>{selected?.document.title ?? (items ? 'Hồ sơ không còn trong hàng đợi' : 'Đang tải…')}</h2>
+          <Link to={ROUTES.approvalAssignments}>Quay lại</Link>
+        </div>
+        {selected && <div className="contract-results__message">
+          <dl className="contract-summary">
+            <div><dt>Mã hồ sơ</dt><dd>{selected.document.code || selected.document.id}</dd></div>
+            <div><dt>Khách hàng</dt><dd>{selected.document.customerName}</dd></div>
+            <div><dt>Người lập</dt><dd>{selected.document.ownerName}</dd></div>
+            <div><dt>Lượt duyệt</dt><dd>{selected.document.roundNo}</dd></div>
+          </dl>
+          <ul className="assignment-steps">{selected.document.steps.filter(step => selected.managedSteps.includes(step.key)).map(step => <li key={step.id}>
+            <span>{STEP_NAMES[step.key]}</span>
+            {canAssign(selected.document, step) && <Button onClick={() => { setNotice(null); setTarget({ document: selected.document, step }); }}>Phân công</Button>}
+          </li>)}</ul>
+        </div>}
+      </section> : <section className="contract-results">
         <div className="contract-results__header">
           <h2>{items ? `${rows.length} hồ sơ` : 'Đang tải…'}</h2>
         </div>
@@ -126,8 +146,8 @@ export function ApprovalAssignmentPage() {
         {items && !loadError && rows.length === 0 && (
           <div className="contract-results__message"><Alert tone="info" title="Không có hồ sơ cần phân công">Hồ sơ chưa đến lượt, đã có người được giao hoặc lượt duyệt đã kết thúc.</Alert></div>
         )}
-        {items && !loadError && rows.length > 0 && <DataTable columns={columns} rows={rows} rowKey={(item) => item.document.id} />}
-      </section>
+        {items && !loadError && rows.length > 0 && <DataTable openRowLink columns={columns} rows={rows} rowKey={(item) => item.document.id} />}
+      </section>}
 
       {target && (
         <AssignDialog
@@ -162,7 +182,8 @@ function AssignDialog({ target, onClose, onFailed, onAssigned }: { target: Targe
     return () => { active = false; };
   }, [document.id, step.key]);
 
-  async function confirm(selected = assigneeId) {
+  async function confirm() {
+    const selected = assigneeId;
     if (!selected || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -179,14 +200,12 @@ function AssignDialog({ target, onClose, onFailed, onAssigned }: { target: Targe
     }
   }
 
-  const canSelfAssign = user && candidates?.some(person => person.id === user.id);
   return (
     <Dialog
       title={`Phân công · ${STEP_NAMES[step.key]}`}
       icon="users" tone="info" width={520} initialFocus="first"
       onClose={busy ? () => undefined : onClose}
       actions={<><Button variant="secondary" disabled={busy} onClick={onClose}>Hủy</Button>
-        {canSelfAssign && <Button variant="secondary" disabled={busy} onClick={() => void confirm(user.id)}>Tự nhận</Button>}
         <Button disabled={busy || !assigneeId} onClick={() => void confirm()}>{busy ? 'Đang lưu…' : 'Phân công'}</Button></>}
     >
       <div className="dialog__body contract-dialog-summary">
@@ -199,11 +218,20 @@ function AssignDialog({ target, onClose, onFailed, onAssigned }: { target: Targe
         {!candidates && !error && <p>Đang tải danh sách người duyệt…</p>}
         {candidates && candidates.length === 0 && <Alert tone="warning" title="Không có người phù hợp">Không có người còn hoạt động, đúng vai trò và có quyền duyệt cho bước này.</Alert>}
         {candidates && candidates.length > 0 && (
-          <SelectField label="Người duyệt" required placeholder="Chọn người duyệt" value={assigneeId}
-            options={candidates.map((person) => ({ value: person.id, label: `${person.name} · ${person.title}` }))}
-            onChange={setAssigneeId} />
+          <fieldset className="approval-assignees" disabled={busy}>
+            <legend>Người duyệt <span className="field__required">*</span></legend>
+            <div className="approval-assignees__options">
+              {candidates.map(person => <label key={person.id} className={person.id === user?.id ? 'approval-assignees__self' : undefined}>
+                <input type="radio" name="approval-assignee" value={person.id} checked={assigneeId === person.id}
+                  onChange={() => setAssigneeId(person.id)} required />
+                <span><strong>{person.name} {person.id === user?.id && <small className="approval-assignee-me">Me</small>}</strong>
+                  <span>{person.title}</span>
+                </span>
+              </label>)}
+            </div>
+          </fieldset>
         )}
-        <p>Người lập hồ sơ không được duyệt. Sau khi phân công, người được giao không thay đổi và nhận thông báo để tiếp nhận hồ sơ.</p>
+        <p>Người được chọn sẽ nhận thông báo để tiếp nhận hồ sơ.</p>
       </div>
     </Dialog>
   );

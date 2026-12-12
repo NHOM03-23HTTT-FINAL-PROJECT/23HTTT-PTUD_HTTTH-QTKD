@@ -26,7 +26,8 @@ public sealed class PriceListsController(PriceListService service, PriceConfirma
         await service.Create(await actor.Get(ct), contractCode, request, ct);
 
     [HttpGet("price-lists")]
-    public async Task<object> List(CancellationToken ct) => await confirmation.List(await actor.Get(ct), ct);
+    public async Task<object> List(CancellationToken ct, [FromQuery] string? contractCode = null) =>
+        await confirmation.List(await actor.Get(ct), ct, contractCode);
 
     [HttpGet("price-lists/{code}")]
     public async Task<object> Get(string code, CancellationToken ct) => await confirmation.Get(await actor.Get(ct), code, ct);

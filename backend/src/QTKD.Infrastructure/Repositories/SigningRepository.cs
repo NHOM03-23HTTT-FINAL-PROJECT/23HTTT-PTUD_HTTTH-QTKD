@@ -228,15 +228,23 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
 
     public async Task<SigningSessionRecord?> SessionAsync(Guid documentId, Guid sessionId, CancellationToken ct)
     {
-        var session = await db.Set<SigningSession>().AsNoTracking().SingleOrDefaultAsync(s => s.ContractId == documentId && s.SigningSessionId == sessionId, ct);
-        if (session is null) return null;
+        var row = await db.Set<SigningSession>().AsNoTracking()
+            .Where(s => s.ContractId == documentId && s.SigningSessionId == sessionId)
+            .Select(s => new
+            {
+                Session = s,
+                RequestedByName = db.Set<UserAccount>().Where(u => u.UserId == s.SentBy).Select(u => u.FullName).FirstOrDefault()
+            }).SingleOrDefaultAsync(ct);
+        if (row is null) return null;
+        var session = row.Session;
         var evidence = await db.Set<SigningEvidence>().AsNoTracking().SingleOrDefaultAsync(e => e.SigningSessionId == sessionId, ct);
         if (evidence is null) return null; // Historical/demo sessions do not expose bearer signing pages.
         var deliveries = await db.Set<MailOutbox>().AsNoTracking().Where(m => m.SigningSessionId == sessionId)
             .OrderBy(m => m.Party).Select(m => new SigningMailData(m.Party, m.State, m.Attempts, m.SentAt)).ToListAsync(ct);
         return new(new(sessionId, session.Status.ToString(), session.CompanySignerId, evidence.CompanySignerName,
             session.CustomerSignerName, session.CustomerSignerEmail, session.SentAt, session.CustomerSignedAt, session.CompanySignedAt,
-            session.ResultAt, evidence.ExpiresAt, session.Reason, session.SignedFileId, deliveries), evidence);
+            session.ResultAt, evidence.ExpiresAt, session.Reason, session.SignedFileId, deliveries)
+            { RequestedByName = row.RequestedByName, SourceSnapshot = evidence.Snapshot }, evidence);
     }
 
     public async Task<(string Code, Guid SessionId)?> ResolveTokenAsync(string hash, CancellationToken ct)

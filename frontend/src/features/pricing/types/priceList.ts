@@ -110,6 +110,7 @@ export type SendPriceListInput =
 export type RecordResponseInput = { result: 'Agreed' | 'Disagreed'; responseDate: string; note: string; file: File | null };
 
 export type PriceListSummary = {
+  canCancel?: boolean;
   code: string;
   contractCode: string;
   customerCode: string;

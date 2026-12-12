@@ -7,7 +7,7 @@ import { operationsDashboardApi, type OperationsManagerDashboard } from '../api/
 import type { OperationsManagerDashboardData, StatItem } from '../types/dashboard';
 import { DashboardHeader, StatGrid, TableCard } from './DashboardCards';
 import { SUSPENDED_AREA_COLUMNS } from './OperationsWorkspaces';
-import { FirstTaskCard, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
 
 type WorkloadRow = OperationsManagerDashboard['workload'][number];
 
@@ -67,15 +67,14 @@ export function OperationsManagerWorkspace({ user, forbidden, areas, areasError,
         <>
           <StatGrid stats={stats} compact />
           <FirstTaskCard task={data.tasks[0]} />
-          <TaskQueueCard tasks={data.tasks} types={['Area', 'VolumePeriod']} showAssignment viewAllTo={ROUTES.areaLookup} />
-          <WaitingCard rows={data.waiting} />
+          <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
         </>
       )}
       <div className="dash-main">
         <div className="dash-main__primary">
           <TableCard title="Khu vực tạm ngưng" subtitle="Lý do, người và thời điểm chuyển" viewAllTo={`${ROUTES.areaLookup}?status=suspended`}>
             {areas ? (
-              <DataTable columns={SUSPENDED_AREA_COLUMNS} rows={areas.suspendedAreas} rowKey={(row) => row.area.code} emptyText="Không có khu vực tạm ngưng." />
+              <DataTable openRowLink columns={SUSPENDED_AREA_COLUMNS} rows={areas.suspendedAreas} rowKey={(row) => row.area.code} emptyText="Không có khu vực tạm ngưng." />
             ) : areasError ? (
               <div className="pending-records__message">
                 <strong>Không tải được dữ liệu</strong>

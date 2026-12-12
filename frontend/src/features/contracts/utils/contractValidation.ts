@@ -46,14 +46,19 @@ export function validateContractDraft(draft: ContractDraft): ContractFieldErrors
       .map((item) => [item.id, 'Chọn khu vực đang Hoạt động.']),
   );
   if (Object.keys(serviceAreas).length > 0) errors.serviceAreas = serviceAreas;
+  const serviceQuantities = Object.fromEntries(draft.services
+    .filter(({ estimatedQuantity }) => estimatedQuantity != null && estimatedQuantity !== '' &&
+      !/^\d{1,12}(?:[.,]\d{1,3})?$/.test(String(estimatedQuantity)))
+    .map(({ id }) => [id, 'Nhập số không âm, tối đa 12 chữ số nguyên và 3 chữ số thập phân.']));
+  if (Object.keys(serviceQuantities).length > 0) errors.serviceQuantities = serviceQuantities;
   if (!draft.content.trim()) errors.content = 'Nhập nội dung hợp đồng.';
   return errors;
 }
 
 export function countContractErrors(errors: ContractFieldErrors): number {
   return (
-    Object.keys(errors).filter((key) => key !== 'serviceAreas').length +
-    Object.keys(errors.serviceAreas ?? {}).length
+    Object.keys(errors).filter((key) => key !== 'serviceAreas' && key !== 'serviceQuantities').length +
+    Object.keys(errors.serviceAreas ?? {}).length + Object.keys(errors.serviceQuantities ?? {}).length
   );
 }
 

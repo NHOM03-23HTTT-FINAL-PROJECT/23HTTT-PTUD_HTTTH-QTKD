@@ -81,14 +81,47 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
         return new(contracts, services, areas);
     }
 
-    private IQueryable<OutputListItem> Views(IQueryable<VolumeLine> lines) =>
-        from l in lines
+    private IQueryable<OutputListItem> Views(IQueryable<VolumeLine> lines, OutputFilter? filter = null)
+    {
+        var results = from l in lines
         join p in AllPeriods on l.VolumePeriodId equals p.VolumePeriodId
         join c in db.Contracts.AsNoTracking() on p.ContractId equals c.ContractId
         join customer in db.Set<Customer>().AsNoTracking() on c.CustomerId equals customer.CustomerId
         join service in db.Services.AsNoTracking() on l.ServiceId equals service.ServiceId
         from area in db.Areas.AsNoTracking().Where(a => a.AreaId == l.AreaId).DefaultIfEmpty()
         from user in db.UserAccounts.AsNoTracking().Where(u => u.UserId == l.RecordedBy).DefaultIfEmpty()
+        select new { l, p, c, customer, service, area, user };
+        if (filter is not null)
+        {
+            var ordered = filter.Sort switch
+            {
+                "code" => SortBy(results, row => row.l.PublicCode),
+                "date" => SortBy(results, row => row.l.PerformedAt),
+                "contract" => SortBy(results, row => row.c.ContractCode),
+                "customer" => SortBy(results, row => row.customer.CustomerName),
+                "service" => SortBy(results, row => row.service.ServiceName),
+                "area" => SortBy(results, row => row.l.AreaNameSnapshot ?? (row.area == null ? null : row.area.AreaName)),
+                "quantity" => SortBy(results, row => row.l.Quantity),
+                "source" => SortBy(results, row => row.l.SourceKind),
+                "status" => SortBy(results, row => row.l.ConfirmationStatus),
+                "lock" => SortBy(results, row => row.p.Status),
+                _ => results.OrderByDescending(row => row.l.PerformedAt),
+            };
+            const int pageSize = 10;
+            results = ordered.ThenBy(row => row.l.VolumeLineId).Skip((filter.Page - 1) * pageSize).Take(pageSize);
+        }
+
+        IOrderedQueryable<T> SortBy<T, TKey>(IQueryable<T> source, System.Linq.Expressions.Expression<Func<T, TKey>> key) =>
+            filter?.Descending == true ? source.OrderByDescending(key) : source.OrderBy(key);
+
+        return from row in results
+               let l = row.l
+               let p = row.p
+               let c = row.c
+               let customer = row.customer
+               let service = row.service
+               let area = row.area
+               let user = row.user
         select new OutputListItem(l.VolumeLineId, l.PublicCode, p.VolumePeriodId, c.ContractCode, customer.CustomerName,
             p.BillingPeriod, p.ActiveUnlockId != null ? "Adjusting" : p.Status.ToString(), service.ServiceId, service.ServiceName, l.AreaId,
             l.AreaCodeSnapshot ?? (area == null ? null : area.AreaCode), l.AreaNameSnapshot ?? (area == null ? null : area.AreaName),
@@ -101,14 +134,14 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
                 ? db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == p.VolumePeriodId).Max(v => (int?)v.Revision)
                 : null,
         };
+    }
 
     public async Task<(IReadOnlyList<OutputListItem> Items, int Total)> List(Actor actor, OutputFilter filters, DateTime now, CancellationToken ct)
     {
         var lines = FilterLines(ScopedLines(actor, now), filters);
         var total = await lines.CountAsync(ct);
-        var items = await Views(lines.OrderByDescending(l => l.PerformedAt).ThenBy(l => l.VolumeLineId)
-            .Skip((filters.Page - 1) * 20).Take(20)).ToListAsync(ct);
-        return (await WithDetails(items.OrderByDescending(l => l.PerformedAt).ThenBy(l => l.Id).ToList(), ct), total);
+        var items = await Views(lines, filters).ToListAsync(ct);
+        return (await WithDetails(items, ct), total);
     }
 
     public async Task<OutputListItem> Get(Actor actor, Guid lineId, DateTime now, CancellationToken ct)

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { TextAreaField } from '@/components/form/TextAreaField';
@@ -102,7 +102,7 @@ export function ContractCustomerDetailPage() {
           <div className="customer-title"><h1>{c.name}</h1><StatusBadge label={badge.label} tone={badge.tone} /></div>
           <p>{c.code} · MST {c.taxCode} · Chế độ chỉ xem</p>
         </div>
-        <div className="page-header__actions"><ButtonLink to={ROUTES.contractCustomers} variant="secondary">Quay lại danh sách</ButtonLink></div>
+
       </div>
       {sent && (
         <div id="supplement-sent"><Alert tone="success" title="Đã gửi đề nghị bổ sung">

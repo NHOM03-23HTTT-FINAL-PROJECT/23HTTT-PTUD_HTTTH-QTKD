@@ -56,6 +56,7 @@ public sealed class SigningServiceTests
         repository.SignedFile = file;
         var progress = await Service().Progress(assigned, "HD-1", default);
         Assert.False(progress.MayViewDocument);
+        Assert.Empty(progress.Attachments);
         Assert.Equal(session.Summary.Id, Assert.Single(progress.Sessions).Id);
         Assert.Empty((await Service().Progress(other, "HD-1", default)).Sessions);
         Assert.Equal(404, (await Assert.ThrowsAsync<BusinessException>(
@@ -63,6 +64,26 @@ public sealed class SigningServiceTests
         var downloaded = await Service().DownloadSigned(assigned, "HD-1", session.Summary.Id, default);
         using var content = downloaded.Content;
         Assert.Equal(file.Id, downloaded.File.Id);
+    }
+
+    [Fact]
+    public async Task Progress_returns_document_attachment_metadata_without_storage_paths()
+    {
+        var attachmentId = Guid.NewGuid();
+        repository.Document = repository.Document with
+        {
+            Snapshot = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                parentCode = "HD-GOC",
+                attachments = new[] { new { AttachmentId = attachmentId, FileName = "approved.pdf", FilePath = "private-storage-key" } }
+            })
+        };
+
+        var progress = await Service().Progress(actor, "HD-1", default);
+
+        Assert.Equal("HD-GOC", progress.ParentCode);
+        Assert.Equal(new SigningAttachment(attachmentId, "approved.pdf"), Assert.Single(progress.Attachments));
+        Assert.DoesNotContain("private-storage-key", System.Text.Json.JsonSerializer.Serialize(progress));
     }
 
     [Fact]

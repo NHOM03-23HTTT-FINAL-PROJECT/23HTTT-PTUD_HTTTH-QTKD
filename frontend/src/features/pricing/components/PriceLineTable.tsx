@@ -1,3 +1,4 @@
+import { Button } from '@/components/button/Button';
 import { Icon } from '@/components/icon/Icon';
 import { MoneyInput } from './MoneyInput';
 import type { PriceContractItem, PriceLineDraft } from '../types/priceList';
@@ -33,6 +34,7 @@ export function PriceLineTable({ items, units, lines, errors, onChange, fixedSco
 
   return (
     <div>
+      {!fixedScope && <div className="price-line-actions"><Button variant="secondary" onClick={() => onChange([...lines, newLine(undefined, units)])} aria-label="Thêm dòng giá">Thêm</Button></div>}
       <div className="price-table-wrap">
         <table className="price-table price-table--lines">
           <colgroup><col className="c-stt" /><col /><col className="c-area" /><col className="c-unit" /><col className="c-price" /><col className="c-tax" /><col className="c-x" /></colgroup>
@@ -66,7 +68,7 @@ export function PriceLineTable({ items, units, lines, errors, onChange, fixedSco
                     )}
                   </td>
                   <td>
-                    {item?.requiresArea ? (
+                    {fixedScope ? (areas.find(area => area.areaId === line.areaId)?.areaName || '—') : item?.requiresArea ? (
                       <select className={error && !line.areaId ? 'price-input price-input--error' : 'price-input'} aria-label="Khu vực thực hiện" disabled={fixedScope} value={line.areaId} onChange={(e) => patch(index, { areaId: e.target.value })}>
                         <option value="">Chọn</option>
                         {areas.map((a) => <option key={a.areaId} value={a.areaId!}>{a.areaCode} · {a.areaName}</option>)}
@@ -92,11 +94,10 @@ export function PriceLineTable({ items, units, lines, errors, onChange, fixedSco
                 </tr>
               );
             })}
-            {lines.length === 0 && <tr><td colSpan={7} className="price-empty">Chưa có dòng giá. Chọn phạm vi áp dụng ở mục 2 hoặc thêm dòng giá.</td></tr>}
+            {lines.length === 0 && <tr><td colSpan={7} className="price-empty">{fixedScope ? 'Hợp đồng chưa có dịch vụ và khu vực đủ điều kiện lập bảng giá.' : 'Chưa có dòng giá.'}</td></tr>}
           </tbody>
         </table>
       </div>
-      {!fixedScope && <button type="button" className="price-add" onClick={() => onChange([...lines, newLine(undefined, units)])}>+ Thêm dòng giá</button>}
     </div>
   );
 }

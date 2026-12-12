@@ -14,7 +14,7 @@ public sealed class CustomerContractLookupServiceTests
         public LookupContractRow? Contract = new(Guid.NewGuid(), "HD-001", "Hợp đồng", new(2026, 1, 1), new(2026, 12, 31), ContractStatus.Active, 1);
         public LookupDocument? Appendix;
         public (LookupDocument Document, string Content)? Saved;
-        public Task<(LookupCustomerRow[] Items, int Total)> CustomersAsync(Actor actor, string term, int page, int size, CancellationToken ct) =>
+        public Task<(LookupCustomerRow[] Items, int Total)> CustomersAsync(Actor actor, string term, int page, int size, CancellationToken ct, string[]? statuses = null, string? sort = null, bool descending = false) =>
             Task.FromResult((new[] { new LookupCustomerRow("KH-000001", "Khách", "0100000001", "Suspended", 2) }, 1));
         public Task<LookupCustomer?> CustomerAsync(Actor actor, string code, CancellationToken ct) => Task.FromResult(Customer);
         public Task<LookupContractRow[]> ContractsAsync(Actor actor, Guid customer, ContractPeriodFilter filter, CancellationToken ct) =>

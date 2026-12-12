@@ -15,7 +15,7 @@ public sealed record AreaSourceItem(Guid Id, int Revision, string Reference, Gui
     Guid? OutputId, int? OutputVersion, int? ReceivedRevision, bool Locked);
 public sealed record AreaHandoverService(Guid Id, string Label, string Unit, IReadOnlyList<Guid> ContractIds);
 public sealed record AreaHandoverOptions(IReadOnlyList<OutputContract> Contracts, IReadOnlyList<AreaHandoverService> Services);
-public sealed record OutputFilter(Guid? CustomerId, Guid? ContractId, Guid? ServiceId, Guid? AreaId, DateOnly? From, DateOnly? To, string? Status, int Page = 1, string? Code = null);
+public sealed record OutputFilter(Guid? CustomerId, Guid? ContractId, Guid? ServiceId, Guid? AreaId, DateOnly? From, DateOnly? To, string? Status, int Page = 1, string? Code = null, Guid[]? CustomerIds = null, Guid[]? ContractIds = null, Guid[]? ServiceIds = null, Guid[]? AreaIds = null, string[]? Statuses = null, string? Sort = null, bool Descending = false);
 public sealed record OutputUpload(Stream Content, string Name, long Length);
 public sealed record OutputChoice(Guid Id, string Label, string? Unit = null, bool RequiresArea = false);
 public sealed record OutputContract(Guid Id, string Code, Guid CustomerId, string Customer, DateTime? SignedAt = null);

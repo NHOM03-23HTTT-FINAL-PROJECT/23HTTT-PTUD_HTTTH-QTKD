@@ -68,6 +68,24 @@ public sealed class ExpiringContractRepositoryTests : IDisposable
         Contracts.ListAsync(actor, new ContractQuery { Status = "expiring" }, default);
 
     [Fact]
+    public async Task Selected_statuses_are_combined_and_sorting_precedes_paging_inside_the_viewer_scope()
+    {
+        Add("HD-003", 5, status: ContractStatus.Draft);
+        Add("HD-001", 10, status: ContractStatus.Active);
+        Add("HD-002", 15, status: ContractStatus.Signed);
+        Add("HD-004", 20, by: colleague, status: ContractStatus.Active);
+
+        var filter = new ContractQuery { Statuses = ["draft", "active"], Sort = "code", Descending = true, Size = 1 };
+        var first = await Contracts.ListAsync(Staff, filter, default);
+        filter.Page = 2;
+        var second = await Contracts.ListAsync(Staff, filter, default);
+
+        Assert.Equal(2, first.Total);
+        Assert.Equal("HD-003", Assert.Single(first.Items).Code);
+        Assert.Equal("HD-001", Assert.Single(second.Items).Code);
+    }
+
+    [Fact]
     public async Task Staff_sees_own_contracts_and_manager_sees_the_department()
     {
         Add("OWN", 10);

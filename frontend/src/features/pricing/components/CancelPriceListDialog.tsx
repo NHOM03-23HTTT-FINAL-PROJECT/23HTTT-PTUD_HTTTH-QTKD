@@ -54,8 +54,10 @@ export function CancelPriceListDialog({ data, onClose, onCancelled }: Props) {
         {error != null && !priceListFieldErrors(error).reason && <Alert tone="danger" title="Chưa hủy được bảng giá">{cancelError(error)}</Alert>}
         <dl className="price-meta">
           <dt>Mã bảng giá</dt><dd>{p.code}</dd>
-          <dt>Khách hàng</dt><dd>{p.customerCode} · {p.customerName}</dd>
-          <dt>Hợp đồng</dt><dd>{p.contractCode} · {p.contractTitle}</dd>
+          <dt>Mã khách hàng</dt><dd>{p.customerCode}</dd>
+          <dt>Tên khách hàng</dt><dd>{p.customerName}</dd>
+          <dt>Mã hợp đồng</dt><dd>{p.contractCode}</dd>
+          <dt>Tên hợp đồng</dt><dd>{p.contractTitle}</dd>
           <dt>Phạm vi áp dụng</dt><dd>{scope.join('; ')}</dd>
           <dt>Thời gian hiệu lực</dt><dd>{formatDate(p.effectiveFrom)} – {formatDate(p.effectiveTo)}</dd>
         </dl>

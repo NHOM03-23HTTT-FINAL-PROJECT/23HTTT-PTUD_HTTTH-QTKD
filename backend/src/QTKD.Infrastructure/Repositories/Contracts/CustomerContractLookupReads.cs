@@ -19,7 +19,7 @@ public partial class ContractRepository : ICustomerContractLookupRepository
         return db.Set<Customer>().AsNoTracking().Where(c => contracts.Any(k => k.CustomerId == c.CustomerId));
     }
 
-    public async Task<(LookupCustomerRow[] Items, int Total)> CustomersAsync(Actor actor, string term, int page, int size, CancellationToken ct)
+    public async Task<(LookupCustomerRow[] Items, int Total)> CustomersAsync(Actor actor, string term, int page, int size, CancellationToken ct, string[]? statuses = null, string? sort = null, bool descending = false)
     {
         var contracts = Scoped(actor);
         var customers = LookupCustomers(actor);
@@ -32,8 +32,23 @@ public partial class ContractRepository : ICustomerContractLookupRepository
                     Contains(CustomerRepository.Folded(Expression.Property(c, nameof(Customer.CustomerName))))));
             customers = customers.Where(Expression.Lambda<Func<Customer, bool>>(predicate, c));
         }
+        if (statuses is { Length: > 0 } selected && selected.Contains("active") != selected.Contains("suspended"))
+        {
+            var status = selected.Contains("active") ? ActiveStatus.Active : ActiveStatus.Suspended;
+            customers = customers.Where(c => c.Status == status);
+        }
         var total = await customers.CountAsync(ct);
-        var items = await customers.OrderBy(c => c.CustomerCode).Skip((page - 1) * size).Take(size)
+        var ordered = sort switch
+        {
+            "code" => Order(c => c.CustomerCode),
+            "name" => Order(c => c.CustomerName),
+            "tax" => Order(c => c.TaxCode),
+            "contracts" => Order(c => contracts.Count(k => k.CustomerId == c.CustomerId)),
+            "status" => Order(c => c.Status),
+            _ => customers.OrderBy(c => c.CustomerCode),
+        };
+        IOrderedQueryable<Customer> Order<T>(Expression<Func<Customer, T>> key) => descending ? customers.OrderByDescending(key) : customers.OrderBy(key);
+        var items = await ordered.ThenBy(c => c.CustomerCode).Skip((page - 1) * size).Take(size)
             .Select(c => new LookupCustomerRow(c.CustomerCode, c.CustomerName, c.TaxCode,
                 c.Status == ActiveStatus.Active ? "Active" : "Suspended", contracts.Count(k => k.CustomerId == c.CustomerId)))
             .ToArrayAsync(ct);

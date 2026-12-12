@@ -1,0 +1,146 @@
+.contract-related,
+.contract-management {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  box-shadow: var(--contract-section-shadow);
+}
+
+.contract-related__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.contract-related__header h2 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.contract-related__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.contract-related__button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.contract-related__button--add { color: var(--related-add-color, #2a7768); font-size: 18px; }
+.contract-related__button:hover { background: var(--bg-subtle); }
+.contract-related__button:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
+
+.contract-related__body {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.contract-related__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.contract-related__row > :is(a, span) {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contract-related__body a:hover { text-decoration: underline; }
+.contract-related__body p { color: var(--text-secondary); font-size: 12px; }
+
+.dialog.contract-related-dialog {
+  gap: 12px;
+  padding: 16px;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border-radius: 14px;
+  background: var(--bg-surface);
+}
+
+.contract-related-dialog .dialog__description { font-size: 12px; }
+.contract-related-dialog .dialog__title { font-size: 20px; line-height: 24px; font-weight: 500; }
+.contract-related-dialog .dialog__close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+}
+.contract-related-dialog__records {
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+
+.contract-related-dialog__records ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.contract-related-dialog__records li { display: grid; gap: 2px; padding: 4px; }
+.contract-related-dialog__records li a { font-weight: 500; color: var(--text-primary); }
+.contract-related-dialog__records li a:hover { text-decoration: underline; }
+.contract-related-dialog__records li span { font-size: 13px; color: var(--text-secondary); }
+
+.contract-layout__side.contract-sidebar {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.contract-sidebar > .side-card {
+  gap: 16px;
+  padding: 16px;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: var(--contract-section-shadow);
+  background: var(--bg-surface);
+}
+
+.contract-sidebar .side-card__title {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.contract-sidebar > .side-card > :is(.side-card__title, .contract-side-title),
+.contract-management > .side-card__title {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.contract-sidebar .side-card__label { font-size: 12px; font-weight: 400; }
+.contract-sidebar .side-card__value { font-size: 14px; font-weight: 400; }
+
+.contract-management-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+}
+
+.contract-management-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

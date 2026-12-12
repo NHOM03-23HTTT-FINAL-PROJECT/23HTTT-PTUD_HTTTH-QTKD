@@ -1,8 +1,10 @@
+import { ContractManagementCard } from './ContractManagementCard';
 import { Link } from 'react-router-dom';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { formatFileSize } from '@/features/contracts/components/ContractFileUpload';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { ApprovalProgressCard } from '@/components/feedback/ApprovalProgressCard';
 import { ApprovalTimeline } from '@/components/feedback/ApprovalTimeline';
 import { ROUTES } from '@/constants/routes';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
@@ -11,11 +13,10 @@ import type { ApprovalRound, ApprovalStep, Contract } from '../types/contract';
 import {
   CONTRACT_STATUS_BADGE,
   DECISION_LABELS,
-  latestRound,
   approvalRoundBadge,
   STEP_STATE_BADGE,
 } from '../utils/contractStatus';
-import { ContractSection, CustomerSnapshot, Summary } from './ContractFormParts';
+import { ContractSection, ContractStepGroup, CustomerSnapshot, Summary } from './ContractFormParts';
 import { useEffect, useState } from 'react';
 import { Alert } from '@/components/feedback/Alert';
 import { appendicesApi } from '../api/appendicesApi';
@@ -43,15 +44,15 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
   }, [showEffective, contract.code, effectiveKey]);
   const current = effective?.key === effectiveKey ? effective : null;
   return (
-    <div className="contract-card">
-      <ContractSection title="Khách hàng">
+    <ContractStepGroup className="contract-card">
+      <ContractSection step={1} title="Khách hàng" summary={`${contract.customerCode} · ${contract.customerName}`}>
         <CustomerSnapshot
           customer={customer}
           fallback={`${contract.customerCode} · ${contract.customerName}`}
         />
       </ContractSection>
       <hr className="contract-divider" />
-      <ContractSection title="Thông tin chung">
+      <ContractSection step={2} title="Thông tin chung" summary={`${contract.contractType} · ${formatDate(contract.effectiveFrom)} – ${formatDate(contract.effectiveTo)}`}>
         <dl className="contract-summary">
           <Summary label="Loại hợp đồng" value={contract.contractType} />
           <Summary
@@ -64,7 +65,7 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
       </ContractSection>
       <hr className="contract-divider" />
       {showEffective && <>
-        <ContractSection title="Nội dung đang áp dụng" description="Theo hợp đồng và các phụ lục có hiệu lực hôm nay.">
+        <ContractSection step={3} title="Nội dung đang áp dụng" description="Theo hợp đồng và các phụ lục có hiệu lực hôm nay.">
           {!current ? <p className="contract-loading" role="status">Đang tải nội dung áp dụng…</p>
             : 'error' in current ? <Alert tone="danger" title="Chưa tải được nội dung áp dụng" action={<Button variant="ghost" onClick={() => setEffectiveRetry(n => n + 1)}>Thử lại</Button>}>{documentErrorMessage(current.error)}</Alert>
             : !current.data.isEffective ? <p className="side-card__subtitle">Hợp đồng hiện không có hiệu lực.</p>
@@ -94,7 +95,8 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
         </ContractSection>
         <hr className="contract-divider" />
       </>}
-      <ContractSection title={showEffective ? 'Dịch vụ và khu vực theo hợp đồng gốc' : 'Phạm vi dịch vụ & khu vực thực hiện'}>
+      <ContractSection step={showEffective ? 4 : 3} title={showEffective ? 'Dịch vụ và khu vực theo hợp đồng gốc' : 'Phạm vi dịch vụ & khu vực thực hiện'}
+        summary={`${contract.services.length} hạng mục dịch vụ`}>
         <div className="contract-detail-services">
           {contract.services.map((item) => (
             <div key={item.id} className="contract-detail-services__row">
@@ -103,6 +105,7 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
                 <span>
                   {item.serviceCode} · {item.unit}
                 </span>
+                {item.estimatedQuantity != null && <span>Ước tính: {Number(item.estimatedQuantity).toLocaleString('vi-VN')} {item.unit}</span>}
               </span>
               {item.requiresArea ? (
                 <span className="contract-detail-services__area">
@@ -121,42 +124,23 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
         </div>
       </ContractSection>
       <hr className="contract-divider" />
-      <ContractSection title={showEffective ? 'Nội dung hợp đồng gốc' : 'Nội dung hợp đồng'}>
+      <ContractSection step={showEffective ? 5 : 4} title={showEffective ? 'Nội dung hợp đồng gốc' : 'Nội dung hợp đồng'}
+        summary={contract.content || 'Chưa có nội dung.'}>
         <div className="contract-content-readonly">{contract.content}</div>
       </ContractSection>
-    </div>
+    </ContractStepGroup>
   );
 }
 
 export function ManagementInfoCard({ contract }: { contract: Contract }) {
   const badge = CONTRACT_STATUS_BADGE[contract.status];
-  return (
-    <section className="side-card">
-      <h2 className="side-card__title">Thông tin quản lý</h2>
-      <div className="side-card__item">
-        <span className="side-card__label">Mã hợp đồng</span>
-        <strong>{contract.code}</strong>
-      </div>
-      <div className="side-card__item">
-        <span className="side-card__label">Trạng thái</span>
-        <StatusBadge label={badge.label} tone={badge.tone} />
-      </div>
-      <div className="side-card__item">
-        <span className="side-card__label">Người lập · phụ trách</span>
-        <span className="side-card__value">{contract.ownerName}</span>
-      </div>
-      <div className="side-card__item">
-        <span className="side-card__label">Thời điểm tạo</span>
-        <span className="side-card__value">{formatDateTime(contract.createdAt)}</span>
-      </div>
-      <div className="side-card__item">
-        <span className="side-card__label">Cập nhật gần nhất</span>
-        <span className="side-card__value">
-          {formatDateTime(contract.updatedAt)} · phiên bản {contract.version}
-        </span>
-      </div>
-    </section>
-  );
+  return <ContractManagementCard fields={[
+    ['Mã hợp đồng', contract.code],
+    ['Trạng thái', <StatusBadge {...badge} />],
+    ['Người lập · phụ trách', contract.ownerName],
+    ['Thời điểm tạo', formatDateTime(contract.createdAt)],
+    ['Cập nhật gần nhất', `${formatDateTime(contract.updatedAt)} · phiên bản ${contract.version}`],
+  ]} />;
 }
 
 /** Danh sách tệp chỉ xem; trạng thái chưa có tài liệu theo SYS-CTR-06 A1. */
@@ -175,7 +159,8 @@ export function AttachmentList({ contract }: { contract: Contract }) {
               {file.id ? (
                 <button
                   type="button"
-                  className="contract-link"
+                  className="file-list__name"
+                  title={file.name}
                   onClick={() => {
                     setFailed(false);
                     void contractsApi
@@ -186,7 +171,7 @@ export function AttachmentList({ contract }: { contract: Contract }) {
                   {file.name}
                 </button>
               ) : (
-                <span className="file-list__name">{file.name}</span>
+                <span className="file-list__name" title={file.name}>{file.name}</span>
               )}
               <span className="file-list__size">{formatFileSize(file.size)}</span>
             </li>
@@ -203,44 +188,43 @@ export function AttachmentList({ contract }: { contract: Contract }) {
 }
 
 /** Tóm tắt tiến độ trên chi tiết (06 bước 7); chưa trình thì không hiển thị tuyến duyệt (A2). */
-export function ProgressSummaryCard({ contract }: { contract: Contract }) {
-  const round = latestRound(contract);
-  return (
-    <section className="side-card">
-      <h2 className="side-card__title">Tiến độ phê duyệt</h2>
-      {!round ? (
-        <>
-          <StatusBadge label="Chưa gửi trình duyệt" tone="neutral" />
-          <p className="side-card__subtitle">
-            Quy trình Trưởng phòng Kinh doanh → Pháp chế → Ban Giám đốc hiển thị sau khi hồ sơ được gửi trình duyệt hợp lệ.
-          </p>
-        </>
-      ) : (
-        <>
-          <p className="side-card__subtitle">
-            Lượt {round.no} · trình {formatDateTime(round.submittedAt)}
-            {round.result === 'withdrawn' ? ` · ${approvalRoundBadge(round).label}` : ''}
-          </p>
-          <StepTimeline round={round} compact />
-        </>
-      )}
-      <Link className="contract-link" to={ROUTES.contractProgress(contract.code)}>
-        Tiến độ và lịch sử phê duyệt <Icon name="arrow-right" size={14} />
-      </Link>
-    </section>
-  );
+export function ProgressSummaryCard({ contract, refresh }: { contract: Contract; refresh?: () => void }) {
+  return <>
+    <ContractApprovalProgress rounds={contract.rounds} refresh={refresh} />
+    <Link className="contract-link" to={ROUTES.contractProgress(contract.code)}>
+      Tiến độ và lịch sử phê duyệt <Icon name="arrow-right" size={14} />
+    </Link>
+  </>;
 }
 
-function stepMeta(step: ApprovalStep): string {
-  if (step.state === 'done' || step.state === 'stopped')
-    return [step.decidedByName, step.decidedAt && formatDateTime(step.decidedAt)].filter(Boolean).join(' · ');
-  if (step.state === 'unassigned') return 'Chưa có người được giao';
-  if (step.state === 'reviewing')
-    return `${step.assigneeName} đang giữ${step.acceptedAt ? ` · tiếp nhận ${formatDateTime(step.acceptedAt)}` : ''}`;
-  if (step.state === 'pending-accept')
-    return `Giao ${step.assigneeName} · ${step.assignedAt ? formatDateTime(step.assignedAt) : ''}`;
-  if (step.state === 'skipped') return 'Không thực hiện';
-  return 'Chưa đến lượt';
+export function ContractApprovalProgress({ rounds, refresh }: { rounds: ApprovalRound[]; refresh?: () => void }) {
+  return <ApprovalProgressCard refresh={refresh} rounds={[...rounds].sort((a, b) => b.no - a.no).map(round => ({
+    id: round.id ?? String(round.no), label: 'Lượt duyệt ' + round.no, version: round.contractVersion,
+    by: round.submittedByName, at: round.submittedAt, badge: approvalRoundBadge(round), steps: contractTimelineSteps(round),
+    snapshot: round.submittedContent && <div className="price-progress__snapshot">
+      <dl className="price-progress__facts">
+        <div><dt>Mã hồ sơ</dt><dd>{round.submittedContent.code || '—'}</dd></div>
+        <div><dt>Tên hồ sơ</dt><dd>{round.submittedContent.title || '—'}</dd></div>
+        <div><dt>Bắt đầu</dt><dd>{round.submittedContent.startDate ? formatDate(round.submittedContent.startDate) : '—'}</dd></div>
+        <div><dt>Kết thúc</dt><dd>{round.submittedContent.endDate ? formatDate(round.submittedContent.endDate) : '—'}</dd></div>
+      </dl>
+      {round.submittedContent.paymentTerms && <div><strong>Điều khoản thanh toán</strong><p>{round.submittedContent.paymentTerms}</p></div>}
+      {round.submittedContent.content && <details className="price-progress__disclosure">
+        <summary>Nội dung hợp đồng</summary><p className="approval-progress__document">{round.submittedContent.content}</p>
+      </details>}
+    </div>,
+  }))} />;
+}
+
+function stepMeta(step: ApprovalStep): { meta?: string; time?: { value: string; label: string } } {
+  const decided = step.state === 'done' || step.state === 'stopped';
+  const date = decided ? step.decidedAt : step.state === 'reviewing' ? step.acceptedAt
+    : step.state === 'pending-accept' ? step.assignedAt : undefined;
+  const meta = decided ? step.decidedByName
+    : step.state === 'unassigned' ? 'Chưa có người được giao'
+    : step.state === 'reviewing' || step.state === 'pending-accept' ? step.assigneeName
+    : step.state === 'skipped' ? 'Không thực hiện' : 'Chưa đến lượt';
+  return { meta: meta ?? undefined, time: date ? { value: date, label: formatDateTime(date) } : undefined };
 }
 
 /** Tuyến duyệt theo cấu hình của lượt (SYS-CTR-11 bước 5–7). */
@@ -253,8 +237,12 @@ export function StepTimeline({
   compact?: boolean;
   showComments?: boolean;
 }) {
-  return (
-    <ApprovalTimeline compact={compact} steps={round.steps.map(step => {
+  const steps = contractTimelineSteps(round);
+  return <ApprovalTimeline compact={compact} steps={compact || !showComments ? steps.map(step => ({ ...step, comment: undefined })) : steps} />;
+}
+
+function contractTimelineSteps(round: ApprovalRound) {
+  return round.steps.map(step => {
       const badge =
         step.state === 'stopped' && step.decision
           ? {
@@ -262,11 +250,10 @@ export function StepTimeline({
               tone: step.decision === 'reject' ? ('danger' as const) : ('warning' as const),
             }
           : STEP_STATE_BADGE[step.state];
-      const comment = !compact && showComments && step.comment && (step.state === 'done' || step.state === 'stopped')
+      const comment = step.comment && (step.state === 'done' || step.state === 'stopped')
         ? `“${step.comment}”${step.reviewedVersion ? ` · phiên bản ${step.reviewedVersion}` : ''}` : undefined;
-      return { id: step.key, label: step.label, state: step.state, badge, meta: stepMeta(step), comment };
-    })} />
-  );
+      return { id: step.key, label: step.label, state: step.state, badge, ...stepMeta(step), comment };
+    });
 }
 
 /** Thông tin yêu cầu chỉnh sửa / từ chối / hủy hồ sơ hiển thị trên chi tiết (03 A3, 05.5). */
@@ -340,7 +327,7 @@ export function ContractUnavailable({
   kind,
   code,
   onRetry,
-  backTo = ROUTES.contracts,
+  backTo,
   backLabel = 'Quay lại danh sách hợp đồng',
 }: {
   kind: 'forbidden' | 'not-found' | 'error';
@@ -375,9 +362,9 @@ export function ContractUnavailable({
       <p>{content.body}</p>
       <div className="contract-not-found__actions">
         {onRetry && <Button onClick={onRetry}>Tải lại</Button>}
-        <ButtonLink to={backTo} variant="secondary">
+        {backTo && <ButtonLink to={backTo} variant="secondary">
           {backLabel}
-        </ButtonLink>
+        </ButtonLink>}
       </div>
     </div>
   );

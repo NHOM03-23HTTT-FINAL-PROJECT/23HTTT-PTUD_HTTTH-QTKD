@@ -41,3 +41,8 @@
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
+
+[data-ui-theme='contract'] .status-badge {
+  padding: 0;
+  background: transparent;
+}

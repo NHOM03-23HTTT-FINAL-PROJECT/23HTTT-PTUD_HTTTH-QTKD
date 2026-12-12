@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
+import { AreaAccessDenied } from './AreaRecordTabs';
 import { formatFileSize } from '@/components/file-upload/FileUploadField';
 import { InputField } from '@/components/form/InputField';
 import { SelectField } from '@/components/form/SelectField';
@@ -63,7 +64,7 @@ export function AreaOutputHandovers({ area, canHandOver: isManager }: { area: Ar
     let current = true;
     outputsApi.handoverOptions(area.id)
       .then(() => current && setManages(true))
-      .catch((error) => current && setManages(!(error instanceof ApiError && (error.status === 404 || error.status === 403))));
+      .catch(() => current && setManages(false));
     return () => {
       current = false;
     };
@@ -81,7 +82,7 @@ export function AreaOutputHandovers({ area, canHandOver: isManager }: { area: Ar
   }
 
   if (state.status === 'forbidden')
-    return <Alert tone="warning" title="Bạn không có quyền xem bàn giao sản lượng">Các thẻ thông tin khác của khu vực vẫn sử dụng được.</Alert>;
+    return <AreaAccessDenied description="Bạn chưa được cấp quyền xem bàn giao sản lượng." />;
 
   const rows = state.status === 'ok' ? state.rows : [];
   if (editing !== undefined)

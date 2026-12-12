@@ -25,9 +25,14 @@ export function PriceVersionDialog({ error, draft, contractCode, customerCode, o
       <div className="contract-info">
         <p className="contract-info__title"><Icon name="lock" /> Đối chiếu thời gian hiệu lực</p>
         <dl>
-          <div><dt>Bảng giá hiện có</dt><dd>{d.priceListCode} · {statusLabel(d.status)} · {formatDate(d.from)} – {formatDate(d.to)}</dd></div>
-          <div><dt>Bảng giá đang lập</dt><dd>{formatDate(draft.effectiveFrom)} – {formatDate(draft.effectiveTo)}</dd></div>
-          <div><dt>Khoảng thời gian trùng</dt><dd>{formatDate(from)} – {formatDate(to)}</dd></div>
+          <div><dt>Mã bảng giá hiện có</dt><dd>{d.priceListCode}</dd></div>
+          <div><dt>Trạng thái</dt><dd>{statusLabel(d.status)}</dd></div>
+          <div><dt>Bắt đầu bảng giá hiện có</dt><dd>{formatDate(d.from)}</dd></div>
+          <div><dt>Kết thúc bảng giá hiện có</dt><dd>{formatDate(d.to)}</dd></div>
+          <div><dt>Bắt đầu bảng giá đang lập</dt><dd>{formatDate(draft.effectiveFrom)}</dd></div>
+          <div><dt>Kết thúc bảng giá đang lập</dt><dd>{formatDate(draft.effectiveTo)}</dd></div>
+          <div><dt>Bắt đầu khoảng trùng</dt><dd>{formatDate(from)}</dd></div>
+          <div><dt>Kết thúc khoảng trùng</dt><dd>{formatDate(to)}</dd></div>
           <div><dt>Phạm vi áp dụng</dt><dd>Trùng hoàn toàn</dd></div>
         </dl>
       </div>

@@ -1,6 +1,8 @@
+import { ContractSection, ContractStepGroup } from '@/features/contracts/components/ContractFormParts';
+import '@/features/contracts/pages/Contracts.css';
 import { PriceVersionsPanel } from '../PriceVersionsPanel';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { Button } from '@/components/button/Button';
@@ -41,7 +43,6 @@ const CANCEL_NOTICE: Record<string, { tone: AlertTone; text: string }> = {
 export function PriceListDetailPage() {
   const { code = '' } = useParams();
   const created = (useLocation().state as { created?: boolean } | null)?.created;
-  const navigate = useNavigate();
   const { user } = useAuth();
   const readOnly = !user?.permissions.has('contracts.view');
   const [state, setState] = useState<State>({ kind: 'loading' });
@@ -91,7 +92,8 @@ export function PriceListDetailPage() {
   const stillOpen = isOpenPriceList(p.status);
   const next = NEXT_ACTION[c.state];
   const open = c.canSend;
-  const latest = c.latestSendAt ? `${formatDateTime(c.latestSendAt)} · ${CHANNEL_LABEL[c.latestSendChannel ?? 'Email']}` : '—';
+  const latestSend = data.history.filter(event => event.kind === 'Send').at(-1);
+  const latest = c.latestSendAt ? formatDateTime(c.latestSendAt) : '—';
 
   function reload(next: PriceListFull, flashMessage: Flash) {
     setState({ kind: 'ok', data: next });
@@ -147,13 +149,11 @@ export function PriceListDetailPage() {
   const refresh = () => { official.reload(); void priceListsApi.get(code).then((next) => setState({ kind: 'ok', data: next })).catch(setExportError); };
   const canSendOfficial = Boolean(ov?.canManage && ov.status === 'Approved' && (['customer', 'accounting'] as const).some((x) => partyLog(ov, x).state !== 'Sent'));
   const showOfficial = Boolean(ov && (ov.status === 'Approved' || ov.status === 'Effective' || ov.readiness.deliveries.length > 0));
-  const services = [...new Set(p.lines.map((l) => l.serviceName))];
-  const areas = [...new Set(p.lines.map((l) => l.areaName).filter((a): a is string => Boolean(a)))];
   const basisDoc = data.history.filter((h) => h.kind === 'Agreed' && h.documentName && !h.outdated).at(-1) ?? data.history.filter((h) => h.kind === 'Agreed' && h.documentName).at(-1);
   const disagreeReason = data.history.filter((h) => h.kind === 'Disagreed' && !h.outdated).at(-1)?.detail;
   const variant = (action: Action) => (next === action ? 'primary' : 'secondary');
   const canEdit = open && c.isOwner;
-  const canSendCustomer = open && c.state !== 'Agreed';
+  const canSendCustomer = open && c.state !== 'Agreed' && c.state !== 'Pending';
   const canRecord = c.canRecord && c.state === 'Pending';
   const canSubmit = c.canSubmit && c.isOwner && Boolean(user?.permissions.has('contracts.create'));
   const cancelNotice = p.cancellation?.noticeState ? CANCEL_NOTICE[p.cancellation.noticeState] : undefined;
@@ -163,10 +163,7 @@ export function PriceListDetailPage() {
   const info = (
     <section className="price-card">
       <h2>Thông tin quản lý</h2>
-      <p className="price-card__hint">Do hệ thống ghi nhận khi lưu.</p>
       <dl className="price-meta">
-        <dt>Mã bảng giá</dt><dd>{p.code}</dd>
-        <dt>Trạng thái</dt><dd><StatusBadge label={badge.label} tone={badge.tone} /></dd>
         <dt>Người lập</dt><dd>{p.createdBy}</dd>
         <dt>Thời điểm lập</dt><dd>{formatDateTime(p.createdAt)}</dd>
         {p.cancellation && <>
@@ -188,23 +185,40 @@ export function PriceListDetailPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1 className="price-title">Bảng giá {p.code} <StatusBadge label={badge.label} tone={badge.tone} /></h1>
-          <p>{p.customerCode} · {p.customerName} · {p.contractCode} · Hiệu lực {formatDate(p.effectiveFrom)} – {formatDate(p.effectiveTo)}{versions.length > 1 && ` · Phiên bản ${p.versionNo}`}{source && <> · Tạo từ <Link className="price-link" to={ROUTES.priceListDetail(source.code)}>{source.code}</Link></>}</p>
         </div>
         <div className="page-header__actions">
-          {readOnly ? <Button variant="secondary" onClick={() => navigate(-1)}>Quay lại</Button> : editing ? <StatusBadge label="Đang chỉnh sửa" tone="warning" /> : <>
-          <Button variant="secondary" onClick={() => navigate(ROUTES.priceLists)}>Về danh sách</Button>
+          {readOnly ? null : editing ? <StatusBadge label="Đang chỉnh sửa" tone="warning" /> : <>
+
           {ov && <div id="price-version-actions"><PriceVersionsPanel versions={[ov]} customerCode={p.customerCode} detail onReload={refresh} /></div>}
           {canSendOfficial && <Button onClick={() => setSending(true)}>Gửi chính thức</Button>}
           {canEdit && <Button variant={variant('edit')} onClick={startEdit}>Chỉnh sửa</Button>}
           {canRecord && <Button variant={variant('record')} onClick={() => setDialog('record')}>Ghi nhận phản hồi</Button>}
           {canSendCustomer && <Button variant={variant('send')} onClick={() => setDialog('send')}>Gửi khách hàng</Button>}
           {canSubmit && <Button variant={variant('submit')} onClick={() => setSubmitRequest((n) => n + 1)}>Trình duyệt</Button>}
-          {c.canCancel && <Button variant="danger" onClick={() => { setFlash(null); setDialog('cancel'); }}>Hủy bảng giá</Button>}
+          {c.canCancel && <details className="contract-lifecycle-menu" onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }} onKeyDown={event => {
+            if (event.key !== 'Escape' || !event.currentTarget.open) return;
+            event.stopPropagation();
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector('summary')?.focus();
+          }}>
+            <summary className="btn btn--secondary">Thao tác khác <Icon name="chevron" size={14} /></summary>
+            <div className="contract-lifecycle-menu__items">
+              <button type="button" onClick={event => {
+                const menu = event.currentTarget.closest('details');
+                if (menu) menu.open = false;
+                menu?.querySelector('summary')?.focus();
+                setFlash(null);
+                setDialog('cancel');
+              }}>Hủy bảng giá</button>
+            </div>
+          </details>}
           </>}
           <div ref={setApprovalActions} className="price-approval__slot" />
         </div>
       </div>
-      {official.error && <Alert tone="warning" title={official.error} action={<Button onClick={official.reload}>Thử lại</Button>} />}
+      {official.error && <div className="price-inline-alert"><Alert tone="warning" title={official.error} action={<Button variant="ghost" className="btn--icon" aria-label="Tải lại thông tin phát hành" title="Tải lại" onClick={official.reload}><Icon name="refresh" size={16} /></Button>} /></div>}
       {showOfficial && <OfficialBannerAlert version={ov} />}
       {exportError != null && <Alert tone="danger" title="Chưa tải được file">{priceListErrorMessage(exportError)}</Alert>}
       {flash && <Alert tone={flash.tone} title={flash.title} action={flash.action}>{flash.body}</Alert>}
@@ -215,7 +229,7 @@ export function PriceListDetailPage() {
         </Alert>
       )}
       {!flash && !editing && c.state === 'NeedsResend' && open && (
-        <Alert tone="warning" title="Xác nhận của khách hàng không còn giá trị để trình duyệt">
+        <Alert tone="warning" title="Xác nhận khách hàng không còn giá trị để trình duyệt">
           Bảng giá đã được sửa sau khi khách hàng đồng ý. Gửi lại bảng giá để có xác nhận mới trước khi trình duyệt.
         </Alert>
       )}
@@ -235,41 +249,35 @@ export function PriceListDetailPage() {
         <div className="price-main">
           {showOfficial && ov && <OfficialDeliveryCard version={ov} recipient={data.customerContact} customerName={p.customerName} onChanged={refresh} />}
           {!editing && version && source && <PriceVersionComparison current={version} source={source} />}
-          {editing ? <PriceListEditForm data={data} onCancel={() => setEditing(false)} onSaved={onUpdated} onReload={reloadForEdit} /> : <div className="price-card price-sections">
-            <section className="price-section">
-              <h2>1. Khách hàng &amp; hợp đồng</h2>
-              <dl className="price-read">
-                <div><dt>Khách hàng</dt><dd>{p.customerCode} · {p.customerName}</dd></div>
-                <div><dt>Hợp đồng</dt><dd>{p.contractCode} · {p.contractTitle}</dd></div>
-              </dl>
-              <div className="price-contract-box">
-                <p className="price-contract-box__title"><Icon name="shield" size={16} /> Thông tin hợp đồng {p.contractCode} – lấy từ hồ sơ hợp đồng, không sửa tại đây</p>
+          {editing ? <PriceListEditForm data={data} onCancel={() => setEditing(false)} onSaved={onUpdated} onReload={reloadForEdit} /> : <ContractStepGroup className="price-sections price-steps">
+            <ContractSection step={1} title="Khách hàng &amp; hợp đồng">
+              <div className="price-fact-group">
+                <h3>Thông tin khách hàng</h3>
                 <dl className="price-read price-read--two">
-                  <div><dt>Thời hạn hợp đồng</dt><dd>{formatDate(p.contractStart)} – {formatDate(p.contractEnd)}</dd></div>
-                  <div><dt>Khu vực thực hiện</dt><dd>{areas.length ? areas.join(' · ') : 'Toàn hợp đồng'}</dd></div>
-                  <div><dt>Dịch vụ trong bảng giá</dt><dd>{services.join(' · ')}</dd></div>
+                  <div><dt>Mã khách hàng</dt><dd>{p.customerCode}</dd></div>
+                  <div><dt>Tên khách hàng</dt><dd>{p.customerName}</dd></div>
                 </dl>
               </div>
-            </section>
-            <section className="price-section">
-              <h2>2. Phạm vi áp dụng</h2>
-              <dl className="price-read">
-                <div><dt>Cách xác định phạm vi</dt><dd>Theo loại dịch vụ</dd></div>
-                <div><dt>Dịch vụ áp dụng</dt><dd>{services.length} loại dịch vụ thuộc hợp đồng · {services.join(' · ')}</dd></div>
-              </dl>
-            </section>
-            <section className="price-section">
-              <h2>3. Thời gian hiệu lực</h2>
+<div className="price-fact-group">
+                <h3>Thông tin hợp đồng</h3>
+                <dl className="price-read price-read--two">
+                  <div><dt>Mã hợp đồng</dt><dd>{p.contractCode}</dd></div>
+                  <div><dt>Tên hợp đồng</dt><dd>{p.contractTitle}</dd></div>
+                  <div><dt>Ngày bắt đầu hợp đồng</dt><dd>{formatDate(p.contractStart)}</dd></div>
+                  <div><dt>Ngày kết thúc hợp đồng</dt><dd>{formatDate(p.contractEnd)}</dd></div>
+                </dl>
+              </div>
+            </ContractSection>
+            <ContractSection step={2} title="Hiệu lực bảng giá">
               <dl className="price-read price-read--two">
-                <div><dt>Hiệu lực từ ngày</dt><dd>{formatDate(p.effectiveFrom)}</dd></div>
-                <div><dt>Hiệu lực đến ngày</dt><dd>{formatDate(p.effectiveTo)}</dd></div>
+                <div><dt>Ngày bắt đầu</dt><dd>{formatDate(p.effectiveFrom)}</dd></div>
+                <div><dt>Ngày kết thúc</dt><dd>{formatDate(p.effectiveTo)}</dd></div>
               </dl>
-            </section>
-            <section className="price-section">
-              <h2>4. Dòng giá</h2>
+            </ContractSection>
+            <ContractSection step={3} title="Chi tiết bảng giá">
               <div className="price-table-wrap">
                 <table className="price-table">
-                  <thead><tr><th>STT</th><th>Loại dịch vụ</th><th>Khu vực thực hiện</th><th>Đơn vị tính</th><th>Đơn giá (₫)</th><th>Thuế suất</th></tr></thead>
+                  <thead><tr><th>STT</th><th>Loại dịch vụ</th><th>Khu vực</th><th>ĐVT</th><th>Đơn giá (₫)</th><th>VAT</th></tr></thead>
                   <tbody>
                     {p.lines.map((line, i) => (
                       <tr key={`${line.serviceId}-${line.areaId}`}>
@@ -280,49 +288,49 @@ export function PriceListDetailPage() {
                   </tbody>
                 </table>
               </div>
-            </section>
-            {!readOnly && <section className="price-section">
-              <h2>5. Tài liệu căn cứ</h2>
+            </ContractSection>
+            {!readOnly && <ContractSection step={4} title="Tài liệu căn cứ">
               {basisDoc ? (
                 <div className="price-doc">
                   <Icon name="file" size={18} />
                   <div>
                     <button type="button" className="price-link" onClick={() => void priceListsApi.downloadResponseDocument(p.code, basisDoc.id, basisDoc.documentName ?? 'tai-lieu').catch(setExportError)}>{basisDoc.documentName}</button>
-                    <div className="price-table__sub">Tài liệu xác nhận của khách hàng · {formatDateTime(basisDoc.at)} · {basisDoc.by}</div>
+                    <dl className="price-read price-read--two"><div><dt>Thời điểm ghi nhận</dt><dd>{formatDateTime(basisDoc.at)}</dd></div>
+<div><dt>Người ghi nhận</dt><dd>{basisDoc.by}</dd></div></dl>
                   </div>
                 </div>
               ) : <p className="price-empty">Chưa có tài liệu xác nhận của khách hàng.</p>}
-            </section>}
-          </div>}
+            </ContractSection>}
+          </ContractStepGroup>}
           {versions.length > 1 && <RelatedPriceVersions versions={versions} currentCode={p.code} />}
-          {!readOnly && <PriceHistoryTable code={p.code} rows={data.history} />}
+          {!readOnly && <div className="price-steps"><PriceHistoryTable code={p.code} rows={data.history} /></div>}
         </div>
         <aside className="price-side">
           {readOnly ? info : <PriceApprovalPanel key={code} price={p}
             actionTarget={approvalActions} noticeTarget={approvalNotices} submitRequest={submitRequest}
-            onCancel={c.canCancel ? () => { setFlash(null); setDialog('cancel'); } : undefined}
             onChanged={async () => { const next = await priceListsApi.get(code); setState({ kind: 'ok', data: next }); }}>
             {info}
           </PriceApprovalPanel>}
-          {showOfficial && ov && <ApplyConditionCard version={ov} />}
           {!readOnly && <section className="price-card">
             <h2>Xác nhận của khách hàng</h2>
-            <p className="price-card__hint">Căn cứ để trình duyệt bảng giá (US-PRC-05).</p>
             <dl className="price-meta">
-              <dt>Người nhận bảng giá</dt>
-              <dd>{data.customerContact.name || '—'}{data.customerContact.email ? ` · ${data.customerContact.email}` : ''}</dd>
+              <dt>Người nhận</dt><dd>{(latestSend?.channel === 'ExportFile' ? latestSend.recipient : data.customerContact.name) || '—'}</dd>
+              <dt>Email</dt><dd>{(latestSend?.channel === 'Email' ? latestSend.recipient : data.customerContact.email) || '—'}</dd>
               <dt>Xác nhận</dt><dd><StatusBadge label={confirmation.label} tone={confirmation.tone} /></dd>
               <dt>Lần gửi gần nhất</dt><dd>{latest}</dd>
+              {c.latestSendChannel && <><dt>Kênh gửi</dt><dd>{CHANNEL_LABEL[c.latestSendChannel]}</dd></>}
               {stillOpen && <>
                 <dt>Điều kiện trình duyệt</dt>
-                <dd>{c.canSubmit ? 'Đã đáp ứng – khách hàng đã xác nhận đồng ý' : c.state === 'Disagreed' ? 'Chưa đáp ứng – chỉnh sửa và gửi lại'
-                  : c.state === 'NeedsResend' ? 'Chưa đáp ứng – xác nhận trước không áp dụng cho nội dung hiện tại' : 'Chưa đáp ứng – cần khách hàng xác nhận đồng ý'}</dd>
+                <dd>{c.canSubmit ? 'Đã đáp ứng' : c.state === 'Disagreed' ? 'Cần chỉnh sửa và gửi lại'
+                  : c.state === 'NeedsResend' ? 'Cần xác nhận phiên bản mới' : 'Cần khách hàng xác nhận'}</dd>
               </>}
             </dl>
             {stillOpen && c.latestSendChannel === 'ExportFile' && c.state === 'Pending' && (
               <p className="price-card__hint">Cần lấy lại file đã trao? <button type="button" className="price-link" onClick={() => void exportAgain('docx')}>Tải Word</button></p>
             )}
           </section>}
+          {showOfficial && ov && <ApplyConditionCard version={ov} />}
+
         </aside>
       </div>
       {sending && ov && <OfficialSendDialog version={ov} recipient={data.customerContact} customerName={p.customerName} onClose={() => setSending(false)} onChanged={refresh} />}

@@ -11,11 +11,11 @@ export function RecordResponseDialog({ data, onClose, onSaved }: Props) {
   const p = data.priceList;
   const send = [...data.history].reverse().find((h) => h.kind === 'Send' && h.version === p.version);
   return (
-    <RecordCustomerResponseDialog
-      hint="Ghi nhận ý kiến khách hàng cho lần gửi gần nhất. Bắt buộc đính kèm tài liệu xác nhận (email hoặc văn bản có chữ ký)."
-      lastSend={send ? { label: `Lần gửi ${send.round} · ${CHANNEL_LABEL[send.channel ?? 'Email']}`, detail: `${send.by} · ${send.detail}`, at: send.at } : null}
+    <RecordCustomerResponseDialog width={820}
+      hint="Đính kèm email hoặc văn bản xác nhận của khách hàng."
+      lastSend={send ? { label: String(send.round), actor: send.by, channel: send.channel ? CHANNEL_LABEL[send.channel] : undefined, recipient: send.recipient ?? undefined, at: send.at } : null}
       agreedHint="Khách hàng chấp nhận nội dung bảng giá đã gửi."
-      footer="Nội dung bảng giá tại thời điểm xác nhận được lưu cùng phản hồi; các lần gửi và phản hồi trước giữ nguyên."
+      footer="Phản hồi được lưu cùng phiên bản bảng giá đã gửi."
       save={async (input) => onSaved(await priceListsApi.respond(p.code, { result: input.result, responseDate: input.responseDate, note: input.note, file: input.file }), input.result)}
       describeError={(e) => ({ message: priceListErrorMessage(e), fields: priceListFieldErrors(e) })}
       onClose={onClose} />

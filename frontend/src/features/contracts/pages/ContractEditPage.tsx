@@ -1,3 +1,6 @@
+import { ContractManagementCard } from '../components/ContractManagementCard';
+import { ContractSidebar } from '../components/ContractRelatedRecords';
+import { useContractStepScroll } from '../hooks/useContractStepScroll';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth, type CurrentUser } from '@/app/providers/AuthProvider';
@@ -12,7 +15,7 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { useFormDraft } from '@/hooks/useFormDraft';
 import { formatDateTime } from '@/utils/format';
-import { contractsApi } from '../api/contractsApi';
+import { contractsApi, hasMissingSavedEstimates } from '../api/contractsApi';
 import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 import { ContractUnavailable, RecordNotice } from '../components/ContractDetailParts';
 import { ContractFormFields } from '../components/ContractFormParts';
@@ -223,6 +226,7 @@ function EditForm({
   const { endSession } = useSession();
   const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
+  useContractStepScroll(formRef);
   const initial = useRef(toDraft(contract));
   const form = useContractDraftForm(initial.current);
   const { values } = form;
@@ -232,6 +236,7 @@ function EditForm({
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const leaveDestination = useRef(ROUTES.contractDetail(contract.code));
   const inFlight = useRef(false);
   const dirty = JSON.stringify(values) !== JSON.stringify(initial.current);
   const versionRef = useRef(baseVersion);
@@ -266,14 +271,14 @@ function EditForm({
     setSaving(true);
     try {
       await draft.flush();
-      await contractsApi.update({
+      const updated = await contractsApi.update({
         userId: user.id,
         signedInAt: user.signedInAt,
         code: contract.code,
         baseVersion,
         draft: values,
       });
-      const state: ContractDetailState = { updated: true };
+      const state: ContractDetailState = { updated: true, estimateSaveFailed: hasMissingSavedEstimates(values, updated) };
       draft.done();
       navigate(ROUTES.contractDetail(contract.code), { replace: true, state });
     } catch (error) {
@@ -342,7 +347,13 @@ function EditForm({
     void save();
   }
 
-  const cancel = () => (dirty ? setLeaveOpen(true) : navigate(ROUTES.contractDetail(contract.code)));
+  function leaveTo(path: string) {
+    if (dirty) {
+      leaveDestination.current = path;
+      setLeaveOpen(true);
+    } else navigate(path);
+  }
+  const cancel = () => leaveTo(ROUTES.contractDetail(contract.code));
 
   return (
     <>
@@ -357,15 +368,6 @@ function EditForm({
             {contract.code} · {contract.customerName}. Mã hợp đồng và trạng thái chỉ đọc; trạng thái giữ
             nguyên sau khi lưu.
           </p>
-        </div>
-        <div className="page-header__actions">
-          <DraftNote draft={draft} />
-          <Button variant="secondary" disabled={saving} onClick={cancel}>
-            Hủy
-          </Button>
-          <Button type="submit" form={FORM_ID} disabled={saving}>
-            {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
-          </Button>
         </div>
       </div>
 
@@ -386,49 +388,43 @@ function EditForm({
         >
           <ContractFormFields form={form} disabled={saving} />
         </form>
-        <aside className="contract-layout__side">
+        <ContractSidebar records={{
+          code: contract.code, contractId: contract.id,
+          canAddPrice: contract.status === 'draft' && contract.ownerId === user.id && user.permissions.has('contracts.create'),
+          canRemovePrice: contract.ownerId === user.id && user.permissions.has('contracts.create'),
+        }} onNavigate={leaveTo}>
+          <ContractManagementCard fields={[
+            ['Mã hợp đồng', contract.code],
+            ['Trạng thái', <StatusBadge {...badge} />],
+            ['Người phụ trách', contract.ownerName],
+            ['Lưu gần nhất', formatDateTime(contract.updatedAt)],
+            ['Phiên bản', contract.version],
+          ]} />
           <section className="side-card">
-            <h2 className="side-card__title">Thông tin quản lý</h2>
-            <p className="side-card__subtitle">Trường chỉ đọc, không chỉnh sửa tại biểu mẫu.</p>
-            <div className="side-card__item">
-              <span className="side-card__label">Mã hợp đồng</span>
-              <span className="side-card__value contract-readonly">
-                <Icon name="lock" size={14} />
-                {contract.code}
-              </span>
-            </div>
-            <div className="side-card__item">
-              <span className="side-card__label">Trạng thái</span>
-              <StatusBadge label={badge.label} tone={badge.tone} />
-            </div>
-            <div className="side-card__item">
-              <span className="side-card__label">Người phụ trách</span>
-              <span className="side-card__value">{contract.ownerName}</span>
-            </div>
-            <div className="side-card__item">
-              <span className="side-card__label">Lưu gần nhất</span>
-              <span className="side-card__value">
-                {formatDateTime(contract.updatedAt)} · phiên bản {contract.version}
-              </span>
-            </div>
-          </section>
-          <section className="side-card">
-            <h2 className="side-card__title">Tệp đính kèm ({attachments.length})</h2>
-            <p className="side-card__subtitle">
-              Thêm hoặc xóa tệp được ghi nhận ngay và liên kết với {contract.code}.
-            </p>
             <FileUploadField
+              headerTitle={`Tệp đính kèm (${attachments.length})`}
+              hint={`Thay đổi tệp được lưu ngay vào ${contract.code}.`}
               multiple={false}
               onDownload={(file) => contractsApi.download(contract.code, file.id!, file.name)}
               label="Tệp hợp đồng"
               files={attachments}
               disabled={uploading || saving}
-              buttonLabel={uploading ? 'Đang cập nhật…' : '+ Tải tệp lên'}
+              buttonLabel={uploading ? 'Đang tải…' : 'Thêm tệp'}
               onChange={(files) => void changeAttachments(files)}
             />
           </section>
-        </aside>
+        </ContractSidebar>
       </div>
+
+        <div className="contract-form-actions">
+          <DraftNote draft={draft} />
+          <Button variant="secondary" disabled={saving} onClick={cancel}>
+            Hủy
+          </Button>
+          <Button type="submit" form={FORM_ID} disabled={saving}>
+            {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+          </Button>
+        </div>
 
       {leaveOpen && (
         <Dialog
@@ -442,7 +438,7 @@ function EditForm({
               <Button variant="secondary" onClick={() => setLeaveOpen(false)}>
                 Tiếp tục chỉnh sửa
               </Button>
-              <Button variant="danger" onClick={() => navigate(ROUTES.contractDetail(contract.code))}>
+              <Button variant="danger" onClick={() => navigate(leaveDestination.current)}>
                 Bỏ thay đổi
               </Button>
             </>

@@ -65,7 +65,7 @@ public partial class ContractRepository
             from a in Areas.Where(a => a.AreaId == ci.AreaId).DefaultIfEmpty()
             orderby ci.ItemId
             select new ContractItemRecord(ci.ItemId, s.ServiceCode, s.ServiceName, s.Unit, s.RequiresArea,
-                a == null ? null : a.AreaCode, a == null ? null : (bool?)(a.Status == AreaStatus.Active), a == null ? null : a.AreaName))
+                a == null ? null : a.AreaCode, a == null ? null : (bool?)(a.Status == AreaStatus.Active), a == null ? null : a.AreaName, null, ci.EstimatedQuantity))
             .ToListAsync(ct);
         items = await WithSuspensionTimes(items, ct);
 

@@ -1,3 +1,4 @@
+import { ListFilters } from '@/components/data-table/ListFilters';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
@@ -22,7 +23,7 @@ export function VolumeQueuePage() {
   const [params, setParams] = useSearchParams();
   const tab: PaymentVolumeTab = params.get('tab') === 'done' ? 'done' : 'pending';
   const page = Number(params.get('page')) || 1;
-  const pageSize = Number(params.get('pageSize')) || 20;
+  const pageSize = 10;
   const [draft, setDraft] = useState(params.get('search') ?? '');
   const query = new URLSearchParams({ tab, page: String(page), pageSize: String(pageSize) });
   if (params.get('search')) query.set('search', params.get('search')!);
@@ -87,15 +88,16 @@ export function VolumeQueuePage() {
         ))}
       </div>
 
-      <form className="pay-filters" role="search" onSubmit={search}>
+      <ListFilters onSearch={search} search={
         <label className="pay-filters__search">
           <Icon name="search" />
           <span className="visually-hidden">Từ khóa</span>
           <input type="search" value={draft} maxLength={100} placeholder="Tìm theo mã bảng, khách hàng hoặc hợp đồng"
             onChange={(event) => setDraft(event.target.value)} />
         </label>
-        <Button type="submit" variant="secondary">Tìm kiếm</Button>
-      </form>
+      }>
+
+      </ListFilters>
 
       {request.error && (
         <Alert tone="danger" title="Không tải được danh sách" action={<Button variant="secondary" onClick={request.retry}>Thử lại</Button>}>
@@ -104,7 +106,7 @@ export function VolumeQueuePage() {
       )}
 
       <div className={request.pending ? 'is-busy' : undefined} aria-busy={request.pending}>
-        <DataTable columns={columns} rows={data?.items ?? []} rowKey={(row) => row.code}
+        <DataTable openRowLink paginate={false} columns={columns} rows={data?.items ?? []} rowKey={(row) => row.code}
           emptyText={request.pending ? 'Đang tải dữ liệu…' : tab === 'pending' ? 'Không có yêu cầu chờ xác nhận.' : 'Chưa có yêu cầu đã xử lý.'} />
       </div>
       {data && data.total > 0 && (

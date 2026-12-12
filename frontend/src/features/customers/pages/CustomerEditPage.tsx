@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useSession, useUnsavedChanges } from '@/app/providers/SessionProvider';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
@@ -79,6 +79,11 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
   const [context, setContext] = useState(initialContext);
   const readOnly = context?.canUpdate === false;
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  const directoryRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hash === '#nguoi-lien-he') directoryRef.current?.scrollIntoView({ block: 'start' });
+  }, [hash]);
   const { endSession } = useSession();
   const formRef = useRef<HTMLFormElement>(null);
   const bypassNavigation = useRef(false);
@@ -232,7 +237,7 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
           <FormSection title={context ? 'Thông tin liên lạc chung' : 'Thông tin liên hệ'}>
             {(context ? CONTACT_FIELDS.filter(f => f.field === 'phone' || f.field === 'email') : CONTACT_FIELDS).map(textField)}
           </FormSection>
-          {context && <CustomerDirectory context={context} onResult={acceptDirectory} />}
+          {context && <div id="nguoi-lien-he" ref={directoryRef}><CustomerDirectory context={context} onResult={acceptDirectory} /></div>}
 
           <hr className="customer-card__divider" />
 

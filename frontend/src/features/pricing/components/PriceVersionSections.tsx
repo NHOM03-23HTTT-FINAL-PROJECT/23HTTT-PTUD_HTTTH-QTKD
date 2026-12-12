@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import '@/features/contracts/components/RelatedAppendices.css';
+import './PriceVersionSections.css';
 import '@/features/contracts/pages/Contracts.css';
 import { formatDate, formatMoney } from '@/utils/format';
 import type { PriceVersionItem } from '../types/priceList';
@@ -60,8 +60,8 @@ export function RelatedPriceVersions({ versions, currentCode }: { versions: Pric
       <h2>Phiên bản bảng giá</h2>
       <div className="contract-list__stack">
         {versions.map((v) => (
-          <Link className="related-appendices__item" key={v.code} to={ROUTES.priceListDetail(v.code)} aria-current={v.code === currentCode ? 'page' : undefined}>
-            <span className="related-appendices__title">{v.code} · Phiên bản {v.versionNo}{v.code === currentCode ? ' · Đang xem' : ''}</span>
+          <Link className="price-versions__item" key={v.code} to={ROUTES.priceListDetail(v.code)} aria-current={v.code === currentCode ? 'page' : undefined}>
+            <span className="price-versions__title">{v.code} · Phiên bản {v.versionNo}{v.code === currentCode ? ' · Đang xem' : ''}</span>
             <p>{period(v)} · <StatusBadge {...badge(v.status)} />{v.sourceCode ? ` · Tạo từ ${v.sourceCode}` : ' · Bản gốc'}</p>
           </Link>
         ))}

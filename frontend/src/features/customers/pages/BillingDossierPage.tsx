@@ -76,7 +76,6 @@ export function BillingDossierPage() {
       <Alert tone="danger" title="Không mở được hồ sơ">{state.message}</Alert>
       <div className="billing-actions">
         <Button variant="secondary" onClick={() => { setState({ kind: 'loading' }); load(); }}>Tải lại</Button>
-        <Link to={ROUTES.billingDossiers}>Về danh sách khách hàng tạm ngưng</Link>
         {state.code === 'CUSTOMER_NOT_SUSPENDED' && <Link to={ROUTES.paymentCreate}>Lập bảng thanh toán</Link>}
       </div>
     </section>

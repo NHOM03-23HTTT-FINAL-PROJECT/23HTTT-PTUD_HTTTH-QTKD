@@ -4,6 +4,7 @@ import { Alert } from '@/components/feedback/Alert';
 import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
 import { InputField } from '@/components/form/InputField';
+import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { ApiError, apiRequest } from '@/lib/http/client';
 import { currentContacts, type ContactPerson } from '@/features/customers/api/customerDirectoryApi';
@@ -11,6 +12,8 @@ import type { PriceListVersion } from '@/features/customers/types/customerRecord
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { useFormDraft } from '@/hooks/useFormDraft';
 import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
+import { formatDate } from '@/utils/format';
+import './PriceRevisionDialog.css';
 
 type Line = { id: string; name: string; area: string; serviceId: string; areaId: string; unit: string; price: number; priceText: string };
 export type PriceVersion = Omit<PriceListVersion, 'items'> & {
@@ -57,10 +60,15 @@ function formatRate(value: string) {
 const root = (code: string) => '/price-lists/' + encodeURIComponent(code);
 const getContext = (code: string, query = '') => apiRequest<Context>(root(code) + '/revision-context' + query);
 
-function DateBasis({ basis }: { basis: Basis }) {
-  return <div className="directory-person"><div><strong>Khoảng ngày bắt đầu cho phép · {basis.earliest} đến {basis.contractEnd}</strong>
-    <p>Bản nguồn từ {basis.sourceStart} · Hợp đồng từ {basis.contractStart}{basis.appendixStart && ' · Phụ lục từ ' + basis.appendixStart}</p>
-    <p>{basis.lastPeriod ? 'Kỳ gần nhất ' + basis.lastPeriod + ' · Ngày cuối kỳ ' + basis.periodEnd : 'Đã đối chiếu, chưa có kỳ tính phí sử dụng các phiên bản liên quan.'}</p></div></div>;
+function DateBasis({ basis, showRange = true }: { basis: Basis; showRange?: boolean }) {
+  return <dl className="price-revision-dialog__grid">
+    {showRange && <div><dt>Khoảng ngày bắt đầu cho phép</dt><dd>{formatDate(basis.earliest)} – {formatDate(basis.contractEnd)}</dd></div>}
+    <div><dt>Bản nguồn có hiệu lực từ</dt><dd>{formatDate(basis.sourceStart)}</dd></div>
+    <div><dt>Hợp đồng có hiệu lực từ</dt><dd>{formatDate(basis.contractStart)}</dd></div>
+    {basis.appendixStart && <div><dt>Phụ lục có hiệu lực từ</dt><dd>{formatDate(basis.appendixStart)}</dd></div>}
+    <div><dt>Kỳ tính phí gần nhất</dt><dd>{basis.lastPeriod || 'Chưa có'}</dd></div>
+    {basis.periodEnd && <div><dt>Ngày cuối kỳ</dt><dd>{formatDate(basis.periodEnd)}</dd></div>}
+  </dl>;
 }
 
 export function PriceVersionsPanel({ versions, customerCode, onReload, detail = false }: { versions: PriceVersion[]; customerCode: string; onReload: () => void; detail?: boolean }) {
@@ -228,32 +236,62 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
     }
   }
   const close = () => { if (busy) return; void draft.flush(); onClose(); };
-  return <Dialog title="Tạo phiên bản mới" width={680}
+  return <Dialog title="Tạo phiên bản mới" role="dialog" className="price-revision-dialog" width={960}
     onClose={close} actions={<><DraftNote draft={draft} />
     <Button variant="secondary" disabled={busy} onClick={close}>Đóng</Button>
     <Button disabled={!basis || busy} onClick={() => void save()}>Lưu dự thảo</Button></>}>
-    <div className="directory-dialog"><p>Bản nguồn · {context.source.contractCode} · Phiên bản {context.source.version}</p>
+    <div className="price-revision-dialog__body">
       <DraftBanner draft={draft} disabled={busy} />
-      <TextAreaField label="Lý do điều chỉnh" required value={reason} onChange={e => setReason(e.target.value)} />
-      {current.items.map((l,i) => <InputField key={l.id ?? i} label={'Đơn giá · ' + l.name + ' · ' + l.area + ' / ' + l.unit} value={rates[i]}
-        onChange={e => setRates(rates.map((v,j) => i === j ? e.target.value : v))} />)}
-      <p>Để thêm hoặc bỏ dịch vụ, thay đổi khu vực hoặc hợp đồng, hãy lập bảng giá mới.</p>
-      <label>Phụ lục làm căn cứ<select value={appendix} onChange={e => setAppendix(e.target.value)}><option value="">Không sử dụng phụ lục</option>
-        {context.appendices.map(a => <option key={a.id} value={a.id}>{a.code} · {a.title}</option>)}</select></label>
-      <InputField label="Ngày bắt đầu" required type="date" value={from} onChange={e => setFrom(e.target.value)} />
-      <InputField label="Ngày kết thúc" required type="date" value={to} onChange={e => setTo(e.target.value)} />
-      {basis ? <DateBasis basis={basis} /> : <div>Đang chờ xác minh kỳ tính phí. <Button variant="ghost" onClick={() => setRefresh(n => n + 1)}>Kiểm tra lại</Button></div>}
-      <Button variant="secondary" disabled={busy} onClick={() => { setReferralFeedback(undefined); setRefer(v => !v); }}>Đề nghị Kế toán xử lý kỳ đã tính</Button>
-      {refer && <><InputField label="Kỳ tính phí" type="month" disabled={busy} value={period} onChange={e => setPeriod(e.target.value)} />
-        <label>Dịch vụ<select disabled={busy} value={service} onChange={e => setService(e.target.value)}>{current.items.map(l => <option key={l.serviceId + l.areaId} value={l.serviceId}>{l.name}</option>)}</select></label>
-        <TextAreaField label="Lý do đề nghị" disabled={busy} value={referReason} onChange={e => setReferReason(e.target.value)} />
-        <TextAreaField label="Căn cứ đề nghị" disabled={busy} value={reference} onChange={e => setReference(e.target.value)} />
-        <Button disabled={busy || !period || !reference.trim() || !referReason.trim()} onClick={() => void sendReferral()}>Chuyển Kế toán</Button></>}
-      {referralFeedback && <div ref={feedbackElement}>
-        {referralFeedback.sent
-          ? <p role="status">Đã chuyển đề nghị đến Kế toán.</p>
-          : <Alert tone="warning" title={referralFeedback.message} />}
-      </div>}
+      <section className="price-revision-dialog__section">
+        <h3>Nguồn và hiệu lực</h3>
+        <dl className="price-revision-dialog__grid">
+          <div><dt>Bảng giá nguồn</dt><dd>{context.source.code}</dd></div>
+          <div><dt>Phiên bản nguồn</dt><dd>{context.source.version}</dd></div>
+          <div><dt>Mã hợp đồng</dt><dd>{context.source.contractCode}</dd></div>
+        </dl>
+        <div className="price-revision-dialog__grid">
+          <SelectField label="Phụ lục làm căn cứ" placeholder="Không dùng phụ lục" value={appendix} onChange={setAppendix}
+            options={context.appendices.map(item => ({ value: item.id, label: `${item.code} · ${item.title}` }))} />
+          <InputField label="Ngày bắt đầu" required type="date" value={from} onChange={event => setFrom(event.target.value)} />
+          <InputField label="Ngày kết thúc" required type="date" value={to} onChange={event => setTo(event.target.value)} />
+        </div>
+        {basis ? <>
+          <p className="price-revision-dialog__hint">Có thể bắt đầu từ {formatDate(basis.earliest)} đến {formatDate(basis.contractEnd)}.</p>
+          <details><summary>Căn cứ ngày hiệu lực</summary><DateBasis basis={basis} showRange={false} /></details>
+        </> : <div>Đang xác minh kỳ tính phí. <Button variant="ghost" onClick={() => setRefresh(n => n + 1)}>Kiểm tra lại</Button></div>}
+      </section>
+      <section className="price-revision-dialog__section">
+        <h3>Đơn giá</h3>
+        <p className="price-revision-dialog__hint">Lập bảng giá mới nếu cần đổi dịch vụ, khu vực hoặc hợp đồng.</p>
+        {current.items.map((line, index) => <div className="price-revision-dialog__rate" key={line.id ?? index}>
+          <div><span>Dịch vụ</span><strong>{line.name}</strong></div>
+          <div><span>Khu vực</span><strong>{line.area || '—'}</strong></div>
+          <div><span>Đơn vị</span><strong>{line.unit || '—'}</strong></div>
+          <InputField label="Đơn giá mới" inputMode="decimal" value={rates[index]}
+            onChange={event => setRates(rates.map((value, rateIndex) => rateIndex === index ? event.target.value : value))} />
+        </div>)}
+      </section>
+      <section className="price-revision-dialog__section">
+        <TextAreaField label="Lý do điều chỉnh" required value={reason} onChange={event => setReason(event.target.value)} />
+      </section>
+      <section className="price-revision-dialog__section">
+        <Button variant="secondary" disabled={busy} aria-expanded={refer} onClick={() => { setReferralFeedback(undefined); setRefer(v => !v); }}>Đề nghị Kế toán xử lý kỳ đã tính</Button>
+        {refer && <>
+          <div className="price-revision-dialog__grid">
+            <SelectField label="Dịch vụ" placeholder="Chọn dịch vụ" disabled={busy} value={service} onChange={setService}
+              options={[...new Map(current.items.map(line => [line.serviceId, { value: line.serviceId, label: line.name }])).values()]} />
+            <InputField label="Kỳ tính phí" type="month" disabled={busy} value={period} onChange={event => setPeriod(event.target.value)} />
+          </div>
+          <TextAreaField label="Lý do đề nghị" disabled={busy} value={referReason} onChange={event => setReferReason(event.target.value)} />
+          <TextAreaField label="Căn cứ đề nghị" disabled={busy} value={reference} onChange={event => setReference(event.target.value)} />
+          <Button disabled={busy || !service || !period || !reference.trim() || !referReason.trim()} onClick={() => void sendReferral()}>Chuyển Kế toán</Button>
+        </>}
+        {referralFeedback && <div ref={feedbackElement}>
+          {referralFeedback.sent
+            ? <p role="status">Đã chuyển đề nghị đến Kế toán.</p>
+            : <Alert tone="warning" title={referralFeedback.message} />}
+        </div>}
+      </section>
       {error && <Alert tone="warning" title={error} />}
     </div>
   </Dialog>;

@@ -9,6 +9,8 @@ export type ContractState = 'signed' | 'pending' | 'draft' | 'cancelled';
 export type ContractRecord = {
   code: string;
   service: string;
+  services?: string[];
+  contractType?: string;
   note: string;
   start: IsoDate;
   end: IsoDate;
@@ -20,7 +22,7 @@ export type ContractRecord = {
   priceList?: string;
 };
 
-export type PriceItem = { name: string; unit: string; price: number };
+export type PriceItem = { name: string; area?: string; unit: string; price: number };
 
 /** Một phiên bản bảng giá đã duyệt (hoặc đang chờ duyệt) của khách hàng (06.3 / 06.4). */
 export type PriceListVersion = {
@@ -35,6 +37,8 @@ export type PriceListVersion = {
   contractCode?: string;
   state: 'approved' | 'pending';
   status?: string;
+  appliedFrom?: IsoDate | null;
+  appliedTo?: IsoDate | null;
   chainId?: string;
   approvedBy?: string;
   approvedAt?: IsoDate;

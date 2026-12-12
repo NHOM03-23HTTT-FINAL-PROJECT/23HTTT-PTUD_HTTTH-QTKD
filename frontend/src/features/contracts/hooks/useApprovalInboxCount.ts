@@ -25,7 +25,8 @@ export function useApprovalInboxCount(user: CurrentUser) {
       controller = new AbortController();
       try {
         const items = await approvalApi.inbox(step!, false, controller.signal);
-        if (active && request === sequence) setResult({ scope, count: items.length });
+        const count = step === 'legal' ? items.filter(item => item.documentType !== 'exit').length : items.length;
+        if (active && request === sequence) setResult({ scope, count });
       } catch {
         // A failed/forbidden request is not evidence of a zero count or the last known count.
         if (active && request === sequence) setResult(null);

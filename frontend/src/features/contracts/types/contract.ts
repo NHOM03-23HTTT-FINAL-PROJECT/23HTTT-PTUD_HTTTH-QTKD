@@ -10,6 +10,7 @@ export type ContractServiceItem = {
   unit: string;
   requiresArea: boolean;
   areaCode: string;
+  estimatedQuantity?: number | string | null;
   areaActive?: boolean;
   /** Tên khu vực và thời điểm bắt đầu đợt tạm ngưng đang có hiệu lực (chỉ có khi khu vực tạm ngưng). */
   areaName?: string | null;
@@ -34,6 +35,7 @@ export type ContractDraft = {
 export type ContractFieldErrors = Partial<Record<Exclude<keyof ContractDraft, 'services'>, string>> & {
   services?: string;
   serviceAreas?: Record<string, string>;
+  serviceQuantities?: Record<string, string>;
 };
 
 /** Trạng thái hồ sơ theo đặc tả SYS-CTR-01 → 11; MVP1 kết thúc ở Đã duyệt (BUSINESS-RULES CTR-05). */
@@ -137,6 +139,7 @@ export type ApprovalRound = {
   submittedByName: string;
   submittedAt: string;
   contractVersion: number;
+  submittedContent?: { code?: string; title?: string; startDate?: string; endDate?: string; content?: string; paymentTerms?: string } | null;
   result: ApprovalRoundResult;
   endReason?: string | null;
   endedAt?: string;
@@ -220,6 +223,14 @@ export type LockedVolumePeriod = {
 export type ContractScope = 'own' | 'department' | 'granted' | 'assigned';
 
 export type ContractListQuery = {
+  documents?: string[];
+  statuses?: string[];
+  areaCodes?: string[];
+  contractTypes?: string[];
+  ownerIds?: string[];
+  renewalStatuses?: string[];
+  sort?: string;
+  descending?: boolean;
   documentType?: 'all' | 'contract' | 'appendix';
   keyword: string;
   status: ContractStatusFilter | '';

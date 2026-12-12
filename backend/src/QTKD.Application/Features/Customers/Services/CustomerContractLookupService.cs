@@ -13,12 +13,15 @@ public sealed class CustomerContractLookupService(ICustomerContractLookupReposit
     public const int MaxContentLength = 2000;
     private static readonly int[] Sizes = [10, 20, 50];
 
-    public async Task<ContractCustomerPage> Customers(Actor actor, string? keyword, int? page, int? size, CancellationToken ct)
+    public async Task<ContractCustomerPage> Customers(Actor actor, string? keyword, int? page, int? size, CancellationToken ct, string[]? statuses = null, string? sort = null, bool descending = false)
     {
         var term = CustomerService.Fold(keyword ?? "");
         var (p, s) = (page ?? 1, size ?? 20);
         if (p < 1 || !Sizes.Contains(s) || term.Length > 200) throw new BusinessException("INVALID_QUERY", 400);
-        var (items, total) = await repository.CustomersAsync(actor, term, p, s, ct);
+        if (statuses is { } selected && (selected.Length > 2 || selected.Any(status => status is not ("active" or "suspended"))) ||
+            sort is not (null or "" or "code" or "name" or "tax" or "contracts" or "status"))
+            throw new BusinessException("INVALID_QUERY", 400);
+        var (items, total) = await repository.CustomersAsync(actor, term, p, s, ct, statuses, sort, descending);
         return new(items.Select(i => new ContractCustomerItem(i.Code, i.Name, i.TaxCode, Status(i.Status), i.Contracts)).ToArray(), total, p, s);
     }
 

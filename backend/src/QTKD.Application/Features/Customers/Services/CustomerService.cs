@@ -149,8 +149,8 @@ public sealed partial class CustomerService(ICustomerRepository repository, ICus
 
     public async Task<CustomerSearchResult> Search(Guid actorId, string? keyword, string? status, string? sort, int page, int size, CancellationToken ct)
     {
-        if (page < 1 || !new[] { 8, 20, 50 }.Contains(size) || !new[] { "all", "active", "suspended" }.Contains(status)
-            || !new[] { "updated-desc", "name-asc", "code-asc" }.Contains(sort) || (keyword?.Length ?? 0) > 200)
+        if (page < 1 || !new[] { 8, 10, 20, 50 }.Contains(size) || !new[] { "all", "active", "suspended" }.Contains(status)
+            || !new[] { "updated-desc", "name-asc", "code-asc", "updated-asc", "name-desc", "code-desc", "taxCode-asc", "taxCode-desc", "status-asc", "status-desc" }.Contains(sort) || (keyword?.Length ?? 0) > 200)
             throw new BusinessException("INVALID_QUERY", 400);
         var actor = await Actor(actorId, ct);
         await using var tx = await repository.Begin(ct, repeatableRead: true);

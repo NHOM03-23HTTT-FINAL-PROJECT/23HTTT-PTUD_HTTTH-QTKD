@@ -109,6 +109,22 @@ public partial class ContractRepository
                 source = source.Where(c => c.Status == status);
             }
         }
+        if (query.Statuses.Length > 0)
+        {
+            var selected = query.Statuses.Where(status => status is not ("in-progress" or "later-step" or "needs-action"))
+                .Select(status => Enum.Parse<ContractStatus>(status.Replace("-", ""), true)).ToList();
+            if (query.Statuses.Contains("in-progress")) selected.AddRange([ContractStatus.Submitted, ContractStatus.UnderReview]);
+            if (query.Statuses.Contains("needs-action")) selected.AddRange([ContractStatus.Draft, ContractStatus.RevisionRequested]);
+            var includesLaterSteps = query.Statuses.Contains("later-step");
+            source = source.Where(c => selected.Contains(c.Status) || includesLaterSteps &&
+                (c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview) &&
+                Rounds.Any(r => r.ContractId == c.ContractId && r.Result == ApprovalResult.Running &&
+                    Steps.Any(step => step.RoundId == r.RoundId && step.StepOrder == 1 && step.StepStatus == ApprovalStepStatus.Completed)));
+        }
+        if (query.OwnerIds.Length > 0) source = source.Where(c => query.OwnerIds.Contains(c.OwnerId));
+        if (query.ContractTypes.Length > 0) source = source.Where(c => query.ContractTypes.Contains(c.ContractType));
+        if (query.AreaCodes.Length > 0) source = source.Where(c => Items.Any(i => i.ContractId == c.ContractId &&
+            Areas.Any(a => a.AreaId == i.AreaId && query.AreaCodes.Contains(a.AreaCode))));
         if (!string.IsNullOrEmpty(query.ContractType))
             source = source.Where(c => c.ContractType == query.ContractType);
         if (!string.IsNullOrEmpty(query.AreaCode))
@@ -154,12 +170,39 @@ public partial class ContractRepository
         if (expiring && query.RenewalStatus == RenewalState.None)
             renewable = renewable.Where(t => RenewalState.WithoutAppendix.Contains(t.Renewal));
         else if (expiring && !string.IsNullOrEmpty(query.RenewalStatus)) renewable = renewable.Where(t => t.Renewal == query.RenewalStatus);
+        if (expiring && query.RenewalStatuses.Length > 0)
+        {
+            var states = query.RenewalStatuses.Contains(RenewalState.None)
+                ? query.RenewalStatuses.Concat(RenewalState.WithoutAppendix).Distinct().ToArray() : query.RenewalStatuses;
+            renewable = renewable.Where(t => states.Contains(t.Renewal!));
+        }
         var total = await renewable.CountAsync(ct);
-        var page = await (from t in renewable
+        var results = from t in renewable
                           let c = t.Contract
                           join customer in db.Set<Customer>() on c.CustomerId equals customer.CustomerId
                           join owner in Users on c.OwnerId equals owner.UserId
-                          orderby expiring ? t.End : today, c.UpdatedAt descending, c.ContractId
+                          select new { t, c, customer, owner };
+        var ordered = query.Sort switch
+        {
+            "code" => SortBy(results, row => row.c.ContractCode),
+            "title" => SortBy(results, row => row.c.Title),
+            "documentType" => SortBy(results, row => row.c.DocumentType),
+            "customer" => SortBy(results, row => row.customer.CustomerName),
+            "period" => SortBy(results, row => row.c.StartDate),
+            "days" => SortBy(results, row => row.t.End),
+            "status" => SortBy(results, row => row.c.Status),
+            "renewal" => SortBy(results, row => row.t.Renewal),
+            "owner" => SortBy(results, row => row.owner.FullName),
+            _ => results.OrderBy(row => expiring ? row.t.End : today).ThenByDescending(row => row.c.UpdatedAt)
+        };
+        IOrderedQueryable<T> SortBy<T, TKey>(IQueryable<T> source, Expression<Func<T, TKey>> key) =>
+            query.Descending ? source.OrderByDescending(key) : source.OrderBy(key);
+        var window = ordered.ThenBy(row => row.c.ContractId).Skip((query.Page - 1) * query.Size).Take(query.Size);
+        var page = await (from row in window
+                          let t = row.t
+                          let c = row.c
+                          let customer = row.customer
+                          let owner = row.owner
                           select new ContractListItem
                           {
                               Id = c.ContractId,
@@ -184,7 +227,7 @@ public partial class ContractRepository
                                            orderby s.StepOrder
                                            select s.StepName).FirstOrDefault(),
                               RenewalStatus = t.Renewal
-                          }).Skip((query.Page - 1) * query.Size).Take(query.Size).ToListAsync(ct);
+                          }).ToListAsync(ct);
         var ids = page.Select(c => c.Id).ToArray();
         var areas = await (from i in Items
                            join a in Areas on i.AreaId equals a.AreaId

@@ -7,7 +7,7 @@ import { operationsDashboardApi, type OperationsStaffDashboard } from '../api/op
 import type { OperationsStaffDashboardData, StatItem } from '../types/dashboard';
 import { AreaTreeCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
 import { AREA_COLUMNS } from './OperationsWorkspaces';
-import { FirstTaskCard, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
 
 type OutputRow = OperationsStaffDashboard['outputs'][number];
 
@@ -77,15 +77,14 @@ export function OperationsStaffWorkspace({ user, forbidden, areas, areasError, o
         <>
           <StatGrid stats={stats} />
           <FirstTaskCard task={data.tasks[0]} />
-          <TaskQueueCard tasks={data.tasks} types={['Area', 'VolumePeriod']} showAssignment viewAllTo={ROUTES.outputPeriods} />
-          <WaitingCard rows={data.waiting} />
+          <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
         </>
       )}
       <div className="dash-main">
         <div className="dash-main__primary">
           <TableCard title="Khu vực cập nhật gần đây" subtitle="5 khu vực cập nhật gần nhất" viewAllTo={ROUTES.areaLookup}>
             {areas && areas.recentAreas.length > 0 ? (
-              <DataTable columns={AREA_COLUMNS} rows={areas.recentAreas} rowKey={(row) => row.code} />
+              <DataTable openRowLink columns={AREA_COLUMNS} rows={areas.recentAreas} rowKey={(row) => row.code} />
             ) : areas ? (
               <p className="pending-records__message">Chưa có khu vực nào.</p>
             ) : (

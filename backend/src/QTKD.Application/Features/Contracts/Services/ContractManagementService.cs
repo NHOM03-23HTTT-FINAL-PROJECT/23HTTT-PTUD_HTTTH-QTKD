@@ -76,8 +76,14 @@ public partial class ContractService
         query.Status ??= string.Empty;
         query.AreaCode ??= string.Empty;
         query.ContractType ??= string.Empty;
-        string[] statuses = ["", "draft", "submitted", "under-review", "in-progress", "needs-action", "later-step", "revision-requested", "rejected", "approved", "signing", "signed", "active", "expiring", "expired", "cancelled"];
+        string[] statuses = ["", "draft", "submitted", "under-review", "in-progress", "needs-action", "later-step", "revision-requested", "rejected", "approved", "signing", "signed", "active", "expiring", "expired", "cancelled", "terminated"];
         if (query.Page < 1 || query.Page > 100000 || query.Size is < 1 or > 100 || query.Keyword.Length > 200 || !statuses.Contains(query.Status) ||
+            query.Statuses.Length > 20 || query.Statuses.Any(status => status is "" or "expiring" || !statuses.Contains(status)) ||
+            query.AreaCodes.Length > 100 || query.AreaCodes.Any(code => code.Length > 80) ||
+            query.ContractTypes.Length > 100 || query.ContractTypes.Any(type => type.Length > 200) ||
+            query.OwnerIds.Length > 100 || query.RenewalStatuses.Length > 10 ||
+            query.RenewalStatuses.Any(status => status is not ("none" or "proposing" or "approved" or "appendix-in-progress" or "renewed" or "not-renewed")) ||
+            query.Sort is not (null or "" or "code" or "title" or "documentType" or "customer" or "period" or "days" or "status" or "renewal" or "owner") ||
             query.DocumentType is not ("contract" or "appendix" or "all") || query.EffectiveFrom > query.EffectiveTo ||
             query.RenewalStatus is not (null or "" or "none" or "proposing" or "approved" or "appendix-in-progress" or "renewed" or "not-renewed"))
             throw new BusinessException("VALIDATION", 422);

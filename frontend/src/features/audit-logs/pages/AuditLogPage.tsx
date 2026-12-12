@@ -21,7 +21,7 @@ import { actionLabel, entityTypeLabel, formatAuditValue, customerAuditFieldLabel
 import { auditFilterMessage, validateAuditFilters, type AuditFilterError } from '../utils/auditQuery';
 import './AuditLogPage.css';
 
-const PAGE_SIZES = [20, 50, 100] as const;
+const PAGE_SIZES = [10] as const;
 const FILTER_FIELDS = new Set<AuditFilterError['field']>(['fromDate', 'toDate', 'entityId', 'actorId', 'page', 'pageSize']);
 
 /** Lấy lỗi lọc từ body 400 của BE, nếu có. */
@@ -129,7 +129,6 @@ export function AuditLogPage() {
     },
     { key: 'status', header: 'Trạng thái', render: (row) => (row.statusBefore || row.statusAfter ? `${auditStatusLabel(row.entityType, row.statusBefore)} → ${auditStatusLabel(row.entityType, row.statusAfter)}` : '—') },
     { key: 'ip', header: 'IP', width: 130, render: (row) => row.ipAddress ?? '—' },
-    { key: 'open', header: '', width: 110, align: 'end', render: (row) => <Button variant="secondary" onClick={() => setDetail(row)}>Chi tiết</Button> },
   ];
 
   const entityOptions = (options?.entityTypes ?? []).map((value) => ({ value, label: entityTypeLabel(value) }));
@@ -203,7 +202,7 @@ export function AuditLogPage() {
             <div className="contract-results__header">
               <h2>{loading ? 'Đang tải…' : `${data.total} bản ghi`}</h2>
             </div>
-            <DataTable columns={columns} rows={data.items} rowKey={(row) => row.id} />
+            <DataTable onRowClick={setDetail} columns={columns} rows={data.items} rowKey={(row) => row.id} />
             <Pagination page={applied.page} total={data.total} size={applied.pageSize} sizes={PAGE_SIZES} unit="bản ghi" disabled={loading}
               onPageChange={(page) => setApplied((a) => ({ ...a, page }))}
               onSizeChange={(pageSize) => setApplied((a) => ({ ...a, pageSize, page: 1 }))} />

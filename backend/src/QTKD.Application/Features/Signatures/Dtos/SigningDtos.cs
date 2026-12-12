@@ -19,7 +19,12 @@ public sealed record SigningCustomerContact(string Name, string Title, string Em
 public sealed record SigningFormOptions(string Code, string Title, string Status, int Version, string Snapshot,
     SigningCustomerContact CustomerSigner, IReadOnlyList<SigningCandidate> CompanySigners, SigningCompanyIdentity CompanyIdentity,
     Guid? DefaultCompanySignerId);
-public sealed record SigningProgress(string Title, string Status, bool MayViewDocument, IReadOnlyList<SigningSummary> Sessions);
+public sealed record SigningProgress(string Title, string Status, bool MayViewDocument, IReadOnlyList<SigningSummary> Sessions)
+{
+    public IReadOnlyList<SigningAttachment> Attachments { get; init; } = [];
+    public string? ParentCode { get; init; }
+}
+public sealed record SigningAttachment(Guid Id, string Name);
 
 public sealed class StartSigningRequest
 {
@@ -43,7 +48,10 @@ public sealed class SignCanvasRequest
 public sealed record SigningSummary(Guid Id, string Status, Guid CompanySignerId, string CompanySignerName,
     string CustomerSignerName, string CustomerSignerEmail, DateTime SentAt, DateTime? CustomerSignedAt,
     DateTime? CompanySignedAt, DateTime? ResultAt, DateTime ExpiresAt, string? Reason,
-    Guid? SignedFileId, IReadOnlyList<SigningMailState> Deliveries);
+    Guid? SignedFileId, IReadOnlyList<SigningMailState> Deliveries)
+{
+    public string? RequestedByName { get; init; }
+}
 public sealed record SigningMailState(string Party, string State, int Attempts, DateTime? SentAt);
 public sealed record SigningCandidate(Guid Id, string Name, string Email);
 public sealed class SigningInboxQuery
