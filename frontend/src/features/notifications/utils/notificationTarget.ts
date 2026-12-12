@@ -28,6 +28,7 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   ContractExit: 'Xử lý hủy ngang hoặc chấm dứt',
   AreaStatusChanged: 'Khu vực thay đổi trạng thái',
   VolumeReconciliation: 'Xác nhận sản lượng',
+  PaymentRevision: 'Yêu cầu chỉnh sửa bảng thanh toán',
 };
 
 export const RECORD_LABELS: Record<NotificationRecordType, string> = {
@@ -97,6 +98,10 @@ export function notificationTarget(
     if (item.kind === 'CancellationRequest')
       return user.permissions.has('payments.cancel') || user.permissions.has('payments.cancel-approve')
         ? { path: ROUTES.paymentCancellationDetail(item.recordId) } : null;
+    if (item.kind === 'PaymentRevision' && item.recordTitle) {
+      if (user.permissions.has('payments.approve-revision')) return { path: ROUTES.paymentRevisionReview(item.recordTitle) };
+      return user.permissions.has('payments.request-revision') ? { path: ROUTES.paymentRevision(item.recordTitle) } : null;
+    }
     if (item.kind === 'VolumeReconciliation' && item.recordTitle) {
       if (user.permissions.has('payments.confirm-volume')) return { path: ROUTES.volumeReview(item.recordTitle) };
       return user.permissions.has('payments.view') ? { path: ROUTES.paymentDetail(item.recordTitle) } : null;
@@ -119,7 +124,6 @@ export function notificationTarget(
   if (item.recordType === 'Contract' && item.kind === 'AreaStatusChanged') {
     return user.permissions.has('contracts.view') && item.recordCode ? { path: ROUTES.contractDetail(item.recordCode) } : null;
   }
-
   if (item.recordType !== 'Contract' || item.kind === 'AssignmentRevoked') return null;
   if (item.kind === 'ContractExit') return { path: ROUTES.contractExits };
   if (item.kind === 'SigningAssigned' || item.kind === 'SigningReady') return user.permissions.has('contracts.view') ? { path: ROUTES.signingInbox } : null;

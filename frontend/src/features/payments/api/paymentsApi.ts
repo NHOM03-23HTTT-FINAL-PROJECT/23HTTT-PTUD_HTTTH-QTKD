@@ -1,4 +1,5 @@
 import { api, ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
+import { downloadFile } from '@/features/contracts/api/documentApi';
 import type {
   PaymentApprovalInboxPage,
   PaymentCheckResult,
@@ -15,13 +16,18 @@ import type {
   PaymentCustomerResult,
   PaymentEditView,
   PaymentReconcileView,
+  PaymentRevisionForm,
+  PaymentRevisionView,
   PaymentVolumePage,
   PaymentVolumeReview,
+  PendingPaymentRevision,
 } from '../types/payment';
 
 const base = '/payments';
 const volume = `${base}/volume-reconciliations`;
 const reconcile = (code: string) => `${base}/${encodeURIComponent(code)}/reconciliation`;
+const revisions = (code: string) => `${base}/${encodeURIComponent(code)}/revision-requests`;
+const decisions = '/payment-revision-requests';
 
 export function newPaymentIdempotencyKey() {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -119,4 +125,23 @@ export const paymentsApi = {
     api<PaymentReconcileView>(`${reconcile(code)}/customer-response`, { method: 'POST', body: json({ result, feedback }) }),
   completeReconciliation: (code: string, note: string) =>
     api<PaymentReconcileView>(`${reconcile(code)}/complete`, { method: 'POST', body: json({ note }) }),
+  revision: (code: string, signal?: AbortSignal) => api<PaymentRevisionView>(revisions(code), { signal }),
+  requestRevision: (code: string, form: PaymentRevisionForm) => {
+    const body = new FormData();
+    body.set('source', form.source);
+    body.set('description', form.description);
+    body.set('reason', form.reason);
+    form.lineIds.forEach((id) => body.append('lineIds', id));
+    if (form.file) body.set('file', form.file);
+    return api<PaymentRevisionView>(revisions(code), { method: 'POST', body });
+  },
+  withdrawRevision: (code: string, id: string, reason: string) =>
+    api<PaymentRevisionView>(`${revisions(code)}/${encodeURIComponent(id)}/withdraw`, { method: 'POST', body: json({ reason }) }),
+  adjust: (code: string) => api<PaymentRevisionView>(`${revisions(code)}/adjustment`, { method: 'POST' }),
+  revisionFile: (code: string, id: string, name: string) => downloadFile(`${revisions(code)}/${encodeURIComponent(id)}/file`, name),
+  pendingRevisions: (signal?: AbortSignal) => api<PendingPaymentRevision[]>(decisions, { signal }),
+  revisionReview: (code: string) => api<PaymentRevisionView>(`${decisions}/${encodeURIComponent(code)}`),
+  decideRevision: (code: string, id: string, approve: boolean, comment: string, confirmSigned: boolean) =>
+    api<PaymentRevisionView>(`${decisions}/${encodeURIComponent(code)}/${encodeURIComponent(id)}/decision`, { method: 'POST', body: json({ approve, comment, confirmSigned }) }),
+  reviewFile: (code: string, id: string, name: string) => downloadFile(`${decisions}/${encodeURIComponent(code)}/${encodeURIComponent(id)}/file`, name),
 };

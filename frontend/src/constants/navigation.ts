@@ -151,7 +151,6 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         PAYMENT_LOOKUP,
         { label: 'Lập bảng thanh toán', path: ROUTES.paymentCreate, icon: 'file-plus', permission: 'payments.create', module: 'Thanh toán (PAY)' },
         { label: 'Bảng thanh toán chờ duyệt', path: ROUTES.paymentApprovals, icon: 'inbox', permission: 'approvals.approve', module: 'Thanh toán (PAY)' },
-        { label: 'Yêu cầu chỉnh sửa', path: '/bang-thanh-toan/yeu-cau-chinh-sua', icon: 'edit', module: 'Thanh toán (PAY)' },
         { label: 'Đề nghị hủy bảng thanh toán', path: ROUTES.paymentCancellations, icon: 'x-circle', permission: 'payments.cancel', module: 'Thanh toán (PAY)' },
       ],
     },
@@ -186,6 +185,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         { label: 'Bảng thanh toán chờ duyệt', path: ROUTES.paymentApprovals, icon: 'inbox', permission: 'approvals.approve', module: 'Thanh toán (PAY)' },
         { label: 'Chờ ký', path: '/hop-dong/cho-ky', icon: 'edit', permission: 'contracts.view', module: 'Hợp đồng (CTR)' },
         { label: 'Đề nghị hủy chờ duyệt', path: ROUTES.paymentCancellationRequests, icon: 'x-circle', permission: 'payments.cancel-approve', module: 'Thanh toán (PAY)' },
+        { label: 'Yêu cầu chỉnh sửa chờ duyệt', path: ROUTES.paymentRevisionRequests, icon: 'edit', permission: 'payments.approve-revision', module: 'Thanh toán (PAY)' },
       ],
     },
     {

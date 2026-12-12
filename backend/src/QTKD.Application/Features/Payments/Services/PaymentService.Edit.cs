@@ -15,7 +15,10 @@ public sealed partial class PaymentService
         var record = await repository.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         Creator(actor, record.Statement);
         var source = await Load(record.Statement.ContractId, record.Statement.BillingPeriod, false, ct);
-        return Edit(record, source, await repository.ReconciliationAsync(record.Statement.StatementId, false, ct)).View;
+        var view = Edit(record, source, await repository.ReconciliationAsync(record.Statement.StatementId, false, ct)).View;
+        if (record.Statement.Status != PaymentStatus.Revision
+            || await repository.ApprovedRevisionAsync(record.Statement.StatementId, ct) is not { } approved) return view;
+        return view with { Reasons = [$"Yêu cầu chỉnh sửa đã được Giám đốc duyệt: {approved}", .. view.Reasons] };
     }
 
     public async Task<PaymentDetail> SaveEdit(Actor actor, string code, PaymentEditSave request, CancellationToken ct)

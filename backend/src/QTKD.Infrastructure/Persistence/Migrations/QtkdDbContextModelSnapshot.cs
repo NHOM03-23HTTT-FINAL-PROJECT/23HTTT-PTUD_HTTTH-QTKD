@@ -28,7 +28,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "approval_decision", new[] { "Approve", "Reject", "RequestRevision" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "approval_result", new[] { "Completed", "Rejected", "RevisionRequested", "Running", "Withdrawn" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "approval_step_status", new[] { "Completed", "NotStarted", "Pending", "Reviewing", "Skipped" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "change_request_status", new[] { "Approved", "Pending", "Rejected" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "change_request_status", new[] { "Approved", "Pending", "Rejected", "Withdrawn" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "change_request_type", new[] { "Cancellation", "Revision", "Withdrawal" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "contract_document_type", new[] { "Appendix", "CancellationAgreement", "Contract", "TerminationRecord" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "contract_status", new[] { "Active", "Approved", "Cancelled", "Draft", "Expired", "Rejected", "RevisionRequested", "Signed", "Signing", "Submitted", "Terminated", "UnderReview" });
@@ -806,6 +806,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("application/octet-stream")
                         .HasColumnName("content_type");
 
+                    b.Property<Guid?>("ChangeRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("change_request_id");
+
                     b.Property<Guid?>("ContractId")
                         .HasColumnType("uuid")
                         .HasColumnName("contract_id");
@@ -854,6 +858,9 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasKey("AttachmentId")
                         .HasName("attachment_pkey");
+
+                    b.HasIndex("ChangeRequestId")
+                        .HasDatabaseName("attachment_change_request_id_idx");
 
                     b.HasIndex("ContractId")
                         .HasDatabaseName("attachment_contract_id_idx");
@@ -1016,6 +1023,17 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp(6) with time zone")
                         .HasColumnName("decided_at");
 
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.PrimitiveCollection<List<Guid>>("LineIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("line_ids")
+                        .HasDefaultValueSql("ARRAY[]::uuid[]");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1039,15 +1057,31 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("requested_by");
 
+                    b.Property<string>("Source")
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("request_source");
+
                     b.Property<Guid?>("StatementId")
                         .HasColumnType("uuid")
                         .HasColumnName("payment_statement_id");
+
+                    b.Property<PaymentStatus?>("StatementStatus")
+                        .HasColumnType("qtkd.payment_status")
+                        .HasColumnName("statement_status");
 
                     b.Property<ChangeRequestStatus>("Status")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("qtkd.change_request_status")
                         .HasDefaultValue(ChangeRequestStatus.Pending)
                         .HasColumnName("status");
+
+                    b.Property<DateTime?>("WithdrawnAt")
+                        .HasColumnType("timestamp(6) with time zone")
+                        .HasColumnName("withdrawn_at");
+
+                    b.Property<string>("WithdrawnReason")
+                        .HasColumnType("text")
+                        .HasColumnName("withdrawn_reason");
 
                     b.HasKey("RequestId")
                         .HasName("change_request_pkey");
@@ -3991,6 +4025,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("QTKD.Domain.Entities.Attachment", b =>
                 {
+                    b.HasOne("QTKD.Domain.Entities.ChangeRequest", null)
+                        .WithMany()
+                        .HasForeignKey("ChangeRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("attachment_change_request_id_fkey");
+
                     b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")

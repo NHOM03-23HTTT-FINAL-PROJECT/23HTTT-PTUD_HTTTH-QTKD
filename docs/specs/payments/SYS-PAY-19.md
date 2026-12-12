@@ -35,9 +35,9 @@ Lập yêu cầu chỉnh sửa cho bảng thanh toán đã trình duyệt khi ph
 
 1. Nhân viên Kế toán mở bảng thanh toán và chọn "Lập yêu cầu chỉnh sửa".
 2. Hệ thống kiểm tra quyền; trạng thái bảng là Trình duyệt, Đã duyệt, Đang ký, Ký hoàn tất hoặc Phát hành; bảng chưa có yêu cầu chỉnh sửa hoặc yêu cầu hủy đang chờ duyệt; với bảng đã ký, bảng gốc chưa có bảng điều chỉnh đang xử lý.
-3. Hệ thống hiển thị biểu mẫu "Yêu cầu chỉnh sửa" gồm thông tin bảng, trạng thái, bước duyệt hoặc phiên ký đang chạy, danh sách dòng dịch vụ để chọn dòng liên quan, ô nhập nội dung sai sót, lý do và phần đính kèm căn cứ.
-4. Người dùng chọn các dòng liên quan (nếu có), nhập nội dung sai sót, lý do, đính kèm căn cứ (nếu có) và chọn "Gửi yêu cầu".
-5. Hệ thống kiểm tra nội dung và lý do bắt buộc; kiểm tra lại trạng thái bảng và chưa có yêu cầu khác đang chờ duyệt.
+3. Hệ thống hiển thị biểu mẫu "Yêu cầu chỉnh sửa" gồm thông tin bảng, trạng thái, bước duyệt hoặc phiên ký đang chạy, danh sách dòng dịch vụ để chọn dòng liên quan, ô chọn nguồn phát hiện (Kế toán tự rà soát, Cảnh báo dữ liệu nguồn thay đổi, Kiểm tra bản đã ký, Phản hồi của khách hàng), ô nhập nội dung sai sót, lý do và phần đính kèm căn cứ.
+4. Người dùng chọn nguồn phát hiện, các dòng liên quan (nếu có), nhập nội dung sai sót, lý do, đính kèm căn cứ (nếu có) và chọn "Gửi yêu cầu".
+5. Hệ thống kiểm tra nguồn phát hiện, nội dung và lý do bắt buộc; kiểm tra lại trạng thái bảng và chưa có yêu cầu khác đang chờ duyệt.
 6. Hệ thống lưu yêu cầu ở tình trạng Chờ duyệt và tạm dừng các thao tác duyệt, ký và phát hành trên bảng.
 7. Hệ thống thông báo cho Giám đốc duyệt yêu cầu (SYS-PAY-18), thông báo cho người được giao ở bước duyệt hiện tại (nếu có) rằng bảng đang tạm dừng, và hiển thị "Gửi yêu cầu chỉnh sửa thành công".
 
@@ -81,7 +81,7 @@ Lập yêu cầu chỉnh sửa cho bảng thanh toán đã trình duyệt khi ph
 
 ### E2.2 – Bảng chưa trình duyệt hoặc đang Yêu cầu sửa (tại bước 2)
 
-- Bảng Nháp, Đã tính tiền, Đã đối soát hoặc Yêu cầu sửa không cần lập yêu cầu: hệ thống hướng dẫn chỉnh sửa trực tiếp theo SYS-PAY-14.
+- Bảng Nháp, Đã tính tiền, Đã đối soát hoặc Yêu cầu sửa không cần lập yêu cầu: hệ thống hướng dẫn người lập bảng chỉnh sửa trực tiếp theo SYS-PAY-14; người dùng khác được thông báo chỉ người lập bảng thanh toán được chỉnh sửa bảng này.
 
 ### E2.3 – Bảng Bị từ chối hoặc Đã hủy (tại bước 2)
 
@@ -95,7 +95,7 @@ Lập yêu cầu chỉnh sửa cho bảng thanh toán đã trình duyệt khi ph
 
 - Hệ thống hiển thị liên kết đến bảng điều chỉnh và không tạo thêm yêu cầu; sai lệch bổ sung được xử lý trên bảng điều chỉnh.
 
-### E5.1 – Thiếu nội dung hoặc lý do (tại bước 5)
+### E5.1 – Thiếu nguồn phát hiện, nội dung hoặc lý do (tại bước 5)
 
 - Hệ thống yêu cầu bổ sung và không gửi yêu cầu.
 

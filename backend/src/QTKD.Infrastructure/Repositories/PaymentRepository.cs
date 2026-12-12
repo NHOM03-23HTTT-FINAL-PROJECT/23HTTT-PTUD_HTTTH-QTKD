@@ -397,6 +397,11 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         return new PaymentApprovalInboxPage(items, pendingCount, processedCount);
     }
 
+    public Task<string?> ApprovedRevisionAsync(Guid statementId, CancellationToken ct) =>
+        db.Set<ChangeRequest>().AsNoTracking()
+            .Where(r => r.StatementId == statementId && r.RequestType == ChangeRequestType.Revision && r.Status == ChangeRequestStatus.Approved)
+            .OrderByDescending(r => r.DecidedAt).Select(r => r.Description + " Lý do: " + r.Reason).FirstOrDefaultAsync(ct);
+
     public async Task<string> NextCodeAsync(int year, CancellationToken ct)
     {
         var prefix = $"BTT-{year}-";
@@ -713,7 +718,7 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
             await tx.CommitAsync(ct);
             return result;
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { ConstraintName: "payment_one_processing" or "payment_statement_code_key" })
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { ConstraintName: "payment_one_processing" or "payment_one_adjustment" or "payment_statement_code_key" })
         {
             db.ChangeTracker.Clear();
             throw new BusinessException("PAYMENT_DUPLICATE", 409, new

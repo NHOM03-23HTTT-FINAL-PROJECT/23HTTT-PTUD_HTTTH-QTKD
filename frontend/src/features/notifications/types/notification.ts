@@ -15,7 +15,8 @@ export type NotificationKind =
   | 'CancellationRequest'
   | 'ContractExit'
   | 'AreaStatusChanged'
-  | 'VolumeReconciliation';
+  | 'VolumeReconciliation'
+  | 'PaymentRevision';
 
 export type NotificationRecordType =
   | 'Contract'

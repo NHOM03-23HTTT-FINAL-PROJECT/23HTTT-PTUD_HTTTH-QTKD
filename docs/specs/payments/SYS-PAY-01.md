@@ -48,9 +48,10 @@ Lập bảng thanh toán cho một hợp đồng trong một kỳ tính phí t�
 
 ### A1 — Lập bảng điều chỉnh từ yêu cầu chỉnh sửa đã duyệt (tại bước 1)
 
-- Hệ thống điền sẵn và khóa khách hàng, hợp đồng, kỳ tính phí theo bảng gốc; tại bước 4 bỏ qua kiểm tra bảng đang xử lý hoặc đã phát hành đối với bảng gốc.
-- Hệ thống dùng dữ liệu nguồn hiện hành: phiên bản sản lượng đã khóa mới nhất và bảng giá có hiệu lực của kỳ.
-- Tại bước 7, hệ thống lưu tham chiếu đến bảng gốc; số liệu bảng gốc giữ nguyên.
+- Người dùng mở yêu cầu chỉnh sửa đã được duyệt của bảng gốc (Ký hoàn tất hoặc Phát hành) và chọn "Lập số liệu bảng điều chỉnh".
+- Hệ thống kiểm tra bảng gốc có yêu cầu chỉnh sửa đã duyệt chưa được lập bảng điều chỉnh và không có yêu cầu chỉnh sửa hoặc yêu cầu hủy đang chờ duyệt. Mỗi yêu cầu được duyệt chỉ lập một bảng điều chỉnh; nếu bảng điều chỉnh Bị từ chối hoặc Đã hủy, người dùng được lập lại.
+- Hệ thống lấy khách hàng, hợp đồng, kỳ tính phí theo bảng gốc và kiểm tra điều kiện ở bước 4, bỏ qua kiểm tra bảng đang xử lý hoặc đã phát hành đối với bảng gốc.
+- Hệ thống bỏ qua bước 5–6, tạo ngay bảng Nháp theo bước 7 từ dữ liệu nguồn hiện hành (phiên bản sản lượng đã khóa mới nhất và bảng giá có hiệu lực của kỳ) và lưu tham chiếu đến bảng gốc; số liệu bảng gốc giữ nguyên. Tiếp tục bước 8.
 
 ### A4.1 — Đã có bảng thanh toán đang xử lý (tại bước 4)
 
