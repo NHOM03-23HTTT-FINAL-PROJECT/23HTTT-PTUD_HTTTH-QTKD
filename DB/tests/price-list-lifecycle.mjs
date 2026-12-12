@@ -102,7 +102,7 @@ try {
   await assert.rejects(() => newList({ parent_price_list_id: v1, version_no: 1 }), /price_list_chain/); checks++;
   await addLine(v2, itemA, '1200.00'); await addLine(v2, itemB, '2400.00');
   await assert.rejects(() => status(v2, 'Submitted'), /PRICE_CONFIRMATION_REQUIRED/); checks++;
-  await insert('price_list_customer_response', { price_list_customer_response_id: randomUUID(), price_list_id: v2, version: 1, result: 'Agreed',
+  await insert('customer_response', { customer_response_id: randomUUID(), price_list_id: v2, version: 1, result: 'Agreed',
     document_name: 'approved.pdf', document_path: 'test/approved.pdf', document_content_type: 'application/pdf', document_size: 50,
     snapshot: { lines: 2 }, recorded_by: owner });
   await status(v2, 'Submitted'); await status(v2, 'UnderReview'); await status(v2, 'Approved', ', approved_at=now()');
@@ -133,11 +133,11 @@ try {
   await assert.rejects(() => mail({ party: 'company', signing_session_id: randomUUID() }), /mail_outbox_signing_purpose|mail_outbox_signing_session_id_fkey/); checks++;
 
   // Customer confirmation: a document is mandatory (also for Disagreed) and rows are append-only.
-  const response = { price_list_customer_response_id: randomUUID(), price_list_id: v2, version: 2, result: 'Agreed', document_name: 'xac-nhan.pdf',
+  const response = { customer_response_id: randomUUID(), price_list_id: v2, version: 2, result: 'Agreed', document_name: 'xac-nhan.pdf',
     document_path: 'price/xac-nhan.pdf', document_content_type: 'application/pdf', document_size: 1024, snapshot: { lines: 2 }, recorded_by: owner };
-  await insert('price_list_customer_response', response);
-  await assert.rejects(() => insert('price_list_customer_response', { ...response, price_list_customer_response_id: randomUUID(), document_size: 0 }), /price_list_customer_response_document/); checks++;
-  await assert.rejects(() => sql("UPDATE qtkd.price_list_customer_response SET result='Disagreed'"), /append-only/); checks++;
+  await insert('customer_response', response);
+  await assert.rejects(() => insert('customer_response', { ...response, customer_response_id: randomUUID(), document_size: 0 }), /customer_response_document/); checks++;
+  await assert.rejects(() => sql("UPDATE qtkd.customer_response SET result='Disagreed'"), /append-only/); checks++;
 
   // Approval rounds accept a price list as the only target, one running round per list.
   const round = { approval_round_id: randomUUID(), record_type: 'PriceList', price_list_id: v2, record_version: 1, round_no: 1,

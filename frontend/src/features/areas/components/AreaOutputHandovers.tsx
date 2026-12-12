@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { formatFileSize } from '@/components/file-upload/FileUploadField';
@@ -7,9 +8,10 @@ import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
+import { ROUTES } from '@/constants/routes';
 import { ApiError } from '@/features/contracts/api/contractHttp';
 import { outputsApi } from '@/features/outputs/api/outputsApi';
-import type { AreaSource, OutputOptions } from '@/features/outputs/types/output';
+import type { AreaHandoverOptions, AreaSource } from '@/features/outputs/types/output';
 import { outputMessage } from '@/features/outputs/utils/outputErrors';
 import { formatPeriod, outputDate, outputQuantity } from '@/features/outputs/utils/outputFormat';
 import type { Area } from '../types/area';
@@ -85,6 +87,7 @@ export function AreaOutputHandovers({ area, canHandOver: isManager }: { area: Ar
   if (editing !== undefined)
     return (
       <HandoverForm
+        key={editing?.id ?? 'new'}
         area={area}
         previous={editing}
         rows={rows}
@@ -199,8 +202,8 @@ export function AreaOutputHandovers({ area, canHandOver: isManager }: { area: Ar
 
 type Failure =
   | { kind: 'fields'; count: number }
-  | { kind: 'duplicate'; source?: AreaSource; reference: string; contract: string; period: string }
-  | { kind: 'locked'; contract: string; period: string }
+  | { kind: 'duplicate'; source?: AreaSource; areaId?: string; areaCode?: string; reference: string; contract: string; period: string }
+  | { kind: 'locked'; periodId?: string; contract: string; period: string }
   | { kind: 'stale' }
   | { kind: 'other'; message: string };
 
@@ -214,7 +217,7 @@ function HandoverForm({ area, previous, rows, onCancel, onOpenExisting, onReload
   onDone: (source: AreaSource) => void;
 }) {
   const fileId = useId();
-  const [options, setOptions] = useState<OutputOptions | null>(null);
+  const [options, setOptions] = useState<AreaHandoverOptions | null>(null);
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [contractId, setContractId] = useState(previous?.contractId ?? '');
   const [serviceId, setServiceId] = useState(previous?.serviceId ?? '');
@@ -246,7 +249,8 @@ function HandoverForm({ area, previous, rows, onCancel, onOpenExisting, onReload
     const contract = contracts.find((c) => c.id === id);
     return contract ? contract.code : previous?.contractCode ?? '';
   };
-  const units = [...new Set([...(options?.services.map((s) => s.unit ?? '') ?? []), unit].filter(Boolean))];
+  const services = options?.services.filter((s) => s.contractIds.includes(contractId)) ?? [];
+  const units = [...new Set([services.find((s) => s.id === serviceId)?.unit, unit].filter((value): value is string => !!value))];
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -268,10 +272,24 @@ function HandoverForm({ area, previous, rows, onCancel, onOpenExisting, onReload
       const fields = (error.details.fieldErrors ?? {}) as Record<string, string>;
       setFieldErrors(fields);
       const period = typeof error.details.period === 'string' ? formatPeriod(error.details.period) : '';
-      if (error.code === 'OUTPUT_SOURCE_REFERENCE_EXISTS')
-        setFailure({ kind: 'duplicate', source: rows.find((r) => r.id === error.details.sourceId), reference: reference.trim(), contract: contractLabel(contractId), period });
-      else if (error.code === 'OUTPUT_LOCKED') setFailure({ kind: 'locked', contract: contractLabel(contractId), period });
-      else if (error.code === 'OUTPUT_STALE') setFailure({ kind: 'stale' });
+      if (error.code === 'OUTPUT_SOURCE_REFERENCE_EXISTS') {
+        setFailure({
+          kind: 'duplicate',
+          source: rows.find((r) => r.id === error.details.sourceId),
+          areaId: typeof error.details.areaId === 'string' ? error.details.areaId : undefined,
+          areaCode: typeof error.details.areaCode === 'string' ? error.details.areaCode : undefined,
+          reference: reference.trim(),
+          contract: contractLabel(contractId),
+          period,
+        });
+      } else if (error.code === 'OUTPUT_LOCKED') {
+        setFailure({
+          kind: 'locked',
+          periodId: typeof error.details.periodId === 'string' ? error.details.periodId : undefined,
+          contract: contractLabel(contractId),
+          period,
+        });
+      } else if (error.code === 'OUTPUT_STALE') setFailure({ kind: 'stale' });
       else if (Object.keys(fields).length > 0) setFailure({ kind: 'fields', count: Object.keys(fields).length });
       else setFailure({ kind: 'other', message: outputMessage(error.code) });
     } finally {
@@ -284,14 +302,17 @@ function HandoverForm({ area, previous, rows, onCancel, onOpenExisting, onReload
   return (
     <>
       {failure?.kind === 'locked' && (
-        <Alert tone="warning" title={`Kỳ ${failure.period} của ${failure.contract} đã khóa`}>
+        <Alert tone="warning" title={`Kỳ ${failure.period} của ${failure.contract} đã khóa`}
+          action={failure.periodId && <Link className="alert__link" to={ROUTES.outputUnlockForm(failure.periodId)}>Lập đề nghị mở khóa</Link>}>
           Không thể bàn giao sản lượng vào kỳ đã khóa. Lập đề nghị mở khóa đặc biệt nếu cần điều chỉnh.
         </Alert>
       )}
       {failure?.kind === 'duplicate' && (
         <Alert tone="danger" title={`Kiểm tra lại ${fieldCount} thông tin`}
-          action={failure.source && (
+          action={failure.source ? (
             <button type="button" className="alert__link" onClick={() => onOpenExisting(failure.source!)}>Mở dòng {failure.source.reference}</button>
+          ) : failure.areaId && (
+            <Link className="alert__link" to={`${ROUTES.areaDetail(failure.areaId)}?tab=ban-giao`}>Mở bàn giao tại {failure.areaCode}</Link>
           )}>
           Số chứng từ {failure.reference} đã được bàn giao cho {failure.contract} kỳ {failure.period} – dùng "Xác nhận lại" ở dòng hiện có.
         </Alert>
@@ -322,15 +343,19 @@ function HandoverForm({ area, previous, rows, onCancel, onOpenExisting, onReload
           {previous ? (
             <InputField label="Hợp đồng" required disabled value={`${previous.contractCode} · ${previous.customer}`} trailing={<Icon name="lock" size={16} />} />
           ) : (
-            <SelectField label="Hợp đồng" required placeholder="Chọn hợp đồng" value={contractId} onChange={setContractId} error={fieldErrors.contractId}
+            <SelectField label="Hợp đồng" required placeholder="Chọn hợp đồng" value={contractId} onChange={(id) => {
+              setContractId(id);
+              setServiceId('');
+              setUnit('');
+            }} error={fieldErrors.contractId}
               options={contracts.map((c) => ({ value: c.id, label: `${c.code} · ${c.customer}` }))} />
           )}
-          <SelectField label="Dịch vụ" required placeholder="Chọn dịch vụ" value={serviceId} error={fieldErrors.serviceId}
+          <SelectField label="Dịch vụ" required placeholder="Chọn dịch vụ" value={serviceId} disabled={!contractId} error={fieldErrors.serviceId}
             onChange={(id) => {
               setServiceId(id);
-              setUnit(options?.services.find((s) => s.id === id)?.unit ?? unit);
+              setUnit(services.find((s) => s.id === id)?.unit ?? '');
             }}
-            options={(options?.services ?? []).map((s) => ({ value: s.id, label: s.label }))} />
+            options={services.map((s) => ({ value: s.id, label: s.label }))} />
           <InputField label="Số lượng" required type="number" min="0" step="0.0001" value={quantity} error={fieldErrors.quantity}
             onChange={(e) => setQuantity(e.target.value)} />
           <SelectField label="Đơn vị tính" required placeholder="Chọn đơn vị tính" value={unit} onChange={setUnit} error={fieldErrors.unit}

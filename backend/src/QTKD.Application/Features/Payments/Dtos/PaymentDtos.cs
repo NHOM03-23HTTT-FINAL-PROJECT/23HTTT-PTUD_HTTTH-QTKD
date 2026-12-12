@@ -24,7 +24,7 @@ public sealed record PaymentCheckResult(bool CanCreate, IReadOnlyList<PaymentIss
     PaymentPreview? Preview, PaymentExistingRef? Existing);
 
 public sealed record PaymentLineView(Guid LineId, Guid VolumeLineId, string ServiceName, string? AreaCode, string Unit, decimal Quantity,
-    decimal UnitPrice, decimal Amount, bool Changed);
+    decimal UnitPrice, decimal Amount, decimal TaxRate, decimal TaxAmount, bool Changed);
 
 public sealed record PaymentCheckItem(string Code, string Message, bool Passed);
 
@@ -118,7 +118,11 @@ public sealed record PaymentCustomerContact(string Name, string Email, bool Prim
 
 /// <summary>Result is Agreed or Disagreed once the customer's answer is recorded.</summary>
 public sealed record PaymentCustomerAnswer(DateTime? SentAt, string? ContactName, string? Email, string? Result, string? Feedback, string? RecordedBy,
-    DateTime? RecordedAt);
+    DateTime? RecordedAt, string? Channel = null);
+
+/// <summary>One send or answer in the exchange with the customer; Outdated rows belong to figures that were since reconciled again.</summary>
+public sealed record PaymentCustomerHistory(Guid Id, int Round, string Kind, string? Channel, DateTime At, string By, string? Recipient, string? Detail,
+    bool Outdated, string? DocumentName);
 
 public sealed record PaymentReconcileView(
     string Code,
@@ -139,19 +143,31 @@ public sealed record PaymentReconcileView(
     string? Blocker,
     string? Note,
     string? ReconciledBy,
-    DateTime? ReconciledAt);
+    DateTime? ReconciledAt,
+    IReadOnlyList<PaymentCustomerHistory>? History = null,
+    long? ContentStamp = null);
 
 public sealed record PaymentPriceMismatch(string? Note);
 
-public sealed record PaymentSendToCustomer(string? Name, string? Email);
+/// <summary>Channel is Email (default) or ExportFile; ExportFile needs the handover token of the downloaded file and its content stamp.</summary>
+public sealed record PaymentSendToCustomer(string? Name, string? Email, string? Channel = null, string? Format = null, string? HandoverDate = null,
+    string? HandoverToken = null, long? ContentStamp = null);
 
-public sealed record PaymentCustomerResponse(string? Result, string? Feedback);
+public sealed record PaymentCustomerResponse(string? Result, string? Feedback, string? ResponseDate = null);
+
+public sealed record PublicPaymentLine(string ServiceName, string? AreaCode, string Unit, decimal Quantity, decimal UnitPrice, decimal Amount);
+
+public sealed record PublicPaymentAnswer(string? Result, string? Reason);
+
+public sealed record PublicPaymentView(string Code, string CustomerName, string ContractCode, string BillingPeriod, IReadOnlyList<PublicPaymentLine> Lines,
+    decimal Subtotal, decimal TaxAmount, decimal TotalAmount, string Recipient, DateTime ExpiresAt, string? Result, string? Reason);
 
 public sealed record PaymentReconcileComplete(string? Note);
 
 /// <summary>Old values come from the statement, new ones from the current locked volume and price list; either side is null for an added or removed line.</summary>
 public sealed record PaymentEditLine(Guid VolumeLineId, string ServiceName, string? AreaCode, string Unit, decimal? OldQuantity, decimal? NewQuantity,
-    decimal? OldUnitPrice, decimal? NewUnitPrice, decimal? OldAmount, decimal? NewAmount, bool Changed);
+    decimal? OldUnitPrice, decimal? NewUnitPrice, decimal? OldAmount, decimal? NewAmount, decimal? OldTaxRate, decimal? NewTaxRate,
+    decimal? OldTaxAmount, decimal? NewTaxAmount, bool Changed);
 
 /// <summary>NoAmountChange: the source changed without changing any line amount, tax or total. Token guards saving against newer data.</summary>
 public sealed record PaymentEditView(

@@ -6,7 +6,7 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { formatDateTime } from '@/utils/format';
 import type { PaymentDetail, PaymentStatus } from '../types/payment';
-import { formatMoney, formatQuantity, PAYMENT_STATUS, PAYMENT_STEPS, VOLUME_STATUS } from '../utils/paymentFormat';
+import { formatMoney, formatQuantity, formatTaxRate, PAYMENT_STATUS, PAYMENT_STEPS, VOLUME_STATUS } from '../utils/paymentFormat';
 import './Payments.css';
 
 export function PaymentBreadcrumb({ current, code }: { current: string; code?: string }) {
@@ -76,6 +76,8 @@ export type PaymentTableLine = {
   quantity: number;
   unitPrice: number | null;
   amount?: number;
+  taxRate?: number;
+  taxAmount?: number;
   changed?: boolean;
   flagged?: boolean;
 };
@@ -90,7 +92,11 @@ export function PaymentLinesTable({ lines, withAmount }: { lines: PaymentTableLi
       key: 'price', header: 'Đơn giá (₫)', width: 130, align: 'end',
       render: (l) => l.unitPrice === null ? <span className="pay-missing">Chưa có đơn giá</span> : formatMoney(l.unitPrice),
     },
-    ...(withAmount ? [{ key: 'amount', header: 'Thành tiền (₫)', width: 150, align: 'end' as const, render: (l: PaymentTableLine) => l.amount === undefined ? '—' : formatMoney(l.amount) }] : []),
+    ...(withAmount ? [
+      { key: 'amount', header: 'Thành tiền (₫)', width: 150, align: 'end' as const, render: (l: PaymentTableLine) => l.amount === undefined ? '—' : formatMoney(l.amount) },
+      { key: 'taxRate', header: 'Thuế suất', width: 100, align: 'end' as const, render: (l: PaymentTableLine) => l.taxRate === undefined ? '—' : formatTaxRate(l.taxRate) },
+      { key: 'tax', header: 'Tiền thuế (₫)', width: 140, align: 'end' as const, render: (l: PaymentTableLine) => l.taxAmount === undefined ? '—' : formatMoney(l.taxAmount) },
+    ] : []),
   ];
   return (
     <DataTable columns={columns} rows={lines} rowKey={(l) => l.key} emptyText="Kỳ sản lượng chưa có dòng nào."
@@ -102,7 +108,7 @@ export function PaymentTotals({ subtotal, tax, total }: { subtotal: number; tax:
   return (
     <dl className="pay-totals">
       <div><dt>Cộng tiền dịch vụ</dt><dd>{formatMoney(subtotal)} ₫</dd></div>
-      <div><dt>Thuế GTGT 8%</dt><dd>{formatMoney(tax)} ₫</dd></div>
+      <div><dt>Thuế GTGT</dt><dd>{formatMoney(tax)} ₫</dd></div>
       <div className="pay-totals__grand"><dt>Tổng tiền thanh toán</dt><dd>{formatMoney(total)} ₫</dd></div>
     </dl>
   );
@@ -113,7 +119,7 @@ export function PaymentChecklist({ items }: { items: { code: string; message: st
     <ul className="pay-checks">
       {items.map((item) => (
         <li key={item.code} className={item.passed ? 'pay-check pay-check--pass' : 'pay-check pay-check--fail'}>
-          <Icon name={item.passed ? 'check' : 'alert'} />
+          <span className="pay-check__mark"><Icon name={item.passed ? 'check' : 'alert'} size={12} /></span>
           <span>{item.message}</span>
         </li>
       ))}

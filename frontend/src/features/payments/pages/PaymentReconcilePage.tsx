@@ -4,20 +4,21 @@ import { Button, ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
+import { CustomerHistoryTable } from '@/components/customer-confirmation/CustomerHistoryTable';
 import { useToast } from '@/components/feedback/Toast';
-import { InputField } from '@/components/form/InputField';
-import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
+import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { formatDateTime } from '@/utils/format';
 import { paymentsApi } from '../api/paymentsApi';
 import {
   PaymentBreadcrumb, PaymentCard, PaymentFacts, PaymentReconciliationCard, PaymentStatusBadge, PaymentSteps,
 } from '../components/PaymentParts';
-import type { PaymentCustomerResult, PaymentPriceLine, PaymentReconcileView } from '../types/payment';
+import { RecordPaymentResponseDialog, SendPaymentFiguresDialog } from '../components/PaymentCustomerDialogs';
+import type { PaymentPriceLine, PaymentReconcileView } from '../types/payment';
 import { formatMoney, formatQuantity, paymentError } from '../utils/paymentFormat';
 
 type Pending = 'mismatch' | 'send' | 'response' | null;
@@ -52,6 +53,17 @@ function ReconcileWorkspace({ initial, reload }: { initial: PaymentReconcileView
   const mismatched = data.lines.filter((l) => !l.matched).length;
   const canAnswer = open && !!customer.sentAt && !customer.result;
   const canSend = open && price.status === 'Matched' && !customer.result;
+  const waitingForLink = open && customer.channel === 'Email' && !!customer.sentAt && !customer.result && !dialog;
+
+  // Chờ khách trả lời qua liên kết: tải ngầm cho đến khi có phản hồi.
+  useAutoRefresh(() => {
+    if (!waitingForLink) return;
+    void paymentsApi.reconciliation(data.code).then((next) => {
+      if (!next.customer.result) return;
+      setData(next);
+      showToast({ title: next.customer.result === 'Agreed' ? 'Khách hàng đã đồng ý số liệu' : 'Khách hàng chưa đồng ý số liệu' });
+    }).catch(() => undefined);
+  }, 5000);
 
   async function run(action: () => Promise<PaymentReconcileView>, title: string) {
     setBusy(true);
@@ -143,7 +155,8 @@ function ReconcileWorkspace({ initial, reload }: { initial: PaymentReconcileView
 
       <PaymentCard title="Xác nhận của khách hàng">
         <PaymentFacts values={[
-          ['Người nhận', customer.contactName ? `${customer.contactName} · ${customer.email}` : null],
+          ['Hình thức gửi', customer.channel === 'ExportFile' ? 'Trao trực tiếp' : customer.channel === 'Email' ? 'Gửi qua email' : null],
+          ['Người nhận', customer.contactName ? (customer.email ? `${customer.contactName} · ${customer.email}` : customer.contactName) : null],
           ['Gửi số liệu lúc', customer.sentAt ? formatDateTime(customer.sentAt) : 'Chưa gửi'],
           ['Phản hồi', customer.result === 'Agreed' ? `Đồng ý${customer.feedback ? ` · ${customer.feedback}` : ''}`
             : customer.result === 'Disagreed' ? 'Chưa đồng ý' : customer.sentAt ? 'Chưa phản hồi' : '—'],
@@ -159,7 +172,13 @@ function ReconcileWorkspace({ initial, reload }: { initial: PaymentReconcileView
             {canAnswer && <Button disabled={busy} onClick={() => setDialog('response')}>Ghi nhận phản hồi</Button>}
           </div>
         )}
+        {waitingForLink && <p className="pay-sub">Đang chờ khách hàng trả lời qua liên kết trong email. Trang tự cập nhật khi có phản hồi.</p>}
       </PaymentCard>
+
+      <CustomerHistoryTable rows={data.history} emptyText="Chưa gửi số liệu cho khách hàng."
+        hint="Mỗi lần gửi và phản hồi được lưu riêng, không ghi đè lần trước."
+        sub={(h) => h.outdated ? 'Số liệu đã được đối soát lại sau đó' : null}
+        onDownload={(h) => void paymentsApi.downloadCustomerDocument(data.code, h.id, h.documentName ?? 'tai-lieu').catch((e) => setError(paymentError(e)))} />
 
       <PaymentCard title="Hoàn tất đối soát">
         {done ? (
@@ -184,12 +203,12 @@ function ReconcileWorkspace({ initial, reload }: { initial: PaymentReconcileView
           onSubmit={(text) => run(() => paymentsApi.priceMismatch(data.code, text), 'Đã ghi nhận đơn giá không khớp')} />
       )}
       {dialog === 'send' && (
-        <SendDialog data={data} busy={busy} onClose={() => setDialog(null)}
-          onSubmit={(name, email) => run(() => paymentsApi.sendToCustomer(data.code, name, email), 'Đã gửi số liệu cho khách hàng')} />
+        <SendPaymentFiguresDialog data={data} onClose={() => setDialog(null)}
+          onSent={(view, channel) => { setData(view); setDialog(null); showToast({ title: channel === 'Email' ? 'Đã gửi số liệu cho khách hàng' : 'Đã ghi nhận trao số liệu cho khách hàng' }); }} />
       )}
       {dialog === 'response' && (
-        <ResponseDialog recipient={customer.contactName ?? data.customerName} busy={busy} onClose={() => setDialog(null)}
-          onSubmit={(result, feedback) => run(() => paymentsApi.customerResponse(data.code, result, feedback), 'Đã ghi nhận phản hồi của khách hàng')} />
+        <RecordPaymentResponseDialog data={data} onClose={() => setDialog(null)}
+          onSaved={(view) => { setData(view); setDialog(null); showToast({ title: 'Đã ghi nhận phản hồi của khách hàng' }); }} />
       )}
     </>
   );
@@ -209,65 +228,6 @@ function MismatchDialog({ busy, onClose, onSubmit }: DialogProps & { onSubmit: (
       <TextAreaField label="Nội dung sai lệch" required maxLength={2000} rows={4} value={note}
         error={touched && !note.trim() ? 'Nhập nội dung sai lệch đơn giá.' : undefined}
         placeholder="Ví dụ: đơn giá nâng hạ 40ft khác thỏa thuận trong phụ lục" onChange={(e) => setNote(e.target.value)} />
-    </Dialog>
-  );
-}
-
-function SendDialog({ data, busy, onClose, onSubmit }: DialogProps & { data: PaymentReconcileView; onSubmit: (name: string, email: string) => void }) {
-  const first = data.contacts[0];
-  const [name, setName] = useState(data.customer.contactName ?? first?.name ?? '');
-  const [email, setEmail] = useState(data.customer.email ?? first?.email ?? '');
-  const [touched, setTouched] = useState(false);
-  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  return (
-    <Dialog title="Gửi số liệu cho khách hàng" tone="info" width={560} onClose={() => { if (!busy) onClose(); }}
-      actions={<>
-        <Button variant="secondary" disabled={busy} onClick={onClose}>Hủy</Button>
-        <Button disabled={busy} onClick={() => { setTouched(true); if (name.trim() && emailValid) onSubmit(name.trim(), email.trim()); }}>
-          {busy ? 'Đang gửi…' : 'Gửi số liệu'}
-        </Button>
-      </>}>
-      <p className="pay-sub">{data.code} · Tổng tiền {formatMoney(data.totalAmount)} ₫ (gồm thuế {formatMoney(data.taxAmount)} ₫)</p>
-      {data.contacts.length > 0 && (
-        <SelectField label="Người liên hệ" placeholder="Chọn người liên hệ"
-          value={data.contacts.find((c) => c.name === name.trim() && c.email === email.trim())?.email ?? ''}
-          options={data.contacts.map((c) => ({ value: c.email, label: `${c.name} · ${c.email}${c.primary ? ' (chính)' : ''}` }))}
-          onChange={(value) => { const c = data.contacts.find((x) => x.email === value); if (c) { setName(c.name); setEmail(c.email); } }} />
-      )}
-      <div className="pay-form-row">
-        <InputField label="Người nhận" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)}
-          error={touched && !name.trim() ? 'Nhập người nhận.' : undefined} />
-        <InputField label="Email" required type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)}
-          error={touched && !emailValid ? 'Email không hợp lệ.' : undefined} />
-      </div>
-      <p className="pay-sub">Email gồm dịch vụ, sản lượng, đơn giá, thành tiền, tiền thuế và tổng tiền của bảng.</p>
-    </Dialog>
-  );
-}
-
-function ResponseDialog({ recipient, busy, onClose, onSubmit }: DialogProps & {
-  recipient: string;
-  onSubmit: (result: PaymentCustomerResult, feedback: string) => void;
-}) {
-  const [result, setResult] = useState<PaymentCustomerResult>('Agreed');
-  const [feedback, setFeedback] = useState('');
-  const [touched, setTouched] = useState(false);
-  const missing = result === 'Disagreed' && !feedback.trim();
-  return (
-    <Dialog title="Ghi nhận phản hồi của khách hàng" tone="info" width={520} onClose={() => { if (!busy) onClose(); }}
-      actions={<>
-        <Button variant="secondary" disabled={busy} onClick={onClose}>Hủy</Button>
-        <Button disabled={busy} onClick={() => { setTouched(true); if (!missing) onSubmit(result, feedback.trim()); }}>Ghi nhận</Button>
-      </>}>
-      <p className="pay-sub">{recipient}</p>
-      <fieldset className="pay-pick">
-        <legend>Phản hồi</legend>
-        <label><input type="radio" name="customer-result" checked={result === 'Agreed'} onChange={() => setResult('Agreed')} />Khách hàng đồng ý số liệu</label>
-        <label><input type="radio" name="customer-result" checked={result === 'Disagreed'} onChange={() => setResult('Disagreed')} />Khách hàng chưa đồng ý</label>
-      </fieldset>
-      <TextAreaField label={result === 'Disagreed' ? 'Nội dung chênh lệch' : 'Nội dung phản hồi'} required={result === 'Disagreed'} maxLength={2000} rows={4}
-        value={feedback} error={touched && missing ? 'Nhập nội dung chênh lệch khách hàng phản hồi.' : undefined}
-        onChange={(e) => setFeedback(e.target.value)} />
     </Dialog>
   );
 }

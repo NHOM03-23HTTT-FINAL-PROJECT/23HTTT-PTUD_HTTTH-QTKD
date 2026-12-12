@@ -93,9 +93,10 @@ export function AreaOutputsTab({ area }: { area: Area }) {
 
   const data = state.status === 'ok' ? state.data : null;
   const range = data ? `${periodLabel(data.from)} – ${periodLabel(data.to)}` : '';
+  const filtered = !!(query.customer || query.service || query.subArea || query.includeChildren);
   type Chip = { label: string; clear: Record<string, string> };
   const chips = ([
-    (query.from || query.to) && !periodError && range && { label: range, clear: { ofrom: '', oto: '' } },
+    (query.from || query.to || filtered) && !periodError && range && { label: range, clear: { ofrom: '', oto: '' } },
     query.customer && { label: query.customer, clear: { ocustomer: '' } },
     query.service && { label: query.service, clear: { oservice: '' } },
     query.subArea && { label: `Phân khu ${query.subArea}`, clear: { osub: '' } },
@@ -104,11 +105,10 @@ export function AreaOutputsTab({ area }: { area: Area }) {
   const from = query.from || data?.from || '';
   const to = query.to || data?.to || '';
   const periods = periodOptions(from, to);
-  const filtered = !!(query.customer || query.service || query.subArea || query.includeChildren);
 
   return (
     <>
-      <div className="area-report-filter">
+      <div className="area-report-filter area-report-filter--output">
         <label className="area-field">
           <span>Từ kỳ</span>
           <select className="price-input" value={from} onChange={(e) => apply({ ofrom: e.target.value })}>
@@ -184,9 +184,14 @@ export function AreaOutputsTab({ area }: { area: Area }) {
 
       {data && data.items.length > 0 && (
         <>
-          <div className="summary-cards">
+          <div className="summary-cards summary-cards--outputs">
             {data.totals.map((total) => (
-              <SummaryCard key={total.unit} label={total.unit} value={quantityFormat.format(total.quantity)} note={`kỳ ${range}`} icon="activity" />
+              <SummaryCard
+                key={`${total.label}:${total.unit}`}
+                label={total.label}
+                value={quantityFormat.format(total.quantity)}
+                note={total.unit}
+              />
             ))}
           </div>
           <section className="area-card">

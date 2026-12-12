@@ -17,7 +17,7 @@ public interface IAreaImportWorkbook
 public sealed record AreaImportType(string Code, string Label);
 
 public sealed record AreaImportRow(int Row, string? Code, string? Name, string? Type, string? Parent, string? Address,
-    string? AreaM2, string? Capacity, string? Description);
+    string? AreaM2, string? Capacity, string? Description, string? Latitude = null, string? Longitude = null);
 
 /// <summary>Looks up coordinates for an address.</summary>
 public interface IAreaGeocoder
@@ -29,6 +29,7 @@ public interface IAreaGeocoder
 public interface IAreaImportRepository
 {
     Task<List<Area>> AreasAsync(CancellationToken ct);
+    Task<T> WithCatalogLockAsync<T>(Func<Task<T>> save, CancellationToken ct);
 
     /// <summary>The next NK-yyyy-NNN code for the year.</summary>
     Task<string> NextCodeAsync(int year, CancellationToken ct);

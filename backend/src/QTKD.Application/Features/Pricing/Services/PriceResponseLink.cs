@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using QTKD.Application.Features.Signatures;
 using System.Text;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
@@ -9,18 +9,7 @@ namespace QTKD.Application.Features.Pricing;
 /// <summary>The private link in a price list email. The token is the send id plus a secret; only its hash is stored.</summary>
 public sealed partial class PriceConfirmationService
 {
-    private sealed record ResponseLink(string Url, string TokenHash, DateTime ExpiresAt);
-
-    private ResponseLink? NewLink(Guid sendId, DateTime now)
-    {
-        if (links == null) return null;
-        if (!Uri.TryCreate(links.PublicBaseUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
-            throw new BusinessException("SIGNING_NOT_CONFIGURED", 503);
-        var token = sendId.ToString("N").ToUpperInvariant() + Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        return new($"{links.PublicBaseUrl.TrimEnd('/')}/api/v1/price-responses/public/{token}", Hash(token), now.AddHours(links.LinkLifetimeHours));
-    }
-
-    private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+    private ResponseLink? NewLink(Guid sendId, DateTime now) => ResponseLinks.Create(links, "api/v1/price-responses/public", sendId, now);
 
     public async Task<PublicPriceView> PublicView(string token, CancellationToken ct) => (await Resolve(token, ct)).View;
 
@@ -47,9 +36,9 @@ public sealed partial class PriceConfirmationService
         var keep = false;
         try
         {
-            await repository.RecordResponseAsync(p.Id, p.Version, new PriceListCustomerResponse
+            await repository.RecordResponseAsync(p.Id, p.Version, new CustomerResponse
             {
-                PriceListCustomerResponseId = Guid.NewGuid(), PriceListId = p.Id, Version = p.Version, Result = result, DocumentName = name,
+                CustomerResponseId = Guid.NewGuid(), PriceListId = p.Id, Version = p.Version, Result = result, DocumentName = name,
                 DocumentPath = staged.StorageKey, DocumentContentType = "text/plain", DocumentSize = receipt.Length,
                 Snapshot = Snapshot(p, ContractCalendar.Today(time), reason), RecordedBy = senderId, RecordedAt = now
             }, ct, sendId, result == CustomerResult.Agreed
@@ -64,12 +53,12 @@ public sealed partial class PriceConfirmationService
     private async Task<(PublicPriceView View, Guid SendId, Guid SenderId)> Resolve(string token, CancellationToken ct)
     {
         var missing = new BusinessException("NOT_FOUND", 404);
-        if (token.Length != 96 || !Guid.TryParseExact(token[..32], "N", out var sendId)) throw missing;
+        if (!ResponseLinks.TryParse(token, out var sendId)) throw missing;
         var link = await repository.LinkAsync(sendId, ct) ?? throw missing;
         var activity = await repository.ActivityAsync([link.List.Id], ct);
         var send = activity.Sends.SingleOrDefault(s => s.Id == sendId) ?? throw missing;
         var stored = Read(send.Payload, "tokenHash");
-        if (stored == null || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(stored), Encoding.ASCII.GetBytes(Hash(token)))) throw missing;
+        if (!ResponseLinks.Matches(token, stored)) throw missing;
 
         var response = activity.Responses.LastOrDefault(r => r.SendId == sendId);
         var expires = DateTime.Parse(Read(send.Payload, "expiresAt")!, null, System.Globalization.DateTimeStyles.AdjustToUniversal);

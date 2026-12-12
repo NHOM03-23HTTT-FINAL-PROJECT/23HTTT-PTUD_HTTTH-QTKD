@@ -10,11 +10,11 @@
 
 .area-tabs__tab {
   margin-bottom: -1px;
-  padding: 10px 12px;
+  padding: 10px 7px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text-secondary);
   white-space: nowrap;
 }

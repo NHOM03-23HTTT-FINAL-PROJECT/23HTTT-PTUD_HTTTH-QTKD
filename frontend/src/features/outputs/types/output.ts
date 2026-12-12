@@ -5,6 +5,11 @@ export type OutputOptions = {
   areas: Choice[];
 };
 
+export type AreaHandoverOptions = {
+  contracts: OutputOptions['contracts'];
+  services: (Choice & { contractIds: string[] })[];
+};
+
 export type OutputFilters = { customerId: string; contractId: string; serviceId: string; areaId: string; from: string; to: string; status: string; code: string };
 export type OutputFilterOptions = OutputOptions & { customers: Choice[]; statuses: string[] };
 export type OutputInputOptions = OutputOptions & {

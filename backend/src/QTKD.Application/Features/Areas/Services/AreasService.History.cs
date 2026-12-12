@@ -13,7 +13,7 @@ namespace QTKD.Application.Features.Areas;
 /// <summary>Change history of an area: timeline, filters and report export.</summary>
 public sealed partial class AreasService
 {
-    private const string HistoryExported = "AREA_HISTORY_EXPORTED", PathField = "hierarchyPath";
+    private const string HistoryExported = "AREA_HISTORY_EXPORTED", PathField = "hierarchyPath", InheritedFromField = "inheritedFrom";
 
     private static readonly Dictionary<string, string> FieldLabels = new()
     {
@@ -62,9 +62,12 @@ public sealed partial class AreasService
 
     private static string Json(Dictionary<string, string?> values) => JsonSerializer.Serialize(values, ReadableJson);
 
+    private static bool CanViewHistory(Actor actor) =>
+        actor.Role is nameof(UserRole.OperationsManager) or nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair);
+
     private static void RequireHistoryViewer(Actor actor)
     {
-        if (actor.Role is not (nameof(UserRole.OperationsManager) or nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair)))
+        if (!CanViewHistory(actor))
             throw new BusinessException("FORBIDDEN", 403, new { message = "Bạn không có quyền xem lịch sử biến động." });
     }
 
@@ -78,6 +81,7 @@ public sealed partial class AreasService
         return new AreaHistoryPageDto
         {
             Total = filtered.Count,
+            TotalUnfiltered = all.Count,
             Page = query.Page,
             Size = query.Size,
             Actors = all.Where(e => e.ActorId is not null).GroupBy(e => e.ActorId!.Value)
@@ -157,24 +161,8 @@ public sealed partial class AreasService
         if (!string.IsNullOrEmpty(action) && !ActionLabels.ContainsKey(action))
             throw new BusinessException("VALIDATION", 422, new { fieldErrors = new Dictionary<string, string> { ["action"] = "Loại hành động không hợp lệ." } });
 
-        var own = (await repository.HistoryAsync(area.AreaId, ct)).ToList();
-        var events = own.Select(row => ToEvent(row, null)).OfType<HistoryEvent>().ToList();
-
-        // A suspended parent suspends the branch and a moved parent moves its paths, but only the parent gets the audit row.
-        var since = own.Count > 0 ? own.Min(r => r.ActedAt) : DateTime.MinValue;
-        var byId = (await repository.ListAllAsync(ct)).ToDictionary(a => a.AreaId);
-        for (var parentId = area.ParentAreaId; parentId is { } id && byId.TryGetValue(id, out var parent); parentId = parent.ParentAreaId)
-        {
-            foreach (var row in await repository.HistoryAsync(parent.AreaId, ct))
-            {
-                var current = CurrentAction(row.Action);
-                var reaches = current == ParentChanged
-                    || (current == StatusChanged && string.Equals(row.StatusAfter, nameof(ActiveStatus.Suspended), StringComparison.OrdinalIgnoreCase));
-                if (reaches && row.ActedAt >= since && ToEvent(row, parent.AreaCode) is { } inherited) events.Add(inherited);
-            }
-        }
-
-        events = events.OrderByDescending(e => e.ActedAt).ToList();
+        var events = (await repository.HistoryAsync(area.AreaId, ct))
+            .Select(ToEvent).OfType<HistoryEvent>().OrderByDescending(e => e.ActedAt).ToList();
         var filtered = events.Where(e =>
                 (from is null || DateOnly.FromDateTime(ContractCalendar.Local(e.ActedAt)) >= from) &&
                 (to is null || DateOnly.FromDateTime(ContractCalendar.Local(e.ActedAt)) <= to) &&
@@ -184,7 +172,7 @@ public sealed partial class AreasService
         return (events, filtered);
     }
 
-    private static HistoryEvent? ToEvent(AreaHistoryRecord row, string? inheritedFrom)
+    private static HistoryEvent? ToEvent(AreaHistoryRecord row)
     {
         var current = CurrentAction(row.Action);
         var suspended = string.Equals(row.StatusAfter, nameof(ActiveStatus.Suspended), StringComparison.OrdinalIgnoreCase);
@@ -202,6 +190,7 @@ public sealed partial class AreasService
 
         var before = Values(row.ValueBefore);
         var after = Values(row.ValueAfter);
+        after.Remove(InheritedFromField, out var inheritedFrom);
         var changes = after.Keys.Union(before.Keys)
             .Select(k => new AreaFieldChangeDto(k, FieldLabels.GetValueOrDefault(k, k), before.GetValueOrDefault(k), after.GetValueOrDefault(k)))
             .ToList();

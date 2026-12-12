@@ -71,9 +71,7 @@ public sealed partial class AreasService(IAreaRepository repository, TimeProvide
             }
         }
 
-        // An area loaded without going through this API (seed, import) has no audit rows: the history stays empty.
-        dto.History = await History(area.AreaId, ct);
-        SetCreated(dto);
+        await PopulateHistory(actor, dto, ct);
         return dto;
     }
 
@@ -118,10 +116,10 @@ public sealed partial class AreasService(IAreaRepository repository, TimeProvide
 
     // 0 means the client did not send a version; anything else must match the stored one. The conflict carries the
     // stored record and its last change so the edit form can show what changed (UC-ARE-04 04.5).
-    private async Task CheckVersion(Area area, int rowVersion, CancellationToken ct)
+    private async Task CheckVersion(Actor actor, Area area, int rowVersion, CancellationToken ct)
     {
         if (rowVersion <= 0 || area.RowVersion == rowVersion) return;
-        var latest = await WithHistory(area, ct);
+        var latest = await WithHistory(actor, area, ct);
         var last = latest.History.LastOrDefault();
         throw new BusinessException("CONFLICT", 409, new
         {

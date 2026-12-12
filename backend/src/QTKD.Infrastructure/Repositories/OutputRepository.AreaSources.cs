@@ -4,6 +4,7 @@ using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 using QTKD.Domain.Identity;
+using QTKD.Infrastructure.Persistence;
 
 namespace QTKD.Infrastructure.Repositories;
 
@@ -72,10 +73,15 @@ public sealed partial class OutputRepository
 
     public void AddAreaSource(AreaOutputSource source) => db.Add(source);
 
-    public Task<AreaOutputSource?> AreaSourceWithReference(Guid areaId, Guid contractId, string reference, CancellationToken ct) =>
-        AreaSourceVersions.FirstOrDefaultAsync(s => s.Revision == 1 && s.AreaId == areaId && s.ContractId == contractId && s.Reference == reference, ct);
+    public async Task<AreaOutputSource?> AreaSourceWithReference(Guid contractId, string period, string reference, CancellationToken ct)
+    {
+        await db.Database.AdvisoryLockAsync($"qtkd-area-handover:{contractId}:{period}:{reference}", ct);
+        return await AreaSourceVersions
+            .Where(s => s.Revision == 1 && s.ContractId == contractId && s.BillingPeriod == period && s.Reference == reference)
+            .OrderBy(s => s.ConfirmedAt).ThenBy(s => s.SourceId).FirstOrDefaultAsync(ct);
+    }
 
-    public async Task<OutputOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct)
+    public async Task<AreaHandoverOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct)
     {
         await RequireAssignedArea(actor, areaId, now, ct);
         var contracts = await (from c in AreaHandoverContracts(areaId)
@@ -83,12 +89,20 @@ public sealed partial class OutputRepository
                                where c.Status == ContractStatus.Signed || c.Status == ContractStatus.Active
                                orderby c.ContractCode
                                select new OutputContract(c.ContractId, c.ContractCode, customer.CustomerId, customer.CustomerName)).ToListAsync(ct);
-        var services = await (from s in db.Services.AsNoTracking()
-                              join mapping in db.AreaServices on s.ServiceId equals mapping.ServiceId
-                              where mapping.AreaId == areaId
-                              orderby s.ServiceName
-                              select new OutputChoice(s.ServiceId, s.ServiceName, s.Unit)).ToListAsync(ct);
-        return new(contracts, services, []);
+        var contractIds = contracts.Select(c => c.Id).ToArray();
+        var pairs = await (from item in db.Set<ContractItem>().AsNoTracking()
+                           join document in db.Contracts.AsNoTracking() on item.ContractId equals document.ContractId
+                           join mapping in db.AreaServices.AsNoTracking() on item.ServiceId equals mapping.ServiceId
+                           join service in db.Services.AsNoTracking() on item.ServiceId equals service.ServiceId
+                           where item.AreaId == areaId && mapping.AreaId == areaId &&
+                                 (document.Status == ContractStatus.Signed || document.Status == ContractStatus.Active) &&
+                                 contractIds.Contains(document.ParentContractId ?? document.ContractId)
+                           select new { service.ServiceId, service.ServiceName, service.Unit, ContractId = document.ParentContractId ?? document.ContractId })
+            .Distinct().ToListAsync(ct);
+        var services = pairs.GroupBy(p => (p.ServiceId, p.ServiceName, p.Unit)).OrderBy(g => g.Key.ServiceName)
+            .Select(g => new AreaHandoverService(g.Key.ServiceId, g.Key.ServiceName, g.Key.Unit, g.Select(p => p.ContractId).ToList()))
+            .ToList();
+        return new(contracts, services);
     }
 
     public async Task<Contract> AreaHandoverContract(Actor actor, Guid areaId, Guid contractId, DateTime now, CancellationToken ct)

@@ -56,6 +56,16 @@ public interface IPaymentRepository
     Task<bool> AssignedToStatementAsync(Guid userId, Guid statementId, DateTime now, CancellationToken ct);
     Task<IReadOnlyList<PaymentCustomerContact>> ContactsAsync(Guid customerId, CancellationToken ct);
 
+    /// <summary>Every send of the statement figures and every customer answer, oldest first.</summary>
+    Task<PaymentCustomerActivity> CustomerActivityAsync(Guid statementId, CancellationToken ct) => Task.FromResult(PaymentCustomerActivity.Empty);
+
+    /// <summary>The statement and sender behind an emailed answer link, or null.</summary>
+    Task<PaymentCustomerLink?> CustomerLinkAsync(Guid sendId, CancellationToken ct) => Task.FromResult<PaymentCustomerLink?>(null);
+
+    void AddCustomerSend(MailOutbox send) => throw new NotSupportedException();
+
+    void AddCustomerResponse(CustomerResponse response) => throw new NotSupportedException();
+
     void Notify(Guid recipient, Guid statementId, string text, DateTime now);
 
     Task SaveAsync(CancellationToken ct);
@@ -182,6 +192,18 @@ public sealed record PaymentStatementRecord(
     string? IssuedByName = null);
 
 public sealed record PaymentStatementLineRecord(PaymentStatementLine Line, string ServiceName, string? AreaCode, string Unit, decimal TaxRate);
+
+public sealed record PaymentCustomerSend(Guid Id, string Channel, string Recipient, string? Subject, string? Payload, DateTime At, string By, Guid SenderId);
+
+public sealed record PaymentCustomerAnswerRow(Guid Id, Guid? SendId, CustomerResult Result, string DocumentName, string DocumentPath, string DocumentContentType,
+    long DocumentSize, string Snapshot, DateTime At, string By);
+
+public sealed record PaymentCustomerActivity(IReadOnlyList<PaymentCustomerSend> Sends, IReadOnlyList<PaymentCustomerAnswerRow> Responses)
+{
+    public static readonly PaymentCustomerActivity Empty = new([], []);
+}
+
+public sealed record PaymentCustomerLink(string Code, Guid SenderId);
 
 public sealed record PaymentReconciliationRecord(Reconciliation Row, string? RequestedByName, string? ActorName, string? PriceByName = null,
     string? CustomerByName = null, string? ReconciledByName = null);

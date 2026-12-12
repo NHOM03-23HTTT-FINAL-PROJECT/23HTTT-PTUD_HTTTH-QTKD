@@ -29,7 +29,7 @@ public sealed class AreaOutputSourceConfiguration : IEntityTypeConfiguration<Are
         b.Property(x => x.ServiceId).HasColumnName("service_id");
         b.Property(x => x.SourceId).HasColumnName("source_id");
         b.Property(x => x.Unit).HasColumnName("unit").HasMaxLength(50);
-        b.HasIndex(x => new { x.AreaId, x.ContractId, x.Reference }).IsUnique()
+        b.HasIndex(x => new { x.ContractId, x.BillingPeriod, x.Reference })
             .HasDatabaseName("area_output_source_reference_key").HasFilter("revision = 1");
         b.HasOne<Area>().WithMany().HasForeignKey(x => x.AreaId)
             .HasConstraintName("area_output_source_area_id_fkey").OnDelete(DeleteBehavior.Restrict);

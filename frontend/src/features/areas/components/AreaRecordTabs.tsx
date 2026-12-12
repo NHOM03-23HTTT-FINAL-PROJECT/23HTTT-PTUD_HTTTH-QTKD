@@ -621,7 +621,7 @@ export function ContractsTab({ area }: { area: Area }) {
   );
 }
 
-export function SummaryCard({ label, value, note, icon, onClick }: { label: string; value: ReactNode; note: string; icon: IconName; onClick?: () => void }) {
+export function SummaryCard({ label, value, note, icon, onClick }: { label: string; value: ReactNode; note: string; icon?: IconName; onClick?: () => void }) {
   const content = (
     <>
       <span className="summary-card__text">
@@ -629,9 +629,11 @@ export function SummaryCard({ label, value, note, icon, onClick }: { label: stri
         <span className="summary-card__value">{value}</span>
         <span className="summary-card__note">{note}</span>
       </span>
-      <span className="summary-card__icon">
-        <Icon name={icon} />
-      </span>
+      {icon && (
+        <span className="summary-card__icon">
+          <Icon name={icon} />
+        </span>
+      )}
     </>
   );
   return onClick ? (

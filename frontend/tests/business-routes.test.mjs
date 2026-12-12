@@ -151,7 +151,7 @@ test('customer notifications resolve the customer code and verify current access
   assert.equal(target.path, '/khach-hang/KH-000123');
   await target.verify();
   assert.equal(requested, '/api/v1/customers/KH-000123');
-  assert.equal(api.notificationTarget(item, { permissions: new Set() }), null);
+  assert.deepEqual(api.notificationTarget(item, { permissions: new Set() }), { path: '/phe-duyet/phoi-hop' });
   assert.equal(api.notificationTarget({ ...item, recordTitle: '../hop-dong' }, viewer), null);
   globalThis.fetch = async () => new Response(JSON.stringify({ code: 'NOT_FOUND' }), { status: 404 });
   await assert.rejects(target.verify, { code: 'NOT_FOUND' });
@@ -235,7 +235,10 @@ test('API identity opens customer and approval routes while business routes with
       assert.ok(!html.includes('Vận tải Hoàng Long'), 'API route must not render the prototype customer');
     } else if (['/phe-duyet/cho-duyet', '/phe-duyet/cho-ra-soat', '/phe-duyet/da-ra-soat', '/phe-duyet/cho-phe-duyet'].includes(path)) {
       assert.ok(!html.includes('Chức năng chưa sẵn sàng'), path);
-      assert.ok(html.includes('Chỉ gồm hồ sơ mà bạn là người được giao chính thức'), path);
+      const guidance = path === '/phe-duyet/da-ra-soat'
+        ? 'Chỉ gồm kết luận do chính bạn ghi nhận'
+        : 'Chỉ gồm hồ sơ mà bạn là người được giao chính thức';
+      assert.ok(html.includes(guidance), path);
     } else if (path === '/phe-duyet/phan-cong') {
       // SYS-CTR-10 đã nối BE: render màn thật, không phải placeholder.
       assert.ok(!html.includes('Chức năng chưa sẵn sàng'), path);

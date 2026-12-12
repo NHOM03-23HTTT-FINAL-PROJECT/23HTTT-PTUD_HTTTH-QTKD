@@ -313,6 +313,51 @@
   font-weight: 700;
 }
 
+.pay-checks {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  list-style: none;
+}
+
+.pay-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-primary);
+}
+
+.pay-check + .pay-check {
+  border-top: 1px solid var(--border-default);
+}
+
+.pay-check__mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+
+.pay-check--pass .pay-check__mark {
+  color: var(--status-success);
+  background: var(--status-success-soft);
+}
+
+.pay-check--fail .pay-check__mark {
+  color: var(--status-danger);
+  background: var(--status-danger-soft);
+}
+
+.pay-check--fail span {
+  color: var(--status-danger);
+}
+
 .pay-missing {
   font-weight: 600;
   color: var(--status-danger);

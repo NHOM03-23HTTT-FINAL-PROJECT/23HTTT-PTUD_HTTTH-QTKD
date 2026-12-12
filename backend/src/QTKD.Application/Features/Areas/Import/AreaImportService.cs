@@ -40,61 +40,79 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
     /// <summary>Checks the file again against the latest catalog and creates the rows that are still valid.</summary>
     public async Task<AreaImportResultDto> ImportAsync(Actor actor, string? ip, string fileName, byte[] content, CancellationToken ct)
     {
-        var lines = Evaluate(Read(fileName, content), await repository.AreasAsync(ct));
-        var valid = lines.Where(l => l.Valid).OrderBy(l => l.FileParent is null ? 0 : 1).ThenBy(l => l.Level).ThenBy(l => l.Row).ToList();
-        if (valid.Count == 0)
-            throw new BusinessException("IMPORT_NO_VALID_ROWS", 409, new
-            {
-                message = "Không còn dòng hợp lệ để nhập.",
-                rows = lines.Select(Result).ToList(),
-            });
+        var input = Read(fileName, content);
+        var preview = Evaluate(input, await repository.AreasAsync(ct)).Where(l => l.Valid).ToList();
+        await Locate(preview, ct);
+        var locationByRow = preview.ToDictionary(l => l.Row, l => (l.Coordinates, l.Warning));
 
-        await Locate(valid, ct);
-        var now = clock.GetUtcNow().UtcDateTime;
-        var code = await repository.NextCodeAsync(now.Add(Vietnam).Year, ct);
-        var created = new Dictionary<ImportLine, Area>();
-        var audits = new List<AreaAuditEntry>();
-        foreach (var line in valid)
-        {
-            var parent = line.FileParent is { } fileParent ? created[fileParent] : line.Parent;
-            var area = new Area
-            {
-                AreaId = Guid.NewGuid(),
-                AreaCode = line.Code,
-                AreaName = line.Name,
-                AreaType = line.Type!,
-                ParentAreaId = parent?.AreaId,
-                Level = line.Level!.Value,
-                HierarchyPath = parent is null ? $"/{line.Code}" : $"{parent.HierarchyPath}/{line.Code}",
-                Coordinates = line.Coordinates,
-                AreaM2 = line.AreaM2!.Value,
-                Capacity = line.Capacity!.Value,
-                TechnicalDescription = line.Description,
-                Status = ActiveStatus.Active,
-                RowVersion = 1,
-            };
-            created[line] = area;
-            audits.Add(new(actor.Id, ip, area.AreaId, "AREA_CREATED", null, nameof(ActiveStatus.Active),
-                $"Tạo mới khu vực {area.AreaCode} - {area.AreaName} (lượt nhập {code})"));
-        }
-
-        var rows = lines.Select(Result).ToList();
-        var report = workbook.Report(content, ReportCells(lines));
         StagedContractFile? source = null, saved = null;
         var keep = false;
         try
         {
-            source = await Stage(content, fileName, ct);
-            saved = await Stage(report, ReportName(fileName), ct);
-            var import = new AreaImport
+            var result = await repository.WithCatalogLockAsync(async () =>
             {
-                ImportId = Guid.NewGuid(), ImportCode = code, FileName = fileName, FileKey = source.StorageKey, FileSize = content.LongLength,
-                ReportKey = saved.StorageKey, ReportSize = report.LongLength, ImportedBy = actor.Id, ImportedAt = now,
-                CreatedCount = valid.Count, ErrorCount = lines.Count - valid.Count,
-            };
-            await repository.SaveAsync(import, created.Values.ToList(), audits, ct);
+                var lines = Evaluate(input, await repository.AreasAsync(ct));
+                var valid = lines.Where(l => l.Valid).OrderBy(l => l.FileParent is null ? 0 : 1).ThenBy(l => l.Level).ThenBy(l => l.Row).ToList();
+                if (valid.Count == 0)
+                    throw new BusinessException("IMPORT_NO_VALID_ROWS", 409, new
+                    {
+                        message = "Không còn dòng hợp lệ để nhập.",
+                        rows = lines.Select(Result).ToList(),
+                    });
+
+                foreach (var line in valid.Where(l => l.Coordinates is null && l.Address is not null))
+                {
+                    if (locationByRow.TryGetValue(line.Row, out var location))
+                    {
+                        line.Coordinates = location.Coordinates;
+                        line.Warning = location.Warning;
+                    }
+                    else line.Warning = NoCoordinates;
+                }
+
+                var now = clock.GetUtcNow().UtcDateTime;
+                var code = await repository.NextCodeAsync(now.Add(Vietnam).Year, ct);
+                var created = new Dictionary<ImportLine, Area>();
+                var audits = new List<AreaAuditEntry>();
+                foreach (var line in valid)
+                {
+                    var parent = line.FileParent is { } fileParent ? created[fileParent] : line.Parent;
+                    var area = new Area
+                    {
+                        AreaId = Guid.NewGuid(),
+                        AreaCode = line.Code,
+                        AreaName = line.Name,
+                        AreaType = line.Type!,
+                        ParentAreaId = parent?.AreaId,
+                        Level = line.Level!.Value,
+                        HierarchyPath = parent is null ? $"/{line.Code}" : $"{parent.HierarchyPath}/{line.Code}",
+                        Coordinates = line.Coordinates,
+                        AreaM2 = line.AreaM2!.Value,
+                        Capacity = line.Capacity!.Value,
+                        TechnicalDescription = line.Description,
+                        Status = ActiveStatus.Active,
+                        RowVersion = 1,
+                    };
+                    created[line] = area;
+                    audits.Add(new(actor.Id, ip, area.AreaId, "AREA_CREATED", null, nameof(ActiveStatus.Active),
+                        $"Tạo mới khu vực {area.AreaCode} - {area.AreaName} (lượt nhập {code})"));
+                }
+
+                var rows = lines.Select(Result).ToList();
+                var report = workbook.Report(content, ReportCells(lines));
+                source = await Stage(content, fileName, ct);
+                saved = await Stage(report, ReportName(fileName), ct);
+                var import = new AreaImport
+                {
+                    ImportId = Guid.NewGuid(), ImportCode = code, FileName = fileName, FileKey = source.StorageKey, FileSize = content.LongLength,
+                    ReportKey = saved.StorageKey, ReportSize = report.LongLength, ImportedBy = actor.Id, ImportedAt = now,
+                    CreatedCount = valid.Count, ErrorCount = lines.Count - valid.Count,
+                };
+                await repository.SaveAsync(import, created.Values.ToList(), audits, ct);
+                return new AreaImportResultDto(code, fileName, now, actor.Name, import.CreatedCount, import.ErrorCount, rows);
+            }, ct);
             keep = true;
-            return new(code, fileName, now, actor.Name, import.CreatedCount, import.ErrorCount, rows);
+            return result;
         }
         finally
         {
@@ -118,7 +136,7 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
     private async Task Locate(IEnumerable<ImportLine> lines, CancellationToken ct)
     {
         var found = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in lines.Where(l => l.Address is not null))
+        foreach (var line in lines.Where(l => l.Address is not null && l.Coordinates is null))
         {
             if (!found.TryGetValue(line.Address!, out var coordinates))
             {
@@ -158,8 +176,8 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
             if (line.Code.Length > 0)
             {
                 if (catalog.ContainsKey(line.Code)) line.Errors.Add("Mã khu vực đã tồn tại trong danh mục");
-                else if (firstByCode.TryGetValue(line.Code, out var same)) line.Errors.Add($"Mã khu vực trùng với dòng {same.Row}");
-                else firstByCode[line.Code] = line;
+                if (!firstByCode.TryAdd(line.Code, line))
+                    line.Errors.Add($"Mã khu vực trùng với dòng {firstByCode[line.Code].Row}");
             }
             if (line.Name.Length == 0) continue;
             var parentKey = line.ParentCode?.ToUpperInvariant() ?? "";
@@ -181,12 +199,7 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
         if (line.Resolved) return;
         path.Add(line);
         if (line.ParentCode is null) line.Level = 1;
-        else if (catalog.TryGetValue(line.ParentCode, out var parent))
-        {
-            line.Parent = parent;
-            line.Level = parent.Level + 1;
-            if (parent.Status != ActiveStatus.Active) line.Errors.Add($"Khu vực cha {parent.AreaCode} đang tạm ngưng");
-        }
+        // A parent declared in the workbook stays the dependency even if its code was taken since preview.
         else if (file.TryGetValue(line.ParentCode, out var fileParent))
         {
             if (fileParent == line) line.Errors.Add("Khu vực cha không được là chính khu vực này");
@@ -198,6 +211,12 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
                 if (fileParent.Level is { } parentLevel) line.Level = parentLevel + 1;
                 if (!fileParent.Valid) line.Errors.Add($"Khu vực cha ở dòng {fileParent.Row} không hợp lệ");
             }
+        }
+        else if (catalog.TryGetValue(line.ParentCode, out var parent))
+        {
+            line.Parent = parent;
+            line.Level = parent.Level + 1;
+            if (parent.Status != ActiveStatus.Active) line.Errors.Add($"Khu vực cha {parent.AreaCode} đang tạm ngưng");
         }
         else line.Errors.Add($"Khu vực cha {line.ParentCode} không tồn tại");
 
@@ -221,6 +240,14 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
         else line.Type = type;
 
         line.Address = Text(row.Address);
+        if (Text(row.Latitude) is not null || Text(row.Longitude) is not null)
+        {
+            if (Number(row.Latitude) is >= -90 and <= 90 and var latitude &&
+                Number(row.Longitude) is >= -180 and <= 180 and var longitude)
+                line.Coordinates = FormattableString.Invariant($"{latitude}, {longitude}");
+            else
+                line.Errors.Add("Vĩ độ và kinh độ phải được nhập cùng nhau, trong khoảng hợp lệ");
+        }
         line.AreaM2 = Positive(row.AreaM2, "Thiếu diện tích", "Diện tích phải là số dương", line.Errors);
         line.Capacity = Positive(row.Capacity, "Thiếu sức chứa thiết kế", "Sức chứa thiết kế phải là số dương", line.Errors);
         line.Description = Text(row.Description);

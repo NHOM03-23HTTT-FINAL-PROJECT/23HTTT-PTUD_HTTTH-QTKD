@@ -56,14 +56,14 @@ public sealed partial class AreasService
         await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Created, null, nameof(ActiveStatus.Active),
             $"Tạo mới khu vực {code} - {name}"), ct, DiscardDraft(actor, DraftKeys.AreaNew, ct));
 
-        return await WithHistory(area, ct);
+        return await WithHistory(actor, area, ct);
     }
 
     public async Task<AreaDto> UpdateAreaAsync(Actor actor, string? ip, string idOrCode, UpdateAreaDto dto, CancellationToken ct)
     {
         var area = await FindVisible(actor, idOrCode, ct);
         var draftKey = DraftKeys.EditArea(area.AreaCode);
-        await CheckVersion(area, dto.RowVersion, ct);
+        await CheckVersion(actor, area, dto.RowVersion, ct);
         AreaValidator.Technical(dto.AreaName, dto.AreaType, dto.AreaM2, dto.Capacity);
         if (string.IsNullOrWhiteSpace(dto.Reason))
             throw new BusinessException("VALIDATION", 400, new { field = nameof(dto.Reason), message = "Vui lòng nhập lý do cập nhật." });
@@ -109,13 +109,13 @@ public sealed partial class AreasService
         await repository.SaveAsync(new(actor.Id, ip, area.AreaId, Updated, null, null, dto.Reason.Trim(), valueBefore, valueAfter), ct,
             DiscardDraft(actor, draftKey, ct));
 
-        return await WithHistory(area, ct);
+        return await WithHistory(actor, area, ct);
     }
 
     public async Task<AreaDto> ChangeParentAsync(Actor actor, string? ip, string idOrCode, ChangeAreaParentDto dto, CancellationToken ct)
     {
         var area = await FindVisible(actor, idOrCode, ct);
-        await CheckVersion(area, dto.RowVersion, ct);
+        await CheckVersion(actor, area, dto.RowVersion, ct);
 
         var all = await repository.ListAllAsync(ct);
         var targetParentId = dto.NewParentAreaId;
@@ -163,21 +163,25 @@ public sealed partial class AreasService
         area.RowVersion++;
         foreach (var sub in descendants)
         {
+            var previousPath = sub.HierarchyPath;
             sub.Level += levelDelta;
-            sub.HierarchyPath = newPath + sub.HierarchyPath[oldPath.Length..];
+            sub.HierarchyPath = newPath + previousPath[oldPath.Length..];
             sub.RowVersion++;
+            repository.AddAudit(new(actor.Id, ip, sub.AreaId, ParentChanged, null, null, null,
+                Json(new() { [PathField] = previousPath }),
+                Json(new() { [PathField] = sub.HierarchyPath, [InheritedFromField] = area.AreaCode })));
         }
         await repository.SaveAsync(new(actor.Id, ip, area.AreaId, ParentChanged, null, null,
             $"Điều chuyển khu vực cấp cha từ '{oldPath}' sang '{newPath}'",
             Json(new Dictionary<string, string?> { [PathField] = oldPath }), Json(new Dictionary<string, string?> { [PathField] = newPath })), ct);
 
-        return await WithHistory(area, ct);
+        return await WithHistory(actor, area, ct);
     }
 
     public async Task<AreaDto> ChangeStatusAsync(Actor actor, string? ip, string idOrCode, ChangeAreaStatusDto dto, CancellationToken ct)
     {
         var area = await Find(idOrCode, ct);
-        await CheckVersion(area, dto.RowVersion, ct);
+        await CheckVersion(actor, area, dto.RowVersion, ct);
         if (string.IsNullOrWhiteSpace(dto.Reason))
             throw new BusinessException("VALIDATION", 400, new { field = nameof(dto.Reason), message = "Vui lòng nhập lý do thay đổi trạng thái." });
         if (area.Status == dto.Status)
@@ -200,6 +204,7 @@ public sealed partial class AreasService
             }
         }
 
+        var reason = dto.Reason.Trim();
         var oldStatus = area.Status;
         area.Status = dto.Status;
         area.RowVersion++;
@@ -210,12 +215,17 @@ public sealed partial class AreasService
         {
             foreach (var sub in Descendants(area.AreaId, all))
             {
+                if (sub.Status != ActiveStatus.Suspended)
+                {
+                    repository.AddAudit(new(actor.Id, ip, sub.AreaId, StatusChanged,
+                        sub.Status.ToString(), ActiveStatus.Suspended.ToString(), reason,
+                        ValueAfter: Json(new() { [InheritedFromField] = area.AreaCode })));
+                }
                 sub.Status = ActiveStatus.Suspended;
                 sub.RowVersion++;
                 changed.Add(sub);
             }
         }
-        var reason = dto.Reason.Trim();
         var notified = await NotifyStatusChange(area, suspending, reason, changed.Select(a => a.AreaId).ToList(), ct);
 
         var audit = new AreaAuditEntry(actor.Id, ip, area.AreaId, StatusChanged, oldStatus.ToString(), dto.Status.ToString(), reason);
@@ -239,7 +249,7 @@ public sealed partial class AreasService
             }
         }
 
-        return await WithHistory(area, ct);
+        return await WithHistory(actor, area, ct);
     }
 
     /// <summary>

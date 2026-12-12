@@ -60,9 +60,12 @@ public interface IAreaRepository
     /// <summary>Makes the area's services exactly <paramref name="serviceIds"/> (removes the others, adds the missing).</summary>
     Task ReplaceServicesAsync(Guid areaId, IReadOnlyCollection<Guid> serviceIds, CancellationToken ct);
 
+    /// <summary>Stages an audit entry to be persisted with the next save.</summary>
+    void AddAudit(AreaAuditEntry audit);
+
     /// <summary>
-    /// Saves pending changes and, when given, the audit row in the same SaveChanges; <paramref name="alongside"/> runs in
-    /// the same transaction, so either both take effect or neither does.
+    /// Saves pending changes and the supplied audit entry in the same SaveChanges. If given,
+    /// <paramref name="alongside"/> runs in the same transaction.
     /// </summary>
     Task SaveAsync(AreaAuditEntry? audit, CancellationToken ct, Func<Task>? alongside = null);
 

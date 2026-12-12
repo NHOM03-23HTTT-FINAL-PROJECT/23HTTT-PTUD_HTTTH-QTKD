@@ -276,9 +276,9 @@ public sealed partial class PriceConfirmationService(IPriceListRepository reposi
         try
         {
             var snapshot = Snapshot(p, date, note);
-            await repository.RecordResponseAsync(p.Id, p.Version, new PriceListCustomerResponse
+            await repository.RecordResponseAsync(p.Id, p.Version, new CustomerResponse
             {
-                PriceListCustomerResponseId = Guid.NewGuid(), PriceListId = p.Id, Version = p.Version, Result = result, DocumentName = name,
+                CustomerResponseId = Guid.NewGuid(), PriceListId = p.Id, Version = p.Version, Result = result, DocumentName = name,
                 DocumentPath = staged.StorageKey, DocumentContentType = ContentType(name), DocumentSize = staged.Size, Snapshot = snapshot,
                 RecordedBy = actor.Id, RecordedAt = time.GetUtcNow().UtcDateTime
             }, ct);

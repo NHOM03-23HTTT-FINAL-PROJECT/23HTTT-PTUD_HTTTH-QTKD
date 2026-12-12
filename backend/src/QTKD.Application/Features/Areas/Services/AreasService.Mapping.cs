@@ -10,20 +10,21 @@ namespace QTKD.Application.Features.Areas;
 /// <summary>Tree building, DTO mapping and audit history of areas.</summary>
 public sealed partial class AreasService
 {
-    private async Task<AreaDto> WithHistory(Area area, CancellationToken ct)
+    private async Task<AreaDto> WithHistory(Actor actor, Area area, CancellationToken ct)
     {
         var dto = ToDto(area);
-        dto.History = await History(area.AreaId, ct);
-        SetCreated(dto);
+        await PopulateHistory(actor, dto, ct);
         return dto;
     }
 
-    private static void SetCreated(AreaDto dto)
+    private async Task PopulateHistory(Actor actor, AreaDto dto, CancellationToken ct)
     {
-        var created = dto.History.FirstOrDefault(h => h.Kind == "create");
+        var history = await History(dto.AreaId, ct);
+        var created = history.FirstOrDefault(h => h.Kind == "create");
         dto.CreatedAt = created?.At;
         dto.CreatedBy = created?.By;
         dto.CreatedByTitle = created?.ByTitle;
+        if (CanViewHistory(actor)) dto.History = history;
     }
 
     private static List<Area> Descendants(Guid parentId, List<Area> all)

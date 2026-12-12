@@ -10,6 +10,16 @@ public sealed class AreaImportRepository(QtkdDbContext db) : IAreaImportReposito
 {
     public Task<List<Area>> AreasAsync(CancellationToken ct) => db.Areas.AsNoTracking().ToListAsync(ct);
 
+    public async Task<T> WithCatalogLockAsync<T>(Func<Task<T>> save, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Serialize catalog writes between the final validation and SaveChanges.
+        await db.Database.ExecuteSqlRawAsync("LOCK TABLE qtkd.area IN SHARE ROW EXCLUSIVE MODE", ct);
+        var result = await save();
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
     public async Task<string> NextCodeAsync(int year, CancellationToken ct)
     {
         var prefix = $"NK-{year}-";

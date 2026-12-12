@@ -13,6 +13,8 @@ public sealed record AreaSourceItem(Guid Id, int Revision, string Reference, Gui
     string Customer, string BillingPeriod, Guid AreaId, string AreaCode, string AreaName, Guid ServiceId, string Service,
     decimal Quantity, string Unit, DateTime PerformedAt, string ConfirmedBy, DateTime ConfirmedAt, string EvidenceName,
     Guid? OutputId, int? OutputVersion, int? ReceivedRevision, bool Locked);
+public sealed record AreaHandoverService(Guid Id, string Label, string Unit, IReadOnlyList<Guid> ContractIds);
+public sealed record AreaHandoverOptions(IReadOnlyList<OutputContract> Contracts, IReadOnlyList<AreaHandoverService> Services);
 public sealed record OutputFilter(Guid? CustomerId, Guid? ContractId, Guid? ServiceId, Guid? AreaId, DateOnly? From, DateOnly? To, string? Status, int Page = 1, string? Code = null);
 public sealed record OutputUpload(Stream Content, string Name, long Length);
 public sealed record OutputChoice(Guid Id, string Label, string? Unit = null, bool RequiresArea = false);

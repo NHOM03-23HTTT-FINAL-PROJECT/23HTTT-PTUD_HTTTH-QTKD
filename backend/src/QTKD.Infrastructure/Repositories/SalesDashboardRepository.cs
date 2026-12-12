@@ -31,7 +31,7 @@ public sealed class SalesDashboardRepository(QtkdDbContext db) : ISalesDashboard
                      qtkd.price_customer_agreed(p.price_list_id) AS agreed,
                      EXISTS (SELECT 1 FROM qtkd.mail_outbox m WHERE m.price_list_id = p.price_list_id AND m.content_version = p.version
                              AND m.purpose = 'PriceListDraft' AND m.state = 'Sent') AS sent,
-                     EXISTS (SELECT 1 FROM qtkd.price_list_customer_response r WHERE r.price_list_id = p.price_list_id AND r.version = p.version) AS responded,
+                     EXISTS (SELECT 1 FROM qtkd.customer_response r WHERE r.price_list_id = p.price_list_id AND r.version = p.version) AS responded,
                      (SELECT count(DISTINCT x.party) FROM qtkd.price_delivery_receipt x WHERE x.price_list_id = p.price_list_id) AS parties
               FROM qtkd.price_list p JOIN qtkd.contract c ON c.contract_id = p.contract_id JOIN qtkd.customer cu ON cu.customer_id = c.customer_id
               WHERE p.owner_id = {owner}),
@@ -94,7 +94,7 @@ public sealed class SalesDashboardRepository(QtkdDbContext db) : ISalesDashboard
             WHERE p.owner_id = {owner} AND p.status = 'Draft' AND NOT qtkd.price_customer_agreed(p.price_list_id)
               AND EXISTS (SELECT 1 FROM qtkd.mail_outbox m WHERE m.price_list_id = p.price_list_id AND m.content_version = p.version
                           AND m.purpose = 'PriceListDraft' AND m.state = 'Sent')
-              AND NOT EXISTS (SELECT 1 FROM qtkd.price_list_customer_response r WHERE r.price_list_id = p.price_list_id AND r.version = p.version)
+              AND NOT EXISTS (SELECT 1 FROM qtkd.customer_response r WHERE r.price_list_id = p.price_list_id AND r.version = p.version)
             UNION ALL
             SELECT 'CancelRequest', c.contract_code, c.title, cu.customer_name, 'CancelRequest', q.status,
                    CASE q.status WHEN 'pending-sales' THEN 'Trưởng phòng Kinh doanh quyết định' ELSE 'Ban Giám đốc quyết định' END,

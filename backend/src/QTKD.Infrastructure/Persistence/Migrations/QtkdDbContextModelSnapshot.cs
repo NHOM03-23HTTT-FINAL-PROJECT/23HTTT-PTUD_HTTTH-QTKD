@@ -761,8 +761,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.HasKey("SourceId", "Revision")
                         .HasName("area_output_source_pkey");
 
-                    b.HasIndex("AreaId", "ContractId", "Reference")
-                        .IsUnique()
+                    b.HasIndex("ContractId", "BillingPeriod", "Reference")
                         .HasDatabaseName("area_output_source_reference_key")
                         .HasFilter("revision = 1");
 
@@ -2486,12 +2485,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.ToTable("price_list", "qtkd");
                 });
 
-            modelBuilder.Entity("QTKD.Domain.Entities.PriceListCustomerResponse", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.CustomerResponse", b =>
                 {
-                    b.Property<Guid>("PriceListCustomerResponseId")
+                    b.Property<Guid>("CustomerResponseId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
-                        .HasColumnName("price_list_customer_response_id")
+                        .HasColumnName("customer_response_id")
                         .HasDefaultValueSql("gen_random_uuid()");
 
                     b.Property<string>("DocumentContentType")
@@ -2517,7 +2516,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("mail_outbox_id");
 
-                    b.Property<Guid>("PriceListId")
+                    b.Property<Guid?>("PriceListId")
                         .HasColumnType("uuid")
                         .HasColumnName("price_list_id");
 
@@ -2540,23 +2539,30 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("snapshot");
 
-                    b.Property<int>("Version")
+                    b.Property<Guid?>("StatementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_statement_id");
+
+                    b.Property<int?>("Version")
                         .HasColumnType("integer")
                         .HasColumnName("version");
 
-                    b.HasKey("PriceListCustomerResponseId")
-                        .HasName("price_list_customer_response_pkey");
+                    b.HasKey("CustomerResponseId")
+                        .HasName("customer_response_pkey");
 
                     b.HasIndex("MailOutboxId")
-                        .HasDatabaseName("price_list_customer_response_mail_outbox_id_idx");
+                        .HasDatabaseName("customer_response_mail_outbox_id_idx");
 
                     b.HasIndex("RecordedBy")
-                        .HasDatabaseName("price_list_customer_response_recorded_by_idx");
+                        .HasDatabaseName("customer_response_recorded_by_idx");
 
                     b.HasIndex("PriceListId", "RecordedAt")
-                        .HasDatabaseName("price_list_customer_response_price_list_id_recorded_at_idx");
+                        .HasDatabaseName("customer_response_price_list_id_recorded_at_idx");
 
-                    b.ToTable("price_list_customer_response", "qtkd");
+                    b.HasIndex("StatementId", "RecordedAt")
+                        .HasDatabaseName("customer_response_statement_idx");
+
+                    b.ToTable("customer_response", "qtkd");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.PriceListLine", b =>
@@ -4551,27 +4557,32 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("price_list_recipient_contact_id_fkey");
                 });
 
-            modelBuilder.Entity("QTKD.Domain.Entities.PriceListCustomerResponse", b =>
+            modelBuilder.Entity("QTKD.Domain.Entities.CustomerResponse", b =>
                 {
                     b.HasOne("QTKD.Domain.Entities.MailOutbox", null)
                         .WithMany()
                         .HasForeignKey("MailOutboxId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("price_list_customer_response_mail_outbox_id_fkey");
+                        .HasConstraintName("customer_response_mail_outbox_id_fkey");
 
                     b.HasOne("QTKD.Domain.Entities.PriceList", null)
                         .WithMany()
                         .HasForeignKey("PriceListId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("price_list_customer_response_price_list_id_fkey");
+                        .HasConstraintName("customer_response_price_list_id_fkey");
 
                     b.HasOne("QTKD.Domain.Identity.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("RecordedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("price_list_customer_response_recorded_by_fkey");
+                        .HasConstraintName("customer_response_recorded_by_fkey");
+
+                    b.HasOne("QTKD.Domain.Entities.PaymentStatement", null)
+                        .WithMany()
+                        .HasForeignKey("StatementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("customer_response_statement_fkey");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.PriceListLine", b =>

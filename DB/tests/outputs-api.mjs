@@ -754,7 +754,9 @@ try {
   const sourcePath = rootPath + '/area-sources';
   const handoverPath = `/areas/${ids.block}/output-sources`;
   assert.deepEqual(await request(sourcePath, staff, 200), []);
-  assert((await request(handoverPath + '/options', manager, 200)).contracts.some(c => c.id === ids.contract));
+  const handoverOptions = await request(handoverPath + '/options', manager, 200);
+  assert(handoverOptions.contracts.some(c => c.id === ids.contract));
+  assert(handoverOptions.services.some(s => s.id === ids.lifting && s.contractIds.includes(ids.contract)));
   const handover = {
     ...entry('', { performedAt: '2027-03-06T09:30:00+07:00', quantity: 100 }),
     contractId: ids.contract, reference: 'ARE Agreement 01', areaCode: 'BLOCK-OLD', areaName: 'Legacy block',
@@ -769,8 +771,6 @@ try {
   assert.equal(handedOver.billingPeriod, '2027-03');
   assert.equal(handedOver.outputId, null);
   assert.equal((await request(handoverPath, manager, 409, payload(handover))).code, 'OUTPUT_SOURCE_REFERENCE_EXISTS');
-  assert.equal((await request(handoverPath, manager, 409,
-    payload({ ...handover, performedAt: '2027-04-06T09:30:00+07:00' }))).code, 'OUTPUT_SOURCE_REFERENCE_EXISTS');
   const awaitingReceipt = await request(legacyPeriodPath, staff, 200);
   assert.deepEqual(awaitingReceipt.blockers, [handedOver.id]);
   assert.equal((await request(legacyPeriodPath + '/submit', staff, 409, { revision: awaitingReceipt.period.revision })).code, 'OUTPUT_BLOCKED');
@@ -831,8 +831,14 @@ try {
   assert.deepEqual(reviewAreaPeriod.blockers, []);
   await request(legacyPeriodPath + '/submit', staff, 200, { revision: reviewAreaPeriod.period.revision });
   await request(legacyPeriodPath + '/lock', manager, 200, { revision: reviewAreaPeriod.period.revision });
-  assert.equal((await request(revisionPath, manager, 409, payload({ ...revision, revision: 2 }))).code, 'OUTPUT_LOCKED');
+  const lockedHandover = await request(revisionPath, manager, 409, payload({ ...revision, revision: 2 }));
+  assert.equal(lockedHandover.code, 'OUTPUT_LOCKED');
+  assert.equal(lockedHandover.periodId, legacyPeriod);
   await assert.rejects(db.query('UPDATE qtkd.area_output_source SET quantity=0 WHERE source_id=$1', [handedOver.id]), /append-only/);
+  const laterHandover = await request(handoverPath, manager, 200,
+    payload({ ...handover, performedAt: '2027-06-06T09:30:00+07:00' }));
+  assert.equal(laterHandover.billingPeriod, '2027-06');
+  assert.equal(laterHandover.reference, handedOver.reference);
   console.log('PASS ARE-05 signed handover, scope, receipt, source evidence, revision and period locking.');
   assert.equal((await db.query("SELECT count(*)::int AS count FROM qtkd.notification WHERE record_type='VolumePeriod' AND record_id=$1", [line.periodId])).rows[0].count, 7);
 

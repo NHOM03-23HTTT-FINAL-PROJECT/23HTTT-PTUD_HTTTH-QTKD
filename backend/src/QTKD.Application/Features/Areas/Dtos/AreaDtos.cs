@@ -317,6 +317,7 @@ public class AreaHistoryEventDto
 public class AreaHistoryPageDto
 {
     public int Total { get; set; }
+    public int TotalUnfiltered { get; set; }
     public int Page { get; set; }
     public int Size { get; set; }
     public List<AreaHistoryActorDto> Actors { get; set; } = [];
@@ -332,7 +333,7 @@ public sealed record AreaOutputQuery(string? From = null, string? To = null, str
 public sealed record AreaOutputExportRequest(string Format, string? From = null, string? To = null, string? Customer = null,
     string? Service = null, string? SubArea = null, bool IncludeChildren = false);
 
-public sealed record AreaOutputTotalDto(string Unit, decimal Quantity);
+public sealed record AreaOutputTotalDto(string Unit, decimal Quantity, string Label);
 
 public sealed record AreaOutputAreaOptionDto(string Code, string Name);
 
