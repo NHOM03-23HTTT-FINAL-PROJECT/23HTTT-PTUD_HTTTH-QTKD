@@ -46,6 +46,8 @@ export type PaymentLine = {
   quantity: number;
   unitPrice: number;
   amount: number;
+  taxRate: number;
+  taxAmount: number;
   changed: boolean;
 };
 
@@ -300,6 +302,10 @@ export type PaymentEditLine = {
   newUnitPrice: number | null;
   oldAmount: number | null;
   newAmount: number | null;
+  oldTaxRate: number | null;
+  newTaxRate: number | null;
+  oldTaxAmount: number | null;
+  newTaxAmount: number | null;
   changed: boolean;
 };
 

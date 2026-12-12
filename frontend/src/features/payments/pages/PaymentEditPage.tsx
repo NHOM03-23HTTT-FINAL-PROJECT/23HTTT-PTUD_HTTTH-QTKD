@@ -12,7 +12,7 @@ import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { paymentsApi } from '../api/paymentsApi';
 import { PaymentBreadcrumb, PaymentCard, PaymentFacts, PaymentStatusBadge, PaymentSteps, PaymentTotals } from '../components/PaymentParts';
 import type { PaymentDetail, PaymentEditLine, PaymentEditView } from '../types/payment';
-import { formatMoney, formatQuantity, paymentError } from '../utils/paymentFormat';
+import { formatMoney, formatQuantity, formatTaxRate, paymentError } from '../utils/paymentFormat';
 
 export function PaymentEditPage() {
   const code = useParams().code ?? '';
@@ -81,11 +81,15 @@ function EditWorkspace({ data, reload }: { data: PaymentEditView; reload: () => 
           render: (l: PaymentEditLine) => formatMoney((l.newAmount ?? 0) - (l.oldAmount ?? 0)),
         },
         { key: 'amount', header: 'Thành tiền mới (₫)', width: 160, align: 'end' as const, render: (l: PaymentEditLine) => value(l.newAmount, formatMoney) },
+        { key: 'taxRate', header: 'Thuế suất', width: 100, align: 'end' as const, render: (l: PaymentEditLine) => value(l.newTaxRate, formatTaxRate) },
+        { key: 'tax', header: 'Tiền thuế mới (₫)', width: 150, align: 'end' as const, render: (l: PaymentEditLine) => value(l.newTaxAmount, formatMoney) },
       ]
       : [
         { key: 'quantity', header: 'Sản lượng tính phí', width: 150, align: 'end' as const, render: (l: PaymentEditLine) => value(l.oldQuantity, formatQuantity) },
         { key: 'price', header: 'Đơn giá (₫)', width: 140, align: 'end' as const, render: (l: PaymentEditLine) => value(l.oldUnitPrice, formatMoney) },
         { key: 'amount', header: 'Thành tiền (₫)', width: 160, align: 'end' as const, render: (l: PaymentEditLine) => value(l.oldAmount, formatMoney) },
+        { key: 'taxRate', header: 'Thuế suất', width: 100, align: 'end' as const, render: (l: PaymentEditLine) => value(l.oldTaxRate, formatTaxRate) },
+        { key: 'tax', header: 'Tiền thuế (₫)', width: 150, align: 'end' as const, render: (l: PaymentEditLine) => value(l.oldTaxAmount, formatMoney) },
       ]),
   ];
   const lines = preview ? data.lines : data.lines.filter((l) => l.oldQuantity !== null);
