@@ -122,7 +122,7 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
 
     // Built as LINQ string.Replace calls so PostgreSQL can filter/sort folded text
     // without a new DB extension, function, client-side scan or schema migration.
-    private static Expression Folded(Expression value)
+    internal static Expression Folded(Expression value)
     {
         const string accents = "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ";
         var plain = new string('a', 17) + new string('e', 11) + new string('i', 5) + new string('o', 17) + new string('u', 11) + new string('y', 5) + "d";

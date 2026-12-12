@@ -38,7 +38,8 @@ export function validateAppendixDraft(input: AppendixDraft): AppendixErrors {
   const errors: AppendixErrors = {};
   const required = (field: keyof AppendixDraft, max: number) => {
     const value = draft[field];
-    if (typeof value !== 'string' || !value.trim() || value.trim().length > max) errors[field] = `Nhập nội dung, tối đa ${max.toLocaleString('vi-VN')} ký tự.`;
+    if (typeof value !== 'string' || !value.trim()) errors[field] = 'Vui lòng nhập nội dung này.';
+    else if (value.trim().length > max) errors[field] = `Tối đa ${max.toLocaleString('vi-VN')} ký tự.`;
   };
   required('title', 500); required('reason', 4000);
   if (!draft.adjustmentTypes.length || draft.adjustmentTypes.length > 4 || new Set(draft.adjustmentTypes).size !== draft.adjustmentTypes.length || draft.adjustmentTypes.some(type => !['extension', 'services', 'terms', 'other'].includes(type))) errors.adjustmentTypes = 'Chọn ít nhất một loại điều chỉnh hợp lệ.';
@@ -47,6 +48,7 @@ export function validateAppendixDraft(input: AppendixDraft): AppendixErrors {
   if (draft.adjustmentTypes.includes('extension')) {
     if (!isAppendixDate(draft.extensionBaseEndDate)) errors.extensionBaseEndDate = 'Chọn mốc kết thúc hiện hành cần gia hạn.';
     if (!isAppendixDate(draft.newContractEndDate)) errors.newContractEndDate = 'Nhập ngày kết thúc hợp đồng mới.';
+    else if (isAppendixDate(draft.extensionBaseEndDate) && draft.newContractEndDate! <= draft.extensionBaseEndDate!) errors.newContractEndDate = 'Ngày kết thúc mới phải sau mốc cần gia hạn.';
   }
   if (draft.adjustmentTypes.includes('services')) {
     const changes = draft.serviceChanges;

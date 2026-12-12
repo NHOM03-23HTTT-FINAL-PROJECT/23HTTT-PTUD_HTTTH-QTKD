@@ -42,6 +42,7 @@ public static class QtkdPersistence
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<ICustomerHistoryRepository, CustomerHistoryRepository>();
         services.AddScoped<INotificationDeliveryRepository, NotificationDeliveryRepository>();
+        services.AddScoped<IBillingDossierRepository, BillingDossierRepository>();
         services.AddScoped<ContractRepository>();
         services.AddScoped<IContractRepository>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IContractManagementRepository>(sp => sp.GetRequiredService<ContractRepository>());
@@ -49,6 +50,8 @@ public static class QtkdPersistence
         services.AddScoped<ICustomerContractLookupRepository>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IAreaOutputSource, AreaOutputReads>();
         services.AddScoped<IAppendixRepository, AppendixRepository>();
+        services.AddScoped<QTKD.Application.Features.ContractExits.IContractExitRepository, ContractExitRepository>();
+        services.AddScoped<QTKD.Application.Features.ContractExits.IContractExitContext, ContractExitContextRepository>();
         services.AddScoped<IDocumentDraftRepository, DocumentDraftRepository>();
         services.AddScoped<AppendixEffectivity>();
         services.AddScoped<IAppendixEffectivity>(sp => sp.GetRequiredService<AppendixEffectivity>());

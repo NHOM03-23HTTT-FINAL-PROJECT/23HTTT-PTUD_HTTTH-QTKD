@@ -21,6 +21,7 @@ import { ContractCustomerListPage } from '@/features/customers/pages/ContractCus
 import { ApprovalInboxPage } from '@/features/contracts/pages/ApprovalInboxPage';
 import { ContractCreatePage } from '@/features/contracts/pages/ContractCreatePage';
 import { ContractDetailPage } from '@/features/contracts/pages/ContractDetailPage';
+import { ContractExitCreatePage, ContractExitDetailPage, ContractExitListPage } from '@/features/contracts/pages/ContractExitPages';
 import { RenewalProposalFormPage } from '@/features/contracts/pages/RenewalProposalFormPage';
 import { RenewalProposalPage } from '@/features/contracts/pages/RenewalProposalPage';
 import { ContractReviewPage } from '@/features/contracts/pages/ContractReviewPage';
@@ -54,11 +55,14 @@ import { OutputDetailPage } from '@/features/outputs/pages/OutputDetailPage';
 import { OutputEditPage } from '@/features/outputs/pages/OutputEditPage';
 import { OutputEntryPage } from '@/features/outputs/pages/OutputEntryPage';
 import { OutputListPage } from '@/features/outputs/pages/OutputListPage';
+import { BillingDossierListPage } from '@/features/customers/pages/BillingDossierListPage';
+import { BillingDossierPage } from '@/features/customers/pages/BillingDossierPage';
 import { OutputPeriodPage } from '@/features/outputs/pages/OutputPeriodPage';
 import { OutputHistoryPage } from '@/features/outputs/pages/OutputHistoryPage';
 import { OutputUnlockFormPage } from '@/features/outputs/pages/OutputUnlockFormPage';
 import { OutputUnlockDetailPage, OutputUnlockRequestsPage } from '@/features/outputs/pages/OutputUnlockRequestsPage';
 import { OutputPeriodsPage } from '@/features/outputs/pages/OutputPeriodsPage';
+import { PaymentApprovalInboxPage } from '@/features/payments/pages/PaymentApprovalInboxPage';
 import { PaymentCreatePage } from '@/features/payments/pages/PaymentCreatePage';
 import { PaymentAssignmentQueuePage } from '@/features/payments/pages/PaymentAssignmentQueuePage';
 import { PaymentLookupPage } from '@/features/payments/pages/PaymentLookupPage';
@@ -80,6 +84,7 @@ import { NavPlaceholderPage, NotFoundPage } from './PlaceholderPages';
 
 /** Đường dẫn trong menu đã có màn hình thật, không dùng trang giữ chỗ. */
 const IMPLEMENTED_PATHS = new Set<string>([
+  ROUTES.contractExits,
   ROUTES.coordinationInbox,
   ROUTES.auditLogs,
   ROUTES.changePassword,
@@ -112,6 +117,8 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.approvalAssignments,
   ROUTES.payments,
   ROUTES.paymentCreate,
+  ROUTES.paymentApprovals,
+  ROUTES.billingDossiers,
   ROUTES.volumeQueue,
 ]);
 
@@ -144,6 +151,12 @@ export function AppRoutes() {
         <Route element={<RequireAuth />}>
           <Route path={ROUTES.forcedPasswordChange} element={<ForcedPasswordChangePage />} />
           <Route element={<MainLayout />}>
+            <Route path={ROUTES.contractExits} element={<ContractExitListPage />} />
+            <Route path="/hop-dong/huy-ngang-cham-dut/:code" element={<ContractExitDetailPage />} />
+            <Route path="/hop-dong/huy-ngang-cham-dut/:code/gui-ky" element={<BusinessRoute permission="contracts.create" apiReady label="Gửi ký văn bản hủy ngang/chấm dứt"><SigningCreatePage kind="exit" /></BusinessRoute>} />
+            <Route path="/hop-dong/huy-ngang-cham-dut/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady label="Theo dõi ký văn bản hủy ngang/chấm dứt"><SigningProgressPage kind="exit" /></BusinessRoute>} />
+            <Route path="/hop-dong/:code/lap-ho-so-huy-ngang" element={<BusinessRoute permission="contracts.create" apiReady label="Lập hồ sơ hủy ngang"><ContractExitCreatePage kind="cancellation" /></BusinessRoute>} />
+            <Route path="/hop-dong/:code/lap-ho-so-cham-dut" element={<BusinessRoute permission="contracts.create" apiReady label="Lập hồ sơ chấm dứt"><ContractExitCreatePage kind="termination" /></BusinessRoute>} />
             <Route path={ROUTES.signingInbox} element={<BusinessRoute permission="contracts.view" apiReady label="Hồ sơ chờ ký"><SigningInboxPage /></BusinessRoute>} />
             <Route path="/hop-dong/:parentCode/phu-luc/tao-moi" element={<BusinessRoute permission="contracts.create" apiReady label="Tạo phụ lục"><AppendixCreatePage /></BusinessRoute>} />
             <Route path="/phu-luc/:code" element={<BusinessRoute permission="contracts.view" apiReady label="Chi tiết phụ lục"><AppendixDetailPage /></BusinessRoute>} />
@@ -169,6 +182,8 @@ export function AppRoutes() {
             <Route path={ROUTES.outputs} element={<BusinessRoute permission="outputs.view" apiReady label="Tra cứu sản lượng"><OutputListPage /></BusinessRoute>} />
             <Route path={ROUTES.outputCreate} element={<BusinessRoute permission="outputs.create" apiReady label="Ghi nhận sản lượng"><OutputEntryPage /></BusinessRoute>} />
             <Route path={ROUTES.outputSources} element={<BusinessRoute permission="outputs.create" apiReady label="Tiếp nhận dữ liệu khu vực"><OutputAreaSourcePage /></BusinessRoute>} />
+            <Route path={ROUTES.billingDossiers} element={<BusinessRoute permission="customers.billing-dossier" apiReady label="Khách hàng tạm ngưng"><BillingDossierListPage /></BusinessRoute>} />
+            <Route path="/ke-toan/khach-hang/:code/ho-so-tinh-phi" element={<BusinessRoute permission="customers.billing-dossier" apiReady label="Hồ sơ tính phí"><BillingDossierPage /></BusinessRoute>} />
             <Route path={ROUTES.outputPeriods} element={<BusinessRoute permission="outputs.view" apiReady label="Kỳ sản lượng"><OutputPeriodsPage /></BusinessRoute>} />
             <Route path={ROUTES.outputReviewQueue} element={<BusinessRoute permission="outputs.lock" apiReady label="Kỳ chờ xem xét"><OutputPeriodsPage /></BusinessRoute>} />
             <Route path={ROUTES.volumeQueue} element={<BusinessRoute permission="payments.confirm-volume" apiReady label="Chờ xác nhận sản lượng"><VolumeQueuePage /></BusinessRoute>} />
@@ -416,6 +431,7 @@ export function AppRoutes() {
 
             <Route path={ROUTES.payments} element={<BusinessRoute permission="payments.view" apiReady label="Bảng thanh toán"><PaymentListPage /></BusinessRoute>} />
             <Route path={ROUTES.paymentCreate} element={<BusinessRoute permission="payments.create" apiReady label="Lập bảng thanh toán"><PaymentCreatePage /></BusinessRoute>} />
+            <Route path={ROUTES.paymentApprovals} element={<BusinessRoute permission="approvals.approve" apiReady label="Bảng thanh toán chờ duyệt"><PaymentApprovalInboxPage /></BusinessRoute>} />
             <Route path="/bang-thanh-toan/:code" element={<BusinessRoute permission="payments.view" apiReady label="Chi tiết bảng thanh toán"><PaymentDetailPage /></BusinessRoute>} />
             <Route path="/bang-thanh-toan/:code/doi-soat" element={<BusinessRoute permission="payments.reconcile" apiReady label="Đối soát đơn giá và số liệu"><PaymentReconcilePage /></BusinessRoute>} />
             <Route path="/bang-thanh-toan/:code/chinh-sua" element={<BusinessRoute permission="payments.create" apiReady label="Chỉnh sửa bảng thanh toán"><PaymentEditPage /></BusinessRoute>} />

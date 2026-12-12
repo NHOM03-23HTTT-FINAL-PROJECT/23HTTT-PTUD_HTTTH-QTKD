@@ -6,6 +6,7 @@ using QTKD.Application.Features.Identity;
 using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
 using AuditLog = QTKD.Domain.Entities.AuditLog;
+using IdempotencyRequest = QTKD.Domain.Entities.IdempotencyRequest;
 
 namespace QTKD.Infrastructure.Repositories;
 
@@ -38,8 +39,11 @@ public sealed class IdentityRepository(QtkdDbContext db) : IIdentityRepository
     public Task<List<UserAccount>> ListUsers(CancellationToken ct) =>
         db.UserAccounts.AsNoTracking().OrderBy(x => x.Username).Take(200).ToListAsync(ct);
 
-    public Task<bool> UserExists(string username, string email, CancellationToken ct) =>
-        db.UserAccounts.AnyAsync(x => x.Username.ToLower() == username || x.CompanyEmail.ToLower() == email, ct);
+    public Task<bool> UsernameExists(string username, CancellationToken ct) =>
+        db.UserAccounts.AnyAsync(x => x.Username.ToLower() == username, ct);
+
+    public Task<bool> EmailExists(string email, CancellationToken ct) =>
+        db.UserAccounts.AnyAsync(x => x.CompanyEmail.ToLower() == email, ct);
 
     public Task<bool> HasOtherActiveAdministrator(Guid id, CancellationToken ct) =>
         db.UserAccounts.AnyAsync(x => x.UserId != id && x.Role == UserRole.SystemAdmin && x.Status == UserStatus.Active, ct);
@@ -126,6 +130,37 @@ public sealed class IdentityRepository(QtkdDbContext db) : IIdentityRepository
             LogId = Guid.NewGuid(), EntityType = "UserAccount", EntityId = userId, Action = action, ActorId = userId,
             ActedAt = at, ValueAfter = valueAfter is null ? null : JsonSerializer.Serialize(valueAfter), IpAddress = ip,
         });
+
+    public void AddAdminAudit(string action, Guid actorId, Guid userId, string? ip, DateTime at, string? statusBefore, string? statusAfter, string? reason, object? valueAfter = null, object? valueBefore = null) =>
+        db.AuditLogs.Add(new AuditLog
+        {
+            LogId = Guid.NewGuid(), EntityType = "UserAccount", EntityId = userId, Action = action, ActorId = actorId, ActedAt = at,
+            StatusBefore = statusBefore, StatusAfter = statusAfter, Note = reason, IpAddress = ip,
+            ValueBefore = valueBefore is null ? null : JsonSerializer.Serialize(valueBefore),
+            ValueAfter = valueAfter is null ? null : JsonSerializer.Serialize(valueAfter),
+        });
+
+    public async Task<List<UserStatusChange>> ListStatusChanges(Guid userId, CancellationToken ct)
+    {
+        string[] actions = ["USER_CREATED", "USER_SUSPENDED", "USER_REACTIVATED"];
+        var rows = await db.AuditLogs.AsNoTracking()
+            .Where(x => x.EntityType == "UserAccount" && x.EntityId == userId && actions.Contains(x.Action))
+            .GroupJoin(db.UserAccounts.AsNoTracking(), log => log.ActorId, user => (Guid?)user.UserId, (log, actors) => new { log, actors })
+            .SelectMany(x => x.actors.DefaultIfEmpty(), (x, actor) => new { x.log, Name = actor == null ? null : actor.FullName })
+            .ToListAsync(ct);
+        return rows.OrderByDescending(x => x.log.ActedAt)
+            .Select(x => new UserStatusChange(x.log.Action, x.log.StatusBefore, x.log.StatusAfter, x.log.Note, x.Name, x.log.ActedAt)).ToList();
+    }
+
+    public async Task<(string Fingerprint, string Response)?> FindIdempotentRequest(Guid actorId, string operation, string key, CancellationToken ct)
+    {
+        var row = await db.Set<IdempotencyRequest>().AsNoTracking()
+            .SingleOrDefaultAsync(x => x.ActorId == actorId && x.Operation == operation && x.Key == key, ct);
+        return row is null ? null : (row.Fingerprint, row.Response);
+    }
+
+    public void AddIdempotentRequest(Guid actorId, string operation, string key, string fingerprint, string response, DateTime at) =>
+        db.Add(new IdempotencyRequest { ActorId = actorId, Operation = operation, Key = key, Fingerprint = fingerprint, Response = response, CreatedAt = at });
 
     private IQueryable<T> Query<T>(bool tracked) where T : class =>
         tracked ? db.Set<T>() : db.Set<T>().AsNoTracking();

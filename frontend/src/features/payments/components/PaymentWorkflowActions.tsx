@@ -1,21 +1,23 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
+import { SelectField } from '@/components/form/SelectField';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { paymentWorkflowApi, type AssignmentOptions, type SigningOptions } from '../api/paymentWorkflowApi';
 import { PaymentFacts } from './PaymentParts';
 import { RequestState, workflowError } from './WorkflowUi';
+import { formatMoney } from '../utils/paymentFormat';
 
 type Props = { paymentId: string; onClose: () => void; onAssigned: () => void };
 
 export function PaymentAssignmentDialog(props: Props) {
   const request = useOutputRequest((signal) => paymentWorkflowApi.assignment(props.paymentId, signal), props.paymentId);
   return request.result ? <AssignmentForm {...props} options={request.result} />
-    : <Dialog title="Phân công người duyệt" onClose={props.onClose}
+    : <Dialog title="Phân công người duyệt" className="pay-dialog--figma" icon="users" tone="info" width={540} onClose={props.onClose}
       actions={<Button variant="secondary" onClick={props.onClose}>Đóng</Button>}>
       <RequestState {...request} />
     </Dialog>;
@@ -25,7 +27,6 @@ function AssignmentForm({ paymentId, onClose, onAssigned, options }: Props & { o
   const { user } = useAuth();
   const { showToast } = useToast();
   const [assignee, setAssignee] = useState('');
-  const assigneeField = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { payment, candidates, previousSteps } = options;
@@ -38,7 +39,7 @@ function AssignmentForm({ paymentId, onClose, onAssigned, options }: Props & { o
     setError('');
     try {
       await paymentWorkflowApi.assign(paymentId, progress, takeOwnership ? null : assignee, takeOwnership);
-      showToast({ title: 'Đã phân công người duyệt', description: payment.code });
+      showToast({ title: 'Phân công thành công', description: payment.code });
       onAssigned();
     } catch (failure) {
       setError(workflowError(failure));
@@ -48,28 +49,33 @@ function AssignmentForm({ paymentId, onClose, onAssigned, options }: Props & { o
   }
 
   return <Dialog title="Phân công người duyệt" description={`${payment.code} · ${progress?.step ?? 'Phê duyệt'}`}
-    width={540} icon="users" tone="info" initialFocus="first" onClose={() => { if (!busy) onClose(); }}
+    className="pay-dialog--figma" width={540} icon="users" tone="info" initialFocus="first"
+    onClose={() => { if (!busy) onClose(); }}
     actions={<>
-      <Button variant="secondary" onClick={onClose} disabled={busy}>Đóng</Button>
+      <Button variant="secondary" onClick={onClose} disabled={busy}>Hủy</Button>
       {self && <Button variant="secondary" onClick={() => void assign(true)} disabled={busy}>Tự nhận</Button>}
       <Button onClick={() => void assign(false)} disabled={busy || !assignee || !progress}>{busy ? 'Đang lưu…' : 'Xác nhận phân công'}</Button>
     </>}>
-    <div className="sprint-stack">
-      <PaymentFacts values={[[ 'Khách hàng', payment.customerName ], [ 'Hợp đồng', payment.contractCode ],
-        [ 'Kỳ tính phí', formatPeriod(payment.billingPeriod) ]]} />
+    <div className="pay-dialog-body">
+      <PaymentFacts values={[
+        ['Khách hàng', payment.customerName],
+        ['Hợp đồng', payment.contractCode],
+        ['Kỳ tính phí', formatPeriod(payment.billingPeriod)],
+        ['Tổng thanh toán', `${formatMoney(payment.total)} ₫`],
+      ]} />
       {previousSteps.length > 0 && <div>
         <strong>Các bước đã hoàn thành</strong>
-        {previousSteps.map((step) => <p key={step.id}>{step.name} · {step.decidedBy ?? step.assignee ?? '—'}
-          {step.comment && <span className="sprint-subline">{step.comment}</span>}</p>)}
+        {previousSteps.map((step) => <p key={step.id}>{step.name} · Đã duyệt · {step.decidedBy ?? step.assignee ?? '—'}
+          {step.comment && <span className="pay-sub"> · {step.comment}</span>}</p>)}
       </div>}
       {candidates.length > 0
-        ? <div className="sprint-fields sprint-dialog-form"><label htmlFor={assigneeField}>Người duyệt</label>
-          <select id={assigneeField} value={assignee} onChange={(event) => setAssignee(event.target.value)} disabled={busy}>
-            <option value="">Chọn người duyệt</option>
-            {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
-          </select>
-        </div>
+        ? <SelectField label="Người duyệt" required placeholder="Chọn người duyệt" value={assignee}
+          onChange={setAssignee} disabled={busy}
+          options={candidates.map((candidate) => ({ value: candidate.id, label: candidate.name }))} />
         : <Alert tone="warning" title="Chưa có người duyệt hợp lệ">Bước này vẫn đang chờ phân công.</Alert>}
+      {progress?.assigningDepartment === 'KTOAN' && (
+        <p className="pay-dialog-summary">Người lập hoặc trình bảng không được giao duyệt bảng này.</p>
+      )}
       {error && <Alert tone="danger" title="Chưa phân công được">{error}</Alert>}
     </div>
   </Dialog>;

@@ -1,3 +1,7 @@
+export type SigningKind = 'contract' | 'appendix' | 'exit';
+export const PAYMENT_ASSIGNMENT_QUERY = 'phan-cong';
+const signingBase = (kind: SigningKind) => kind === 'appendix' ? '/phu-luc' : kind === 'exit' ? '/hop-dong/huy-ngang-cham-dut' : '/hop-dong';
+
 export const ROUTES = {
   login: '/dang-nhap',
   forgotPassword: '/quen-mat-khau',
@@ -32,13 +36,17 @@ export const ROUTES = {
   appendixCreate: (parentCode: string) => `/hop-dong/${encodeURIComponent(parentCode)}/phu-luc/tao-moi`,
   appendixDetail: (code: string) => `/phu-luc/${encodeURIComponent(code)}`,
   appendixEdit: (code: string) => `/phu-luc/${encodeURIComponent(code)}/chinh-sua`,
-  signing: (code: string, kind: 'contract' | 'appendix' = 'contract') => `/${kind === 'appendix' ? 'phu-luc' : 'hop-dong'}/${encodeURIComponent(code)}/gui-ky`,
-  signingProgress: (code: string, kind: 'contract' | 'appendix' = 'contract') => `/${kind === 'appendix' ? 'phu-luc' : 'hop-dong'}/${encodeURIComponent(code)}/ky-ket`,
+  signing: (code: string, kind: SigningKind = 'contract') => `${signingBase(kind)}/${encodeURIComponent(code)}/gui-ky`,
+  signingProgress: (code: string, kind: SigningKind = 'contract') => `${signingBase(kind)}/${encodeURIComponent(code)}/ky-ket`,
   approvalSales: '/phe-duyet/cho-duyet',
   approvalLegal: '/phe-duyet/cho-ra-soat',
   approvalLegalDone: '/phe-duyet/da-ra-soat',
   approvalBoard: '/phe-duyet/cho-phe-duyet',
   signingInbox: '/hop-dong/cho-ky',
+  contractExits: '/hop-dong/huy-ngang-cham-dut',
+  contractExit: (code: string) => `/hop-dong/huy-ngang-cham-dut/${encodeURIComponent(code)}`,
+  contractExitCreate: (code: string, kind: 'cancellation' | 'termination') =>
+    `/hop-dong/${encodeURIComponent(code)}/${kind === 'cancellation' ? 'lap-ho-so-huy-ngang' : 'lap-ho-so-cham-dut'}`,
   approvalBoardDone: '/phe-duyet/da-phe-duyet',
   users: '/quan-tri/tai-khoan',
   departments: '/quan-tri/phong-ban',
@@ -78,9 +86,15 @@ export const ROUTES = {
   paymentAssignments: '/bang-thanh-toan/phan-cong',
   paymentWorkflow: (id: string) => `/bang-thanh-toan/theo-doi/${encodeURIComponent(id)}`,
   paymentCreate: '/bang-thanh-toan/lap-moi',
-  paymentDetail: (code: string) => `/bang-thanh-toan/${code}`,
+  paymentApprovals: '/bang-thanh-toan/cho-duyet',
+  paymentChangeRequests: '/bang-thanh-toan/yeu-cau-chinh-sua',
+  paymentSigning: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/gui-ky`,
+  paymentDetail: (code: string, assign = false) =>
+    `/bang-thanh-toan/${encodeURIComponent(code)}${assign ? `?${PAYMENT_ASSIGNMENT_QUERY}=1` : ''}`,
   paymentReconcile: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/doi-soat`,
   paymentEdit: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/chinh-sua`,
+  billingDossiers: '/ke-toan/khach-hang',
+  billingDossier: (code: string) => `/ke-toan/khach-hang/${encodeURIComponent(code)}/ho-so-tinh-phi`,
   notifications: '/thong-bao',
   notificationOpen: (id: string) => `/thong-bao/${encodeURIComponent(id)}`,
   auditLogs: '/quan-tri/nhat-ky',

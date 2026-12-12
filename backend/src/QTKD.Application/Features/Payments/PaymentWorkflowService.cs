@@ -1,6 +1,7 @@
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Notifications;
 
 namespace QTKD.Application.Features.Payments;
 
@@ -81,7 +82,7 @@ public sealed class PaymentWorkflowService(IPaymentWorkflowRepository repository
             repository.Audit(id, actor.Id, "PAYMENT_APPROVER_ASSIGNED", now, "NotStarted", "Pending",
                 details: new { round.RoundId, step.StepId, assignee.Id });
             repository.Notify(id, assignee.Id, $"payment:assignment:{step.StepId:D}",
-                "Bạn có bảng thanh toán chờ duyệt.", now);
+                NotificationKinds.Assigned(step.StepName, statement.Code), now);
             return new PaymentAssignment(id, round.RoundId, step.StepId, step.StepName, assignee.Id, assignee.Name, now);
         }, ct);
     }

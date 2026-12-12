@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using QTKD.Application.Common.Interfaces;
@@ -23,8 +24,14 @@ public partial class ContractRepository : ICustomerContractLookupRepository
         var contracts = Scoped(actor);
         var customers = LookupCustomers(actor);
         if (term.Length > 0)
-            customers = customers.Where(c => c.CustomerCode.ToLower().Contains(term) || c.TaxCode.Contains(term)
-                || c.CustomerName.ToLower().Contains(term));
+        {
+            var c = Expression.Parameter(typeof(Customer), "c");
+            Expression Contains(Expression value) => Expression.Call(value, nameof(string.Contains), Type.EmptyTypes, Expression.Constant(term));
+            var predicate = Expression.OrElse(Contains(Expression.Call(Expression.Property(c, nameof(Customer.CustomerCode)), nameof(string.ToLower), Type.EmptyTypes)),
+                Expression.OrElse(Contains(Expression.Property(c, nameof(Customer.TaxCode))),
+                    Contains(CustomerRepository.Folded(Expression.Property(c, nameof(Customer.CustomerName))))));
+            customers = customers.Where(Expression.Lambda<Func<Customer, bool>>(predicate, c));
+        }
         var total = await customers.CountAsync(ct);
         var items = await customers.OrderBy(c => c.CustomerCode).Skip((page - 1) * size).Take(size)
             .Select(c => new LookupCustomerRow(c.CustomerCode, c.CustomerName, c.TaxCode,

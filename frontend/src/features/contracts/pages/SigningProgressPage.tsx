@@ -6,7 +6,8 @@ import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
-import { ROUTES } from '@/constants/routes';
+import { ROUTES, type SigningKind } from '@/constants/routes';
+import { SIGNING_NOUN } from '../utils/contractStatus';
 import { formatDateTime } from '@/utils/format';
 import { ApiError } from '../api/contractHttp';
 import { downloadDocumentFile } from '../api/documentApi';
@@ -29,7 +30,7 @@ function owner(options: SigningFormOptions | null): string {
 function open(session: SigningSummary) { return ['PendingSend', 'Signing'].includes(session.status); }
 const DELIVERY_LABELS: Record<SigningDelivery['state'], string> = { Pending: 'Chờ gửi', Blocked: 'Chưa đến lượt', Sent: 'Đã gửi', Failed: 'Gửi thất bại', Cancelled: 'Đã hủy' };
 
-export function SigningProgressPage({ kind = 'contract' }: { kind?: 'contract' | 'appendix' }) {
+export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind }) {
   const { code = '' } = useParams();
   const location = useLocation();
   const { user } = useAuth();
@@ -124,7 +125,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: 'contract' |
     finally { if (mounted.current && target.current === currentTarget) setDownloading(false); }
   }
   if (!user) return null;
-  const detailPath = kind === 'appendix' ? ROUTES.appendixDetail(code) : ROUTES.contractDetail(code);
+  const detailPath = kind === 'appendix' ? ROUTES.appendixDetail(code) : kind === 'exit' ? ROUTES.contractExit(code) : ROUTES.contractDetail(code);
   const fromInbox = (location.state as { fromSigningInbox?: boolean } | null)?.fromSigningInbox === true;
   const signerOnly = load.kind === 'ok' ? !load.data.mayViewDocument : fromInbox;
   const backTo = signerOnly ? ROUTES.signingInbox : detailPath;
@@ -142,7 +143,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: 'contract' |
   const linkExpired = latest && Date.parse(latest.expiresAt) <= Date.now();
   const canRetry = canCancel && documentStatus === 'signing' && !linkExpired;
   return <>
-    {breadcrumb}<div className="page-header"><div className="page-header__title"><h1>Quá trình ký kết {kind === 'appendix' ? 'phụ lục' : 'hợp đồng'}</h1><p>{code} · Cập nhật trạng thái và kết quả ký đã ghi nhận.</p></div>
+    {breadcrumb}<div className="page-header"><div className="page-header__title"><h1>Quá trình ký kết {SIGNING_NOUN[kind]}</h1><p>{code} · Cập nhật trạng thái và kết quả ký đã ghi nhận.</p></div>
       <div className="page-header__actions"><ButtonLink to={backTo} variant="secondary">{backLabel}</ButtonLink><Button variant="secondary" disabled={busy} onClick={() => setRefresh(value => value + 1)}>Làm mới</Button>
         {canCancel && <Button variant="danger" disabled={busy} onClick={() => setCancelSession(latest)}>Hủy phiên ký</Button>}
       </div></div>
@@ -155,7 +156,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: 'contract' |
     <div className="contract-layout contract-detail-layout"><div className="contract-card">
       <ContractSection title="1. Thông tin hồ sơ" description="Chỉ đọc — thông tin hồ sơ được hệ thống trả về.">
         <dl className="contract-summary contract-customer-snapshot">
-          <Summary label="Mã hồ sơ" value={code} /><Summary label="Loại hồ sơ" value={kind === 'appendix' ? 'Phụ lục hợp đồng' : 'Hợp đồng'} />
+          <Summary label="Mã hồ sơ" value={code} /><Summary label="Loại hồ sơ" value={kind === 'appendix' ? 'Phụ lục hợp đồng' : kind === 'exit' ? 'Văn bản hủy ngang/chấm dứt' : 'Hợp đồng'} />
           <Summary label="Tên hồ sơ" value={title} /><Summary label="Trạng thái hồ sơ" value={documentBadge(status).label} />
         </dl>
       </ContractSection><hr className="contract-divider" />
@@ -169,7 +170,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: 'contract' |
       {!signerOnly && <><hr className="contract-divider" />
       <ContractSection title="3. Tài liệu gửi ký" description="Tệp của hồ sơ; liên kết tải được kiểm tra quyền bởi hệ thống.">
         {preview?.attachments.length ? preview.attachments.map(file => <div key={file.id} className="signing-progress__previous">
-          <Button variant="ghost" disabled={downloading} onClick={() => void download(() => downloadDocumentFile(kind, code, file.id, file.name))}>{file.name}</Button>
+          <Button variant="ghost" disabled={downloading} onClick={() => void download(() => downloadDocumentFile(kind === 'appendix' ? 'appendix' : 'contract', code, file.id, file.name))}>{file.name}</Button>
         </div>) : <p className="side-card__subtitle">{preview ? 'Chưa có tệp đính kèm.' : 'Thông tin tài liệu chưa khả dụng. Mở chi tiết hồ sơ để xem tệp được cấp quyền.'}</p>}
       </ContractSection></>}
       {sorted.length > 1 && <><hr className="contract-divider" /><ContractSection title={`Các phiên ký trước (${sorted.length - 1})`} description="Mới nhất ở trên. Chọn một phiên để xem chi tiết hai bên ký."><PreviousSessions sessions={sorted.slice(1)} total={sorted.length} /></ContractSection></>}

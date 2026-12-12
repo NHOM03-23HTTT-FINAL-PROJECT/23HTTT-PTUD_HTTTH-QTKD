@@ -18,7 +18,7 @@ export type ReviewDocument = {
   attachments: { id?: string | null; name: string; url: string }[]; pendingTask?: string | null;
   contractType: string; startDate: string | null; endDate: string | null;
   services: { name: string; area: string; unit: string }[] | null;
-  documentType?: 'contract' | 'appendix';
+  documentType?: 'contract' | 'appendix' | 'exit';
   appendix?: ReviewAppendix | null;
 };
 export type ReviewRelatedAppendix = {

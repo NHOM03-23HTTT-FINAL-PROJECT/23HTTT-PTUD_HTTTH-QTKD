@@ -374,6 +374,7 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
           className="contract-span-2"
           label="Tên hợp đồng"
           required
+          maxLength={500}
           value={values.title}
           error={errors.title}
           disabled={disabled}
@@ -384,6 +385,7 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
           <InputField
             label="Loại hợp đồng"
             required
+            maxLength={100}
             list="contract-types"
             value={values.contractType}
             error={errors.contractType}
@@ -402,6 +404,7 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
               type="date"
               required
               value={values.effectiveFrom}
+              max={values.effectiveTo || undefined}
               error={errors.effectiveFrom}
               disabled={disabled}
               onChange={(event) => setField('effectiveFrom', event.target.value)}
@@ -411,6 +414,7 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
               type="date"
               required
               value={values.effectiveTo}
+              min={values.effectiveFrom || undefined}
               error={errors.effectiveTo}
               disabled={disabled}
               onChange={(event) => setField('effectiveTo', event.target.value)}
@@ -430,6 +434,7 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
           <InputField
             label="Điều khoản thanh toán"
             required
+            maxLength={10000}
             value={values.paymentTerm}
             error={errors.paymentTerm}
             disabled={disabled}
@@ -493,6 +498,7 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
             <textarea
               aria-label="Nội dung hợp đồng"
               aria-invalid={errors.content ? true : undefined}
+              maxLength={200000}
               value={values.content}
               disabled={disabled}
               placeholder="Nhập nội dung hợp đồng…"

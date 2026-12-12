@@ -27,8 +27,21 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
     public async Task<DateOnly> EffectiveEndAsync(Guid parentId, DateOnly at, CancellationToken ct)
     {
         var parent = await Parent(parentId, ct);
-        return ContractEffectivity.End(parent.EndDate, await Effects(parentId, ct), at);
+        return await End(parentId, parent.EndDate, await Effects(parentId, ct), at, ct);
     }
+
+    /// <summary>Effective end, cut short by a signed termination record.</summary>
+    internal async Task<DateOnly> End(Guid parentId, DateOnly originalEnd, IReadOnlyList<AppendixEffect> effects, DateOnly at, CancellationToken ct)
+    {
+        var end = ContractEffectivity.End(originalEnd, effects, at);
+        return await TerminatedOn(parentId, ct) is DateOnly terminated && terminated < end ? terminated : end;
+    }
+
+    internal Task<DateOnly?> TerminatedOn(Guid parentId, CancellationToken ct) =>
+        (from exit in db.Set<ContractExitCase>()
+         join document in db.Contracts on exit.DocumentId equals (Guid?)document.ContractId
+         where exit.ContractId == parentId && exit.Kind == "termination" && document.Status == ContractStatus.Signed
+         select (DateOnly?)exit.EffectiveOn).SingleOrDefaultAsync(ct);
 
     public async Task<DateOnly> ResolveAppendixEndAsync(Guid parentId, string status, DateOnly from, DateOnly? until, CancellationToken ct)
     {
@@ -45,13 +58,9 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
     public async Task RequireLiveParentAsync(Guid parentId, CancellationToken ct)
     {
         var parent = await Parent(parentId, ct);
-        RequireLiveParent(parent, await Effects(parentId, ct), ContractCalendar.Today(clock));
-    }
-
-    private static void RequireLiveParent(Contract parent, IReadOnlyList<AppendixEffect> effects, DateOnly today)
-    {
-        if (parent.Status is ContractStatus.Cancelled or ContractStatus.Expired ||
-            today > ContractEffectivity.End(parent.EndDate, effects, today))
+        var today = ContractCalendar.Today(clock);
+        if (parent.Status is ContractStatus.Cancelled or ContractStatus.Expired or ContractStatus.Terminated ||
+            today > await End(parentId, parent.EndDate, await Effects(parentId, ct), today, ct))
             throw new BusinessException("CONTRACT_LIFECYCLE_ENDED", 409);
     }
 
@@ -64,7 +73,7 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
         var document = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.ContractId == documentId, ct)
             ?? throw new BusinessException("NOT_FOUND", 404);
         await RequireLiveParentAsync(document.ParentContractId ?? documentId, ct);
-        if (document.Status is ContractStatus.Cancelled or ContractStatus.Expired)
+        if (document.Status is ContractStatus.Cancelled or ContractStatus.Expired or ContractStatus.Terminated)
             throw new BusinessException("CONTRACT_LIFECYCLE_ENDED", 409);
         if (document.DocumentType == ContractDocumentType.Appendix)
         {
@@ -102,8 +111,8 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
     public async Task<DateOnly> ValidateDraftAsync(Guid parentId, Guid? excludingAppendixId, AppendixDraft draft, CancellationToken ct)
     {
         var parent = await Parent(parentId, ct);
+        await RequireLiveParentAsync(parentId, ct);
         var effects = await Effects(parentId, ct);
-        RequireLiveParent(parent, effects, ContractCalendar.Today(clock));
         var all = effects.Where(a => a.Id != excludingAppendixId).ToArray();
         var from = Parse(draft.EffectiveFrom);
         var until = string.IsNullOrEmpty(draft.ApplicableUntil) ? (DateOnly?)null : Parse(draft.ApplicableUntil);

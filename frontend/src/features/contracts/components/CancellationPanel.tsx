@@ -253,7 +253,7 @@ function CancellationDialog({
               options={[{ value: 'approve', label: 'Chấp thuận' }, { value: 'reject', label: 'Không chấp thuận' }]} />
           </>
         )}
-        <TextAreaField
+        <TextAreaField maxLength={4000}
           label={request === 'new' ? 'Lý do đề nghị hủy' : 'Ý kiến / lý do quyết định'}
           required={request === 'new' || !approve}
           value={reason}

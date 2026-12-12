@@ -176,7 +176,7 @@ export function SigningInboxPage() {
   }
 
   const columns: Column<SigningInboxItem>[] = [
-    { key: 'code', header: 'Mã hồ sơ', width: 140, render: row => <span className="contract-list__stack"><Link className="contract-list__code" to={ROUTES.signingProgress(row.code, row.documentType)} state={{ fromSigningInbox: true }} aria-label={`Xem tiến độ ký ${row.code}`}>{row.code}</Link><small>{row.documentType === 'appendix' ? 'Phụ lục hợp đồng' : 'Hợp đồng'}</small></span> },
+    { key: 'code', header: 'Mã hồ sơ', width: 140, render: row => <span className="contract-list__stack"><Link className="contract-list__code" to={ROUTES.signingProgress(row.code, row.documentType)} state={{ fromSigningInbox: true }} aria-label={`Xem tiến độ ký ${row.code}`}>{row.code}</Link><small>{row.documentType === 'appendix' ? 'Phụ lục hợp đồng' : row.documentType === 'exit' ? 'Văn bản hủy ngang/chấm dứt' : 'Hợp đồng'}</small></span> },
     { key: 'title', header: 'Hồ sơ · khách hàng', render: row => <span className="contract-list__stack"><span>{row.title}</span><small>{row.customerName}</small><small>Người gửi: {row.requestedByName}</small></span> },
     { key: 'sent', header: 'Gửi ký · hết hạn', width: 180, render: row => <span className="contract-list__stack"><span>{formatDateTime(row.sentAt)}</span><small>Hạn: {formatDateTime(row.expiresAt)}</small></span> },
     { key: 'status', header: 'Trạng thái', width: 170, render: row => <span className="contract-list__stack"><StatusBadge {...waitingBadge(row)} /><small>{documentBadge(row.status).label}</small>{row.customerSignedAt && <small>Khách đã ký: {formatDateTime(row.customerSignedAt)}</small>}</span> },

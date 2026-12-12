@@ -1,3 +1,4 @@
+using System.Text.Json;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 using QTKD.Domain.Signatures;
@@ -53,33 +54,35 @@ public static class PaymentApprovalRoute
     {
         try
         {
-            using var document = System.Text.Json.JsonDocument.Parse(snapshot);
-            if (document.RootElement.TryGetProperty("workflow", out var workflow) &&
-                workflow.ValueKind == System.Text.Json.JsonValueKind.Object &&
-                workflow.TryGetProperty("stages", out var stages))
-            {
-                if (stages.ValueKind != System.Text.Json.JsonValueKind.Array || order < 1 || order > stages.GetArrayLength())
-                    return null;
-                var stage = stages[order - 1];
-                if (stage.ValueKind != System.Text.Json.JsonValueKind.String) return null;
-                return stage.GetString() switch
-                {
-                    "Accountant" => "KTOAN",
-                    "BoardMember" or "BoardChair" => "BGD",
-                    _ => null
-                };
-            }
+            using var document = JsonDocument.Parse(snapshot);
+            return Department(document.RootElement, order, name);
         }
-        catch (System.Text.Json.JsonException) { return null; }
+        catch (JsonException) { return null; }
+    }
+
+    public static string? Department(JsonElement? snapshot, int order, string name)
+    {
+        if (snapshot is { ValueKind: JsonValueKind.Object } root &&
+            root.TryGetProperty("workflow", out var workflow) && workflow.ValueKind == JsonValueKind.Object &&
+            workflow.TryGetProperty("stages", out var stages))
+        {
+            if (stages.ValueKind != JsonValueKind.Array || order < 1 || order > stages.GetArrayLength())
+                return null;
+
+            var stage = stages[order - 1];
+            return stage.ValueKind == JsonValueKind.String ? StageDepartment(stage.GetString()) : null;
+        }
 
         // Legacy rounds may only have the step names copied at submission.
-        return name.Trim().ToUpperInvariant() switch
-        {
-            "DUYỆT KẾ TOÁN" or "KẾ TOÁN" or "ACCOUNTING" or "ACCOUNTING REVIEW" => "KTOAN",
-            "PHÊ DUYỆT" or "BAN GIÁM ĐỐC" or "PHÊ DUYỆT BAN GIÁM ĐỐC" or "BOARD" or "BOARD APPROVAL" => "BGD",
-            _ => null
-        };
+        return StageDepartment(name);
     }
+
+    private static string? StageDepartment(string? name) => name?.Trim().ToUpperInvariant() switch
+    {
+        "ACCOUNTANT" or "DUYỆT KẾ TOÁN" or "KẾ TOÁN" or "ACCOUNTING" or "ACCOUNTING REVIEW" => "KTOAN",
+        "BOARDMEMBER" or "BOARDCHAIR" or "PHÊ DUYỆT" or "BAN GIÁM ĐỐC" or "PHÊ DUYỆT BAN GIÁM ĐỐC" or "BOARD" or "BOARD APPROVAL" => "BGD",
+        _ => null
+    };
 
     public static ApprovalStep? Current(IReadOnlyList<ApprovalStep> steps) => steps
         .FirstOrDefault(s => s.StepStatus != ApprovalStepStatus.Completed || s.Decision != ApprovalDecision.Approve);

@@ -40,7 +40,12 @@ public sealed class PaymentStatementConfiguration : IEntityTypeConfiguration<Pay
         b.Property(x => x.OriginalStatementId).HasColumnName("original_statement_id").HasColumnType("uuid");
         b.Property(x => x.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         b.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp(6) with time zone").HasDefaultValueSql("CURRENT_TIMESTAMP");
+        b.Property(x => x.Version).HasColumnName("version").HasDefaultValue(1);
+        b.Property(x => x.SubmissionNote).HasColumnName("submission_note").HasColumnType("text");
         b.Property(x => x.IssuedAt).HasColumnName("issued_at").HasColumnType("timestamp(6) with time zone");
+        b.Property(x => x.IssuedBy).HasColumnName("issued_by").HasColumnType("uuid");
+        b.Property(x => x.IssuedFileId).HasColumnName("issued_file_id").HasColumnType("uuid");
+        b.Property(x => x.IssuedFileSha256).HasColumnName("issued_file_sha256").HasColumnType("character varying(64)");
         b.Property(x => x.IsLocked).HasColumnName("is_locked").HasDefaultValue(false);
         b.HasIndex(x => x.Code).IsUnique().HasDatabaseName("payment_statement_code_key");
         b.HasIndex(x => x.ContractId).HasDatabaseName("payment_statement_contract_id_idx");
@@ -48,6 +53,8 @@ public sealed class PaymentStatementConfiguration : IEntityTypeConfiguration<Pay
         b.HasIndex(x => x.VolumePeriodId).HasDatabaseName("payment_statement_volume_period_id_idx");
         b.HasIndex(x => x.OriginalStatementId).HasDatabaseName("payment_statement_original_statement_id_idx");
         b.HasIndex(x => x.CreatedBy).HasDatabaseName("payment_statement_created_by_idx");
+        b.HasIndex(x => x.IssuedBy).HasDatabaseName("payment_statement_issued_by_idx");
+        b.HasIndex(x => x.IssuedFileId).HasDatabaseName("payment_statement_issued_file_id_idx");
         b.HasOne<Contract>().WithMany().HasForeignKey(x => x.ContractId)
             .HasConstraintName("payment_statement_contract_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PriceList>().WithMany().HasForeignKey(x => x.PriceListId)
@@ -58,5 +65,9 @@ public sealed class PaymentStatementConfiguration : IEntityTypeConfiguration<Pay
             .HasConstraintName("payment_statement_original_statement_id_fkey").OnDelete(DeleteBehavior.Restrict);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.CreatedBy)
             .HasConstraintName("payment_statement_created_by_fkey").OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.IssuedBy)
+            .HasConstraintName("payment_statement_issued_by_fkey").OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Attachment>().WithMany().HasForeignKey(x => x.IssuedFileId)
+            .HasConstraintName("payment_statement_issued_file_id_fkey").OnDelete(DeleteBehavior.Restrict);
     }
 }
