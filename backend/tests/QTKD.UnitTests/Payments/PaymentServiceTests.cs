@@ -34,6 +34,28 @@ public sealed partial class PaymentServiceTests
 
     private string LinkToken() => System.Text.RegularExpressions.Regex.Match(mail.LastHtml, "payment-responses/public/([0-9A-F]+)").Groups[1].Value;
 
+    [Theory]
+    [InlineData("Accountant")]
+    [InlineData("AccountingManager")]
+    public async Task Draft_preserves_creator_role_after_a_job_change(string role)
+    {
+        accountant.Role = role;
+        await CreateDraft();
+        accountant.Role = role == "Accountant" ? "AccountingManager" : "Accountant";
+        Assert.Equal(role, repository.Saved!.CreatedByRole.ToString());
+        Assert.Equal(accountant.Id, repository.Saved.CreatedBy);
+    }
+
+    [Fact]
+    public async Task Non_accounting_actor_cannot_create_a_statement()
+    {
+        var check = await Service().Check(new(repository.ContractId, Period), CancellationToken.None);
+        var error = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().Create(operations, new(repository.ContractId, Period, check.Preview!.SourceToken), CancellationToken.None));
+        Assert.Equal("FORBIDDEN", error.Code);
+        Assert.Null(repository.Saved);
+    }
+
     private async Task<PaymentDetail> CreateDraft()
     {
         var check = await Service().Check(new(repository.ContractId, Period), CancellationToken.None);

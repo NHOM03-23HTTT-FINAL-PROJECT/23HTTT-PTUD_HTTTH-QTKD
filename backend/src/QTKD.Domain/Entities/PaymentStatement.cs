@@ -1,4 +1,5 @@
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 namespace QTKD.Domain.Entities;
 
 /// <summary>qtkd.payment_statement</summary>
@@ -22,6 +23,7 @@ public sealed class PaymentStatement
     public PaymentStatus Status { get; set; }
     public Guid? OriginalStatementId { get; set; }
     public Guid CreatedBy { get; set; }
+    public UserRole CreatedByRole { get; init; } = UserRole.Accountant;
     public DateTime CreatedAt { get; set; }
     public int Version { get; set; } = 1;
     public string? SubmissionNote { get; set; }

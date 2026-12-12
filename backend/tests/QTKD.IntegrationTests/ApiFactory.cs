@@ -128,13 +128,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 var departmentCodes = new[] { "KD", "KT", "KTOAN", "PC", "BGD", "QTHT" };
                 db.Departments.AddRange(departmentCodes.Select(code => new Department { Code = code, DepartmentName = code }));
                 db.Roles.AddRange(Enum.GetValues<UserRole>().Select(role => new RoleDefinition { Code = role, Name = role.ToString(), DepartmentCode = role switch
-                { UserRole.SalesStaff or UserRole.SalesManager => "KD", UserRole.OperationsStaff or UserRole.OperationsManager => "KT", UserRole.Accountant => "KTOAN", UserRole.LegalStaff or UserRole.LegalManager => "PC", UserRole.BoardMember or UserRole.BoardChair => "BGD", _ => "QTHT" } }));
+                { UserRole.SalesStaff or UserRole.SalesManager => "KD", UserRole.OperationsStaff or UserRole.OperationsManager => "KT", UserRole.Accountant or UserRole.AccountingManager => "KTOAN", UserRole.LegalStaff or UserRole.LegalManager => "PC", UserRole.BoardMember or UserRole.BoardChair => "BGD", _ => "QTHT" } }));
                 db.Permissions.AddRange(PermissionCatalog.Codes.Select(code => new Permission { Code = code, Name = code }));
                 db.Grants.AddRange(new[] { "users.manage", "roles.manage", "departments.manage", "audit.view" }.Select(code => new RolePermission { Role = UserRole.SystemAdmin, PermissionCode = code }));
                 db.Grants.Add(new RolePermission { Role = UserRole.SalesStaff, PermissionCode = "contracts.create" });
                 await db.SaveChangesAsync();
             }
-            else if (await db.Roles.CountAsync() != 10) throw new InvalidOperationException("Apply the EF Core migrations (QTKD.DbTool migrate) to the dedicated test DB first.");
+            else if (await db.Roles.CountAsync() != Enum.GetValues<UserRole>().Length) throw new InvalidOperationException("Apply the EF Core migrations (QTKD.DbTool migrate) to the dedicated test DB first.");
             var departments = await db.Departments.ToDictionaryAsync(x => x.Code, x => x.DepartmentId);
             SalesDepartment = departments["KD"];
             string hash = BCrypt.Net.BCrypt.HashPassword(Password, 12);

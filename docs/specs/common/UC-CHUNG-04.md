@@ -5,7 +5,7 @@
 | Tên UC | Đổi mật khẩu |
 | Use case ID | UC-CHUNG-04 |
 | Mô tả | Use case mô tả quá trình người dùng nội bộ đã đăng nhập thay đổi mật khẩu của mình; bao gồm trường hợp bắt buộc đổi mật khẩu khi đăng nhập lần đầu hoặc sau khi Quản trị hệ thống cấp lại mật khẩu tạm. |
-| Actor | Nhân viên/Trưởng phòng Kinh doanh, Nhân viên/Trưởng phòng Khai thác, Nhân viên Kế toán, Nhân viên Pháp chế, Ban Giám đốc, Quản trị hệ thống |
+| Actor | Nhân viên/Trưởng phòng Kinh doanh, Nhân viên/Trưởng phòng Khai thác, Nhân viên Kế toán, Kế toán trưởng, Nhân viên Pháp chế, Ban Giám đốc, Quản trị hệ thống |
 | Độ ưu tiên | Trung bình |
 | Trigger | Người dùng chọn "Đổi mật khẩu" trong trang thông tin cá nhân; hoặc hệ thống chuyển đến sau khi đăng nhập bằng mật khẩu tạm (UC-CHUNG-01, A2). |
 

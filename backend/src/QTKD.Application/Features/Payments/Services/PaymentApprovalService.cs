@@ -292,7 +292,7 @@ public sealed class PaymentApprovalService(
 
                 // E4.1 (APR-01): Must be exact assigned user of the current step
                 if (step.AssigneeId is null || step.AssigneeId != actor.Id
-                    || (step.StepOrder == 1 ? actor.Role != "Accountant" : actor.Role is not ("BoardMember" or "BoardChair")))
+                    || (step.StepOrder == 1 ? actor.Role is not ("Accountant" or "AccountingManager") : actor.Role is not ("BoardMember" or "BoardChair")))
                 {
                     throw new BusinessException("NOT_ASSIGNEE", 403, new
                     {
@@ -697,7 +697,7 @@ public sealed class PaymentApprovalService(
             && activeStep.AssigneeId == actor.Id
             && actor.Id != s.CreatedBy
             && actor.Id != runningRound.SubmittedById
-            && (activeStep.Order == 1 ? actor.Role == "Accountant" : actor.Role is "BoardMember" or "BoardChair");
+            && (activeStep.Order == 1 ? actor.Role is "Accountant" or "AccountingManager" : actor.Role is "BoardMember" or "BoardChair");
 
         var canDecide = isCurrentAssignee && lifecycle.PendingChangeRequest is null;
         var canApprove = canDecide && sourceChange is null;

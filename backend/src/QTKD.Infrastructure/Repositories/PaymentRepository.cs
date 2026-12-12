@@ -376,6 +376,7 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         await (from d in db.Set<Department>().AsNoTracking()
                join u in db.UserAccounts.AsNoTracking() on d.ManagerId equals u.UserId
                where d.Code == departmentCode && u.Status == UserStatus.Active && !u.MustChangePassword
+                     && (departmentCode != "KTOAN" || u.Role == UserRole.AccountingManager)
                select new PaymentDepartmentManager(u.UserId, u.FullName, d.Code))
             .SingleOrDefaultAsync(ct);
 

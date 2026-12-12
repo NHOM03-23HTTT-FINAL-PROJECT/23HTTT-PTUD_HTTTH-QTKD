@@ -136,8 +136,10 @@ public sealed partial class PaymentServiceTests
         Assert.Single(await Revisions().Pending(CancellationToken.None), r => r.Code == "pending");
     }
 
-    [Fact]
-    public async Task Approved_request_on_a_signed_statement_drafts_one_adjustment_from_current_source()
+    [Theory]
+    [InlineData("Accountant")]
+    [InlineData("AccountingManager")]
+    public async Task Approved_request_on_a_signed_statement_drafts_one_adjustment_from_current_source(string creatorRole)
     {
         var code = await Submitted();
         var id = (await Revisions().Create(accountant, code, Form(), null, null, 0, CancellationToken.None)).Requests[0].Id;
@@ -147,8 +149,11 @@ public sealed partial class PaymentServiceTests
             CancellationToken.None);
 
         var ready = await Revisions().View(accountant, code, CancellationToken.None);
+        accountant.Role = creatorRole;
         await Revisions().Adjust(accountant, code, CancellationToken.None);
         var adjustment = repository.Adjustment!;
+        Assert.Equal(creatorRole, adjustment.CreatedByRole.ToString());
+        Assert.Equal("Accountant", repository.Saved.CreatedByRole.ToString());
         revisions.Adjustments.Add(new(adjustment.Code, adjustment.Status, adjustment.TotalAmount, adjustment.VolumeRevision, DateTime.UtcNow));
         var again = await Assert.ThrowsAsync<BusinessException>(() => Revisions().Adjust(accountant, code, CancellationToken.None));
 

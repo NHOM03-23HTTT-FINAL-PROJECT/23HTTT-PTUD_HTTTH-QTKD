@@ -5,7 +5,7 @@
 | Tên UC | Đăng nhập |
 | Use case ID | UC-CHUNG-01 |
 | Mô tả | Use case mô tả quá trình người dùng nội bộ đăng nhập bằng tên đăng nhập/email công ty và mật khẩu để truy cập các chức năng tương ứng với vai trò, phòng ban và phạm vi dữ liệu được phân quyền. |
-| Actor | Nhân viên/Trưởng phòng Kinh doanh, Nhân viên/Trưởng phòng Khai thác, Nhân viên Kế toán, Nhân viên Pháp chế, Ban Giám đốc, Quản trị hệ thống |
+| Actor | Nhân viên/Trưởng phòng Kinh doanh, Nhân viên/Trưởng phòng Khai thác, Nhân viên Kế toán, Kế toán trưởng, Nhân viên Pháp chế, Ban Giám đốc, Quản trị hệ thống |
 | Độ ưu tiên | Cao |
 | Trigger | Người dùng truy cập hệ thống khi chưa đăng nhập, nhấn "Đăng nhập", hoặc bị điều hướng đến trang đăng nhập khi mở một chức năng/đường dẫn hồ sơ yêu cầu xác thực (ví dụ từ email thông báo). |
 
@@ -15,16 +15,16 @@ Sau khi đăng nhập, hệ thống điều hướng đến trang làm việc m�
 
 - Kinh doanh: Khách hàng, Hợp đồng, Bảng giá.
 - Khai thác: Khu vực khai thác, Sản lượng theo kỳ.
-- Kế toán: Bảng thanh toán, đối soát.
+- Nhân viên Kế toán và Kế toán trưởng sử dụng các chức năng theo quyền trong phiên và phạm vi quy định ở [quy tắc PAY](../../../sys-spec-sprint03.md#quy-tắc-phân-quyền-và-tuyến-duyệt-pay).
 - Pháp chế: Hồ sơ chờ rà soát.
 - Ban Giám đốc: Hồ sơ chờ phê duyệt, hồ sơ chờ ký.
 - Quản trị hệ thống: Quản lý người dùng, phân quyền, cấu hình quy trình phê duyệt, loại hồ sơ.
 
-Người dùng có nhiều vai trò được hợp nhất quyền của các vai trò.
+Mỗi tài khoản có một vai trò. Quyền của Nhân viên Kế toán và Kế toán trưởng được trả về trong phiên theo [hợp đồng Identity](../identity/list_api-auth.md).
 
 ## Tiền điều kiện
 
-1. Tài khoản đã được Quản trị hệ thống tạo và gán ít nhất một vai trò.
+1. Tài khoản đã được Quản trị hệ thống tạo và gán một vai trò.
 2. Người dùng chưa đăng nhập hoặc phiên trước đã hết hiệu lực.
 
 ## Hậu điều kiện

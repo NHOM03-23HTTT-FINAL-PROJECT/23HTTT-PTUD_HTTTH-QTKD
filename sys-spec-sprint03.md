@@ -292,6 +292,25 @@ Nguồn: [US-OUT-14](?tab=t.9s5tpq78ib37) (AC-01–06), [UC-OUT-05](?tab=t.gwcbd
 
 # **ĐẶC TẢ USE CASE HỆ THỐNG – QUẢN LÝ BẢNG THANH TOÁN**
 
+## Quy tắc phân quyền và tuyến duyệt PAY
+
+Theo #795, bảng dưới đây mô tả quyền và phạm vi của hai vai trò Kế toán khi làm việc với bảng thanh toán thường và bảng điều chỉnh. Các yêu cầu về tuyến duyệt, ký và phát hành được triển khai theo ticket tương ứng.
+
+| Mã | Quy tắc áp dụng cho bảng thanh toán |
+| --- | --- |
+| BR-PAY-ROLE-01 | Mỗi tài khoản có một vai trò. Kế toán trưởng (KTT) có 11 quyền mặc định của Nhân viên Kế toán (NVKT) và thêm `approvals.assign`. Từng thao tác vẫn cần quyền hiện hành, đúng hồ sơ và đúng trạng thái. |
+| BR-PAY-ROLE-02 | NVKT có `payments.view` xem bảng mình lập hoặc bảng mà mình được giao một bước trong lượt duyệt mới nhất. Phân công ở lượt cũ không cấp quyền xem khi đã có lượt mới. |
+| BR-PAY-ROLE-03 | KTT có `payments.view` xem mọi bảng trong phòng Kế toán, kể cả bản nháp. Các vai trò khác giữ phạm vi tra cứu hiện hành. |
+| BR-PAY-ROLE-04 | Cả hai vai trò được lập bảng và bảng điều chỉnh. Chỉ người lập được tính tiền, gửi xác nhận sản lượng, đối soát, sửa trực tiếp, trình hoặc trình lại, gửi ký, gửi lại yêu cầu ký và phát hành bảng đó khi đủ điều kiện. |
+| BR-PAY-ROLE-05 | Loại người lập và người trình khỏi danh sách người duyệt. Hệ thống từ chối quyết định của họ tại mọi bước, kể cả khi họ đổi chức vụ hoặc được giao nhầm. |
+| BR-PAY-ROLE-06 | Bảng do NVKT lập có hai bước. KTT phân công hoặc tự nhận bước Duyệt kế toán. Khi bước này được duyệt, hệ thống tự giao bước Phê duyệt cho Giám đốc. |
+| BR-PAY-ROLE-07 | Bảng do KTT lập chỉ có bước Phê duyệt. Hệ thống giao thẳng cho Giám đốc ngay khi trình. Không tạo bước kế toán hoặc bước phân công ở cấp Giám đốc. |
+| BR-PAY-ROLE-08 | Lưu vai trò người lập ngay khi tạo từng bảng, kể cả bảng điều chỉnh. Bảng cũ thiếu vai trò được coi là do NVKT lập. Khi trình, lưu nội dung và tuyến của lượt đó. Thay đổi chức vụ hoặc cấu hình không viết lại lịch sử hay đổi tuyến đang chạy. Trình lại sau khi trả sửa tạo lượt mới theo vai trò đã lưu khi lập. |
+| BR-PAY-ROLE-09 | Chỉ KTT quản lý phòng được phân công bước Duyệt kế toán đang chờ. Chọn một NVKT đủ điều kiện hoặc tự nhận. Không giao lại bước đã có người nhận. Quyền này không áp dụng cho hợp đồng, bảng giá hay bước Giám đốc. |
+| BR-PAY-ROLE-10 | Chỉ người được giao đúng bước hiện tại, đúng vai trò theo loại bước, được duyệt, trả sửa hoặc từ chối. Không suy ra vai trò từ số thứ tự. Giám đốc duyệt cuối cũng ký đại diện công ty trước khách hàng. Lịch sử ghi riêng người thực hiện và thời điểm cho từng hành động duyệt, ký. |
+| BR-PAY-ROLE-11 | NVKT có thể đề nghị hủy hoặc yêu cầu chỉnh sửa trong phạm vi ở BR-PAY-ROLE-02, KTT trong phạm vi ở BR-PAY-ROLE-03, khi đúng trạng thái. Chỉ Giám đốc quyết định các yêu cầu này. Thông báo kết quả cho người yêu cầu và người lập bảng. |
+| BR-PAY-ROLE-12 | Backend kiểm tra quyền và phạm vi trước khi tìm, đếm, phân trang hoặc trả dữ liệu. Áp dụng cùng quy tắc cho chi tiết, lịch sử, tệp tải xuống, dashboard, thông báo và liên kết từ khách hàng, khu vực hoặc sản lượng. Kiểm tra lại khi mở liên kết và khi ghi dữ liệu. |
+
 #  
 
 # **Nguồn: US-PAY-01 – Lập bảng thanh toán; gộp US-OUT-08 và US-PRC-12**

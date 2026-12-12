@@ -39,6 +39,9 @@ public sealed class PaymentStatementConfiguration : IEntityTypeConfiguration<Pay
         b.Property(x => x.Status).HasColumnName("status").HasDefaultValue(PaymentStatus.Draft);
         b.Property(x => x.OriginalStatementId).HasColumnName("original_statement_id").HasColumnType("uuid");
         b.Property(x => x.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
+        b.Property(x => x.CreatedByRole).HasColumnName("created_by_role")
+            .HasDefaultValueSql("'Accountant'::qtkd.user_role")
+            .Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
         b.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp(6) with time zone").HasDefaultValueSql("CURRENT_TIMESTAMP");
         b.Property(x => x.Version).HasColumnName("version").HasDefaultValue(1);
         b.Property(x => x.SubmissionNote).HasColumnName("submission_note").HasColumnType("text");
