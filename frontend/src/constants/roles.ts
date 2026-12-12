@@ -50,6 +50,8 @@ export type Permission =
   | 'payments.create'
   | 'payments.reconcile'
   | 'payments.confirm-volume'
+  | 'payments.request-revision'
+  | 'payments.approve-revision'
   | 'outputs.view'
   | 'outputs.unlock.decide'
   | 'outputs.create'
@@ -122,7 +124,7 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'NV_KTOAN',
     name: 'Nhân viên Kế toán',
     department: 'KTOAN',
-    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create', 'payments.reconcile', 'customers.billing-dossier', 'approvals.track', 'approvals.approve'],
+    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create', 'payments.reconcile', 'payments.request-revision', 'customers.billing-dossier', 'approvals.track', 'approvals.approve'],
   },
   NV_PC: {
     code: 'NV_PC',

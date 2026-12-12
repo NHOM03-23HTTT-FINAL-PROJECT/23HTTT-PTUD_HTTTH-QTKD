@@ -30,8 +30,11 @@ import {
   PaymentTotals,
 } from '../components/PaymentParts';
 import { PaymentSubmitDialog } from '../components/PaymentSubmitDialog';
-import type { PaymentApprovalReconciliationSummary, PaymentDetail, PaymentVolumeResult } from '../types/payment';
+import type { PaymentApprovalReconciliationSummary, PaymentDetail, PaymentStatus, PaymentVolumeResult } from '../types/payment';
 import { paymentError } from '../utils/paymentFormat';
+import { RevisionHistory } from './PaymentRevisionPage';
+
+const REVISABLE: PaymentStatus[] = ['Submitted', 'Approved', 'Signing', 'Signed', 'Issued'];
 
 export function PaymentDetailPage() {
   const code = useParams().code ?? '';
@@ -95,6 +98,10 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
     ((isBoardUser && (step1?.state !== 'Approved' || (step2?.state === 'InProgress' && step2.assigneeId !== user?.id))) ||
       (!isCreator && !!activeStep?.assigneeId && activeStep.assigneeId !== user?.id));
   const volume = data.reconciliation.volume;
+  const withRevision = (REVISABLE.includes(data.status) || data.status === 'Revision') && can('payments.request-revision');
+  const revision = useOutputRequest(
+    (signal) => (withRevision ? paymentsApi.revision(data.code, signal) : Promise.resolve(null)), `${data.code}:${data.status}:${withRevision}`).result;
+  const pendingRevision = revision?.requests.find((r) => r.status === 'Pending');
 
   async function confirm() {
     setBusy(true);
@@ -296,6 +303,11 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           {data.canEdit && can('payments.create') && (
             <ButtonLink to={ROUTES.paymentEdit(data.code)} variant="secondary">Chỉnh sửa</ButtonLink>
           )}
+          {revision && (revision.canRequest || revision.requests.length > 0) && (
+            <ButtonLink to={ROUTES.paymentRevision(data.code)} variant={revision.canAdjust ? 'primary' : 'secondary'}>
+              {revision.canRequest ? 'Lập yêu cầu chỉnh sửa' : revision.canAdjust ? 'Lập bảng điều chỉnh' : 'Xem yêu cầu chỉnh sửa'}
+            </ButtonLink>
+          )}
           {data.canReconcile && can('payments.reconcile') && (
             <ButtonLink to={ROUTES.paymentReconcile(data.code)}>Đối soát đơn giá và số liệu</ButtonLink>
           )}
@@ -339,6 +351,16 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           {sourceChange.message}
         </Alert>
       )}
+      {data.status === 'Revision' && !data.canEdit && (
+        <Alert tone="info" title="Bảng đang Yêu cầu sửa">
+          Chỉ người lập bảng ({data.createdBy}) được chỉnh sửa và trình duyệt lại bảng này.
+        </Alert>
+      )}
+      {pendingRevision && (
+        <Alert tone="warning" title="Đang có yêu cầu chỉnh sửa chờ Giám đốc duyệt">
+          {pendingRevision.requestedBy} gửi lúc {formatDateTime(pendingRevision.requestedAt)}. Việc duyệt, ký và phát hành bảng tạm dừng đến khi có quyết định.
+        </Alert>
+      )}
       {data.warnings.map((w) => (
         <Alert key={w.code} tone="warning" title="Lưu ý">
           {w.message}
@@ -379,6 +401,11 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
 
           <PaymentDecisionCard statement={data} onDecided={(updated) => setData(updated)} onReload={reload} />
         </>
+      )}
+
+      {revision && revision.requests.length > 0 && (
+        <RevisionHistory view={revision}
+          download={(r) => paymentsApi.revisionFile(data.code, r.id, r.fileName!).catch((e) => setError(paymentError(e)))} />
       )}
 
       {confirming && (

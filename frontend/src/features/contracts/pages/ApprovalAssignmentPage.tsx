@@ -81,7 +81,7 @@ export function ApprovalAssignmentPage() {
   const columns: Column<AssignmentItem>[] = [
     {
       key: 'contract', header: 'Hồ sơ',
-      render: ({ document }) => <span className="contract-list__stack"><strong>{document.title}{document.documentType === 'appendix' && <> <StatusBadge label="Phụ lục" tone="info" /></>}</strong><small>{document.customerName} · lập bởi {document.ownerName} · {formatMoney(document.value)}</small></span>,
+      render: ({ document }) => <span className="contract-list__stack"><strong>{document.title}{document.documentType === 'appendix' && <> <StatusBadge label="Phụ lục" tone="info" /></>}{document.documentType === 'exit' && <> <StatusBadge label="Văn bản hủy ngang/chấm dứt" tone="info" /></>}</strong><small>{document.customerName} · lập bởi {document.ownerName} · {formatMoney(document.value)}</small></span>,
     },
     { key: 'submitted', header: 'Trình lúc', width: 150, render: ({ document }) => <span className="contract-list__stack"><span>{formatDateTime(document.submittedAt)}</span><small>Lượt {document.roundNo}</small></span> },
     {

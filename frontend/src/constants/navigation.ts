@@ -84,6 +84,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       items: [
         { ...CONTRACT_LIST, label: 'Hợp đồng của tôi' },
         { label: 'Tạo hợp đồng', path: '/hop-dong/tao-moi', icon: 'file-plus', permission: 'contracts.create', module: 'Hợp đồng (CTR)' },
+        { label: 'Hồ sơ hủy ngang / chấm dứt', path: ROUTES.contractExits, icon: 'file', permission: 'contracts.create', module: 'Hợp đồng (CTR)' },
         { label: 'Cần chỉnh sửa', path: '/hop-dong/can-chinh-sua', icon: 'edit', permission: 'contracts.create', badge: 1, module: 'Hợp đồng (CTR)' },
         { label: 'Hồ sơ chờ tôi duyệt', path: '/phe-duyet/cho-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'sales', module: 'Phê duyệt (APR)' },
       ],
@@ -99,6 +100,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
     { title: 'KHU VỰC', items: [AREA_LOOKUP] },
   ],
   'khai-thac': [
+    { title: 'HỢP ĐỒNG', items: [{ label: 'Xác nhận sản lượng và chi phí', path: ROUTES.contractExits, icon: 'inbox', permission: 'outputs.view', module: 'Hợp đồng (CTR)' }] },
     {
       title: 'KHU VỰC',
       items: [
@@ -127,6 +129,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
     },
   ],
   'ke-toan': [
+    { title: 'HỢP ĐỒNG', items: [{ label: 'Xác nhận nghĩa vụ tài chính', path: ROUTES.contractExits, icon: 'inbox', permission: 'outputs.view', module: 'Hợp đồng (CTR)' }] },
     { title: 'SẢN LƯỢNG', items: [{ ...OUTPUT_LIST, label: 'Sản lượng đã khóa', icon: 'lock' }] },
     {
       title: 'THANH TOÁN',
@@ -134,7 +137,6 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         { label: 'Bảng thanh toán', path: ROUTES.payments, icon: 'list', permission: 'payments.view', module: 'Thanh toán (PAY)' },
         { label: 'Lập bảng thanh toán', path: ROUTES.paymentCreate, icon: 'file-plus', permission: 'payments.create', module: 'Thanh toán (PAY)' },
         { label: 'Bảng thanh toán chờ duyệt', path: ROUTES.paymentApprovals, icon: 'inbox', permission: 'approvals.approve', module: 'Thanh toán (PAY)' },
-        { label: 'Yêu cầu chỉnh sửa', path: '/bang-thanh-toan/yeu-cau-chinh-sua', icon: 'edit', module: 'Thanh toán (PAY)' },
         { label: 'Đề nghị hủy bảng thanh toán', path: ROUTES.paymentCancellations, icon: 'x-circle', permission: 'payments.cancel', module: 'Thanh toán (PAY)' },
       ],
     },
@@ -147,6 +149,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       title: 'RÀ SOÁT PHÁP LÝ',
       items: [
         APPROVAL_ASSIGNMENTS,
+        { label: 'Rà soát hủy ngang / chấm dứt', path: ROUTES.contractExits, icon: 'inbox', permission: 'approvals.review-legal', module: 'Hợp đồng (CTR)' },
         { label: 'Chờ rà soát pháp lý', path: '/phe-duyet/cho-ra-soat', icon: 'shield', permission: 'approvals.review-legal', approvalStep: 'legal', module: 'Phê duyệt (APR)' },
         { label: 'Đã rà soát', path: '/phe-duyet/da-ra-soat', icon: 'check', permission: 'approvals.review-legal', module: 'Phê duyệt (APR)' },
       ],
@@ -168,6 +171,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
         { label: 'Bảng thanh toán chờ duyệt', path: ROUTES.paymentApprovals, icon: 'inbox', permission: 'approvals.approve', module: 'Thanh toán (PAY)' },
         { label: 'Chờ ký', path: '/hop-dong/cho-ky', icon: 'edit', permission: 'contracts.view', module: 'Hợp đồng (CTR)' },
         { label: 'Đề nghị hủy chờ duyệt', path: ROUTES.paymentCancellationRequests, icon: 'x-circle', permission: 'payments.cancel-approve', module: 'Thanh toán (PAY)' },
+        { label: 'Yêu cầu chỉnh sửa chờ duyệt', path: ROUTES.paymentRevisionRequests, icon: 'edit', permission: 'payments.approve-revision', module: 'Thanh toán (PAY)' },
       ],
     },
     {

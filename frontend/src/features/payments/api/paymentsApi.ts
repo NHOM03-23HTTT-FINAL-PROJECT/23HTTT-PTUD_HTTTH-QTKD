@@ -1,4 +1,5 @@
 import { api, ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
+import { downloadFile } from '@/features/contracts/api/documentApi';
 import type {
   PaymentApprovalInboxPage,
   PaymentCheckResult,
@@ -16,15 +17,20 @@ import type {
   PaymentReconcileView,
   PaymentResponseInput,
   PaymentSendInput,
+  PaymentRevisionForm,
+  PaymentRevisionView,
   PaymentVolumePage,
   PaymentVolumeReview,
+  PendingPaymentRevision,
 } from '../types/payment';
 
 const base = '/payments';
 const volume = `${base}/volume-reconciliations`;
 const reconcile = (code: string) => `${base}/${encodeURIComponent(code)}/reconciliation`;
+const revisions = (code: string) => `${base}/${encodeURIComponent(code)}/revision-requests`;
+const decisions = '/payment-revision-requests';
 
-async function downloadFile(path: string, name: string): Promise<Response> {
+async function downloadWithResponse(path: string, name: string): Promise<Response> {
   const response = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${(await getContractAccessToken()) ?? ''}` } });
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
@@ -136,7 +142,7 @@ export const paymentsApi = {
     }),
   /** Downloads the figures file to hand over and returns the token and stamp that the handover record must carry. */
   async exportFigures(code: string) {
-    const response = await downloadFile(`${reconcile(code)}/export?handover=true`, `${code}.docx`);
+    const response = await downloadWithResponse(`${reconcile(code)}/export?handover=true`, `${code}.docx`);
     const token = response.headers.get('X-QTKD-Handover');
     const stamp = Number(response.headers.get('X-QTKD-Content-Stamp'));
     if (!token || !stamp) throw new ApiError('HANDOVER_DOWNLOAD_REQUIRED', 409);
@@ -151,7 +157,26 @@ export const paymentsApi = {
     return api<PaymentReconcileView>(`${reconcile(code)}/customer-response`, { method: 'POST', body: form });
   },
   downloadCustomerDocument: (code: string, responseId: string, name: string) =>
-    downloadFile(`${reconcile(code)}/customer-response/${encodeURIComponent(responseId)}/document`, name),
+    downloadWithResponse(`${reconcile(code)}/customer-response/${encodeURIComponent(responseId)}/document`, name),
   completeReconciliation: (code: string, note: string) =>
     api<PaymentReconcileView>(`${reconcile(code)}/complete`, { method: 'POST', body: json({ note }) }),
+  revision: (code: string, signal?: AbortSignal) => api<PaymentRevisionView>(revisions(code), { signal }),
+  requestRevision: (code: string, form: PaymentRevisionForm) => {
+    const body = new FormData();
+    body.set('source', form.source);
+    body.set('description', form.description);
+    body.set('reason', form.reason);
+    form.lineIds.forEach((id) => body.append('lineIds', id));
+    if (form.file) body.set('file', form.file);
+    return api<PaymentRevisionView>(revisions(code), { method: 'POST', body });
+  },
+  withdrawRevision: (code: string, id: string, reason: string) =>
+    api<PaymentRevisionView>(`${revisions(code)}/${encodeURIComponent(id)}/withdraw`, { method: 'POST', body: json({ reason }) }),
+  adjust: (code: string) => api<PaymentRevisionView>(`${revisions(code)}/adjustment`, { method: 'POST' }),
+  revisionFile: (code: string, id: string, name: string) => downloadFile(`${revisions(code)}/${encodeURIComponent(id)}/file`, name),
+  pendingRevisions: (signal?: AbortSignal) => api<PendingPaymentRevision[]>(decisions, { signal }),
+  revisionReview: (code: string) => api<PaymentRevisionView>(`${decisions}/${encodeURIComponent(code)}`),
+  decideRevision: (code: string, id: string, approve: boolean, comment: string, confirmSigned: boolean) =>
+    api<PaymentRevisionView>(`${decisions}/${encodeURIComponent(code)}/${encodeURIComponent(id)}/decision`, { method: 'POST', body: json({ approve, comment, confirmSigned }) }),
+  reviewFile: (code: string, id: string, name: string) => downloadFile(`${decisions}/${encodeURIComponent(code)}/${encodeURIComponent(id)}/file`, name),
 };

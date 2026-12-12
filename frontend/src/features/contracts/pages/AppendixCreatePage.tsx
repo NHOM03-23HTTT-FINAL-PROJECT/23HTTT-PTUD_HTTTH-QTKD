@@ -87,7 +87,8 @@ function CreateForm({ options, owner, canCreate, breadcrumb, reload }: { options
   function focusError() { window.requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()); }
   async function save(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (inFlight.current || disabled || serviceBlocked) return;
+    if (inFlight.current || disabled) return;
+    if (serviceBlocked) { setFailure({ message: 'Danh sách dịch vụ đang áp dụng chưa tải xong hoặc tải lỗi. Chờ tải xong rồi lưu lại.', conflict: false }); return; }
     form.setAttempted(true); form.setServerErrors({}); setFailure(null);
     if (Object.keys(validateAppendixDraft(form.draft)).length) { setFailure({ message: 'Bổ sung hoặc sửa các trường được đánh dấu trước khi lưu.', conflict: false }); focusError(); return; }
     if (form.draft.adjustmentTypes.includes('services')) {
@@ -116,7 +117,7 @@ function CreateForm({ options, owner, canCreate, breadcrumb, reload }: { options
       const anchor = (event.target as HTMLElement).closest('a');
       if (anchor && form.dirty) { event.preventDefault(); destination.current = anchor.pathname; setLeave('cancel'); }
     } })}
-    <div className="page-header"><div className="page-header__title"><h1>Tạo phụ lục hợp đồng</h1><p>{options.parent.code} · Phụ lục mới · Trường có dấu * là bắt buộc. Hợp đồng gốc chỉ đọc và không bị thay đổi.</p></div><div className="page-header__actions"><DraftNote draft={autosave} /><Button variant="secondary" disabled={saving} onClick={() => { destination.current = null; if (form.dirty) setLeave('cancel'); else back(); }}>Hủy</Button><Button type="submit" form={FORM_ID} disabled={disabled || serviceBlocked}>{saving ? 'Đang lưu…' : 'Lưu nháp'}</Button></div></div>
+    <div className="page-header"><div className="page-header__title"><h1>Tạo phụ lục hợp đồng</h1><p>{options.parent.code} · Phụ lục mới · Trường có dấu * là bắt buộc. Hợp đồng gốc chỉ đọc và không bị thay đổi.</p></div><div className="page-header__actions"><DraftNote draft={autosave} /><Button variant="secondary" disabled={saving} onClick={() => { destination.current = null; if (form.dirty) setLeave('cancel'); else back(); }}>Hủy</Button><Button type="submit" form={FORM_ID} disabled={disabled}>{saving ? 'Đang lưu…' : 'Lưu nháp'}</Button></div></div>
     <DraftBanner draft={autosave} disabled={saving} />
     {(!canCreate || !parentAllowed) && <Alert tone="warning" title="Chưa thể tạo phụ lục">Tài khoản hoặc trạng thái hợp đồng gốc không còn cho phép tạo phụ lục.</Alert>}
     {failure && <Alert tone="danger" title="Chưa thể lưu phụ lục" action={failure.conflict ? <button type="button" className="alert__link" disabled={saving} onClick={() => form.dirty ? setLeave('reload') : reload()}>Tải lại dữ liệu mới nhất</button> : <button type="button" className="alert__link" disabled={saving} onClick={() => void save()}>Thử lại</button>}>{failure.message} Nội dung đã nhập được giữ nguyên.</Alert>}
@@ -125,6 +126,6 @@ function CreateForm({ options, owner, canCreate, breadcrumb, reload }: { options
       <section className="side-card contract-attachment-locked"><div className="contract-side-title"><h2 className="side-card__title">Tệp đính kèm</h2><Icon name="lock" size={16} /></div><p>Bổ sung được sau khi phụ lục đã lưu và có mã định danh.</p><button type="button" className="file-upload__button" disabled>+ Tải tệp lên</button></section>
       <section className="side-card"><h2 className="side-card__title">Kiểm tra khi lưu</h2><ul className="side-card__notes"><li>Quyền tạo phụ lục và trạng thái hợp đồng gốc.</li><li>Dữ liệu hợp lệ theo từng loại điều chỉnh.</li><li>Kiểm tra xung đột hiệu lực, gia hạn và dịch vụ giữa các phụ lục.</li></ul></section></aside>
     </div>
-    {leave && <Dialog title={leave === 'reload' ? 'Tải lại dữ liệu hợp đồng?' : 'Rời biểu mẫu tạo phụ lục?'} width={480} initialFocus="first" onClose={() => setLeave(null)} actions={<><Button variant="secondary" onClick={() => setLeave(null)}>Tiếp tục nhập</Button><Button variant="danger" onClick={() => { if (leave === 'reload') reload(); else back(); }}>{leave === 'reload' ? 'Bỏ thay đổi và tải lại' : 'Rời biểu mẫu'}</Button></>}><p className="dialog__body">{leave === 'reload' ? 'Nội dung đã nhập chưa được lưu. Tiếp tục thao tác sẽ bỏ các thay đổi này.' : 'Thông tin đã nhập được giữ trong bản nháp của bạn; mở lại Thêm phụ lục để tiếp tục. Hệ thống chưa tạo phụ lục.'}</p></Dialog>}
+    {leave && <Dialog title={leave === 'reload' ? 'Tải lại dữ liệu hợp đồng?' : 'Rời biểu mẫu tạo phụ lục?'} width={480} initialFocus="first" onClose={() => setLeave(null)} actions={<><Button variant="secondary" onClick={() => setLeave(null)}>Tiếp tục nhập</Button><Button variant="danger" onClick={() => { if (leave === 'reload') void autosave.discard().then(reload); else back(); }}>{leave === 'reload' ? 'Bỏ thay đổi và tải lại' : 'Rời biểu mẫu'}</Button></>}><p className="dialog__body">{leave === 'reload' ? 'Nội dung đã nhập chưa được lưu. Tiếp tục thao tác sẽ bỏ các thay đổi này.' : 'Thông tin đã nhập được giữ trong bản nháp của bạn; mở lại Thêm phụ lục để tiếp tục. Hệ thống chưa tạo phụ lục.'}</p></Dialog>}
   </>;
 }

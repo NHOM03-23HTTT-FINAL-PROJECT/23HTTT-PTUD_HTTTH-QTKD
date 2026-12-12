@@ -60,9 +60,9 @@ export function PaymentCard({ title, subtitle, className, children }: {
   );
 }
 
-export function PaymentFacts({ values, stack }: { values: [string, ReactNode][]; stack?: boolean }) {
+export function PaymentFacts({ values, rows, stack }: { values: [string, ReactNode][]; rows?: boolean; stack?: boolean }) {
   return (
-    <dl className={stack ? 'pay-facts pay-facts--stack' : 'pay-facts'}>
+    <dl className={rows ? 'pay-facts pay-facts--rows' : stack ? 'pay-facts pay-facts--stack' : 'pay-facts'}>
       {values.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value ?? '—'}</dd></div>)}
     </dl>
   );

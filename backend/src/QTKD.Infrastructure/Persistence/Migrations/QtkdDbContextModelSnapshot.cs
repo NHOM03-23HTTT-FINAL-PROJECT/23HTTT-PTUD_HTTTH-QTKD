@@ -28,10 +28,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "approval_decision", new[] { "Approve", "Reject", "RequestRevision" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "approval_result", new[] { "Completed", "Rejected", "RevisionRequested", "Running", "Withdrawn" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "approval_step_status", new[] { "Completed", "NotStarted", "Pending", "Reviewing", "Skipped" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "change_request_status", new[] { "Approved", "Pending", "Rejected" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "change_request_status", new[] { "Approved", "Pending", "Rejected", "Withdrawn" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "change_request_type", new[] { "Cancellation", "Revision", "Withdrawal" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "contract_document_type", new[] { "Appendix", "CancellationAgreement", "Contract", "TerminationRecord" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "contract_status", new[] { "Active", "Approved", "Cancelled", "Draft", "Expired", "Rejected", "RevisionRequested", "Signed", "Signing", "Submitted", "UnderReview" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "contract_status", new[] { "Active", "Approved", "Cancelled", "Draft", "Expired", "Rejected", "RevisionRequested", "Signed", "Signing", "Submitted", "Terminated", "UnderReview" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "customer_decision_type", new[] { "Reactivate", "Suspend" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "customer_result", new[] { "Agreed", "Disagreed" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "document_record_type", new[] { "Contract", "PaymentStatement", "PriceList", "RenewalProposal", "VolumeLine" });
@@ -127,6 +127,190 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasName("contract_appendix_detail_pkey");
 
                     b.ToTable("contract_appendix_detail", "qtkd");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Contracts.ContractExitCase", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_id");
+
+                    b.Property<Guid?>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<DateOnly>("EffectiveOn")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_on");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Negotiations")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("negotiations");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateOnly>("RequestedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("requested_on");
+
+                    b.Property<string>("RequestingParty")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("requesting_party");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("title");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("contract_exit_pkey");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("contract_exit_code_key");
+
+                    b.HasIndex("ContractId")
+                        .HasDatabaseName("contract_exit_contract_idx");
+
+                    b.HasIndex("DocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("contract_exit_document_id_key");
+
+                    b.HasIndex("OwnerId")
+                        .HasDatabaseName("contract_exit_owner_idx");
+
+                    b.ToTable("contract_exit", "qtkd");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Contracts.ContractExitFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("file_id");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("storage_key");
+
+                    b.Property<Guid>("UploadedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("uploaded_by");
+
+                    b.HasKey("Id")
+                        .HasName("contract_exit_file_pkey");
+
+                    b.HasIndex("CaseId")
+                        .HasDatabaseName("contract_exit_file_case_idx");
+
+                    b.ToTable("contract_exit_file", "qtkd");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Contracts.ContractExitTask", b =>
+                {
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<string>("Stage")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("stage");
+
+                    b.Property<Guid?>("AssigneeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assignee_id");
+
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<string>("History")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("history");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result");
+
+                    b.Property<string>("SourceVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("source_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("status");
+
+                    b.HasKey("CaseId", "Stage")
+                        .HasName("contract_exit_task_pkey");
+
+                    b.HasIndex("AssigneeId")
+                        .HasDatabaseName("contract_exit_task_assignee_idx");
+
+                    b.ToTable("contract_exit_task", "qtkd");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.ApprovalRound", b =>
@@ -622,6 +806,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("application/octet-stream")
                         .HasColumnName("content_type");
 
+                    b.Property<Guid?>("ChangeRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("change_request_id");
+
                     b.Property<Guid?>("ContractId")
                         .HasColumnType("uuid")
                         .HasColumnName("contract_id");
@@ -670,6 +858,9 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
                     b.HasKey("AttachmentId")
                         .HasName("attachment_pkey");
+
+                    b.HasIndex("ChangeRequestId")
+                        .HasDatabaseName("attachment_change_request_id_idx");
 
                     b.HasIndex("ContractId")
                         .HasDatabaseName("attachment_contract_id_idx");
@@ -832,6 +1023,17 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp(6) with time zone")
                         .HasColumnName("decided_at");
 
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.PrimitiveCollection<List<Guid>>("LineIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("line_ids")
+                        .HasDefaultValueSql("ARRAY[]::uuid[]");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("text")
@@ -855,15 +1057,31 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("requested_by");
 
+                    b.Property<string>("Source")
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("request_source");
+
                     b.Property<Guid?>("StatementId")
                         .HasColumnType("uuid")
                         .HasColumnName("payment_statement_id");
+
+                    b.Property<PaymentStatus?>("StatementStatus")
+                        .HasColumnType("qtkd.payment_status")
+                        .HasColumnName("statement_status");
 
                     b.Property<ChangeRequestStatus>("Status")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("qtkd.change_request_status")
                         .HasDefaultValue(ChangeRequestStatus.Pending)
                         .HasColumnName("status");
+
+                    b.Property<DateTime?>("WithdrawnAt")
+                        .HasColumnType("timestamp(6) with time zone")
+                        .HasColumnName("withdrawn_at");
+
+                    b.Property<string>("WithdrawnReason")
+                        .HasColumnType("text")
+                        .HasColumnName("withdrawn_reason");
 
                     b.HasKey("RequestId")
                         .HasName("change_request_pkey");
@@ -3608,6 +3826,62 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasConstraintName("contract_appendix_detail_created_by_fkey");
                 });
 
+            modelBuilder.Entity("QTKD.Domain.Contracts.ContractExitCase", b =>
+                {
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
+                        .WithMany()
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("contract_exit_contract_fk");
+
+                    b.HasOne("QTKD.Domain.Entities.Contract", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("contract_exit_document_fk");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("contract_exit_owner_fk");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Contracts.ContractExitFile", b =>
+                {
+                    b.HasOne("QTKD.Domain.Contracts.ContractExitCase", null)
+                        .WithMany("Files")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("contract_exit_file_case_fk");
+
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("contract_exit_file_uploader_fk");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Contracts.ContractExitTask", b =>
+                {
+                    b.HasOne("QTKD.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AssigneeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("contract_exit_task_assignee_fk");
+
+                    b.HasOne("QTKD.Domain.Contracts.ContractExitCase", null)
+                        .WithMany("Tasks")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("contract_exit_task_case_fk");
+                });
+
             modelBuilder.Entity("QTKD.Domain.Entities.ApprovalRound", b =>
                 {
                     b.HasOne("QTKD.Domain.Entities.Contract", null)
@@ -3758,6 +4032,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("QTKD.Domain.Entities.Attachment", b =>
                 {
+                    b.HasOne("QTKD.Domain.Entities.ChangeRequest", null)
+                        .WithMany()
+                        .HasForeignKey("ChangeRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("attachment_change_request_id_fkey");
+
                     b.HasOne("QTKD.Domain.Entities.Contract", null)
                         .WithMany()
                         .HasForeignKey("ContractId")
@@ -4644,6 +4924,13 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("signing_evidence_signing_session_id_fkey");
+                });
+
+            modelBuilder.Entity("QTKD.Domain.Contracts.ContractExitCase", b =>
+                {
+                    b.Navigation("Files");
+
+                    b.Navigation("Tasks");
                 });
 
             modelBuilder.Entity("QTKD.Domain.Entities.Area", b =>

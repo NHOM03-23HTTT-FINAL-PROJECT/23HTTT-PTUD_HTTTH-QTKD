@@ -141,9 +141,61 @@
 }
 
 .pay-facts dd {
-  margin-top: 4px;
+  margin: 4px 0 0;
   font-size: 14px;
   font-weight: 500;
+}
+
+.pay-facts--rows {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.pay-facts--rows > div {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.pay-facts--rows dt {
+  font-size: 13px;
+}
+
+.pay-facts--rows dd {
+  margin: 0;
+  font-weight: 400;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.pay-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.pay-request {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+}
+
+.pay-request__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.pay-request__head .pay-actions {
+  margin-left: auto;
 }
 
 .pay-empty {
@@ -560,6 +612,7 @@
 
 .pay-button--danger-outline:hover:not(:disabled) {
   background: var(--status-danger-soft);
+}
 .data-table__cell:has(> .pay-sub, > .pay-note) {
   flex-direction: column;
   align-items: flex-start;
@@ -629,4 +682,25 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-top: 12px;
+}
+
+.pay-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pay-file > span {
+  flex: 1;
+  font-size: 13px;
+}
+
+.pay-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }

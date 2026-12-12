@@ -14,13 +14,12 @@ using UserAccount = QTKD.Domain.Identity.UserAccount;
 
 namespace QTKD.Infrastructure.Repositories;
 
-public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity effectivity, TimeProvider clock) : ISigningRepository
+public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity effectivity, ContractLifecycle lifecycle, TimeProvider clock) : ISigningRepository
 {
     public async Task<T> LockedAsync<T>(Actor? actor, string code, Func<SigningDocument, Task<T>> action, CancellationToken ct, bool requireLive = false)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var initial = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.ContractCode == code &&
-            (c.DocumentType == ContractDocumentType.Contract || c.DocumentType == ContractDocumentType.Appendix), ct)
+        var initial = await db.Contracts.AsNoTracking().SingleOrDefaultAsync(c => c.ContractCode == code, ct)
             ?? throw new BusinessException("NOT_FOUND", 404);
         if (initial.ParentContractId is Guid parentId) await Lock(parentId, ct);
         await Lock(initial.ContractId, ct);
@@ -64,8 +63,10 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             var plannedEnd = evidence.NewContractEndDate is DateOnly extension && extension > parentEnd ? extension : parentEnd;
             resolvedApplicableUntil = evidence.ApplicableUntil ?? plannedEnd;
         }
+        var exit = document.DocumentType is ContractDocumentType.CancellationAgreement or ContractDocumentType.TerminationRecord
+            ? document.DocumentType.ToString() : null;
         var snapshot = JsonSerializer.Serialize(new { document, parentCode, appendix = evidence, resolvedApplicableUntil,
-            services = items, adjustmentServices, attachments, customerContact });
+            services = items, adjustmentServices, attachments, customerContact, exit });
         var result = await action(new SigningDocument(document.ContractId, document.ContractCode, document.Title,
             document.Status.ToString(), document.Version, document.OwnerId, document.ParentContractId, snapshot, mayViewDocument));
         await tx.CommitAsync(ct);
@@ -82,6 +83,16 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             (r.ContractId == document.ContractId || r.ContractId == document.ParentContractId) &&
             (r.Status == "pending-sales" || r.Status == "pending-board"), ct))
             throw new BusinessException("CANCELLATION_PENDING");
+        if (document.DocumentType is ContractDocumentType.CancellationAgreement or ContractDocumentType.TerminationRecord)
+        {
+            if (document.StartDate < ContractCalendar.Today(clock))
+                throw new BusinessException("CONTRACT_EXIT_EFFECTIVE_DATE_PASSED", 409);
+            var parent = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ParentContractId, ct);
+            var eligible = document.DocumentType == ContractDocumentType.CancellationAgreement
+                ? parent.Status == ContractStatus.Signed && ContractCalendar.Today(clock) < parent.StartDate
+                : parent.Status == ContractStatus.Active;
+            if (!eligible) throw new BusinessException("CONTRACT_EXIT_INELIGIBLE", 409);
+        }
     }
 
     private async Task AssertActor(Actor actor, CancellationToken ct)
@@ -138,8 +149,9 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
                 (session.Status == SigningStatus.PendingSend || session.Status == SigningStatus.Signing) &&
                 (!query.Ready || (session.Status == SigningStatus.Signing && session.CustomerSignedAt != null)) &&
                 evidence.ExpiresAt > now && evidence.DocumentVersion == document.Version && document.Status == ContractStatus.Signing &&
-                parent.DocumentType == ContractDocumentType.Contract && parent.Status != ContractStatus.Cancelled && parent.Status != ContractStatus.Expired &&
-                (document.DocumentType == ContractDocumentType.Contract ||
+                parent.DocumentType == ContractDocumentType.Contract && parent.Status != ContractStatus.Cancelled && parent.Status != ContractStatus.Expired && parent.Status != ContractStatus.Terminated &&
+                (document.DocumentType == ContractDocumentType.Contract || document.DocumentType == ContractDocumentType.CancellationAgreement ||
+                 document.DocumentType == ContractDocumentType.TerminationRecord ||
                  (document.DocumentType == ContractDocumentType.Appendix && appendix != null &&
                   (appendix.ApplicableUntil == null || appendix.ApplicableUntil >= today))) &&
                 !pendingCancellations.Any(r => r.ContractId == document.ContractId || r.ContractId == parent.ContractId) &&
@@ -165,7 +177,10 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             .Skip((query.Page - 1) * query.Size).Take(query.Size).ToListAsync(ct);
         var items = rows.Select(row => new SigningInboxItem(
             row.SigningSessionId, row.ContractCode, row.Title,
-            row.DocumentType == ContractDocumentType.Appendix ? "appendix" : "contract", "signing", row.SessionStatus.ToString(),
+            row.DocumentType switch
+            {
+                ContractDocumentType.Appendix => "appendix", ContractDocumentType.Contract => "contract", _ => "exit"
+            }, "signing", row.SessionStatus.ToString(),
             row.CustomerName, row.RequestedByName, row.SentAt, row.ExpiresAt, row.CustomerSignedAt, row.CustomerSignedAt is not null)).ToArray();
         return new(items, total, query.Page, query.Size);
     }
@@ -312,6 +327,8 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             var contract = await db.Contracts.SingleAsync(c => c.ContractId == d.Id, ct);
             contract.Status = ContractStatus.Signed;
             contract.UpdatedAt = now;
+            if (contract.DocumentType == ContractDocumentType.CancellationAgreement)
+                await lifecycle.CancelByAgreement(contract, session.CompanySignerId, now, ct);
             Audit(d.Id, session.CompanySignerId, "SIGNING_COMPLETED", new { sessionId = session.SigningSessionId, signedFileId = fileId, artifact.Fingerprint });
         }
         // Customer signature is a bearer interaction: do not falsely attribute it to an internal user.

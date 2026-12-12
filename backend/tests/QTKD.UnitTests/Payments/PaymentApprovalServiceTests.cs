@@ -436,6 +436,7 @@ public sealed class PaymentApprovalServiceTests
         }
 
         public Task<IReadOnlyList<PaymentContractOption>> ContractOptionsAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<string?> ApprovedRevisionAsync(Guid statementId, CancellationToken ct) => Task.FromResult<string?>(null);
 
         public Task<PaymentSource?> SourceAsync(Guid contractId, string period, bool lockPeriod, CancellationToken ct) =>
             Task.FromResult<PaymentSource?>(new PaymentSource(

@@ -19,6 +19,13 @@ namespace QTKD.Infrastructure.Repositories;
 public sealed class AppendixRepository(QtkdDbContext db, IContractRepository contracts, IContractManagementRepository management,
     IAppendixEffectivity effectivity) : IAppendixRepository
 {
+    public async Task<IReadOnlyDictionary<string, string>> CatalogNamesAsync(IReadOnlyCollection<string> codes, CancellationToken ct)
+    {
+        var services = await db.Services.AsNoTracking().Where(s => codes.Contains(s.ServiceCode)).Select(s => new { Code = "service:" + s.ServiceCode, Name = s.ServiceName }).ToListAsync(ct);
+        var areas = await db.Set<Area>().AsNoTracking().Where(a => codes.Contains(a.AreaCode)).Select(a => new { Code = "area:" + a.AreaCode, Name = a.AreaName }).ToListAsync(ct);
+        return services.Concat(areas).GroupBy(x => x.Code).ToDictionary(g => g.Key, g => g.First().Name);
+    }
+
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
     private IQueryable<Contract> Scoped(Actor actor)
     {

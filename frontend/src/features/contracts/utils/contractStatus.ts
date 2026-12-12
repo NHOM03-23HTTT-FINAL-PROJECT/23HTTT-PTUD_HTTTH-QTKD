@@ -1,3 +1,4 @@
+import type { SigningKind } from '@/constants/routes';
 import type { BadgeTone } from '@/components/status-badge/StatusBadge';
 import type {
   ApprovalAction,
@@ -13,6 +14,8 @@ import type {
   RenewalStatus,
 } from '../types/contract';
 
+export const SIGNING_NOUN: Record<SigningKind, string> = { contract: 'hợp đồng', appendix: 'phụ lục', exit: 'văn bản hủy ngang/chấm dứt' };
+
 export const CONTRACT_STATUS_BADGE: Record<ContractStatus, { label: string; tone: BadgeTone }> = {
   draft: { label: 'Nháp', tone: 'neutral' },
   submitted: { label: 'Đã trình', tone: 'info' },
@@ -25,6 +28,7 @@ export const CONTRACT_STATUS_BADGE: Record<ContractStatus, { label: string; tone
   active: { label: 'Có hiệu lực', tone: 'success' },
   expired: { label: 'Hết hiệu lực', tone: 'neutral' },
   cancelled: { label: 'Đã hủy', tone: 'neutral' },
+  terminated: { label: 'Đã chấm dứt', tone: 'neutral' },
 };
 
 export const CONTRACT_STATUS_OPTIONS: { value: ContractStatusFilter; label: string }[] = [

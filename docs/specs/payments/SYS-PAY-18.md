@@ -41,7 +41,7 @@ Giám đốc nhận thông báo hoặc mở danh sách "Yêu cầu chỉnh sửa
 7. Hệ thống kiểm tra ý kiến bắt buộc, yêu cầu còn Chờ duyệt và trạng thái bảng không thay đổi so với lúc gửi yêu cầu.
 8. Hệ thống dừng lượt duyệt đang chạy (bảng Trình duyệt; các bước chưa thực hiện ghi "Không thực hiện") hoặc gửi yêu cầu hủy phiên ký sang dịch vụ ký điện tử và cập nhật phiên ký sang Đã hủy (bảng Đang ký).
 9. Hệ thống chuyển bảng sang Yêu cầu sửa, chuyển yêu cầu sang Đã duyệt, lưu người duyệt, thời điểm và ý kiến.
-10. Hệ thống thông báo cho Nhân viên Kế toán chỉnh sửa bảng (SYS-PAY-14) và người được giao duyệt (nếu có), hiển thị "Duyệt yêu cầu chỉnh sửa thành công".
+10. Hệ thống thông báo cho người lập yêu cầu và người lập bảng (nếu khác người lập yêu cầu) chỉnh sửa bảng (SYS-PAY-14), thông báo cho người được giao duyệt (nếu có) rằng lượt duyệt đã dừng, hiển thị "Duyệt yêu cầu chỉnh sửa thành công".
 
 ## Dòng thay thế
 
@@ -54,7 +54,7 @@ Giám đốc nhận thông báo hoặc mở danh sách "Yêu cầu chỉnh sửa
 ### A8 — Bảng Ký hoàn tất hoặc Phát hành (tại bước 8)
 
 - Hệ thống không thay đổi trạng thái và nội dung bảng đã ký; chuyển yêu cầu sang Đã duyệt, lưu người duyệt, thời điểm, ý kiến và bỏ tạm dừng.
-- Hệ thống thông báo cho Nhân viên Kế toán lập bảng điều chỉnh (SYS-PAY-01, A1). Use Case kết thúc.
+- Hệ thống thông báo cho người lập yêu cầu và người lập bảng (nếu khác người lập yêu cầu) lập bảng điều chỉnh (SYS-PAY-01, A1). Use Case kết thúc.
 
 ## Dòng ngoại lệ
 
@@ -73,7 +73,7 @@ Giám đốc nhận thông báo hoặc mở danh sách "Yêu cầu chỉnh sửa
 ### E7.2 – Trạng thái bảng đã thay đổi (tại bước 7)
 
 - Nếu bảng đã chuyển sang Ký hoàn tất, hệ thống thông báo cho Giám đốc; nếu Giám đốc xác nhận lại, xử lý theo A8.
-- Nếu bảng đã Bị từ chối hoặc Đã hủy, hệ thống đóng yêu cầu và không thay đổi bảng.
+- Nếu bảng đã Bị từ chối hoặc Đã hủy, hệ thống đóng yêu cầu ở tình trạng Không duyệt với ý kiến ghi rõ bảng đã bị từ chối hoặc bị hủy, thông báo cho người lập yêu cầu và không thay đổi bảng.
 
 ### E8 – Không hủy được phiên ký (tại bước 8)
 

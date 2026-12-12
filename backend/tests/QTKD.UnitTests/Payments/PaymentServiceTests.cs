@@ -10,7 +10,7 @@ using Xunit;
 namespace QTKD.UnitTests.Payments;
 
 // Payment statement creation with a fake repository: eligibility, amounts, stale source data and confirmation.
-public sealed class PaymentServiceTests
+public sealed partial class PaymentServiceTests
 {
     private const string Period = "2026-11";
     private readonly Actor accountant = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Bùi Thu Hà");
@@ -568,6 +568,18 @@ public sealed class PaymentServiceTests
     }
 
     [Fact]
+    public async Task Statement_under_revision_shows_the_approved_request_as_a_reason()
+    {
+        var draft = await CreateDraft();
+        repository.Saved!.Status = PaymentStatus.Revision;
+        repository.ApprovedRevision = "Ghi trùng 38 cont. Lý do: Giảm 38 cont.";
+
+        var view = await Service().EditView(accountant, draft.Code, CancellationToken.None);
+
+        Assert.Equal("Yêu cầu chỉnh sửa đã được Giám đốc duyệt: Ghi trùng 38 cont. Lý do: Giảm 38 cont.", view.Reasons[0]);
+    }
+
+    [Fact]
     public async Task Keep_source_needs_basis_and_unchanged_amounts()
     {
         var sent = await SendVolume();
@@ -680,6 +692,7 @@ public sealed class PaymentServiceTests
         public readonly List<Guid> Notified = [];
         private readonly HashSet<string> keys = [];
         public PaymentStatement? Saved;
+        public PaymentStatement? Adjustment;
         private List<PaymentStatementLine> savedLines = [];
         public readonly List<(string, PaymentStatus?, PaymentStatus)> History = [];
 
@@ -709,6 +722,10 @@ public sealed class PaymentServiceTests
 
         public Task<string> NextCodeAsync(int year, CancellationToken ct) => Task.FromResult($"BTT-{year}-001");
 
+        public string? ApprovedRevision;
+
+        public Task<string?> ApprovedRevisionAsync(Guid statementId, CancellationToken ct) => Task.FromResult(ApprovedRevision);
+
         public Task NotifyOnceAsync(Guid recipient, Guid contractId, string key, string text, DateTime now, CancellationToken ct)
         {
             if (keys.Add(key)) Notified.Add(recipient);
@@ -717,6 +734,11 @@ public sealed class PaymentServiceTests
 
         public void Add(PaymentStatement statement, IReadOnlyList<PaymentStatementLine> lines)
         {
+            if (statement.OriginalStatementId is not null)
+            {
+                Adjustment = statement;
+                return;
+            }
             Saved = statement;
             savedLines = lines.ToList();
         }
