@@ -124,6 +124,7 @@ export type PaymentApprovalProgress = {
   canSubmit: boolean;
   canDecide: boolean;
   canApprove: boolean;
+  canAssign: boolean;
   currentRoundId: string | null;
   currentStepId: string | null;
   currentStepOrder: number | null;

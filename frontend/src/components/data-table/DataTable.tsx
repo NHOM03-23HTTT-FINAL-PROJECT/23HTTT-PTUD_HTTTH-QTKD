@@ -10,7 +10,7 @@ export type Column<Row> = {
   render: (row: Row) => ReactNode;
 };
 
-type DataTableProps<Row> = {
+export type DataTableProps<Row> = {
   columns: Column<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string;

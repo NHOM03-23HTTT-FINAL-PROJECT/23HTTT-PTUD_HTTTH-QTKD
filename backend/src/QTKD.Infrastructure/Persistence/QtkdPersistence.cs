@@ -57,6 +57,7 @@ public static class QtkdPersistence
         services.AddScoped<IAppendixEffectivity>(sp => sp.GetRequiredService<AppendixEffectivity>());
         services.AddScoped<IPriceListRepository, PriceListRepository>();
         services.AddScoped<IPaymentCancellationRepository, PaymentCancellationRepository>();
+        services.AddScoped<QTKD.Application.Features.Pricing.IPriceLookupRepository, PriceLookupRepository>();
         services.AddScoped<IPriceApprovalRepository, PriceApprovalRepository>();
         services.AddScoped<IContractWithdrawalRepository, ContractWithdrawalRepository>();
         services.AddScoped<IContractEffectiveRepository, EffectiveContractRepository>();
@@ -65,6 +66,7 @@ public static class QtkdPersistence
         services.AddScoped<QTKD.Infrastructure.Repositories.Contracts.ContractRenewalRepository>();
         services.AddScoped<IContractRenewalRepository>(sp => sp.GetRequiredService<QTKD.Infrastructure.Repositories.Contracts.ContractRenewalRepository>());
         services.AddScoped<ISigningRepository, SigningRepository>();
+        services.AddScoped<QTKD.Application.Features.Payments.IPaymentWorkflowRepository, PaymentWorkflowRepository>();
         services.AddScoped<IApprovalAssignmentRepository, ApprovalAssignmentRepository>();
         services.AddScoped<IApprovalStore, ContractApprovalRepository>();
         services.AddScoped<IContractCoordinationRepository, ContractCoordinationRepository>();

@@ -26,13 +26,13 @@ public sealed class SigningMailOptions
 
 public interface ISigningMailSender
 {
-    Task Send(string recipient, string body, CancellationToken ct);
+    Task Send(string recipient, string body, CancellationToken ct, string? subject = null);
 }
 
 /// <summary>Explicit local development delivery. Does not connect to SMTP or send any email.</summary>
 public sealed class DevelopmentSigningMailSender(ILogger<DevelopmentSigningMailSender> log) : ISigningMailSender
 {
-    public Task Send(string recipient, string body, CancellationToken ct)
+    public Task Send(string recipient, string body, CancellationToken ct, string? subject = null)
     {
         ct.ThrowIfCancellationRequested();
         var url = body.Split('\n').Select(line => line.Trim()).SingleOrDefault(line =>
@@ -46,7 +46,7 @@ public sealed class DevelopmentSigningMailSender(ILogger<DevelopmentSigningMailS
 
 public sealed class SmtpSigningMailSender(IOptions<SigningMailOptions> options) : ISigningMailSender
 {
-    public async Task Send(string recipient, string body, CancellationToken ct)
+    public async Task Send(string recipient, string body, CancellationToken ct, string? subject = null)
     {
         var settings = options.Value;
         if (!settings.IsConfigured())
@@ -55,7 +55,7 @@ public sealed class SmtpSigningMailSender(IOptions<SigningMailOptions> options) 
         if (!string.IsNullOrEmpty(settings.Username)) client.Credentials = new NetworkCredential(settings.Username, settings.Password);
         using var message = new MailMessage(settings.From, recipient)
         {
-            Subject = "QTKD – Mời ký hợp đồng/phụ lục (mô phỏng)", Body = body
+            Subject = subject ?? "QTKD – Mời ký hợp đồng/phụ lục (mô phỏng)", Body = body
         };
         await client.SendMailAsync(message, ct);
     }

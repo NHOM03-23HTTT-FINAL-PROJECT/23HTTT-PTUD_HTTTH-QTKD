@@ -70,9 +70,10 @@ export function PaymentListPage() {
           <h1>Bảng thanh toán</h1>
           <p>Bảng thanh toán theo hợp đồng và kỳ, lập từ sản lượng đã khóa và bảng giá có hiệu lực.</p>
         </div>
-        {can('payments.create') && (
-          <div className="page-header__actions"><ButtonLink to={ROUTES.paymentCreate}>+ Lập bảng thanh toán</ButtonLink></div>
-        )}
+        <div className="page-header__actions">
+          <ButtonLink to={ROUTES.paymentLookup} variant="secondary">Tra cứu và theo dõi</ButtonLink>
+          {can('payments.create') && <ButtonLink to={ROUTES.paymentCreate}>+ Lập bảng thanh toán</ButtonLink>}
+        </div>
       </div>
 
       <div className="profile-tabs" role="tablist" aria-label="Nhóm bảng thanh toán">

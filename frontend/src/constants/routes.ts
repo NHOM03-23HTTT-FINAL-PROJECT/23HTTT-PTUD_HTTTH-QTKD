@@ -1,4 +1,5 @@
 export type SigningKind = 'contract' | 'appendix' | 'exit';
+export const PAYMENT_ASSIGNMENT_QUERY = 'phan-cong';
 const signingBase = (kind: SigningKind) => kind === 'appendix' ? '/phu-luc' : kind === 'exit' ? '/hop-dong/huy-ngang-cham-dut' : '/hop-dong';
 
 export const ROUTES = {
@@ -54,6 +55,8 @@ export const ROUTES = {
   approvalAssignments: '/phe-duyet/phan-cong',
   coordinationInbox: '/phe-duyet/phoi-hop',
   priceLists: '/bang-gia',
+  priceLookup: '/bang-gia/tra-cuu',
+  priceListHistory: (code: string) => `/bang-gia/${encodeURIComponent(code)}/lich-su`,
   priceListCreate: '/bang-gia/lap-moi',
   priceListDetail: (code: string) => `/bang-gia/${encodeURIComponent(code)}`,
   paymentCancellations: '/bang-thanh-toan/huy',
@@ -79,11 +82,15 @@ export const ROUTES = {
   outputDetail: (id: string) => `/san-luong/${id}`,
   outputEdit: (id: string) => `/san-luong/${id}/dieu-chinh`,
   payments: '/bang-thanh-toan',
+  paymentLookup: '/bang-thanh-toan/tra-cuu',
+  paymentAssignments: '/bang-thanh-toan/phan-cong',
+  paymentWorkflow: (id: string) => `/bang-thanh-toan/theo-doi/${encodeURIComponent(id)}`,
   paymentCreate: '/bang-thanh-toan/lap-moi',
   paymentApprovals: '/bang-thanh-toan/cho-duyet',
   paymentChangeRequests: '/bang-thanh-toan/yeu-cau-chinh-sua',
   paymentSigning: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/gui-ky`,
-  paymentDetail: (code: string) => `/bang-thanh-toan/${code}`,
+  paymentDetail: (code: string, assign = false) =>
+    `/bang-thanh-toan/${encodeURIComponent(code)}${assign ? `?${PAYMENT_ASSIGNMENT_QUERY}=1` : ''}`,
   paymentReconcile: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/doi-soat`,
   paymentEdit: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/chinh-sua`,
   paymentRevision: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/yeu-cau-chinh-sua`,

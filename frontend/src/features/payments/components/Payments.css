@@ -52,7 +52,8 @@
   gap: 12px;
 }
 
-.pay-workflow .pay-facts dd {
+.pay-workflow .pay-facts dd,
+.pay-dialog--figma .pay-facts dd {
   margin-inline-start: 0;
 }
 

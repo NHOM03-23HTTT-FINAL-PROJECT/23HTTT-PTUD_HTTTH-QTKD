@@ -61,7 +61,8 @@ public sealed record PaymentApprovalProgress(
     string? CurrentStepName,
     IReadOnlyList<PaymentIssue> SubmitBlockers,
     IReadOnlyList<PaymentIssue> DecisionWarnings,
-    IReadOnlyList<PaymentApprovalRoundView> Rounds);
+    IReadOnlyList<PaymentApprovalRoundView> Rounds,
+    bool CanAssign = false);
 
 public sealed record PaymentDeliveryView(
     Guid? OutboxId,

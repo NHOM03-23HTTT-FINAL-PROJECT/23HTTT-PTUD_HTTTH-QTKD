@@ -302,3 +302,60 @@
     display: none;
   }
 }
+
+.topbar .topbar__menu-toggle,
+.app-shell__nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+
+  .topbar .topbar__menu-toggle {
+    display: inline-flex;
+  }
+
+  .topbar__logo {
+    width: auto;
+    gap: 7px;
+  }
+
+  .topbar__module,
+  .topbar__divider,
+  .topbar__user-info,
+  .topbar__product {
+    display: none;
+  }
+
+  .app-shell__body {
+    position: relative;
+  }
+
+  .app-shell__workspace {
+    padding: 14px;
+  }
+
+  .app-shell .sidebar {
+    display: none;
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(256px, 85vw);
+    z-index: 11;
+  }
+
+  .app-shell[data-mobile-nav="true"] .sidebar {
+    display: flex;
+  }
+
+  .app-shell__nav-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    border: 0;
+    background: rgb(15 23 42 / 30%);
+  }
+}

@@ -89,7 +89,10 @@ export function PriceListListPage() {
           <h1>Danh sách bảng giá</h1>
           <p>{readOnly ? 'Bảng giá đang áp dụng' : 'Bảng giá'} theo từng khách hàng và hợp đồng. Chọn một bảng giá để xem chi tiết.</p>
         </div>
-        {user?.permissions.has('contracts.create') && <div className="page-header__actions"><ButtonLink to={ROUTES.priceListCreate}>Lập bảng giá</ButtonLink></div>}
+        <div className="page-header__actions">
+          {user?.permissions.has('prices.view') && <ButtonLink to={ROUTES.priceLookup} variant="secondary">Tra cứu đơn giá</ButtonLink>}
+          {user?.permissions.has('contracts.create') && <ButtonLink to={ROUTES.priceListCreate}>Lập bảng giá</ButtonLink>}
+        </div>
       </div>
       <div className="price-filter">
         <input className="price-input" type="search" placeholder="Tìm mã bảng giá, khách hàng, hợp đồng…" aria-label="Tìm bảng giá" value={search} onChange={(e) => setSearch(e.target.value)} />
