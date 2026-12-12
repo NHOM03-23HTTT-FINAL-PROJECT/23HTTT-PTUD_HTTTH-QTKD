@@ -139,17 +139,6 @@ public sealed partial class AreasService
         return e.Detail ?? "";
     }
 
-    private static ReportFormat ReportFormatOf(string? format) => format?.ToLowerInvariant() switch
-    {
-        "xlsx" => ReportFormat.Xlsx,
-        "pdf" => ReportFormat.Pdf,
-        _ => throw new BusinessException("VALIDATION", 422, new { fieldErrors = new Dictionary<string, string> { ["format"] = "Chọn định dạng .xlsx hoặc .pdf." } }),
-    };
-
-    private static string ContentTypeOf(ReportFormat format) => format == ReportFormat.Pdf
-        ? "application/pdf"
-        : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
     private sealed record HistoryEvent(DateTime ActedAt, Guid? ActorId, AreaHistoryEventDto Dto);
 
     /// <summary>Every event of the area, newest first, plus the ones matching the filter.</summary>

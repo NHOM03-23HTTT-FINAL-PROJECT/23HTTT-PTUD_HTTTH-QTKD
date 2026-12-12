@@ -10,8 +10,8 @@ import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { areasApi } from '../api/areasApi';
-import { areaImportApi, type AreaImportCheck, type AreaImportResult } from '../api/areaImportApi';
-import { AreaImportDialog } from '../components/AreaImportDialog';
+import type { AreaImportCheck, AreaImportResult } from '../api/areaImportApi';
+import { AreaImportDialog, AreaImportSummary } from '../components/AreaImportDialog';
 import { LevelBadge } from '../components/HierarchyChain';
 import {
   AREA_PAGE_SIZE,
@@ -26,7 +26,6 @@ import {
 } from '../types/area';
 import { AREA_TYPES, areaIcon, areaTypeLabel, formatAreaNumber, formatCapacity, getAreaStatusBadge } from '../utils/areaFormat';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { formatDateTime } from '@/utils/format';
 import './Areas.css';
 
 
@@ -277,7 +276,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
         </div>
       </div>
 
-      {imported && <ImportSummary {...imported} />}
+      {imported && <AreaImportSummary {...imported} />}
       {importing && (
         <AreaImportDialog
           onClose={() => setImporting(false)}
@@ -688,42 +687,5 @@ function LookupTree({ result, expandAll, onOpen }: LookupTreeProps) {
         </tbody>
       </table>
     </div>
-  );
-}
-
-/** Kết quả lượt nhập; dòng hợp lệ lúc kiểm tra nhưng lỗi lúc lưu được nêu riêng. */
-function ImportSummary({ result, checked }: { result: AreaImportResult; checked: AreaImportCheck }) {
-  const [reportFailed, setReportFailed] = useState(false);
-  const wasValid = new Set(checked.rows.filter((r) => r.valid).map((r) => r.row));
-  const changed = result.rows.filter((r) => !r.valid && wasValid.has(r.row));
-  const title = `Đã nhập ${result.createdCount} khu vực, ${result.errorCount} dòng lỗi`;
-  const unlocated = result.rows.filter((r) => r.valid && r.note).length;
-  const located = unlocated > 0 ? ` ${unlocated} khu vực chưa có tọa độ vì không tìm được từ địa chỉ, chọn vị trí trên bản đồ ở màn hình sửa khu vực.` : '';
-  const report = (
-    <>
-      <button type="button" className="alert__link" onClick={async () => {
-        setReportFailed(false);
-        try { await areaImportApi.report(result.importCode); }
-        catch { setReportFailed(true); }
-      }}>
-        Tải báo cáo kết quả
-      </button>
-      {reportFailed && <p className="area-inline-error" role="alert">Không tải được báo cáo kết quả. Vui lòng thử lại.</p>}
-    </>
-  );
-  if (changed.length > 0) {
-    const [first] = changed;
-    const more = changed.length > 1 ? ` và ${changed.length - 1} dòng khác` : '';
-    return (
-      <Alert tone="warning" title={title} action={report}>
-        Dòng {first.row} ({first.code}){more} chuyển sang Lỗi vì {first.note?.toLowerCase()}. Các dòng còn hợp lệ vẫn được tạo.{located}
-      </Alert>
-    );
-  }
-  return (
-    <Alert tone="success" title={title} action={report}>
-      Lượt nhập {result.importCode} · {result.fileName} · {result.importedBy} · {formatDateTime(result.importedAt)}. Mỗi khu vực mới có nhật ký
-      "Tạo mới" ghi nguồn là lượt nhập.{located}
-    </Alert>
   );
 }
