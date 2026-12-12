@@ -24,7 +24,7 @@ public sealed record PaymentCheckResult(bool CanCreate, IReadOnlyList<PaymentIss
     PaymentPreview? Preview, PaymentExistingRef? Existing);
 
 public sealed record PaymentLineView(Guid LineId, Guid VolumeLineId, string ServiceName, string? AreaCode, string Unit, decimal Quantity,
-    decimal UnitPrice, decimal Amount, bool Changed);
+    decimal UnitPrice, decimal Amount, decimal TaxRate, decimal TaxAmount, bool Changed);
 
 public sealed record PaymentCheckItem(string Code, string Message, bool Passed);
 
@@ -166,7 +166,8 @@ public sealed record PaymentReconcileComplete(string? Note);
 
 /// <summary>Old values come from the statement, new ones from the current locked volume and price list; either side is null for an added or removed line.</summary>
 public sealed record PaymentEditLine(Guid VolumeLineId, string ServiceName, string? AreaCode, string Unit, decimal? OldQuantity, decimal? NewQuantity,
-    decimal? OldUnitPrice, decimal? NewUnitPrice, decimal? OldAmount, decimal? NewAmount, bool Changed);
+    decimal? OldUnitPrice, decimal? NewUnitPrice, decimal? OldAmount, decimal? NewAmount, decimal? OldTaxRate, decimal? NewTaxRate,
+    decimal? OldTaxAmount, decimal? NewTaxAmount, bool Changed);
 
 /// <summary>NoAmountChange: the source changed without changing any line amount, tax or total. Token guards saving against newer data.</summary>
 public sealed record PaymentEditView(

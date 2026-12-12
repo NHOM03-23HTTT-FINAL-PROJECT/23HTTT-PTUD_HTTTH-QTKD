@@ -115,12 +115,16 @@ public sealed partial class PaymentService
             .OrderBy(l => l.ServiceName).ThenBy(l => l.AreaCode)
             .Select(l =>
             {
-                var was = old.GetValueOrDefault(l.VolumeLineId)?.Line;
+                var wasRecord = old.GetValueOrDefault(l.VolumeLineId);
+                var was = wasRecord?.Line;
                 var next = now.GetValueOrDefault(l.VolumeLineId);
                 decimal? amount = next?.Price is { } p ? Amount(next.Quantity, p.UnitPrice) : null;
-                var changed = was is null || next is null || was.Quantity != next.Quantity || was.UnitPrice != next.Price?.UnitPrice;
+                var changed = was is null || next is null || was.Quantity != next.Quantity || was.UnitPrice != next.Price?.UnitPrice
+                    || wasRecord!.TaxRate != next.Price?.TaxRate;
                 return new PaymentEditLine(l.VolumeLineId, l.ServiceName, l.AreaCode, next?.Unit ?? l.Unit, was?.Quantity, next?.Quantity, was?.UnitPrice,
-                    next?.Price?.UnitPrice, was?.Amount, amount, changed);
+                    next?.Price?.UnitPrice, was?.Amount, amount, wasRecord?.TaxRate, next?.Price?.TaxRate,
+                    was is null ? null : LineTax(was.Amount, wasRecord!.TaxRate),
+                    amount is { } a && next?.Price is { } np ? LineTax(a, np.TaxRate) : null, changed);
             }).ToList();
 
         var unlocked = source.Period is not { Status: VolumeStatus.Locked, LockedRevision: not null };
