@@ -16,4 +16,10 @@ public sealed class ChangeRequest
     public Guid? ApprovedBy { get; set; }
     public string? ApproverComment { get; set; }
     public DateTime? DecidedAt { get; set; }
+    public string? Description { get; set; }
+    public string? Source { get; set; }
+    public PaymentStatus? StatementStatus { get; set; }
+    public List<Guid> LineIds { get; set; } = [];
+    public string? WithdrawnReason { get; set; }
+    public DateTime? WithdrawnAt { get; set; }
 }

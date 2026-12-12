@@ -31,7 +31,7 @@ public enum CustomerResult { Agreed, Disagreed }
 public enum ChangeRequestType { Revision, Cancellation, Withdrawal }
 
 /// <summary>qtkd.change_request_status</summary>
-public enum ChangeRequestStatus { Pending, Approved, Rejected }
+public enum ChangeRequestStatus { Pending, Approved, Rejected, Withdrawn }
 
 /// <summary>qtkd.approval_result</summary>
 public enum ApprovalResult { Running, Completed, RevisionRequested, Rejected, Withdrawn }

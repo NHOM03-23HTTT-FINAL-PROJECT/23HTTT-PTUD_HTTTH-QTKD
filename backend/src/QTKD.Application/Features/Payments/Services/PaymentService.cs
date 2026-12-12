@@ -383,7 +383,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         return new($"{head} {string.Join(". ", details)}".Trim(), revision != s.VolumeRevision ? revision : null, false);
     }
 
-    private static HashSet<Guid> ChangedLines(PaymentStatementRecord record, PaymentSource source)
+    internal static HashSet<Guid> ChangedLines(PaymentStatementRecord record, PaymentSource source)
     {
         var current = source.Lines.ToDictionary(l => l.VolumeLineId);
         return record.Lines.Where(l => !current.TryGetValue(l.Line.VolumeLineId, out var now) || now.Quantity != l.Line.Quantity

@@ -191,6 +191,7 @@ builder.Services.AddQtkdPersistence(
     enumNames);
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentRevisionService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentApprovalService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentIssueService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesDashboardService>();

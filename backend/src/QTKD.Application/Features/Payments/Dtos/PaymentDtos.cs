@@ -180,3 +180,54 @@ public sealed record PaymentEditView(
 public sealed record PaymentEditSave(string? Token);
 
 public sealed record PaymentSourceKeep(string? Token, string? Basis);
+
+/// <summary>Statement line with what the current locked volume would bill at the recorded unit price.</summary>
+public sealed record PaymentRevisionLine(Guid VolumeLineId, string ServiceName, string? AreaCode, string Unit, decimal Quantity, decimal UnitPrice,
+    decimal Amount, decimal? NewQuantity, decimal? NewAmount, bool Changed);
+
+public sealed record PaymentRevisionItem(Guid Id, string Source, string? StatementStatus, IReadOnlyList<Guid> LineIds, string Description,
+    string Reason, string Status, string RequestedBy, DateTime RequestedAt, string? DecidedBy, string? Comment, DateTime? DecidedAt,
+    string? WithdrawnReason, DateTime? WithdrawnAt, string? FileName, bool CanWithdraw);
+
+public sealed record PaymentRevisionStep(string StepName, string? Assignee);
+
+public sealed record PaymentRevisionSigning(string Status, DateTime SentAt, string CustomerSignerName);
+
+public sealed record PaymentAdjustmentItem(string Code, string Status, decimal TotalAmount, int VolumeRevision, DateTime CreatedAt);
+
+/// <summary>BlockerKind: Editable (edit directly), Closed (rejected, cancelled or not the owner), Pending (a request awaits a decision),
+/// Adjustment (an adjustment is in progress), Adjust (an approved request awaits its adjustment statement).</summary>
+public sealed record PaymentRevisionView(
+    string Code,
+    string Status,
+    string ContractCode,
+    string CustomerName,
+    string BillingPeriod,
+    decimal TotalAmount,
+    PaymentRevisionStep? Step,
+    PaymentRevisionSigning? Signing,
+    bool Signed,
+    PaymentSourceChange? SourceChange,
+    IReadOnlyList<PaymentRevisionLine> Lines,
+    IReadOnlyList<PaymentRevisionItem> Requests,
+    bool CanRequest,
+    string? Blocker,
+    string? BlockerKind,
+    string? AdjustmentCode,
+    bool CanAdjust,
+    IReadOnlyList<PaymentAdjustmentItem> Adjustments);
+
+public sealed class PaymentRevisionCreate
+{
+    public string? Source { get; set; }
+    public List<Guid>? LineIds { get; set; }
+    public string? Description { get; set; }
+    public string? Reason { get; set; }
+}
+
+public sealed record PaymentRevisionWithdraw(string? Reason);
+
+public sealed record PaymentRevisionDecision(bool Approve, string? Comment, bool ConfirmSigned);
+
+public sealed record PendingRevisionItem(Guid RequestId, string Code, string ContractCode, string CustomerName, string BillingPeriod, string Status,
+    decimal TotalAmount, string Source, string Reason, string RequestedBy, DateTime RequestedAt);

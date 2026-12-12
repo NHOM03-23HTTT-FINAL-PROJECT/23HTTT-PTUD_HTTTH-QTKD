@@ -207,7 +207,8 @@ public sealed class DatabaseToolingTests
             ["department"] = ["code"],
             ["user_account"] = ["password_changed_at"],
             ["login_session"] = ["last_activity_at", "logout_token_hash", "remember", "revocation_reason"],
-            ["attachment"] = ["content_type", "file_size", "renewal_proposal_id", "volume_line_id"],
+            ["attachment"] = ["change_request_id", "content_type", "file_size", "renewal_proposal_id", "volume_line_id"],
+            ["change_request"] = ["description", "line_ids", "request_source", "statement_status", "withdrawn_at", "withdrawn_reason"],
             ["volume_line"] = ["area_code_snapshot", "area_name_snapshot", "area_source_id", "area_source_revision", "confirmation_status", "confirmed_at", "confirmed_by",
                 "performed_at", "public_code", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
             ["volume_period"] = ["active_unlock_id", "return_reason", "revision", "submitted_at", "submitted_by", "submitted_revision"],
@@ -238,7 +239,7 @@ public sealed class DatabaseToolingTests
          var later = new HashSet<string> { "user_account.role", "contract.owning_department_id", "contract.cancelled_by", "customer.created_by", "customer.status_confirmed_by",
             "price_list.owner_id", "price_list.recipient_contact_id", "price_list.parent_price_list_id", "price_list.appendix_contract_id", "price_list.cancelled_by",
             "price_list_line.contract_item_id", "price_list_line.contract_id", "approval_round.price_list_id", "approval_step.assigned_by",
-            "attachment.volume_line_id", "attachment.renewal_proposal_id", "volume_line.area_source_id", "volume_line.confirmed_by", "volume_line.recorded_by",
+            "attachment.volume_line_id", "attachment.renewal_proposal_id", "attachment.change_request_id", "volume_line.area_source_id", "volume_line.confirmed_by", "volume_line.recorded_by",
             "volume_period.submitted_by", "volume_period.active_unlock_id", "payment_statement.volume_period_version_id", "payment_statement.issued_by", "payment_statement.issued_file_id",
             "reconciliation.volume_requested_by", "reconciliation.price_checked_by", "reconciliation.customer_result_by" };
         var fks = source["foreignKeys"]!.AsArray().Select(f => $"{f!["table"]}.{f["column"]}->{f["target"]}").Order().ToArray();
