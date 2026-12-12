@@ -7,7 +7,7 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ApiError } from '@/lib/http/client';
-import { formatDate } from '@/utils/format';
+import { formatAuditDateTime, formatDate } from '@/utils/format';
 import '@/features/pricing/pages/PriceList.css';
 import { exportAreaHistory, fetchAreaHistory } from '../api/areaHistoryApi';
 import type { Area, AreaHistoryAction, AreaHistoryEvent, AreaHistoryPage, AreaHistoryQuery } from '../types/area';
@@ -39,13 +39,8 @@ const NO_FILTER = { hfrom: '', hto: '', hactor: '', haction: '' };
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'forbidden' } | { status: 'ok'; data: AreaHistoryPage };
 
-const historyDate = new Intl.DateTimeFormat('sv-SE', {
-  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-  timeZone: 'Asia/Ho_Chi_Minh',
-});
-
 function actorLine(event: AreaHistoryEvent) {
-  return [historyDate.format(new Date(event.at)), event.actorCode, event.actorName].filter(Boolean).join(' · ');
+  return [formatAuditDateTime(event.at), event.actorCode, event.actorName].filter(Boolean).join(' · ');
 }
 
 /** Các dòng gạch đầu dòng dưới mỗi sự kiện; dòng trạng thái hiển thị riêng. */
@@ -214,7 +209,7 @@ export function AreaHistoryTab({ area }: { area: Area }) {
 
       {selected && (
         <Dialog
-          title={`${selected.actionLabel} · ${historyDate.format(new Date(selected.at))}`}
+          title={`${selected.actionLabel} · ${formatAuditDateTime(selected.at)}`}
           description={[selected.actorCode, selected.actorName, selected.reason && `Lý do: ${selected.reason}`].filter(Boolean).join(' · ')}
           width={640}
           onClose={() => setSelected(null)}

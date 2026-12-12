@@ -20,7 +20,7 @@ public interface IOutputRepository
     Task<DateTime?> SigningCompletedAt(Contract contract, CancellationToken ct);
     Task<OutputValidation> Validate(Actor actor, Contract contract, OutputDraft line, DateOnly date, DateTime now, CancellationToken ct);
     Task<bool> SourceExists(string kind, string key, CancellationToken ct);
-    Task<AreaHandoverOptionsDto> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct);
+    Task<AreaHandoverOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct);
     Task<IReadOnlyList<AreaSourceItem>> AreaSources(Actor actor, Guid? areaId, DateTime now, CancellationToken ct);
     Task<AreaOutputSource> LockAreaSource(Actor actor, Guid id, Guid? areaId, DateTime now, CancellationToken ct);
     Task<AreaOutputSource> AreaSourceEvidence(Actor actor, Guid id, int revision, Guid? areaId, DateTime now, CancellationToken ct);

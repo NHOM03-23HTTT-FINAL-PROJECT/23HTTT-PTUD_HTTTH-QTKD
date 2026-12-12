@@ -1,6 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ROUTES } from '@/constants/routes';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { formatFileSize } from '@/components/file-upload/FileUploadField';
@@ -9,6 +8,7 @@ import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
+import { ROUTES } from '@/constants/routes';
 import { ApiError } from '@/features/contracts/api/contractHttp';
 import { outputsApi } from '@/features/outputs/api/outputsApi';
 import type { AreaHandoverOptions, AreaSource } from '@/features/outputs/types/output';
@@ -87,6 +87,7 @@ export function AreaOutputHandovers({ area, canHandOver: isManager }: { area: Ar
   if (editing !== undefined)
     return (
       <HandoverForm
+        key={editing?.id ?? 'new'}
         area={area}
         previous={editing}
         rows={rows}

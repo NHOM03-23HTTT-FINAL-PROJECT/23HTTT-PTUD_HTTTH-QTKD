@@ -43,7 +43,7 @@ public sealed class AreaImportService(IAreaImportRepository repository, IAreaImp
         var input = Read(fileName, content);
         var preview = Evaluate(input, await repository.AreasAsync(ct)).Where(l => l.Valid).ToList();
         await Locate(preview, ct);
-        var locationByRow = preview.ToDictionary(l => l.Row);
+        var locationByRow = preview.ToDictionary(l => l.Row, l => (l.Coordinates, l.Warning));
 
         StagedContractFile? source = null, saved = null;
         var keep = false;

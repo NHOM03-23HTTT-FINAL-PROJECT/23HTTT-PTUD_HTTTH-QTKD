@@ -966,7 +966,7 @@ public sealed class AreasServiceTests
         var result = await OutputService().GetOutputsAsync(actor, "KV-BAI", new(Customer: "hãng b", From: "2026-01", To: "2026-11"), default);
 
         Assert.Equal(["HD-2"], result.Items.Select(r => r.Contract));
-        Assert.Equal(new AreaOutputTotalDto("ngày", 10, "Lưu kho bãi"), Assert.Single(result.Totals.Where(t => t.Quantity > 0)));
+        Assert.Equal(new AreaOutputTotalDto("ngày", 10, "Lưu kho bãi"), Assert.Single(result.Totals, t => t.Quantity > 0));
         Assert.Equal(["Hãng A", "Hãng B"], result.Customers);
         Assert.Equal(["Lưu bãi", "Nâng hạ"], result.Services);
         Assert.Equal(["KV-BLOCK"], result.SubAreas.Select(a => a.Code));

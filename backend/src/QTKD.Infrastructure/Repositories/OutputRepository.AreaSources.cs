@@ -81,7 +81,7 @@ public sealed partial class OutputRepository
             .OrderBy(s => s.ConfirmedAt).ThenBy(s => s.SourceId).FirstOrDefaultAsync(ct);
     }
 
-    public async Task<AreaHandoverOptionsDto> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct)
+    public async Task<AreaHandoverOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct)
     {
         await RequireAssignedArea(actor, areaId, now, ct);
         var contracts = await (from c in AreaHandoverContracts(areaId)

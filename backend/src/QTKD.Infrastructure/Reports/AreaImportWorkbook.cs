@@ -95,7 +95,7 @@ public sealed class AreaImportWorkbook : IAreaImportWorkbook
             if (rows.Count == MaxRows)
                 throw Invalid($"Tập tin có quá {MaxRows} dòng dữ liệu.");
             rows.Add(new(r, values[0], values[1], values[2], values[3], values[6], values[7], values[8], values[9],
-                values[4], values[5]));
+                Latitude: values[4], Longitude: values[5]));
         }
         if (rows.Count == 0)
             throw Invalid("Trang Khu vực không có dòng dữ liệu.");

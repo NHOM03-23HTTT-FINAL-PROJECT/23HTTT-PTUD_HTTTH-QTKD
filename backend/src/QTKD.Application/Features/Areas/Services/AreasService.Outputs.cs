@@ -124,41 +124,66 @@ public sealed partial class AreasService
             rows);
     }
 
-    private static readonly (string Label, string Unit)[] Measures =
+    private enum OutputMeasure
+    {
+        Other,
+        Container20Ft,
+        Container40Ft,
+        Container45Ft,
+        BulkCargo,
+        VehicleVisits,
+        StorageDays,
+    }
+
+    private static readonly (OutputMeasure Measure, string Label, string Unit)[] Measures =
     [
-        ("Container 20ft", "cont"), ("Container 40ft", "cont"), ("Container 45ft", "cont"),
-        ("Hàng rời", "tấn"), ("Lượt tàu / phương tiện", "lượt"), ("Lưu kho bãi", "TEU·ngày"),
+        (OutputMeasure.Container20Ft, "Container 20ft", "cont"),
+        (OutputMeasure.Container40Ft, "Container 40ft", "cont"),
+        (OutputMeasure.Container45Ft, "Container 45ft", "cont"),
+        (OutputMeasure.BulkCargo, "Hàng rời", "tấn"),
+        (OutputMeasure.VehicleVisits, "Lượt tàu / phương tiện", "lượt"),
+        (OutputMeasure.StorageDays, "Lưu kho bãi", "TEU·ngày"),
     ];
 
     private static readonly Regex ContainerLength = new(@"\b(20|40|45)\s*[-–]?\s*(?:ft\b|feet\b|foot\b|[′'])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static int Measure(AreaOutputRowDto row)
+    private static OutputMeasure ClassifyMeasure(AreaOutputRowDto row)
     {
         var size = ContainerLength.Match($"{row.Unit} {row.Service}");
-        if (size.Success) return size.Groups[1].Value switch { "20" => 0, "40" => 1, _ => 2 };
-        if (row.Unit.Equals("tấn", StringComparison.OrdinalIgnoreCase) || row.Service.Contains("hàng rời", StringComparison.OrdinalIgnoreCase)) return 3;
-        if (row.Unit.Equals("lượt", StringComparison.OrdinalIgnoreCase)) return 4;
+        if (size.Success)
+            return size.Groups[1].Value switch
+            {
+                "20" => OutputMeasure.Container20Ft,
+                "40" => OutputMeasure.Container40Ft,
+                _ => OutputMeasure.Container45Ft,
+            };
+
+        if (row.Unit.Equals("tấn", StringComparison.OrdinalIgnoreCase) ||
+            row.Service.Contains("hàng rời", StringComparison.OrdinalIgnoreCase))
+            return OutputMeasure.BulkCargo;
+        if (row.Unit.Equals("lượt", StringComparison.OrdinalIgnoreCase))
+            return OutputMeasure.VehicleVisits;
         if (row.Service.Contains("lưu bãi", StringComparison.OrdinalIgnoreCase) ||
-            row.Service.Contains("lưu kho", StringComparison.OrdinalIgnoreCase)) return 5;
-        return -1;
+            row.Service.Contains("lưu kho", StringComparison.OrdinalIgnoreCase))
+            return OutputMeasure.StorageDays;
+        return OutputMeasure.Other;
     }
 
     private static List<AreaOutputTotalDto> OutputTotals(List<AreaOutputRowDto> rows)
     {
         if (rows.Count == 0) return [];
-        var groups = rows.GroupBy(r => Measure(r)).ToDictionary(g => g.Key, g => g.ToList());
+        var groups = rows.GroupBy(ClassifyMeasure).ToDictionary(g => g.Key, g => g.ToList());
         var totals = new List<AreaOutputTotalDto>();
-        for (var i = 0; i < Measures.Length; i++)
+        foreach (var (measure, label, unit) in Measures)
         {
-            var (label, unit) = Measures[i];
-            if (groups.TryGetValue(i, out var group))
+            if (groups.TryGetValue(measure, out var group))
                 totals.AddRange(group.GroupBy(r => r.Unit, StringComparer.OrdinalIgnoreCase)
                     .OrderBy(g => g.Key).Select(g => new AreaOutputTotalDto(g.Key, g.Sum(r => r.Quantity), label)));
             else
                 totals.Add(new(unit, 0, label));
         }
-        if (groups.TryGetValue(-1, out var other))
+        if (groups.TryGetValue(OutputMeasure.Other, out var other))
             totals.AddRange(other.GroupBy(r => (r.Service, r.Unit)).OrderBy(g => g.Key.Service).ThenBy(g => g.Key.Unit)
                 .Select(g => new AreaOutputTotalDto(g.Key.Unit, g.Sum(r => r.Quantity), g.Key.Service)));
         return totals;

@@ -699,13 +699,18 @@ function ImportSummary({ result, checked }: { result: AreaImportResult; checked:
   const title = `Đã nhập ${result.createdCount} khu vực, ${result.errorCount} dòng lỗi`;
   const unlocated = result.rows.filter((r) => r.valid && r.note).length;
   const located = unlocated > 0 ? ` ${unlocated} khu vực chưa có tọa độ vì không tìm được từ địa chỉ, chọn vị trí trên bản đồ ở màn hình sửa khu vực.` : '';
+  async function downloadReport() {
+    setReportFailed(false);
+    try {
+      await areaImportApi.report(result.importCode);
+    } catch {
+      setReportFailed(true);
+    }
+  }
+
   const report = (
     <>
-      <button type="button" className="alert__link" onClick={async () => {
-        setReportFailed(false);
-        try { await areaImportApi.report(result.importCode); }
-        catch { setReportFailed(true); }
-      }}>
+      <button type="button" className="alert__link" onClick={downloadReport}>
         Tải báo cáo kết quả
       </button>
       {reportFailed && <p className="area-inline-error" role="alert">Không tải được báo cáo kết quả. Vui lòng thử lại.</p>}

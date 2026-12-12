@@ -10,7 +10,7 @@ namespace QTKD.Application.Features.Outputs;
 
 public sealed partial class OutputService
 {
-    public Task<AreaHandoverOptionsDto> AreaHandoverOptions(Actor actor, Guid areaId, CancellationToken ct)
+    public Task<AreaHandoverOptions> AreaHandoverOptions(Actor actor, Guid areaId, CancellationToken ct)
     {
         RequireAreaManager(actor);
         return repository.AreaHandoverOptions(actor, areaId, Now, ct);

@@ -6,6 +6,7 @@ import { Alert } from '@/components/feedback/Alert';
 import { useToast } from '@/components/feedback/Toast';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { BOARD_ROLES } from '@/constants/roles';
 import { ROUTES } from '@/constants/routes';
 import { formatDateTime, todayIso } from '@/utils/format';
 import { areasApi } from '../api/areasApi';
@@ -59,6 +60,8 @@ export type AreaDetailState = {
 type Operation = { kind: 'staff' } | { kind: 'end-staff'; person: AreaStaff } | { kind: 'services' } | { kind: 'status' };
 
 type TabKey = 'tong-quan' | 'phan-khu-con' | 'dich-vu' | 'nhan-su' | 'bang-gia' | 'hop-dong' | 'ban-giao' | 'lich-su';
+
+const CONTRACT_FILTER_KEYS = ['q', 'status', 'type', 'renewal', 'expiring', 'children', 'page'];
 
 const TABS: { key: TabKey; label: string; group?: AreaRecordGroup }[] = [
   { key: 'tong-quan', label: 'Tổng quan' },
@@ -144,7 +147,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
   // Phân công nhân sự, gán dịch vụ, tạm ngưng: chỉ Trưởng phòng Khai thác (13.1 / 13.3 / 13.4).
   const canManage = can('areas.manage');
   const canHandOver = user?.primaryRole.code === 'TP_KT';
-  const canViewHistory = canHandOver || user?.primaryRole.code === 'GD' || user?.primaryRole.code === 'TGD';
+  const canViewHistory = canHandOver || (user ? BOARD_ROLES.includes(user.primaryRole.code) : false);
 
   // Các lối tắt quản lý mở đúng hộp thoại sau khi Trưởng phòng chọn khu vực từ sidebar.
   const requestedAction = searchParams.get('action');
@@ -403,20 +406,22 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
                     {area.createdAt ? `${area.createdBy} · ${formatDateTime(area.createdAt)}` : 'Chưa có nhật ký tạo (dữ liệu nạp sẵn)'}
                   </span>
                 </div>
-                {canViewHistory && <div className="side-card__item">
-                  <span className="side-card__label">Nhật ký gần nhất (ARE-11)</span>
-                  <span className="side-card__value">
-                    {lastEntry ? (
-                      lastEntry.changes?.length
-                        ? `${lastEntry.action}: ${lastEntry.changes.map((c) => (AREA_FIELD_LABELS[c.field] || c.field).toLowerCase()).join(', ')}`
-                        : `${lastEntry.action}${lastEntry.detail ? ` – ${lastEntry.detail}` : ''}`
-                    ) : area.createdAt ? (
-                      `Tạo mới khu vực lúc ${formatDateTime(area.createdAt)}`
-                    ) : (
-                      'Chưa có nhật ký'
-                    )}
-                  </span>
-                </div>}
+                {canViewHistory && (
+                  <div className="side-card__item">
+                    <span className="side-card__label">Nhật ký gần nhất (ARE-11)</span>
+                    <span className="side-card__value">
+                      {lastEntry ? (
+                        lastEntry.changes?.length
+                          ? `${lastEntry.action}: ${lastEntry.changes.map((c) => (AREA_FIELD_LABELS[c.field] || c.field).toLowerCase()).join(', ')}`
+                          : `${lastEntry.action}${lastEntry.detail ? ` – ${lastEntry.detail}` : ''}`
+                      ) : area.createdAt ? (
+                        `Tạo mới khu vực lúc ${formatDateTime(area.createdAt)}`
+                      ) : (
+                        'Chưa có nhật ký'
+                      )}
+                    </span>
+                  </div>
+                )}
               </section>
             </aside>
           </div>
@@ -443,7 +448,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
       {tab === 'hop-dong' && (
         <>
           <AreaOutputsTab area={area} />
-          <details className="area-contract-lookup" open={['q', 'status', 'type', 'renewal', 'expiring', 'children', 'page'].some((key) => searchParams.has(key))}>
+          <details className="area-contract-lookup" open={CONTRACT_FILTER_KEYS.some((key) => searchParams.has(key))}>
             <summary>Tra cứu hợp đồng tại khu vực</summary>
             <ContractsTab area={area} />
           </details>

@@ -106,7 +106,6 @@ export function AreaOutputsTab({ area }: { area: Area }) {
   const to = query.to || data?.to || '';
   const periods = periodOptions(from, to);
 
-
   return (
     <>
       <div className="area-report-filter area-report-filter--output">
@@ -185,7 +184,7 @@ export function AreaOutputsTab({ area }: { area: Area }) {
 
       {data && data.items.length > 0 && (
         <>
-          <div className="area-output-totals">
+          <div className="summary-cards summary-cards--outputs">
             {data.totals.map((total) => (
               <SummaryCard
                 key={`${total.label}:${total.unit}`}

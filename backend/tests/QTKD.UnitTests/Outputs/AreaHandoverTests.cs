@@ -1,3 +1,4 @@
+using System.Text.Json;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Audit;
 using QTKD.Application.Features.Contracts;
@@ -68,7 +69,7 @@ public sealed class AreaHandoverTests
 
         Assert.Equal(("OUTPUT_LOCKED", 409), (error.Code, error.Status));
         Assert.Equal("Kỳ 11/2026 đã khóa.", FieldErrors(error)["performedAt"]);
-        Assert.Equal(repository.OpenPeriod.VolumePeriodId, error.Details!.GetType().GetProperty("periodId")!.GetValue(error.Details));
+        Assert.Equal(repository.OpenPeriod.VolumePeriodId, Details(error).GetProperty("periodId").GetGuid());
         Assert.Empty(repository.Sources);
     }
 
@@ -158,8 +159,10 @@ public sealed class AreaHandoverTests
         Assert.Equal(403, error.Status);
     }
 
+    private static JsonElement Details(BusinessException error) => JsonSerializer.SerializeToElement(error.Details);
+
     private static Dictionary<string, string> FieldErrors(BusinessException error) =>
-        (Dictionary<string, string>)error.Details!.GetType().GetProperty("fieldErrors")!.GetValue(error.Details)!;
+        Details(error).GetProperty("fieldErrors").Deserialize<Dictionary<string, string>>()!;
 
     private sealed class Clock : TimeProvider
     {
@@ -231,7 +234,7 @@ public sealed class AreaHandoverTests
         public Task<OutputPeriodDetail> Period(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> SourceExists(string kind, string key, CancellationToken ct) => throw new NotSupportedException();
-        public Task<AreaHandoverOptionsDto> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<AreaHandoverOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<AreaOutputSource> AreaSourceEvidence(Actor actor, Guid id, int revision, Guid? areaId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> IsLocked(Guid contractId, string period, CancellationToken ct) => throw new NotSupportedException();
         public Task<VolumePeriod> LockForEntry(Guid contractId, string period, CancellationToken ct) => throw new NotSupportedException();
