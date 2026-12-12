@@ -4,6 +4,7 @@ import type { CurrentUser } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
 import { ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
+import { StatisticTabs } from '@/components/data-table/RecordViews';
 import { Alert } from '@/components/feedback/Alert';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
@@ -20,7 +21,6 @@ import { workspaceMeta } from './WorkQueue';
 import { CodeLink, LOADING, Stack, waitingDays, type LoadState } from './workspaceShared';
 import './AdminWorkspace.css';
 
-const QUEUE_LIMIT = 8;
 const MISSING_MANAGER_PATH = `${ROUTES.departments}?truong-phong=chua-co`;
 
 type QueueType = 'notification' | 'department' | 'account';
@@ -88,7 +88,6 @@ const QUEUE_COLUMNS: Column<QueueRow>[] = [
     width: 110,
     render: (row) => <div className="cell-stack"><span className="queue-wait">{waitingText(row.since)}</span><span className="cell-stack__secondary">Ưu tiên {row.priority}</span></div>,
   },
-  { key: 'action', header: 'Thao tác', width: 160, render: (row) => <ButtonLink to={row.to} variant="secondary">{row.action}</ButtonLink> },
 ];
 
 const USER_COLUMNS: Column<AdminUser>[] = [
@@ -241,18 +240,10 @@ export function AdminWorkspace({ user, forbidden }: { user: CurrentUser; forbidd
         <Block state={queueState} onRetry={retryAll}>
           {() => (
             <>
-              <div className="action-queue__tabs" role="tablist" aria-label="Loại hồ sơ">
-                {tabs.map((tab) => (
-                  <button key={tab.key} type="button" role="tab" aria-selected={tab.key === filter}
-                    className={`action-queue__tab${tab.key === filter ? ' action-queue__tab--active' : ''}`} onClick={() => setFilter(tab.key)}>
-                    {tab.label}
-                    <span className="action-queue__count">{tab.total}</span>
-                  </button>
-                ))}
-              </div>
+              <StatisticTabs label="Loại hồ sơ" selected={filter} onSelect={setFilter}
+                items={tabs.map(tab => ({ value: tab.key, label: tab.label, count: tab.total }))} />
               {incomplete && <div className="pending-records__message"><strong>Một phần dữ liệu chưa tải được</strong><button type="button" className="btn btn--ghost" onClick={retryAll}>Tải lại</button></div>}
-              <p className="queue-group">Cần tôi xử lý <span>Hiển thị tối đa {QUEUE_LIMIT} dòng · {visible.length} hồ sơ</span></p>
-              <DataTable columns={QUEUE_COLUMNS} rows={visible.slice(0, QUEUE_LIMIT)} rowKey={(row) => `${row.type}:${row.key}`} emptyText="Không có mục nào cần xử lý." />
+              <DataTable key={filter} openRowLink columns={QUEUE_COLUMNS} rows={visible} rowKey={(row) => `${row.type}:${row.key}`} paginationUnit="mục" emptyText="Không có mục nào cần xử lý." />
             </>
           )}
         </Block>

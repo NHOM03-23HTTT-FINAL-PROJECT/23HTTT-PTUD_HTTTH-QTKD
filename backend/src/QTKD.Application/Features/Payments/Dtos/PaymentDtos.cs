@@ -98,7 +98,7 @@ public sealed record PaymentVolumeRow(string Code, string CustomerName, string C
 public sealed record PaymentVolumePage(IReadOnlyList<PaymentVolumeRow> Items, int Total, int Page, int PageSize, int Pending, int Done);
 
 /// <summary>Tab: all, processing, approval or issued.</summary>
-public sealed record PaymentListQuery(string? Search = null, string? Period = null, string? Status = null, string? Tab = null, int Page = 1, int PageSize = 20);
+public sealed record PaymentListQuery(string? Search = null, string? Period = null, string? Status = null, string? Tab = null, int Page = 1, int PageSize = 20, string? ContractCode = null, string[]? Statuses = null, string? Sort = null, bool Descending = false);
 
 public sealed record PaymentListRow(Guid Id, string Code, string CustomerName, string ContractCode, string BillingPeriod, decimal TotalAmount,
     int VolumeRevision, int? LatestVolumeRevision, string Status, DateTime UpdatedAt);

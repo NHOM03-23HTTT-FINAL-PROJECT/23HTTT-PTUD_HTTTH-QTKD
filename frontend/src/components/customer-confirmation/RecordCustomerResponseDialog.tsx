@@ -14,7 +14,8 @@ export type ResponseInput = { result: 'Agreed' | 'Disagreed'; responseDate: stri
 
 type Props = {
   hint: string;
-  lastSend: { label: string; detail: string; at: string } | null;
+  width?: number;
+  lastSend: { label: string; detail?: string; at: string; actor?: string; recipient?: string; channel?: string } | null;
   agreedHint: string;
   footer: string;
   save: (input: ResponseInput) => Promise<void>;
@@ -23,7 +24,7 @@ type Props = {
 };
 
 /** Ghi nhận phản hồi của khách hàng; bắt buộc đính kèm tài liệu xác nhận cho cả Đồng ý và Không đồng ý. */
-export function RecordCustomerResponseDialog({ hint, lastSend, agreedHint, footer, save, describeError, onClose }: Props) {
+export function RecordCustomerResponseDialog({ hint, width = 600, lastSend, agreedHint, footer, save, describeError, onClose }: Props) {
   const [result, setResult] = useState<'Agreed' | 'Disagreed'>('Agreed');
   const [date, setDate] = useState(todayIso());
   const [note, setNote] = useState('');
@@ -47,7 +48,7 @@ export function RecordCustomerResponseDialog({ hint, lastSend, agreedHint, foote
   }
 
   return (
-    <Dialog title="Ghi nhận phản hồi của khách hàng" width={600} initialFocus="last" onClose={() => { if (!busy) onClose(); }}
+    <Dialog title="Ghi nhận phản hồi của khách hàng" width={width} className="customer-confirmation-dialog" initialFocus="last" onClose={() => { if (!busy) onClose(); }}
       actions={<><Button variant="secondary" onClick={onClose} disabled={busy}>Hủy</Button><Button onClick={submit} disabled={busy}>Lưu phản hồi</Button></>}>
       <div className="dialog__body price-dialog">
         <p className="price-card__hint">{hint}</p>
@@ -58,17 +59,22 @@ export function RecordCustomerResponseDialog({ hint, lastSend, agreedHint, foote
         )}
         {lastSend && (
           <div className="contract-info">
-            <p className="contract-info__title"><Icon name="lock" /> Lịch sử gửi, phản hồi</p>
+            <p className="contract-info__title"><Icon name="lock" /> Lần gửi gần nhất</p>
             <dl>
-              <div><dt>{lastSend.label}</dt><dd>{formatDateTime(lastSend.at)} · {lastSend.detail}</dd></div>
+              <div><dt>Lần gửi</dt><dd>{lastSend.label}</dd></div>
+              <div><dt>Thời điểm gửi</dt><dd>{formatDateTime(lastSend.at)}</dd></div>
+              {lastSend.actor && <div><dt>Người gửi</dt><dd>{lastSend.actor}</dd></div>}
+              {lastSend.channel && <div><dt>Kênh gửi</dt><dd>{lastSend.channel}</dd></div>}
+              {lastSend.recipient && <div><dt>Người nhận</dt><dd>{lastSend.recipient}</dd></div>}
+              {lastSend.detail && <div><dt>Chi tiết</dt><dd>{lastSend.detail}</dd></div>}
               <div><dt>Phản hồi</dt><dd>Chưa có</dd></div>
             </dl>
           </div>
         )}
-        <div className="scope-cards">
+        <div className="customer-confirmation-options">
           {([['Agreed', 'Đồng ý', agreedHint], ['Disagreed', 'Không đồng ý', 'Khách hàng đề nghị điều chỉnh; cần chỉnh sửa và gửi lại.']] as const).map(([value, label, text]) => (
-            <label key={value} className={`scope-card${result === value ? ' scope-card--on' : ''}`}>
-              <input type="radio" name="result" checked={result === value} onChange={() => setResult(value)} />
+            <label key={value} className={`customer-confirmation-option${result === value ? ' customer-confirmation-option--on' : ''}`}>
+              <input type="radio" name="result" disabled={busy} checked={result === value} onChange={() => setResult(value)} />
               <span><strong>{label}</strong><small>{text}</small></span>
             </label>
           ))}
@@ -78,7 +84,7 @@ export function RecordCustomerResponseDialog({ hint, lastSend, agreedHint, foote
           <span className="field__label">Tài liệu xác nhận<span className="field__required">*</span></span>
           {file && (
             <p className="price-attach">
-              <Icon name="file" /> {file.name} · {formatFileSize(file.size)}
+              <Icon name="file" /> <span className="customer-confirmation-file"><strong>{file.name}</strong><small>{formatFileSize(file.size)}</small></span>
               <button type="button" className="price-remove" aria-label="Bỏ tệp" onClick={() => setFile(null)}><Icon name="x" /></button>
             </p>
           )}

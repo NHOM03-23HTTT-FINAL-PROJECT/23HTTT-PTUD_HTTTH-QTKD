@@ -23,6 +23,11 @@ namespace QTKD.Infrastructure.Repositories;
 /// <summary>Submission checks and writes: pending cancellation, inactive areas, sales reviewer, first approval round, notice and audit.</summary>
 public partial class ContractRepository
 {
+    public Task<bool> HasPriceListAsync(Guid contractId, CancellationToken ct) =>
+        db.Set<PriceList>().AnyAsync(price => price.ContractId == contractId &&
+            price.Status != PriceListStatus.Cancelled && price.Status != PriceListStatus.Rejected &&
+            price.Status != PriceListStatus.Expired && price.Status != PriceListStatus.Superseded, ct);
+
     public Task<bool> HasPendingCancellationAsync(Guid contractId, CancellationToken ct) =>
         CancellationRequests.AnyAsync(r => r.ContractId == contractId && (r.Status == "pending-sales" || r.Status == "pending-board"), ct);
 

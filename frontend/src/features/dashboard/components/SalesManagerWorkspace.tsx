@@ -15,20 +15,14 @@ import { salesDashboardApi, type SalesManagerDashboard } from '../api/salesDashb
 import type { StatItem } from '../types/dashboard';
 import { ActivityCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
 import { SuspendedAreasCard } from './SuspendedAreasCard';
-import { FirstTaskCard, TaskQueueCard, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
 import { documentBreakdown } from './workspaceShared';
 
 type StatusRow = SalesManagerDashboard['contractsByStatus'][number];
 
 const STATUS_COLUMNS: Column<StatusRow>[] = [
   { key: 'status', header: 'Trạng thái', render: (row) => <StatusBadge {...CONTRACT_STATUS_BADGE[row.status as ContractStatus]} /> },
-  { key: 'count', header: 'Số hợp đồng', width: 160, render: (row) => <strong>{row.count}</strong> },
-  {
-    key: 'open',
-    header: 'Mở danh sách',
-    width: 160,
-    render: (row) => <ButtonLink to={`${ROUTES.contracts}?status=${row.status}`} variant="ghost">Xem danh sách</ButtonLink>,
-  },
+  { key: 'count', header: 'Số hợp đồng', width: 160, render: (row) => <Link to={`${ROUTES.contracts}?status=${row.status}`}>{row.count}</Link> },
 ];
 
 const DECISION_COLUMNS: Column<CustomerStatusDecisionItem>[] = [
@@ -83,7 +77,7 @@ function PendingRenewalsCard() {
       {failed ? <p className="pending-records__message">Không tải được đề xuất gia hạn.</p>
         : rows === null ? <p className="pending-records__message">Đang tải…</p>
         : rows.length === 0 ? <p className="pending-records__message">Không có đề xuất gia hạn chờ quyết định.</p>
-        : <DataTable columns={RENEWAL_COLUMNS} rows={rows} rowKey={(row) => row.code} />}
+        : <DataTable openRowLink columns={RENEWAL_COLUMNS} rows={rows} rowKey={(row) => row.code} />}
     </TableCard>
   );
 }
@@ -123,17 +117,11 @@ export function SalesManagerWorkspace({ user, forbidden }: { user: CurrentUser; 
         <>
           <StatGrid stats={stats} />
           <FirstTaskCard task={data.tasks[0]} />
-          <TaskQueueCard
-            tasks={data.tasks}
-            types={['Contract', 'Appendix', 'PriceList', 'CancelRequest', 'WithdrawalRequest']}
-            showAssignment
-            viewAllTo={ROUTES.approvalSales}
-          />
-          <WaitingCard rows={data.waiting} />
+          <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
           <div className="dash-main">
             <div className="dash-main__primary">
               <TableCard title="Hợp đồng của phòng theo trạng thái" subtitle="Mỗi số mở danh sách đã lọc" viewAllTo={ROUTES.contracts}>
-                <DataTable columns={STATUS_COLUMNS} rows={data.contractsByStatus} rowKey={(row) => row.status} />
+                <DataTable openRowLink columns={STATUS_COLUMNS} rows={data.contractsByStatus} rowKey={(row) => row.status} />
               </TableCard>
               <PendingRenewalsCard />
               <RecentDecisionsCard user={user} />

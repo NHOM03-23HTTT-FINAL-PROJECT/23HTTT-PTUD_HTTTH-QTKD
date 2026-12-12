@@ -9,4 +9,5 @@ public sealed class ContractItem
     public Guid ServiceId { get; set; }
     public Guid? AreaId { get; set; }
     public string AreaNameSnapshot { get; set; } = "";
+    public decimal? EstimatedQuantity { get; set; }
 }

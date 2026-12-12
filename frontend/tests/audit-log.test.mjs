@@ -19,7 +19,7 @@ test('customer audit actions and entity types have readable labels', () => {
 const filters = (patch) => ({ ...EMPTY_AUDIT_FILTERS, ...patch });
 
 test('blank date fields are not sent so the server applies its default window (A4, A1)', () => {
-  assert.equal(buildAuditQuery(filters({})), 'page=1&pageSize=20');
+  assert.equal(buildAuditQuery(filters({})), 'page=1&pageSize=10');
 });
 
 test('local calendar days become UTC instants: start of the first day, end of the last day', () => {

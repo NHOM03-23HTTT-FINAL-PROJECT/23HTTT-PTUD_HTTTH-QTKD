@@ -1,15 +1,14 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
-import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Alert } from '@/components/feedback/Alert';
 import { useToast } from '@/components/feedback/Toast';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import { formatDateTime } from '@/utils/format';
+import { formatDate, formatDateTime, formatTime } from '@/utils/format';
 import { newPaymentIdempotencyKey, paymentsApi } from '../api/paymentsApi';
-import type { PaymentDeliveryView, PaymentDetail, PaymentSignatureCheckView } from '../types/payment';
+import type { PaymentDeliveryView, PaymentDetail } from '../types/payment';
 import { paymentError } from '../utils/paymentFormat';
 import { PaymentCard } from './PaymentParts';
 
@@ -225,13 +224,18 @@ export function PaymentSignedInspectionSection({
   const canIssue = !!check?.canIssue && !!check.sessionId && !!check.signedFileId && !!check.signedFileSha256 && !fileError;
   const latestApprovedRound = statement.approval?.rounds.find((r) => r.result === 'Completed');
 
-  async function handleViewSignedFile() {
+  async function handleSignedFile(download: boolean) {
     setOpeningFile(true);
     setFileError('');
     try {
-      const blob = await paymentsApi.openSignedFile(statement.code, false, check?.signedFileId);
+      const blob = await paymentsApi.openSignedFile(statement.code, download, check?.signedFileId);
       const url = URL.createObjectURL(blob);
-      window.open(url, '_blank', 'noopener,noreferrer');
+      if (download) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = check?.signedFileName || statement.code;
+        link.click();
+      } else window.open(url, '_blank', 'noopener,noreferrer');
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (failure) {
       setFileError(paymentError(failure));
@@ -277,41 +281,6 @@ export function PaymentSignedInspectionSection({
     }
   }
 
-  const columns: Column<PaymentSignatureCheckView>[] = [
-    {
-      key: 'party',
-      header: 'Bên',
-      render: (row) =>
-        row.party === 'company'
-          ? row.organization.startsWith('Công ty')
-            ? row.organization
-            : `Công ty · ${row.organization}`
-          : row.organization.startsWith('Khách hàng')
-            ? row.organization
-            : `Khách hàng · ${row.organization}`,
-    },
-    {
-      key: 'signer',
-      header: 'Người ký',
-      width: 200,
-      render: (row) => row.signerName,
-    },
-    {
-      key: 'detail',
-      header: 'Chứng thư',
-      width: 220,
-      render: (row) => row.detail,
-    },
-    {
-      key: 'valid',
-      header: 'Kết quả',
-      width: 200,
-      render: (row) => (
-        <StatusBadge label={row.valid ? 'Hợp lệ' : 'Không hợp lệ'} tone={row.valid ? 'success' : 'danger'} />
-      ),
-    },
-  ];
-
   const hasE5Blocker =
     !!check &&
     !check.fileLoadError &&
@@ -325,8 +294,30 @@ export function PaymentSignedInspectionSection({
 
   return (
     <>
+      <div className="signing-workspace__layout">
+      <div className="signing-workspace__column">
+      <section className="signing-workspace__section">
+        <div className="signing-workspace__heading"><h2>Kết quả ký kết</h2></div>
+        <div className="signing-workspace__parties">
+          {(['company', 'customer'] as const).map(party => {
+            const signature = signatures.find(item => item.party === party);
+            return <div key={party}>
+              <h3><Icon name={party === 'company' ? 'building' : 'users'} size={16} />
+                {party === 'company' ? 'Bên công ty' : 'Bên khách hàng'}</h3>
+              <StatusBadge label={signature ? signature.valid ? 'Hợp lệ' : 'Không hợp lệ' : 'Chưa có dữ liệu'}
+                tone={signature ? signature.valid ? 'success' : 'danger' : 'neutral'} />
+              <dl className="signing-workspace__facts signing-workspace__facts--stack">
+                <div><dt>Người ký</dt><dd>{signature?.signerName || '—'}</dd></div>
+                <div><dt>Thời điểm ký</dt><dd>{signature?.signedAt ? formatDateTime(signature.signedAt) : '—'}</dd></div>
+                {signature?.detail && <div><dt>Bằng chứng ký</dt><dd>{signature.detail}</dd></div>}
+              </dl>
+            </div>;
+          })}
+        </div>
+      </section>
+
       {!hasE5Blocker && (
-        <PaymentCard title="Bản đã ký" subtitle={fileSubtitle}>
+        <PaymentCard title="Tài liệu đã ký" subtitle={fileSubtitle}>
           <div className="pay-file-row">
             <div className="pay-file-row__info">
               <Icon name="file" />
@@ -347,28 +338,41 @@ export function PaymentSignedInspectionSection({
                 Thử lại
               </Button>
             ) : (
-              <Button variant="secondary" disabled={openingFile || !check?.signedFileId} onClick={handleViewSignedFile}>
-                {openingFile ? 'Đang mở…' : fileError ? 'Thử lại' : 'Xem tài liệu'}
-              </Button>
+              <div className="signing-workspace__file-actions">
+                <Button variant="ghost" className="btn--icon" aria-label="Xem tài liệu" title="Xem tài liệu"
+                  disabled={openingFile || !check?.signedFileId} onClick={() => void handleSignedFile(false)}><Icon name="eye" size={16} /></Button>
+                <Button variant="ghost" className="btn--icon" aria-label="Tải tài liệu" title="Tải tài liệu"
+                  disabled={openingFile || !check?.signedFileId} onClick={() => void handleSignedFile(true)}><span aria-hidden="true">↓</span></Button>
+              </div>
             )}
           </div>
         </PaymentCard>
       )}
 
-      <PaymentCard
-        title="Kiểm tra chữ ký"
-        subtitle="Đối chiếu người ký và hiệu lực chữ ký của từng bên trên bản đã ký"
-        className="pay-card--table pay-card--signatures"
-      >
-        <DataTable
-          columns={columns}
-          rows={signatures}
-          rowKey={(row) => `${row.party}-${row.signerEmail ?? row.signerName}`}
-          emptyText="Chưa có dữ liệu bằng chứng ký điện tử."
-          rowClassName={(row) => (row.valid ? undefined : 'pay-row--danger')}
-        />
-      </PaymentCard>
-
+        <section className="signing-workspace__section">
+          <div className="signing-workspace__heading"><h2>Lịch sử ký kết</h2></div>
+          {signatures.some(signature => signature.signedAt) ? <ol className="contract-history">
+            {[...signatures].sort((a, b) => (b.signedAt || '').localeCompare(a.signedAt || '')).map(signature => signature.signedAt && (
+              <li key={signature.party}>
+                <span className="contract-history__node"><Icon name="check" size={14} /></span>
+                <time className="contract-history__time" dateTime={signature.signedAt}><strong>{formatTime(signature.signedAt)}</strong><span>{formatDate(signature.signedAt)}</span></time>
+                <div className="contract-history__content"><strong>{signature.party === 'company' ? 'Công ty đã ký' : 'Khách hàng đã ký'}</strong></div>
+                <span className="contract-history__meta">{signature.signerName || '—'}</span>
+              </li>
+            ))}
+          </ol> : <p>Chưa có mốc thời gian ký.</p>}
+        </section>
+      </div>
+      <aside className="signing-workspace__column" aria-label="Thông tin bổ trợ">
+        <section className="signing-workspace__section">
+          <div className="signing-workspace__heading"><h2>Phiên ký</h2></div>
+          {check?.sessionId ? <dl className="signing-workspace__facts signing-workspace__facts--stack">
+            <div><dt>Mã phiên</dt><dd>{check.sessionId}</dd></div>
+            <div><dt>Phiên bản đã ký</dt><dd>{check.signedVersion ?? '—'}</dd></div>
+          </dl> : <p>Chưa có thông tin phiên ký.</p>}
+        </section>
+      </aside>
+      </div>
       {issueError && (
         <Alert
           tone="danger"

@@ -67,8 +67,13 @@ public sealed class ContractSubmissionServiceTests
         Assert.Equal(["Khu vực thực hiện của \"Kho bãi\"", "Tệp hợp đồng hoặc tài liệu đính kèm (ít nhất 1 tệp)"], Items(error));
 
         repository.Current = Contract(items: []);
+        repository.HasPriceList = false;
         var empty = await Assert.ThrowsAsync<BusinessException>(() => Service().SubmitCheck(actor, "HD-1", default));
-        Assert.Equal(["Ít nhất một hạng mục dịch vụ"], Items(empty));
+        Assert.Equal(["Ít nhất một hạng mục dịch vụ", "Ít nhất một bảng giá của hợp đồng"], Items(empty));
+
+        repository.Current = Contract();
+        var submit = await Assert.ThrowsAsync<BusinessException>(() => Service().Submit(actor, "HD-1", "no-price", default));
+        Assert.Equal(["Ít nhất một bảng giá của hợp đồng"], Items(submit));
     }
 
     [Fact]
@@ -254,6 +259,8 @@ public sealed class ContractSubmissionServiceTests
     {
         public ContractRecord? Current;
         public bool PendingCancellation;
+        public bool HasPriceList = true;
+        public Task<bool> HasPriceListAsync(Guid contractId, CancellationToken ct) => Task.FromResult(HasPriceList);
         public IReadOnlyList<string> InactiveAreas = [];
         public SalesReviewer? Reviewer = new(Guid.NewGuid(), "TP KD");
         public int RoundNo = 1;

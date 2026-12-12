@@ -15,7 +15,7 @@ import { KIND_LABELS, RECORD_LABELS } from '../utils/notificationTarget';
 import './Notifications.css';
 
 const PANEL_PAGE_SIZE = 10;
-const PAGE_SIZES = [10, 20, 50] as const;
+const PAGE_SIZES = [10] as const;
 const FILTERS: { key: NotificationFilter; label: string }[] = [
   { key: 'all', label: 'Tất cả' },
   { key: 'unread', label: 'Chưa đọc' },
@@ -43,7 +43,7 @@ export function NotificationInbox(props: InboxProps) {
   const open = useOpenNotification();
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<number>(isPanel ? PANEL_PAGE_SIZE : 20);
+  const [pageSize, setPageSize] = useState<number>(isPanel ? PANEL_PAGE_SIZE : PAGE_SIZES[0]);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [reload, setReload] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);

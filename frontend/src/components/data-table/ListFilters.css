@@ -1,0 +1,92 @@
+.list-filters {
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  gap: 12px;
+  padding: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+}
+
+.list-filters__search-row,
+.list-filters__options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.list-filters__options { flex: none; white-space: nowrap; }
+.list-filters__search-row { flex: 1 0 216px; max-width: 520px; }
+.list-filters > .btn { flex-shrink: 0; }
+
+.list-filters__search-row > :first-child {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: 520px;
+}
+
+.list-filter { position: relative; }
+
+.list-filter > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.list-filter > summary::-webkit-details-marker { display: none; }
+
+.list-filter__choices {
+  position: fixed;
+  z-index: 12;
+  top: calc(100% + 4px);
+  left: 0;
+  width: max-content;
+  min-width: 160px;
+  max-width: min(280px, 80vw);
+  max-height: 240px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 12%);
+}
+
+.list-filter__choices label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.list-filter__choices label:hover { background: var(--bg-subtle); }
+.list-filter__choices input { accent-color: var(--accent-strong); }
+
+.list-filter__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+}
+
+.list-filter__option:hover,
+.list-filter__option[aria-pressed='true'] { background: var(--bg-subtle); }

@@ -1,5 +1,8 @@
+import { CheckboxFilter, ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
+import { groupRecords, QuickPreview } from '@/components/data-table/RecordViews';
+import { ContractWorkspaceTabs } from '../components/ContractWorkspaceTabs';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
@@ -26,7 +29,7 @@ import type { ContractProgressState } from './ContractProgressPage';
 import './Contracts.css';
 import '@/features/customers/pages/CustomerRecords.css';
 
-const PAGE_SIZES = [10, 20] as const;
+const PAGE_SIZES = [10] as const;
 
 const SCOPE_COPY: Record<ContractScope, { title: string; subtitle: string }> = {
   own: { title: 'Hợp đồng của tôi', subtitle: 'Chỉ gồm hợp đồng bạn phụ trách.' },
@@ -43,13 +46,27 @@ const SCOPE_COPY: Record<ContractScope, { title: string; subtitle: string }> = {
 
 export type ContractListVariant = 'all' | 'revision' | 'tracking';
 
+const SORT_KEYS = ['code', 'title', 'documentType', 'customer', 'period', 'days', 'status', 'renewal', 'owner'];
+
 function readQuery(params: URLSearchParams, variant: ContractListVariant): ContractListQuery {
   const size = Number(params.get('size'));
+  const isDocumentType = (value: string | null): value is 'contract' | 'appendix' => value === 'contract' || value === 'appendix';
+  const legacyDocument = params.get('document');
+  const documents = params.getAll('documents').filter(isDocumentType);
+  if (!documents.length && isDocumentType(legacyDocument)) documents.push(legacyDocument);
   return {
-    documentType: variant === 'tracking' ? 'contract' : (['contract', 'appendix'].includes(params.get('document') ?? '') ? params.get('document') as 'contract' | 'appendix' : 'all'),
+    documents: variant === 'tracking' ? [] : documents,
+    documentType: variant === 'tracking' ? 'contract' : documents.length === 1 ? documents[0] : 'all',
     keyword: params.get('q') ?? '',
     status:
       variant === 'revision' ? 'revision-requested' : ((params.get('status') ?? '') as ContractStatusFilter | ''),
+    statuses: variant === 'revision' ? [] : params.getAll('statuses'),
+    areaCodes: params.getAll('areaCodes'),
+    contractTypes: params.getAll('contractTypes'),
+    ownerIds: params.getAll('ownerIds'),
+    renewalStatuses: params.getAll('renewalStatuses'),
+    sort: SORT_KEYS.find(key => key === params.get('sort')),
+    descending: params.get('descending') === 'true',
     areaCode: params.get('area') ?? '',
     contractType: params.get('type') ?? '',
     ownerId: params.get('owner') ?? '',
@@ -70,6 +87,13 @@ function toParams(query: ContractListQuery, variant: ContractListVariant): URLSe
   if (query.status === 'expiring' && query.renewalStatus) params.set('renewal', query.renewalStatus);
   if (query.page > 1) params.set('page', String(query.page));
   if (query.size !== PAGE_SIZES[0]) params.set('size', String(query.size));
+  for (const key of ['documents', 'statuses', 'areaCodes', 'contractTypes', 'ownerIds', 'renewalStatuses'] as const) {
+    for (const value of query[key] ?? []) params.append(key, value);
+  }
+  if (query.sort) {
+    params.set('sort', query.sort);
+    if (query.descending) params.set('descending', 'true');
+  }
   return params;
 }
 
@@ -106,7 +130,7 @@ function columns(highlight?: string, trackingFrom?: string): Column<ContractList
       render: (row) => (
         <span className="contract-list__stack">
           <span>{row.title}</span>
-          <small>{row.documentType === 'appendix' ? 'Phụ lục hợp đồng' : row.contractType}</small>
+          {row.documentType !== 'appendix' && <small>{row.contractType}</small>}
         </span>
       ),
     },
@@ -114,7 +138,7 @@ function columns(highlight?: string, trackingFrom?: string): Column<ContractList
       key: 'documentType',
       header: 'Loại hồ sơ',
       width: 130,
-      render: (row) => row.documentType === 'appendix' ? 'Phụ lục hợp đồng' : 'Hợp đồng',
+      render: (row) => row.documentType === 'appendix' ? 'Phụ lục' : 'Hợp đồng',
     },
     {
       key: 'customer',
@@ -126,12 +150,6 @@ function columns(highlight?: string, trackingFrom?: string): Column<ContractList
           <small>{row.customerCode}</small>
         </span>
       ),
-    },
-    {
-      key: 'parent',
-      header: 'Hợp đồng gốc',
-      width: 135,
-      render: (row) => row.parentCode ? <Link to={ROUTES.contractDetail(row.parentCode)}>{row.parentCode}</Link> : '—',
     },
     {
       key: 'period',
@@ -154,26 +172,10 @@ function columns(highlight?: string, trackingFrom?: string): Column<ContractList
             label={CONTRACT_STATUS_BADGE[row.status].label}
             tone={CONTRACT_STATUS_BADGE[row.status].tone}
           />
-          {row.stepLabel && <small>Bước: {row.stepLabel}</small>}
         </span>
       ),
     },
     { key: 'owner', header: 'Người phụ trách', width: 140, render: (row) => row.ownerName },
-    {
-      key: 'actions',
-      header: '',
-      width: 70,
-      align: 'end',
-      render: (row) => (
-        <Link
-          {...rowLink(row.code, trackingFrom, row.documentType)}
-          className="btn btn--ghost"
-          aria-label={trackingFrom ? `Xem tiến độ ${row.code}` : `Xem ${row.code}`}
-        >
-          Xem
-        </Link>
-      ),
-    },
   ];
 }
 
@@ -181,7 +183,7 @@ function expiringColumns(backTo: string): Column<ContractListItem>[] {
   const state: ContractDetailState = { backTo };
   return [
     {
-      key: 'contract',
+      key: 'code',
       header: 'Hợp đồng',
       render: (row) => (
         <span className="contract-list__stack">
@@ -216,8 +218,11 @@ function expiringColumns(backTo: string): Column<ContractListItem>[] {
       key: 'days',
       header: 'Còn lại',
       width: 100,
-      render: (row) => row.daysRemaining != null &&
-        <StatusBadge label={`${row.daysRemaining} ngày`} tone={row.daysRemaining <= 14 ? 'warning' : 'info'} />,
+      render: (row) => row.daysRemaining == null ? '—' : <div className="record-deadline">
+        <StatusBadge label={row.daysRemaining === 0 ? 'Hết hạn hôm nay' : row.daysRemaining > 0
+          ? `Còn ${row.daysRemaining} ngày` : `Quá hạn ${-row.daysRemaining} ngày`}
+          tone={row.daysRemaining <= 14 ? 'warning' : 'info'} />
+      </div>,
     },
     {
       key: 'status',
@@ -246,6 +251,9 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
   const { user, can } = useAuth();
   const { endSession } = useSession();
   const location = useLocation();
+  const navigate = useNavigate();
+  const [selectedCode, setSelectedCode] = useState<string>();
+  const [groupBy, setGroupBy] = useState<'none' | 'customer' | 'type'>('none');
   const cancelled = (location.state as ContractListState | null)?.cancelled;
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => readQuery(searchParams, variant), [searchParams, variant]);
@@ -318,10 +326,11 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
     setDraft('');
     setRetryCount(0);
     // Clearing filters keeps the user on the expiring view.
-    setSearchParams(new URLSearchParams(expiring ? { status: 'expiring' } : {}));
+    setSearchParams(toParams({ ...readQuery(new URLSearchParams(expiring ? { status: 'expiring' } : {}), variant), sort: query.sort, descending: query.descending }, variant));
   }
 
   const shown = state.kind === 'ok' ? state.result : state.kind === 'loading' ? lastResult.current : null;
+  const selected = shown?.items.find(row => row.code === selectedCode);
   const scope = shown?.scope ?? 'own';
   const expiring = query.status === 'expiring';
   const title = expiring
@@ -340,8 +349,8 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
         : SCOPE_COPY[scope].subtitle;
   const activeFilters = [
     query.documentType && query.documentType !== 'all' && variant !== 'tracking' && !expiring && {
-      key: 'document', label: query.documentType === 'appendix' ? 'Phụ lục hợp đồng' : 'Hợp đồng',
-      clear: () => update({ documentType: 'all' }),
+      key: 'document', label: query.documentType === 'appendix' ? 'Phụ lục' : 'Hợp đồng',
+      clear: () => update({ documentType: 'all', documents: [] }),
     },
     query.keyword && {
       key: 'keyword',
@@ -377,6 +386,9 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
       label: `Gia hạn: ${RENEWAL_FILTER_OPTIONS.find((option) => option.value === query.renewalStatus)?.label}`,
       clear: () => update({ renewalStatus: '' }),
     },
+    ...([['statuses', 'Trạng thái'], ['areaCodes', 'Khu vực'], ['contractTypes', 'Loại hợp đồng'],
+      ['ownerIds', 'Người phụ trách'], ['renewalStatuses', 'Gia hạn']] as const).map(([key, label]) =>
+      !!query[key]?.length && { key, label: label + ' (' + query[key]!.length + ')', clear: () => update({ [key]: [] }) }),
   ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
 
   const narrowed = activeFilters.some((filter) => !(expiring && filter.key === 'status'));
@@ -397,30 +409,13 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
         </div>
         {can('contracts.create') && (
           <div className="page-header__actions">
-            <ButtonLink to={ROUTES.contractCreate}>+ Tạo hợp đồng</ButtonLink>
+            <ButtonLink to={ROUTES.contractCreate}><Icon name="file-plus" size={16} /> Tạo hợp đồng</ButtonLink>
           </div>
         )}
       </div>
 
-      {variant === 'all' && (scope === 'own' || scope === 'department') && (
-        <div className="profile-tabs" role="tablist" aria-label="Nhóm hợp đồng">
-          {([['', 'Tất cả hồ sơ'], ['expiring', 'Sắp hết hạn (30 ngày)']] as const).map(([status, label]) => {
-            const selected = expiring === (status === 'expiring');
-            return (
-              <button
-                key={status}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                className={selected ? 'profile-tabs__tab profile-tabs__tab--active' : 'profile-tabs__tab'}
-                onClick={() => setSearchParams(new URLSearchParams(status ? { status } : {}))}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {variant !== 'tracking' && <ContractWorkspaceTabs active={variant === 'revision' ? 'revision' : expiring ? 'expiring' : 'all'}
+        showExpiring={variant === 'revision' || scope === 'own' || scope === 'department'} />}
 
       {cancelled && (
         <Alert tone="success" title="Hủy hồ sơ thành công">
@@ -442,100 +437,39 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
           Danh sách hợp đồng vẫn tải độc lập. Hãy thử lại để lấy danh mục khu vực và loại hợp đồng.
         </Alert>
       )}
-      <form className="contract-filters" role="search" onSubmit={handleSearch}>
-        {variant !== 'tracking' && !expiring && (
-          <label className="contract-filters__select">
-            <span className="visually-hidden">Loại hồ sơ</span>
-            <select value={query.documentType ?? 'all'} onChange={(event) => update({ documentType: event.target.value as 'all' | 'contract' | 'appendix' })}>
-              <option value="all">Hợp đồng và phụ lục</option>
-              <option value="contract">Hợp đồng</option>
-              <option value="appendix">Phụ lục hợp đồng</option>
-            </select>
-            <Icon name="chevron" />
-          </label>
-        )}
+      <ListFilters onSearch={handleSearch} search={
         <label className="contract-filters__search">
           <Icon name="search" />
           <span className="visually-hidden">Từ khóa</span>
-          <input
-            type="search"
-            value={draft}
-            maxLength={100}
-            placeholder="Tìm theo mã, tiêu đề hoặc khách hàng"
-            onChange={(event) => setDraft(event.target.value)}
-          />
+          <input type="search" value={draft} maxLength={100} placeholder="Tìm theo mã, tiêu đề hoặc khách hàng"
+            onChange={event => setDraft(event.target.value)} />
         </label>
-        {variant !== 'revision' && (
-          <label className="contract-filters__select">
-            <span className="visually-hidden">Trạng thái</span>
-            <select
-              value={query.status}
-              onChange={(event) => update({ status: event.target.value as ContractStatusFilter | '' })}
-            >
-              <option value="">Tất cả trạng thái</option>
-              {CONTRACT_STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <Icon name="chevron" />
-          </label>
-        )}
-        <label className="contract-filters__select">
-          <span className="visually-hidden">Khu vực thực hiện</span>
-          <select value={query.areaCode} onChange={(event) => update({ areaCode: event.target.value })}>
-            <option value="">Tất cả khu vực thực hiện</option>
-            {filterOptions.areas.map((area) => (
-              <option key={area.code} value={area.code}>
-                {'— '.repeat(area.level - 1)}
-                {area.code} · {area.name}
-              </option>
-            ))}
-          </select>
-          <Icon name="chevron" />
-        </label>
-        <label className="contract-filters__select">
-          <span className="visually-hidden">Loại hợp đồng</span>
-          <select
-            value={query.contractType}
-            onChange={(event) => update({ contractType: event.target.value })}
-          >
-            <option value="">Tất cả loại hợp đồng</option>
-            {filterOptions.contractTypes.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-          <Icon name="chevron" />
-        </label>
-        {scope === 'department' && (
-          <label className="contract-filters__select">
-            <span className="visually-hidden">Người phụ trách</span>
-            <select value={query.ownerId} onChange={(event) => update({ ownerId: event.target.value })}>
-              <option value="">Tất cả nhân viên</option>
-              {filterOptions.owners.map((owner) => (
-                <option key={owner.id} value={owner.id}>{owner.name}</option>
-              ))}
-            </select>
-            <Icon name="chevron" />
-          </label>
-        )}
-        {expiring && (
-          <label className="contract-filters__select">
-            <span className="visually-hidden">Tình trạng gia hạn</span>
-            <select value={query.renewalStatus} onChange={(event) => update({ renewalStatus: event.target.value as RenewalStatus | '' })}>
-              <option value="">Tất cả tình trạng gia hạn</option>
-              {RENEWAL_FILTER_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-            <Icon name="chevron" />
-          </label>
-        )}
-        <Button type="submit">Tìm kiếm</Button>
-      </form>
+      }>
+        {variant !== 'tracking' && !expiring && <CheckboxFilter label="Loại hồ sơ"
+          options={[{ value: 'contract', label: 'Hợp đồng' }, { value: 'appendix', label: 'Phụ lục' }]}
+          value={query.documents?.length ? query.documents : query.documentType === 'all' || !query.documentType ? [] : [query.documentType]}
+          onChange={values => update({ documents: values, documentType: values.length === 1 ? values[0] as 'contract' | 'appendix' : 'all' })} />}
+        {variant !== 'revision' && !expiring && <CheckboxFilter label="Trạng thái"
+          options={CONTRACT_STATUS_OPTIONS.filter(option => option.value !== 'expiring')} value={query.statuses?.length ? query.statuses : query.status ? [query.status] : []}
+          onChange={statuses => update({ statuses, status: '' })} />}
+        <CheckboxFilter label="Khu vực thực hiện"
+          options={filterOptions.areas.map(area => ({ value: area.code, label: area.name }))}
+          value={query.areaCodes?.length ? query.areaCodes : query.areaCode ? [query.areaCode] : []}
+          onChange={areaCodes => update({ areaCodes, areaCode: '' })} />
+        <CheckboxFilter label="Loại hợp đồng" options={filterOptions.contractTypes.map(type => ({ value: type, label: type }))}
+          value={query.contractTypes?.length ? query.contractTypes : query.contractType ? [query.contractType] : []}
+          onChange={contractTypes => update({ contractTypes, contractType: '' })} />
+        {scope === "department" && <CheckboxFilter label="Người phụ trách"
+          options={filterOptions.owners.map(owner => ({ value: owner.id, label: owner.name }))}
+          value={query.ownerIds?.length ? query.ownerIds : query.ownerId ? [query.ownerId] : []}
+          onChange={ownerIds => update({ ownerIds, ownerId: '' })} />}
+        {expiring && <CheckboxFilter label="Tình trạng gia hạn" options={RENEWAL_FILTER_OPTIONS}
+          value={query.renewalStatuses?.length ? query.renewalStatuses : query.renewalStatus ? [query.renewalStatus] : []}
+          onChange={renewalStatuses => update({ renewalStatuses, renewalStatus: '' })} />}
+        {variant !== 'tracking' && <SingleChoiceFilter label="Nhóm theo" value={groupBy} onChange={setGroupBy} options={[
+          { value: 'none', label: 'Dạng bảng' }, { value: 'customer', label: 'Nhóm theo khách hàng' }, { value: 'type', label: 'Nhóm theo loại hồ sơ' },
+        ]} />}
+      </ListFilters>
 
       {activeFilters.length > 0 && (
         <div className="contract-chips" aria-label="Điều kiện đang áp dụng">
@@ -613,14 +547,35 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
           </div>
         )}
         {shown && state.kind !== 'error' && state.kind !== 'forbidden' && shown.total > 0 && (
-          <DataTable
+          <div className="record-preview-layout"><div>
+          {(groupBy === 'none' || variant === 'tracking' ? [{ key: '', items: shown.items }]
+            : groupRecords(shown.items, row => groupBy === 'customer' ? row.customerName : row.documentType === 'appendix' ? 'Phụ lục' : 'Hợp đồng')).map(group => {
+            const table = <DataTable paginate={false}
+            sortableKeys={SORT_KEYS}
+            sort={query.sort ? { key: query.sort, descending: query.descending ?? false } : undefined}
+            onSort={sort => update({ sort: sort.key, descending: sort.descending })}
             columns={expiring ? expiringColumns(location.pathname + location.search) : columns(
               cancelled,
               variant === 'tracking' ? location.pathname + location.search : undefined,
             )}
-            rows={shown.items}
+            rows={group.items}
             rowKey={(row) => row.code}
-          />
+            rowClassName={row => selected?.code === row.code ? 'record-row--selected' : undefined}
+            onRowClick={row => {
+              if (variant !== 'tracking') { setSelectedCode(row.code); return; }
+              const backTo = location.pathname + location.search;
+              const target = expiring ? { to: ROUTES.contractDetail(row.code), state: { backTo } }
+                : rowLink(row.code, variant === 'tracking' ? backTo : undefined, row.documentType);
+              navigate(target.to, { state: target.state });
+            }}
+          />;
+          return group.key ? <details key={group.key} className="record-group" open><summary>{group.key}<small>{group.items.length} hồ sơ trên trang</small></summary>{table}</details>
+            : <div key={group.key}>{table}</div>;
+          })}
+          </div>{variant !== 'tracking' && selected && <QuickPreview title="Xem nhanh hồ sơ" name={selected.title} code={selected.code}
+            to={rowLink(selected.code, undefined, selected.documentType).to} onClose={() => setSelectedCode(undefined)}
+            fields={[['Khách hàng', selected.customerName], ['Bắt đầu', formatDate(selected.effectiveFrom)], ['Kết thúc', formatDate(selected.effectiveTo)],
+              ['Người phụ trách', selected.ownerName], ['Trạng thái', <StatusBadge {...CONTRACT_STATUS_BADGE[selected.status]} />]]} />}</div>
         )}
       </section>
 

@@ -20,7 +20,7 @@ export const EMPTY_PRICE_LIST_DRAFT: PriceListDraft = { effectiveFrom: '', effec
 
 const ERRORS: Record<string, string> = {
   CUSTOMER_SUSPENDED: 'Khách hàng đang bị tạm ngưng nên chưa lập được bảng giá.',
-  CONTRACT_STATUS: 'Hợp đồng phải ở trạng thái Đã duyệt, Đã ký hoặc Có hiệu lực mới lập được bảng giá.',
+  CONTRACT_STATUS: 'Trạng thái hợp đồng hiện tại chưa cho phép thao tác này.',
   PRICE_LIST_STATUS: 'Bảng giá không còn ở trạng thái cho phép gửi hoặc ghi nhận phản hồi. Tải lại trang để xem trạng thái hiện tại.',
   PRICE_LIST_CHANGED: 'Nội dung bảng giá vừa được thay đổi. Tải lại trang rồi thực hiện lại.',
   CONTACTS_UNAVAILABLE: 'Chưa đọc được danh sách người nhận. Hãy cập nhật lại danh sách.',

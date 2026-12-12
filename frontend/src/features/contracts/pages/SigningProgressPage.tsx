@@ -1,3 +1,5 @@
+import { Icon, type IconName } from '@/components/icon/Icon';
+import { ContractRelatedRecords } from '../components/ContractRelatedRecords';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
@@ -7,13 +9,14 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES, type SigningKind } from '@/constants/routes';
-import { SIGNING_NOUN } from '../utils/contractStatus';
-import { formatDateTime } from '@/utils/format';
+
+import { formatDate, formatDateTime, formatTime } from '@/utils/format';
 import { ApiError } from '../api/contractHttp';
-import { downloadDocumentFile } from '../api/documentApi';
-import { signingApi } from '../api/signingApi';
+import { documentAttachmentPath, downloadFile, getDocumentFile } from '../api/documentApi';
+import { signingApi, signingSignedFilePath } from '../api/signingApi';
 import { ContractUnavailable } from '../components/ContractDetailParts';
-import { ContractSection, Summary } from '../components/ContractFormParts';
+import { SigningMilestones } from '../components/SigningMilestones';
+import { Summary } from '../components/ContractFormParts';
 import type { SigningDelivery, SigningFormOptions, SigningProgress, SigningSummary } from '../types/signing';
 import { documentBadge, documentErrorMessage, documentFieldErrors, SIGNING_BADGES } from '../utils/documentPresentation';
 import { readSigningSnapshot } from '../utils/signingSnapshot';
@@ -41,13 +44,18 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
   const [busy, setBusy] = useState(false);
   const [cancelSession, setCancelSession] = useState<SigningSummary | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const signingRequest = useRef<AbortController>();
+  const [openingSigning, setOpeningSigning] = useState(false);
+  useEffect(() => () => signingRequest.current?.abort(), [code, kind, user?.id]);
+  const [filePreview, setFilePreview] = useState<{ url: string; name: string } | null>(null);
+  useEffect(() => () => { if (filePreview) URL.revokeObjectURL(filePreview.url); }, [filePreview]);
   const locked = useRef(false);
   const serial = useRef(0);
   const currentTarget = `${kind}|${code}|${user?.id}`;
   const target = useRef(currentTarget); target.current = currentTarget;
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => { setNotice(''); }, [currentTarget]);
+  useEffect(() => { setNotice(''); setFilePreview(null); }, [currentTarget]);
   useEffect(() => {
     const controller = new AbortController();
     let timer: number | undefined;
@@ -133,91 +141,242 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
   const breadcrumb = <nav className="breadcrumb" aria-label="Đường dẫn"><Link to={signerOnly ? ROUTES.signingInbox : ROUTES.contracts}>{signerOnly ? 'Hồ sơ chờ ký' : 'Hợp đồng'}</Link><span className="breadcrumb__separator">/</span>{signerOnly || load.kind !== 'ok' ? <span>{code}</span> : <Link to={detailPath}>{code}</Link>}<span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">Quá trình ký kết</span></nav>;
   if (load.kind === 'loading') return <>{breadcrumb}<p className="contract-loading">Đang tải quá trình ký kết…</p></>;
   if (load.kind !== 'ok') return <>{breadcrumb}<ContractUnavailable kind={load.kind} code={code} backTo={backTo} backLabel={backLabel} onRetry={load.kind === 'error' ? () => setRefresh(value => value + 1) : undefined} /></>;
-  const { sessions, options, status, title } = load.data;
+  const { sessions, options, status, title, attachments, parentCode } = load.data;
   const sorted = [...sessions].sort((a, b) => b.sentAt.localeCompare(a.sentAt));
   const latest = sorted[0];
-  const preview = options && !signerOnly ? readSigningSnapshot(options.snapshot) : null;
+  const snapshot = options && !signerOnly ? readSigningSnapshot(options.snapshot) : null;
+  const relatedCode = signerOnly ? '' : kind === 'contract' ? code : parentCode || snapshot?.parentCode;
   const documentStatus = status.toLowerCase();
   const mayManage = user.roles.includes('NV_KD') && user.permissions.has('contracts.create') && owner(options) === user.id;
+  const canStart = mayManage && documentStatus === 'approved' && !!options?.companySigners.length
+    && !sessions.some(session => open(session) || session.status === 'Succeeded');
   const canCancel = latest && mayManage && open(latest) && ['approved', 'signing'].includes(documentStatus);
-  const linkExpired = latest && Date.parse(latest.expiresAt) <= Date.now();
-  const canRetry = canCancel && documentStatus === 'signing' && !linkExpired;
-  return <>
-    {breadcrumb}<div className="page-header"><div className="page-header__title"><h1>Quá trình ký kết {SIGNING_NOUN[kind]}</h1><p>{code} · Cập nhật trạng thái và kết quả ký đã ghi nhận.</p></div>
-      <div className="page-header__actions"><ButtonLink to={backTo} variant="secondary">{backLabel}</ButtonLink><Button variant="secondary" disabled={busy} onClick={() => setRefresh(value => value + 1)}>Làm mới</Button>
-        {canCancel && <Button variant="danger" disabled={busy} onClick={() => setCancelSession(latest)}>Hủy phiên ký</Button>}
-      </div></div>
-    {notice && <Alert tone="success" title={notice}>Trạng thái hiển thị theo kết quả hệ thống trả về.</Alert>}
+  const linkExpired = latest && open(latest) && Date.parse(latest.expiresAt) <= Date.now();
+  const canSign = latest?.status === 'Signing' && latest.companySignerId === user.id
+    && Boolean(latest.customerSignedAt) && !latest.companySignedAt && !linkExpired;
+  const canRetry = canCancel && documentStatus === 'signing' && !linkExpired
+    && latest.deliveries.some(delivery => delivery.state === 'Failed');
+  const signedFile = latest?.status === 'Succeeded' && latest.signedFileId ? {
+    name: code + '-da-ky.html', path: signingSignedFilePath(code, latest.id), type: 'HTML',
+  } : null;
+  const files = (attachments ?? snapshot?.attachments ?? []).map(file => ({
+    name: file.name,
+    path: documentAttachmentPath(kind, code, file.id),
+    type: file.name.match(/\.([a-z0-9]+)$/i)?.[1].toUpperCase() ?? '—',
+  }));
+  const signedCount = Number(Boolean(latest?.companySignedAt)) + Number(Boolean(latest?.customerSignedAt));
+  const signingBadge = latest
+    ? latest.status === 'Succeeded' ? { label: 'Đã ký', tone: 'success' as const }
+      : linkExpired ? { label: 'Hết hạn', tone: 'warning' as const } : SIGNING_BADGES[latest.status]
+    : { label: 'Chưa tạo phiên', tone: 'neutral' as const };
+  const hint = linkExpired ? 'Liên kết ký đã hết hạn.'
+    : canRetry ? 'Có email gửi ký thất bại. Bạn có thể gửi lại.'
+    : !latest && documentStatus !== 'approved' ? 'Hồ sơ cần được duyệt trước khi tạo phiên ký.'
+    : latest?.status === 'Signing' ? latest.customerSignedAt ? 'Đang chờ bên công ty ký.' : 'Đang chờ khách hàng ký.'
+    : null;
+
+  function viewFile(file: SigningFile) {
+    void download(async () => {
+      const blob = await getDocumentFile(file.path);
+      if (!mounted.current || target.current !== currentTarget) return;
+      setFilePreview({ url: URL.createObjectURL(blob), name: file.name });
+    });
+  }
+
+  async function openSigning(session: SigningSummary) {
+    if (signingRequest.current && !signingRequest.current.signal.aborted) return;
+    const controller = new AbortController();
+    signingRequest.current = controller;
+    setOpeningSigning(true);
+    setError('');
+    try {
+      const response = await signingApi.signingLink(session.id, controller.signal);
+      if (controller.signal.aborted) return;
+      const url = new URL(response.url, window.location.origin);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password
+        || !/^\/api\/v1\/signing\/public\/[a-f0-9]{64}$/i.test(url.pathname) || url.search || url.hash) {
+        throw new Error('Invalid signing destination');
+      }
+      window.location.assign(url.href);
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(cause instanceof ApiError
+        ? documentErrorMessage(cause) : 'Chưa thể mở trang ký. Hãy thử lại.');
+    } finally {
+      if (signingRequest.current === controller) {
+        signingRequest.current = undefined;
+        if (mounted.current) setOpeningSigning(false);
+      }
+    }
+  }
+
+  return <div className="signing-workspace">
+    {breadcrumb}
+    <div className="page-header">
+      <div className="signing-workspace__header">
+        <Link to={backTo} className="btn btn--ghost btn--icon signing-workspace__back" aria-label={backLabel} title={backLabel}><Icon name="arrow-right" size={18} /></Link>
+        <div className="page-header__title"><h1>Theo dõi ký kết</h1><p>{code} · {title}</p></div>
+      </div>
+      <div className="page-header__actions">
+        {canSign && <Button disabled={openingSigning} onClick={() => void openSigning(latest)}>{openingSigning ? 'Đang mở…' : 'Ký ngay'}</Button>}
+        <Button variant={latest && open(latest) ? 'secondary' : 'ghost'}
+          className={latest && open(latest) ? undefined : 'btn--icon'}
+          aria-label={latest && open(latest) ? 'Cập nhật kết quả' : 'Làm mới'} title="Tải trạng thái ký mới nhất"
+          disabled={busy || downloading} onClick={() => setRefresh(value => value + 1)}>
+          <Icon name="refresh" size={16} />{latest && open(latest) && 'Cập nhật kết quả'}
+        </Button>
+        {canCancel && <Button variant="danger-outline" disabled={busy} onClick={() => setCancelSession(latest)}>Hủy phiên</Button>}
+        {canRetry && <Button disabled={busy} onClick={() => void mutate('retry', latest).catch(() => undefined)}>Gửi lại email ký</Button>}
+        {canStart && <ButtonLink to={ROUTES.signing(code, kind)}>{latest ? 'Tạo lại phiên ký' : 'Tạo phiên ký'}</ButtonLink>}
+        {signedFile && <Button variant="secondary" disabled={downloading} onClick={() => void download(() => downloadFile(signedFile.path, signedFile.name))}>
+          Tải tài liệu đã ký
+        </Button>}
+      </div>
+    </div>
+    {notice && <Alert tone="success" title={notice} />}
     {error && <Alert tone="danger" title="Chưa thể cập nhật quá trình ký">{error}</Alert>}
-    {latest && open(latest) && (linkExpired
-      ? <Alert tone="warning" title="Liên kết ký đã hết hạn">{canCancel ? 'Hủy phiên này để gửi yêu cầu ký mới.' : 'Liên hệ người phụ trách để gửi yêu cầu ký mới.'}</Alert>
-      : <Alert tone="info" title={SIGNING_BADGES[latest.status].label}>Khách hàng ký trước. Doanh nghiệp ký sau khi khách hàng hoàn tất.</Alert>)}
-    {latest?.status === 'Declined' && <Alert tone="danger" title="Khách hàng đã từ chối ký">Lý do: {latest.reason}. Hồ sơ đã quay về trạng thái Đã duyệt; có thể điều chỉnh rồi gửi ký lại.</Alert>}
-    <div className="contract-layout contract-detail-layout"><div className="contract-card">
-      <ContractSection title="1. Thông tin hồ sơ" description="Chỉ đọc — thông tin hồ sơ được hệ thống trả về.">
-        <dl className="contract-summary contract-customer-snapshot">
-          <Summary label="Mã hồ sơ" value={code} /><Summary label="Loại hồ sơ" value={kind === 'appendix' ? 'Phụ lục hợp đồng' : kind === 'exit' ? 'Văn bản hủy ngang/chấm dứt' : 'Hợp đồng'} />
-          <Summary label="Tên hồ sơ" value={title} /><Summary label="Trạng thái hồ sơ" value={documentBadge(status).label} />
-        </dl>
-      </ContractSection><hr className="contract-divider" />
-      <ContractSection title="2. Tình trạng ký của hai bên" description="Cập nhật theo kết quả được lưu trong hệ thống.">
-        {!latest ? <p className="side-card__subtitle">Hồ sơ chưa có phiên ký.</p> : <>
-          <PartyTable session={latest} />
-          {canRetry && latest.deliveries.some(delivery => delivery.state === 'Failed') && <div><Button variant="secondary" disabled={busy} onClick={() => void mutate('retry', latest).catch(() => undefined)}>{busy ? 'Đang xử lý…' : 'Gửi lại email ký'}</Button></div>}
-          {latest.status === 'Succeeded' && latest.signedFileId && <div><Button disabled={downloading} onClick={() => void download(() => signingApi.downloadSigned(code, latest.id))}>{downloading ? 'Đang tải…' : 'Tải tài liệu đã ký'}</Button></div>}
-        </>}
-      </ContractSection>
-      {!signerOnly && <><hr className="contract-divider" />
-      <ContractSection title="3. Tài liệu gửi ký" description="Tệp của hồ sơ; liên kết tải được kiểm tra quyền bởi hệ thống.">
-        {preview?.attachments.length ? preview.attachments.map(file => <div key={file.id} className="signing-progress__previous">
-          <Button variant="ghost" disabled={downloading} onClick={() => void download(() => downloadDocumentFile(kind === 'appendix' ? 'appendix' : 'contract', code, file.id, file.name))}>{file.name}</Button>
-        </div>) : <p className="side-card__subtitle">{preview ? 'Chưa có tệp đính kèm.' : 'Thông tin tài liệu chưa khả dụng. Mở chi tiết hồ sơ để xem tệp được cấp quyền.'}</p>}
-      </ContractSection></>}
-      {sorted.length > 1 && <><hr className="contract-divider" /><ContractSection title={`Các phiên ký trước (${sorted.length - 1})`} description="Mới nhất ở trên. Chọn một phiên để xem chi tiết hai bên ký."><PreviousSessions sessions={sorted.slice(1)} total={sorted.length} /></ContractSection></>}
-    </div><aside className="contract-layout__side">
-      <section className="side-card"><h2 className="side-card__title">Phiên ký</h2>{latest ? <>
-        <div className="side-card__item"><span className="side-card__label">Mã phiên ký</span><span className="side-card__value signing-progress__id">{latest.id}</span></div>
-        <div className="side-card__item"><span className="side-card__label">Trạng thái phiên ký</span><StatusBadge {...SIGNING_BADGES[latest.status]} /></div>
-        <div className="side-card__item"><span className="side-card__label">Tạo yêu cầu ký lúc</span><span className="side-card__value">{date(latest.sentAt)}</span></div>
-        <div className="side-card__item"><span className="side-card__label">Hết hạn liên kết</span><span className="side-card__value">{date(latest.expiresAt)}</span></div>
-        {latest.reason && <div className="side-card__item"><span className="side-card__label">Lý do</span><span className="side-card__value">{latest.reason}</span></div>}
-      </> : <p className="side-card__subtitle">Chưa có phiên ký.</p>}</section>
-      {latest && <section className="side-card"><h2 className="side-card__title">Lịch sử phiên ký</h2><SessionHistory session={latest} /></section>}
-    </aside></div>
+    <section className="signing-workspace__section">
+      <div className="signing-workspace__heading"><h2>Tiến độ ký kết</h2><StatusBadge {...signingBadge} /></div>
+      <SigningMilestones approved={documentStatus === 'approved' || !!latest} sessionCreated={!!latest}
+        signing={!!latest && open(latest)} bothSigned={signedCount === 2} completed={latest?.status === 'Succeeded'} />
+      {hint && <p className="signing-workspace__hint"><Icon name="info" size={14} />{hint}</p>}
+    </section>
+    <div className="signing-workspace__layout">
+      <div className="signing-workspace__column">
+        <section className="signing-workspace__section">
+          <div className="signing-workspace__heading"><h2>Kết quả ký kết</h2><span>{signedCount}/2 bên đã ký</span></div>
+          <PartyResults session={latest} />
+        </section>
+        <section className="signing-workspace__section">
+          <div className="signing-workspace__heading"><h2>Phiên ký</h2></div>
+          {latest ? <dl className="signing-workspace__facts">
+            <Summary label="Mã phiên" value={<span className="signing-progress__id">{latest.id}</span>} />
+            <Summary label="Lần ký" value={sorted.length} />
+            <Summary label="Người khởi tạo" value={latest.requestedByName || '—'} />
+            <Summary label="Thời điểm tạo" value={date(latest.sentAt)} />
+            {open(latest) && <Summary label="Hết hạn liên kết" value={date(latest.expiresAt)} />}
+            {latest.reason && <Summary label="Lý do" value={latest.reason} />}
+          </dl> : <p className="side-card__subtitle">Chưa tạo phiên ký.</p>}
+        </section>
+        {!signerOnly && <SigningFiles title="Tài liệu gửi ký" files={files} busy={downloading}
+          onView={viewFile} onDownload={file => void download(() => downloadFile(file.path, file.name))} />}
+        {signedFile && <SigningFiles title="Tài liệu đã ký" files={[signedFile]} busy={downloading}
+          onView={viewFile} onDownload={file => void download(() => downloadFile(file.path, file.name))} />}
+        <section className="signing-workspace__section">
+          <div className="signing-workspace__heading"><h2>Lịch sử ký kết</h2></div>
+          {sorted.length ? <SessionHistory sessions={sorted} /> : <p className="side-card__subtitle">Chưa có hoạt động ký kết.</p>}
+        </section>
+        {sorted.length > 1 && <section className="signing-workspace__section">
+          <div className="signing-workspace__heading"><h2>Phiên ký trước ({sorted.length - 1})</h2></div>
+          <PreviousSessions sessions={sorted.slice(1)} total={sorted.length} />
+        </section>}
+      </div>
+      <aside className="signing-workspace__column" aria-label="Thông tin bổ trợ">
+        <section className="signing-workspace__section">
+          <div className="signing-workspace__heading"><h2>Thông tin hồ sơ</h2></div>
+          <dl className="signing-workspace__facts signing-workspace__facts--stack">
+            <Summary label="Loại hồ sơ" value={kind === 'appendix' ? 'Phụ lục' : kind === 'exit' ? 'Văn bản hủy ngang/chấm dứt' : 'Hợp đồng'} />
+            <Summary label="Trạng thái hồ sơ" value={<StatusBadge {...documentBadge(status)} />} />
+          </dl>
+        </section>
+        {relatedCode && <details className="signing-workspace__section signing-workspace__related">
+          <summary>Hồ sơ liên quan</summary>
+          <ContractRelatedRecords code={relatedCode} />
+        </details>}
+      </aside>
+    </div>
+    {filePreview && <Dialog title={filePreview.name} className="signing-workspace__preview" role="dialog" width={960}
+      onClose={() => setFilePreview(null)} actions={<Button variant="secondary" onClick={() => setFilePreview(null)}>Đóng</Button>}>
+      <iframe sandbox="" title={filePreview.name} src={filePreview.url} />
+    </Dialog>}
     {cancelSession && <CancelSigningDialog session={cancelSession} busy={busy} onClose={() => { if (!locked.current) setCancelSession(null); }} onConfirm={reason => mutate('cancel', cancelSession, reason)} />}
-  </>;
+  </div>;
 }
 
-function partyBadge(session: SigningSummary, party: 'customer' | 'company'): { label: string; tone: BadgeTone } {
+function partyBadge(session: SigningSummary | undefined, party: 'customer' | 'company'): { label: string; tone: BadgeTone } {
+  if (!session) return { label: 'Chưa ký', tone: 'neutral' };
   if (party === 'customer' ? session.customerSignedAt : session.companySignedAt) return { label: 'Đã ký', tone: 'success' };
-  if (session.status === 'Declined') return party === 'customer' ? { label: 'Từ chối ký', tone: 'danger' } : { label: 'Không tiếp tục', tone: 'neutral' };
+  if (session.status === 'Declined') return party === 'customer' ? { label: 'Từ chối ký', tone: 'danger' } : { label: 'Chưa ký', tone: 'neutral' };
   if (session.status === 'Cancelled') return { label: 'Đã hủy', tone: 'neutral' };
   if (session.status === 'Failed') return { label: 'Chưa hoàn tất', tone: 'danger' };
   if (Date.parse(session.expiresAt) <= Date.now()) return { label: 'Hết hạn', tone: 'warning' };
   if (party === 'company' && !session.customerSignedAt) return { label: 'Chưa đến lượt', tone: 'neutral' };
   return { label: 'Chờ ký', tone: 'info' };
 }
-function PartyTable({ session }: { session: SigningSummary }) {
-  return <div className="signing-progress__table-wrap"><table className="signing-progress__table"><thead><tr><th>Bên ký</th><th>Người ký</th><th>Email</th><th>Tình trạng</th><th>Thời điểm ký</th><th>Gửi email</th></tr></thead><tbody>{(['customer', 'company'] as const).map(party => {
-    const delivery = session.deliveries.find(item => item.party === party);
-    return <tr key={party}><th scope="row">{party === 'customer' ? 'Khách hàng' : 'Doanh nghiệp'}</th><td>{party === 'customer' ? session.customerSignerName : session.companySignerName}</td><td>{party === 'customer' && session.customerSignerEmail ? session.customerSignerEmail : '—'}</td><td><StatusBadge {...partyBadge(session, party)} /></td><td>{date(party === 'customer' ? session.customerSignedAt : session.companySignedAt)}</td><td>{delivery ? <>{DELIVERY_LABELS[delivery.state]}<small>{delivery.attempts} lần thử{delivery.sentAt ? ` · ${date(delivery.sentAt)}` : ''}</small></> : 'Chưa có thông tin'}</td></tr>;
-  })}</tbody></table></div>;
+
+function PartyResults({ session }: { session?: SigningSummary }) {
+  return <div className="signing-workspace__parties">{(['company', 'customer'] as const).map(party => {
+    const company = party === 'company';
+    const delivery = session?.deliveries.find(item => item.party === party);
+    const name = company ? session?.companySignerName : session?.customerSignerName;
+    const signedAt = company ? session?.companySignedAt : session?.customerSignedAt;
+    return <div key={party}>
+      <h3><Icon name={company ? 'building' : 'users'} size={16} />{company ? 'Bên công ty' : 'Bên khách hàng'}</h3>
+      <StatusBadge {...partyBadge(session, party)} />
+      <dl className="signing-workspace__facts signing-workspace__facts--stack">
+        <Summary label="Người ký" value={name || '—'} />
+        <Summary label="Thời điểm ký" value={date(signedAt ?? null)} />
+        {!company && session?.customerSignerEmail && <Summary label="Email" value={session.customerSignerEmail} />}
+        {delivery && <Summary label="Email ký" value={DELIVERY_LABELS[delivery.state]} />}
+      </dl>
+    </div>;
+  })}</div>;
 }
-/** Earlier sessions as one compact row each, newest first; numbered by attempt (1 = first request). */
+
+type SigningFile = { name: string; type: string; path: string };
+function SigningFiles({ title, files, busy, onView, onDownload }: {
+  title: string; files: SigningFile[]; busy: boolean; onView: (file: SigningFile) => void; onDownload: (file: SigningFile) => void;
+}) {
+  return <section className="signing-workspace__section">
+    <div className="signing-workspace__heading"><h2>{title} ({files.length})</h2></div>
+    {files.length === 0 ? <p className="side-card__subtitle">Chưa có tài liệu.</p> : <table className="signing-workspace__files">
+      <thead className="visually-hidden"><tr><th scope="col">Tên tệp</th><th scope="col">Định dạng</th><th scope="col">Thao tác</th></tr></thead>
+      <tbody>{files.map(file => <tr key={file.path}>
+        <th scope="row"><Icon name="file" size={16} /> <span>{file.name}</span></th>
+        <td>{file.type}</td>
+        <td><div className="signing-workspace__file-actions">
+          {['PDF', 'HTML', 'PNG', 'JPG', 'JPEG', 'WEBP'].includes(file.type) && <Button variant="ghost" className="btn--icon"
+            aria-label={'Xem ' + file.name} title="Xem" disabled={busy} onClick={() => onView(file)}><Icon name="eye" size={16} /></Button>}
+          <Button variant="ghost" className="btn--icon" aria-label={'Tải ' + file.name} title="Tải xuống"
+            disabled={busy} onClick={() => onDownload(file)}><span aria-hidden="true">↓</span></Button>
+        </div></td>
+      </tr>)}</tbody>
+    </table>}
+  </section>;
+}
+
 function PreviousSessions({ sessions, total }: { sessions: SigningSummary[]; total: number }) {
   return <ol className="signing-progress__attempts">{sessions.map((session, index) => <li key={session.id}><details>
-    <summary><span className="signing-progress__attempt-no">Lần {total - 1 - index}</span><time dateTime={session.sentAt}>{date(session.sentAt)}</time><StatusBadge {...SIGNING_BADGES[session.status]} />{session.reason && <span className="signing-progress__attempt-reason" title={session.reason}>{session.reason}</span>}</summary>
-    <div className="signing-progress__attempt-body"><p className="side-card__subtitle">Mã phiên <span className="signing-progress__id">{session.id}</span>{session.resultAt ? ` · Kết quả ${date(session.resultAt)}` : ''}</p><PartyTable session={session} /></div>
+    <summary>Lần {total - 1 - index} <time dateTime={session.sentAt}>{date(session.sentAt)}</time><StatusBadge {...SIGNING_BADGES[session.status]} /></summary>
+    <PartyResults session={session} />
   </details></li>)}</ol>;
 }
-function SessionHistory({ session }: { session: SigningSummary }) {
-  const entries: { at: string; label: string }[] = [{ at: session.sentAt, label: 'Tạo yêu cầu ký' }];
-  session.deliveries.forEach(delivery => { if (delivery.sentAt) entries.push({ at: delivery.sentAt, label: `Đã gửi email cho ${delivery.party === 'customer' ? 'khách hàng' : 'doanh nghiệp'} · ${delivery.attempts} lần thử` }); });
-  if (session.customerSignedAt) entries.push({ at: session.customerSignedAt, label: 'Khách hàng đã ký' });
-  if (session.companySignedAt) entries.push({ at: session.companySignedAt, label: 'Doanh nghiệp đã ký' });
-  if (session.resultAt) entries.push({ at: session.resultAt, label: SIGNING_BADGES[session.status].label });
-  return <ol className="signing-progress__history">{entries.sort((a, b) => a.at.localeCompare(b.at)).map((entry, index) => <li key={`${entry.at}-${index}`}><time dateTime={entry.at}>{date(entry.at)}</time><span>{entry.label}</span></li>)}</ol>;
+
+function SessionHistory({ sessions }: { sessions: SigningSummary[] }) {
+  const entries = sessions.flatMap(session => {
+    const events: { at: string; label: string; actor?: string | null; icon: IconName }[] = [
+      { at: session.sentAt, label: 'Tạo phiên ký', actor: session.requestedByName, icon: 'file-plus' },
+    ];
+    session.deliveries.forEach(delivery => {
+      if (delivery.sentAt) events.push({ at: delivery.sentAt, label: delivery.party === 'customer' ? 'Gửi ký cho khách hàng' : 'Gửi ký cho công ty', actor: 'Hệ thống', icon: 'mail' });
+    });
+    if (session.customerSignedAt) events.push({ at: session.customerSignedAt, label: 'Khách hàng đã ký', actor: session.customerSignerName, icon: 'check' });
+    if (session.companySignedAt) events.push({ at: session.companySignedAt, label: 'Công ty đã ký', actor: session.companySignerName, icon: 'check' });
+    if (session.resultAt && session.status !== 'Succeeded') events.push({
+      at: session.resultAt, label: SIGNING_BADGES[session.status].label, actor: session.status === 'Declined' ? session.customerSignerName : null, icon: 'x-circle',
+    });
+    return events;
+  }).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return <>
+    <div className="contract-history__head" aria-hidden="true"><span>Thời gian</span><span>Hoạt động</span><span>Người thực hiện</span></div>
+    <ol className="contract-history">{entries.map((entry, index) => <li key={entry.at + index}>
+      <span className="contract-history__node"><Icon name={entry.icon} size={14} /></span>
+      <time className="contract-history__time" dateTime={entry.at}><strong>{formatTime(entry.at)}</strong><span>{formatDate(entry.at)}</span></time>
+      <div className="contract-history__content"><strong>{entry.label}</strong></div>
+      <span className="contract-history__meta">{entry.actor || '—'}</span>
+    </li>)}</ol>
+  </>;
 }
+
 function CancelSigningDialog({ session, busy, onClose, onConfirm }: { session: SigningSummary; busy: boolean; onClose: () => void; onConfirm: (reason: string) => Promise<void> }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');

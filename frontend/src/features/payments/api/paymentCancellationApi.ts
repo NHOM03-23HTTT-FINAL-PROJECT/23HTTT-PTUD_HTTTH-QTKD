@@ -5,7 +5,7 @@ export type PaymentStatementItem = {
   status: string; createdAt: string; issuedAt: string | null; pendingCancellation: boolean;
 };
 export type PaymentStatementPage = { items: PaymentStatementItem[]; total: number; page: number; size: number };
-export type PaymentStatementQuery = { q: string; status: string; period: string; page: number; size: number };
+export type PaymentStatementQuery = { q: string; status: string; period: string; page: number; size: number; statuses?: string[]; sort?: string; descending?: boolean };
 export type CancellationRequestItem = {
   id: string; reason: string; status: 'Pending' | 'Approved' | 'Rejected'; requestedBy: string; requestedAt: string;
   decidedBy: string | null; comment: string | null; decidedAt: string | null;
@@ -26,6 +26,8 @@ export const paymentCancellationApi = {
     const params = new URLSearchParams({ page: String(query.page), size: String(query.size) });
     if (query.q) params.set('q', query.q);
     if (query.status) params.set('status', query.status);
+    query.statuses?.forEach(status => params.append("statuses", status));
+    if (query.sort) { params.set("sort", query.sort); params.set("descending", String(query.descending ?? false)); }
     if (query.period) params.set('period', query.period);
     return apiRequest<PaymentStatementPage>(`${base}?${params}`, { signal });
   },

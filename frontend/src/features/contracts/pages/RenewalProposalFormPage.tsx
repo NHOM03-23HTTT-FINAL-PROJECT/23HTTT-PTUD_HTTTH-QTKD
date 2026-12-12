@@ -1,3 +1,4 @@
+import { ContractSidebar } from '../components/ContractRelatedRecords';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
@@ -206,7 +207,7 @@ export function RenewalProposalFormPage() {
               <InputField label="Ghi chú" maxLength={4000} value={input.debtNote} onChange={(e) => set('debtNote', e.target.value)} />
             </section>
           </div>
-          <aside className="contract-layout__side">
+          <ContractSidebar records={{ code: context.contractCode, showLockedVolume: true }}>
             <section className="side-card">
               <h2 className="side-card__title">Tài liệu đính kèm</h2>
               <p className="side-card__subtitle">Không bắt buộc</p>
@@ -232,7 +233,7 @@ export function RenewalProposalFormPage() {
               <div><Button type="button" variant="secondary" disabled={saving !== null} onClick={() => picker.current?.click()}>Tải tệp lên</Button></div>
               {errors.files && <p className="field__error">{errors.files}</p>}
             </section>
-          </aside>
+          </ContractSidebar>
         </div>
         <div className="renewal-form__actions">
           <Button type="button" variant="secondary" disabled={saving !== null}

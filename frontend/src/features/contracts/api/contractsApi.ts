@@ -2,10 +2,12 @@ import { api, ApiError, json } from '@/features/contracts/api/contractHttp';
 import { getContractAccessToken } from './contractHttp';
 import type { Area } from '@/features/areas/types/area';
 import type { Customer } from '@/features/customers/types/customer';
+import type { UploadedFile } from '../components/ContractFileUpload';
 import {
   ContractActionError,
   CreateContractError,
   type Contract,
+  type ContractDraft,
   type ContractListResult,
   type CreateContractRequest,
   type CreateContractResult,
@@ -17,6 +19,24 @@ import {
   type ContractServiceOption,
   type ContractTemplate,
 } from '../types/contract';
+
+function contractDraftPayload(draft: ContractDraft) {
+  return {
+    ...draft,
+    services: draft.services.map(({ estimatedQuantity, ...item }) => ({
+      ...item,
+      estimatedQuantity: estimatedQuantity == null || estimatedQuantity === ''
+        ? null
+        : Number(String(estimatedQuantity).replace(',', '.')),
+    })),
+  };
+}
+
+export function hasMissingSavedEstimates(draft: ContractDraft, saved: Contract) {
+  return contractDraftPayload(draft).services.some(item => item.estimatedQuantity !== null &&
+    !saved.services.some(line => line.serviceCode === item.serviceCode && line.areaCode === item.areaCode &&
+      line.estimatedQuantity === item.estimatedQuantity));
+}
 
 type Options = { customers: Customer[]; areas: Area[]; services: ContractServiceOption[]; templates: ContractTemplate[]; contractTypes: string[] };
 type Filters = { areas: Area[]; contractTypes: string[]; coordinationDepartments: string[]; owners: { id: string; name: string }[] };
@@ -90,7 +110,7 @@ export const contractsApi = {
       const result = await api<CreateContractResult>('/contracts', {
         method: 'POST',
         headers: { 'Idempotency-Key': request.idempotencyKey },
-        body: json({ draft: request.draft }),
+        body: json({ draft: contractDraftPayload(request.draft) }),
       });
       remember(result.contract);
       return result;
@@ -108,8 +128,8 @@ export const contractsApi = {
   async list(request: { query: import('../types/contract').ContractListQuery; variant: 'all' | 'tracking' }) {
     const params = new URLSearchParams(
       Object.entries({ ...request.query, view: request.variant })
-        .filter(([, value]) => value !== '' && value != null)
-        .map(([key, value]) => [key, String(value)]),
+        .filter(([key, value]) => key !== 'documents' && value !== '' && value != null)
+        .flatMap(([key, value]) => (Array.isArray(value) ? value : [value]).map(item => [key, String(item)])),
     );
     return action<ContractListResult>(`/contracts?${params}`);
   },
@@ -126,7 +146,7 @@ export const contractsApi = {
     return remember(
       await action<Contract>(`/contracts/${encodeURIComponent(request.code)}`, {
         method: 'PUT',
-        body: json({ baseVersion: request.baseVersion, draft: request.draft }),
+        body: json({ baseVersion: request.baseVersion, draft: contractDraftPayload(request.draft) }),
       }),
     );
   },
@@ -180,9 +200,16 @@ export const contractsApi = {
       current = remember(result.contract);
     }
 
-    for (const file of request.attachments.filter((item) => item.file && !item.id)) {
+    return this.appendAttachments(current, request.attachments);
+  },
+
+  async appendAttachments(contract: Contract, files: UploadedFile[]) {
+    const root = `/contracts/${encodeURIComponent(contract.code)}/attachments`;
+    let current = contract;
+    for (const { file, id, name, size } of files) {
+      if (!file || id) continue;
       const body = new FormData();
-      body.set('file', file.file!);
+      body.set('file', file);
       body.set('baseVersion', String(current.version));
 
       const result = await action<CreateContractResult>(root, {
@@ -190,7 +217,7 @@ export const contractsApi = {
         body,
         headers: {
           'Idempotency-Key': keyFor(
-            `upload:${request.code}:${current.version}:${file.name}:${file.size}:${file.file!.lastModified}`,
+            `upload:${contract.code}:${current.version}:${name}:${size}:${file.lastModified}`,
           ),
         },
       });

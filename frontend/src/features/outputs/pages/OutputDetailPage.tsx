@@ -1,4 +1,5 @@
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { ButtonLink } from '@/components/button/Button';
 import { ROUTES } from '@/constants/routes';
@@ -13,16 +14,21 @@ import { formatPeriod, outputDate, outputQuantity } from '../utils/outputFormat'
 
 export function OutputDetailPage() {
   const id = useParams().id ?? '';
+  const { hash } = useLocation();
+  const evidence = useRef<HTMLDivElement>(null);
   const { user } = useAuth();
   const query = useOutputRequest(() => outputsApi.get(id), id);
   const line = !query.pending && !query.error ? query.result : undefined;
+  useEffect(() => {
+    if (line && hash === '#chung-tu') evidence.current?.scrollIntoView({ block: 'start' });
+  }, [line, hash]);
   const writable = line && line.periodStatus !== 'Locked' && line.inUnlockScope !== false && line.version !== null;
   const editable = writable && user?.permissions.has('outputs.adjust');
   const canCloseHold = writable && user?.permissions.has('outputs.lock');
   return <div className="out-page">
     <OutputHeader title="Chi tiết sản lượng"
       subtitle={line && `${line.code ?? 'Dữ liệu cũ'} · ${line.contractCode} · Kỳ ${formatPeriod(line.billingPeriod)}`}
-      actions={<><ButtonLink to={ROUTES.outputs} variant="secondary">Về danh sách</ButtonLink>
+      actions={<>
         {line && <ButtonLink to={ROUTES.outputHistory(line.periodId, line.id)} variant="secondary">Lịch sử điều chỉnh và phiên bản</ButtonLink>}
         {editable && <ButtonLink variant="secondary" to={ROUTES.outputEdit(id)}>Điều chỉnh</ButtonLink>}</>} />
     <RequestState {...query} />
@@ -40,7 +46,7 @@ export function OutputDetailPage() {
         </Notice>}
         {line.periodStatus === 'Adjusting' && line.inUnlockScope && line.areaSourceId && <Notice>
           Bản ghi dùng dữ liệu đã xác nhận tại khu vực.
-          {line.areaCode && user?.permissions.has('areas.view') && <> <Link to={`${ROUTES.areaDetail(line.areaCode)}?tab=hop-dong`}>Xem khu vực</Link>.</>}
+          {line.areaCode && user?.permissions.has('areas.view') && <> <Link to={`${ROUTES.areaDetail(line.areaCode)}?tab=san-luong`}>Xem khu vực</Link>.</>}
           {user?.permissions.has('outputs.create') && <> <Link to={`${ROUTES.outputSources}?source=${line.areaSourceId}`}>Tiếp nhận bản xác nhận lại</Link>.</>}
         </Notice>}
         {(editable || canCloseHold) && <OutputReconciliation line={line} canOpen={Boolean(editable)} canClose={Boolean(canCloseHold)} />}
@@ -53,11 +59,11 @@ export function OutputDetailPage() {
         </Panel>}
       </div>
       <div className="out-stack">
-        <Panel title="Nguồn và chứng từ">
+        <div id="chung-tu" ref={evidence}><Panel title="Nguồn và chứng từ">
           <p>{line.sourceKind === 'Area' ? 'Dữ liệu khu vực' : line.sourceKind ? 'Chứng từ vận hành' : 'Nguồn chưa được lưu trong dữ liệu cũ'}</p>
           {line.sourceKey && <p>{line.sourceKey}{line.areaSourceRevision && ` · Phiên bản nguồn ${line.areaSourceRevision}`}</p>}
           <EvidenceList line={line.id} files={line.files} />
-        </Panel>
+        </Panel></div>
         <Panel title="Thông tin ghi nhận"><Facts values={[
           ['Trạng thái xác nhận', <LineBadge status={line.status} />], ['Phiên bản', line.version ? `v${line.version}` : '—'],
           ['Người ghi nhận', line.recordedBy], ['Thời điểm ghi nhận', outputDate(line.recordedAt)],

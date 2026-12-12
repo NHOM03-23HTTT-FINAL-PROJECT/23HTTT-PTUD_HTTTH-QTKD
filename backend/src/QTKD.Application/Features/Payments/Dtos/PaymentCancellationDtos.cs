@@ -1,6 +1,6 @@
 namespace QTKD.Application.Features.Payments;
 
-public sealed record PaymentStatementQuery(string? Q, string? Status, string? Period, int? Page, int? Size);
+public sealed record PaymentStatementQuery(string? Q, string? Status, string? Period, int? Page, int? Size, string[]? Statuses = null, string? Sort = null, bool Descending = false);
 
 public sealed record PaymentStatementItem(Guid Id, string Code, string ContractCode, string CustomerName, string BillingPeriod, decimal TotalAmount,
     string Status, DateTime CreatedAt, DateTime? IssuedAt, bool PendingCancellation);

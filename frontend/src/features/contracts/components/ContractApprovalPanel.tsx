@@ -137,6 +137,14 @@ export function ContractApprovalPanel({ contract, user, onRefresh, children }: {
     } finally { inFlight.current = false; setBusy(false); }
   }
   const reviewTitle = step === 'board' ? 'Quyết định phê duyệt' : step === 'legal' ? 'Kết luận rà soát pháp lý' : 'Quyết định rà soát';
+  const commentLabel = decision === 'revision' ? 'Nội dung cần chỉnh sửa và lý do' : decision === 'reject' ? 'Lý do từ chối'
+    : step === 'legal' ? 'Kết luận rà soát pháp lý' : step === 'board' ? 'Ý kiến phê duyệt' : 'Ý kiến rà soát';
+  const confirmationEffect = decision === 'revision' ? 'Hồ sơ được trả về để chỉnh sửa và trình lại.'
+    : decision === 'reject' ? 'Lượt duyệt hiện tại sẽ kết thúc.'
+    : doc?.documentType === 'exit' ? EXIT_HINT.approve
+    : step === 'board' ? 'Hồ sơ sẽ chuyển sang Đã duyệt.'
+    : step === 'legal' ? 'Hồ sơ sẽ chuyển đến Ban Giám đốc.'
+    : 'Hồ sơ sẽ chuyển sang bước rà soát pháp lý.';
   const reviewAction = doc && view.kind === 'accept'
     ? <Button disabled={actionDisabled} onClick={() => void act('accept')}>Tiếp nhận rà soát</Button>
     : null;
@@ -163,13 +171,19 @@ export function ContractApprovalPanel({ contract, user, onRefresh, children }: {
     {doc?.appendix && <AppendixReviewComparison appendix={doc.appendix} showRelated={step !== 'sales'} />}
   </>;
   const reviewCard = doc && (view.kind === 'decide' || (step === 'legal' && view.kind !== 'accept')) ? <section
-    className="review-panel" aria-label={`Rà soát ${STEP_LABELS[step]}`} aria-busy={disabled}>
+    className={step === 'sales' ? 'review-panel review-panel--manager' : 'review-panel'}
+    aria-label={`Rà soát ${STEP_LABELS[step]}`} aria-busy={disabled}>
     {doc && view.kind === 'decide' && <>
       <div className="review-panel__head"><div><h2>{reviewTitle}</h2><p>Lượt {round?.no} · Bản trình {round?.contractVersion}</p></div></div>
       {doc.steps.some(s => s.order < (own?.order ?? 0)) && <details className="review-panel__previous">
         <summary>Kết quả các bước trước</summary>
         {doc.steps.filter(s => s.order < (own?.order ?? 0)).map(s =>
-          <div key={s.id}><strong>{STEP_LABELS[s.key]} · {s.assigneeName}</strong><span>{s.comment ?? 'Đã chấp thuận'}{s.decidedAt ? ` · ${formatDateTime(s.decidedAt)}` : ''}</span></div>)}
+          <div key={s.id}>
+            <strong>{STEP_LABELS[s.key]}</strong>
+            {s.assigneeName && <span>{s.assigneeName}</span>}
+            {s.decidedAt && <time dateTime={s.decidedAt}>{formatDateTime(s.decidedAt)}</time>}
+            {s.comment && <p>{s.comment}</p>}
+          </div>)}
       </details>}
       <div className="review-panel__decisions" role="radiogroup" aria-label="Chọn quyết định">{DECISIONS.filter(d => d !== 'revision' || doc?.documentType !== 'exit').map(d =>
         <label key={d}
@@ -179,8 +193,7 @@ export function ContractApprovalPanel({ contract, user, onRefresh, children }: {
             aria-label={label(d, step)} onChange={() => { setDecision(d); setCommentError(''); }} />
           <span><strong>{label(d, step)}</strong><small>{doc?.documentType === 'exit' ? EXIT_HINT[d] : DECISION_HINT[d]}</small></span>
         </label>)}</div>
-      <TextAreaField label={decision === 'approve' ? step === 'legal' ? 'Kết luận rà soát pháp lý' : step === 'board' ? 'Ý kiến phê duyệt' : 'Ý kiến rà soát'
-        : decision === 'revision' ? 'Nội dung cần chỉnh sửa và lý do' : 'Lý do từ chối'} required maxLength={4000} value={comment} error={commentError} disabled={disabled}
+      <TextAreaField label={commentLabel} required maxLength={4000} value={comment} error={commentError} disabled={disabled}
         hint={doc.appendix && step === 'legal' && decision === 'approve' ? 'Ghi rõ kết quả đối chiếu với hợp đồng gốc và các phụ lục liên quan, kể cả phụ lục chồng lấn thời gian áp dụng.' : undefined}
         onChange={e => { setComment(e.target.value); setCommentError(''); }} />
       <div className="review-panel__actions"><Button block variant={decision === 'reject' ? 'danger' : 'primary'} disabled={actionDisabled || decisionBlocked} onClick={() => {
@@ -191,12 +204,21 @@ export function ContractApprovalPanel({ contract, user, onRefresh, children }: {
   </section> : null;
   return <>
     {children({ reviewAction, reviewNotice, reviewCard })}
-    {confirm && <Dialog title={`${label(decision, step)} hồ sơ?`} tone={decision === 'reject' ? 'danger' : 'info'} icon={decision === 'reject' ? 'alert' : 'info'} width={520}
+    {confirm && <Dialog title={`${label(decision, step)} hồ sơ?`} className="approval-confirm-dialog" width={640}
       initialFocus="first" onClose={() => { if (!busy) setConfirm(false); }} actions={<><Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>Quay lại</Button>
-        <Button variant={decision === 'reject' ? 'danger' : 'primary'} disabled={busy} onClick={() => void act('decide')}>{busy ? 'Đang ghi nhận…' : 'Xác nhận quyết định'}</Button></>}>
-      <div className="dialog__body"><p>{contract.code} · Lượt {round?.no} · Phiên bản {contract.version}</p><p className="approval-confirm-comment">{comment.trim()}</p>
-        <p>{decision === 'approve' ? step === 'board' ? 'Quyết định hợp lệ tại bước cuối sẽ chuyển hồ sơ sang Đã duyệt.' : step === 'legal' ? 'Lưu kết luận và trình hồ sơ lên Ban Giám đốc trong cùng lần xác nhận. Hồ sơ vẫn Đang rà soát cho đến khi người được giao tại Ban Giám đốc phê duyệt.' : 'Kết quả được lưu trên đúng lượt và phiên bản đang rà soát.'
-          : decision === 'revision' ? 'Lượt hiện tại dừng lại. Hồ sơ sau chỉnh sửa phải được trình lại từ Trưởng phòng Kinh doanh.' : 'Lượt duyệt kết thúc và hồ sơ không chuyển sang bước tiếp theo.'}</p></div>
+        <Button variant={decision === 'reject' ? 'danger' : 'primary'} disabled={busy} onClick={() => void act('decide')}>{busy ? 'Đang lưu…' : 'Xác nhận'}</Button></>}>
+      <div className="approval-confirm-dialog__body">
+        <dl className="approval-confirm-dialog__summary">
+          <div><dt>Mã hồ sơ</dt><dd>{contract.code}</dd></div>
+          <div><dt>Lượt duyệt</dt><dd>{round?.no ?? '—'}</dd></div>
+          <div><dt>Phiên bản</dt><dd>{contract.version}</dd></div>
+        </dl>
+        <section className="approval-confirm-dialog__comment">
+          <h3>{commentLabel}</h3>
+          <p>{comment.trim()}</p>
+        </section>
+        <p className="review-panel__text">{confirmationEffect}</p>
+      </div>
     </Dialog>}
   </>;
 }

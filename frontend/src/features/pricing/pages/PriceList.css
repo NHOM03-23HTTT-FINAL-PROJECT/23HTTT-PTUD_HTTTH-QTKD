@@ -1,15 +1,21 @@
 /* SYS-PRC-01 · token lấy từ tokens.css; kích thước theo Figma page 06 Bảng giá. */
 
 .price-layout { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 16px; align-items: start; margin-top: 16px; }
+.price-layout.price-layout--embedded {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  overflow: auto;
+  min-height: 0;
+}
+.dialog.price-create-dialog { max-height: calc(100dvh - 32px); }
+.price-create-dialog > :is(.dialog__header, .dialog__actions) { flex-shrink: 0; }
 .price-main, .price-side { display: flex; flex-direction: column; gap: 16px; }
 
 .price-card { background: var(--bg-surface, #fff); border: 1px solid var(--border-default, #e2e8f0); border-radius: 12px; padding: 24px; }
-.price-card.price-section { padding: 24px; }
 .price-card h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; color: var(--text-primary, #0f172a); }
 .price-card__hint, .price-section__hint { margin: 0 0 12px; font-size: 13px; color: var(--text-secondary, #475569); }
-.price-sections { padding: 0; }
-.price-section { display: flex; flex-direction: column; gap: 12px; padding: 24px; }
-.price-section + .price-section { border-top: 1px solid var(--border-default, #e2e8f0); }
+.price-sections { display: grid; gap: 16px; min-width: 0; }
+.price-section { display: flex; flex-direction: column; gap: 12px; }
 .price-section > h2, .price-section > .price-section__hint { margin-bottom: 0; }
 
 .price-meta { margin: 0; display: grid; gap: 4px; font-size: 13px; }
@@ -18,10 +24,6 @@
 
 .price-rules { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 10px; font-size: 13px; color: var(--text-secondary, #475569); }
 
-.price-contract-info { margin: 0; padding: 12px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: var(--bg-subtle, #f8fafc); border-radius: 8px; font-size: 13px; }
-.price-contract-info dt { color: var(--text-secondary, #475569); }
-.price-contract-info dd { margin: 2px 0 0; font-weight: 600; }
-
 .price-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
 .price-table { width: 100%; border-collapse: collapse; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; font-size: 13px; }
@@ -29,19 +31,15 @@
 .price-table td { padding: 12px; border-top: 1px solid var(--border-default, #e2e8f0); vertical-align: top; }
 .price-table__sub { font-size: 12px; color: var(--text-muted, #94a3b8); }
 .price-table__row--danger td { background: #fef2f2; }
-.price-table__row--warning td { background: #fef3c7; }
 .price-table__sub--error { color: #dc2626; }
 .price-empty { color: var(--text-muted, #94a3b8); font-size: 13px; }
 
 .price-input { height: 36px; width: 100%; min-width: 0; padding: 0 10px; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; font: inherit; font-size: 13px; background: #fff; }
-.price-input--short { text-align: right; }
 .price-input:focus { outline: 2px solid #3b82f6; outline-offset: 0; }
 .price-input--error { border: 1.5px solid #dc2626; color: var(--text-muted, #94a3b8); }
 .price-remove { border: 0; background: none; cursor: pointer; color: var(--text-secondary, #475569); }
-.price-add { margin-top: 12px; height: 36px; border: 0; background: none; font: inherit; font-weight: 600; color: var(--accent-strong, #1d4ed8); cursor: pointer; }
 
 .price-existing h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
-.price-conflicts { margin: 0; padding-left: 18px; }
 
 @media (max-width: 1100px) {
   .price-layout { grid-template-columns: 1fr; }
@@ -50,7 +48,6 @@
 /* Bảng dòng giá: cột cố định, không xuống dòng ở khu vực/đơn vị, cuộn ngang khi hẹp. */
 .price-table-wrap { overflow-x: auto; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; }
 .price-table-wrap .price-table { border: 0; min-width: 760px; }
-.price-table-wrap .price-table.price-table--list { min-width: 900px; }
 .price-table--lines { table-layout: fixed; }
 .price-table--lines td { vertical-align: top; }
 .price-table--lines .c-stt { width: 44px; }
@@ -94,16 +91,8 @@
 .contract-info dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; font-size: 13px; }
 .contract-info dt { color: var(--text-secondary, #475569); }
 .contract-info dd { margin: 2px 0 0; font-weight: 600; color: var(--text-primary, #0f172a); }
-.contract-info__wide { grid-column: 1 / -1; }
 
 /* Hai thẻ chọn cách xác định phạm vi */
-.scope-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.scope-card { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; cursor: pointer; background: #fff; }
-.scope-card--on { border: 2px solid var(--accent-strong, #1d4ed8); background: var(--accent-soft, #eff6ff); padding: 13px 15px; }
-.scope-card input { margin-top: 3px; accent-color: var(--accent-strong, #1d4ed8); }
-.scope-card strong { display: block; font-size: 14px; }
-.scope-card--on strong { color: var(--accent-strong, #1d4ed8); }
-.scope-card small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-secondary, #475569); }
 
 .price-notice__line { display: block; }
 .price-title { display: flex; align-items: center; gap: 10px; }
@@ -123,20 +112,53 @@
 .price-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent-strong, #1d4ed8); cursor: pointer; text-decoration: underline; }
 .price-filter { display: flex; gap: 12px; margin-top: 16px; }
 .price-filter .price-input { max-width: 340px; }
-.price-group { margin-top: 16px; }
-.price-group h2 small { font-size: 13px; font-weight: 500; color: var(--text-secondary, #475569); margin-left: 8px; }
-.price-group__contract { margin-top: 16px; }
-.price-group__contract h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.price-list-section {
+  box-shadow: var(--shadow-section);
+  min-width: 0;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--bg-surface, #fff);
+}
+.price-list-date-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.price-list-date-filter .price-input {
+  width: 138px;
+  height: 36px;
+}
+.price-list-results { overflow-x: auto; }
+.price-list-results .data-table { min-width: 780px; }
+.price-list-results .data-table__row {
+  display: grid;
+  grid-template-columns: 13% 25% 12% 11% 11% 14% 14%;
+  gap: 0;
+  min-height: 43px;
+  padding: 6px 0;
+}
+.price-list-results--read-only .data-table__row {
+  grid-template-columns: 13% 34% 14% 12% 12% 15%;
+}
+.price-list-results .data-table__row--head {
+  border-top: 0;
+  background: transparent;
+}
+.price-list-results .data-table__cell {
+  padding-inline-end: 8px;
+  overflow-wrap: anywhere;
+}
+.price-list-results .status-badge {
+  padding: 0;
+  background: transparent;
+  white-space: normal;
+  flex-shrink: 1;
+}
+.price-list-results .status-badge__dot { display: none; }
+.price-list-section > .pagination { margin-top: 12px; border-top: 1px solid var(--border-default); }
 .price-table--clickable tbody tr { cursor: pointer; }
-.price-table--list { table-layout: fixed; min-width: 900px; }
-.price-table--list td, .price-table--list th { vertical-align: middle; overflow-wrap: anywhere; }
-.price-table--list .c-code { width: 15%; }
-.price-table--list .c-ver { width: 9%; }
-.price-table--list .c-period { width: 20%; }
-.price-table--list .c-lines { width: 10%; }
-.price-table--list .c-status { width: 14%; }
-.price-table--list .c-confirm { width: 18%; }
-.price-table--list .c-by { width: 14%; }
 .price-table--clickable tbody tr:hover td { background: var(--accent-soft, #eff6ff); }
 
 /* SYS-PRC-03 · gửi chính thức */
@@ -157,11 +179,7 @@
 .price-send__tab:disabled { cursor: not-allowed; opacity: .6; }
 
 /* Chi tiết bảng giá: khối thông tin hợp đồng khóa, tài liệu căn cứ, lượt duyệt gọn ở cột phải */
-.price-contract-box { padding: 12px 16px; background: var(--bg-subtle, #f8fafc); border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; }
-.price-contract-box__title { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12px; color: var(--text-secondary, #475569); }
 .price-doc { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--border-default, #e2e8f0); border-radius: 8px; }
-.price-rounds { margin-top: 12px; font-size: 13px; }
-.price-rounds > summary { cursor: pointer; font-weight: 600; }
 .price-meta .status-badge { max-width: 100%; white-space: normal; }
 
 .price-decision > .btn {
@@ -231,13 +249,6 @@
   font-weight: 500;
 }
 
-.price-approval__lines {
-  display: grid;
-  gap: 4px;
-  margin: 4px 0 0;
-  padding-inline-start: 16px;
-}
-
 .price-approval__conflicts {
   margin: 0;
   padding-inline-start: 18px;
@@ -245,7 +256,264 @@
   overflow-wrap: anywhere;
 }
 
-.price-edit__bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.price-edit__bar h2 { margin: 0 0 4px; }
-.price-edit__actions { display: flex; gap: 8px; }
 
+.price-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+  padding-block: 16px;
+  border-top: 1px solid var(--border-default);
+}
+
+[data-ui-theme='contract'] .price-card {
+  min-width: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  box-shadow: var(--contract-section-shadow);
+}
+
+[data-ui-theme='contract'] .price-card h2 {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+[data-ui-theme='contract'] .price-card > h2 {
+  margin: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+[data-ui-theme='contract'] .price-card > h2 + :not(.price-section__hint) {
+  margin-top: 12px;
+}
+
+[data-ui-theme='contract'] .price-section > h2 + :not(.price-section__hint) {
+  margin-top: 0;
+}
+
+[data-ui-theme='contract'] .price-card__hint {
+  margin-top: 12px;
+}
+
+[data-ui-theme='contract'] :is(.contract-info, .price-send__facts, .price-approval__dialog-group) {
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border-default);
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-ui-theme='contract'] :is(.price-meta, .price-read, .contract-info, .price-send__facts) dt {
+  font-size: 12px;
+}
+
+[data-ui-theme='contract'] :is(.price-meta, .price-read, .contract-info, .price-send__facts) dd {
+  font-size: 14px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+[data-ui-theme='contract'] :is(.price-table__row--danger) td {
+  background: transparent;
+}
+
+[data-ui-theme='contract'] :is(.price-table__sub--error, .price-field-error) {
+  color: var(--status-danger);
+}
+
+[data-ui-theme='contract'] :is(.price-input, .money-input__box input, .picker__trigger):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+[data-ui-theme='contract'] .picker__trigger {
+  height: 36px;
+}
+
+.price-filter {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.price-filter select.price-input {
+  width: min(100%, 200px);
+}
+
+.price-line-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.price-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.price-remove:hover {
+  background: var(--bg-subtle);
+  color: var(--status-danger, #a54238);
+}
+
+@media (max-width: 600px) {
+  .price-dates,
+  .price-read--two,
+  .contract-info dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.price-card__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-default);
+  padding-bottom: 8px;
+}
+
+.price-card__heading h2 { margin: 0; }
+
+.price-card > .price-card__heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.price-card__heading > .btn--icon {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.price-steps {
+  padding-inline-start: 36px;
+}
+
+.price-layout--embedded {
+  padding: 4px;
+}
+
+.price-layout--detail {
+  grid-template-columns: minmax(0, 72fr) minmax(320px, 28fr);
+}
+
+.price-fact-group {
+  display: grid;
+  gap: 12px;
+}
+
+.price-fact-group h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.price-fact-group + .price-fact-group {
+  border-top: 1px solid var(--border-default);
+  padding-top: 16px;
+}
+
+.price-inline-alert .alert {
+  align-items: center;
+}
+
+.price-inline-alert .alert__text {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.price-inline-alert .alert__action { margin: 0; }
+
+@media (max-width: 1100px) {
+  .price-layout--detail { grid-template-columns: minmax(0, 1fr); }
+}
+
+.app-shell__workspace:has(> .price-layout) {
+  background: var(--bg-sidebar);
+}
+
+.price-layout .price-card,
+.price-steps > .contract-section--panel:not([data-step-in-view], :focus-within, :hover) {
+  box-shadow: var(--shadow-section);
+}
+
+.dialog.customer-confirmation-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+
+.customer-confirmation-dialog > :is(.dialog__header, .dialog__actions) {
+  flex-shrink: 0;
+}
+
+.customer-confirmation-dialog > :is(.price-dialog, .price-approval__dialog) {
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.customer-confirmation-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.customer-confirmation-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.customer-confirmation-option--on {
+  border-color: var(--accent-strong);
+}
+
+.customer-confirmation-option input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--accent-strong);
+}
+
+.customer-confirmation-option :is(strong, small),
+.customer-confirmation-file :is(strong, small) {
+  display: block;
+  line-height: 1.45;
+}
+
+.customer-confirmation-option small,
+.customer-confirmation-file small {
+  color: var(--text-secondary);
+}
+
+.customer-confirmation-file {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.price-approval__table { overflow-x: auto; }
+.price-approval__table .price-table { min-width: 460px; }
+
+.price-history__file {
+  justify-self: start;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 540px) {
+  .customer-confirmation-options { grid-template-columns: minmax(0, 1fr); }
+}

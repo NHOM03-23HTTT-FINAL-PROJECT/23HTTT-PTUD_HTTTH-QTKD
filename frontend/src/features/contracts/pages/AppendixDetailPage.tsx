@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ContractManagementCard } from '../components/ContractManagementCard';
+import { ContractSidebar } from '../components/ContractRelatedRecords';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
@@ -13,12 +15,12 @@ import { ApiError } from '../api/contractHttp';
 import { AppendixAttachments } from '../components/AppendixAttachments';
 import { ContractApprovalPanel } from '../components/ContractApprovalPanel';
 import { DocumentLifecyclePanel } from '../components/DocumentLifecyclePanel';
-import { ContractUnavailable, StepTimeline } from '../components/ContractDetailParts';
+import { ContractUnavailable, ContractApprovalProgress } from '../components/ContractDetailParts';
 import { ContractSection, Summary } from '../components/ContractFormParts';
 import type { AppendixDetail } from '../types/appendix';
 import type { SubmitCheck } from '../types/contract';
 import { appendixSubmitError } from '../utils/appendixSubmitError';
-import { approvalRoundBadge, STEP_LABELS } from '../utils/contractStatus';
+import { STEP_LABELS } from '../utils/contractStatus';
 import { ADJUSTMENT_LABELS, documentBadge, documentErrorMessage, documentFieldErrors } from '../utils/documentPresentation';
 import './Contracts.css';
 import './AppendixDetail.css';
@@ -64,7 +66,6 @@ export function AppendixDetailPage() {
   const allowed = user.id === appendix.ownerId && user.permissions.has('contracts.create');
   const editable = allowed && appendix.availableActions.edit;
   const badge = documentBadge(appendix.status);
-  const round = appendix.rounds[appendix.rounds.length - 1];
   const currentTarget = target.current;
   function update(next: AppendixDetail) { if (target.current === currentTarget) setLoad({ kind: 'ok', appendix: next }); }
   // Reload so the page shows the latest status after a rejected submission.
@@ -113,23 +114,28 @@ export function AppendixDetailPage() {
       noticeTarget={lifecycleNotices} onChanged={() => setRetry(n => n + 1)} />
     <div className="contract-layout contract-detail-layout">
       <div className="contract-card">
-        <ContractSection title="1. Hợp đồng gốc"><div className="contract-customer-snapshot">
-          <div><span>Mã hợp đồng</span><strong><Link className="contract-link" to={ROUTES.contractDetail(appendix.parent.code)}>{appendix.parent.code}</Link></strong></div>
-          <div><span>Khách hàng</span><strong>{appendix.customerCode} · {appendix.parent.customerName}</strong></div>
-          <div><span>Tên hợp đồng</span><strong>{appendix.parent.title}</strong></div>
-          <div><span>Thời gian hiệu lực</span><strong>{formatDate(appendix.parent.effectiveFrom)} – {formatDate(appendix.parent.effectiveTo)}</strong></div>
-        </div></ContractSection>
+        <ContractSection step={1} title="Hợp đồng gốc" summary={`${appendix.parent.code} · ${appendix.parent.title}`}>
+          <dl className="contract-summary">
+            <Summary label="Mã hợp đồng" value={<Link className="contract-link" to={ROUTES.contractDetail(appendix.parent.code)}>{appendix.parent.code}</Link>} />
+            <Summary label="Khách hàng" value={`${appendix.customerCode} · ${appendix.parent.customerName}`} />
+            <Summary label="Tên hợp đồng" value={appendix.parent.title} />
+            <Summary label="Thời gian hiệu lực" value={`${formatDate(appendix.parent.effectiveFrom)} – ${formatDate(appendix.parent.effectiveTo)}`} />
+          </dl>
+        </ContractSection>
         <hr className="contract-divider" />
-        <ContractSection title="2. Thông tin phụ lục"><dl className="contract-summary">
+        <ContractSection step={2} title="Thông tin phụ lục" summary={`${appendix.title} · Hiệu lực từ ${formatDate(appendix.effectiveFrom)}`}><dl className="contract-summary">
           <Summary label="Tên phụ lục" value={appendix.title} /><Summary label="Ngày bắt đầu hiệu lực" value={formatDate(appendix.effectiveFrom)} />
           <Summary label="Ngày kết thúc áp dụng" value={appendix.applicableUntil ? formatDate(appendix.applicableUntil) : `Áp dụng đến hết hiệu lực hợp đồng (${formatDate(appendix.resolvedApplicableUntil)})`} />
           <Summary label="Thời điểm tạo" value={formatDateTime(appendix.createdAt)} />
           <div className="contract-span-2"><dt>Lý do lập phụ lục</dt><dd className="appendix-detail__text">{appendix.reason || 'Chưa có thông tin'}</dd></div>
         </dl></ContractSection>
         <hr className="contract-divider" />
-        <ContractSection title="3. Loại điều chỉnh"><div className="appendix-detail__tags">{appendix.adjustmentTypes.map(type => <StatusBadge key={type} label={ADJUSTMENT_LABELS[type]} tone="info" />)}</div></ContractSection>
+        <ContractSection step={3} title="Loại điều chỉnh" summary={appendix.adjustmentTypes.map(type => ADJUSTMENT_LABELS[type]).join(' · ')}>
+          <div className="appendix-detail__tags">{appendix.adjustmentTypes.map(type => <StatusBadge key={type} label={ADJUSTMENT_LABELS[type]} tone="info" />)}</div>
+        </ContractSection>
         <hr className="contract-divider" />
-        <ContractSection title="4. Nội dung điều chỉnh" description="Nội dung sau điều chỉnh thay thế khoản tương ứng của hợp đồng gốc kể từ ngày bắt đầu hiệu lực của phụ lục.">
+        <ContractSection step={4} title="Nội dung điều chỉnh" summary={appendix.adjustmentTypes.map(type => ADJUSTMENT_LABELS[type]).join(' · ')}
+          description="Áp dụng từ ngày phụ lục có hiệu lực.">
           {appendix.adjustmentTypes.includes('extension') && <Adjustment title="Gia hạn hợp đồng" before={appendix.originalEndDate ? formatDate(appendix.originalEndDate) : null} after={appendix.newContractEndDate ? formatDate(appendix.newContractEndDate) : null} />}
           {appendix.adjustmentTypes.includes('services') && <div className="appendix-detail__adjustment"><h3>Điều chỉnh dịch vụ và khu vực</h3>{appendix.serviceChanges.length ? appendix.serviceChanges.map((change, index) => <dl className={`contract-summary appendix-detail__service appendix-detail__service--${change.operation}`} key={`${change.serviceCode}-${change.areaCode}-${index}`}>
             <Summary label="Dịch vụ · khu vực" value={`${change.serviceName ?? change.serviceCode}${change.areaCode ? ` · ${change.areaName ?? change.areaCode}` : ' · Không gắn khu vực'}`} />
@@ -139,19 +145,19 @@ export function AppendixDetailPage() {
           {appendix.adjustmentTypes.includes('other') && <Adjustment title={appendix.otherName || 'Điều chỉnh khác'} before={appendix.otherBefore} after={appendix.otherAfter} />}
         </ContractSection>
       </div>
-      <aside className="contract-layout__side">
-        <section className="side-card"><h2 className="side-card__title">Thông tin quản lý</h2><p className="side-card__subtitle">Do hệ thống ghi nhận khi lưu hồ sơ.</p>
-          <ManagementItem label="Mã phụ lục">{appendix.code}</ManagementItem><ManagementItem label="Loại hồ sơ">Phụ lục</ManagementItem><ManagementItem label="Trạng thái"><StatusBadge {...badge} /></ManagementItem>
-          <ManagementItem label="Hợp đồng gốc"><Link className="contract-link" to={ROUTES.contractDetail(appendix.parent.code)}>{appendix.parent.code} · {appendix.parent.title}</Link></ManagementItem>
-          <ManagementItem label="Người lập">{appendix.creatorName}</ManagementItem><ManagementItem label="Người phụ trách">{appendix.ownerName}</ManagementItem>
-          <ManagementItem label="Thời điểm tạo">{formatDateTime(appendix.createdAt)}</ManagementItem><ManagementItem label="Cập nhật gần nhất">{formatDateTime(appendix.updatedAt)} · phiên bản {appendix.version}</ManagementItem>
-        </section>
+      <ContractSidebar records={{ code: appendix.parent.code, contractId: appendix.parent.id }} progress={<ContractApprovalProgress rounds={appendix.rounds} />}>
+        <ContractManagementCard fields={[
+          ['Mã phụ lục', appendix.code],
+          ['Loại hồ sơ', 'Phụ lục'],
+          ['Trạng thái', <StatusBadge {...badge} />],
+          ['Hợp đồng gốc', <Link className="contract-link" to={ROUTES.contractDetail(appendix.parent.code)}>{appendix.parent.code} · {appendix.parent.title}</Link>],
+          ['Người lập', appendix.creatorName],
+          ['Người phụ trách', appendix.ownerName],
+          ['Thời điểm tạo', formatDateTime(appendix.createdAt)],
+          ['Cập nhật gần nhất', `${formatDateTime(appendix.updatedAt)} · phiên bản ${appendix.version}`],
+        ]} />
         <AppendixAttachments key={`${code}|${user.id}`} appendix={appendix} editable={editable} disabled={cancelOpen} onChange={update} onBusyChange={setAttachmentsBusy} />
-        <section className="side-card"><h2 className="side-card__title">Tiến độ phê duyệt</h2>
-          {!round ? <p className="side-card__subtitle">Chưa gửi trình duyệt.</p> : <><p className="side-card__subtitle">Lượt {round.no} · trình {formatDateTime(round.submittedAt)}{round.result === 'withdrawn' && ` · ${approvalRoundBadge(round).label}`}</p>
-            <StepTimeline round={round} compact /></>}
-        </section>
-      </aside>
+      </ContractSidebar>
     </div>
     {submitCheck && <SubmitAppendixDialog appendix={appendix} check={submitCheck} onClose={() => setSubmitCheck(null)} onDone={next => { update(next); setSubmitCheck(null); setNotice('Gửi trình duyệt thành công'); }} onError={cause => void submitFailed(cause)} />}
     {resubmitOpen && <ResubmitAppendixDialog appendix={appendix} onClose={() => setResubmitOpen(false)} onDone={next => { update(next); setResubmitOpen(false); setNotice('Đã trình lại phụ lục sau khi rút'); }} />}
@@ -159,9 +165,6 @@ export function AppendixDetailPage() {
   </>;
 }
 
-function ManagementItem({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="side-card__item"><span className="side-card__label">{label}</span><span className="side-card__value">{children}</span></div>;
-}
 function Adjustment({ title, before, after }: { title: string; before: string | null; after: string | null }) {
   return <div className="appendix-detail__adjustment"><h3>{title}</h3><dl className="appendix-detail__comparison"><Summary label="Trước điều chỉnh" value={before || 'Chưa có thông tin'} /><Summary label="Sau điều chỉnh" value={after || 'Chưa có thông tin'} /></dl></div>;
 }

@@ -9,7 +9,7 @@ import { currentContacts } from '@/features/customers/api/customerDirectoryApi';
 import { ApiError } from '@/features/contracts/api/contractHttp';
 import { SendToCustomerDialog } from '@/components/customer-confirmation/SendToCustomerDialog';
 import type { ErrorView } from '@/components/customer-confirmation/customerConfirmation';
-import { formatDateTime } from '@/utils/format';
+import { formatDate } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import type { PriceListFull } from '../types/priceList';
 import { priceListErrorMessage, priceListFieldErrors } from '../utils/priceListPresentation';
@@ -30,27 +30,33 @@ export function SendPriceListDialog({ data, onClose, onSent }: Props) {
   const { user } = useAuth();
   const [contactId, setContactId] = useState(data.customerContact.id ?? '');
   const [choices, setChoices] = useState<Choice[] | null>(null);
-  const [recipient, setRecipient] = useState(data.customerContact.email ? `${data.customerContact.name ?? ''} <${data.customerContact.email}>`.trim() : '');
+  const [email, setEmail] = useState(data.customerContact.email ?? '');
   const [subject, setSubject] = useState(`[ABC Logistics] Bảng giá ${p.code} – đề nghị xác nhận`);
-  const [body, setBody] = useState(`Kính gửi ${data.customerContact.name ?? 'Quý khách'}, ABC Logistics gửi bảng giá dịch vụ áp dụng từ ${p.effectiveFrom} đến ${p.effectiveTo} theo hợp đồng ${p.contractCode}. Đề nghị Quý công ty xem xét và phản hồi xác nhận.`);
+  const [body, setBody] = useState(`Kính gửi ${data.customerContact.name ?? 'Quý khách'}, ABC Logistics gửi bảng giá dịch vụ áp dụng từ ${formatDate(p.effectiveFrom)} đến ${formatDate(p.effectiveTo)} theo hợp đồng ${p.contractCode}. Đề nghị Quý công ty xem xét và phản hồi xác nhận.`);
   const [loading, setLoading] = useState(false);
+  const [contactsError, setContactsError] = useState('');
 
   async function reloadContacts() {
     setLoading(true);
+    setContactsError('');
     try {
       const latest = (await currentContacts(p.customerCode)).filter(c => c.email);
-      setChoices(latest); setContactId(''); setRecipient('');
-    } finally { setLoading(false); }
+      setChoices(latest); setContactId('');
+    } catch (e) { setContactsError(priceListErrorMessage(e)); }
+    finally { setLoading(false); }
   }
 
   async function sendEmail() {
-    const address = /<([^>]+)>/.exec(recipient)?.[1] ?? recipient;
+    const address = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 254) {
+      throw new ApiError('VALIDATION', 422, { fieldErrors: { recipient: 'Nhập địa chỉ email hợp lệ.' } });
+    }
     try {
-      onSent(await priceListsApi.send(p.code, { channel: 'Email', recipient: address.trim(), recipientContactId: contactId || null, contentVersion: p.version, subject, body }), 'Email');
+      onSent(await priceListsApi.send(p.code, { channel: 'Email', recipient: address, recipientContactId: contactId || null, contentVersion: p.version, subject, body }), 'Email');
     } catch (e) {
       if (e instanceof ApiError && e.code === 'PRICE_RESELECT_CONTACT') {
         setChoices(Array.isArray(e.details.contacts) ? e.details.contacts as Choice[] : []);
-        setRecipient(''); setContactId('');
+        setContactId('');
       }
       throw e;
     }
@@ -66,21 +72,27 @@ export function SendPriceListDialog({ data, onClose, onSent }: Props) {
         exportCard: 'Ghi nhận sau khi nhân viên xác nhận đã trao file.',
       }}
       errorTitles={{ email: 'Chưa gửi được bảng giá', download: 'Chưa tải được file Word', confirm: 'Chưa nhận được xác nhận từ hệ thống' }}
-      emailBlocked={loading || (choices !== null && !contactId)}
+      width={820} emailBlocked={loading}
       renderEmail={({ busy, fields }) => <>
-        {choices === null
-          ? <InputField label="Người nhận" required value={recipient} onChange={e => { setRecipient(e.target.value); setContactId(''); }} error={fields.recipient} />
-          : <div><SelectField label="Người liên hệ hiện hành" required value={contactId} placeholder="Chọn người nhận"
-              options={choices.map(c => ({ value: c.id, label: c.name + ' · ' + c.email }))} onChange={id => {
-                const choice = choices.find(c => c.id === id);
-                setContactId(choice?.id ?? ''); setRecipient(choice?.email ?? '');
-              }} />
-              {!choices.length && <p>Bổ sung email trong hồ sơ khách hàng rồi cập nhật danh sách tại đây.</p>}
-              <Button variant="ghost" disabled={busy || loading} onClick={() => void reloadContacts()}>Cập nhật danh sách người nhận</Button>
-            </div>}
+        <div className="price-dates">
+          <SelectField label="Người liên hệ" value={contactId} placeholder="Chọn người liên hệ"
+            options={(choices ?? (data.customerContact.id ? [{ id: data.customerContact.id, name: data.customerContact.name ?? "Người liên hệ", email: data.customerContact.email ?? "" }] : [])).map(c => ({ value: c.id, label: c.name }))}
+            disabled={busy || loading} onChange={id => {
+              const choice = choices?.find(c => c.id === id) ?? (id && id === data.customerContact.id ? data.customerContact : undefined);
+              setContactId(id);
+              if (choice?.email) setEmail(choice.email);
+            }} />
+          <InputField label="Email người nhận" type="email" required maxLength={254} value={email} disabled={busy}
+            onChange={e => { setEmail(e.target.value); setContactId(''); }} error={fields.recipient} />
+        </div>
+        <div className="price-line-actions">
+          {contactsError && <p role="status">{contactsError}</p>}
+          <Button variant="ghost" className="btn--icon" aria-label="Làm mới danh sách người liên hệ" title="Làm mới danh sách người liên hệ"
+            disabled={busy || loading} onClick={() => void reloadContacts()}><Icon name="refresh" size={16} /></Button>
+        </div>
         <InputField label="Tiêu đề email" required value={subject} onChange={e => setSubject(e.target.value)} error={fields.subject} />
         <TextAreaField label="Nội dung email" value={body} onChange={e => setBody(e.target.value)} error={fields.body} />
-        <p className="price-attach"><Icon name="file" /> {p.code}_v{p.version}.docx · {p.lines.length} dòng giá · nội dung bản {formatDateTime(p.updatedAt)}</p>
+        <p className="price-attach"><Icon name="file" /> {p.code}_v{p.version}.docx</p>
       </>}
       sendEmail={sendEmail}
       download={async (_, __) => {

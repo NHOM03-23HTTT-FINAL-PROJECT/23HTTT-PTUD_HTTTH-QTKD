@@ -1,8 +1,10 @@
+import { CheckboxFilter, ListFilters } from '@/components/data-table/ListFilters';
+import { sortRows } from '@/components/data-table/sortRows';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
-import { DataTable, type Column } from '@/components/data-table/DataTable';
+import { DataTable, type Column, type TableSort } from '@/components/data-table/DataTable';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -20,11 +22,6 @@ const COLUMNS: Column<AdminUser>[] = [
   { key: 'status', header: 'Trạng thái', width: 160, render: (row) => <StatusBadge {...(USER_STATUS_BADGE[row.status] ?? { label: row.status, tone: 'neutral' })} /> },
 ];
 
-const ACTIVITY_COLUMN: Column<AdminUser> = {
-  key: 'activity', header: '', width: 110, align: 'end',
-  render: (row) => <ButtonLink variant="secondary" to={`${ROUTES.auditLogs}?${new URLSearchParams({ actorId: row.id, actorName: row.fullName })}`}>Nhật ký</ButtonLink>,
-};
-
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
 type Pending = { kind: 'create' } | { kind: 'suspend' | 'reactivate'; user: AdminUser } | null;
@@ -34,15 +31,11 @@ export function UserListPage() {
   const { can, user: me } = useAuth();
   const [pending, setPending] = useState<Pending>(null);
   const manage = can('users.manage');
-  const actionColumn: Column<AdminUser> = {
-    key: 'actions', header: '', width: 150, align: 'end',
-    render: (row) => row.status === 'Disabled'
-      ? <Button variant="secondary" onClick={() => setPending({ kind: 'reactivate', user: row })}>Kích hoạt lại</Button>
-      : row.id !== me?.id && <Button variant="ghost" onClick={() => setPending({ kind: 'suspend', user: row })}>Vô hiệu hóa</Button>,
-  };
-  const columns = [...COLUMNS, ...(can('audit.view') ? [ACTIVITY_COLUMN] : []), ...(manage ? [actionColumn] : [])];
-  const status = params.get('trang-thai') ?? '';
+  const selectedId = params.get('tai-khoan');
+  const statuses = params.getAll('trang-thai');
   const keyword = params.get('q') ?? '';
+  const [draft, setDraft] = useState(keyword);
+  const [sort, setSort] = useState<TableSort>();
 
   function update(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -52,36 +45,50 @@ export function UserListPage() {
   }
 
   return (
-    <AdminListLayout title="Tài khoản người dùng" subtitle="Danh sách tài khoản, phòng ban, vai trò và trạng thái." load={adminDashboardApi.users}
-      actions={manage && <Button onClick={() => setPending({ kind: 'create' })}>Tạo tài khoản</Button>}>
+    <AdminListLayout title={selectedId ? 'Chi tiết tài khoản' : 'Tài khoản người dùng'} subtitle="" load={adminDashboardApi.users}
+      actions={!selectedId && manage && <Button onClick={() => setPending({ kind: 'create' })}>Tạo tài khoản</Button>}>
       {(users, reload) => {
         const done = () => { setPending(null); reload(); };
+        const selected = users.find(row => row.id === selectedId);
+        if (selectedId) return <>
+          <section className="contract-results">
+            <div className="contract-results__header contract-results__header--row">
+              <h2>{selected?.fullName ?? 'Không tìm thấy tài khoản'}</h2>
+              <Button variant="ghost" className="btn--icon" aria-label="Quay lại" title="Quay lại" onClick={() => update('tai-khoan', '')}><Icon name="arrow-right" /></Button>
+            </div>
+            {selected && <div className="contract-results__message">
+              <dl className="contract-summary">{COLUMNS.slice(1).map(column => <div key={column.key}>
+                <dt>{column.header}</dt><dd>{column.render(selected)}</dd>
+              </div>)}</dl>
+              <div className="page-header__actions">
+                {can('audit.view') && <ButtonLink variant="secondary" to={`${ROUTES.auditLogs}?${new URLSearchParams({ actorId: selected.id, actorName: selected.fullName })}`}>Nhật ký</ButtonLink>}
+                {manage && selected.status === 'Disabled' && <Button onClick={() => setPending({ kind: 'reactivate', user: selected })}>Kích hoạt lại</Button>}
+                {manage && selected.status !== 'Disabled' && selected.id !== me?.id && <Button variant="danger-outline" onClick={() => setPending({ kind: 'suspend', user: selected })}>Vô hiệu hóa</Button>}
+              </div>
+            </div>}
+          </section>
+          {pending?.kind === 'suspend' && <SuspendUserDialog user={pending.user} onClose={() => setPending(null)} onDone={done} />}
+          {pending?.kind === 'reactivate' && <ReactivateUserDialog user={pending.user} onClose={() => setPending(null)} onDone={done} />}
+        </>;
         const search = normalize(keyword);
-        const rows = users.filter((row) => (!status || row.status === status) && normalize(`${row.fullName} ${row.username} ${row.email}`).includes(search));
+        const rows = users.filter((row) => (!statuses.length || statuses.includes(row.status)) && normalize(`${row.fullName} ${row.username} ${row.email}`).includes(search));
         return (
           <>
-            <form className="contract-filters" role="search" onSubmit={(event) => event.preventDefault()}>
-              <label className="contract-filters__search">
-                <Icon name="search" />
-                <span className="visually-hidden">Từ khóa</span>
-                <input type="search" value={keyword} placeholder="Tìm theo họ tên, tên đăng nhập hoặc email" onChange={(event) => update('q', event.target.value)} />
+            <ListFilters onSearch={event => { event.preventDefault(); update("q", draft.trim()); }} search={
+              <label className="contract-filters__search"><Icon name="search" /><span className="visually-hidden">Từ khóa</span>
+                <input type="search" value={draft} placeholder="Tìm theo họ tên, tên đăng nhập hoặc email" onChange={event => setDraft(event.target.value)} />
               </label>
-              <label className="contract-filters__select">
-                <span className="visually-hidden">Trạng thái</span>
-                <select value={status} onChange={(event) => update('trang-thai', event.target.value)}>
-                  <option value="">Tất cả trạng thái</option>
-                  {Object.entries(USER_STATUS_BADGE).map(([value, badge]) => <option key={value} value={value}>{badge.label}</option>)}
-                </select>
-                <Icon name="chevron" />
-              </label>
-            </form>
+            }>
+              <CheckboxFilter label="Trạng thái" value={statuses} options={Object.entries(USER_STATUS_BADGE).map(([value, badge]) => ({ value, label: badge.label }))}
+                onChange={values => { const next = new URLSearchParams(params); next.delete("trang-thai"); values.forEach(value => next.append("trang-thai", value)); setParams(next); }} />
+            </ListFilters>
             <section className="contract-results">
               <div className="contract-results__header"><h2>{rows.length} tài khoản</h2></div>
-              <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} emptyText="Không có tài khoản phù hợp bộ lọc." />
+              <DataTable columns={COLUMNS} onRowClick={row => update('tai-khoan', row.id)} rows={sortRows(rows, sort, { name: row => row.fullName, username: row => row.username, department: row => departmentName(row.department),
+                role: row => roleName(row.roles[0]), status: row => USER_STATUS_BADGE[row.status]?.label ?? row.status })}
+                sort={sort} onSort={setSort} sortableKeys={COLUMNS.map(column => column.key)} rowKey={(row) => row.id} emptyText="Không có tài khoản phù hợp bộ lọc." />
             </section>
             {pending?.kind === 'create' && <CreateUserDialog onClose={() => setPending(null)} onCreated={done} />}
-            {pending?.kind === 'suspend' && <SuspendUserDialog user={pending.user} onClose={() => setPending(null)} onDone={done} />}
-            {pending?.kind === 'reactivate' && <ReactivateUserDialog user={pending.user} onClose={() => setPending(null)} onDone={done} />}
           </>
         );
       }}

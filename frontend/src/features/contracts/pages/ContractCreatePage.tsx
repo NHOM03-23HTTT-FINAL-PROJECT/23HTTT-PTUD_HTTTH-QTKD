@@ -1,3 +1,7 @@
+import { ContractWorkspaceTabs } from '../components/ContractWorkspaceTabs';
+import { ContractManagementCard } from '../components/ContractManagementCard';
+import { ContractSidebar } from '../components/ContractRelatedRecords';
+import { useContractStepScroll } from '../hooks/useContractStepScroll';
 import { useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
@@ -6,16 +10,17 @@ import { Button } from '@/components/button/Button';
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
-import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { useFormDraft } from '@/hooks/useFormDraft';
 import type { Customer } from '@/features/customers/types/customer';
-import { contractsApi } from '../api/contractsApi';
+import { contractsApi, hasMissingSavedEstimates } from '../api/contractsApi';
 import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 import { ContractFormFields } from '../components/ContractFormParts';
+import { FileUploadField, type UploadedFile } from '../components/ContractFileUpload';
+import { PriceListCreatePage } from '@/features/pricing/pages/PriceListCreatePage';
 import { newId, useContractDraftForm } from '../hooks/useContractDraftForm';
-import { CreateContractError, type ContractDraft } from '../types/contract';
+import { CreateContractError, type Contract, type ContractDraft } from '../types/contract';
 import {
   countContractErrors,
   EMPTY_CONTRACT_DRAFT,
@@ -42,13 +47,20 @@ export function ContractCreatePage() {
   const { endSession } = useSession();
   const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
+  useContractStepScroll(formRef);
   const requestId = useRef(newId());
   const form = useContractDraftForm(EMPTY_CONTRACT_DRAFT);
   const { values, options } = form;
   const [alert, setAlert] = useState<ContractAlert | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<UploadedFile[]>([]);
+  const [attachmentError, setAttachmentError] = useState('');
   const inFlight = useRef(false);
+  const saveDestination = useRef<'detail' | 'price'>('detail');
+  const [savedContract, setSavedContract] = useState<Contract>();
+  const [priceOpen, setPriceOpen] = useState(false);
+  const [priceRefresh, setPriceRefresh] = useState(0);
 
   const selectedCustomer = options.customers.find((customer) => customer.code === values.customerCode);
   const dirty = !isContractDraftEmpty(values);
@@ -57,16 +69,22 @@ export function ContractCreatePage() {
     store: formStore,
     value: values,
     dirty,
-    enabled: !submitting,
+    enabled: !submitting && !savedContract,
     onRestore: form.setValues,
     onReset: () => form.setValues(EMPTY_CONTRACT_DRAFT),
   });
-  useUnsavedChanges(dirty ? `Tạo hợp đồng – ${values.title.trim() || 'chưa nhập tên'}` : null);
+  useUnsavedChanges(!savedContract && (dirty || attachments.length) ? `Tạo hợp đồng – ${values.title.trim() || 'chưa nhập tên'}` : null);
 
   if (!user) return null;
 
-  async function save() {
+  async function save(destination = saveDestination.current) {
     if (inFlight.current || !user || form.optionsLoading || form.optionsError) return;
+    if (savedContract) {
+      if (destination === 'price') setPriceOpen(true);
+      else navigate(ROUTES.contractDetail(savedContract.code), { replace: true });
+      return;
+    }
+    saveDestination.current = destination;
     form.setAttempted(true);
     form.setServerErrors({});
     setAlert(null);
@@ -88,9 +106,26 @@ export function ContractCreatePage() {
         idempotencyKey: requestId.current,
         draft: values,
       });
-      const state: ContractDetailState = { created: true, replayed: result.replayed };
+      const state: ContractDetailState = { created: true, replayed: result.replayed,
+        estimateSaveFailed: hasMissingSavedEstimates(values, result.contract) };
       draft.done();
-      navigate(ROUTES.contractDetail(result.contract.code), { replace: true, state });
+      const current = result.replayed && attachments.length
+        ? await contractsApi.getDetail({ code: result.contract.code }).catch(() => null)
+        : result.contract;
+      const newFiles = attachments.filter(file => !current?.attachments.some(saved => saved.name === file.name && saved.size === file.size));
+      if (newFiles.length) {
+        if (current) {
+          try {
+            await contractsApi.appendAttachments(current, newFiles);
+          } catch {
+            state.attachmentUploadFailed = true;
+          }
+        } else state.attachmentUploadFailed = true;
+      }
+      if (destination === 'price' && !state.attachmentUploadFailed && !state.estimateSaveFailed) {
+        setSavedContract(result.contract);
+        setPriceOpen(true);
+      } else navigate(ROUTES.contractDetail(result.contract.code), { replace: true, state });
     } catch (error) {
       if (!(error instanceof CreateContractError)) setAlert({ kind: 'network' });
       else {
@@ -132,7 +167,7 @@ export function ContractCreatePage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void save();
+    void save('detail');
   }
 
   return (
@@ -150,24 +185,12 @@ export function ContractCreatePage() {
           <h1>Tạo hợp đồng</h1>
           <p>Trường có dấu * là bắt buộc. Hồ sơ được lưu ở trạng thái Nháp và chưa gửi phê duyệt.</p>
         </div>
-        <div className="page-header__actions">
-          <DraftNote draft={draft} />
-          <Button
-            variant="secondary"
-            disabled={submitting}
-            onClick={() => (dirty ? setLeaveOpen(true) : navigate(ROUTES.contracts))}
-          >
-            Hủy
-          </Button>
-          <Button
-            type="submit"
-            form={FORM_ID}
-            disabled={submitting || form.optionsLoading || form.optionsError}
-          >
-            {submitting ? 'Đang lưu…' : 'Lưu nháp'}
-          </Button>
-        </div>
       </div>
+      <ContractWorkspaceTabs onNavigate={to => {
+        if (submitting) return;
+        if (!savedContract && (dirty || attachments.length)) setLeaveTo(to);
+        else navigate(to);
+      }} />
 
       <DraftBanner draft={draft} disabled={submitting} />
       {alert && (
@@ -188,22 +211,29 @@ export function ContractCreatePage() {
           onSubmit={handleSubmit}
           aria-busy={submitting}
         >
-          <ContractFormFields form={form} disabled={submitting} />
+          <ContractFormFields form={form} disabled={submitting || !!savedContract} />
         </form>
 
-        <aside className="contract-layout__side">
-          <ManagementCard owner={user.fullName} />
-          <section className="side-card contract-attachment-locked">
-            <div className="contract-side-title">
-              <h2 className="side-card__title">Tệp đính kèm</h2>
-              <Icon name="lock" size={16} />
-            </div>
-            <p className="side-card__subtitle">Bổ sung sau khi lưu nháp</p>
-            <p>Chỉ đính kèm được khi hợp đồng đã lưu và có mã định danh.</p>
-            <button type="button" className="file-upload__button" disabled>
-              + Tải tệp lên
-            </button>
+        <ContractSidebar key={priceRefresh} records={savedContract ? { code: savedContract.code, canAddPrice: true } : undefined} pendingPriceAction={!savedContract &&
+          <Button variant="secondary" disabled={submitting || form.optionsLoading || form.optionsError}
+            onClick={() => void save('price')}>Thêm bảng giá</Button>
+        }>
+          <section className="side-card">
+            <FileUploadField headerTitle="Tệp đính kèm" hint="Tệp được tải lên khi lưu nháp."
+              label="Tệp hợp đồng" buttonLabel="Thêm tệp" files={attachments} disabled={submitting || !!savedContract}
+              error={attachmentError} onChange={files => {
+                const valid = files.filter(file => file.size > 0 && file.size <= 20 * 1024 * 1024 &&
+                  file.name.length <= 255 && /\.(pdf|docx?|xlsx?|jpe?g|png)$/i.test(file.name));
+                setAttachmentError(valid.length === files.length ? '' : 'Chọn tệp đúng định dạng, tối đa 20 MB và 255 ký tự tên tệp.');
+                setAttachments(valid);
+              }} />
           </section>
+          <ContractManagementCard fields={[
+            ['Mã hợp đồng', savedContract?.code ?? 'Chưa cấp'],
+            ['Trạng thái', <StatusBadge label="Nháp" tone="neutral" />],
+            ['Người phụ trách', user.fullName],
+            ['Thời điểm tạo', savedContract ? new Date(savedContract.createdAt).toLocaleString('vi-VN') : 'Chưa lưu'],
+          ]} />
           <section className="side-card">
             <h2 className="side-card__title">Quy tắc nhập liệu</h2>
             <ul className="side-card__notes">
@@ -214,21 +244,47 @@ export function ContractCreatePage() {
               <li>Lưu nháp không gửi hồ sơ phê duyệt.</li>
             </ul>
           </section>
-        </aside>
+        </ContractSidebar>
       </div>
 
-      {leaveOpen && (
+        <div className="contract-form-actions">
+          {!savedContract && <DraftNote draft={draft} />}
+          <Button
+            variant="secondary"
+            disabled={submitting}
+            onClick={() => (!savedContract && (dirty || attachments.length) ? setLeaveTo(ROUTES.contracts) : navigate(ROUTES.contracts))}
+          >
+            {savedContract ? 'Về danh sách' : 'Hủy'}
+          </Button>
+          <Button
+            type="submit"
+            form={FORM_ID}
+            disabled={submitting || form.optionsLoading || form.optionsError}
+          >
+            {savedContract ? 'Xem hợp đồng' : submitting ? 'Đang lưu…' : 'Lưu nháp'}
+          </Button>
+        </div>
+
+      {priceOpen && savedContract && <PriceListCreatePage embedded={{
+        code: savedContract.code,
+        onClose: () => setPriceOpen(false),
+        onCreated: () => {
+          setPriceOpen(false);
+          setPriceRefresh(value => value + 1);
+        },
+      }} />}
+      {leaveTo && (
         <Dialog
           title="Rời biểu mẫu tạo hợp đồng?"
           width={480}
           initialFocus="first"
-          onClose={() => setLeaveOpen(false)}
+          onClose={() => setLeaveTo(null)}
           actions={
             <>
-              <Button variant="secondary" onClick={() => setLeaveOpen(false)}>
+              <Button variant="secondary" onClick={() => setLeaveTo(null)}>
                 Tiếp tục nhập
               </Button>
-              <Button variant="danger" onClick={() => navigate(ROUTES.contracts)}>
+              <Button variant="danger" onClick={() => navigate(leaveTo)}>
                 Rời biểu mẫu
               </Button>
             </>
@@ -237,35 +293,11 @@ export function ContractCreatePage() {
           <p className="dialog__body">
             Thông tin đã nhập được giữ trong bản nháp của bạn; mở lại Tạo hợp đồng để tiếp tục. Hệ thống chưa tạo hồ sơ
             hợp đồng.
+            {attachments.length > 0 && ' Các tệp đã chọn chưa được tải lên và cần chọn lại khi mở biểu mẫu.'}
           </p>
         </Dialog>
       )}
     </>
-  );
-}
-
-function ManagementCard({ owner }: { owner: string }) {
-  return (
-    <section className="side-card">
-      <h2 className="side-card__title">Thông tin quản lý</h2>
-      <p className="side-card__subtitle">Hệ thống gán sau khi lưu nháp.</p>
-      <div className="side-card__item">
-        <span className="side-card__label">Mã hợp đồng</span>
-        <span className="side-card__value">Hệ thống cấp khi lưu</span>
-      </div>
-      <div className="side-card__item">
-        <span className="side-card__label">Trạng thái</span>
-        <StatusBadge label="Nháp" tone="neutral" />
-      </div>
-      <div className="side-card__item">
-        <span className="side-card__label">Người phụ trách</span>
-        <span className="side-card__value">{owner}</span>
-      </div>
-      <div className="side-card__item">
-        <span className="side-card__label">Ngày tạo</span>
-        <span className="side-card__value">Ghi nhận khi lưu</span>
-      </div>
-    </section>
   );
 }
 

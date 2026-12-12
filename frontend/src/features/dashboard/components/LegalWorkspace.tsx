@@ -1,16 +1,15 @@
 import type { CurrentUser } from '@/app/providers/AuthProvider';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
-import { Alert } from '@/components/feedback/Alert';
 import { ROUTES } from '@/constants/routes';
 import { approvalReviewPath } from '@/features/contracts/api/approvalApi';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
 import { legalDashboardApi, type LegalDashboard, type LegalPendingDocument } from '../api/legalDashboardApi';
 import type { WorkTask } from '../types/workQueue';
 import type { ActivityItem, StatItem } from '../types/dashboard';
-import { useSelfAssign, WorkloadCard } from './assignmentShared';
+import { WorkloadCard } from './assignmentShared';
 import { ActivityCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
-import { FirstTaskCard, TaskQueueCard, type SelfAssign, WaitingCard, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
 import { CodeLink, documentBreakdown, waitingDays } from './workspaceShared';
 
 const DOCUMENT_LABEL: Record<string, string> = {
@@ -32,13 +31,6 @@ const PENDING_COLUMNS: Column<LegalPendingDocument>[] = [
   { key: 'value', header: 'Giá trị', width: 140, align: 'end', render: (row) => (row.value ? formatMoney(row.value) : '—') },
   { key: 'type', header: 'Loại', width: 130, render: (row) => DOCUMENT_LABEL[row.documentType] },
   { key: 'assigned', header: 'Giao lúc · chờ', width: 170, render: (row) => `${formatDate(row.assignedAt)} · ${waitingDays(row.assignedAt)} ngày` },
-  {
-    key: 'action',
-    header: 'Thao tác',
-    width: 110,
-    align: 'end',
-    render: (row) => <ButtonLink to={approvalReviewPath(row.id, 'legal')} variant="secondary">{row.reviewing ? 'Rà soát' : 'Tiếp nhận'}</ButtonLink>,
-  },
 ];
 
 const CONCLUSION_TITLE = 'Kết luận pháp lý gần nhất';
@@ -59,31 +51,17 @@ function ConclusionsCard({ conclusions }: { conclusions: LegalDashboard['conclus
   );
 }
 
-function unassignedColumns(selfAssign: SelfAssign): Column<WorkTask>[] {
+function unassignedColumns(): Column<WorkTask>[] {
   return [
     { key: 'code', header: 'Mã', width: 125, render: (row) => <CodeLink code={row.code} to={ROUTES.approvalAssignments} /> },
     { key: 'customer', header: 'Khách hàng', render: (row) => row.subject },
     { key: 'type', header: 'Loại', width: 120, render: (row) => row.recordLabel },
     { key: 'approved', header: 'KD chấp thuận lúc', width: 160, render: (row) => `${formatDate(row.since)} · ${row.waitDays} ngày` },
-    {
-      key: 'action',
-      header: 'Thao tác',
-      width: 210,
-      render: (row) => (
-        <div className="queue-actions">
-          <ButtonLink to={ROUTES.approvalAssignments} variant="secondary">Phân công</ButtonLink>
-          <Button variant="ghost" disabled={selfAssign.busyRef !== null} onClick={() => selfAssign.run(row)}>
-            {selfAssign.busyRef === row.ref ? 'Đang nhận…' : 'Tự nhận'}
-          </Button>
-        </div>
-      ),
-    },
   ];
 }
 
 export function LegalWorkspace({ user, forbidden, manager = false }: { user: CurrentUser; forbidden?: string; manager?: boolean }) {
   const { state, reload } = useWorkspaceData(user, legalDashboardApi.get);
-  const { selfAssign, notice } = useSelfAssign(user, 'legal', reload);
   const data = state.kind === 'ready' ? state.data : null;
   const month = new Date(data?.generatedAt ?? Date.now());
 
@@ -125,18 +103,16 @@ export function LegalWorkspace({ user, forbidden, manager = false }: { user: Cur
         }
       />
       <WorkspaceNotices forbidden={forbidden} state={state} onRetry={reload} />
-      {notice && <Alert tone={notice.tone} title={notice.message} />}
       {data && (
         <>
           <StatGrid stats={stats} compact />
           <FirstTaskCard task={data.tasks[0]} />
-          <TaskQueueCard tasks={data.tasks} types={['Contract', 'Appendix', 'TerminationDocument']} showAssignment selfAssign={selfAssign} viewAllTo={ROUTES.approvalLegal} />
-          <WaitingCard rows={data.waiting} />
+          <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
           {manager ? (
             <div className="dash-main">
               <div className="dash-main__primary">
                 <TableCard title="Hồ sơ chờ phân công" subtitle="Hồ sơ vừa được Trưởng phòng Kinh doanh chấp thuận" viewAllTo={ROUTES.approvalAssignments}>
-                  <DataTable columns={unassignedColumns(selfAssign)} rows={unassigned} rowKey={(row) => row.ref ?? row.code} emptyText="Không có hồ sơ chờ phân công." />
+                  <DataTable openRowLink columns={unassignedColumns()} rows={unassigned} rowKey={(row) => row.ref ?? row.code} emptyText="Không có hồ sơ chờ phân công." />
                 </TableCard>
                 <WorkloadCard user={user} stepKey="legal" title="Khối lượng rà soát theo người" subtitle="Nhân sự Pháp chế đang hoạt động · chọn người ít việc" doingLabel="Đang rà soát" />
               </div>
@@ -147,7 +123,7 @@ export function LegalWorkspace({ user, forbidden, manager = false }: { user: Cur
           ) : (
             <>
               <TableCard title="Hợp đồng chờ rà soát pháp lý" subtitle="Hồ sơ được giao cho tôi" viewAllTo={ROUTES.approvalLegal}>
-                <DataTable columns={PENDING_COLUMNS} rows={data.pendingDocuments} rowKey={(row) => row.id} emptyText="Bạn không có hồ sơ nào cần rà soát pháp lý." />
+                <DataTable openRowLink columns={PENDING_COLUMNS} rows={data.pendingDocuments} rowKey={(row) => row.id} emptyText="Bạn không có hồ sơ nào cần rà soát pháp lý." />
               </TableCard>
               <ConclusionsCard conclusions={data.conclusions} />
             </>

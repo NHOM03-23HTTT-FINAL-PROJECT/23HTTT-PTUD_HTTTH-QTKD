@@ -77,8 +77,8 @@ export const STEP_STATE_BADGE: Record<ApprovalStepState, { label: string; tone: 
   waiting: { label: 'Chưa đến lượt', tone: 'neutral' },
   'pending-accept': { label: 'Chờ tiếp nhận', tone: 'info' },
   reviewing: { label: 'Đang xử lý', tone: 'accent' },
-  unassigned: { label: 'Đang chờ phân công', tone: 'warning' },
-  done: { label: 'Đã hoàn thành', tone: 'success' },
+  unassigned: { label: 'Đang xử lý', tone: 'warning' },
+  done: { label: 'Hoàn thành', tone: 'success' },
   stopped: { label: 'Đã dừng lượt', tone: 'danger' },
   skipped: { label: 'Không thực hiện', tone: 'neutral' },
 };

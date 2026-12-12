@@ -1,5 +1,103 @@
 /* Bố cục chung của biểu mẫu tạo (01.1–01.6) và hồ sơ khách hàng (01.7): thẻ chính + cột 320px bên phải. */
 
+.app-shell__workspace.customer-workspace {
+  --bg-workspace: #f5f5f5;
+  font-family: Roboto, system-ui, sans-serif;
+  gap: 16px;
+}
+
+.customer-workspace :is(.customer-card, .side-card, .customer-lookup-surface) {
+  flex-grow: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-section);
+}
+
+.customer-workspace .customer-layout__side { width: 28%; }
+.customer-workspace .customer-layout__main { min-width: 0; }
+.customer-workspace .profile-tabs__tab { margin-bottom: 0; }
+.customer-workspace .status-badge__dot { display: none; }
+.customer-workspace .customer-card > :is(.customer-card__heading, .record-card__title-row) {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-default);
+}
+.customer-workspace .customer-detail__grid:not(.customer-detail__grid--single) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.customer-workspace .customer-detail__item { min-width: 0; overflow-wrap: anywhere; }
+.customer-detail__item--full { grid-column: 1 / -1; }
+
+.customer-overview-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 12px;
+  padding: 16px 0;
+  border-radius: 8px;
+  background: var(--bg-surface);
+}
+
+.customer-overview-metrics > * {
+  display: grid;
+  flex: 1 0 130px;
+  align-content: start;
+  gap: 4px;
+  padding: 0 16px;
+  border: 0;
+  border-inline-end: 1px solid var(--border-default);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: start;
+}
+
+.customer-overview-metrics > :last-child { border-inline-end: 0; }
+.customer-overview-metrics button { cursor: pointer; }
+.customer-overview-metrics button:hover > span { text-decoration: underline; }
+.customer-overview-metrics strong { font-size: 19px; font-weight: 600; }
+.customer-overview-metrics :is(span, small), .customer-contact-empty { color: var(--text-secondary); }
+.customer-workspace .customer-management { display: block; }
+.customer-management summary { cursor: pointer; }
+.customer-management[open] summary { margin-bottom: 16px; }
+.customer-contact-primary { color: var(--status-success); }
+.customer-contact-menu summary { cursor: pointer; }
+.customer-contact-actions { justify-content: flex-end; }
+.customer-action-menu.split-button { gap: 8px; }
+.customer-table-scroll { overflow-x: auto; }
+.customer-workspace .record-table { min-width: 570px; }
+.customer-workspace .record-table thead th { background: var(--bg-surface); }
+.customer-workspace .record-table tbody tr { height: var(--table-row-height, 60px); }
+.customer-workspace .contract-history li { min-height: var(--table-row-height, 60px); }
+.customer-workspace .record-table :is(th, td) { padding: 8px 12px; }
+.customer-workspace .record-card__header { padding: 0; }
+.customer-workspace .customer-tab-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-surface);
+}
+.customer-tab-toolbar > :is(.field, label) {
+  flex: 0 1 188px;
+  min-width: min(144px, 100%);
+}
+.customer-tab-toolbar .field__box { height: 36px; }
+.customer-tab-toolbar .customer-tab-toolbar__error { flex-basis: 100%; }
+.customer-record-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.customer-record-toggle[aria-expanded='true'] .icon { transform: rotate(180deg); }
+.customer-workspace .record-table .customer-record-expanded { padding: 16px 24px; }
+.customer-record-expanded > :is(dl, table) { margin-block: 12px; }
+.customer-record-expanded ul { margin: 0; padding-inline-start: 16px; }
+
+@media (max-width: 850px) {
+  .customer-workspace .customer-layout { flex-direction: column; align-items: stretch; }
+  .customer-workspace .customer-layout__side { width: auto; }
+}
+
 .customer-layout {
   display: flex;
   align-items: flex-start;

@@ -81,6 +81,17 @@ public sealed class PaymentCancellationServiceTests
         Assert.Equal("HD-001 kỳ 2026-10", page.Items.Single().Code);
     }
 
+    [Fact]
+    public async Task Search_passes_selected_statuses_and_order_to_the_repository()
+    {
+        var repository = new Repository();
+        var service = new PaymentCancellationService(repository);
+        await service.Search(Member, new(null, null, null, 2, 10, ["Draft", "Signed"], "total", true), default);
+        Assert.Equal(new[] { PaymentStatus.Draft, PaymentStatus.Signed }, repository.Filter!.Statuses);
+        Assert.Equal("total", repository.Filter.Sort);
+        Assert.True(repository.Filter.Descending);
+        Assert.Equal(2, repository.Filter.Page);
+    }
     [Theory]
     [InlineData(PaymentStatus.Draft)]
     [InlineData(PaymentStatus.Calculated)]

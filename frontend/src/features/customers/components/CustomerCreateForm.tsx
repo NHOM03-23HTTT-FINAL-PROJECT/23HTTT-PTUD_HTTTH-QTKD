@@ -9,8 +9,8 @@ import { InputField } from '@/components/form/InputField';
 import { MultiSelectField, SelectField } from '@/components/form/SelectField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import { FormSection } from '../components/FormSection';
-import { CustomerNavigationGuard } from '../components/CustomerNavigationGuard';
+import { FormSection } from './FormSection';
+import { CustomerNavigationGuard } from './CustomerNavigationGuard';
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { useFormDraft } from '@/hooks/useFormDraft';
 import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
@@ -18,8 +18,7 @@ import { useCreateCustomerForm, type CreateCustomerAlert } from '../hooks/useCre
 import { useCustomerCatalogs } from '../hooks/useCustomerCatalogs';
 import type { CustomerDraft } from '../types/customer';
 import { EMPTY_CUSTOMER_DRAFT } from '../utils/customerValidation';
-import type { CustomerDetailState } from './CustomerDetailPage';
-import './CustomerPages.css';
+import '../pages/CustomerPages.css';
 
 const FORM_ID = 'create-customer-form';
 
@@ -57,7 +56,7 @@ const INPUT_RULES = [
 ];
 
 /** UC-CUS-01 · Tạo hồ sơ khách hàng – frame 01.1 → 01.6; lưu thành công chuyển sang 01.7. */
-export function CustomerCreatePage() {
+export function CustomerCreateForm({ onClose, onCreated }: { onClose: () => void; onCreated: (code: string, replayed: boolean) => void }) {
   const { user, can } = useAuth();
   const { endSession } = useSession();
   const navigate = useNavigate();
@@ -73,11 +72,9 @@ export function CustomerCreatePage() {
 
   const form = useCreateCustomerForm({
     onCreated: ({ customer, replayed }) => {
-      const state: CustomerDetailState = { created: true, replayed };
       bypassNavigation.current = true;
       draft.done();
-      // Thay mục lịch sử để "Quay lại" không mở lại biểu mẫu đã lưu.
-      navigate(ROUTES.customerDetail(customer.code), { replace: true, state });
+      onCreated(customer.code, replayed);
     },
     onSessionEnded: endSession,
   });
@@ -94,8 +91,17 @@ export function CustomerCreatePage() {
   useUnsavedChanges(form.dirty ? `Tạo khách hàng – ${values.name.trim() || 'chưa nhập tên'}` : null);
 
   if (!user) return null;
-  if (loadingCatalogs) return <Alert tone="info" title="Đang tải danh mục khách hàng" />;
-  if (catalogsFailed) return <Alert tone="danger" title="Không tải được danh mục khách hàng">Vui lòng tải lại trang để thử lại.</Alert>;
+  if (loadingCatalogs || catalogsFailed) {
+    return (
+      <Alert
+        tone={catalogsFailed ? 'danger' : 'info'}
+        title={catalogsFailed ? 'Không tải được danh mục khách hàng' : 'Đang tải danh mục khách hàng'}
+        action={<Button variant="secondary" onClick={() => { bypassNavigation.current = true; onClose(); }}>Quay lại danh sách</Button>}
+      >
+        {catalogsFailed && 'Mở lại biểu mẫu để thử lại.'}
+      </Alert>
+    );
+  }
 
   async function save() {
     await draft.flush();
@@ -114,6 +120,12 @@ export function CustomerCreatePage() {
   // A4: chưa nhập gì thì rời ngay; đã có thay đổi thì hỏi xác nhận (01.5).
   function requestLeave(target: string) {
     if (form.dirty) setLeaveTarget(target);
+    else leave(target);
+  }
+
+  function leave(target: string) {
+    bypassNavigation.current = true;
+    if (target === ROUTES.customers) onClose();
     else navigate(target);
   }
 
@@ -138,17 +150,9 @@ export function CustomerCreatePage() {
 
   return (
     <>
-      <nav className="breadcrumb" aria-label="Đường dẫn">
-        <span>Khách hàng</span>
-        <span className="breadcrumb__separator">/</span>
-        <span className="breadcrumb__current" aria-current="page">
-          Tạo khách hàng
-        </span>
-      </nav>
-
       <div className="page-header">
         <div className="page-header__title">
-          <h1>Tạo khách hàng</h1>
+          <h2>Tạo khách hàng</h2>
           <p>Trường có dấu * là bắt buộc. Cần ít nhất một phương thức liên hệ: điện thoại hoặc email.</p>
         </div>
         <div className="page-header__actions">
@@ -257,7 +261,7 @@ export function CustomerCreatePage() {
               <Button variant="secondary" onClick={() => setLeaveTarget(null)}>
                 Tiếp tục nhập
               </Button>
-              <Button variant="danger" onClick={() => { bypassNavigation.current = true; navigate(leaveTarget); }}>
+              <Button variant="danger" onClick={() => leave(leaveTarget)}>
                 Rời biểu mẫu
               </Button>
             </>

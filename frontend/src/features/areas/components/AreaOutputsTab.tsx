@@ -10,7 +10,7 @@ import { ApiError } from '@/lib/http/client';
 import '@/features/pricing/pages/PriceList.css';
 import { exportAreaOutputs, fetchAreaOutputs } from '../api/areaOutputsApi';
 import type { Area, AreaOutputPeriodStatus, AreaOutputQuery, AreaOutputRow, AreaOutputs } from '../types/area';
-import { SummaryCard } from './AreaRecordTabs';
+import { AreaAccessDenied, SummaryCard } from './AreaRecordTabs';
 import { ReportExportDialog, type ReportFormat } from './ReportExportDialog';
 
 const PERIOD_STATUS: Record<Exclude<AreaOutputPeriodStatus, 'open'>, { label: string; tone: BadgeTone }> = {
@@ -106,6 +106,10 @@ export function AreaOutputsTab({ area }: { area: Area }) {
   const to = query.to || data?.to || '';
   const periods = periodOptions(from, to);
 
+  if (state.status === 'forbidden') {
+    return <AreaAccessDenied description="Bạn chưa được cấp quyền xem dữ liệu sản lượng." />;
+  }
+
   return (
     <>
       <div className="area-report-filter area-report-filter--output">
@@ -163,9 +167,6 @@ export function AreaOutputsTab({ area }: { area: Area }) {
         </div>
       )}
 
-      {state.status === 'forbidden' && (
-        <Alert tone="warning" title="Bạn không có quyền xem sản lượng">Các thẻ thông tin khác của khu vực vẫn sử dụng được.</Alert>
-      )}
       {state.status === 'error' && (
         <Alert tone="danger" title="Không tải được số liệu sản lượng"
           action={<button type="button" className="alert__link" onClick={() => setAttempt((n) => n + 1)}>Tải lại</button>}>

@@ -1,41 +1,42 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { DataTable, type Column, type TableSort } from '@/components/data-table/DataTable';
+import { LIST_PAGE_SIZE, Pagination } from '@/components/data-table/Pagination';
+import { CheckboxFilter, ListFilters } from '@/components/data-table/ListFilters';
+import { sortRows } from '@/components/data-table/sortRows';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { groupRecords, QuickPreview, StatisticTabs } from '@/components/data-table/RecordViews';
+import { SingleChoiceFilter } from '@/components/data-table/ListFilters';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Alert } from '@/components/feedback/Alert';
-import { ButtonLink } from '@/components/button/Button';
+import { Button, ButtonLink } from '@/components/button/Button';
+import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { salesDashboardApi } from '@/features/dashboard/api/salesDashboardApi';
 import { formatDate } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import { priceTasksApi } from '../api/priceTasksApi';
-import type { PriceListSummary } from '../types/priceList';
-import { confirmationBadge, PRICE_LIST_STATUS_BADGE, priceListErrorMessage, statusLabel } from '../utils/priceListPresentation';
+import type { ConfirmationState, PriceListSummary } from '../types/priceList';
+import { CONFIRMATION_BADGE, PRICE_LIST_STATUS_BADGE, priceListErrorMessage, statusLabel } from '../utils/priceListPresentation';
 import './PriceList.css';
 
 type State = { kind: 'loading' } | { kind: 'ok'; items: PriceListSummary[]; myCodes: Set<string>; assignCodes: Set<string> } | { kind: 'error'; error: unknown };
 
-type CustomerGroup = { code: string; name: string; contracts: { code: string; lists: PriceListSummary[] }[] };
 
 const MY_TASKS = 'cho-toi-xu-ly';
 const MY_ASSIGNMENTS = 'cho-phan-cong';
 
 const STATUS_LABELS = [...new Set(Object.values(PRICE_LIST_STATUS_BADGE).map((b) => b.label))];
+const CONFIRMATION_LABELS: Record<ConfirmationState, string> = {
+  NotSent: 'Chưa gửi',
+  Pending: 'Chờ phản hồi',
+  Agreed: 'Đồng ý',
+  Disagreed: 'Từ chối',
+  NeedsResend: 'Cần gửi lại',
+};
+const CONFIRMATION_OPTIONS = Object.entries(CONFIRMATION_LABELS).map(([value, label]) => ({ value, label }));
 
 const normalize = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase();
-
-/** Gom bảng giá theo khách hàng, rồi theo hợp đồng của khách hàng đó. */
-function group(items: PriceListSummary[]): CustomerGroup[] {
-  const customers = new Map<string, CustomerGroup>();
-  for (const item of items) {
-    const customer = customers.get(item.customerCode) ?? { code: item.customerCode, name: item.customerName, contracts: [] };
-    customers.set(item.customerCode, customer);
-    const contract = customer.contracts.find((c) => c.code === item.contractCode) ?? { code: item.contractCode, lists: [] };
-    if (!customer.contracts.includes(contract)) customer.contracts.push(contract);
-    contract.lists.push(item);
-  }
-  return [...customers.values()].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-}
 
 /** Nhân viên lấy theo hàng đợi ở trang làm việc để khớp số trên thẻ; người duyệt lấy theo việc chờ duyệt. */
 async function loadMyCodes(isSalesStaff: boolean, canApprove: boolean, signal: AbortSignal): Promise<{ mine: string[]; assign: string[] }> {
@@ -53,93 +54,134 @@ async function loadMyCodes(isSalesStaff: boolean, canApprove: boolean, signal: A
 
 /** Danh sách bảng giá theo khách hàng và hợp đồng; chọn một bảng giá để xem chi tiết. */
 export function PriceListListPage() {
-  const navigate = useNavigate();
+  const [selectedCode, setSelectedCode] = useState<string>();
+  const [groupBy, setGroupBy] = useState<'none' | 'customer' | 'contract'>('none');
   const { user } = useAuth();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [search, setSearch] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const [sort, setSort] = useState<TableSort>();
+  const [requestedPage, setPage] = useState(1);
   const [params, setParams] = useSearchParams();
   const canApprove = user?.permissions.has('approvals.approve') ?? false;
   const isSalesStaff = user?.primaryRole.code === 'NV_KD';
   const myTasksLabel = isSalesStaff ? 'Cần tôi xử lý' : canApprove ? 'Chờ tôi duyệt' : null;
   const canAssign = user?.primaryRole.code === 'TGD';
-  const status = params.get('trang-thai') ?? '';
+  const statuses = params.getAll('trang-thai');
+  const confirmations = params.getAll('xac-nhan');
+  const startDate = params.get('ngay-bat-dau') ?? '';
+  const endDate = params.get('ngay-ket-thuc') ?? '';
   const readOnly = !user?.permissions.has('contracts.view');
+
+  function updateFilter(key: string, values: string[]) {
+    setPage(1);
+    const next = new URLSearchParams(params);
+    next.delete(key);
+    values.forEach(value => next.append(key, value));
+    setParams(next);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([priceListsApi.list(controller.signal), loadMyCodes(isSalesStaff, canApprove, controller.signal)])
-      .then(([items, codes]) => setState({ kind: 'ok', items, myCodes: new Set(codes.mine), assignCodes: new Set(codes.assign) }))
+      .then(([items, codes]) => {
+        if (!controller.signal.aborted) setState({ kind: 'ok', items, myCodes: new Set(codes.mine), assignCodes: new Set(codes.assign) });
+      })
       .catch((error) => { if (!controller.signal.aborted) setState({ kind: 'error', error }); });
     return () => controller.abort();
-  }, [isSalesStaff, canApprove]);
+  }, [isSalesStaff, canApprove, refresh]);
 
-  const groups = useMemo(() => {
-    if (state.kind !== 'ok') return [];
-    const q = normalize(search.trim());
-    return group(state.items.filter((i) => (!status || (status === MY_TASKS ? state.myCodes.has(i.code)
-      : status === MY_ASSIGNMENTS ? state.assignCodes.has(i.code) : statusLabel(i.status) === status))
-      && (!q || [i.code, i.customerCode, i.customerName, i.contractCode].some((v) => normalize(v).includes(q)))));
-  }, [state, search, status]);
-
+  const q = normalize(search.trim());
+  const rows = state.kind === 'ok' ? state.items.filter(item => (!statuses.length || statuses.some(status => status === MY_TASKS ? state.myCodes.has(item.code)
+    : status === MY_ASSIGNMENTS ? state.assignCodes.has(item.code) : statusLabel(item.status) === status))
+    && (readOnly || !confirmations.length || confirmations.includes(item.confirmation))
+    && (!startDate || item.effectiveFrom.slice(0, 10) === startDate)
+    && (!endDate || item.effectiveTo.slice(0, 10) === endDate)
+    && (!q || [item.code, item.customerCode, item.customerName, item.contractCode].some(value => normalize(value).includes(q)))) : [];
+  const columns: Column<PriceListSummary>[] = [
+    { key: 'code', header: 'Mã bảng giá', render: row => <Link to={ROUTES.priceListDetail(row.code)}>{row.code}</Link> },
+    { key: 'customer', header: 'Khách hàng', render: row => row.customerName },
+    { key: 'contract', header: 'Hợp đồng', render: row => row.contractCode },
+    { key: 'start', header: 'Bắt đầu', render: row => formatDate(row.effectiveFrom) },
+    { key: 'end', header: 'Kết thúc', render: row => formatDate(row.effectiveTo) },
+    { key: 'status', header: 'Trạng thái', render: row => <StatusBadge {...(PRICE_LIST_STATUS_BADGE[row.status] ?? { label: row.status })} /> },
+    ...(!readOnly ? [{ key: 'confirmation', header: 'Xác nhận KH', render: (row: PriceListSummary) => (
+      <StatusBadge label={CONFIRMATION_LABELS[row.confirmation]} tone={row.status === 'Cancelled' ? 'neutral' : CONFIRMATION_BADGE[row.confirmation].tone} />
+    ) }] : []),
+  ];
+  const sorted = sortRows(rows, sort, {
+    code: row => row.code, customer: row => row.customerName, contract: row => row.contractCode,
+    start: row => row.effectiveFrom, end: row => row.effectiveTo,
+    status: row => statusLabel(row.status), confirmation: row => CONFIRMATION_LABELS[row.confirmation],
+  });
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(sorted.length / LIST_PAGE_SIZE)));
+  const pageRows = sorted.slice((page - 1) * LIST_PAGE_SIZE, page * LIST_PAGE_SIZE);
+  const selected = pageRows.find(row => row.code === selectedCode);
   return (
     <>
-      <nav className="breadcrumb" aria-label="Đường dẫn"><span className="breadcrumb__current" aria-current="page">Bảng giá</span></nav>
       <div className="page-header">
         <div className="page-header__title">
           <h1>Danh sách bảng giá</h1>
-          <p>{readOnly ? 'Bảng giá đang áp dụng' : 'Bảng giá'} theo từng khách hàng và hợp đồng. Chọn một bảng giá để xem chi tiết.</p>
         </div>
         <div className="page-header__actions">
           {user?.permissions.has('prices.view') && <ButtonLink to={ROUTES.priceLookup} variant="secondary">Tra cứu đơn giá</ButtonLink>}
           {user?.permissions.has('contracts.create') && <ButtonLink to={ROUTES.priceListCreate}>Lập bảng giá</ButtonLink>}
         </div>
       </div>
-      <div className="price-filter">
-        <input className="price-input" type="search" placeholder="Tìm mã bảng giá, khách hàng, hợp đồng…" aria-label="Tìm bảng giá" value={search} onChange={(e) => setSearch(e.target.value)} />
-        {!readOnly && <select className="price-input" aria-label="Lọc theo trạng thái" value={status} onChange={(e) => setParams(e.target.value ? { 'trang-thai': e.target.value } : {}, { replace: true })}>
-          <option value="">Tất cả trạng thái</option>
-          {myTasksLabel && <option value={MY_TASKS}>{myTasksLabel}</option>}
-          {canAssign && <option value={MY_ASSIGNMENTS}>Chờ tôi phân công</option>}
-          {STATUS_LABELS.map((label) => <option key={label} value={label}>{label}</option>)}
-        </select>}
-      </div>
-      {state.kind === 'loading' && <p role="status">Đang tải danh sách bảng giá…</p>}
-      {state.kind === 'error' && <Alert tone="danger" title="Không tải được danh sách bảng giá">{priceListErrorMessage(state.error)}</Alert>}
-      {state.kind === 'ok' && groups.length === 0 && <p className="price-empty">{state.items.length === 0 ? 'Chưa có bảng giá nào.' : 'Không có bảng giá phù hợp bộ lọc.'}</p>}
-      {groups.map((customer) => (
-        <section key={customer.code} className="price-card price-group">
-          <h2>{customer.name} <small>{customer.code}</small></h2>
-          {customer.contracts.map((contract) => (
-            <div key={contract.code} className="price-group__contract">
-              <h3>Hợp đồng {contract.code}</h3>
-              <div className="price-table-wrap">
-                <table className="price-table price-table--clickable price-table--list">
-                  <colgroup><col className="c-code" /><col className="c-ver" /><col className="c-period" /><col className="c-lines" /><col className="c-status" />{!readOnly && <col className="c-confirm" />}<col className="c-by" /></colgroup>
-                  <thead><tr><th>Mã bảng giá</th><th>Phiên bản</th><th>Thời gian hiệu lực</th><th>Số dòng giá</th><th>Trạng thái</th>{!readOnly && <th>Xác nhận khách hàng</th>}<th>Người lập</th></tr></thead>
-                  <tbody>
-                    {contract.lists.map((l) => {
-                      const badge = PRICE_LIST_STATUS_BADGE[l.status] ?? { label: l.status, tone: 'neutral' as const };
-                      const confirmation = confirmationBadge(l.confirmation, l.status);
-                      const open = () => navigate(ROUTES.priceListDetail(l.code));
-                      return (
-                        <tr key={l.code} onClick={open}>
-                          <td><Link to={ROUTES.priceListDetail(l.code)} onClick={(e) => e.stopPropagation()}><strong>{l.code}</strong></Link></td>
-                          <td>{l.versionNo}</td>
-                          <td>{formatDate(l.effectiveFrom)} – {formatDate(l.effectiveTo)}</td>
-                          <td>{l.lineCount}</td>
-                          <td><StatusBadge label={badge.label} tone={badge.tone} /></td>
-                          {!readOnly && <td><StatusBadge label={confirmation.label} tone={confirmation.tone} /></td>}
-                          <td>{l.createdBy}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ))}
-        </section>
-      ))}
+      {!readOnly && state.kind === 'ok' && <StatisticTabs label="Trạng thái bảng giá"
+        selected={statuses.length === 1 ? statuses[0] : statuses.length ? undefined : ''}
+        items={[{ value: '', label: 'Tất cả', count: state.items.length }, ...['Draft', 'Submitted', 'Effective']
+          .map(status => ({ value: statusLabel(status), label: statusLabel(status), count: state.items.filter(row => statusLabel(row.status) === statusLabel(status)).length }))]}
+        onSelect={value => updateFilter('trang-thai', value ? [value] : [])} />}
+      <ListFilters search={
+          <input className="price-input" type="search" placeholder="Tìm bảng giá, khách hàng, hợp đồng…" aria-label="Tìm bảng giá" value={search}
+            onChange={event => { setSearch(event.target.value); setPage(1); }} />
+      }>
+        {!readOnly && <CheckboxFilter label="Trạng thái" value={statuses} options={[
+          ...STATUS_LABELS.map(label => ({ value: label, label })),
+          ...(myTasksLabel ? [{ value: MY_TASKS, label: myTasksLabel }] : []),
+          ...(canAssign ? [{ value: MY_ASSIGNMENTS, label: "Chờ tôi phân công" }] : []),
+        ]} onChange={values => updateFilter('trang-thai', values)} />}
+        {!readOnly && <CheckboxFilter label="Xác nhận KH" value={confirmations} options={CONFIRMATION_OPTIONS}
+          onChange={values => updateFilter('xac-nhan', values)} />}
+        <SingleChoiceFilter label="Nhóm theo" value={groupBy} onChange={setGroupBy} options={[
+          { value: 'none', label: 'Dạng bảng' }, { value: 'customer', label: 'Nhóm theo khách hàng' }, { value: 'contract', label: 'Nhóm theo hợp đồng' },
+        ]} />
+        <label className="price-list-date-filter">
+          Ngày bắt đầu
+          <input className="price-input" type="date" value={startDate}
+            onChange={event => updateFilter('ngay-bat-dau', event.target.value ? [event.target.value] : [])} />
+        </label>
+        <label className="price-list-date-filter">
+          Ngày kết thúc
+          <input className="price-input" type="date" value={endDate}
+            onChange={event => updateFilter('ngay-ket-thuc', event.target.value ? [event.target.value] : [])} />
+        </label>
+        <Button className="btn--icon" variant="ghost" disabled={state.kind === 'loading'} aria-label="Làm mới" title="Làm mới"
+          onClick={() => { setState({ kind: 'loading' }); setRefresh(value => value + 1); }}><Icon name="refresh" size={16} /></Button>
+      </ListFilters>
+      <section className="price-list-section" aria-label="Kết quả bảng giá">
+        {state.kind === 'loading' && <p role="status">Đang tải danh sách bảng giá…</p>}
+        {state.kind === 'error' && <Alert tone="danger" title="Không tải được danh sách bảng giá">{priceListErrorMessage(state.error)}</Alert>}
+        {state.kind === 'ok' && <>
+          <div className="record-preview-layout"><div className={readOnly ? 'price-list-results price-list-results--read-only' : 'price-list-results'}>
+            {(groupBy === 'none' || !pageRows.length ? [{ key: '', items: pageRows }]
+              : groupRecords(pageRows, row => groupBy === 'customer' ? row.customerName : row.contractCode)).map(group => {
+              const table = <DataTable columns={columns} rows={group.items}
+              rowKey={row => row.code} paginate={false} sort={sort} onSort={next => { setSort(next); setPage(1); }}
+              sortableKeys={columns.map(column => column.key)} onRowClick={row => setSelectedCode(row.code)}
+              rowClassName={row => row.code === selected?.code ? 'record-row--selected' : undefined}
+              emptyText={state.items.length ? "Không có bảng giá phù hợp bộ lọc." : "Chưa có bảng giá."} />
+              return group.key ? <details key={group.key} className="record-group" open><summary>{group.key}<small>{group.items.length} bảng trên trang</small></summary>{table}</details>
+                : <div key={group.key}>{table}</div>;
+            })}
+          </div>{selected && <QuickPreview title="Xem nhanh bảng giá" name={selected.customerName} code={selected.code}
+            to={ROUTES.priceListDetail(selected.code)} onClose={() => setSelectedCode(undefined)}
+            fields={[['Hợp đồng', selected.contractCode], ['Phiên bản', selected.versionNo], ['Bắt đầu', formatDate(selected.effectiveFrom)],
+              ['Kết thúc', formatDate(selected.effectiveTo)], ['Trạng thái', statusLabel(selected.status)]]} />}</div>
+          {sorted.length > 0 && <Pagination page={page} size={LIST_PAGE_SIZE} total={sorted.length} arrows unit="bảng giá" onPageChange={setPage} />}
+        </>}
+      </section>
     </>
   );
 }

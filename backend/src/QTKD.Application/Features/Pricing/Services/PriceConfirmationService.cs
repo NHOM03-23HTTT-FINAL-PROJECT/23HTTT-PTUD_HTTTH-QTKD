@@ -36,10 +36,12 @@ public sealed partial class PriceConfirmationService(IPriceListRepository reposi
 
     // ---- reads ------------------------------------------------------------------------------------------------------
 
-    public async Task<object> List(Actor actor, CancellationToken ct)
+    public async Task<object> List(Actor actor, CancellationToken ct, string? contractCode = null)
     {
         if (!IsAccounting(actor)) View(actor);
         var lists = IsAccounting(actor) ? await viewable!.ViewableAsync(actor, ct) : await repository.ListAsync(actor, ct);
+        if (!string.IsNullOrWhiteSpace(contractCode))
+            lists = lists.Where(list => list.ContractCode == contractCode.Trim()).ToList();
         var activity = IsAccounting(actor) ? new PriceActivity([], []) : await repository.ActivityAsync(lists.Select(l => l.Id).ToList(), ct);
         return new
         {
@@ -47,6 +49,8 @@ public sealed partial class PriceConfirmationService(IPriceListRepository reposi
             {
                 l.Code, l.ContractCode, l.CustomerCode, l.CustomerName, l.VersionNo, status = l.Status.ToString(), l.EffectiveFrom, l.EffectiveTo,
                 lineCount = l.Lines.Count, createdBy = l.CreatedByName, l.CreatedAt,
+                canCancel = actor.IsSalesStaff && l.OwnerId == actor.Id &&
+                    l.Status is PriceListStatus.Draft or PriceListStatus.RevisionRequested or PriceListStatus.Rejected,
                 confirmation = PriceConfirmation.Compute(l.Version,
                     activity.Sends.Where(s => s.PriceListId == l.Id), activity.Responses.Where(r => r.PriceListId == l.Id)).ToString()
             })

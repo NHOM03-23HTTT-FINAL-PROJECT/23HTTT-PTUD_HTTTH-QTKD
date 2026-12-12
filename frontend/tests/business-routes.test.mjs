@@ -225,7 +225,8 @@ function ignoreStaticRedirectWarning(t) {
   });
 }
 
-test('API identity opens customer and approval routes while business routes without an API stay blocked', () => {
+test('API identity opens customer and approval routes while business routes without an API stay blocked', t => {
+  ignoreStaticRedirectWarning(t);
   api.acceptAuth(authResult);
   for (const [path, permission] of routes) {
     const html = api.renderRoute(path, { ...user, permissions: new Set([permission]) });
@@ -235,10 +236,11 @@ test('API identity opens customer and approval routes while business routes with
       assert.ok(!html.includes('Vận tải Hoàng Long'), 'API route must not render the prototype customer');
     } else if (['/phe-duyet/cho-duyet', '/phe-duyet/cho-ra-soat', '/phe-duyet/da-ra-soat', '/phe-duyet/cho-phe-duyet'].includes(path)) {
       assert.ok(!html.includes('Chức năng chưa sẵn sàng'), path);
-      const guidance = path === '/phe-duyet/da-ra-soat'
-        ? 'Chỉ gồm kết luận do chính bạn ghi nhận'
-        : 'Chỉ gồm hồ sơ mà bạn là người được giao chính thức';
-      assert.ok(html.includes(guidance), path);
+      if (path === '/phe-duyet/cho-ra-soat') {
+        for (const tab of ['Chờ rà soát', 'Hủy / chấm dứt', 'Đã rà soát']) assert.ok(html.includes(tab), path);
+      } else if (path !== '/phe-duyet/da-ra-soat') {
+        assert.ok(html.includes('Chỉ gồm hồ sơ mà bạn là người được giao chính thức'), path);
+      }
     } else if (path === '/phe-duyet/phan-cong') {
       // SYS-CTR-10 đã nối BE: render màn thật, không phải placeholder.
       assert.ok(!html.includes('Chức năng chưa sẵn sàng'), path);
@@ -285,7 +287,7 @@ test('operations sidebar shows A4 actions only to an area manager', () => {
 
 test('legal sidebar guards the assignment page with its permission', () => {
   const legalItems = api.WORKSPACE_NAV['phap-che'].flatMap(group => group.items);
-  const assignment = legalItems.find(item => item.label === 'Phân công người duyệt');
+  const assignment = legalItems.find(item => item.path === '/phe-duyet/phan-cong');
   assert.equal(assignment.permission, 'approvals.assign');
 });
 

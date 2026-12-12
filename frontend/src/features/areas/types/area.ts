@@ -437,7 +437,7 @@ export class AreaOperationError extends Error {
 
 export type AreaStatusFilter = AreaStatus | 'all';
 
-export const AREA_PAGE_SIZE = 8;
+export const AREA_PAGE_SIZE = 10;
 
 export type AreaStaffingFilter = 'unassigned' | 'expiring' | '';
 

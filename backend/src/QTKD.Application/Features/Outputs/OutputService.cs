@@ -48,7 +48,10 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
     private static void ValidateFilter(OutputFilter filter)
     {
         if (filter.Page is < 1 or > 100_000 || filter.From > filter.To || filter.From?.Year is < 1900 or > 9998 ||
-            filter.To?.Year is < 1900 or > 9998 || filter.Status is not (null or "Locked" or "Open"))
+            filter.To?.Year is < 1900 or > 9998 || filter.Status is not (null or "Locked" or "Open") ||
+            new[] { filter.CustomerIds, filter.ContractIds, filter.ServiceIds, filter.AreaIds }.Any(ids => ids is { Length: > 100 }) ||
+            filter.Statuses is { } statuses && (statuses.Length > 2 || statuses.Any(status => status is not ("Locked" or "Open"))) ||
+            filter.Sort is not (null or "" or "code" or "date" or "contract" or "customer" or "service" or "area" or "quantity" or "source" or "status" or "lock"))
             throw new BusinessException("OUTPUT_INVALID", 422);
     }
 

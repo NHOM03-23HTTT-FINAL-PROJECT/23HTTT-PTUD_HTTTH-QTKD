@@ -56,12 +56,30 @@ public partial class ContractRepository
         else
             entity.Version++;
         await SaveManagement(ct);
-        await db.Set<ContractItem>().Where(i => i.ContractId == entity.ContractId).ExecuteDeleteAsync(ct);
+        var existingItems = await db.Set<ContractItem>().Where(i => i.ContractId == entity.ContractId).ToListAsync(ct);
+        var remaining = existingItems.ToDictionary(i => (i.ServiceId, i.AreaId));
+        var seen = new HashSet<(Guid ServiceId, Guid? AreaId)>();
         foreach (var item in draft.Services)
         {
             var serviceId = await Services.Where(s => s.ServiceCode == item.ServiceCode).Select(s => s.ServiceId).SingleAsync(ct);
             var area = await Areas.SingleOrDefaultAsync(a => a.AreaCode == item.AreaCode, ct);
-            db.Add(new ContractItem { ContractId = entity.ContractId, ServiceId = serviceId, AreaId = area?.AreaId, AreaNameSnapshot = area?.AreaName ?? "" });
+            var pair = (serviceId, area?.AreaId);
+            if (!seen.Add(pair))
+                throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { services = "Hạng mục dịch vụ bị trùng." } });
+            if (!remaining.Remove(pair, out var saved))
+            {
+                saved = new ContractItem { ContractId = entity.ContractId, ServiceId = serviceId, AreaId = area?.AreaId };
+                db.Add(saved);
+            }
+            saved.AreaNameSnapshot = area?.AreaName ?? "";
+            saved.EstimatedQuantity = item.EstimatedQuantity;
+        }
+        if (remaining.Count > 0)
+        {
+            var removed = remaining.Values.Select(i => i.ItemId).ToArray();
+            if (await db.Set<PriceListLine>().AnyAsync(line => removed.Contains(line.ContractItemId), ct))
+                throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { services = "Hạng mục đang được sử dụng trong bảng giá." } });
+            db.RemoveRange(remaining.Values);
         }
         await SaveManagement(ct);
         return entity.ContractCode;
@@ -119,6 +137,8 @@ public partial class ContractRepository
         }
         catch (DbUpdateException error) when (error.InnerException is NpgsqlException)
         {
+            if (error.InnerException is PostgresException { ConstraintName: "price_list_line_contract_item_id_fkey" })
+                throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { services = "Hạng mục đang được sử dụng trong bảng giá." } });
             var conflict = (error.InnerException as PostgresException)?.SqlState is "23505" or "40001" or "40P01" or "23514";
             throw new BusinessException(conflict ? "CONFLICT" : "DATABASE_UNAVAILABLE", conflict ? 409 : 503);
         }

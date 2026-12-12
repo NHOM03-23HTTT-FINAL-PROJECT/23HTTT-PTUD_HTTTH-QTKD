@@ -16,6 +16,7 @@ public sealed class ContractItemConfiguration : IEntityTypeConfiguration<Contrac
     public void Configure(EntityTypeBuilder<ContractItem> b)
     {
         b.ToTable("contract_item");
+        b.Property(x => x.EstimatedQuantity).HasColumnName("estimated_quantity").HasPrecision(15, 3);
         b.HasKey(x => x.ItemId).HasName("contract_item_pkey");
         b.Property(x => x.ItemId).HasColumnName("contract_item_id").HasColumnType("uuid").HasDefaultValueSql("gen_random_uuid()");
         b.Property(x => x.ContractId).HasColumnName("contract_id").HasColumnType("uuid");

@@ -3,25 +3,20 @@ import { formatDate } from '@/utils/format';
 import type { PriceListDraft } from '../types/priceList';
 import { overlapRange, priceConflicts, priceListErrorMessage, priceListFieldErrors, statusLabel } from '../utils/priceListPresentation';
 
-type Props = { error: unknown; scopeError: boolean; draft: PriceListDraft };
+type Props = { error: unknown; draft: PriceListDraft };
 
 /** Thông báo đỏ đầu trang (frame 01.7, 01.9, 01.10, 01.11): nêu rõ nội dung chưa hợp lệ và việc cần làm. */
-export function PriceListNotices({ error, scopeError, draft }: Props) {
+export function PriceListNotices({ error, draft }: Props) {
   const fields = priceListFieldErrors(error);
   const lineErrors = Object.entries(fields).filter(([key]) => key.startsWith('lines['))
     .map(([key, message]) => `Dòng ${Number(key.slice(6, -1)) + 1}: ${message}`);
   const dateErrors = ['effectiveFrom', 'effectiveTo'].map((k) => fields[k]).filter(Boolean);
   const conflicts = priceConflicts(error);
   const known = lineErrors.length > 0 || dateErrors.length > 0 || conflicts.length > 0 || Boolean(fields.lines);
-  const showGeneric = error != null && !known && !scopeError && !['PRICE_LIST_EXISTS', 'USE_NEW_VERSION'].includes((error as { code?: string }).code ?? '');
+  const showGeneric = error != null && !known && !['PRICE_LIST_EXISTS', 'USE_NEW_VERSION'].includes((error as { code?: string }).code ?? '');
 
   return (
     <>
-      {scopeError && (
-        <Alert tone="danger" title="Chưa xác định đầy đủ phạm vi áp dụng – chưa lưu">
-          Cần bổ sung: Nhóm dịch vụ (hoặc chọn từng loại dịch vụ). Làm rõ phạm vi với khách hàng, cập nhật mục 2. Phạm vi áp dụng rồi lưu lại.
-        </Alert>
-      )}
       {conflicts.length > 0 && (
         <Alert tone="danger" title="Trùng thời gian với bảng giá đang áp dụng – chưa lưu">
           {conflicts.map((c) => {
@@ -32,7 +27,7 @@ export function PriceListNotices({ error, scopeError, draft }: Props) {
               </span>
             );
           })}
-          Điều chỉnh thời gian hiệu lực (mục 3) hoặc bỏ dịch vụ trùng (mục 2) rồi lưu lại.
+          Điều chỉnh thời gian hiệu lực rồi lưu lại.
         </Alert>
       )}
       {lineErrors.length > 0 && (

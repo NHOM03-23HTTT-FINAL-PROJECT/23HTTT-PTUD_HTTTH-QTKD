@@ -1,0 +1,72 @@
+.dialog.price-revision-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+
+.price-revision-dialog > :is(.dialog__header, .dialog__actions) {
+  flex-shrink: 0;
+}
+
+.price-revision-dialog__body {
+  display: grid;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 2px 8px 4px 2px;
+}
+
+.price-revision-dialog__section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-default, #e7e8ea);
+}
+
+.price-revision-dialog__section h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.price-revision-dialog__grid,
+.price-revision-dialog__rate {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+}
+
+.price-revision-dialog__rate {
+  align-items: center;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1.2fr);
+  padding-block: 8px;
+  border-top: 1px solid var(--border-default, #e7e8ea);
+}
+
+.price-revision-dialog__rate span,
+.price-revision-dialog__grid dt,
+.price-revision-dialog__hint {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.price-revision-dialog__rate strong,
+.price-revision-dialog__grid dd {
+  display: block;
+  margin: 4px 0 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.price-revision-dialog__hint { margin: 0; }
+.price-revision-dialog__section > .btn { justify-self: start; }
+.price-revision-dialog__section summary { cursor: pointer; }
+
+@media (max-width: 640px) {
+  .dialog.price-revision-dialog { padding: 16px; }
+  .price-revision-dialog__grid,
+  .price-revision-dialog__rate { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .price-revision-dialog__grid > .field:has(select) { grid-column: 1 / -1; }
+}

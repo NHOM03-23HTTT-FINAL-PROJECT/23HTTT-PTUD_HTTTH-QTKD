@@ -74,6 +74,10 @@ public sealed class SubmissionApprovalPostgresRollbackTests
                 INSERT INTO qtkd.attachment(record_type,contract_id,file_name,file_path,uploaded_by,content_type,file_size)
                 VALUES('Contract',@id,'hop-dong.pdf','rollback/none',@owner,'application/pdf',1)
                 """, ("id", id), ("owner", owner));
+            await Exec("""
+                INSERT INTO qtkd.price_list(contract_id,effective_from,effective_to,status,created_by,owner_id)
+                VALUES(@id,CURRENT_DATE,CURRENT_DATE+30,'Draft',@owner,@owner)
+                """, ("id", id), ("owner", owner));
 
             var actor = new Actor(owner, "SalesStaff", sales, prefix);
             var contracts = new ContractService(null!, new RollbackContracts(new ContractRepository(db)));
@@ -156,6 +160,7 @@ public sealed class SubmissionApprovalPostgresRollbackTests
         public Task<ContractRecord?> FindAsync(Actor actor, string code, CancellationToken ct) => inner.FindAsync(actor, code, ct);
         public Task<IReadOnlyList<CustomerContractRecord>> CustomerContractsAsync(Actor actor, string customerCode, CancellationToken ct) => inner.CustomerContractsAsync(actor, customerCode, ct);
         public Task<bool> HasPendingCancellationAsync(Guid contractId, CancellationToken ct) => inner.HasPendingCancellationAsync(contractId, ct);
+        public Task<bool> HasPriceListAsync(Guid contractId, CancellationToken ct) => inner.HasPriceListAsync(contractId, ct);
         public Task<IReadOnlyList<string>> InactiveAreaItemsAsync(Guid contractId, CancellationToken ct) => inner.InactiveAreaItemsAsync(contractId, ct);
         public Task<SalesReviewer?> FindSalesReviewerAsync(Guid contractId, CancellationToken ct) => inner.FindSalesReviewerAsync(contractId, ct);
         public Task<bool> TryMarkSubmittedAsync(Guid contractId, string status, int version, CancellationToken ct) => inner.TryMarkSubmittedAsync(contractId, status, version, ct);

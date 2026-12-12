@@ -18,7 +18,7 @@ public partial class ContractRepository
             join cu in db.Set<Customer>().AsNoTracking() on k.CustomerId equals cu.CustomerId
             where cu.CustomerCode == customerCode
             orderby k.StartDate descending, k.ContractCode descending
-            select new { k.ContractId, k.ContractCode, k.Title, k.StartDate, k.EndDate, k.Status })
+            select new { k.ContractId, k.ContractCode, k.Title, k.StartDate, k.EndDate, k.Status, k.ContractType })
             .ToListAsync(ct);
         if (contracts.Count == 0) return [];
         var ids = contracts.Select(c => c.ContractId).ToArray();
@@ -28,7 +28,7 @@ public partial class ContractRepository
                 join s in Services on i.ServiceId equals s.ServiceId
                 select new { i.ContractId, s.ServiceName }).ToListAsync(ct))
             .GroupBy(x => x.ContractId)
-            .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(x => x.ServiceName).Distinct().Order(StringComparer.Ordinal)));
+            .ToDictionary(g => g.Key, g => g.Select(x => x.ServiceName).Distinct().Order(StringComparer.Ordinal).ToArray());
 
         // Current step of a running round: its first step that is not finished yet (it may still wait for assignment).
         var steps = (await (
@@ -69,9 +69,10 @@ public partial class ContractRepository
             };
             var pendingStep = state != "pending" ? null
                 : steps.GetValueOrDefault(c.ContractId) ?? (c.Status == ContractStatus.Approved ? SigningStep : null);
-            return new CustomerContractRecord(c.ContractCode, services.GetValueOrDefault(c.ContractId, ""), c.Title,
+            var serviceNames = services.GetValueOrDefault(c.ContractId) ?? [];
+            return new CustomerContractRecord(c.ContractCode, string.Join(", ", serviceNames), c.Title,
                 c.StartDate, c.EndDate, state, pendingStep, signed.TryGetValue(c.ContractId, out var at) ? at : null,
-                appendices.GetValueOrDefault(c.ContractId), null);
+                appendices.GetValueOrDefault(c.ContractId), null) { ContractType = c.ContractType, Services = serviceNames };
         }).ToList();
     }
 }

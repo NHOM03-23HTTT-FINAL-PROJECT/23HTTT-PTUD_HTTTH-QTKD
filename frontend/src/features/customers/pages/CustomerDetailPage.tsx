@@ -1,21 +1,18 @@
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
-import { ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
-import { Icon, type IconName } from '@/components/icon/Icon';
+import { Icon } from '@/components/icon/Icon';
+import { ButtonLink } from '@/components/button/Button';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { formatDate, formatDateTime, todayIso } from '@/utils/format';
 import { CurrentContactSummary } from '../components/CustomerDirectory';
-import { priceStatusLabel } from '@/features/pricing/PriceVersionsPanel';
 import { customerStatusApi } from '../api/customerStatusApi';
-import { ContractsTab, PaymentsTab, PriceListsTab } from '../components/CustomerRecordTabs';
+import { ContractsTab, PriceListsTab } from '../components/CustomerRecordTabs';
 import {
   CustomerActionsMenu,
   DecisionItem,
   DepartmentNoticesCard,
-  STATUS_LABEL,
-  StatusHistoryCard,
 } from '../components/CustomerStatusPanels';
 import {
   formatFieldValue,
@@ -57,15 +54,13 @@ export const CUSTOMER_STATUS_BADGE: Record<CustomerStatus, { label: string; tone
   suspended: { label: 'Tạm ngưng', tone: 'warning' },
 };
 
-const IDENTITY_FIELDS: CustomerField[] = ['name', 'taxCode', 'address', 'representative', 'customerGroup', 'serviceGroups'];
 
-type TabKey = 'tong-quan' | 'hop-dong' | 'bang-gia' | 'bang-thanh-toan' | 'lich-su';
+type TabKey = 'tong-quan' | 'hop-dong' | 'bang-gia' | 'lich-su';
 
 const TABS: { key: TabKey; label: string; group?: CustomerRecordGroup }[] = [
   { key: 'tong-quan', label: 'Tổng quan' },
   { key: 'hop-dong', label: 'Hợp đồng', group: 'contracts' },
   { key: 'bang-gia', label: 'Bảng giá', group: 'priceLists' },
-  { key: 'bang-thanh-toan', label: 'Bảng thanh toán', group: 'payments' },
   { key: 'lich-su', label: 'Lịch sử' },
 ];
 
@@ -104,7 +99,7 @@ function CannotOpenProfile() {
             hệ người quản lý hoặc Quản trị hệ thống.
           </p>
           <div className="customer-empty__actions">
-            <ButtonLink to={ROUTES.customers}>Quay lại danh sách</ButtonLink>
+
             <Link to={ROUTES.customers} className="btn btn--ghost">
               Tìm khách hàng khác
             </Link>
@@ -123,10 +118,19 @@ function CustomerProfile({ customer }: { customer: Customer }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const state = location.state as CustomerDetailState | null;
   const { catalogs } = useCustomerCatalogs();
-  const records = useCustomerRecords(customer.code);
+  const canViewContracts = can('contracts.view');
+  const canViewPrices = can('prices.view');
+  const canViewHistory = can('customers.history');
+  const records = useCustomerRecords(customer.code, canViewContracts, canViewPrices);
 
-  const requestedTab = searchParams.get('tab') as TabKey | null;
-  const tab = TABS.some((t) => t.key === requestedTab) ? requestedTab! : 'tong-quan';
+  const visibleTabs = TABS.filter(item => {
+    if (item.key === 'hop-dong') return canViewContracts;
+    if (item.key === 'lich-su') return canViewHistory;
+    if (item.key === 'bang-gia') return canViewPrices && !(records.state.priceLists.status === 'error' && records.state.priceLists.reason === 'forbidden');
+    return true;
+  });
+  const requestedTab = searchParams.get('tab');
+  const tab = visibleTabs.find(item => item.key === requestedTab)?.key ?? 'tong-quan';
   // Giữ state điều hướng để banner kết quả thao tác không mất khi đổi tab.
   const selectTab = (key: TabKey) =>
     setSearchParams(key === 'tong-quan' ? {} : { tab: key }, { replace: true, state: location.state });
@@ -149,16 +153,9 @@ function CustomerProfile({ customer }: { customer: Customer }) {
             <h1>{customer.name}</h1>
             <StatusBadge label={badge.label} tone={badge.tone} />
           </div>
-          <p>
-            {customer.code} · MST {customer.taxCode} · Nhân viên phụ trách {customer.ownerName}
-            {customer.suspension && ` · Tạm ngưng từ ${formatDateTime(customer.suspension.at)}`}
-            {customer.status === 'active' && customer.reactivation && ` · Hoạt động lại từ ${formatDateTime(customer.reactivation.at)}`}
-          </p>
         </div>
         <div className="page-header__actions">
-          <ButtonLink to={ROUTES.customers} variant="secondary">
-            Về danh sách
-          </ButtonLink>
+
           {/* Menu "Chỉnh sửa thông tin ▾": Trưởng phòng KD có thêm thao tác trạng thái (03.0 / 04.0). */}
           {(canEdit || statusPermissions.canSuspend || statusPermissions.canReactivate) && <CustomerActionsMenu customer={customer} canEdit={canEdit} canSuspend={statusPermissions.canSuspend} canReactivate={statusPermissions.canReactivate} />}
         </div>
@@ -166,7 +163,7 @@ function CustomerProfile({ customer }: { customer: Customer }) {
       {statusPermissions.failed && <Alert tone="warning" title="Chưa kiểm tra được quyền đổi trạng thái" action={<button type="button" className="btn btn--secondary" onClick={statusPermissions.retry}>Thử lại</button>}>Các thao tác trạng thái tạm thời không hiển thị.</Alert>}
 
       <div className="profile-tabs" role="tablist" aria-label="Nhóm thông tin">
-        {TABS.map((item) => {
+        {visibleTabs.map((item) => {
           const count = item.group ? groupCount(records.state, item.group) : undefined;
           return (
             <button
@@ -178,7 +175,7 @@ function CustomerProfile({ customer }: { customer: Customer }) {
               onClick={() => selectTab(item.key)}
             >
               {item.label}
-              {count !== undefined && <span className="profile-tabs__count">{count}</span>}
+              {count !== undefined && ` (${count})`}
             </button>
           );
         })}
@@ -187,30 +184,15 @@ function CustomerProfile({ customer }: { customer: Customer }) {
       <ActionBanners customer={customer} state={state} />
 
       {tab === 'tong-quan' && (
-        <OverviewTab customer={customer} catalogs={catalogs} state={state} records={records.state} onRetry={records.retry} onOpenTab={selectTab} />
+        <OverviewTab customer={customer} catalogs={catalogs} state={state} records={records.state}
+          groups={visibleTabs.flatMap(item => item.group ? [item.group] : [])} onOpenTab={selectTab} />
       )}
       {tab === 'hop-dong' && <ContractsTab state={records.state.contracts} onRetry={() => records.retry('contracts')} />}
       {tab === 'bang-gia' && (
-        <PriceListsTab state={records.state.priceLists} customer={customer} onRetry={() => records.retry('priceLists')} />
-      )}
-      {tab === 'bang-thanh-toan' && (
-        <PaymentsTab state={records.state.payments} customer={customer} onRetry={() => records.retry('payments')} />
+        <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />
       )}
       {tab === 'lich-su' && (
-        <div className="customer-layout">
-          {can('customers.history') ? (
-            <>
-              <CustomerHistoryPanel code={customer.code} catalogs={catalogs} />
-              <aside className="customer-layout__side">
-                <StatusHistoryCard customer={customer} />
-              </aside>
-            </>
-          ) : (
-            <section className="customer-card customer-layout__main">
-              <Alert tone="danger" title="Không đủ quyền">Bạn không có quyền xem lịch sử thay đổi của khách hàng.</Alert>
-            </section>
-          )}
-        </div>
+        <CustomerHistoryPanel code={customer.code} catalogs={catalogs} />
       )}
     </>
   );
@@ -296,209 +278,91 @@ type OverviewProps = {
   catalogs: CustomerCatalogs;
   state: CustomerDetailState | null;
   records: CustomerRecordsState;
-  onRetry: (group: CustomerRecordGroup) => void;
+  groups: CustomerRecordGroup[];
   onOpenTab: (tab: TabKey) => void;
 };
 
-/** 06.1 · Tổng quan: nhận diện, đầu mối liên hệ, trạng thái hợp tác, hồ sơ liên quan, thông tin tạo/cập nhật. */
-function OverviewTab({ customer, catalogs, state, records, onRetry, onOpenTab }: OverviewProps) {
+function OverviewTab({ customer, catalogs, state, records, groups, onOpenTab }: OverviewProps) {
   const { can, user } = useAuth();
   const canEdit = can('customers.update') && (user?.roles.includes('TP_KD') || customer.ownerId === user?.id);
   const recentlyChanged = new Set<CustomerField>(state?.updated ? state.changedFields ?? [] : []);
-  const badge = CUSTOMER_STATUS_BADGE[customer.status];
-  const last = customer.history[customer.history.length - 1];
+  const last = customer.history.at(-1);
   const notices = latestNotices(customer);
-  const contactChanged = (['contactName', 'contactTitle', 'phone', 'email'] as CustomerField[]).some((f) => recentlyChanged.has(f));
-
-  return (
+  const today = todayIso();
+  const contracts = records.contracts.status === 'ok' ? records.contracts.data : [];
+  const prices = records.priceLists.status === 'ok' ? records.priceLists.data : [];
+  const activeContracts = contracts.filter(contract => contractStatusAt(contract, today) === 'active').length;
+  const activePrices = new Set(prices.filter(price => priceApplies(price, today)).map(price => price.chainId ?? price.code)).size;
+  const field = (key: CustomerField, label = CUSTOMER_FIELD_LABELS[key]) => (
+    <div key={key} className={key === 'name' ? 'customer-detail__item customer-detail__item--full' : 'customer-detail__item'}>
+      <dt>{label}{recentlyChanged.has(key) && <span className="recent-tag">Mới cập nhật</span>}</dt>
+      <dd>{formatFieldValue(key, customer[key], catalogs) || (key === 'serviceGroups' ? customer.legacyInterestedServices : '') || '—'}</dd>
+    </div>
+  );
+  return <>
+    <div className="customer-overview-metrics">
+      {groups.includes('contracts') && <button type="button" onClick={() => onOpenTab('hop-dong')}>
+        <span>Hợp đồng</span><strong>{groupCount(records, 'contracts') ?? '—'}</strong>
+        {contracts.length > 0 && <small>{activeContracts} đang hiệu lực</small>}
+      </button>}
+      {groups.includes('priceLists') && <button type="button" onClick={() => onOpenTab('bang-gia')}>
+        <span>Bảng giá</span><strong>{groupCount(records, 'priceLists') ?? '—'}</strong>
+        {prices.length > 0 && <small>{activePrices} đang áp dụng</small>}
+      </button>}
+      <div><span>Hợp tác từ</span><strong>{customer.createdAt ? formatDate(customer.createdAt) : '—'}</strong></div>
+    </div>
     <div className="customer-layout">
       <div className="customer-layout__main">
         <section className="customer-card">
-          <div className="customer-card__heading">
-            <h2>Thông tin nhận diện</h2>
-          </div>
+          <div className="customer-card__heading"><h2>Thông tin doanh nghiệp</h2></div>
           <dl className="customer-detail__grid">
-            {IDENTITY_FIELDS.map((field) => (
-              <div key={field} className="customer-detail__item">
-                <dt>
-                  {CUSTOMER_FIELD_LABELS[field]}
-                  {recentlyChanged.has(field) && <span className="recent-tag">Mới cập nhật</span>}
-                </dt>
-                <dd>{formatFieldValue(field, customer[field], catalogs) || '—'}</dd>
-              </div>
-            ))}
-            {customer.legacyInterestedServices && <div className="customer-detail__item"><dt>Dịch vụ ghi trên hồ sơ cũ</dt><dd>{customer.legacyInterestedServices}</dd></div>}
+            {field('name', 'Tên doanh nghiệp')}
+            {field('taxCode')}
+            {field('customerGroup')}
+            {field('address')}
+            {field('serviceGroups', 'Dịch vụ quan tâm')}
           </dl>
+          <hr className="customer-card__divider" />
+          <div className="customer-card__heading"><h2>Thông tin người đại diện</h2></div>
+          <dl className="customer-detail__grid">{field('representative')}</dl>
         </section>
 
         <section className="customer-card">
           <div className="record-card__title-row">
-            <h2>
-              Đầu mối liên hệ
-              {contactChanged && <span className="recent-tag">Mới cập nhật</span>}
-            </h2>
-            {canEdit && (
-              <Link to={ROUTES.customerEdit(customer.code)} className="link-button">
-                Quản lý người liên hệ
-              </Link>
-            )}
+            <h2>Thông tin liên hệ</h2>
+            {canEdit && <ButtonLink to={ROUTES.customerEdit(customer.code) + '#nguoi-lien-he'} variant="secondary">
+              <Icon name="users" size={16} /> Quản lý liên hệ
+            </ButtonLink>}
           </div>
           <CurrentContactSummary customer={customer} />
         </section>
-
         <StatusDecisionCards customer={customer} />
-        {customer.statusDecisions?.length ? <section className="customer-card">
-          <div className="customer-card__heading"><h2>Quyết định trạng thái gần nhất</h2></div>
-          {(() => { const decision = customer.statusDecisions![customer.statusDecisions!.length - 1]; return <dl className="customer-detail__grid customer-detail__grid--single">
-            <DecisionItem label="Quyết định">{decision.type === 'Suspend' ? 'Tạm ngưng' : 'Kích hoạt lại'}</DecisionItem>
-            <DecisionItem label="Lý do">{decision.reason}</DecisionItem>
-            {decision.basis && <DecisionItem label="Căn cứ">{decision.basis}</DecisionItem>}
-            {decision.followUpPlan && <DecisionItem label="Phương án">{decision.followUpPlan}</DecisionItem>}
-            <DecisionItem label="Người xác nhận">{decision.decidedBy} · {formatDateTime(decision.at)}</DecisionItem>
-          </dl>; })()}
-        </section> : null}
       </div>
 
       <aside className="customer-layout__side">
+        <section className="side-card">
+          <h2 className="side-card__title">Phụ trách khách hàng</h2>
+          <span className="side-card__value">{customer.ownerName || '—'}</span>
+          <span className="side-card__label">Phòng Kinh doanh</span>
+        </section>
+        <details className="side-card customer-management">
+          <summary className="side-card__title">Thông tin quản lý</summary>
+          <dl className="customer-detail__grid customer-detail__grid--single">
+            <DecisionItem label="Phiên bản">{customer.version}</DecisionItem>
+            <DecisionItem label="Người tạo">{customer.createdBy || '—'}</DecisionItem>
+            <DecisionItem label="Thời điểm tạo">{customer.createdAt ? formatDateTime(customer.createdAt) : '—'}</DecisionItem>
+            <DecisionItem label="Người cập nhật">{last?.by || '—'}</DecisionItem>
+            <DecisionItem label="Cập nhật lần cuối">{last ? formatDateTime(last.at) : '—'}</DecisionItem>
+          </dl>
+        </details>
         <CustomerCoordinationCard code={customer.code} version={customer.version} />
-        <section className="side-card">
-          <h2 className="side-card__title">Trạng thái hợp tác</h2>
-          <div className="side-card__item">
-            <span className="side-card__label">Trạng thái</span>
-            <StatusBadge label={badge.label} tone={badge.tone} />
-          </div>
-          <div className="side-card__item">
-            <span className="side-card__label">Hợp tác từ</span>
-            <span className="side-card__value">{customer.createdAt ? formatDate(customer.createdAt) : 'Chưa có thông tin'}</span>
-          </div>
-          <div className="side-card__item">
-            <span className="side-card__label">Nhân viên phụ trách</span>
-            <span className="side-card__value">{customer.ownerName}</span>
-          </div>
-        </section>
-
-        <RelatedRecordsCard records={records} onRetry={onRetry} onOpenTab={onOpenTab} />
         {notices && <DepartmentNoticesCard notices={notices} />}
-
-        <section className="side-card">
-          <h2 className="side-card__title">Tạo &amp; cập nhật</h2>
-          <div className="side-card__item">
-            <span className="side-card__label">Tạo hồ sơ</span>
-            <span className="side-card__value">
-              {customer.createdBy ?? 'Không rõ'} · {customer.createdAt ? formatDateTime(customer.createdAt) : 'Chưa có thông tin'}
-            </span>
-          </div>
-          <div className="side-card__item">
-            <span className="side-card__label">Cập nhật lần cuối</span>
-            <span className="side-card__value">
-              {last ? `${last.by} · ${formatDateTime(last.at)}` : 'Chưa có thông tin'}
-              {last?.statusChange && ` (${STATUS_LABEL[last.statusChange.to].toLowerCase()})`}
-            </span>
-          </div>
-          <div className="side-card__item">
-            <span className="side-card__label">Phiên bản</span>
-            <span className="side-card__value">{customer.version}</span>
-          </div>
-        </section>
       </aside>
     </div>
-  );
+  </>;
 }
 
-const RELATED: { group: CustomerRecordGroup; tab: TabKey; label: string; icon: IconName }[] = [
-  { group: 'contracts', tab: 'hop-dong', label: 'Hợp đồng', icon: 'file' },
-  { group: 'priceLists', tab: 'bang-gia', label: 'Bảng giá', icon: 'list' },
-  { group: 'payments', tab: 'bang-thanh-toan', label: 'Bảng thanh toán', icon: 'inbox' },
-];
-
-/** Tóm tắt một nhóm hồ sơ liên quan, chỉ dựa trên hồ sơ trong phạm vi quyền. */
-function summarize(records: CustomerRecordsState, group: CustomerRecordGroup): string {
-  const today = todayIso();
-  if (group === 'contracts' && records.contracts.status === 'ok') {
-    const counts = new Map<string, number>();
-    records.contracts.data.forEach((c) => {
-      const key = contractStatusAt(c, today);
-      const label = { active: 'đang hiệu lực', pending: 'chờ duyệt', expired: 'hết hiệu lực', upcoming: 'chưa hiệu lực', draft: 'dự thảo', cancelled: 'đã hủy' }[key];
-      counts.set(label, (counts.get(label) ?? 0) + 1);
-    });
-    return counts.size ? [...counts].map(([label, n]) => `${n} ${label}`).join(' · ') : 'Chưa có hợp đồng';
-  }
-  if (group === 'priceLists' && records.priceLists.status === 'ok') {
-    const current = records.priceLists.data.find((v) => priceApplies(v, today));
-    if (current) return `${current.code} · phiên bản ${current.version} hiện hành từ ${formatDate(current.from)}`;
-    const latest = records.priceLists.data[0];
-    if (latest?.status) return `${latest.code} · phiên bản ${latest.version} · ${priceStatusLabel(latest.status)}`;
-    const pending = records.priceLists.data.find((v) => v.state === 'pending');
-    return pending ? `${pending.code} dự thảo đang chờ duyệt` : 'Chưa có bảng giá hiện hành';
-  }
-  if (group === 'payments' && records.payments.status === 'ok') {
-    const [latest] = records.payments.data;
-    if (!latest) return 'Chưa có bảng thanh toán';
-    return `${records.payments.data.length} bảng · gần nhất kỳ ${latest.period} ${latest.state === 'reconciling' ? 'đang đối soát' : 'đã phát hành'}`;
-  }
-  return '';
-}
-
-function RelatedRecordsCard({
-  records,
-  onRetry,
-  onOpenTab,
-}: {
-  records: CustomerRecordsState;
-  onRetry: (group: CustomerRecordGroup) => void;
-  onOpenTab: (tab: TabKey) => void;
-}) {
-  return (
-    <section className="side-card">
-      <div>
-        <h2 className="side-card__title">Hồ sơ liên quan</h2>
-        <p className="side-card__subtitle">Chỉ hiển thị hồ sơ trong phạm vi quyền của bạn.</p>
-      </div>
-      <ul className="related-list">
-        {RELATED.map((item) => {
-          const record = records[item.group];
-          const status = record.status;
-          if (record.status === 'error') {
-            return (
-              <li key={item.group} className="related-list__item">
-                <span className={record.reason === 'failed' ? 'related-list__icon related-list__icon--danger' : 'related-list__icon'}>
-                  <Icon name="alert" />
-                </span>
-                <span className="related-list__text">
-                  <span className="related-list__label">{item.label}</span>
-                  <span className={record.reason === 'failed' ? 'related-list__summary related-list__summary--danger' : 'related-list__summary'}>
-                    {record.reason === 'unavailable' ? 'Chưa kết nối dữ liệu của nhóm hồ sơ này.'
-                      : record.reason === 'forbidden' ? 'Quyền hiện tại chưa cho phép xem nhóm hồ sơ này.'
-                        : 'Không tải được nhóm hồ sơ này. Các phần khác vẫn xem được.'}
-                  </span>
-                </span>
-                {record.reason === 'failed' && <button type="button" className="link-button" onClick={() => onRetry(item.group)}>
-                  Thử lại
-                </button>}
-              </li>
-            );
-          }
-          return (
-            <li key={item.group}>
-              <button type="button" className="related-list__item related-list__item--link" onClick={() => onOpenTab(item.tab)}>
-                <span className="related-list__icon">
-                  <Icon name={item.icon} />
-                </span>
-                <span className="related-list__text">
-                  <span className="related-list__label">{item.label}</span>
-                  <span className="related-list__summary">{status === 'loading' ? 'Đang tải…' : summarize(records, item.group)}</span>
-                </span>
-                <Icon name="arrow-right" className="related-list__arrow" />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-/** Thông báo bộ phận của quyết định trạng thái hiện hành (tạm ngưng hoặc lần kích hoạt lại gần nhất). */
+/** Thông báo bộ phận của quyết định trạng thái hiện hành. */
 function latestNotices(customer: Customer) {
   if (customer.status === 'suspended') return customer.suspension?.notices.length ? customer.suspension.notices : null;
   return customer.reactivation?.notices ?? null;
@@ -580,7 +444,7 @@ function StatusDecisionCards({ customer }: { customer: Customer }) {
         {(customer.closedRecords?.length ?? 0) > 0 && (
           <section className="customer-card">
             <div className="customer-card__heading">
-              <h2>Hồ sơ liên quan (giữ nguyên trạng thái)</h2>
+              <h2>Hồ sơ đã đóng</h2>
             </div>
             <ul className="check-list">
               {customer.closedRecords!.map((record) => (

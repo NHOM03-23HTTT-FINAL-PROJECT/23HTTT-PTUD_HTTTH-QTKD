@@ -15,15 +15,11 @@ import { fetchAllAreaContracts, fetchAreaContracts } from '../api/areaRecordsApi
 import type { RecordState } from '../hooks/useAreaRecords';
 import type { Area, AreaContractList, AreaContractQuery, AreaPriceList, AreaService, AreaStaff } from '../types/area';
 import { areaTypeLabel, formatAreaNumber, formatCapacity, getAreaStatusBadge } from '../utils/areaFormat';
-import { LevelBadge } from './HierarchyChain';
-
-const numberFormat = new Intl.NumberFormat('vi-VN');
 
 /* ---------- Khung chung của tab liên kết ---------- */
 
 type RecordCardProps<T> = {
   title: (data: T | null) => string;
-  description: string;
   state: RecordState<T>;
   /** Tên module nguồn dùng trong thông báo lỗi, ví dụ "bảng giá". */
   source: string;
@@ -33,13 +29,12 @@ type RecordCardProps<T> = {
 };
 
 /** Thẻ của một tab liên kết: đang tải, lỗi riêng kèm "Thử lại" (13.8) – không dùng "không có dữ liệu" thay cho lỗi. */
-function RecordCard<T>({ title, description, state, source, action, onRetry, children }: RecordCardProps<T>) {
+function RecordCard<T>({ title, state, source, action, onRetry, children }: RecordCardProps<T>) {
   return (
     <section className="area-card">
       <div className="area-card__heading-row">
         <div className="area-card__heading">
           <h2>{title(state.status === 'ok' ? state.data : null)}</h2>
-          {state.status !== 'error' && <p>{description}</p>}
         </div>
         {state.status === 'ok' && action}
       </div>
@@ -50,10 +45,6 @@ function RecordCard<T>({ title, description, state, source, action, onRetry, chi
             <Icon name="x-circle" />
           </span>
           <h3>Không tải được dữ liệu {source}</h3>
-          <p>
-            Phân hệ {source.charAt(0).toUpperCase() + source.slice(1)} đang gặp sự cố truy vấn. Thông tin chung và các tab khác của khu
-            vực vẫn sử dụng bình thường.
-          </p>
           <Button variant="secondary" onClick={onRetry}>
             Thử lại
           </Button>
@@ -75,30 +66,30 @@ function EmptyRows({ icon, text }: { icon: IconName; text: string }) {
   );
 }
 
+export function AreaAccessDenied({ description }: { description: string }) {
+  return <section className="area-card area-empty area-empty--inline">
+    <Icon name="lock" />
+    <h2>Không có quyền truy cập</h2>
+    <p>{description}</p>
+  </section>;
+}
 
 /* ---------- 13.2 · Phân khu con ---------- */
 
-export function ChildrenTab({ area, items, onOpen }: { area: Area; items: Area[]; onOpen: (code: string) => void }) {
-  const totalSize = items.reduce((sum, a) => sum + (a.areaSize ?? 0), 0);
-  const sameUnit = items.every((a) => a.capacityUnit === area.capacityUnit);
-  const totalCapacity = items.reduce((sum, a) => sum + (a.capacity ?? 0), 0);
-  const percent = area.areaSize ? Math.round((totalSize / area.areaSize) * 100) : null;
+export function ChildrenTab({ items, onOpen }: { items: Area[]; onOpen: (code: string) => void }) {
+  const sizes = items.flatMap(item => item.areaSize == null ? [] : [item.areaSize]);
+  const capacities = new Map<Area['capacityUnit'], number>();
+  for (const item of items) {
+    if (item.capacity != null) capacities.set(item.capacityUnit, (capacities.get(item.capacityUnit) ?? 0) + item.capacity);
+  }
 
   return (
     <section className="area-card">
       <div className="area-card__heading">
         <h2>Phân khu con trực thuộc ({items.length})</h2>
-        <p>Nhấp một dòng để mở hồ sơ chi tiết của phân khu con.</p>
       </div>
       {items.length === 0 ? (
-        <EmptyRows
-          icon="layers"
-          text={
-            area.level >= 3
-              ? `Khu vực Cấp ${area.level} là cấp thấp nhất – không thể tạo phân khu con (ARE-03).`
-              : `Chưa có phân khu con. Có thể tạo phân khu Cấp ${area.level + 1} và chọn ${area.code} làm khu vực cấp cha.`
-          }
-        />
+        <EmptyRows icon="layers" text="Chưa có phân khu trực thuộc." />
       ) : (
         <>
           <div className="lookup-table__wrap">
@@ -108,7 +99,6 @@ export function ChildrenTab({ area, items, onOpen }: { area: Area; items: Area[]
                   <th scope="col">Mã khu vực</th>
                   <th scope="col">Tên khu vực</th>
                   <th scope="col">Loại mặt bằng</th>
-                  <th scope="col">Cấp</th>
                   <th scope="col">Diện tích (m²)</th>
                   <th scope="col">Sức chứa</th>
                   <th scope="col">Trạng thái</th>
@@ -128,9 +118,6 @@ export function ChildrenTab({ area, items, onOpen }: { area: Area; items: Area[]
                     </td>
                     <td>{child.name}</td>
                     <td>{areaTypeLabel(child.type)}</td>
-                    <td>
-                      <LevelBadge level={child.level} />
-                    </td>
                     <td>{formatAreaNumber(child.areaSize)}</td>
                     <td>{formatCapacity(child.capacity, child.capacityUnit)}</td>
                     <td>
@@ -144,12 +131,14 @@ export function ChildrenTab({ area, items, onOpen }: { area: Area; items: Area[]
               </tbody>
             </table>
           </div>
-          <p className="area-card__footnote">
-            Tổng diện tích phân khu: {numberFormat.format(totalSize)} / {formatAreaNumber(area.areaSize)} m²
-            {percent !== null && ` (${percent}%)`}
-            {sameUnit && area.capacity !== null &&
-              ` · Tổng sức chứa phân khu: ${numberFormat.format(totalCapacity)} / ${formatCapacity(area.capacity, area.capacityUnit)}.`}
-          </p>
+          <dl className="area-detail__grid area-child-totals">
+            <div className="area-detail__item"><dt>Diện tích phân khu đã ghi nhận</dt>
+              <dd>{sizes.length ? `${formatAreaNumber(sizes.reduce((sum, size) => sum + size, 0))} m²` : '—'}</dd>
+            </div>
+            <div className="area-detail__item"><dt>Sức chứa phân khu đã ghi nhận</dt>
+              <dd>{capacities.size ? [...capacities].map(([unit, value]) => <div key={unit}>{formatCapacity(value, unit)}</div>) : '—'}</dd>
+            </div>
+          </dl>
         </>
       )}
     </section>
@@ -168,8 +157,7 @@ type ServicesTabProps = {
 export function ServicesTab({ state, onAssign, onRetry }: ServicesTabProps) {
   return (
     <RecordCard
-      title={(data) => `Dịch vụ được phép cung cấp tại khu vực${data ? ` (${data.length})` : ''}`}
-      description="Chỉ dịch vụ trong danh mục này mới được chọn khi lập bảng giá, hợp đồng, ghi nhận sản lượng tại khu vực."
+      title={() => 'Dịch vụ được phép cung cấp'}
       state={state}
       source="dịch vụ"
       action={
@@ -230,8 +218,7 @@ type StaffTabProps = {
 export function StaffTab({ state, onAssign, onEnd, onRetry }: StaffTabProps) {
   return (
     <RecordCard
-      title={(data) => `Nhân sự phụ trách địa bàn${data ? ` (${data.length})` : ''}`}
-      description="Cán bộ khai thác được phân công phụ trách khu vực."
+      title={() => 'Nhân sự phụ trách'}
       state={state}
       source="nhân sự"
       action={
@@ -291,7 +278,7 @@ export function StaffTab({ state, onAssign, onEnd, onRetry }: StaffTabProps) {
 const PRICE_STATUS: Record<AreaPriceList['status'], { label: string; tone: BadgeTone }> = {
   active: { label: 'Đang áp dụng', tone: 'success' },
   approved: { label: 'Đã duyệt', tone: 'info' },
-  draft: { label: 'Bản nháp', tone: 'neutral' },
+  draft: { label: 'Dự thảo', tone: 'neutral' },
   submitted: { label: 'Đã trình', tone: 'info' },
   underReview: { label: 'Đang thẩm định', tone: 'info' },
   revisionRequested: { label: 'Yêu cầu chỉnh sửa', tone: 'warning' },
@@ -302,20 +289,11 @@ const PRICE_STATUS: Record<AreaPriceList['status'], { label: string; tone: Badge
 };
 
 export function PriceListsTab({ state, onRetry }: { state: RecordState<AreaPriceList[]>; onRetry: () => void }) {
-  const { can } = useAuth();
   const [filter, setFilter] = useState({ customer: '', service: '', status: '' });
-
-  if (!can('prices.view'))
-    return (
-      <section className="area-card">
-        <EmptyRows icon="file" text="Bạn không có quyền xem bảng giá." />
-      </section>
-    );
 
   return (
     <RecordCard
-      title={(data) => `Dòng giá tại khu vực${data ? ` (${data.length})` : ''}`}
-      description="Dữ liệu từ module Bảng giá; nhấp mã để mở bảng giá."
+      title={() => 'Bảng giá tại khu vực'}
       state={state}
       source="bảng giá"
       onRetry={onRetry}
@@ -353,34 +331,29 @@ export function PriceListsTab({ state, onRetry }: { state: RecordState<AreaPrice
                   <thead>
                     <tr>
                       <th scope="col">Mã bảng giá</th>
-                      <th scope="col">Khách hàng · Hợp đồng</th>
+                      <th scope="col">Khách hàng</th>
                       <th scope="col">Dịch vụ áp dụng</th>
                       <th scope="col">Đơn giá</th>
-                      <th scope="col">Hiệu lực</th>
+                      <th scope="col">Đơn vị tính</th>
+                      <th scope="col">Bắt đầu</th>
+                      <th scope="col">Kết thúc</th>
                       <th scope="col">Trạng thái</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((price, index) => (
-                      <tr key={`${price.code}-${index}`} className={price.status === 'active' ? 'area-price-active' : undefined}>
+                      <tr key={`${price.code}-${index}`}>
                         <td>
                           <Link className="area-code" to={ROUTES.priceListDetail(price.code)}>
                             {price.code}
                           </Link>
                         </td>
-                        <td>
-                          <span className="lookup-table__stack">
-                            <span>{price.customer}</span>
-                            <small>{price.contract}</small>
-                          </span>
-                        </td>
+                        <td>{price.customer}</td>
                         <td>{price.services}</td>
-                        <td>
-                          {formatMoney(price.unitPrice)} / {price.unit}
-                        </td>
-                        <td>
-                          {formatDate(price.from)} – {formatDate(price.to)}
-                        </td>
+                        <td>{formatMoney(price.unitPrice)}</td>
+                        <td>{price.unit}</td>
+                        <td>{formatDate(price.from)}</td>
+                        <td>{formatDate(price.to)}</td>
                         <td>
                           <StatusBadge label={PRICE_STATUS[price.status].label} tone={PRICE_STATUS[price.status].tone} />
                         </td>
@@ -399,7 +372,7 @@ export function PriceListsTab({ state, onRetry }: { state: RecordState<AreaPrice
 
 /* ---------- 13.6 · Hợp đồng & Sản lượng ---------- */
 
-const CONTRACT_SIZES = [10, 20] as const;
+const CONTRACT_SIZES = [10] as const;
 const HIDDEN_STATUSES: ContractStatus[] = ['rejected', 'cancelled'];
 const NO_FILTER = { q: '', status: '', type: '', renewal: '', expiring: '' };
 
@@ -415,7 +388,7 @@ export function ContractsTab({ area }: { area: Area }) {
     expiringOnly: params.get('expiring') === '1',
     includeChildren: params.get('children') === '1',
     page: Math.max(1, Math.floor(Number(params.get('page'))) || 1),
-    size: params.get('size') === '20' ? 20 : 10,
+    size: CONTRACT_SIZES[0],
   };
   const [state, setState] = useState<RecordState<AreaContractList | null>>({ status: 'loading' });
   const [types, setTypes] = useState<string[]>([]);
@@ -481,20 +454,21 @@ export function ContractsTab({ area }: { area: Area }) {
       )}
       <section className="area-card">
         <div className="area-card__heading">
-          <h2>Hợp đồng có chỉ định khu vực{data ? ` (${data.total})` : ''}</h2>
-          <p>Hợp đồng sắp hết hạn xếp trước.</p>
+          <h2>Hợp đồng tại khu vực{data ? ` (${data.total})` : ''}</h2>
         </div>
         <form
           key={query.q}
-          className="price-filter area-contract-filter"
+          className="area-contract-filter"
           onSubmit={(e) => {
             e.preventDefault();
             apply({ q: String(new FormData(e.currentTarget).get('q')).trim() });
           }}
         >
-          <input className="price-input" name="q" maxLength={200} defaultValue={query.q} aria-label="Tìm hợp đồng"
-            placeholder={data?.level === 'limited' ? 'Khách hàng, số hợp đồng' : 'Khách hàng, số hợp đồng, mã số thuế'} />
-          <Button type="submit" variant="secondary">Tìm</Button>
+          <div className="area-contract-filter__search">
+            <input className="price-input" name="q" maxLength={200} defaultValue={query.q} aria-label="Tìm hợp đồng"
+              placeholder="Tìm khách hàng, số hợp đồng…" />
+            <Button type="submit" variant="ghost" className="btn--icon" aria-label="Tìm hợp đồng" title="Tìm hợp đồng"><Icon name="search" size={16} /></Button>
+          </div>
           {data?.level !== 'limited' && (
             <>
               <select className="price-input" aria-label="Lọc theo trạng thái" value={query.status} onChange={(e) => apply({ status: e.target.value })}>
@@ -517,6 +491,7 @@ export function ContractsTab({ area }: { area: Area }) {
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
+          <div className="area-contract-filter__options">
           <label>
             <input type="checkbox" checked={query.expiringOnly} onChange={(e) => apply({ expiring: e.target.checked ? '1' : '' })} /> Chỉ sắp hết hạn
           </label>
@@ -526,6 +501,7 @@ export function ContractsTab({ area }: { area: Area }) {
           {filtered && (
             <button type="button" className="area-filters__reset" onClick={() => apply(NO_FILTER)}>Xóa bộ lọc</button>
           )}
+          </div>
         </form>
 
         {state.status === 'loading' && <p className="area-loading">Đang tải dữ liệu hợp đồng…</p>}
@@ -547,8 +523,10 @@ export function ContractsTab({ area }: { area: Area }) {
                 <tr>
                   <th scope="col">Số hợp đồng</th>
                   <th scope="col">Khách hàng</th>
+                  <th scope="col">Loại hợp đồng</th>
                   <th scope="col">Dịch vụ tại khu vực</th>
-                  <th scope="col">Hiệu lực</th>
+                  <th scope="col">Bắt đầu</th>
+                  <th scope="col">Kết thúc</th>
                   <th scope="col">Trạng thái</th>
                   <th scope="col">Gia hạn</th>
                   <th scope="col">Phụ trách</th>
@@ -558,25 +536,20 @@ export function ContractsTab({ area }: { area: Area }) {
                 {data.items.map((contract) => (
                   <tr key={contract.code}>
                     <td>
-                      <span className="lookup-table__stack">
                         {contract.canOpen && can('contracts.view') ? (
                           <Link to={ROUTES.contractDetail(contract.code)} className="area-code">{contract.code}</Link>
                         ) : (
                           <span>{contract.code}</span>
                         )}
-                        {contract.contractType && <small>{contract.contractType}</small>}
-                      </span>
                     </td>
                     <td>
-                      <span className="lookup-table__stack">
                         {contract.customerCode && (can('customers.view') || readsCustomerSummary(user?.roles)) ? (
                           <Link to={ROUTES.customerDetail(contract.customerCode)} className="area-detail__link">{contract.customer}</Link>
                         ) : (
                           <span>{contract.customer}</span>
                         )}
-                        {contract.taxCode && <small>MST {contract.taxCode}</small>}
-                      </span>
                     </td>
+                    <td>{contract.contractType || '—'}</td>
                     <td>
                       <span className="lookup-table__stack">
                         {contract.services.map((service) => (
@@ -587,7 +560,8 @@ export function ContractsTab({ area }: { area: Area }) {
                         ))}
                       </span>
                     </td>
-                    <td>{formatDate(contract.from)} – {formatDate(contract.to)}</td>
+                    <td>{formatDate(contract.from)}</td>
+                    <td>{formatDate(contract.to)}</td>
                     <td>
                       <span className="lookup-table__stack lookup-table__stack--badges">
                         <StatusBadge {...CONTRACT_STATUS_BADGE[contract.status]} />
@@ -642,42 +616,5 @@ export function SummaryCard({ label, value, note, icon, onClick }: { label: stri
     </button>
   ) : (
     <div className="summary-card">{content}</div>
-  );
-}
-
-/* ---------- Ranh giới & bản đồ mô phỏng (13.1) ---------- */
-
-/** Sơ đồ mô phỏng vị trí: khu vực đang xem (viền nét đứt), các phân khu con bên trong, một khu vực lân cận cùng cấp. */
-export function AreaMap({ area, items, neighbor }: { area: Area; items: Area[]; neighbor?: Area }) {
-  return (
-    <section className="area-card">
-      <div className="area-card__heading">
-        <h2>Ranh giới &amp; bản đồ mô phỏng</h2>
-        <p>
-          Tọa độ tâm {area.gps || 'chưa cập nhật'} · Diện tích {formatAreaNumber(area.areaSize)} m²
-        </p>
-      </div>
-      <div className="area-map" role="img" aria-label={`Sơ đồ mô phỏng ${area.name} và ${items.length} phân khu con`}>
-        <div className="area-map__zone">
-          <span className="area-map__zone-label">{area.name}</span>
-          <div className="area-map__children">
-            {items.length === 0 ? (
-              <span className="area-map__empty">Không có phân khu con</span>
-            ) : (
-              items.slice(0, 4).map((child) => (
-                <span key={child.code} className="area-map__child">
-                  {child.name} · {child.code}
-                </span>
-              ))
-            )}
-          </div>
-          <span className="area-map__pin">
-            <Icon name="map-pin" size={18} />
-          </span>
-        </div>
-        {neighbor && <div className="area-map__neighbor">{neighbor.name}</div>}
-        <div className="area-map__road">Đường nội bộ cảng</div>
-      </div>
-    </section>
   );
 }

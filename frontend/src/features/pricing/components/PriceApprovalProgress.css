@@ -1,0 +1,9 @@
+@import '../../../components/feedback/ApprovalProgressCard.css';
+.price-layout .price-side > .price-progress {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 0;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-section);
+}

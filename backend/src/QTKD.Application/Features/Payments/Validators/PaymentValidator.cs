@@ -1,3 +1,4 @@
+using QTKD.Domain.Enums;
 using System.Text.RegularExpressions;
 using QTKD.Domain.Contracts;
 
@@ -25,6 +26,9 @@ public static partial class PaymentValidator
     {
         if (query.Page < 1 || query.PageSize is < 1 or > 100) throw new BusinessException("VALIDATION", 400);
         if (!string.IsNullOrEmpty(query.Tab) && !Tabs.Contains(query.Tab)) throw new BusinessException("VALIDATION", 400);
+        if (query.Statuses is { } statuses && (statuses.Length > 32 || statuses.Any(status => !Enum.GetNames<PaymentStatus>().Contains(status))) ||
+            query.Sort is not (null or "" or "code" or "customer" or "contract" or "period" or "total" or "volume" or "status" or "updated"))
+            throw new BusinessException("VALIDATION", 400);
         if (!string.IsNullOrEmpty(query.Period)) Period(query.Period);
         return query with { Search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim() };
     }

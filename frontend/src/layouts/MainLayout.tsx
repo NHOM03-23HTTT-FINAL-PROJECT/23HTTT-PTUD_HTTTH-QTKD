@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth, type CurrentUser } from '@/app/providers/AuthProvider';
 import { SessionProvider } from '@/app/providers/SessionProvider';
 import { Icon } from '@/components/icon/Icon';
@@ -14,22 +14,28 @@ import './MainLayout.css';
 /** App shell sau đăng nhập: Topbar + Sidebar theo vai trò + vùng làm việc (frame 05.x). */
 export function MainLayout() {
   const { user } = useAuth();
-  const { key: locationKey } = useLocation();
+  const { pathname, key: locationKey } = useLocation();
   const [openOnLocation, setOpenOnLocation] = useState<string>();
   const menuOpen = openOnLocation === locationKey;
   const closeMenu = () => setOpenOnLocation(undefined);
   if (!user) return null;
   const workspace = user.departmentInfo.workspace;
+  const areaWorkspace = /^\/khu-vuc(\/|$)/.test(pathname);
+  const customerWorkspace = /^\/khach-hang(\/|$)/.test(pathname);
+  const dashboard = pathname === ROUTES.dashboard;
+  const financeWorkspace = /^\/bang-thanh-toan(\/|$)/.test(pathname)
+    || (workspace === 'ke-toan' && /^\/san-luong(\/|$)/.test(pathname));
+  const neutralTheme = dashboard || financeWorkspace || areaWorkspace || customerWorkspace || /^\/(hop-dong|phu-luc|de-xuat-gia-han|phe-duyet|bang-gia)(\/|$)/.test(pathname);
 
   return (
     <SessionProvider user={user}>
       <NotificationsProvider userId={user.id}>
-      <div className="app-shell" data-accent={workspace} data-mobile-nav={menuOpen}>
+      <div className="app-shell" data-accent={workspace} data-mobile-nav={menuOpen} data-ui-theme={neutralTheme ? 'contract' : undefined}>
         <Topbar user={user} menuOpen={menuOpen} toggleMenu={() => menuOpen ? closeMenu() : setOpenOnLocation(locationKey)} />
         <div className="app-shell__body">
-          <Sidebar user={user} closeMenu={closeMenu} />
+          <Sidebar user={user} menuOpen={menuOpen} closeMenu={closeMenu} />
           {menuOpen && <button className="app-shell__nav-backdrop" type="button" onClick={closeMenu} aria-label="Đóng điều hướng" tabIndex={-1} />}
-          <main className="app-shell__workspace">
+          <main className={['app-shell__workspace', dashboard && 'dashboard-workspace', financeWorkspace && 'finance-workspace', areaWorkspace && 'area-workspace', customerWorkspace && 'customer-workspace'].filter(Boolean).join(' ')}>
             <Outlet />
           </main>
         </div>
@@ -81,7 +87,12 @@ function Topbar({ user, menuOpen, toggleMenu }: { user: CurrentUser; menuOpen: b
 }
 
 /** "Đổi mật khẩu" và "Đăng xuất" nằm trong menu tài khoản trên Topbar, không lặp lại ở Sidebar. */
-function Sidebar({ user, closeMenu }: { user: CurrentUser; closeMenu: () => void }) {
+function Sidebar({ user, menuOpen, closeMenu }: { user: CurrentUser; menuOpen: boolean; closeMenu: () => void }) {
+  const { pathname, search } = useLocation();
+  const isAccounting = user.departmentInfo.workspace === 'ke-toan';
+  const paymentView = new URLSearchParams(search).get('view') ?? '';
+  const [collapsed, setCollapsed] = useState(false);
+  const showIconsOnly = collapsed && !menuOpen;
   const inbox = useApprovalInboxCount(user);
   const areaRecordNavPath = user.departmentInfo.workspace === 'khai-thac' ? ROUTES.areas : ROUTES.areaLookup;
   const groups = WORKSPACE_NAV[user.departmentInfo.workspace]
@@ -92,19 +103,25 @@ function Sidebar({ user, closeMenu }: { user: CurrentUser; closeMenu: () => void
     .filter((group) => group.items.length > 0);
 
   return (
-    <nav id="workspace-navigation" className="sidebar" aria-label="Điều hướng chính"
+    <nav id="workspace-navigation" className={`sidebar${showIconsOnly ? ' sidebar--collapsed' : ''}`} aria-label="Điều hướng chính"
       onClick={(event) => { if (event.target instanceof Element && event.target.closest("a")) closeMenu(); }}
       onKeyDown={(event) => { if (event.key === "Escape") closeMenu(); }}>
-      <p className="sidebar__group">TỔNG QUAN</p>
-      <SidebarLink item={{ label: 'Bảng điều khiển', path: ROUTES.dashboard, icon: 'grid', module: '' }} />
+      <div className="sidebar__header">
+        <span>Điều hướng</span>
+        <button className="sidebar__toggle" type="button" aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Mở rộng sidebar' : 'Thu gọn sidebar'}
+          title={collapsed ? 'Mở rộng' : 'Thu gọn'} onClick={() => setCollapsed(value => !value)}>
+          <span className="sidebar__toggle-glyph" aria-hidden="true" />
+        </button>
+      </div>
+      <SidebarLink item={{ label: 'Tổng quan', path: ROUTES.dashboard, icon: 'grid', module: '' }} />
       <SidebarLink item={COORDINATION_INBOX} />
 
       {groups.map((group) => (
         <div key={group.title} className="sidebar__section">
           <p className="sidebar__group">{group.title}</p>
           {group.items.map((item) => (
-            <SidebarLink
-              key={item.path}
+            <div key={item.path} className="sidebar__entry"><SidebarLink
               item={{ ...item, badge: item.approvalStep
                 ? item.approvalStep === inbox.step ? inbox.count : undefined
                 : undefined }}
@@ -114,6 +131,17 @@ function Sidebar({ user, closeMenu }: { user: CurrentUser; closeMenu: () => void
               outputAccess={user.permissions.has('outputs.unlock.decide') ? 'board' :
                 user.permissions.has('outputs.lock') ? 'manager' : user.permissions.has('outputs.adjust') ? 'staff' : undefined}
             />
+            {isAccounting && !showIconsOnly && item.path === ROUTES.payments && <div className="sidebar__children">
+              {[
+                { view: '', label: 'Danh sách', show: true },
+                { view: 'approval', label: 'Duyệt thanh toán', show: user.permissions.has('approvals.approve') },
+                { view: 'cancel', label: 'Đề nghị hủy', show: user.permissions.has('payments.cancel') },
+              ].filter(link => link.show).map(link => {
+                const active = pathname === ROUTES.payments && paymentView === link.view;
+                return <Link key={link.view} to={{ pathname: ROUTES.payments, search: link.view ? `?view=${link.view}` : '' }}
+                  aria-current={active ? 'page' : undefined} className={`sidebar__item${active ? ' sidebar__item--active' : ''}`}>{link.label}</Link>;
+              })}
+            </div>}</div>
           ))}
         </div>
       ))}
@@ -154,7 +182,7 @@ function SidebarLink({
   const isProgress = /^\/hop-dong\/HD-\d{4}-\d{3,}\/tien-do$/.test(pathname);
   const fromTracking = isProgress && Boolean((state as { backTo?: string } | null)?.backTo?.startsWith(ROUTES.approvalTracking));
   const isContractRecord =
-    activeForContractRecord && (/^\/hop-dong\/HD-\d{4}-\d{3,}$/.test(pathname) || (isProgress && !fromTracking));
+    activeForContractRecord && pathname.startsWith(ROUTES.contracts + '/') && !fromTracking;
   const isTrackedProgress = activeForTrackedProgress && fromTracking;
   const outputRecord = pathname.startsWith(`${ROUTES.outputs}/`);
   const outputRequest = pathname === ROUTES.outputUnlocks || pathname.startsWith(`${ROUTES.outputUnlocks}/`);
@@ -169,16 +197,25 @@ function SidebarLink({
     : /^\/san-luong\/[^/]+$/.test(pathname) ? ROUTES.outputs : undefined;
   const isOutputRecord = item.path === relatedOutputPath &&
     ![ROUTES.outputCreate, ROUTES.outputSources, ROUTES.outputPeriods, ROUTES.outputReviewQueue].some(path => path === pathname);
+  const isCancellationDetail = item.path === ROUTES.paymentCancellations
+    && pathname.startsWith(ROUTES.paymentCancellations + '/');
+  const isPaymentDetail = item.path === ROUTES.payments
+    && pathname.startsWith(ROUTES.payments + '/')
+    && ![ROUTES.paymentApprovals, ROUTES.paymentCancellations, ROUTES.paymentCancellationRequests,
+      ROUTES.paymentChangeRequests, ROUTES.paymentRevisionRequests].some(path => pathname === path || pathname.startsWith(path + '/'));
+  const isAccountingCancellation = item.path === ROUTES.payments && pathname.startsWith(ROUTES.paymentCancellations + '/');
 
   return (
     <NavLink
       to={item.path}
       end
+      title={item.label}
       className={({ isActive }) =>
-        isActive || isAreaRecord || isContractRecord || isTrackedProgress || isOutputRecord ? 'sidebar__item sidebar__item--active' : 'sidebar__item'
+        isActive || isAreaRecord || isContractRecord || isTrackedProgress || isOutputRecord || isCancellationDetail || isPaymentDetail || isAccountingCancellation
+          ? 'sidebar__item sidebar__item--active' : 'sidebar__item'
       }
     >
-      <Icon name={item.icon} />
+      <Icon name={item.icon} size={16} />
       <span className="sidebar__label">{item.label}</span>
       {item.badge ? <span className="sidebar__badge" aria-label={`${item.badge} hồ sơ chờ xử lý`}>{item.badge}</span> : null}
     </NavLink>

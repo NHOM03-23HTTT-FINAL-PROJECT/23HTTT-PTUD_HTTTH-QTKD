@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import './Alert.css';
 
@@ -19,16 +20,39 @@ type AlertProps = {
   action?: ReactNode;
 };
 
-/** Alert theo component Figma 9:1062 – banner thông báo trong trang. */
 export function Alert({ tone, title, children, action }: AlertProps) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const dialog = anchor.current?.closest('.dialog');
+    setHost(dialog?.querySelector<HTMLElement>('[data-dialog-toasts]') ?? document.getElementById('app-toast-region'));
+  }, []);
+
+  return <>
+    <span ref={anchor} hidden />
+    {host && createPortal(<AlertToast key={JSON.stringify([tone, title, typeof children === 'string' ? children : null])}
+      tone={tone} title={title} action={action}>{children}</AlertToast>, host)}
+  </>;
+}
+
+function AlertToast(props: AlertProps) {
+  const [dismissed, setDismissed] = useState(false);
+  return dismissed ? null : <NotificationToast {...props} onDismiss={() => setDismissed(true)} />;
+}
+
+export function NotificationToast({ tone, title, children, action, onDismiss }: AlertProps & { onDismiss: () => void }) {
   return (
-    <div className={`alert alert--${tone}`} role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'}>
-      <Icon name={TONE_ICON[tone]} className="alert__icon" />
-      <div className="alert__text">
+    <div className={`notification-toast notification-toast--${tone}`}>
+      <span className="notification-toast__icon"><Icon name={TONE_ICON[tone]} size={16} /></span>
+      <div className="notification-toast__text" role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'}>
         <p className="alert__title">{title}</p>
         {children && <div className="alert__body">{children}</div>}
-        {action && <div className="alert__action">{action}</div>}
       </div>
+      {action && <div className="notification-toast__action">{action}</div>}
+      <button type="button" className="notification-toast__close" onClick={onDismiss}
+        aria-label={action ? 'Đóng thông báo' : undefined} title={action ? 'Đóng thông báo' : undefined}>
+        {action ? <Icon name="x" size={16} /> : 'Đóng'}
+      </button>
     </div>
   );
 }

@@ -1,10 +1,13 @@
+import { CheckboxFilter, ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
+import { groupRecords, RecordAvatar, SegmentedProgress } from '@/components/data-table/RecordViews';
+import { sortRows } from '@/components/data-table/sortRows';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
-import { DataTable, type Column } from '@/components/data-table/DataTable';
+import { DataTable, type Column, type TableSort } from '@/components/data-table/DataTable';
 import { Pagination } from '@/components/data-table/Pagination';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
@@ -19,10 +22,10 @@ import { CONTRACT_STATUS_BADGE, DECISION_LABELS } from '../utils/contractStatus'
 import './Contracts.css';
 import './ApprovalInbox.css';
 
-const COPY: Record<ApprovalStepKey, { title: string; subtitle: string; action: string; empty: string }> = {
-  sales: { title: 'Hồ sơ chờ tôi duyệt', subtitle: 'Hồ sơ đã trình thuộc phạm vi quản lý và được giao cho bạn ở bước Trưởng phòng Kinh doanh.', action: 'Rà soát', empty: 'Không có hồ sơ nào đang chờ bạn rà soát.' },
-  legal: { title: 'Hợp đồng chờ rà soát pháp lý', subtitle: 'Hồ sơ đã được Trưởng phòng Kinh doanh chấp thuận và giao cho bạn ở bước Pháp chế.', action: 'Rà soát', empty: 'Không có hồ sơ nào đang chờ rà soát pháp lý.' },
-  board: { title: 'Hồ sơ chờ phê duyệt', subtitle: 'Hồ sơ đã được Pháp chế kết luận đạt yêu cầu và giao cho bạn phê duyệt.', action: 'Xem & phê duyệt', empty: 'Không có hồ sơ nào đang chờ phê duyệt.' },
+const COPY: Record<ApprovalStepKey, { title: string; subtitle: string; empty: string }> = {
+  sales: { title: 'Hồ sơ chờ tôi duyệt', subtitle: 'Hồ sơ đã trình thuộc phạm vi quản lý và được giao cho bạn ở bước Trưởng phòng Kinh doanh.', empty: 'Không có hồ sơ nào đang chờ bạn rà soát.' },
+  legal: { title: 'Hợp đồng chờ rà soát pháp lý', subtitle: 'Hồ sơ đã được Trưởng phòng Kinh doanh chấp thuận và giao cho bạn ở bước Pháp chế.', empty: 'Không có hồ sơ nào đang chờ rà soát pháp lý.' },
+  board: { title: 'Hồ sơ chờ phê duyệt', subtitle: 'Hồ sơ đã được Pháp chế kết luận đạt yêu cầu và giao cho bạn phê duyệt.', empty: 'Không có hồ sơ nào đang chờ phê duyệt.' },
 };
 
 const stateLabel = (state: InboxRow['state'], step: ApprovalStepKey) =>
@@ -59,6 +62,8 @@ type InboxRow = Pick<ApprovalInboxItem, 'code' | 'title' | 'customerName' | 'val
   roundNo: number;
   stepOrder: number | undefined;
   stepCount: number;
+  completedSteps?: boolean[];
+  assigneeName?: string | null;
   submittedByName: string | null;
   updatedAt: string;
   startDate: string | null;
@@ -93,18 +98,22 @@ function InboxSelect({ label, placeholder, value, options, onChange }: {
 }
 
 /** 07.1 / 08.1 / 09.1 · Hồ sơ được giao tại bước của người dùng; `done` cho danh sách "Đã rà soát". */
-export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKey; done?: boolean }) {
+export function ApprovalInboxPage({ step, done = false, embedded = false, onCount }: { step: ApprovalStepKey; done?: boolean; embedded?: boolean; onCount?: (count: number) => void }) {
   const { user } = useAuth();
   const { endSession } = useSession();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [retry, setRetry] = useState(0);
   const [params, setParams] = useSearchParams();
+  const [type, setType] = useState('');
+  const [advanced, setAdvanced] = useState(false);
+  const [view, setView] = useState<'table' | 'board'>('table');
   const [keyword, setKeyword] = useState('');
   const [appliedKeyword, setAppliedKeyword] = useState('');
-  const [submitter, setSubmitter] = useState('');
-  const [area, setArea] = useState('');
-  const [effectivity, setEffectivity] = useState('');
+  const [submitter, setSubmitter] = useState<string[]>([]);
+  const [area, setArea] = useState<string[]>([]);
+  const [effectivity, setEffectivity] = useState<string[]>([]);
   const [sort, setSort] = useState(SORTS[0].value);
+  const [columnSort, setColumnSort] = useState<TableSort>();
   const [requestedPage, setPage] = useState(1);
   const copy = COPY[step];
   // UC-CHUNG-07: thẻ chỉ số mở đúng danh sách con (Chờ tiếp nhận / Đang rà soát) để số đếm khớp số dòng.
@@ -149,6 +158,8 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
           previousStep: d.steps.find(s => s.order === (reviewed?.order ?? 0) - 1)?.comment ?? undefined,
           areas: (d.services ?? []).map(s => s.area).filter(Boolean),
           roundNo: d.roundNo, stepOrder: reviewed?.order, stepCount: d.steps.length,
+          completedSteps: [...d.steps].sort((a, b) => a.order - b.order).map(step => step.state === 'done'),
+          assigneeName: reviewed?.assigneeName,
           decidedAt: reviewed?.decidedAt ?? undefined, decision: reviewed?.decision ?? undefined,
           state: reviewed?.state === 'reviewing' ? 'reviewing' as const : 'pending-accept' as const };
       }));
@@ -165,18 +176,23 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
   }, [step, done, retry, user?.id]);
 
   const items = load.kind === 'ok' ? load.items : [];
+  const legalItems = embedded ? items.filter(row => row.documentType !== 'exit') : items;
+  const count = legalItems.length;
+  useEffect(() => { if (load.kind === 'ok') onCount?.(count); }, [load.kind, count, onCount]);
   const searchKey = (value: string) => value.trim().toLocaleLowerCase('vi')
     .normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
-  const search = searchKey(appliedKeyword);
+  const search = searchKey(embedded ? keyword : appliedKeyword);
   const today = todayIso();
-  const visibleItems = items.filter(row =>
-    (!stateFilter || row.state === stateFilter) && (!submitter || submitter === row.submittedByName) &&
-    (!area || row.areas.includes(area)) && matchesEffectivity(row, effectivity, today) &&
+  const visibleItems = legalItems.filter(row =>
+    (!type || (row.documentType ?? 'contract') === type) &&
+    (!stateFilter || row.state === stateFilter) && (!submitter.length || submitter.includes(row.submittedByName ?? "")) &&
+    (!area.length || area.some(value => row.areas.includes(value))) && (!effectivity.length || effectivity.some(value => matchesEffectivity(row, value, today))) &&
     (!resultFilter || (resultFilter.decisions.includes(row.decision ?? '') && (resultFilter.value !== 'open' || !!row.stillOpen))) &&
     (!thisMonthOnly || (!!row.decidedAt && vietnamMonth(Date.parse(row.decidedAt)) === vietnamMonth(Date.now()))) &&
     searchKey(`${row.code} ${row.title} ${row.customerName}`).includes(search))
     .sort((a, b) => {
       const byTime = sort === 'submitted-desc' ? Date.parse(b.submittedAt) - Date.parse(a.submittedAt)
+        : embedded ? Date.parse((done ? b.decidedAt : b.assignedAt) ?? b.submittedAt) - Date.parse((done ? a.decidedAt : a.assignedAt) ?? a.submittedAt)
         : Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
       return (sort === 'updated-asc' ? -byTime : byTime) || a.code.localeCompare(b.code, 'vi');
     });
@@ -184,7 +200,11 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
   useEffect(() => {
     if (load.kind === 'ok' && page !== requestedPage) setPage(page);
   }, [load.kind, page, requestedPage]);
-  const pageItems = visibleItems.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageItems = sortRows(visibleItems, columnSort, {
+    code: row => row.code, type: row => row.documentType, title: row => row.title, submitter: row => row.submittedByName,
+    customer: row => row.customerName, decided: row => row.decidedAt, round: row => row.roundNo,
+    decision: row => row.decision, assigned: row => step === "sales" ? row.submittedAt : row.assignedAt, status: row => done ? row.status : row.state,
+  }).slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const setUrlFilters = (values: Record<string, string>) => setParams(current => {
     const next = new URLSearchParams(current);
     Object.entries(values).forEach(([key, value]) => {
@@ -195,18 +215,19 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
   });
   const options = (values: string[]) => [...new Set(values.filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, 'vi')).map(value => ({ value, label: value }));
-  const filtered = Boolean(search || stateFilter || resultFilter || thisMonthOnly || submitter || area || effectivity);
+  const filtered = Boolean(type || search || stateFilter || resultFilter || thisMonthOnly || submitter.length || area.length || effectivity.length);
   function clearFilters() {
+    setType('');
     setKeyword('');
     setAppliedKeyword('');
-    setSubmitter('');
-    setArea('');
-    setEffectivity('');
+    setSubmitter([]);
+    setArea([]);
+    setEffectivity([]);
     setPage(1);
     setUrlFilters({ state: '', result: '', period: '' });
   }
   const reviewPath = (row: InboxRow) => row.detailCode ? documentDetailPath({ code: row.detailCode, documentType: row.documentType }) : approvalReviewPath(row.reviewId ?? row.code, step);
-  const columns: Column<InboxRow>[] = [
+  let columns: Column<InboxRow>[] = [
     { key: 'code', header: 'Mã hồ sơ', width: 130, render: (row) => <Link to={reviewPath(row)} className="contract-list__code">{row.code}</Link> },
     { key: 'type', header: 'Loại hồ sơ', width: 110, render: (row) => row.documentType === 'appendix' ? 'Phụ lục' : row.documentType === 'exit' ? 'Văn bản hủy ngang/chấm dứt' : 'Hợp đồng' },
     { key: 'title', header: 'Hồ sơ · khách hàng', render: (row) => <span className="contract-list__stack"><span>{row.title}</span><small>{row.customerName} · {formatMoney(row.value)}</small></span> },
@@ -224,54 +245,66 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
     { key: 'round', header: 'Lượt duyệt', width: 105, render: (row) => <span className="contract-list__stack">
       <span>Lượt {row.roundNo}</span>{row.stepOrder && <small>Bước {row.stepOrder}/{row.stepCount}</small>}
     </span> },
-    { key: 'actions', header: '', width: 154, align: 'end', render: (row) => <ButtonLink to={reviewPath(row)} variant={done ? 'ghost' : 'secondary'}>
-      {done ? 'Xem' : copy.action}<Icon name="arrow-right" size={16} />
-    </ButtonLink> },
   ];
+
+  if (embedded) {
+    columns = columns.filter(column => column.key !== 'submitter' && !(done && column.key === 'status')).map(column => {
+      if (column.key === 'title') return { ...column, header: 'Tên hồ sơ', render: row => row.title };
+      if (column.key === 'round') return { ...column, render: row => row.roundNo };
+      if (column.key === 'decision') return { ...column, header: 'Kết quả rà soát', render: row => row.decision
+        ? <StatusBadge label={DECISION_LABELS[row.decision]} tone={row.decision === 'approve' ? 'success' : row.decision === 'reject' ? 'danger' : 'warning'} /> : '—' };
+      return column;
+    });
+    columns.splice(3, 0, { key: 'customer', header: 'Khách hàng', render: row => row.customerName });
+    if (done) columns.splice(4, 0, { key: 'decided', header: 'Thời điểm kết luận', render: row => row.decidedAt ? formatDateTime(row.decidedAt) : '—' });
+  }
+  if (!done) columns.splice(columns.findIndex(column => column.key === 'round'), 0, {
+    key: 'progress', header: 'Tiến độ', width: 130,
+    render: row => row.completedSteps?.length ? <SegmentedProgress steps={row.completedSteps} /> : '—',
+  });
 
   return (
     <>
-      <nav className="breadcrumb" aria-label="Đường dẫn"><span>Phê duyệt</span><span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">{title}</span></nav>
+      {!embedded && <><nav className="breadcrumb" aria-label="Đường dẫn"><span>Phê duyệt</span><span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">{title}</span></nav>
       <div className="page-header">
         <div className="page-header__title"><h1>{title}</h1><p>{done ? 'Mỗi dòng là một kết luận Pháp chế bạn đã ghi nhận, gồm cả các lượt duyệt trước.' : copy.subtitle}</p></div>
-        <Button variant="secondary" disabled={load.kind === 'loading'} onClick={() => setRetry(n => n + 1)}><Icon name="refresh" size={16} /> Làm mới</Button>
-      </div>
-      <form className="contract-filters approval-inbox__tools" onSubmit={event => { event.preventDefault(); setAppliedKeyword(keyword); setPage(1); }}>
-        <div className="approval-inbox__search-row">
+        <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" disabled={load.kind === 'loading'} onClick={() => setRetry(n => n + 1)}><Icon name="refresh" size={16} /></Button>
+      </div></>}
+      <ListFilters onSearch={embedded ? undefined : event => { event.preventDefault(); setAppliedKeyword(keyword); setPage(1); }} search={
           <label className="contract-filters__search approval-inbox__search">
             <Icon name="search" size={16} />
-            <input type="search" value={keyword} onChange={event => setKeyword(event.target.value)}
+            <input type="search" value={keyword} onChange={event => { setKeyword(event.target.value); if (embedded) setPage(1); }}
               aria-label="Tìm hồ sơ" placeholder="Tìm theo mã hợp đồng, tiêu đề hoặc tên khách hàng…" />
           </label>
-          <div className="approval-inbox__actions">
-            <Button type="submit">Tìm kiếm</Button>
-            <Button variant="ghost" onClick={clearFilters}>Xóa bộ lọc</Button>
-          </div>
-        </div>
-        <div className="approval-inbox__filters">
+      }>
+          {embedded && <SingleChoiceFilter label="Loại hồ sơ" value={type} onChange={value => { setType(value); setPage(1); }}
+            options={[{ value: '', label: 'Loại hồ sơ' }, { value: 'contract', label: 'Hợp đồng' }, { value: 'appendix', label: 'Phụ lục' }]} />}
           {!done && <InboxSelect label="Trạng thái" placeholder="Tất cả" value={stateFilter ?? ''}
             options={(['pending-accept', 'reviewing'] as const).map(value => ({ value, label: stateLabel(value, step) }))}
             onChange={value => setUrlFilters({ state: value })} />}
           {done && <InboxSelect label="Kết quả" placeholder="Tất cả" value={resultFilter?.value ?? ''} options={RESULTS}
             onChange={value => setUrlFilters({ result: value })} />}
-          {done && <InboxSelect label="Thời gian kết luận" placeholder="Tất cả" value={thisMonthOnly ? 'month' : ''} options={PERIODS}
+          {embedded && <Button variant="secondary" type="button" aria-expanded={advanced} onClick={() => setAdvanced(value => !value)}>Bộ lọc</Button>}
+          <SingleChoiceFilter label="Kiểu hiển thị" value={view} onChange={setView}
+            options={[{ value: 'table', label: 'Dạng bảng' }, { value: 'board', label: 'Kanban' }]} />
+          {(!embedded || advanced) && <>{done && <InboxSelect label="Thời gian kết luận" placeholder="Tất cả" value={thisMonthOnly ? 'month' : ''} options={PERIODS}
             onChange={value => setUrlFilters({ period: value })} />}
-          <InboxSelect label="Người trình" placeholder="Tất cả" options={options(items.map(row => row.submittedByName ?? ''))}
+          <CheckboxFilter label="Người trình" options={options(items.map(row => row.submittedByName ?? ''))}
             value={submitter} onChange={value => { setSubmitter(value); setPage(1); }} />
-          <InboxSelect label="Khu vực thực hiện" placeholder="Tất cả khu vực" options={options(items.flatMap(row => row.areas))}
+          <CheckboxFilter label="Khu vực thực hiện" options={options(items.flatMap(row => row.areas))}
             value={area} onChange={value => { setArea(value); setPage(1); }} />
-          <InboxSelect label="Hiệu lực" placeholder="Tất cả" options={EFFECTIVITY}
+          <CheckboxFilter label="Hiệu lực" options={EFFECTIVITY}
             value={effectivity} onChange={value => { setEffectivity(value); setPage(1); }} />
-        </div>
-      </form>
+        <Button variant="ghost" onClick={clearFilters}>Xóa bộ lọc</Button></>}
+      </ListFilters>
       <section className="contract-results approval-inbox" aria-busy={load.kind === 'loading'}>
         <div className="contract-results__header contract-results__header--row">
           <div>
             <h2>{load.kind === 'ok' ? `${visibleItems.length} ${done ? 'kết luận' : 'hồ sơ chờ xử lý'}` : load.kind === 'loading' ? 'Đang tải…' : 'Danh sách hồ sơ'}</h2>
-            <p>{done ? 'Chỉ gồm kết luận do chính bạn ghi nhận.' : 'Chỉ gồm hồ sơ mà bạn là người được giao chính thức.'}</p>
+            {!embedded && <p>{done ? 'Chỉ gồm kết luận do chính bạn ghi nhận.' : 'Chỉ gồm hồ sơ mà bạn là người được giao chính thức.'}</p>}
           </div>
-          <InboxSelect label="Sắp xếp" value={sort} options={SORTS}
-            onChange={value => { setSort(value); setPage(1); }} />
+          <InboxSelect label="Sắp xếp" value={sort} options={embedded ? [{ value: 'updated-desc', label: 'Ngày giảm dần' }, { value: 'updated-asc', label: 'Ngày tăng dần' }] : SORTS}
+            onChange={value => { setColumnSort(undefined); setSort(value); setPage(1); }} />
         </div>
         {load.kind === 'error' && <div className="contract-results__message"><Alert tone="danger" title="Không thể tải danh sách hồ sơ" action={<button type="button" className="alert__link" onClick={() => setRetry((n) => n + 1)}>Tải lại</button>}>{load.message}</Alert></div>}
         {load.kind === 'ok' && visibleItems.length === 0 && <div className="contract-empty">
@@ -280,7 +313,19 @@ export function ApprovalInboxPage({ step, done = false }: { step: ApprovalStepKe
           {filtered && <Button variant="secondary" onClick={clearFilters}>Xóa bộ lọc</Button>}
         </div>}
         {load.kind === 'ok' && visibleItems.length > 0 && <>
-          <DataTable columns={columns} rows={pageItems} rowKey={(row) => `${row.code}-${row.roundNo}-${row.submittedAt}`} />
+          {view === 'board' ? <div className="review-board" aria-label="Hồ sơ theo trạng thái">
+            {groupRecords(pageItems, row => done ? (row.decision ? DECISION_LABELS[row.decision] : 'Chưa có kết quả') : stateLabel(row.state, step)).map(group =>
+              <section key={group.key}><h3>{group.key} ({group.items.length})</h3><ul>
+                {group.items.map(row => <li key={`${row.code}-${row.roundNo}`}>
+                  <Link to={reviewPath(row)}>{row.code}</Link><strong>{row.title}</strong>
+                  <span>{row.customerName}</span>
+                  {row.assigneeName && <RecordAvatar name={row.assigneeName} />}
+                  {row.completedSteps?.length ? <SegmentedProgress steps={row.completedSteps} /> : null}
+                </li>)}
+              </ul></section>)}
+          </div> : <DataTable openRowLink columns={columns} sort={columnSort} sortableKeys={["code", "type", "title", "submitter", "decision", "assigned", "status", "customer", "decided", "round"]}
+            onSort={value => { setColumnSort(value); setPage(1); }} rows={pageItems} paginate={false} rowKey={(row) => `${row.code}-${row.roundNo}-${row.submittedAt}`} />
+          }
           <div className="approval-inbox__pagination">
             <Pagination page={page} size={PAGE_SIZE} total={visibleItems.length} unit={done ? 'kết luận' : 'hồ sơ'} arrows onPageChange={setPage} />
           </div>

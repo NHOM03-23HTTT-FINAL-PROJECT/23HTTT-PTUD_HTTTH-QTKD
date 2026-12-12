@@ -17,6 +17,7 @@ import { priceListsApi } from '../api/priceListsApi';
 import type { PriceListDetail, PriceListFull } from '../types/priceList';
 import { priceConflicts, type PriceConflict } from '../utils/priceListPresentation';
 import '@/components/feedback/ReviewDecision.css';
+import './PriceApprovalProgress.css';
 
 type Step = { id: string; order: number; name: string; assigneeId: string | null; assigneeName: string | null; assignedByName: string | null;
   assignedAt: string | null; status: string; decision: string | null; comment: string | null; decidedAt: string | null };
@@ -62,9 +63,8 @@ function priceStep(step: Step, round: Round, managers: Progress['assignmentManag
     : state === 'unassigned' || state === 'stopped' ? 'warning'
       : state === 'reviewing' || state === 'pending-accept' ? 'accent' : 'neutral';
   const at = step.decidedAt ?? step.assignedAt;
-  const meta = step.assigneeName ? [step.assigneeName, at && formatDateTime(at)].filter(Boolean).join(' · ')
-    : needsAssignment ? managers.map(manager => manager.name).join(', ') : undefined;
-  return { id: step.id, label: step.name, state, badge: { label, tone }, meta } as const;
+  const meta = step.assigneeName ?? (needsAssignment ? managers.map(manager => manager.name).join(', ') : undefined);
+  return { id: step.id, label: step.name, state, badge: { label, tone }, meta, time: at ? { value: at, label: formatDateTime(at) } : undefined } as const;
 }
 export function approvalError(error: unknown): string {
   const messages: Record<string, string> = {
@@ -84,18 +84,18 @@ export function approvalError(error: unknown): string {
   return error instanceof ApiError ? messages[error.code] ?? 'Chưa hoàn tất thao tác. Kiểm tra dữ liệu và thử lại.' : 'Không kết nối được máy chủ.';
 }
 /** `submitRequest` tăng lên khi người dùng bấm "Trình duyệt" ở đầu trang; panel mở hộp thoại trình duyệt tương ứng. */
-export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChanged, onCancel, submitRequest = 0, children }: {
+export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChanged, submitRequest = 0, children }: {
   price: PriceListFull['priceList'];
   actionTarget: HTMLDivElement | null;
   noticeTarget: HTMLDivElement | null;
   onChanged: () => Promise<void>;
   /** Có khi người dùng được hủy bảng giá. */
-  onCancel?: () => void;
   submitRequest?: number;
   children: ReactNode;
 }) {
   const { code } = price;
   const { user } = useAuth();
+  const [snapshotRound, setSnapshotRound] = useState<Round | null>(null);
   const choiceName = useId();
   const [data, setData] = useState<Progress | null>(null);
   const [error, setError] = useState('');
@@ -206,15 +206,117 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
     {actionTarget && createPortal(actionButtons, actionTarget)}
     {noticeTarget && createPortal(<>
       {notice && <Alert tone="success" title={notice} />}
-      {!notice && rejection && <Alert tone="warning" title="Bảng giá bị từ chối"
-        action={onCancel && <button type="button" className="price-link" onClick={onCancel}>Hủy bảng giá</button>}>
+      {!notice && rejection && <Alert tone="warning" title="Bảng giá bị từ chối">
         Lý do từ chối: {rejection.comment || '—'} ({rejection.assigneeName ?? ''}{rejection.decidedAt ? ` · ${formatDateTime(rejection.decidedAt)}` : ''}).
-        {onCancel && ' Nếu không trình lại, hủy bảng giá để đóng hồ sơ và lập bảng giá mới cho phạm vi này.'}
       </Alert>}
       {canDecide && !notice && <Alert tone="info" title={`Bảng giá được giao cho bạn tại bước ${step?.order}`}>
         Kiểm tra bản nội dung trình và tài liệu xác nhận trước khi ghi nhận quyết định.
       </Alert>}
     </>, noticeTarget)}
+    <section id="price-approval" className="price-card price-progress" aria-labelledby="price-approval-title">
+    <div className="price-card__heading">
+      <h2 id="price-approval-title">Tiến độ phê duyệt</h2>
+      <Button variant="ghost" className="btn--icon" aria-label="Làm mới tiến độ phê duyệt" title="Làm mới" disabled={busy} onClick={() => setRevision(n => n + 1)}><Icon name="refresh" size={16} /></Button>
+    </div>
+    {error && !action && !snapshotRound && <Alert tone="danger" title="Chưa tải được kết quả">{error}</Alert>}
+    {!data && <p role="status">{error ? 'Có thể thử tải lại.' : 'Đang tải tiến độ…'}</p>}
+    {data && !latest && <StatusBadge label="Chưa trình duyệt" />}
+    {data && latest && <>
+      <div className="price-progress__group">
+        <div className="price-progress__heading"><strong>Lượt duyệt {latest.no}</strong><RoundBadge round={latest} /></div>
+        <RoundFacts round={latest} />
+      </div>
+      <div className="price-progress__group">
+        <div className="price-progress__heading"><strong>Quy trình phê duyệt</strong>
+          <span>{latest.steps.filter(step => step.decision === 'Approve' || step.status === 'Completed' && !step.decision).length}/{latest.steps.length} bước hoàn tất</span>
+        </div>
+        <RoundSteps round={latest} managers={data.assignmentManagers} />
+      </div>
+      <details className="price-progress__disclosure">
+        <summary><Icon name="file" size={16} /><strong>Nội dung đã trình</strong><span>Phiên bản {latest.version}</span><Icon name="chevron" size={16} /></summary>
+        <SubmittedSnapshot round={latest} code={code} onError={cause => setError(approvalError(cause))} />
+        <Button variant="ghost" onClick={() => { setError(''); setSnapshotRound(latest); }}>Xem toàn bộ nội dung</Button>
+      </details>
+      <details className="price-progress__disclosure">
+        <summary><Icon name="history" size={16} /><strong>Lịch sử trình duyệt</strong><span>{data.rounds.length} lượt</span><Icon name="chevron" size={16} /></summary>
+        {[...data.rounds].sort((a, b) => b.no - a.no).map(roundHistory => <details key={roundHistory.id} className="price-progress__disclosure">
+          <summary><strong>Lượt {roundHistory.no}<small>{formatDateTime(roundHistory.submittedAt)}</small></strong><RoundBadge round={roundHistory} /><Icon name="chevron" size={16} /></summary>
+          <RoundFacts round={roundHistory} history />
+          {roundHistory.endReason && <p>{roundHistory.endReason === 'RequesterWithdrawal' ? 'Đã rút bảng giá.' : roundHistory.endReason === 'DocumentCancelled' ? 'Bảng giá đã hủy.' : roundHistory.endReason}</p>}
+          <h3>Kết quả xử lý</h3>
+          <RoundSteps round={roundHistory} managers={data.assignmentManagers} history />
+          <Button variant="ghost" onClick={() => { setError(''); setSnapshotRound(roundHistory); }}>Xem nội dung đã trình</Button>
+        </details>)}
+      </details>
+    </>}
+    {data && <div className="price-progress__updated"><span>Cập nhật lần cuối</span><time dateTime={data.asOf}>{formatDateTime(data.asOf)}</time></div>}
+    {snapshotRound && <Dialog title="Nội dung đã trình" description={'Lượt duyệt ' + snapshotRound.no} role="dialog"
+      width={900} className="customer-confirmation-dialog" onClose={() => { setSnapshotRound(null); setError(''); }}
+      actions={<Button variant="secondary" onClick={() => { setSnapshotRound(null); setError(''); }}>Đóng</Button>}>
+      <div className="price-approval__dialog price-progress__snapshot">
+        <SubmittedSnapshot round={snapshotRound} code={code} wide onError={cause => setError(approvalError(cause))} />
+        {error && <Alert tone="danger" title="Không tải được tài liệu">{error}</Alert>}
+      </div>
+    </Dialog>}
+    {action && <Dialog title={`${ACTION[action]}${action === 'submit' ? ' bảng giá' : ''} ${code}?`}
+      width={action === 'submit' ? 880 : 520} className="customer-confirmation-dialog" initialFocus="first" onClose={() => { if (!busy) setAction(null); }}
+      actions={<><Button variant="secondary" disabled={busy} onClick={() => setAction(null)}>{action === 'submit' ? 'Hủy' : 'Đóng'}</Button>
+        <Button disabled={busy || !data || (action === 'submit' && !readyToSubmit)} onClick={() => void save(action, comment)}>{busy ? 'Đang ghi nhận…' : action === 'submit' ? 'Xác nhận trình' : 'Xác nhận'}</Button></>}>
+      <div className="price-approval__dialog">{action === 'submit' ? <>
+        <p>Kiểm tra bản nội dung, căn cứ và tuyến duyệt. Sau khi trình, bản này được cố định cho lượt duyệt.</p>
+        <section className="price-approval__dialog-group">
+          <h3><Icon name="lock" size={16} /> Bản nội dung trình</h3>
+          <dl>
+            <div><dt>Mã bảng giá</dt><dd>{code}</dd></div>
+            <div><dt>Lượt duyệt</dt><dd>{preview ? `Lượt ${preview.roundNo} (mới)` : '—'}</dd></div>
+            <div><dt>Mã khách hàng</dt><dd>{price.customerCode}</dd></div>
+            <div><dt>Tên khách hàng</dt><dd>{price.customerName}</dd></div>
+            <div><dt>Mã hợp đồng</dt><dd>{price.contractCode}</dd></div>
+            <div><dt>Tên hợp đồng</dt><dd>{price.contractTitle}</dd></div>
+            <div><dt>Ngày bắt đầu</dt><dd>{formatDate(price.effectiveFrom)}</dd></div>
+            <div><dt>Ngày kết thúc</dt><dd>{formatDate(price.effectiveTo)}</dd></div>
+            <div><dt>Kiểm tra trùng thời gian</dt><dd>{readyToSubmit ? 'Không trùng bảng giá nào cùng hợp đồng, dịch vụ và khu vực.' : '—'}</dd></div>
+          </dl>
+        </section>
+        <section className="price-approval__dialog-group">
+          <h3>Chi tiết bảng giá ({price.lines.length})</h3>
+          <div className="price-approval__table"><table className="price-table">
+            <thead><tr><th>Dịch vụ</th><th>Khu vực</th><th>ĐVT</th><th>Đơn giá</th><th>VAT</th></tr></thead>
+            <tbody>{price.lines.map(line => <tr key={JSON.stringify([line.serviceId, line.areaId])}>
+              <td>{line.serviceName}</td><td>{line.areaName ?? "—"}</td><td>{line.unit}</td>
+              <td>{formatMoney(line.unitPrice)}</td><td>{line.taxRate}%</td>
+            </tr>)}</tbody>
+          </table></div>
+        </section>
+        <section className="price-approval__dialog-group">
+          <h3><Icon name="file" size={16} /> Căn cứ</h3>
+          <dl>
+            <div><dt>Xác nhận khách hàng</dt><dd>{preview ? 'Đồng ý' : '—'}</dd></div>
+            <div><dt>Thời điểm xác nhận</dt><dd>{preview ? formatDateTime(preview.confirmation.recordedAt) : '—'}</dd></div>
+            <div><dt>Tài liệu xác nhận</dt><dd>{preview?.confirmation.documentName ?? '—'}</dd></div>
+            <div><dt>Phiên bản</dt><dd>{price.version}</dd></div>
+            <div><dt>Cập nhật nội dung</dt><dd>{formatDateTime(price.updatedAt)}</dd></div>
+          </dl>
+        </section>
+        <section className="price-approval__dialog-group">
+          <h3><Icon name="workflow" size={16} /> Tuyến duyệt</h3>
+          <dl>
+            <div><dt>Trưởng phòng Kinh doanh</dt><dd>{preview?.firstApprover.name ?? '—'}</dd></div>
+            <div><dt>Bước 2 · Ban Giám đốc</dt><dd>Phân công sau bước 1</dd></div>
+          </dl>
+        </section>
+        {!preview && !error && <p role="status">Đang kiểm tra nội dung và người nhận bước đầu…</p>}
+      </> : action === 'assign' ? <SelectField label="Người được giao" required value={assignee} disabled={busy}
+        placeholder="Chọn người duyệt" onChange={setAssignee} options={data?.candidates.map(c => ({ value: c.id, label: c.name })) ?? []} />
+        : <><p>Bảng giá được trả về Dự thảo nếu bước đầu vẫn chưa xử lý.</p>
+          <TextAreaField label="Lý do rút" required value={comment} disabled={busy} maxLength={4000} onChange={e => setComment(e.target.value)} /></>}
+        {error && <Alert tone="danger" title="Chưa hoàn tất" action={action === 'submit' && !preview
+          ? <Button variant="secondary" disabled={busy} onClick={() => setPreviewRetry(value => value + 1)}>Kiểm tra lại</Button> : undefined}>
+          {error}
+        </Alert>}
+        {conflicts.length > 0 && <ul>{conflicts.map((c, i) => <li key={i}>{c.priceListCode} · {c.service} · {c.area ?? 'Không gắn khu vực'} · {formatDate(c.from)} – {formatDate(c.to)}</li>)}</ul>}
+      </div></Dialog>}
+    </section>
     {canDecide && <section className="review-panel price-decision" aria-labelledby="price-decision-title">
       <div className="review-panel__head">
         <h2 id="price-decision-title">Quyết định bước {step?.order}</h2>
@@ -239,89 +341,92 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
         onClick={() => void save(decision, decisionNote, true)}>{busy ? 'Đang ghi nhận…' : decisionLabel}</Button>
     </section>}
     {children}
-    <section id="price-approval" className="price-card" aria-labelledby="price-approval-title">
-    <h2 id="price-approval-title">Tiến độ phê duyệt</h2>
-    {data && <p className="price-card__hint">Cập nhật {formatDateTime(data.asOf)} · <button type="button" className="price-link" disabled={busy} onClick={() => setRevision(n => n + 1)}>Làm mới</button></p>}
-    {error && !action && <Alert tone="danger" title="Chưa tải được kết quả">{error}</Alert>}
-    {!data ? <p role="status">{error ? 'Có thể thử tải lại.' : 'Đang tải tiến độ…'}</p> : <>
-      {!latest && <StatusBadge label="Chưa gửi trình duyệt" />}
-      {latest && <>
-        <p className="price-card__hint">Lượt {latest.no} · {LABEL[latest.result] ?? latest.result} · trình {formatDateTime(latest.submittedAt)}</p>
-        <ApprovalTimeline compact steps={latest.steps.map(step => priceStep(step, latest, data.assignmentManagers))} />
-      </>}
-      {!!data.rounds.length && <details className="price-rounds"><summary>Chi tiết các lượt, nội dung và căn cứ đã trình</summary>
-      {data.rounds.map(r => <article key={r.id} className="side-card">
-        <h3>Lượt {r.no} · {LABEL[r.result] ?? r.result}</h3><p>{r.submittedByName} · {formatDateTime(r.submittedAt)} · bản nội dung {r.version}</p>
-        {r.endReason && <p>{r.endReason === 'RequesterWithdrawal' ? 'Người trình đã rút bảng giá.' : r.endReason === 'DocumentCancelled' ? 'Lượt dừng do hồ sơ bị hủy.' : r.endReason}</p>}
-        <ol>{r.steps.map(s => <li key={s.id}><strong>{s.name}</strong>: {s.status === 'Completed' ? 'Đã xử lý' : LABEL[s.status] ?? s.status} · {s.assigneeName ?? (r.result === 'Running' && s.order === 2 ? `Chờ phân công: ${data.assignmentManagers.map(m => m.name).join(', ') || 'Đầu mối Ban Giám đốc chưa được cấu hình'}` : 'Chưa phân công')}
-          {s.assignedByName && <p>Phân công: {s.assignedByName} · {s.assignedAt && formatDateTime(s.assignedAt)}</p>}
-          {s.decision && <p>{LABEL[s.decision]} · {s.decidedAt && formatDateTime(s.decidedAt)} · {s.comment}</p>}</li>)}</ol>
-        <details><summary>Nội dung và căn cứ đã trình</summary>
-          {r.snapshot.priceList && <><p>{r.snapshot.priceList.code} · {snapshotDate(r.snapshot.priceList.effectiveFrom)} – {snapshotDate(r.snapshot.priceList.effectiveTo)}</p>
-            <ul>{r.snapshot.priceList.lines.map((l, i) => <li key={i}>{l.serviceName} · {l.areaName ?? 'Không gắn khu vực'} · {formatMoney(l.unitPrice)} / {l.unit} · thuế {l.taxRate}%</li>)}</ul></>}
-          {r.snapshot.confirmation && <Button variant="secondary" onClick={() => void priceListsApi.downloadResponseDocument(code, r.snapshot.confirmation!.id, r.snapshot.confirmation!.documentName).catch(e => setError(approvalError(e)))}>Tải căn cứ xác nhận khách hàng</Button>}
-          {r.snapshot.basis?.original && <div><h4>Bảng giá gốc {r.snapshot.basis.original.code}</h4><p>{snapshotDate(r.snapshot.basis.original.effectiveFrom)} – {snapshotDate(r.snapshot.basis.original.effectiveTo)}</p>
-            <ul>{r.snapshot.basis.original.lines.map((l, i) => <li key={i}>{r.snapshot.priceList?.lines.find(x => x.serviceId === l.serviceId && x.areaId === l.areaId)?.serviceName ?? l.serviceId} · {formatMoney(l.unitPrice)} / {l.unit} · thuế {l.taxRate}%</li>)}</ul></div>}
-          {r.snapshot.basis?.appendix && <div><p>Phụ lục căn cứ: {r.snapshot.basis.appendix.code}</p>{r.snapshot.basis.appendix.attachments.map(f => <Button key={f.id} variant="secondary" onClick={() => void priceListsApi.downloadBasis(code, r.id, f.id, f.fileName).catch(e => setError(approvalError(e)))}>{f.fileName}</Button>)}</div>}
-        </details>
-      </article>)}
-      </details>}
-    </>}
-    {action && <Dialog title={`${ACTION[action]}${action === 'submit' ? ' bảng giá' : ''} ${code}?`}
-      width={action === 'submit' ? 640 : 520} initialFocus="first" onClose={() => { if (!busy) setAction(null); }}
-      actions={<><Button variant="secondary" disabled={busy} onClick={() => setAction(null)}>{action === 'submit' ? 'Không' : 'Đóng'}</Button>
-        <Button disabled={busy || !data || (action === 'submit' && !readyToSubmit)} onClick={() => void save(action, comment)}>{busy ? 'Đang ghi nhận…' : action === 'submit' ? 'Xác nhận trình' : 'Xác nhận'}</Button></>}>
-      <div className="price-approval__dialog">{action === 'submit' ? <>
-        <p>Kiểm tra bản nội dung, căn cứ và tuyến duyệt. Sau khi trình, bản này được cố định cho lượt duyệt.</p>
-        <section className="price-approval__dialog-group">
-          <h3><Icon name="lock" size={16} /> Bản nội dung trình</h3>
-          <dl>
-            <div><dt>Mã bảng giá</dt><dd>{code}</dd></div>
-            <div><dt>Lượt duyệt</dt><dd>{preview ? `Lượt ${preview.roundNo} (mới)` : '—'}</dd></div>
-            <div><dt>Khách hàng</dt><dd>{price.customerCode} · {price.customerName}</dd></div>
-            <div><dt>Hợp đồng</dt><dd>{price.contractCode} · {price.contractTitle}</dd></div>
-            <div><dt>Phạm vi áp dụng</dt><dd>{[...new Set(price.lines.map(line => line.serviceName))].join(' · ')}</dd></div>
-            <div><dt>Thời gian hiệu lực</dt><dd>{formatDate(price.effectiveFrom)} – {formatDate(price.effectiveTo)}</dd></div>
-            <div>
-              <dt>Dòng giá</dt>
-              <dd>
-                <strong>{price.lines.length} dòng</strong>
-                <ul className="price-approval__lines">
-                  {price.lines.map(line => <li key={`${line.serviceId}:${line.areaId ?? ''}`}>
-                    {line.serviceName}{line.areaName ? ` · ${line.areaName}` : ''} · {formatMoney(line.unitPrice)} / {line.unit} · thuế {line.taxRate}%
-                  </li>)}
-                </ul>
-              </dd>
-            </div>
-            <div><dt>Kiểm tra trùng thời gian</dt><dd>{readyToSubmit ? 'Không trùng bảng giá nào cùng hợp đồng, dịch vụ và khu vực.' : '—'}</dd></div>
-          </dl>
-        </section>
-        <section className="price-approval__dialog-group">
-          <h3><Icon name="file" size={16} /> Căn cứ</h3>
-          <dl>
-            <div><dt>Xác nhận của khách hàng</dt><dd>{preview ? `Đồng ý · ${formatDateTime(preview.confirmation.recordedAt)} · khớp nội dung hiện tại` : '—'}</dd></div>
-            <div><dt>Tài liệu xác nhận</dt><dd>{preview?.confirmation.documentName ?? '—'}</dd></div>
-            <div><dt>Bản nội dung</dt><dd>Bản {price.version} · {formatDateTime(price.updatedAt)}</dd></div>
-          </dl>
-        </section>
-        <section className="price-approval__dialog-group">
-          <h3><Icon name="workflow" size={16} /> Tuyến duyệt</h3>
-          <dl>
-            <div><dt>Bước 1 · Trưởng phòng Kinh doanh</dt><dd>{preview ? `${preview.firstApprover.name} · nhận nhiệm vụ ngay khi trình` : '—'}</dd></div>
-            <div><dt>Bước 2 · Ban Giám đốc</dt><dd>Phân công sau bước 1</dd></div>
-          </dl>
-        </section>
-        {!preview && !error && <p role="status">Đang kiểm tra nội dung và người nhận bước đầu…</p>}
-      </> : action === 'assign' ? <SelectField label="Người được giao" required value={assignee} disabled={busy}
-        placeholder="Chọn người duyệt" onChange={setAssignee} options={data?.candidates.map(c => ({ value: c.id, label: c.name })) ?? []} />
-        : <><p>Bảng giá được trả về Dự thảo nếu bước đầu vẫn chưa xử lý.</p>
-          <TextAreaField label="Lý do rút" required value={comment} disabled={busy} maxLength={4000} onChange={e => setComment(e.target.value)} /></>}
-        {error && <Alert tone="danger" title="Chưa hoàn tất" action={action === 'submit' && !preview
-          ? <Button variant="secondary" disabled={busy} onClick={() => setPreviewRetry(value => value + 1)}>Kiểm tra lại</Button> : undefined}>
-          {error}
-        </Alert>}
-        {conflicts.length > 0 && <ul>{conflicts.map((c, i) => <li key={i}>{c.priceListCode} · {c.service} · {c.area ?? 'Không gắn khu vực'} · {formatDate(c.from)} – {formatDate(c.to)}</li>)}</ul>}
-      </div></Dialog>}
-    </section>
   </>;
+}
+
+function RoundBadge({ round }: { round: Round }) {
+  const tone = round.result === 'Completed' ? 'success' : round.result === 'Rejected' ? 'danger'
+    : ['Running', 'RevisionRequested'].includes(round.result) ? 'warning' : 'neutral';
+  return <StatusBadge label={LABEL[round.result] ?? round.result} tone={tone} />;
+}
+
+function RoundFacts({ round, history }: { round: Round; history?: boolean }) {
+  return <dl className="price-progress__facts">
+    <Fact label="Người trình">{round.submittedByName || '—'}</Fact>
+    {history ? <Fact label="Phiên bản nội dung">{round.version}</Fact>
+      : <Fact label="Thời điểm trình">{formatDateTime(round.submittedAt)}</Fact>}
+  </dl>;
+}
+
+function RoundSteps({ round, managers, history }: { round: Round; managers: Progress['assignmentManagers']; history?: boolean }) {
+  return <ApprovalTimeline compact steps={round.steps.map(step => {
+    const item = priceStep(step, round, managers);
+    return {
+      ...item,
+      meta: item.meta || (!step.assigneeId && round.result === 'Running' ? 'Chờ phân công' : undefined),
+      comment: (history && step.comment) || (round.result === 'Running' && step.order === 2 && !step.assigneeId && !managers.length
+        ? 'Chưa cấu hình đầu mối phê duyệt.' : undefined),
+    };
+  })} />;
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return <div><dt>{label}</dt><dd>{children}</dd></div>;
+}
+
+function SubmittedSnapshot({ round, code, wide, onError }: { round: Round; code: string; wide?: boolean; onError: (cause: unknown) => void }) {
+  const { priceList, confirmation, basis } = round.snapshot ?? {};
+  const lines = priceList?.lines ?? [];
+  return <div className={wide ? 'price-progress__snapshot price-progress__snapshot--wide' : 'price-progress__snapshot'}>
+    <dl className="price-progress__facts">
+      <Fact label="Mã bảng giá">{priceList?.code || code}</Fact>
+      <Fact label="Phiên bản nội dung">{round.version}</Fact>
+      {wide && <Fact label="Người trình">{round.submittedByName || '—'}</Fact>}
+      <Fact label="Bắt đầu hiệu lực">{snapshotDate(priceList?.effectiveFrom)}</Fact>
+      <Fact label="Kết thúc hiệu lực">{snapshotDate(priceList?.effectiveTo)}</Fact>
+      {wide && <Fact label="Thời điểm trình">{formatDateTime(round.submittedAt)}</Fact>}
+    </dl>
+    {!priceList && <p>Chưa có bản nội dung lưu cho lượt duyệt này.</p>}
+    {priceList && (wide ? <section className="price-progress__group">
+      <h3>Chi tiết đơn giá ({lines.length})</h3>
+      <div className="price-table-wrap"><table className="price-table">
+        <thead><tr><th>Dịch vụ</th><th>Khu vực</th><th>ĐVT</th><th>Đơn giá</th><th>Thuế</th></tr></thead>
+        <tbody>{lines.map((line, index) => <tr key={index}><td>{line.serviceName}</td><td>{line.areaName || '—'}</td>
+          <td>{line.unit}</td><td>{formatMoney(line.unitPrice)}</td><td>{line.taxRate}%</td></tr>)}</tbody>
+      </table></div>
+    </section> : <details className="price-progress__disclosure">
+      <summary><strong>Chi tiết đơn giá ({lines.length})</strong><Icon name="chevron" size={16} /></summary>
+      {lines.map((line, index) => <div key={index} className="price-progress__group">
+        <strong>{index + 1}. {line.serviceName}</strong>
+        <dl className="price-progress__facts">
+          <Fact label="Khu vực">{line.areaName || '—'}</Fact><Fact label="Đơn giá">{formatMoney(line.unitPrice)}</Fact>
+          <Fact label="Đơn vị tính">{line.unit}</Fact><Fact label="Thuế suất">{line.taxRate}%</Fact>
+        </dl>
+      </div>)}
+    </details>)}
+    <section className="price-progress__group">
+      <h3>Tài liệu căn cứ</h3>
+      {confirmation && <SnapshotFile label="Xác nhận khách hàng" name={confirmation.documentName}
+        download={() => priceListsApi.downloadResponseDocument(code, confirmation.id, confirmation.documentName)} onError={onError} />}
+      {basis?.appendix && <strong>Phụ lục {basis.appendix.code}</strong>}
+      {basis?.appendix?.attachments.map(file => <SnapshotFile key={file.id} label={file.fileName}
+        download={() => priceListsApi.downloadBasis(code, round.id, file.id, file.fileName)} onError={onError} />)}
+      {!confirmation && !basis?.appendix && <p>Chưa có tài liệu căn cứ.</p>}
+      {basis?.original && <details className="price-progress__disclosure">
+        <summary><strong>Bảng giá gốc {basis.original.code}</strong><Icon name="chevron" size={16} /></summary>
+        <p>{snapshotDate(basis.original.effectiveFrom)} – {snapshotDate(basis.original.effectiveTo)}</p>
+        {basis.original.lines.map((line, index) => <p key={index}>
+          {line.serviceName || line.serviceId} · {formatMoney(line.unitPrice)} / {line.unit} · thuế {line.taxRate}%
+        </p>)}
+      </details>}
+    </section>
+  </div>;
+}
+
+function SnapshotFile({ label, name, download, onError }: { label: string; name?: string; download: () => Promise<unknown>; onError: (cause: unknown) => void }) {
+  return <div className="price-progress__file">
+    <Icon name="file" size={16} /><div>{label}{name && <small>{name}</small>}</div>
+    <Button variant="ghost" className="btn--icon" aria-label={'Tải ' + label} title="Tải xuống"
+      onClick={() => void download().catch(onError)}>↓</Button>
+  </div>;
 }

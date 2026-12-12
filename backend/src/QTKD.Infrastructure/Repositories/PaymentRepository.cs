@@ -133,6 +133,11 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         var rows = from s in Statements
                    join c in db.Contracts.AsNoTracking() on s.ContractId equals c.ContractId
                    select new { S = s, c.ContractCode };
+        if (!string.IsNullOrWhiteSpace(query.ContractCode))
+        {
+            var contractCode = query.ContractCode.Trim();
+            rows = rows.Where(r => r.ContractCode == contractCode);
+        }
         if (query.Search is { } search)
         {
             var pattern = $"%{search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
@@ -143,6 +148,11 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         if (!string.IsNullOrEmpty(query.Status) && Enum.TryParse<PaymentStatus>(query.Status, out var status))
             rows = rows.Where(r => r.S.Status == status);
 
+        if (query.Statuses is { Length: > 0 } requestedStatuses)
+        {
+            var statuses = requestedStatuses.Select(Enum.Parse<PaymentStatus>).ToArray();
+            rows = rows.Where(r => statuses.Contains(r.S.Status));
+        }
         var counts = new PaymentTabCounts(
             await rows.CountAsync(ct),
             await rows.CountAsync(r => InProgress.Contains(r.S.Status), ct),
@@ -156,14 +166,34 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
             _ => rows,
         };
         var total = await rows.CountAsync(ct);
-        var items = await rows
+        var projected = rows
             .Select(r => new
             {
                 r.S, r.ContractCode,
                 Latest = db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == r.S.VolumePeriodId).Max(v => (int?)v.Revision),
                 Updated = db.AuditLogs.Where(l => l.EntityType == "PaymentStatement" && l.EntityId == r.S.StatementId).Max(l => (DateTime?)l.ActedAt),
-            })
-            .OrderByDescending(r => r.Updated ?? r.S.CreatedAt).ThenByDescending(r => r.S.Code)
+            });
+        var ordered = (query.Sort, query.Descending) switch
+        {
+            ("code", false) => projected.OrderBy(r => r.S.Code),
+            ("code", true) => projected.OrderByDescending(r => r.S.Code),
+            ("customer", false) => projected.OrderBy(r => r.S.CustomerNameSnapshot),
+            ("customer", true) => projected.OrderByDescending(r => r.S.CustomerNameSnapshot),
+            ("contract", false) => projected.OrderBy(r => r.ContractCode),
+            ("contract", true) => projected.OrderByDescending(r => r.ContractCode),
+            ("period", false) => projected.OrderBy(r => r.S.BillingPeriod),
+            ("period", true) => projected.OrderByDescending(r => r.S.BillingPeriod),
+            ("total", false) => projected.OrderBy(r => r.S.TotalAmount),
+            ("total", true) => projected.OrderByDescending(r => r.S.TotalAmount),
+            ("volume", false) => projected.OrderBy(r => r.S.VolumeRevision),
+            ("volume", true) => projected.OrderByDescending(r => r.S.VolumeRevision),
+            ("status", false) => projected.OrderBy(r => r.S.Status),
+            ("status", true) => projected.OrderByDescending(r => r.S.Status),
+            ("updated", false) => projected.OrderBy(r => r.Updated ?? r.S.CreatedAt),
+            ("updated", true) => projected.OrderByDescending(r => r.Updated ?? r.S.CreatedAt),
+            _ => projected.OrderByDescending(r => r.Updated ?? r.S.CreatedAt),
+        };
+        var items = await ordered.ThenByDescending(r => r.S.Code)
             .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
             .ToListAsync(ct);
         return (items.Select(r => new PaymentListRow(r.S.StatementId, r.S.Code, r.S.CustomerNameSnapshot, r.ContractCode, r.S.BillingPeriod,

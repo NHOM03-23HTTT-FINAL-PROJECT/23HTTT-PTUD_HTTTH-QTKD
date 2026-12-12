@@ -1,6 +1,10 @@
 import { Link, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
 import { Button } from '@/components/button/Button';
-import { DataTable, type Column } from '@/components/data-table/DataTable';
+import { DataTable, type Column, type TableSort } from '@/components/data-table/DataTable';
+import { CheckboxFilter, ListFilters } from '@/components/data-table/ListFilters';
+import { sortRows } from '@/components/data-table/sortRows';
+import { Icon } from '@/components/icon/Icon';
 import { Alert } from '@/components/feedback/Alert';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -8,17 +12,20 @@ import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
 import { paymentsApi } from '../api/paymentsApi';
-import { PaymentBreadcrumb, PaymentCard, PaymentStatusBadge } from '../components/PaymentParts';
+import { PaymentCard, PaymentStatusBadge } from '../components/PaymentParts';
 import type { PaymentApprovalInboxItem } from '../types/payment';
-import { formatMoney, PAYMENT_DECISION_LABEL } from '../utils/paymentFormat';
+import { formatMoney, PAYMENT_DECISION_LABEL, PAYMENT_STATUS } from '../utils/paymentFormat';
 import '@/features/customers/pages/CustomerRecords.css';
 
 /**
  * SYS-PAY-05 · Hộp công việc phê duyệt bảng thanh toán theo người được phân công chính thức (Frame 05.1).
  */
-export function PaymentApprovalInboxPage() {
+export function PaymentApprovalInboxPage({ embedded = false }: { embedded?: boolean }) {
   const [params, setParams] = useSearchParams();
   const done = params.get('tab') === 'done';
+  const [search, setSearch] = useState('');
+  const [statuses, setStatuses] = useState<string[]>([]);
+  const [sort, setSort] = useState<TableSort>();
   const request = useOutputRequest(
     (signal) => paymentsApi.approvalInbox(done, signal),
     done ? 'done' : 'pending',
@@ -45,14 +52,10 @@ export function PaymentApprovalInboxPage() {
     },
     {
       key: 'customer',
-      header: 'Khách hàng · hợp đồng',
-      render: (row) => (
-        <div className="pay-cell-stack">
-          <span>{row.customerName}</span>
-          <span className="pay-sub">{row.contractCode}</span>
-        </div>
-      ),
+      header: 'Khách hàng',
+      render: (row) => row.customerName,
     },
+    { key: 'contract', header: 'Hợp đồng', width: 136, render: row => row.contractCode },
     {
       key: 'period',
       header: 'Kỳ',
@@ -70,7 +73,7 @@ export function PaymentApprovalInboxPage() {
       key: 'step',
       header: 'Bước',
       width: 170,
-      render: (row) => `${row.stepOrder}/2 · ${row.stepOrder === 1 ? 'Phòng Kế toán' : 'Ban Giám đốc'}`,
+      render: (row) => row.stepOrder === 1 ? 'Kế toán' : 'Ban Giám đốc',
     },
     ...(done
       ? [
@@ -84,7 +87,7 @@ export function PaymentApprovalInboxPage() {
             },
           },
         ]
-      : []),
+      : [{ key: 'status', header: 'Trạng thái', width: 140, render: (row: PaymentApprovalInboxItem) => <PaymentStatusBadge status={row.statementStatus} /> }]),
     {
       key: 'time',
       header: done ? 'Xử lý lúc' : 'Giao lúc',
@@ -93,19 +96,31 @@ export function PaymentApprovalInboxPage() {
     },
   ];
 
-  const cardTitle = done
-    ? `${data?.processedCount ?? 0} bảng đã xử lý`
-    : `${data?.pendingCount ?? 0} bảng chờ duyệt`;
+  const keyword = search.trim().toLocaleLowerCase('vi');
+  const rows = (request.result?.items ?? []).filter(row =>
+    (!statuses.length || statuses.includes(row.statementStatus)) &&
+    [row.code, row.contractCode, row.customerName].some(value => value.toLocaleLowerCase('vi').includes(keyword)));
+  const ordered = sortRows(rows, sort, {
+    code: row => row.code, customer: row => row.customerName, contract: row => row.contractCode,
+    period: row => row.billingPeriod, total: row => row.totalAmount, step: row => row.stepOrder,
+    status: row => row.statementStatus, decision: row => row.decision, time: row => (done ? row.decidedAt : row.assignedAt) ?? row.submittedAt,
+  });
+  const cardTitle = `${rows.length} ${done ? 'bảng đã xử lý' : 'bảng chờ duyệt'}`;
 
   return (
     <div className="pay-page pay-workflow pay-inbox">
-      <PaymentBreadcrumb current="Bảng thanh toán" />
-      <div className="page-header">
+      {!embedded && <div className="page-header">
         <div className="page-header__title">
-          <h1>Bảng thanh toán chờ tôi duyệt</h1>
-          <p>Nhiệm vụ duyệt được giao cho bạn ở bước hiện tại</p>
+          <h1>Duyệt thanh toán</h1>
         </div>
-      </div>
+        <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" disabled={request.pending} onClick={request.retry}><Icon name="refresh" size={16} /></Button>
+      </div>}
+
+      <ListFilters search={<input className="price-input" type="search" aria-label="Tìm bảng thanh toán"
+        placeholder="Tìm mã bảng, khách hàng hoặc hợp đồng" value={search} onChange={event => setSearch(event.target.value)} />}>
+        <CheckboxFilter label="Trạng thái" value={statuses} onChange={setStatuses}
+          options={Object.entries(PAYMENT_STATUS).map(([value, status]) => ({ value, label: status.label }))} />
+      </ListFilters>
 
       <div className="profile-tabs pay-inbox__tabs" role="tablist" aria-label="Nhóm nhiệm vụ phê duyệt bảng thanh toán">
         <button
@@ -145,9 +160,12 @@ export function PaymentApprovalInboxPage() {
       )}
 
       <PaymentCard title={cardTitle} className="pay-card--table">
-        <DataTable
+        <DataTable openRowLink
           columns={columns}
-          rows={request.result?.items ?? []}
+          key={JSON.stringify([done, keyword, statuses])}
+          rows={ordered}
+          sort={sort} onSort={setSort} sortableKeys={columns.map(column => column.key)}
+          paginationUnit="bảng"
           rowKey={(row) => `${row.roundId}-${row.stepId}`}
           emptyText={
             request.pending

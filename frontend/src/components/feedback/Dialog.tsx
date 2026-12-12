@@ -7,6 +7,7 @@ type DialogProps = {
   title: string;
   description?: string;
   className?: string;
+  role?: 'dialog' | 'alertdialog';
   hideCloseButton?: boolean;
   /** Bỏ trống khi frame không có biểu tượng tròn (ví dụ 01.5 Rời biểu mẫu tạo khách hàng). */
   icon?: IconName;
@@ -27,6 +28,7 @@ export function Dialog({
   title,
   description,
   className,
+  role = 'alertdialog',
   hideCloseButton = false,
   icon,
   tone = 'warning',
@@ -76,12 +78,12 @@ export function Dialog({
   }, []);
 
   // Portal nằm ngoài app shell nên lấy lại màu nhấn của phân hệ đang mở (ví dụ cam của Khai thác).
-  const accent = document.querySelector('.app-shell[data-accent]')?.getAttribute('data-accent') ?? undefined;
+  const shell = document.querySelector<HTMLElement>('.app-shell');
 
   return createPortal(
-    <div className="dialog-layer" data-accent={accent}>
+    <div className="dialog-layer" data-accent={shell?.dataset.accent} data-ui-theme={shell?.dataset.uiTheme}>
       <div className="dialog-overlay" onClick={onClose} />
-      <div ref={panelRef} className={className ? `dialog ${className}` : 'dialog'} role="alertdialog" aria-modal="true"
+      <div ref={panelRef} className={className ? `dialog ${className}` : 'dialog'} role={role} aria-modal="true"
         aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} style={{ width }}>
         <div className="dialog__header">
           {icon && (
@@ -99,6 +101,7 @@ export function Dialog({
         </div>
         {children}
         <div className="dialog__actions">{actions}</div>
+        <div className="dialog-toast-region" data-dialog-toasts />
       </div>
     </div>,
     document.body,

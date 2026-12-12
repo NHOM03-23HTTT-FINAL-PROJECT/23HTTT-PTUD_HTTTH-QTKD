@@ -23,6 +23,7 @@ public interface IContractRepository
     Task<IReadOnlyList<CustomerContractRecord>> CustomerContractsAsync(Actor actor, string customerCode, CancellationToken ct);
 
     Task<bool> HasPendingCancellationAsync(Guid contractId, CancellationToken ct);
+    Task<bool> HasPriceListAsync(Guid contractId, CancellationToken ct);
 
     /// <summary>"Service · area" labels of items whose area, or any ancestor area, is no longer Active.</summary>
     Task<IReadOnlyList<string>> InactiveAreaItemsAsync(Guid contractId, CancellationToken ct);
@@ -53,7 +54,11 @@ public sealed record SalesReviewer(Guid Id, string Name);
 /// the pricing module exists.
 /// </summary>
 public sealed record CustomerContractRecord(string Code, string Service, string Note, DateOnly Start, DateOnly End,
-    string State, string? PendingStep, DateOnly? SignedAt, string? Appendix, string? PriceList);
+    string State, string? PendingStep, DateOnly? SignedAt, string? Appendix, string? PriceList)
+{
+    public string? ContractType { get; init; }
+    public IReadOnlyList<string> Services { get; init; } = [];
+}
 
 /// <summary>qtkd.contract with the names and child rows of the contract detail. Status uses the database labels.</summary>
 public sealed record ContractRecord(
@@ -71,7 +76,7 @@ public sealed record ContractRecord(
 
 /// <summary>AreaSuspendedAt: when the suspension now in effect on the item's area (or an ancestor) started.</summary>
 public sealed record ContractItemRecord(Guid Id, string ServiceCode, string ServiceName, string Unit, bool RequiresArea, string? AreaCode, bool? AreaActive,
-    string? AreaName = null, DateTime? AreaSuspendedAt = null);
+    string? AreaName = null, DateTime? AreaSuspendedAt = null, decimal? EstimatedQuantity = null);
 
 public sealed record ContractAttachmentRecord(Guid Id, string Name, long Size);
 

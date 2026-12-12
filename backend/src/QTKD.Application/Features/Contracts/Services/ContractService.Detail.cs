@@ -41,6 +41,7 @@ public partial class ContractService
                 ["serviceCode"] = i.ServiceCode,
                 ["serviceName"] = i.ServiceName,
                 ["unit"] = i.Unit,
+                ["estimatedQuantity"] = i.EstimatedQuantity,
                 ["requiresArea"] = i.RequiresArea,
                 ["areaCode"] = i.AreaCode ?? "",
                 ["areaActive"] = i.AreaActive,
@@ -143,6 +144,15 @@ public partial class ContractService
             ["submittedByName"] = r.SubmittedByName,
             ["submittedAt"] = Time(r.SubmittedAt),
             ["contractVersion"] = r.RecordVersion,
+            ["submittedContent"] = snapshot is JsonObject ? new JsonObject
+            {
+                ["code"] = snapshot["code"]?.DeepClone(),
+                ["title"] = snapshot["title"]?.DeepClone(),
+                ["startDate"] = snapshot["startDate"]?.DeepClone(),
+                ["endDate"] = snapshot["endDate"]?.DeepClone(),
+                ["content"] = snapshot["content"]?.DeepClone(),
+                ["paymentTerms"] = snapshot["paymentTerms"]?.DeepClone()
+            } : null,
             ["configCode"] = Text(snapshot?["configCode"]) ?? "",
             ["configVersion"] = 1,
             ["endedAt"] = Time(r.EndedAt),

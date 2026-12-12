@@ -55,7 +55,7 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
   return <>
     <OutputHeader title={period.status === 'Locked' ? 'Kỳ sản lượng đã khóa' : period.status === 'Adjusting' ? 'Kỳ đang mở khóa đặc biệt' : manager ? 'Xem xét khóa kỳ' : 'Chuẩn bị khóa kỳ'}
       trail="Kỳ sản lượng" subtitle={`${period.contractCode} · Kỳ ${formatPeriod(period.billingPeriod)}`}
-      actions={<><ButtonLink to={manager ? ROUTES.outputReviewQueue : ROUTES.outputPeriods} variant="secondary">Về danh sách</ButtonLink>
+      actions={<>
         <ButtonLink to={ROUTES.outputHistory(period.id)} variant="secondary">Lịch sử điều chỉnh và phiên bản</ButtonLink>
         {manager && period.status === 'Locked' && period.lockedRevision != null &&
           <ButtonLink to={ROUTES.outputUnlockForm(period.id)}>Lập đề nghị mở khóa</ButtonLink>}

@@ -13,7 +13,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
     private static readonly PriceListStatus[] Unapproved = [PriceListStatus.Draft, PriceListStatus.Submitted, PriceListStatus.UnderReview,
         PriceListStatus.RevisionRequested, PriceListStatus.Rejected];
     private static readonly PriceListStatus[] Decided = [PriceListStatus.Approved, PriceListStatus.Effective];
-    private static readonly string[] AllowedContract = ["Approved", "Signed", "Active"];
+    private static readonly string[] AllowedContract = ["Draft", "Approved", "Signed", "Active"];
 
     private static void Require(Actor actor) { if (!actor.IsSalesStaff) throw new BusinessException("FORBIDDEN", 403); }
 
@@ -23,7 +23,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         // E1: checked at step 2 and again when saving.
         if (contract.CustomerSuspended) throw new BusinessException("CUSTOMER_SUSPENDED", 409, new { message = "Khách hàng đang bị tạm ngưng." });
         if (!AllowedContract.Contains(contract.Status))
-            throw new BusinessException("CONTRACT_STATUS", 409, new { message = "Hợp đồng phải ở trạng thái Đã duyệt, Đã ký hoặc Có hiệu lực mới lập được bảng giá.", status = contract.Status });
+            throw new BusinessException("CONTRACT_STATUS", 409, new { message = "Chỉ lập bảng giá khi hợp đồng là Nháp, Đã duyệt, Đã ký hoặc Có hiệu lực.", status = contract.Status });
         return contract;
     }
 
@@ -70,7 +70,8 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
             await Eligible(actor, contractCode, ct);
             await CheckExisting(contract.Id, start, finish, lines, new HashSet<Guid>(), ct);
             // Runs inside the create transaction, so the draft stays when the save fails.
-            if (drafts is not null) await drafts.DeleteAsync(actor.Id, DraftKeys.PriceListNew, ct);
+            if (drafts is not null && !request.PreserveFormDraft)
+                await drafts.DeleteAsync(actor.Id, DraftKeys.PriceListNew, ct);
         }, ct);
         return Detail(await repository.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404));
     }

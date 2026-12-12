@@ -1,3 +1,4 @@
+import { ContractSidebar } from '../components/ContractRelatedRecords';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
@@ -70,7 +71,7 @@ export function ContractProgressPage() {
   if (!user) return null;
   if (load.kind === 'loading') return <>{breadcrumb}<p className="contract-loading">Đang tải tiến độ…</p></>;
   if (load.kind !== 'ok') {
-    return <>{breadcrumb}<ContractUnavailable kind={load.kind} code={code} onRetry={load.kind === 'error' ? () => setRetry((n) => n + 1) : undefined} backTo={load.kind === 'error' ? ROUTES.contractDetail(code) : ROUTES.contracts} backLabel={load.kind === 'error' ? 'Về chi tiết hợp đồng' : 'Quay lại danh sách hợp đồng'} /></>;
+    return <>{breadcrumb}<ContractUnavailable kind={load.kind} code={code} onRetry={load.kind === 'error' ? () => setRetry((n) => n + 1) : undefined} backTo={load.kind === 'error' ? ROUTES.contractDetail(code) : undefined} backLabel="Về chi tiết hợp đồng" /></>;
   }
 
   const { contract, loadedAt } = load;
@@ -146,7 +147,7 @@ function RoundView({ contract, round, isLatest, canSeeInternal, filter, onFilter
           <div className="contract-section__heading"><h2>Tuyến duyệt · lượt {round.no}</h2><p>Người duyệt từng bước do trưởng bộ phận phụ trách phân công.</p></div>
           <StepTimeline round={round} />
         </section>
-        <aside className="contract-layout__side">
+        <ContractSidebar records={{ code: contract.code, contractId: contract.id }}>
           <section className="side-card">
             <h2 className="side-card__title">Thông tin lượt duyệt</h2>
             <div className="side-card__item"><span className="side-card__label">Thứ tự lượt</span><span className="side-card__value">Lượt {round.no}</span></div>
@@ -155,7 +156,7 @@ function RoundView({ contract, round, isLatest, canSeeInternal, filter, onFilter
             <div className="side-card__item"><span className="side-card__label">Trạng thái hồ sơ</span><StatusBadge label={CONTRACT_STATUS_BADGE[contract.status].label} tone={CONTRACT_STATUS_BADGE[contract.status].tone} /></div>
             <div className="side-card__item"><span className="side-card__label">Kết quả lượt</span><StatusBadge label={result.label} tone={result.tone} /></div>
           </section>
-        </aside>
+        </ContractSidebar>
       </div>
 
       <section className="contract-results">

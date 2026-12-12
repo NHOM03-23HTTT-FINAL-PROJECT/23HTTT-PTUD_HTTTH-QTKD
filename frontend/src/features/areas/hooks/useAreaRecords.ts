@@ -22,12 +22,12 @@ const _cache = new Map<string, AreaRecordsState>();
  * Tải thông tin liên kết của khu vực (UC-ARE-13 tab 2–5). Mỗi nhóm tải và báo lỗi độc lập: module Bảng giá lỗi chỉ làm
  * tab Bảng giá báo lỗi, header và các tab khác vẫn hiển thị (13.8).
  */
-export function useAreaRecords(areaId: string) {
+export function useAreaRecords(areaId: string, canViewPrices: boolean, canViewContracts: boolean) {
   const { user } = useAuth();
   const userId = user?.id;
   const signedInAt = user?.signedInAt;
   // Theo phiên đăng nhập: tài khoản khác không được thấy dữ liệu và số đếm đã tải của người trước.
-  const cacheKey = `${userId}:${signedInAt}:${areaId}`;
+  const cacheKey = `${userId}:${signedInAt}:${areaId}:${canViewPrices}:${canViewContracts}`;
   const [state, setState] = useState<AreaRecordsState>(() => _cache.get(cacheKey) || LOADING);
   const generation = useRef(0);
 
@@ -65,15 +65,16 @@ export function useAreaRecords(areaId: string) {
   );
 
   useEffect(() => {
+    const groups = GROUPS.filter(group => (group !== 'priceLists' || canViewPrices) && (group !== 'contracts' || canViewContracts));
     const cached = _cache.get(cacheKey);
-    if (cached && GROUPS.every((g) => cached[g].status === 'ok')) {
+    if (cached && groups.every((g) => cached[g].status === 'ok')) {
       setState(cached);
       return;
     }
     generation.current += 1;
     setState(LOADING);
-    GROUPS.forEach((group) => load(group));
-  }, [cacheKey, load]);
+    groups.forEach((group) => load(group));
+  }, [cacheKey, canViewPrices, canViewContracts, load]);
 
   return { state, retry: (group: AreaRecordGroup) => load(group, true) };
 }

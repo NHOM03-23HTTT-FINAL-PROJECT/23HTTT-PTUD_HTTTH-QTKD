@@ -563,7 +563,8 @@ export function ExitResultFields({ record, stage, result, onChange, basis, disab
     </Alert>}
     {basis && <BasisSummary stage={stage} data={data} />}
 
-    {stage === 'legal' && <ContractSection title="Kết quả rà soát pháp lý">
+    {stage === 'legal' && <ContractSection title="Kết quả rà soát pháp lý"
+      actions={!disabled && legal.length < 50 && <Button variant="secondary" onClick={() => setLegal([...legal, {}])}>Thêm</Button>}>
       <p className="side-card__subtitle">Nếu hợp đồng và phụ lục không có điều khoản tương ứng: ghi “Chưa có điều khoản”, ghi phương án đề xuất ở “Căn cứ tính”, rồi bấm “Yêu cầu đàm phán” để Kinh doanh thống nhất với khách hàng.</p>
       <p className="side-card__subtitle">Mỗi thẻ là một điều khoản/nghĩa vụ (phí, phạt, bồi thường…). Một hồ sơ có nhiều vi phạm thì thêm nhiều thẻ.</p>
       {legal.map((item, index) => {
@@ -600,7 +601,6 @@ export function ExitResultFields({ record, stage, result, onChange, basis, disab
           {!disabled && legal.length > 1 && <Button variant="secondary" onClick={() => setLegal(legal.filter((_, position) => position !== index))}>Bỏ mục {index + 1}</Button>}
         </fieldset>;
       })}
-      {!disabled && legal.length < 50 && <Button variant="secondary" onClick={() => setLegal([...legal, {}])}>+ Thêm điều khoản/nghĩa vụ</Button>}
     </ContractSection>}
 
     {stage === 'operations' && kind === 'termination' && <ContractSection title="Chấm dứt toàn bộ hợp đồng và quyết toán sản lượng thực tế">
@@ -628,7 +628,9 @@ export function ExitResultFields({ record, stage, result, onChange, basis, disab
       </div>
     </ContractSection>}
 
-    {stage === 'operations' && <ContractSection title="Cam kết chưa thực hiện và nguồn lực đã chuẩn bị">
+    {stage === 'operations' && <ContractSection title="Cam kết chưa thực hiện và nguồn lực đã chuẩn bị"
+      actions={!disabled && preparation.length < 100 && <Button variant="secondary"
+        onClick={() => change('preparationItems', [...preparation, { id: crypto.randomUUID() }])}>Thêm</Button>}>
       <p>Rà soát lịch giao/nhận, sản lượng tối thiểu, nhân công, phương tiện, vật tư hoặc nhà thầu đã chuẩn bị. Đây là căn cứ đánh giá, không phải sản lượng thực tế và không tự cộng vào khoản phải thu.</p>
       {preparation.map((row, index) => {
         const set = (patch: ExitResult) => change('preparationItems', preparation.map((item, position) => position === index ? { ...item, ...patch } : item));
@@ -647,7 +649,6 @@ export function ExitResultFields({ record, stage, result, onChange, basis, disab
           {!disabled && <Button variant="secondary" onClick={() => change('preparationItems', preparation.filter((_, position) => position !== index))}>Bỏ hạng mục</Button>}
         </fieldset>;
       })}
-      {!disabled && preparation.length < 100 && <Button variant="secondary" onClick={() => change('preparationItems', [...preparation, { id: crypto.randomUUID() }])}>Thêm cam kết/chi phí chuẩn bị</Button>}
       {flag('preparationReviewed', 'Đã rà soát đầy đủ cam kết và nguồn lực chuẩn bị; nếu không có, giữ danh sách trống', preparationReviewed => onChange({ ...result, preparationReviewed, preparationItems: preparation }))}
       {errors.preparationReviewed && <p className="field__error">{errors.preparationReviewed}</p>}
     </ContractSection>}

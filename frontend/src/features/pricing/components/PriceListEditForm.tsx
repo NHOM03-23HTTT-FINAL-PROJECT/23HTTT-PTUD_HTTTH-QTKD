@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { ContractSection } from '@/features/contracts/components/ContractFormParts';
+import '@/features/contracts/pages/Contracts.css';
+import { Icon } from '@/components/icon/Icon';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContractStepScroll } from '@/features/contracts/hooks/useContractStepScroll';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
@@ -58,6 +62,8 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
   const isVersion = p.versionNo > 1;
   const initial = useMemo(() => toDraft(p), [p]);
   const [draft, setDraft] = useState<PriceListDraft>(initial);
+  const stepsRef = useRef<HTMLDivElement>(null);
+  useContractStepScroll(stepsRef);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState('');
   const [options, setOptions] = useState<PriceListOptions | null>(null);
@@ -100,7 +106,6 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
   const showNotices = code === 'PRICE_OVERLAP' || (code === 'VALIDATION' && Object.keys(fields).some((k) => k !== 'reason' && k !== 'lines'));
   const existing = code === 'PRICE_LIST_EXISTS' ? String(apiError?.details.priceListCode ?? '') : '';
   const badge = PRICE_LIST_STATUS_BADGE[p.status] ?? { label: p.status, tone: 'neutral' as const };
-  const services = [...new Set(draft.lines.map((l) => options?.items.find((i) => i.serviceId === l.serviceId)?.serviceName ?? p.lines.find((x) => x.serviceId === l.serviceId)?.serviceName).filter(Boolean))];
   const decisions = review?.steps.filter((s) => s.decision === 'RequestRevision' || s.decision === 'Reject') ?? [];
 
   async function save() {
@@ -125,21 +130,13 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
   }
 
   return (
-    <div className="price-card price-sections">
-      <section className="price-section">
-        <div className="price-edit__bar">
-          <div>
-            <h2>Chỉnh sửa bảng giá {p.code}</h2>
-            <p className="price-section__hint">
-              Mã bảng giá và trạng thái chỉ đọc · <StatusBadge label={badge.label} tone={badge.tone} /> · Trạng thái được giữ nguyên sau khi lưu.
-            </p>
-          </div>
-          <div className="price-edit__actions">
-            <DraftNote draft={autosave} />
-            <Button variant="secondary" disabled={saving} onClick={cancel}>Hủy</Button>
-            <Button disabled={saving || !options} onClick={() => void save()}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button>
-          </div>
+    <div className="price-sections price-steps" ref={stepsRef}>
+      <section className="price-card price-section">
+        <div className="price-card__heading">
+          <h2>Chỉnh sửa bảng giá {p.code}</h2>
+          {code === 'PRICE_LIST_CHANGED' && <Button variant="ghost" className="btn--icon" aria-label="Tải lại bảng giá" title="Tải lại bảng giá" onClick={onReload}><Icon name="refresh" size={16} /></Button>}
         </div>
+        <StatusBadge label={badge.label} tone={badge.tone} />
         <DraftBanner draft={autosave} disabled={saving} staleSummary={autosave.stale && draftSummary(autosave.stale.values)} />
         {decisions.length > 0 && review && (
           <Alert tone="warning" title={review.result === 'Rejected' ? 'Lý do từ chối của người duyệt' : 'Ý kiến yêu cầu chỉnh sửa của người duyệt'}>
@@ -153,8 +150,7 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
         )}
         {optionsError != null && <Alert tone="danger" title="Chưa tải được dịch vụ của hợp đồng">{priceListErrorMessage(optionsError)}</Alert>}
         {code === 'PRICE_LIST_CHANGED' && (
-          <Alert tone="danger" title="Bảng giá vừa được thay đổi – chưa lưu"
-            action={<Button variant="secondary" onClick={onReload}>Tải lại bảng giá</Button>}>
+          <Alert tone="danger" title="Bảng giá vừa được thay đổi – chưa lưu">
             Bảng giá đã được cập nhật bởi thao tác khác. Hệ thống không ghi đè dữ liệu mới hơn; tải lại bảng giá rồi chỉnh sửa lại.
           </Alert>
         )}
@@ -162,66 +158,70 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
         {existing && (
           <Alert tone="danger" title="Trùng đối tượng với bảng giá chưa được duyệt khác – chưa lưu"
             action={<Link to={ROUTES.priceListDetail(existing)}>Mở {existing}</Link>}>
-            {existing} đang xử lý cho cùng dịch vụ, khu vực của hợp đồng. Bỏ dịch vụ trùng ở mục 4 rồi lưu lại.
+            {existing} đang xử lý cho cùng dịch vụ, khu vực của hợp đồng. Bỏ dịch vụ trùng ở mục 3 rồi lưu lại.
           </Alert>
         )}
         {code === 'USE_NEW_VERSION' && (
           <Alert tone="danger" title="Trùng thời gian với bảng giá đã duyệt – chưa lưu">
             {String(apiError?.details.priceListCode ?? '')} ({formatDate(String(apiError?.details.from ?? ''))} – {formatDate(String(apiError?.details.to ?? ''))}) đã có giá cho cùng phạm vi.
-            Điều chỉnh thời gian hiệu lực ở mục 3 rồi lưu lại.
+            Điều chỉnh thời gian hiệu lực ở mục 2 rồi lưu lại.
           </Alert>
         )}
         {fields.lines && <Alert tone="danger" title="Phạm vi áp dụng chưa hợp lệ – chưa lưu">{fields.lines}</Alert>}
         {(reasonError || fields.reason) && <Alert tone="danger" title="Thiếu lý do điều chỉnh – chưa lưu">Nhập lý do điều chỉnh ở cuối biểu mẫu rồi lưu lại.</Alert>}
-        {showNotices && <PriceListNotices error={error} scopeError={false} draft={draft} />}
+        {showNotices && <PriceListNotices error={error} draft={draft} />}
         {error != null && !HANDLED.includes(code) && (
           <Alert tone="danger" title="Cập nhật bảng giá thất bại">{priceListErrorMessage(error)} Dữ liệu đã lưu trước đó được giữ nguyên.</Alert>
         )}
       </section>
 
-      <section className="price-section">
-        <h2>2. Phạm vi áp dụng</h2>
+      <ContractSection step={1} title="Khách hàng &amp; hợp đồng">
         <p className="price-section__hint">
           {isVersion
             ? 'Phạm vi áp dụng của phiên bản mới chỉ đọc. Để thêm, bỏ dịch vụ hoặc đổi khu vực, lập bảng giá mới.'
-            : 'Thêm hoặc bỏ dịch vụ thuộc hợp đồng tại mục 4. Dòng giá.'}
+            : 'Thêm hoặc bỏ dịch vụ thuộc hợp đồng tại mục 3. Chi tiết bảng giá.'}
         </p>
-        <dl className="price-read">
-          <div><dt>Khách hàng · Hợp đồng</dt><dd>{p.customerCode} · {p.customerName} · {p.contractCode}</dd></div>
-          <div><dt>Dịch vụ áp dụng</dt><dd>{services.length ? `${services.length} loại dịch vụ · ${services.join(' · ')}` : 'Chưa có dịch vụ'}</dd></div>
+        <dl className="price-read price-read--two">
+          <div><dt>Mã khách hàng</dt><dd>{p.customerCode}</dd></div>
+          <div><dt>Tên khách hàng</dt><dd>{p.customerName}</dd></div>
+          <div><dt>Mã hợp đồng</dt><dd>{p.contractCode}</dd></div>
+          <div><dt>Tên hợp đồng</dt><dd>{p.contractTitle}</dd></div>
         </dl>
-      </section>
+      </ContractSection>
 
-      <section className="price-section">
-        <h2>3. Thời gian hiệu lực</h2>
+      <ContractSection step={2} title="Hiệu lực bảng giá">
         <p className="price-section__hint">
           {isVersion
             ? 'Ngày bắt đầu và kết thúc phải nằm trong khoảng cho phép theo căn cứ ngày của phiên bản.'
             : `Phải nằm trong thời hạn hợp đồng (${formatDate(p.contractStart)} – ${formatDate(p.contractEnd)}) và không trùng với bảng giá Đã duyệt/Đang áp dụng cùng đối tượng.`}
         </p>
         <div className="price-dates">
-          <InputField type="date" label="Hiệu lực từ ngày" required value={draft.effectiveFrom} error={fields.effectiveFrom} disabled={saving}
+          <InputField type="date" label="Ngày bắt đầu" required value={draft.effectiveFrom} error={fields.effectiveFrom} disabled={saving}
             onChange={(e) => setDraft({ ...draft, effectiveFrom: e.target.value })} />
-          <InputField type="date" label="Hiệu lực đến ngày" required value={draft.effectiveTo} error={fields.effectiveTo} disabled={saving}
+          <InputField type="date" label="Ngày kết thúc" required value={draft.effectiveTo} error={fields.effectiveTo} disabled={saving}
             onChange={(e) => setDraft({ ...draft, effectiveTo: e.target.value })} />
         </div>
-      </section>
+      </ContractSection>
 
-      <section className="price-section">
-        <h2>4. Dòng giá</h2>
+      <ContractSection step={3} title="Chi tiết bảng giá">
         <p className="price-section__hint">Mỗi loại dịch vụ chỉ có một đơn giá. Dịch vụ gắn mặt bằng bắt buộc chọn khu vực thực hiện đang Hoạt động của hợp đồng.</p>
         {options
           ? <PriceLineTable items={options.items} units={options.units} lines={draft.lines} errors={fields} fixedScope={isVersion} onChange={(lines) => setDraft({ ...draft, lines })} />
           : !optionsError && <p role="status">Đang tải dịch vụ của hợp đồng…</p>}
-      </section>
+      </ContractSection>
 
-      <section className="price-section">
-        <h2>5. Lý do điều chỉnh</h2>
+      <ContractSection step={4} title="Lý do điều chỉnh">
         <TextAreaField label="Lý do điều chỉnh" required maxLength={REASON_MAX} value={reason} disabled={saving}
           hint="Ghi rõ sai sót được khắc phục hoặc ý kiến người duyệt, khách hàng được cập nhật. Lý do được lưu cùng lịch sử điều chỉnh."
           error={reasonError || fields.reason}
           onChange={(e) => { setReason(e.target.value); setReasonError(''); }} />
-      </section>
+      </ContractSection>
+
+      <div className="price-form-actions">
+        <DraftNote draft={autosave} />
+        <Button variant="secondary" disabled={saving} onClick={cancel}>Hủy</Button>
+        <Button disabled={saving || !options} onClick={() => void save()}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button>
+      </div>
 
       {confirmLeave && (
         <Dialog title="Rời biểu mẫu chỉnh sửa?" initialFocus="first" onClose={() => setConfirmLeave(false)}

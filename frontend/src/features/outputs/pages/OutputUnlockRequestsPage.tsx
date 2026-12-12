@@ -1,3 +1,4 @@
+import { ApprovalProgressCard } from '@/components/feedback/ApprovalProgressCard';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
@@ -162,12 +163,35 @@ function UnlockWorkspace({ initial, reload }: { initial: UnlockDetail; reload: (
     ['Phạm vi', data.scope], ['Bảng thanh toán bị ảnh hưởng', data.payments.map(p => `${p.id} (${paymentStatus(p.status)})`).join(', ') || 'Chưa có bảng thanh toán'],
   ];
   return <>
+    <ApprovalProgressCard refresh={reload} rounds={[{
+      id: request.id, label: 'Đề nghị ' + request.code, version: data.baseVersion.revision,
+      by: request.submittedBy, at: request.submittedAt,
+      badge: request.status === 'Rejected' ? { label: 'Từ chối', tone: 'danger' }
+        : request.decidedAt ? { label: 'Hoàn thành', tone: 'success' }
+        : request.status === 'Pending' ? { label: 'Đang xử lý', tone: 'warning' } : { label: request.status },
+      steps: [{
+        id: request.id, label: 'Ban Giám đốc',
+        state: request.status === 'Rejected' ? 'stopped' : request.decidedAt ? 'done' : request.status === 'Pending' ? 'reviewing' : 'waiting',
+        badge: request.status === 'Rejected' ? { label: 'Từ chối', tone: 'danger' }
+          : request.decidedAt ? { label: 'Chấp thuận', tone: 'success' }
+          : { label: request.status === 'Pending' ? 'Chờ xử lý' : 'Chưa có quyết định' },
+        meta: request.decidedBy || undefined,
+        time: request.decidedAt ? { value: request.decidedAt, label: outputDate(request.decidedAt) } : undefined,
+        comment: request.decisionNote || undefined,
+      }],
+      snapshot: <Facts values={[
+        ['Phiên bản đã khóa', baseVersion], ['Bản ghi xin điều chỉnh', recordCodes],
+        ['Nội dung sai lệch', data.discrepancy], ['Căn cứ', data.basis],
+        ['Chứng từ giải trình', evidence.length ? <span className="out-s3-evidence-links">{evidence}</span> : '—'],
+        ['Phạm vi', data.scope], ['Lý do', data.reason],
+      ]} />,
+    }]} />
     <OutputHeader title={`Đề nghị mở khóa ${request.code}`} badge={!awaitingDecision && <UnlockBadge status={request.status} />}
       subtitle={opening ? [customer, `đề nghị ${request.code} đã được Ban Giám đốc chấp thuận`].filter(Boolean).join(' · ')
         : [periodTitle, customer, submitted].filter(Boolean).join(' · ')}
       trail={opening || pendingReceipt ? `Kỳ sản lượng / ${periodTitle}` : `Đề nghị mở khóa kỳ / ${request.code}`}
       actions={<>{manager ? <ButtonLink variant="secondary" to={ROUTES.outputPeriod(request.periodId)}>Về kỳ sản lượng</ButtonLink>
-        : <ButtonLink variant="secondary" to={ROUTES.outputUnlocks}>Về danh sách</ButtonLink>}
+        : undefined}
         {opening && <Button onClick={() => setDecision('open')}>Thực hiện mở khóa</Button>}
       </>} />
     <OutputActionError message={error}><button type="button" onClick={reload}>Tải lại hồ sơ</button></OutputActionError>

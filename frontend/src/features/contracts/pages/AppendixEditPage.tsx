@@ -1,3 +1,6 @@
+import { ContractManagementCard } from '../components/ContractManagementCard';
+import { ContractSidebar } from '../components/ContractRelatedRecords';
+import { useContractStepScroll } from '../hooks/useContractStepScroll';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
@@ -68,6 +71,7 @@ function EditForm({ initial, options, reload }: { initial: AppendixDetail; optio
   const [failure, setFailure] = useState<{ message: string; conflict: boolean } | null>(null);
   const [leave, setLeave] = useState<'cancel' | 'reload' | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  useContractStepScroll(formRef);
   const request = useRef<{ payload: string; key: string } | null>(null);
   const inFlight = useRef(false);
   const destination = useRef(ROUTES.appendixDetail(record.code));
@@ -121,7 +125,7 @@ function EditForm({ initial, options, reload }: { initial: AppendixDetail; optio
   }
   return <>
     <nav className="breadcrumb" aria-label="Đường dẫn" onClick={guardLink}><Link to={ROUTES.contracts}>Hợp đồng</Link><span className="breadcrumb__separator">/</span><Link to={ROUTES.contractDetail(record.parent.code)}>{record.parent.code}</Link><span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">Chỉnh sửa {record.code}</span></nav>
-    <div className="page-header"><div className="page-header__title"><h1>Chỉnh sửa phụ lục <StatusBadge {...badge} /></h1><p>{record.code} · Phiên bản {record.version} · Trường có dấu * là bắt buộc. Mã, loại hồ sơ, người phụ trách, trạng thái và hợp đồng gốc chỉ đọc.</p></div><div className="page-header__actions"><DraftNote draft={autosave} /><Button variant="secondary" disabled={saving || attachmentsBusy} onClick={() => leaveTo(ROUTES.appendixDetail(record.code))}>Hủy</Button><Button type="submit" form={FORM_ID} disabled={disabled}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button></div></div>
+    <div className="page-header"><div className="page-header__title"><h1>Chỉnh sửa phụ lục <StatusBadge {...badge} /></h1><p>{record.code} · Phiên bản {record.version} · Trường có dấu * là bắt buộc. Mã, loại hồ sơ, người phụ trách, trạng thái và hợp đồng gốc chỉ đọc.</p></div></div>
     <DraftBanner draft={autosave} disabled={saving} staleSummary={autosave.stale && ((Object.keys(FIELD_LABELS) as (keyof AppendixDraft)[])
       .filter(key => JSON.stringify(autosave.stale!.values[key]) !== JSON.stringify(original.current[key]))
       .map(key => `${FIELD_LABELS[key]}: ${present(autosave.stale!.values[key], key)}`).join(' · ') || 'không có thay đổi.')} />
@@ -129,11 +133,18 @@ function EditForm({ initial, options, reload }: { initial: AppendixDetail; optio
     {!record.availableActions.edit && <Alert tone="warning" title="Phụ lục không còn cho phép chỉnh sửa">Trạng thái hoặc quyền đã thay đổi. Nội dung đang nhập được giữ lại.</Alert>}
     {failure && <Alert tone="danger" title="Chưa thể lưu thay đổi" action={failure.conflict ? <button type="button" className="alert__link" disabled={disabled} onClick={() => form.dirty ? setLeave('reload') : reload()}>Tải lại dữ liệu mới nhất</button> : <button type="button" className="alert__link" disabled={disabled} onClick={() => void save()}>Thử lại</button>}>{failure.message} Nội dung đã nhập được giữ nguyên.</Alert>}
     <div className="contract-layout"><form ref={formRef} id={FORM_ID} className="contract-card contract-form appendix-form" noValidate aria-busy={saving} onSubmit={event => void save(event)}><AppendixFormFields editingCode={record.code} draft={form.draft} original={original.current} setField={form.setField} options={options} errors={form.errors} disabled={disabled} onServiceOptionsStateChange={setServiceOptions} /></form>
-      <aside className="contract-layout__side"><section className="side-card"><h2 className="side-card__title">Thông tin quản lý</h2><p className="side-card__subtitle">Chỉ đọc – do hệ thống quản lý.</p><div className="side-card__item"><span className="side-card__label">Mã phụ lục</span><span className="side-card__value">{record.code}</span></div><div className="side-card__item"><span className="side-card__label">Trạng thái</span><StatusBadge {...badge} /></div><div className="side-card__item"><span className="side-card__label">Người phụ trách</span><span className="side-card__value">{record.ownerName}</span></div><div className="side-card__item"><span className="side-card__label">Hợp đồng gốc</span><Link to={ROUTES.contractDetail(record.parent.code)} onClick={guardLink}>{record.parent.code}</Link></div><div className="side-card__item"><span className="side-card__label">Phiên bản đang sửa</span><span className="side-card__value">v{record.version} · lưu lúc {formatDateTime(record.updatedAt)}</span></div></section>
+      <ContractSidebar records={{ code: record.parent.code, contractId: record.parent.id }} onNavigate={leaveTo}><ContractManagementCard fields={[
+        ['Mã phụ lục', record.code],
+        ['Trạng thái', <StatusBadge {...badge} />],
+        ['Người phụ trách', record.ownerName],
+        ['Hợp đồng gốc', <Link to={ROUTES.contractDetail(record.parent.code)} onClick={guardLink}>{record.parent.code}</Link>],
+        ['Phiên bản đang sửa', `v${record.version} · lưu lúc ${formatDateTime(record.updatedAt)}`],
+      ]} />
       <section className="side-card"><h2 className="side-card__title">Thay đổi chưa lưu ({changedKeys.length})</h2>{!changedKeys.length ? <p className="side-card__subtitle">Chưa có thay đổi nội dung.</p> : changedKeys.map(key => <div className="side-card__item" key={key}><span className="side-card__label">{FIELD_LABELS[key]}</span><span className="side-card__value"><del>{present(original.current[key], key)}</del> → {present(form.draft[key], key)}</span></div>)}</section>
       <AppendixAttachments appendix={record} editable={record.availableActions.edit} disabled={saving} onBusyChange={setAttachmentsBusy} onChange={next => setRecord(current => ({ ...current, version: next.version, updatedAt: next.updatedAt, attachments: next.attachments, availableActions: next.availableActions }))} />
-      <section className="side-card"><h2 className="side-card__title">Kiểm tra khi lưu</h2><ul className="side-card__notes"><li>Quyền chỉnh sửa, phạm vi phụ trách và trạng thái hiện tại.</li><li>Dữ liệu hợp lệ theo từng loại điều chỉnh.</li><li>Kiểm tra xung đột hiệu lực, gia hạn và dịch vụ giữa các phụ lục.</li></ul></section></aside>
+      <section className="side-card"><h2 className="side-card__title">Kiểm tra khi lưu</h2><ul className="side-card__notes"><li>Quyền chỉnh sửa, phạm vi phụ trách và trạng thái hiện tại.</li><li>Dữ liệu hợp lệ theo từng loại điều chỉnh.</li><li>Kiểm tra xung đột hiệu lực, gia hạn và dịch vụ giữa các phụ lục.</li></ul></section></ContractSidebar>
     </div>
+    <div className="contract-form-actions"><DraftNote draft={autosave} /><Button variant="secondary" disabled={saving || attachmentsBusy} onClick={() => leaveTo(ROUTES.appendixDetail(record.code))}>Hủy</Button><Button type="submit" form={FORM_ID} disabled={disabled}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button></div>
     {leave && <Dialog title={leave === 'reload' ? 'Tải lại dữ liệu phụ lục?' : 'Rời biểu mẫu chỉnh sửa?'} width={480} initialFocus="first" onClose={() => setLeave(null)} actions={<><Button variant="secondary" onClick={() => setLeave(null)}>Tiếp tục chỉnh sửa</Button><Button variant="danger" onClick={() => leave === 'reload' ? void autosave.discard().then(reload) : navigate(destination.current)}>{leave === 'reload' ? 'Bỏ thay đổi và tải lại' : 'Rời biểu mẫu'}</Button></>}><p className="dialog__body">{leave === 'reload' ? 'Thay đổi nội dung chưa được lưu sẽ bị bỏ. Các thay đổi tệp đã lưu được giữ lại.' : 'Các thay đổi chưa lưu được giữ trong bản nháp của bạn; mở lại Chỉnh sửa để tiếp tục. Các thay đổi tệp đã lưu được giữ lại.'}</p></Dialog>}
   </>;
 }

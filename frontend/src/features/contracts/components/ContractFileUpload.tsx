@@ -7,6 +7,8 @@ export type UploadedFile = { name: string; size: number; id?: string; file?: Fil
 
 type FileUploadFieldProps = {
   label: string;
+  headerTitle?: string;
+  hint?: string;
   required?: boolean;
   files: UploadedFile[];
   onChange: (files: UploadedFile[]) => void;
@@ -30,6 +32,8 @@ export function formatFileSize(size: number): string {
  */
 export function FileUploadField({
   label,
+  headerTitle,
+  hint,
   required,
   files,
   onChange,
@@ -56,6 +60,9 @@ export function FileUploadField({
     event.target.value = '';
   }
 
+  const uploadButton = <button type="button" className="file-upload__button"
+    disabled={disabled} onClick={() => inputRef.current?.click()}>{buttonLabel}</button>;
+
   return (
     <div
       className="field"
@@ -63,10 +70,13 @@ export function FileUploadField({
       aria-labelledby={`${id}-label`}
       aria-describedby={error ? `${id}-error` : undefined}
     >
-      <span id={`${id}-label`} className="field__label">
+      {headerTitle ? <div className="contract-section__title-row contract-side-title">
+        <h2 id={`${id}-label`} className="side-card__title">{headerTitle}</h2>{uploadButton}
+      </div> : <span id={`${id}-label`} className="field__label">
         {label}
         {required && <span className="field__required">*</span>}
-      </span>
+      </span>}
+      {hint && <p className="side-card__subtitle">{hint}</p>}
       {files.length > 0 && (
         <ul className="file-list">
           {files.map((file) => (
@@ -76,6 +86,7 @@ export function FileUploadField({
                 <button
                   type="button"
                   className="file-list__name"
+                  title={file.name}
                   onClick={() => {
                     setDownloadError(false);
                     void Promise.resolve(onDownload(file)).catch(() => setDownloadError(true));
@@ -84,7 +95,7 @@ export function FileUploadField({
                   {file.name}
                 </button>
               ) : (
-                <span className="file-list__name">{file.name}</span>
+                <span className="file-list__name" title={file.name}>{file.name}</span>
               )}
               <span className="file-list__size">{formatFileSize(file.size)}</span>
               <button
@@ -101,14 +112,7 @@ export function FileUploadField({
         </ul>
       )}
       <div>
-        <button
-          type="button"
-          className="file-upload__button"
-          disabled={disabled}
-          onClick={() => inputRef.current?.click()}
-        >
-          {buttonLabel}
-        </button>
+        {!headerTitle && uploadButton}
         <input
           ref={inputRef}
           type="file"

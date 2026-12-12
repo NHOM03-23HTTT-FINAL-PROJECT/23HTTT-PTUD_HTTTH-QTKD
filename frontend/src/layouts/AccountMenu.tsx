@@ -4,7 +4,7 @@ import type { CurrentUser } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
 import { Icon } from '@/components/icon/Icon';
 import { ACCOUNT_NAV } from '@/constants/navigation';
-import { formatTimeDate, initials } from '@/utils/format';
+import { formatDateTime, initials } from '@/utils/format';
 import './AccountMenu.css';
 
 /**
@@ -69,12 +69,11 @@ export function AccountMenu({ user }: { user: CurrentUser }) {
             <span className="topbar__avatar">{userInitials}</span>
             <div className="account-menu__identity">
               <p className="account-menu__name">{user.fullName}</p>
-              <p className="account-menu__role">
-                {user.primaryRole.name} · {user.departmentInfo.name}
-              </p>
-              <p className="account-menu__signed-in">Đăng nhập lúc {formatTimeDate(user.signedInAt)}</p>
+              <p className="account-menu__role">{user.primaryRole.name}</p>
+              <p className="account-menu__role">{user.departmentInfo.name}</p>
             </div>
           </div>
+          <p className="account-menu__signed-in">Lần đăng nhập <time dateTime={user.signedInAt}>{formatDateTime(user.signedInAt)}</time></p>
           <hr className="account-menu__divider" />
           <Link to={ACCOUNT_NAV.profile.path} role="menuitem" className="account-menu__item" onClick={() => setOpen(false)}>
             <Icon name="user" />

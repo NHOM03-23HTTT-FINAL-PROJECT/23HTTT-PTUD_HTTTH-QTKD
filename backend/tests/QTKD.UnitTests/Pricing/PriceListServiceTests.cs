@@ -46,10 +46,11 @@ public sealed class PriceListServiceTests
     }
 
     [Theory]
+    [InlineData("Draft")]
     [InlineData("Approved")]
     [InlineData("Signed")]
     [InlineData("Active")]
-    public async Task Approved_signed_or_active_contract_is_accepted(string status)
+    public async Task Draft_approved_signed_or_active_contract_is_accepted(string status)
     {
         var (service, repo) = Make(Contract(status: status));
         await service.Create(Staff, "HD-1", Request(Line(ServiceA)), default);
@@ -69,7 +70,7 @@ public sealed class PriceListServiceTests
     public async Task E1_suspended_customer_or_wrong_contract_status_is_rejected()
     {
         Assert.Equal("CUSTOMER_SUSPENDED", (await Fails(Make(Contract(suspended: true)).Service, Request(Line(ServiceA)))).Code);
-        foreach (var status in new[] { "Draft", "UnderReview", "Cancelled", "Expired" })
+        foreach (var status in new[] { "UnderReview", "Cancelled", "Expired" })
             Assert.Equal("CONTRACT_STATUS", (await Fails(Make(Contract(status: status)).Service, Request(Line(ServiceA)))).Code);
     }
 

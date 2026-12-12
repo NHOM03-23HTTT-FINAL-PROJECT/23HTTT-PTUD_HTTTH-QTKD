@@ -4,12 +4,15 @@ export type SigningSummary = {
   id: string; status: SigningStatus; companySignerId: string; companySignerName: string; customerSignerName: string;
   customerSignerEmail: string; sentAt: string; customerSignedAt: string | null; companySignedAt: string | null;
   resultAt: string | null; expiresAt: string; reason: string | null; signedFileId: string | null; deliveries: SigningDelivery[];
+  requestedByName?: string | null;
 };
 export type SigningProgress = {
   title: string;
   status: string;
   mayViewDocument: boolean;
   sessions: SigningSummary[];
+  attachments?: { id: string; name: string }[];
+  parentCode?: string | null;
 };
 export type SigningCompany = { name: string; taxCode: string; address: string; email: string };
 export type SigningFormOptions = {

@@ -137,7 +137,7 @@ export function ScopedRows({ before, after, baseRevision, blockers = [], selecte
         <td>{blocked.length ? blocked.map(item => <StatusBadge key={item.reason} tone="danger" label={blockerReasons[item.reason] ?? item.reason} />)
           : <StatusBadge tone={changed || current?.status === 'Confirmed' ? 'success' : 'neutral'}
             label={changed ? 'Đã xác nhận lại' : current?.status === 'Confirmed' ? 'Không đổi · đã xác nhận' : 'Chưa điều chỉnh'} />}
-          {current?.areaSourceId && current.areaCode && <small><Link to={`${ROUTES.areaDetail(current.areaCode)}?tab=hop-dong`}>Xác nhận lại tại khu vực</Link></small>}
+          {current?.areaSourceId && current.areaCode && <small><Link to={`${ROUTES.areaDetail(current.areaCode)}?tab=san-luong&view=ban-giao`}>Xác nhận lại tại khu vực</Link></small>}
         </td>
       </tr>;
     })}</tbody>

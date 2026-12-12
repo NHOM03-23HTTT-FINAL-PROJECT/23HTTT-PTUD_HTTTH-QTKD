@@ -137,14 +137,21 @@ type ExportProfileDialogProps = {
   chain: Area[];
   items: Area[];
   records: AreaRecordsState;
+  canViewPrices: boolean;
+  canViewContracts: boolean;
+  canViewHistory: boolean;
   onClose: () => void;
   onExported: (at: string) => void;
 };
 
 /** 13.11 · Xuất file lý lịch khu vực: chọn phần nội dung, kết xuất PDF khổ A4 ghi người xuất và thời điểm xuất. */
-export function ExportProfileDialog({ area, chain, items, records, onClose, onExported }: ExportProfileDialogProps) {
+export function ExportProfileDialog({
+  area, chain, items, records, canViewPrices, canViewContracts, canViewHistory, onClose, onExported,
+}: ExportProfileDialogProps) {
   const { user } = useAuth();
-  const [selected, setSelected] = useState<Set<SectionKey>>(() => new Set(SECTIONS.filter((s) => s.defaultOn).map((s) => s.key)));
+  const sections = SECTIONS.filter(({ key }) =>
+    (key !== 'priceLists' || canViewPrices) && (key !== 'contracts' || canViewContracts) && (key !== 'history' || canViewHistory));
+  const [selected, setSelected] = useState<Set<SectionKey>>(() => new Set(sections.filter(section => section.defaultOn).map(section => section.key)));
   const [blocked, setBlocked] = useState(false);
 
   function toggle(key: SectionKey) {
@@ -157,9 +164,10 @@ export function ExportProfileDialog({ area, chain, items, records, onClose, onEx
   }
 
   function exportPdf() {
-    if (!user || selected.size === 0) return;
+    const exportSections = new Set(sections.map(section => section.key).filter(key => selected.has(key)));
+    if (!user || exportSections.size === 0) return;
     const exporter = user.fullName;
-    const html = buildProfileHtml(area, chain, items, records, selected, exporter);
+    const html = buildProfileHtml(area, chain, items, records, exportSections, exporter);
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     const opened = window.open(url, '_blank');
     // Trình duyệt chặn cửa sổ mới: tải tệp HTML để người dùng mở và in ra PDF.
@@ -195,7 +203,7 @@ export function ExportProfileDialog({ area, chain, items, records, onClose, onEx
         Chọn nội dung đưa vào hồ sơ lý lịch của {area.name} ({area.code}) để lưu trữ hoặc báo cáo.
       </p>
       <div className="export-sections" role="group" aria-label="Nội dung xuất">
-        {SECTIONS.map((section) => {
+        {sections.map((section) => {
           const on = selected.has(section.key);
           return (
             <label key={section.key} className="export-sections__item">

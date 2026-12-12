@@ -1,0 +1,71 @@
+.statistic-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.statistic-tabs > button {
+  display: grid;
+  flex: 1 0 116px;
+  gap: 4px;
+  min-height: 64px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.statistic-tabs > button strong { font-size: 21px; color: var(--text-primary); }
+.statistic-tabs > button[aria-pressed='true'] {
+  border-bottom-color: var(--ocean-accent);
+  background: var(--ocean-soft);
+  color: var(--ocean-accent);
+}
+.record-preview-layout { display: grid; gap: 16px; min-width: 0; }
+.record-preview-layout:has(> .record-preview) { grid-template-columns: minmax(0, 1fr) minmax(245px, 28%); }
+.record-preview-layout > * { min-width: 0; }
+.record-preview {
+  align-self: start;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-section);
+  overflow-wrap: anywhere;
+}
+.record-preview > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border-default); }
+.record-preview h2, .record-preview h3 { font-size: 14px; font-weight: 600; }
+.record-preview h3 { margin-top: 12px; }
+.record-preview__code { color: var(--ocean-accent); }
+.record-preview dl { display: grid; gap: 10px; margin: 12px 0; }
+.record-preview dt { color: var(--text-secondary); font-size: 12px; }
+.record-preview dd { margin: 2px 0 0; }
+.data-table__row.record-row--selected { background: var(--ocean-soft); }
+.record-group { min-width: 0; border-top: 1px solid var(--border-default); }
+.record-group > summary { padding: 12px 0; cursor: pointer; }
+.record-group > summary small { margin-inline-start: 12px; color: var(--text-secondary); }
+.record-progress { display: grid; gap: 4px; }
+.record-progress__segments { display: flex; gap: 3px; }
+.record-progress__segments span { flex: 1; height: 4px; border-radius: 4px; background: var(--border-default); }
+.record-progress__segments span[data-complete='true'] { background: var(--ocean-accent); }
+.record-person { display: inline-flex; gap: 6px; align-items: center; }
+.record-person > span { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border-radius: 50%; background: var(--ocean-soft); color: var(--ocean-accent); font-size: 10px; font-weight: 600; }
+.review-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 16px; padding: 12px 0; }
+.review-board h3 { font-size: 14px; }
+.review-board ul { padding: 0; margin: 8px 0 0; list-style: none; }
+.review-board li { display: grid; gap: 5px; padding: 12px 0; border-top: 1px solid var(--border-default); }
+.review-board a, [data-ui-theme='contract'] :is(.contract-list__code, .customer-list__code, .pay-code-link, .price-list-results .data-table a) { color: var(--ocean-accent); }
+.payment-microcharts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 12px; }
+.payment-microcharts label { display: grid; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.payment-microcharts label > span { display: flex; justify-content: space-between; gap: 8px; }
+.payment-microcharts progress { width: 100%; height: 5px; accent-color: var(--ocean-accent); }
+[data-ui-theme='contract'] .profile-tabs__tab--active {
+  color: var(--ocean-accent);
+  border-bottom-color: var(--ocean-accent);
+}
+.record-deadline { display: grid; gap: 3px; }
+@media (max-width: 1000px) {
+  .record-preview-layout:has(> .record-preview) { grid-template-columns: minmax(0, 1fr); }
+}

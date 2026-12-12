@@ -4,16 +4,15 @@ import type { CurrentUser } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
+import { ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
 import { Alert } from '@/components/feedback/Alert';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { approvalReviewPath } from '@/features/contracts/api/approvalApi';
 import { ApiError } from '@/lib/http/client';
 import type { WorkRecordType, WorkTask, WorkTaskAction, WorkWaiting } from '../types/workQueue';
-import { TableCard } from './DashboardCards';
 import { CodeLink, LOADING, type LoadState } from './workspaceShared';
 
-const QUEUE_LIMIT = 8;
 
 export const PAYMENT_UNAVAILABLE = 'Chức năng Bảng thanh toán chưa sẵn sàng';
 
@@ -87,13 +86,14 @@ function recordPath({ recordType, code, ref }: RecordRef): string | null {
     case 'PaymentChangeRequest': return null;
     case 'PriceList': return ROUTES.priceListDetail(code);
     case 'Appendix': return ROUTES.appendixDetail(code);
+    case 'TerminationDocument': return ROUTES.contractExit(code);
     case 'Area': return ROUTES.areaDetail(code);
     case 'VolumePeriod': return ROUTES.outputPeriod(ref ?? '');
     default: return ROUTES.contractDetail(code);
   }
 }
 
-function actionPath(action: WorkTaskAction, task: RecordRef): string | null {
+export function actionPath(action: WorkTaskAction, task: RecordRef): string | null {
   if (action === 'pay-sign' || action === 'pay-company-sign' || (task.recordType === 'PaymentStatement' && action === 'assign'))
     return recordPath(task);
   if (action.startsWith('pay-')) return null;
@@ -140,7 +140,6 @@ function RecordCode({ record }: { record: RecordRef }) {
 }
 
 const RECORD_COLUMNS: Column<Pick<WorkWaiting, 'recordType' | 'recordLabel' | 'code' | 'subject' | 'ref'>>[] = [
-  { key: 'type', header: 'Loại hồ sơ', width: 92, render: (row) => <span className="queue-type">{row.recordLabel}</span> },
   {
     key: 'code',
     header: 'Mã · tên hồ sơ',
@@ -152,11 +151,10 @@ const RECORD_COLUMNS: Column<Pick<WorkWaiting, 'recordType' | 'recordLabel' | 'c
       </div>
     ),
   },
+  { key: 'type', header: 'Loại hồ sơ', width: 120, render: (row) => <span className="queue-type">{row.recordLabel}</span> },
 ];
 
-export type SelfAssign = { busyRef: string | null; run: (task: Pick<WorkTask, 'ref' | 'code'>) => void };
-
-function taskColumns(showAssignment: boolean, selfAssign?: SelfAssign): Column<WorkTask>[] {
+function taskColumns(showAssignment: boolean): Column<WorkTask>[] {
   return [
     ...RECORD_COLUMNS,
     {
@@ -188,19 +186,6 @@ function taskColumns(showAssignment: boolean, selfAssign?: SelfAssign): Column<W
         );
       },
     },
-    {
-      key: 'action',
-      header: 'Thao tác',
-      width: 230,
-      render: (row) => (
-        <div className="queue-actions">
-          {row.primaryAction && <QueueButton to={actionPath(row.primaryAction, row)} variant="secondary">{ACTION_LABEL[row.primaryAction]}</QueueButton>}
-          {row.secondaryAction?.endsWith('self-assign')
-            ? <Button variant="ghost" disabled={!selfAssign || selfAssign.busyRef !== null} onClick={() => selfAssign?.run(row)}>{selfAssign?.busyRef === row.ref ? 'Đang nhận…' : ACTION_LABEL[row.secondaryAction]}</Button>
-            : row.secondaryAction && <QueueButton to={actionPath(row.secondaryAction, row)} variant="ghost">{ACTION_LABEL[row.secondaryAction]}</QueueButton>}
-        </div>
-      ),
-    },
   ];
 }
 
@@ -214,19 +199,6 @@ const WAITING_COLUMNS: Column<WorkWaiting>[] = [
     render: (row) => (row.unassigned ? <StatusBadge label="Chờ phân công" tone="warning" /> : <strong className="queue-person">{row.person ?? '—'}</strong>),
   },
   { key: 'wait', header: 'Chờ từ', width: 90, render: (row) => <span className="queue-wait">{row.waitDays === 0 ? 'Hôm nay' : `${row.waitDays} ngày`}</span> },
-  {
-    key: 'action',
-    header: 'Thao tác',
-    width: 230,
-    render: (row) => (
-      <div className="queue-actions">
-        <QueueButton to={recordPath(row)} variant="secondary">
-          {row.kind === 'Customer' ? 'Ghi nhận phản hồi' : 'Xem tiến độ'}
-        </QueueButton>
-        {row.canWithdraw && <QueueButton to={recordPath(row)} variant="ghost">Rút hồ sơ</QueueButton>}
-      </div>
-    ),
-  },
 ];
 
 export function FirstTaskCard({ task }: { task: WorkTask | undefined }) {
@@ -261,47 +233,37 @@ export function FirstTaskCard({ task }: { task: WorkTask | undefined }) {
   );
 }
 
-/** Khối "Hồ sơ chờ tôi xử lý" kèm chip lọc theo loại hồ sơ của vai trò. */
-export function TaskQueueCard({ tasks, types, showAssignment = false, selfAssign, viewAllTo }: {
+export function DashboardRecordQueue({ tasks, waiting, showAssignment = false }: {
   tasks: WorkTask[];
-  types: WorkRecordType[];
+  waiting: WorkWaiting[];
   showAssignment?: boolean;
-  selfAssign?: SelfAssign;
-  viewAllTo?: string;
 }) {
-  const [filter, setFilter] = useState<WorkRecordType | 'all'>('all');
-  const rows = tasks.filter((task) => filter === 'all' || task.recordType === filter);
-  const tabs = [{ key: 'all' as const, label: 'Tất cả', count: tasks.length },
-    ...types.map((type) => ({ key: type, label: RECORD_TAB_LABEL[type], count: tasks.filter((task) => task.recordType === type).length }))];
-  return (
-    <TableCard title={`Hồ sơ chờ tôi xử lý (${tasks.length})`} subtitle="Sắp xếp theo mức ưu tiên, cũ nhất trước trong cùng bậc" viewAllTo={viewAllTo}>
-      <div className="action-queue__tabs" role="tablist" aria-label="Loại hồ sơ">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={tab.key === filter}
-            className={`action-queue__tab${tab.key === filter ? ' action-queue__tab--active' : ''}`}
-            onClick={() => setFilter(tab.key)}
-          >
-            {tab.label}
-            <span className="action-queue__count">{tab.count}</span>
-          </button>
-        ))}
-      </div>
-      <p className="queue-group">Cần tôi xử lý <span>Hiển thị tối đa {QUEUE_LIMIT} dòng · {rows.length} hồ sơ</span></p>
-      <DataTable columns={taskColumns(showAssignment, selfAssign)} rows={rows.slice(0, QUEUE_LIMIT)} rowKey={queueKey} emptyText="Bạn không có hồ sơ chờ xử lý" />
-    </TableCard>
-  );
-}
+  const [view, setView] = useState<'tasks' | 'waiting'>('tasks');
+  const [type, setType] = useState('all');
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLocaleLowerCase('vi');
+  const matches = (row: WorkTask | WorkWaiting) =>
+    (type === 'all' || row.recordType === type) &&
+    [row.code, row.subject].some(value => value?.toLocaleLowerCase('vi').includes(query));
+  const tableKey = JSON.stringify([view, type, query]);
 
-export function WaitingCard({ rows }: { rows: WorkWaiting[] }) {
-  return (
-    <TableCard title={`Đang chờ người khác (${rows.length})`} subtitle="Hồ sơ đang ở bước của người khác, không tính vào số hồ sơ chờ tôi xử lý">
-      <DataTable columns={WAITING_COLUMNS} rows={rows.slice(0, QUEUE_LIMIT)} rowKey={queueKey} emptyText="Không có hồ sơ nào đang chờ người khác." />
-    </TableCard>
-  );
+  return <section className="sales-overview__panel sales-overview__queue">
+    <h2>Toàn bộ hồ sơ cần xử lý</h2>
+    <div className="sales-overview__queue-tabs" role="group" aria-label="Nhóm hồ sơ">
+      <button type="button" aria-pressed={view === 'tasks'} onClick={() => setView('tasks')}>Cần tôi xử lý ({tasks.length})</button>
+      <button type="button" aria-pressed={view === 'waiting'} onClick={() => setView('waiting')}>Đang chờ người khác ({waiting.length})</button>
+    </div>
+    <ListFilters search={<input type="search" aria-label="Tìm hồ sơ" placeholder="Tìm mã hồ sơ hoặc tên khách hàng…" value={search}
+      onChange={event => setSearch(event.target.value)} />}>
+      <SingleChoiceFilter label="Loại hồ sơ" value={type} onChange={setType} options={[
+        { value: 'all', label: 'Tất cả loại hồ sơ' },
+        ...Array.from(new Set([...tasks, ...waiting].map(row => row.recordType)), value => ({ value, label: RECORD_TAB_LABEL[value] })),
+      ]} />
+    </ListFilters>
+    {view === 'tasks'
+      ? <DataTable openRowLink key={tableKey} columns={taskColumns(showAssignment)} rows={tasks.filter(matches)} rowKey={queueKey} paginationUnit="hồ sơ" emptyText="Không có hồ sơ cần xử lý phù hợp." />
+      : <DataTable openRowLink key={tableKey} columns={WAITING_COLUMNS} rows={waiting.filter(matches)} rowKey={queueKey} paginationUnit="hồ sơ" emptyText="Không có hồ sơ đang chờ phù hợp." />}
+  </section>;
 }
 
 /** Tải dữ liệu một trang làm việc; tải lại khi đổi phiên hoặc bấm "Tải lại". */

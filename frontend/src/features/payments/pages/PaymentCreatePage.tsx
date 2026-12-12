@@ -42,6 +42,7 @@ export function PaymentCreatePage() {
     if (!target) { setHandoffMissing(true); return; }
     setCustomerId(target.customerId);
     setContractId(target.contractId);
+    if (!wantedPeriod) return;
     if (!target.periods.includes(wantedPeriod)) { setHandoffMissing(true); return; }
     setPeriod(wantedPeriod);
     void run(async () => setCheck(await paymentsApi.check(target.contractId, wantedPeriod)));
@@ -83,10 +84,6 @@ export function PaymentCreatePage() {
           <h1>Lập bảng thanh toán</h1>
           <p>Chọn hợp đồng và kỳ đã khóa sản lượng. Đơn giá theo bảng giá có hiệu lực trong kỳ.</p>
         </div>
-        <div className="page-header__actions">
-          <ButtonLink to={ROUTES.payments} variant="secondary">Hủy</ButtonLink>
-          <Button disabled={busy || !check?.canCreate} onClick={create}>Lập bảng nháp</Button>
-        </div>
       </div>
 
       {options.error && (
@@ -95,7 +92,7 @@ export function PaymentCreatePage() {
         </Alert>
       )}
 
-      <PaymentCard title="Hợp đồng và kỳ thanh toán" subtitle="Chỉ hiển thị hợp đồng và kỳ đủ điều kiện lập bảng: kỳ đã khóa sản lượng, có đủ đơn giá và chưa có bảng thanh toán.">
+      <PaymentCard title="1. Hợp đồng và kỳ thanh toán">
         <div className="pay-grid">
           <SelectField label="Khách hàng" required placeholder={options.pending ? 'Đang tải…' : 'Chọn khách hàng'} value={customerId}
             disabled={options.pending} onChange={(value) => choose({ customerId: value })}
@@ -132,7 +129,7 @@ export function PaymentCreatePage() {
       )}
 
       {preview && (
-        <PaymentCard title="Dữ liệu nguồn (chỉ xem)" subtitle="Sản lượng và đơn giá lấy từ dữ liệu đã duyệt, không chỉnh sửa tại đây.">
+        <PaymentCard title="2. Dữ liệu nguồn">
           <PaymentFacts values={[
             ['Phiên bản sản lượng', `Phiên bản ${preview.volumeRevision}`],
             ['Người khóa', preview.lockedBy],
@@ -142,6 +139,10 @@ export function PaymentCreatePage() {
           <PaymentLinesTable withAmount={false} lines={preview.lines.map((line) => ({ ...line, key: line.volumeLineId }))} />
         </PaymentCard>
       )}
+      <footer className="pay-page-footer">
+        <ButtonLink to={ROUTES.payments} variant="secondary">Hủy</ButtonLink>
+        <Button disabled={busy || !check?.canCreate} onClick={create}>Lưu nháp</Button>
+      </footer>
     </div>
   );
 }

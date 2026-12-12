@@ -115,6 +115,9 @@ public partial class ContractService
             missing.Add("Tệp hợp đồng hoặc tài liệu đính kèm (ít nhất 1 tệp)");
         }
 
+        if (!await _contracts.HasPriceListAsync(current.Id, ct))
+            missing.Add("Ít nhất một bảng giá của hợp đồng");
+
         if (missing.Count > 0)
         {
             throw new BusinessException("MISSING", 409, new { items = missing });

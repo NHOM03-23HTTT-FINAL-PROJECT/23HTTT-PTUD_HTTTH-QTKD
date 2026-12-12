@@ -200,10 +200,6 @@
 }
 
 
-.area-price-active td {
-  background: var(--bg-success-subtle, #f0fdf4);
-}
-
 .area-import__template {
   display: flex;
   align-items: center;
@@ -325,4 +321,15 @@
 .area-import__report:disabled {
   opacity: 0.5;
   cursor: default;
+}
+.lookup-tree__cell--branch { position: relative; }
+.lookup-tree__cell--branch::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -12px;
+  inset-block-start: -10px;
+  width: 11px;
+  height: calc(50% + 10px);
+  border-inline-start: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
 }

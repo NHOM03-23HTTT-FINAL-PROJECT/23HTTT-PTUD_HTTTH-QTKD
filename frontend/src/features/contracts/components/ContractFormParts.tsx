@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { InputField } from '@/components/form/InputField';
@@ -7,25 +7,65 @@ import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import type { Customer } from '@/features/customers/types/customer';
 import type { ContractDraftForm } from '../hooks/useContractDraftForm';
+import { useContractStepScroll } from '../hooks/useContractStepScroll';
 import type { ContractServiceItem } from '../types/contract';
 import { formatContractValueInput } from '../utils/contractValidation';
+
+export function ContractStepGroup({ className, children }: { className: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useContractStepScroll(ref);
+  return <div className={className} ref={ref}>{children}</div>;
+}
 
 export function ContractSection({
   title,
   description,
+  step,
+  summary,
+  actions,
   children,
 }: {
   title: string;
   description?: string;
+  step?: number;
+  summary?: ReactNode;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const headingId = useId();
+  const contentId = useId();
+  const [collapsed, setCollapsed] = useState(false);
   return (
-    <section className="contract-section">
+    <section className={`contract-section contract-section--panel${step !== undefined ? ' contract-section--step' : ''}`} aria-labelledby={headingId}>
+      {step !== undefined && (
+        <button className="contract-section__jump" type="button" aria-label={`Đến bước ${step}: ${title}`}
+          onClick={() => {
+            setCollapsed(false);
+            heading.current?.focus({ preventScroll: true });
+            heading.current?.closest('section')?.scrollIntoView({ block: 'start' });
+          }}
+        >{step}</button>
+      )}
       <div className="contract-section__heading">
-        <h2>{title}</h2>
+        <div className="contract-section__title-row">
+          <h2 id={headingId} ref={heading} tabIndex={step !== undefined ? -1 : undefined}>{title}</h2>
+          {actions && <div className="contract-section__header-actions">{actions}</div>}
+          {summary != null && (
+            <button type="button" className="contract-section__toggle" aria-expanded={!collapsed} aria-controls={contentId}
+              aria-label={`${collapsed ? 'Mở rộng' : 'Thu gọn'} ${title}`} onClick={() => setCollapsed(value => !value)}>
+              <Icon name="chevron" size={16} />
+            </button>
+          )}
+        </div>
         {description && <p>{description}</p>}
       </div>
-      {children}
+      {summary == null ? children : (
+        <>
+          {collapsed && <p className="contract-section__summary">{summary}</p>}
+          <div id={contentId} hidden={collapsed} className="contract-section__content">{children}</div>
+        </>
+      )}
     </section>
   );
 }
@@ -33,12 +73,10 @@ export function ContractSection({
 function SourceCard({
   checked,
   title,
-  description,
   onClick,
 }: {
   checked: boolean;
   title: string;
-  description: string;
   onClick: () => void;
 }) {
   return (
@@ -50,10 +88,7 @@ function SourceCard({
       onClick={onClick}
     >
       <span className="contract-radio" />
-      <span>
-        <strong>{title}</strong>
-        <small>{description}</small>
-      </span>
+      <span>{title}</span>
     </button>
   );
 }
@@ -139,34 +174,29 @@ function CustomerPicker({
 
 export function CustomerSnapshot({ customer, fallback }: { customer?: Customer; fallback?: string }) {
   if (!customer)
-    return fallback ? (
-      <div className="contract-customer-snapshot">
-        <strong>{fallback}</strong>
-      </div>
-    ) : null;
+    return fallback ? <p>{fallback}</p> : null;
   return (
-    <div className="contract-customer-snapshot">
-      <div>
-        <span>Tên khách hàng</span>
-        <strong>{customer.name}</strong>
+    <>
+      <div className="contract-customer-group">
+        <h3>Thông tin doanh nghiệp</h3>
+        <dl className="contract-summary">
+          <Summary label="Tên khách hàng" value={customer.name} />
+          <Summary label="Mã số thuế" value={customer.taxCode || '—'} />
+          <div className="contract-span-2"><dt>Địa chỉ</dt><dd>{customer.address || '—'}</dd></div>
+        </dl>
       </div>
-      <div>
-        <span>Mã số thuế</span>
-        <strong>{customer.taxCode}</strong>
+      <hr className="contract-divider" />
+      <div className="contract-customer-group">
+        <h3>Thông tin người đại diện</h3>
+        <dl className="contract-summary">
+          <Summary label="Người đại diện" value={customer.representative || '—'} />
+          <Summary label="Người liên hệ" value={customer.contactName || '—'} />
+          <Summary label="Chức vụ liên hệ" value={customer.contactTitle || '—'} />
+          <Summary label="Điện thoại" value={customer.phone || '—'} />
+          <Summary label="Email" value={customer.email ? <a href={`mailto:${customer.email}`}>{customer.email}</a> : '—'} />
+        </dl>
       </div>
-      <div className="contract-span-2">
-        <span>Địa chỉ</span>
-        <strong>{customer.address}</strong>
-      </div>
-      <div>
-        <span>Người đại diện</span>
-        <strong>{customer.representative}</strong>
-      </div>
-      <div>
-        <span>Liên hệ</span>
-        <strong>{customer.contactName || customer.email || customer.phone || '—'}</strong>
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -175,6 +205,7 @@ function ServiceTable({
   serviceOptions,
   areaOptions,
   errors,
+  quantityErrors,
   disabled,
   onChoose,
   onUpdate,
@@ -184,6 +215,7 @@ function ServiceTable({
   serviceOptions: Omit<ContractServiceItem, 'id' | 'areaCode'>[];
   areaOptions: { code: string; name: string }[];
   errors?: Record<string, string>;
+  quantityErrors?: Record<string, string>;
   disabled?: boolean;
   onChoose: (id: string, code: string) => void;
   onUpdate: (id: string, patch: Partial<ContractServiceItem>) => void;
@@ -205,6 +237,7 @@ function ServiceTable({
             <th>Hạng mục dịch vụ</th>
             <th>Gắn mặt bằng</th>
             <th>Khu vực thực hiện</th>
+            <th>Số lượng ước tính</th>
             <th>
               <span className="visually-hidden">Thao tác</span>
             </th>
@@ -262,6 +295,20 @@ function ServiceTable({
                 </select>
                 {errors?.[item.id] && <small className="field__error">{errors[item.id]}</small>}
               </td>
+              <td className="contract-service-quantity">
+                <input
+                  type="text" inputMode="decimal"
+                  aria-label={`Số lượng ước tính, hạng mục ${index + 1}`}
+                  aria-invalid={!!quantityErrors?.[item.id]}
+                  value={item.estimatedQuantity ?? ''}
+                  placeholder="—"
+                  disabled={disabled}
+                  onChange={event => onUpdate(item.id, {
+                    estimatedQuantity: event.currentTarget.value,
+                  })}
+                />
+                {quantityErrors?.[item.id] && <small className="field__error">{quantityErrors[item.id]}</small>}
+              </td>
               <td>
                 <button
                   type="button"
@@ -312,7 +359,7 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
   const selectedTemplate = options.templates.find((template) => template.code === values.templateCode);
   return (
     <>
-      <ContractSection title="Khách hàng" description="Chỉ chọn khách hàng đang ở trạng thái Hoạt động.">
+      <ContractSection step={1} title="Khách hàng" description="Chỉ chọn khách hàng đang ở trạng thái Hoạt động.">
         <CustomerPicker
           customers={options.customers}
           value={values.customerCode}
@@ -320,25 +367,27 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
           disabled={disabled}
           onChange={(code) => setField('customerCode', code)}
         />
-        {selectedCustomer && <CustomerSnapshot customer={selectedCustomer} />}
+        {selectedCustomer && <>
+          <hr className="contract-divider" />
+          <CustomerSnapshot customer={selectedCustomer} />
+        </>}
       </ContractSection>
 
       <hr className="contract-divider" />
       <ContractSection
+        step={2}
         title="Mẫu hợp đồng"
-        description="Dùng mẫu đã ban hành hoặc tự lập nội dung dự thảo mới."
+        description="Chọn mẫu có sẵn hoặc tự soạn."
       >
         <div className="contract-source-cards" role="radiogroup" aria-label="Cách lập hợp đồng">
           <SourceCard
             checked={values.sourceMode === 'template'}
-            title="Dùng mẫu hợp đồng"
-            description="Tải sẵn nội dung và điều khoản phổ biến."
+            title="Dùng mẫu"
             onClick={() => form.changeSourceMode('template')}
           />
           <SourceCard
             checked={values.sourceMode === 'blank'}
-            title="Lập dự thảo mới"
-            description="Tự nhập toàn bộ nội dung hợp đồng."
+            title="Tự soạn"
             onClick={() => form.changeSourceMode('blank')}
           />
         </div>
@@ -369,7 +418,7 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
       </ContractSection>
 
       <hr className="contract-divider" />
-      <ContractSection title="Thông tin chung">
+      <ContractSection step={3} title="Thông tin chung">
         <InputField
           className="contract-span-2"
           label="Tên hợp đồng"
@@ -446,32 +495,28 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
 
       <hr className="contract-divider" />
       <ContractSection
+        step={4}
         title="Phạm vi dịch vụ & khu vực thực hiện"
         description="Hạng mục có gắn mặt bằng bắt buộc chọn khu vực đang Hoạt động."
+        actions={<Button variant="secondary" disabled={disabled} onClick={form.addService}>Thêm</Button>}
       >
         <ServiceTable
           items={values.services}
           serviceOptions={options.services}
           areaOptions={options.areas}
           errors={errors.serviceAreas}
+          quantityErrors={errors.serviceQuantities}
           disabled={disabled}
           onChoose={form.chooseService}
           onUpdate={form.updateService}
           onRemove={form.removeService}
         />
         {errors.services && <p className="field__error">{errors.services}</p>}
-        <Button
-          variant="secondary"
-          className="contract-add-service"
-          disabled={disabled}
-          onClick={form.addService}
-        >
-          + Thêm hạng mục dịch vụ
-        </Button>
       </ContractSection>
 
       <hr className="contract-divider" />
       <ContractSection
+        step={5}
         title="Nội dung hợp đồng"
         description={
           values.sourceMode === 'template'

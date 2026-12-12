@@ -79,13 +79,25 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
 
     public Task<SigningProgress> Progress(Actor actor, string code, CancellationToken ct) =>
         repository.LockedAsync(actor, code, async document =>
-            new SigningProgress(document.Title, document.Status, document.MayViewDocument,
-                await VisibleSessions(actor, document, ct)), ct);
+        {
+            var sessions = await VisibleSessionData(actor, document, ct);
+            var progress = new SigningProgress(document.Title, document.Status, document.MayViewDocument, sessions.Select(ToSummary).ToArray());
+            if (!document.MayViewDocument) return progress;
+            var snapshot = JsonNode.Parse(sessions.FirstOrDefault()?.SourceSnapshot ?? document.Snapshot);
+            var attachments = new List<SigningAttachment>();
+            if (snapshot?["attachments"] is JsonArray rows)
+                foreach (var row in rows.OfType<JsonObject>())
+                    if (Guid.TryParse(row["AttachmentId"]?.ToString(), out var id) && row["FileName"] is JsonValue name)
+                        attachments.Add(new SigningAttachment(id, name.ToString()));
+            return progress with { Attachments = attachments, ParentCode = snapshot?["parentCode"]?.ToString() };
+        }, ct);
 
     private async Task<IReadOnlyList<SigningSummary>> VisibleSessions(Actor actor, SigningDocument document, CancellationToken ct) =>
+        (await VisibleSessionData(actor, document, ct)).Select(ToSummary).ToArray();
+
+    private async Task<SigningSessionData[]> VisibleSessionData(Actor actor, SigningDocument document, CancellationToken ct) =>
         (await repository.SessionsAsync(document.Id, ct))
-            .Where(session => document.MayViewDocument || session.CompanySignerId == actor.Id)
-            .Select(ToSummary).ToArray();
+            .Where(session => document.MayViewDocument || session.CompanySignerId == actor.Id).ToArray();
 
     public async Task<(FileMetadata File, Stream Content)> DownloadSigned(Actor actor, string code, Guid id, CancellationToken ct)
     {
@@ -315,7 +327,8 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
 
     private static SigningSummary ToSummary(SigningSessionData s) => new(s.Id, s.Status, s.CompanySignerId, s.CompanySignerName,
         s.CustomerSignerName, s.CustomerSignerEmail, s.SentAt, s.CustomerSignedAt, s.CompanySignedAt, s.ResultAt,
-        s.ExpiresAt, s.Reason, s.SignedFileId, s.Deliveries.Select(m => new SigningMailState(m.Party, m.State, m.Attempts, m.SentAt)).ToArray());
+        s.ExpiresAt, s.Reason, s.SignedFileId, s.Deliveries.Select(m => new SigningMailState(m.Party, m.State, m.Attempts, m.SentAt)).ToArray())
+        { RequestedByName = s.RequestedByName };
 
     private static string Artifact(SigningDocument document, SigningSessionRecord session, string companyCanvas, DateTime now)
     {

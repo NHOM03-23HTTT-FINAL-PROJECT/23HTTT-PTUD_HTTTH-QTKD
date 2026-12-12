@@ -1,3 +1,4 @@
+import { ContractSidebar } from '../components/ContractRelatedRecords';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button, ButtonLink } from '@/components/button/Button';
@@ -10,7 +11,6 @@ import { ROUTES } from '@/constants/routes';
 import { formatDate, formatDateTime, todayIso } from '@/utils/format';
 import { ApiError } from '../api/contractHttp';
 import { renewalsApi, type RenewalDecision, type RenewalProposal } from '../api/renewalsApi';
-import { ContractPerformance } from '../components/ExpiringContractParts';
 import { adjustmentSummary, PROPOSAL_STATUS_BADGE, RENEWAL_HISTORY_LABELS } from '../utils/renewal';
 import './Contracts.css';
 import './Renewal.css';
@@ -172,9 +172,8 @@ export function RenewalProposalPage() {
               <div><dt>Gửi lúc</dt><dd>{p.submittedAt ? formatDateTime(p.submittedAt) : 'Chưa gửi'}</dd></div>
             </dl>
           </section>
-          <ContractPerformance code={p.contractCode} />
         </div>
-        <aside className="contract-layout__side">
+        <ContractSidebar records={{ code: p.contractCode, showLockedVolume: true }}>
           {p.actions.decide && (
             <section className="side-card renewal-decision">
               <h2 className="side-card__title">Quyết định của Trưởng phòng</h2>
@@ -218,7 +217,7 @@ export function RenewalProposalPage() {
               ))}
             </ul>
           </section>
-        </aside>
+        </ContractSidebar>
       </div>
 
       {p.actions.decide && (

@@ -65,7 +65,7 @@ export function CustomerActionsMenu({ customer, canEdit, canSuspend, canReactiva
       to: ROUTES.customerSuspend(customer.code),
       icon: 'pause' as const,
       label: 'Tạm ngưng khách hàng',
-      hint: suspended ? 'Khách hàng đã Tạm ngưng' : 'Ngăn phát sinh giao dịch mới · UC-CUS-03',
+      hint: suspended ? 'Khách hàng đã tạm ngưng' : 'Dừng giao dịch mới',
       tone: 'danger' as const,
       disabled: suspended,
     }] : []),
@@ -73,30 +73,29 @@ export function CustomerActionsMenu({ customer, canEdit, canSuspend, canReactiva
       to: ROUTES.customerReactivate(customer.code),
       icon: 'play' as const,
       label: 'Kích hoạt lại khách hàng',
-      hint: suspended ? 'Cho phép giao dịch trở lại · UC-CUS-04' : 'Chỉ khi khách hàng đang Tạm ngưng',
+      hint: suspended ? 'Cho phép giao dịch trở lại' : 'Chỉ áp dụng khi đang tạm ngưng',
       tone: 'success' as const,
       disabled: !suspended,
     }] : []),
   ];
 
   return (
-    <div ref={rootRef} className="split-button">
-      {canEdit && <Link to={ROUTES.customerEdit(customer.code)} className="btn btn--primary split-button__main">
-        Chỉnh sửa thông tin
+    <div ref={rootRef} className="split-button customer-action-menu">
+      {canEdit && <Link to={ROUTES.customerEdit(customer.code)} className="btn btn--primary">
+        <Icon name="edit" size={16} /> Chỉnh sửa
       </Link>}
-      <button
+      {statusItems.length > 0 && <button
         type="button"
-        className="btn btn--primary split-button__toggle"
+        className="btn btn--ghost btn--icon"
         aria-label="Thao tác khác"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        <Icon name="chevron" />
-      </button>
+        <span aria-hidden="true">⋯</span>
+      </button>}
       {open && (
         <div className="action-menu" role="menu">
-          {canEdit && <MenuLink item={{ to: ROUTES.customerEdit(customer.code), icon: 'edit', label: 'Cập nhật thông tin', hint: 'Sửa thông tin hồ sơ · UC-CUS-02' }} />}
           {/* Chỉ hiện thao tác trạng thái khi phiên hiện tại có quyền tương ứng. */}
           {statusItems.length > 0 && (
             <>

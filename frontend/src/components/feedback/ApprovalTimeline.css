@@ -18,7 +18,7 @@
   position:absolute;
   top:28px;
   bottom:2px;
-  left:13px;
+  inset-inline-start:13px;
   width:2px;
   background:var(--border-default);
 }
@@ -48,8 +48,9 @@
 }
 
 .contract-steps__item--reviewing .contract-steps__marker,.contract-steps__item--pending-accept .contract-steps__marker {
-  border-color:var(--accent);
-  color:var(--accent-strong);
+  border-color:var(--status-success);
+  background:var(--status-success);
+  color:var(--text-on-color);
 }
 
 .contract-steps__item--stopped .contract-steps__marker {
@@ -80,11 +81,14 @@
   flex-wrap:wrap;
   align-items:center;
   justify-content:space-between;
-  gap:8px;
+  gap:4px 8px;
   font-size:14px;
 }
+.contract-steps__head .status-badge { white-space:normal; }
+.contract-steps__head strong { overflow-wrap:anywhere; }
 
 .contract-steps__meta {
+  display: block;
   font-size:12px;
   color:var(--text-secondary);
 }
@@ -103,4 +107,12 @@
 
 .contract-steps--compact .contract-steps__item {
   padding-bottom:12px;
+}
+
+.contract-steps .contract-steps__item:not(:last-child) {
+  padding-bottom:23px;
+}
+
+.contract-steps--compact .contract-steps__item:not(:last-child) {
+  padding-bottom:17px;
 }

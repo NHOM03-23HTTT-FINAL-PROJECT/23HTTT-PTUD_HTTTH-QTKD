@@ -39,13 +39,14 @@ export function OutputPeriodsPage() {
           onChange={id => setParams({ 'trang-thai': id || 'all' }, { replace: true })} />
       </div>
       {periods.length ? <div className="out-table-wrap"><table className="out-table">
-        <thead><tr><th>Kỳ / Hợp đồng</th><th>Khách hàng</th>{manager && <><th>Người chuyển</th><th>Thời gian chuyển</th></>}<th>Trạng thái</th><th>Thao tác</th></tr></thead>
-        <tbody>{periods.map(period => <tr key={period.id}>
-          <td>{formatPeriod(period.billingPeriod)}<small>{period.contractCode}</small></td><td>{period.customer}</td>
+        <thead><tr><th>Hợp đồng</th><th>Khách hàng</th><th>Kỳ</th>{manager && <><th>Người chuyển</th><th>Thời gian chuyển</th></>}<th>Trạng thái</th></tr></thead>
+        <tbody>{periods.map(period => <tr key={period.id} className="data-table__row--clickable" onClick={openPrimaryRowLink}>
+          <td><Link to={ROUTES.outputPeriod(period.id)}>{period.contractCode}</Link></td><td>{period.customer}</td><td>{formatPeriod(period.billingPeriod)}</td>
           {manager && <><td>{period.submittedBy ?? '—'}</td><td>{outputDate(period.submittedAt)}</td></>}
-          <td><PeriodBadge status={period.status} /></td><td><Link to={ROUTES.outputPeriod(period.id)}>{manager && period.status === 'Confirmed' ? 'Xem xét' : 'Xem kỳ'}</Link></td>
+          <td><PeriodBadge status={period.status} /></td>
         </tr>)}</tbody>
       </table></div> : <p>{filter ? 'Không có kỳ sản lượng ở trạng thái đã chọn.' : 'Chưa có kỳ sản lượng trong phạm vi được cấp.'}</p>}
     </Panel>}
   </div>;
 }
+import { openPrimaryRowLink } from '@/components/data-table/rowNavigation';
