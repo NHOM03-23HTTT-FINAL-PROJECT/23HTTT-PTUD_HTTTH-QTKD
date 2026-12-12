@@ -205,6 +205,7 @@ public sealed class DatabaseToolingTests
         var additions = new Dictionary<string, string[]>
         {
             ["department"] = ["code"],
+            ["contract_item"] = ["estimated_quantity"],
             ["user_account"] = ["password_changed_at"],
             ["login_session"] = ["last_activity_at", "logout_token_hash", "remember", "revocation_reason"],
             ["attachment"] = ["change_request_id", "content_type", "file_size", "renewal_proposal_id", "volume_line_id"],
