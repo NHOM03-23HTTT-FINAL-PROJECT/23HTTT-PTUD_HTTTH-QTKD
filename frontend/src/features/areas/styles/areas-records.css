@@ -74,8 +74,6 @@
   color: var(--accent-strong);
 }
 
-/* ---------- Lịch sử biến động khu vực ---------- */
-
 .audit-timeline {
   display: flex;
   flex-direction: column;
@@ -144,34 +142,6 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-
-.audit-timeline__open {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.audit-timeline__open:hover .audit-timeline__title,
-.audit-timeline__open:focus-visible .audit-timeline__title {
-  color: var(--accent-strong);
-}
-
-.area-history-changes {
-  margin-bottom: 8px;
-}
-
-.audit-timeline__reason {
-  color: var(--text-secondary);
-}
-
-/* ---------- Thông tin hồ sơ khu vực ---------- */
 
 .area-map {
   position: relative;
@@ -319,7 +289,27 @@
   color: var(--status-danger);
 }
 
-/* ---------- Sản lượng và xuất báo cáo ---------- */
+.audit-timeline__open {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.audit-timeline__open:hover .audit-timeline__title,
+.audit-timeline__open:focus-visible .audit-timeline__title {
+  color: var(--accent-strong);
+}
+
+.area-history-changes {
+  margin-bottom: 8px;
+}
 
 .area-output-totals {
   display: grid;
@@ -412,6 +402,10 @@
   color: var(--status-warning);
 }
 
+.audit-timeline__reason {
+  color: var(--text-secondary);
+}
+
 .report-formats {
   display: flex;
   flex-direction: column;
@@ -446,8 +440,6 @@
   text-align: right;
   white-space: nowrap;
 }
-
-/* ---------- Bàn giao sản lượng ---------- */
 
 .area-link-button {
   padding: 0;

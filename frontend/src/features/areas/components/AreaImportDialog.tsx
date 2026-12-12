@@ -5,7 +5,6 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ApiError } from '@/features/contracts/api/contractHttp';
-import { formatDateTime } from '@/utils/format';
 import { areaImportApi, type AreaImportCheck, type AreaImportResult } from '../api/areaImportApi';
 
 const MAX_SIZE = 5 * 1024 * 1024;
@@ -238,42 +237,5 @@ export function AreaImportDialog({ onClose, onImported }: AreaImportDialogProps)
       {problem && <Alert tone="danger" title={problem.title}>{problem.message}</Alert>}
       {saveError && <Alert tone="danger" title={saveError.title}>{saveError.message}</Alert>}
     </Dialog>
-  );
-}
-
-/** Kết quả lượt nhập; dòng hợp lệ lúc kiểm tra nhưng lỗi lúc lưu được nêu riêng. */
-export function AreaImportSummary({ result, checked }: { result: AreaImportResult; checked: AreaImportCheck }) {
-  const [reportFailed, setReportFailed] = useState(false);
-  const wasValid = new Set(checked.rows.filter((r) => r.valid).map((r) => r.row));
-  const changed = result.rows.filter((r) => !r.valid && wasValid.has(r.row));
-  const title = `Đã nhập ${result.createdCount} khu vực, ${result.errorCount} dòng lỗi`;
-  const unlocated = result.rows.filter((r) => r.valid && r.note).length;
-  const located = unlocated > 0 ? ` ${unlocated} khu vực chưa có tọa độ vì không tìm được từ địa chỉ, chọn vị trí trên bản đồ ở màn hình sửa khu vực.` : '';
-  const report = (
-    <>
-      <button type="button" className="alert__link" onClick={async () => {
-        setReportFailed(false);
-        try { await areaImportApi.report(result.importCode); }
-        catch { setReportFailed(true); }
-      }}>
-        Tải báo cáo kết quả
-      </button>
-      {reportFailed && <p className="area-inline-error" role="alert">Không tải được báo cáo kết quả. Vui lòng thử lại.</p>}
-    </>
-  );
-  if (changed.length > 0) {
-    const [first] = changed;
-    const more = changed.length > 1 ? ` và ${changed.length - 1} dòng khác` : '';
-    return (
-      <Alert tone="warning" title={title} action={report}>
-        Dòng {first.row} ({first.code}){more} chuyển sang Lỗi vì {first.note?.toLowerCase()}. Các dòng còn hợp lệ vẫn được tạo.{located}
-      </Alert>
-    );
-  }
-  return (
-    <Alert tone="success" title={title} action={report}>
-      Lượt nhập {result.importCode} · {result.fileName} · {result.importedBy} · {formatDateTime(result.importedAt)}. Mỗi khu vực mới có nhật ký
-      "Tạo mới" ghi nguồn là lượt nhập.{located}
-    </Alert>
   );
 }

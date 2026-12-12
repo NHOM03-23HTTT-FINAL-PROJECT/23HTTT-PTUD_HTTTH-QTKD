@@ -51,17 +51,6 @@ public sealed partial class AreasService
                 }).ToList();
     }
 
-    private static ReportFormat ReportFormatOf(string? format) => format?.ToLowerInvariant() switch
-    {
-        "xlsx" => ReportFormat.Xlsx,
-        "pdf" => ReportFormat.Pdf,
-        _ => throw new BusinessException("VALIDATION", 422, new { fieldErrors = new Dictionary<string, string> { ["format"] = "Chọn định dạng .xlsx hoặc .pdf." } }),
-    };
-
-    private static string ContentTypeOf(ReportFormat format) => format == ReportFormat.Pdf
-        ? "application/pdf"
-        : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
     private static bool Matches(string value, string? filter) =>
         string.IsNullOrWhiteSpace(filter) || value.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase);
 
