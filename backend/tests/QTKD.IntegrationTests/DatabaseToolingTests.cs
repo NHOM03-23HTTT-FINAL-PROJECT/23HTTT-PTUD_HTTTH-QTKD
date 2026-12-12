@@ -197,7 +197,8 @@ public sealed class DatabaseToolingTests
         var tables = source["tables"]!.AsObject().ToDictionary(t => t.Key, t => t.Value!.AsArray().Select(c => c!.GetValue<string>()).ToList());
         var entities = Model.GetEntityTypes().ToDictionary(e => e.GetTableName()!);
         Assert.Equal(231, tables.Values.Sum(c => c.Count));
-        Assert.Equal(["area_import", "area_output_source", "contract_appendix_detail", "contract_cancellation_request", "contract_delivery", "contract_non_renewal", "customer_contact", "document_draft", "idempotency_request", "mail_outbox", "output_reconciliation_hold",
+        Assert.Equal(["area_import", "area_output_source", "billing_line_mark", "contract_appendix_detail", "contract_cancellation_request", "contract_delivery",
+            "contract_exit", "contract_exit_file", "contract_exit_task", "contract_non_renewal", "customer_contact", "document_draft", "idempotency_request", "mail_outbox", "output_reconciliation_hold",
             "output_unlock", "output_unlock_evidence", "output_unlock_line", "permission", "price_list_customer_response", "renewal_proposal", "role_definition", "role_permission", "signing_evidence",
             "volume_line_version", "volume_period_version"],
             entities.Keys.Where(t => !tables.ContainsKey(t)).Order().ToArray());
@@ -211,6 +212,7 @@ public sealed class DatabaseToolingTests
             ["volume_line"] = ["area_code_snapshot", "area_name_snapshot", "area_source_id", "area_source_revision", "confirmation_status", "confirmed_at", "confirmed_by",
                 "performed_at", "public_code", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
             ["volume_period"] = ["active_unlock_id", "return_reason", "revision", "submitted_at", "submitted_by", "submitted_revision"],
+            ["payment_statement"] = ["issued_by", "issued_file_id", "issued_file_sha256", "payment_statement_code", "submission_note", "version", "volume_period_version_id", "volume_revision"],
             ["customer"] = ["created_at", "created_by", "customer_code", "flow_revision", "profile_updated_at", "service_groups", "status_basis",
                 "status_confirmed_by", "status_decided_at", "status_decision_id", "status_decision_type", "status_follow_up_plan",
                 "status_reason", "status_review_metadata", "updated_at"],
@@ -224,7 +226,6 @@ public sealed class DatabaseToolingTests
             ["price_list_line"] = ["applied_from", "applied_to", "contract_id", "contract_item_id", "is_open", "tax_rate"],
             ["approval_round"] = ["end_reason", "price_list_id"],
             ["approval_step"] = ["assigned_by"],
-            ["payment_statement"] = ["payment_statement_code", "volume_period_version_id", "volume_revision"],
             ["reconciliation"] = ["customer_contact_name", "customer_email", "customer_result_at", "customer_result_by", "discrepancy_line_ids", "price_checked_by",
                 "price_mismatch_at", "reconcile_note", "volume_requested_at", "volume_requested_by", "volume_revision", "volume_status"],
         };
@@ -239,7 +240,7 @@ public sealed class DatabaseToolingTests
             "price_list.owner_id", "price_list.recipient_contact_id", "price_list.parent_price_list_id", "price_list.appendix_contract_id", "price_list.cancelled_by",
             "price_list_line.contract_item_id", "price_list_line.contract_id", "approval_round.price_list_id", "approval_step.assigned_by",
             "attachment.volume_line_id", "attachment.renewal_proposal_id", "attachment.change_request_id", "volume_line.area_source_id", "volume_line.confirmed_by", "volume_line.recorded_by",
-            "volume_period.submitted_by", "volume_period.active_unlock_id", "payment_statement.volume_period_version_id",
+            "volume_period.submitted_by", "volume_period.active_unlock_id", "payment_statement.volume_period_version_id", "payment_statement.issued_by", "payment_statement.issued_file_id",
             "reconciliation.volume_requested_by", "reconciliation.price_checked_by", "reconciliation.customer_result_by" };
         var fks = source["foreignKeys"]!.AsArray().Select(f => $"{f!["table"]}.{f["column"]}->{f["target"]}").Order().ToArray();
         var actualFks = entities.Where(e => tables.ContainsKey(e.Key)).SelectMany(e => e.Value.GetForeignKeys()

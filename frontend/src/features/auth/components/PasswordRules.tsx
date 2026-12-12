@@ -26,8 +26,9 @@ type PasswordPolicyProps = {
   /**
    * Tiêu chí so với mật khẩu hiện tại. Quên mật khẩu (02.x): chỉ server biết nên "pending" tới khi bị từ chối.
    * Đổi mật khẩu (04.x): người dùng tự nhập mật khẩu hiện tại nên so sánh được ngay.
+   * Bỏ trống khi không có mật khẩu hiện tại, ví dụ mật khẩu tạm của tài khoản mới.
    */
-  notCurrent: { label: string; state: RuleState };
+  notCurrent?: { label: string; state: RuleState };
 };
 
 /** Chính sách mật khẩu với tiêu chí đạt/chưa đạt theo thời gian thực. */
@@ -38,7 +39,7 @@ export function PasswordPolicy({ password, notCurrent }: PasswordPolicyProps) {
       ...rule,
       state: (!password ? 'pending' : checks[rule.id] ? 'pass' : 'fail') as RuleState,
     })),
-    { id: 'notCurrent', ...notCurrent },
+    ...(notCurrent ? [{ id: 'notCurrent' as const, ...notCurrent }] : []),
   ];
 
   return (

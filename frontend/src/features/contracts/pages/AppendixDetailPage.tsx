@@ -132,7 +132,7 @@ export function AppendixDetailPage() {
         <ContractSection title="4. Nội dung điều chỉnh" description="Nội dung sau điều chỉnh thay thế khoản tương ứng của hợp đồng gốc kể từ ngày bắt đầu hiệu lực của phụ lục.">
           {appendix.adjustmentTypes.includes('extension') && <Adjustment title="Gia hạn hợp đồng" before={appendix.originalEndDate ? formatDate(appendix.originalEndDate) : null} after={appendix.newContractEndDate ? formatDate(appendix.newContractEndDate) : null} />}
           {appendix.adjustmentTypes.includes('services') && <div className="appendix-detail__adjustment"><h3>Điều chỉnh dịch vụ và khu vực</h3>{appendix.serviceChanges.length ? appendix.serviceChanges.map((change, index) => <dl className={`contract-summary appendix-detail__service appendix-detail__service--${change.operation}`} key={`${change.serviceCode}-${change.areaCode}-${index}`}>
-            <Summary label="Dịch vụ · khu vực" value={`${change.serviceCode}${change.areaCode ? ` · ${change.areaCode}` : ' · Không gắn khu vực'}`} />
+            <Summary label="Dịch vụ · khu vực" value={`${change.serviceName ?? change.serviceCode}${change.areaCode ? ` · ${change.areaName ?? change.areaCode}` : ' · Không gắn khu vực'}`} />
             <Summary label="Thao tác" value={change.operation === 'add' ? '+ Bổ sung' : '− Loại bỏ'} />
           </dl>) : <p>Chưa có thay đổi dịch vụ.</p>}</div>}
           {appendix.adjustmentTypes.includes('terms') && <Adjustment title="Điều chỉnh điều khoản" before={appendix.termsBefore} after={appendix.termsAfter} />}
@@ -168,7 +168,7 @@ function Adjustment({ title, before, after }: { title: string; before: string | 
 function changeSummary(appendix: AppendixDetail) {
   return appendix.adjustmentTypes.map(type => {
     const label = type === 'other' ? appendix.otherName || ADJUSTMENT_LABELS.other : ADJUSTMENT_LABELS[type];
-    if (type === 'services') return { type, label, lines: appendix.serviceChanges.map(c => `${c.operation === 'add' ? '+ Bổ sung' : '− Loại bỏ'}: ${c.serviceCode}${c.areaCode ? ` · ${c.areaCode}` : ''}`) };
+    if (type === 'services') return { type, label, lines: appendix.serviceChanges.map(c => `${c.operation === 'add' ? '+ Bổ sung' : '− Loại bỏ'}: ${c.serviceName ?? c.serviceCode}${c.areaCode ? ` · ${c.areaName ?? c.areaCode}` : ''}`) };
     const [before, after] = type === 'extension'
       ? [appendix.originalEndDate && formatDate(appendix.originalEndDate), appendix.newContractEndDate && formatDate(appendix.newContractEndDate)]
       : type === 'terms' ? [appendix.termsBefore, appendix.termsAfter] : [appendix.otherBefore, appendix.otherAfter];

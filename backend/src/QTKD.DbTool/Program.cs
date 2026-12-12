@@ -24,6 +24,17 @@ try
 {
     switch (command)
     {
+        case "seed-exit-scenarios":
+        {
+            await using var db = Context();
+            if ((await db.Database.GetPendingMigrationsAsync(ct)).Any())
+                throw new InvalidOperationException("Database còn migration chờ; chưa seed dữ liệu kiểm thử.");
+            var storageRoot = Option("--storage-root") ?? Environment.GetEnvironmentVariable("Storage__Root")
+                ?? Path.GetFullPath("backend/src/QTKD.Api/.data/uploads");
+            await ExitScenarioSeeder.SeedAsync(db, DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)), ct, storageRoot);
+            Console.WriteLine("Seed 5 bộ kiểm thử hủy ngang/chấm dứt hoàn tất; không reset dữ liệu hoặc tài khoản.");
+            return 0;
+        }
         case "seed" when args.Contains("--dry-run"):
         {
             await using var offline = new QtkdDbContext(QtkdPersistence.Options("Host=offline.invalid"));
@@ -89,6 +100,13 @@ catch (InvalidOperationException error) when (error.InnerException is null)
 }
 catch (Exception error)
 {
+    if (command == "seed-exit-scenarios")
+    {
+        var cause = error;
+        while (cause.InnerException is not null) cause = cause.InnerException;
+        if (cause is PostgresException postgres)
+            Console.Error.WriteLine($"Seed constraint failure: SQLSTATE={postgres.SqlState}; constraint={postgres.ConstraintName}; table={postgres.TableName}; column={postgres.ColumnName}");
+    }
     // Raw errors may contain host names, paths or credentials; only a disposable local DB shows them.
     Console.Error.WriteLine(ConnectionDiagnostics.Describe(error));
     if (args.Contains("--disposable-local")) Console.Error.WriteLine(error);

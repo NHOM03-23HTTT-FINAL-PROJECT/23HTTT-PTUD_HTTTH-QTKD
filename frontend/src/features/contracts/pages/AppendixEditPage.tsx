@@ -94,7 +94,9 @@ function EditForm({ initial, options, reload }: { initial: AppendixDetail; optio
   }
   async function save(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (inFlight.current || disabled || serviceBlocked) return;
+    if (inFlight.current || disabled) return;
+    if (!form.dirty) { setFailure({ message: 'Chưa có thay đổi để lưu.', conflict: false }); return; }
+    if (serviceBlocked) { setFailure({ message: 'Danh sách dịch vụ đang áp dụng chưa tải xong hoặc tải lỗi. Chờ tải xong rồi lưu lại.', conflict: false }); return; }
     form.setAttempted(true); form.setServerErrors({}); setFailure(null);
     if (Object.keys(validateAppendixDraft(form.draft)).length) { setFailure({ message: 'Bổ sung hoặc sửa các trường được đánh dấu trước khi lưu.', conflict: false }); focusError(); return; }
     if (form.draft.adjustmentTypes.includes('services')) {
@@ -119,7 +121,7 @@ function EditForm({ initial, options, reload }: { initial: AppendixDetail; optio
   }
   return <>
     <nav className="breadcrumb" aria-label="Đường dẫn" onClick={guardLink}><Link to={ROUTES.contracts}>Hợp đồng</Link><span className="breadcrumb__separator">/</span><Link to={ROUTES.contractDetail(record.parent.code)}>{record.parent.code}</Link><span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">Chỉnh sửa {record.code}</span></nav>
-    <div className="page-header"><div className="page-header__title"><h1>Chỉnh sửa phụ lục <StatusBadge {...badge} /></h1><p>{record.code} · Phiên bản {record.version} · Trường có dấu * là bắt buộc. Mã, loại hồ sơ, người phụ trách, trạng thái và hợp đồng gốc chỉ đọc.</p></div><div className="page-header__actions"><DraftNote draft={autosave} /><Button variant="secondary" disabled={saving || attachmentsBusy} onClick={() => leaveTo(ROUTES.appendixDetail(record.code))}>Hủy</Button><Button type="submit" form={FORM_ID} disabled={disabled || serviceBlocked || !form.dirty}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button></div></div>
+    <div className="page-header"><div className="page-header__title"><h1>Chỉnh sửa phụ lục <StatusBadge {...badge} /></h1><p>{record.code} · Phiên bản {record.version} · Trường có dấu * là bắt buộc. Mã, loại hồ sơ, người phụ trách, trạng thái và hợp đồng gốc chỉ đọc.</p></div><div className="page-header__actions"><DraftNote draft={autosave} /><Button variant="secondary" disabled={saving || attachmentsBusy} onClick={() => leaveTo(ROUTES.appendixDetail(record.code))}>Hủy</Button><Button type="submit" form={FORM_ID} disabled={disabled}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</Button></div></div>
     <DraftBanner draft={autosave} disabled={saving} staleSummary={autosave.stale && ((Object.keys(FIELD_LABELS) as (keyof AppendixDraft)[])
       .filter(key => JSON.stringify(autosave.stale!.values[key]) !== JSON.stringify(original.current[key]))
       .map(key => `${FIELD_LABELS[key]}: ${present(autosave.stale!.values[key], key)}`).join(' · ') || 'không có thay đổi.')} />

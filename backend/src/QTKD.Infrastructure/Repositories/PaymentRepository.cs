@@ -1,18 +1,27 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Contracts;
 using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 using QTKD.Domain.Identity;
 using QTKD.Domain.Notifications;
+using QTKD.Domain.Signatures;
 using QTKD.Infrastructure.Persistence;
+using UserStatus = QTKD.Domain.Identity.UserStatus;
 
 namespace QTKD.Infrastructure.Repositories;
 
 public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity appendices) : IPaymentRepository
 {
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
     private static readonly PaymentStatus[] Processing =
         [PaymentStatus.Draft, PaymentStatus.Calculated, PaymentStatus.Reconciled, PaymentStatus.Submitted, PaymentStatus.Approved,
          PaymentStatus.Signing, PaymentStatus.Signed, PaymentStatus.Revision];
@@ -173,8 +182,10 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         var head = await (from c in db.Contracts.AsNoTracking()
                           from p in db.Set<PriceList>().AsNoTracking().Where(p => p.PriceListId == statement.PriceListId)
                           from u in db.UserAccounts.AsNoTracking().Where(u => u.UserId == statement.CreatedBy)
+                          from issuer in db.UserAccounts.AsNoTracking().Where(u => u.UserId == statement.IssuedBy).DefaultIfEmpty()
                           where c.ContractId == statement.ContractId
-                          select new { c.ContractCode, p.PriceListCode, p.VersionNo, p.EffectiveFrom, u.FullName }).SingleAsync(ct);
+                          select new { c.ContractCode, p.PriceListCode, p.VersionNo, p.EffectiveFrom, u.FullName, IssuedByName = issuer == null ? null : issuer.FullName })
+            .SingleAsync(ct);
         var lines = await (from l in db.Set<PaymentStatementLine>().AsNoTracking()
                            join v in db.Set<VolumeLine>().AsNoTracking() on l.VolumeLineId equals v.VolumeLineId
                            join s in db.Services.AsNoTracking() on v.ServiceId equals s.ServiceId
@@ -184,7 +195,206 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
                            orderby s.ServiceName, v.AreaCodeSnapshot, l.VolumeLineId
                            select new PaymentStatementLineRecord(l, s.ServiceName, v.AreaCodeSnapshot ?? (a == null ? null : a.AreaCode), p.Unit, p.TaxRate))
             .ToListAsync(ct);
-        return new PaymentStatementRecord(statement, head.ContractCode, head.FullName, head.PriceListCode, head.VersionNo, head.EffectiveFrom, lines);
+        return new PaymentStatementRecord(statement, head.ContractCode, head.FullName, head.PriceListCode, head.VersionNo, head.EffectiveFrom, lines, head.IssuedByName);
+    }
+
+    public async Task<PaymentLifecycleData> LifecycleAsync(Guid statementId, bool lockRunningRound, CancellationToken ct)
+    {
+        var statement = await Statements.SingleOrDefaultAsync(s => s.StatementId == statementId, ct);
+        if (statement is null) return PaymentLifecycleData.Empty;
+
+        var reconciliation = await db.Set<Reconciliation>().AsNoTracking()
+            .Where(r => r.StatementId == statementId)
+            .OrderByDescending(r => r.CompletedAt ?? r.SentToCustomerAt ?? r.PriceConfirmedAt ?? r.VolumeConfirmedAt)
+            .FirstOrDefaultAsync(ct);
+
+        var pendingRequest = await db.Set<ChangeRequest>().AsNoTracking()
+            .Where(r => r.RecordType == DocumentRecordType.PaymentStatement
+                        && r.StatementId == statementId
+                        && r.Status == ChangeRequestStatus.Pending)
+            .OrderByDescending(r => r.RequestedAt)
+            .FirstOrDefaultAsync(ct);
+
+        List<ApprovalRound> rounds;
+        List<ApprovalStep> steps;
+        if (lockRunningRound)
+        {
+            rounds = await db.Set<ApprovalRound>().FromSqlInterpolated($"""
+                SELECT * FROM qtkd.approval_round
+                WHERE record_type = 'PaymentStatement' AND payment_statement_id = {statementId}
+                ORDER BY round_no
+                FOR UPDATE
+                """).ToListAsync(ct);
+            var roundIds = rounds.Select(r => r.RoundId).ToList();
+            steps = roundIds.Count == 0
+                ? []
+                : await db.Set<ApprovalStep>()
+                    .Where(s => roundIds.Contains(s.RoundId))
+                    .OrderBy(s => s.StepOrder)
+                    .ToListAsync(ct);
+        }
+        else
+        {
+            rounds = await db.Set<ApprovalRound>().AsNoTracking()
+                .Where(r => r.RecordType == DocumentRecordType.PaymentStatement && r.StatementId == statementId)
+                .OrderBy(r => r.RoundNo)
+                .ToListAsync(ct);
+            var roundIds = rounds.Select(r => r.RoundId).ToList();
+            steps = roundIds.Count == 0
+                ? []
+                : await db.Set<ApprovalStep>().AsNoTracking()
+                    .Where(s => roundIds.Contains(s.RoundId))
+                    .OrderBy(s => s.StepOrder)
+                    .ToListAsync(ct);
+        }
+
+        var original = statement.OriginalStatementId is { } origId
+            ? await Statements.Where(s => s.StatementId == origId)
+                .Select(s => new PaymentStatementRef(s.StatementId, s.Code, s.Status.ToString(), s.IssuedAt))
+                .SingleOrDefaultAsync(ct)
+            : null;
+
+        var adjustedBy = await Statements
+            .Where(s => s.OriginalStatementId == statementId && s.Status == PaymentStatus.Issued)
+            .OrderByDescending(s => s.IssuedAt ?? s.CreatedAt)
+            .Select(s => new PaymentStatementRef(s.StatementId, s.Code, s.Status.ToString(), s.IssuedAt))
+            .ToListAsync(ct);
+
+        var latestSession = await db.Set<SigningSession>().AsNoTracking()
+            .Where(s => s.RecordType == DocumentRecordType.PaymentStatement && s.StatementId == statementId)
+            .OrderByDescending(s => s.ResultAt ?? s.SentAt)
+            .FirstOrDefaultAsync(ct);
+
+        PaymentSigningRecord? signing = null;
+        if (latestSession is not null)
+        {
+            var evidence = await db.Set<SigningEvidence>().AsNoTracking()
+                .SingleOrDefaultAsync(e => e.SigningSessionId == latestSession.SigningSessionId, ct);
+            var companySigner = await db.UserAccounts.AsNoTracking()
+                .Where(u => u.UserId == latestSession.CompanySignerId)
+                .Select(u => new { u.FullName, u.CompanyEmail })
+                .SingleOrDefaultAsync(ct);
+            FileMetadata? signedFile = null;
+            if (latestSession.SignedFileId is { } fileId)
+            {
+                var att = await db.Set<Attachment>().AsNoTracking()
+                    .SingleOrDefaultAsync(a => a.AttachmentId == fileId && a.StatementId == statementId, ct);
+                if (att is not null)
+                {
+                    signedFile = new FileMetadata(att.AttachmentId, att.FileName, att.FileSize,
+                        string.IsNullOrWhiteSpace(att.ContentType) ? "application/pdf" : att.ContentType, att.FilePath);
+                }
+            }
+            signing = new PaymentSigningRecord(
+                latestSession,
+                evidence?.CompanySignerName ?? companySigner?.FullName ?? "Đại diện công ty",
+                evidence?.CompanySignerEmail ?? companySigner?.CompanyEmail,
+                evidence,
+                signedFile);
+        }
+
+        var issueDelivery = await db.Set<MailOutbox>().AsNoTracking()
+            .Where(m => m.RecordType == DocumentRecordType.PaymentStatement
+                        && m.PaymentStatementId == statementId
+                        && m.Purpose == "PaymentIssued")
+            .OrderByDescending(m => m.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        FileMetadata? issuedFile = null;
+        if (statement.IssuedFileId is { } pfId)
+        {
+            issuedFile = await StatementFileAsync(statementId, pfId, ct);
+        }
+
+        var customerEmail = await (from c in db.Contracts.AsNoTracking()
+                                   join cu in db.Set<Customer>().AsNoTracking() on c.CustomerId equals cu.CustomerId
+                                   where c.ContractId == statement.ContractId
+                                   select cu.Email).SingleOrDefaultAsync(ct);
+
+        var userIds = rounds.Select(r => r.SubmittedBy)
+            .Concat(steps.SelectMany(s => new[] { s.AssigneeId, s.AssignedBy, s.DecidedBy }).OfType<Guid>())
+            .Concat(new[] { reconciliation?.VolumeConfirmedBy, pendingRequest?.RequestedBy }.OfType<Guid>())
+            .Distinct()
+            .ToList();
+
+        var userNames = userIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.UserAccounts.AsNoTracking()
+                .Where(u => userIds.Contains(u.UserId))
+                .ToDictionaryAsync(u => u.UserId, u => u.FullName, ct);
+
+        var volumeByName = reconciliation?.VolumeConfirmedBy is { } vId ? userNames.GetValueOrDefault(vId) : null;
+        var reqByName = pendingRequest is not null ? userNames.GetValueOrDefault(pendingRequest.RequestedBy) : null;
+
+        return new PaymentLifecycleData(
+            reconciliation,
+            volumeByName,
+            pendingRequest,
+            reqByName,
+            rounds,
+            steps,
+            userNames,
+            original,
+            adjustedBy,
+            signing,
+            issueDelivery,
+            customerEmail,
+            issuedFile);
+    }
+
+    public async Task<PaymentDepartmentManager?> ActiveDepartmentManagerAsync(string departmentCode, CancellationToken ct) =>
+        await (from d in db.Set<Department>().AsNoTracking()
+               join u in db.UserAccounts.AsNoTracking() on d.ManagerId equals u.UserId
+               where d.Code == departmentCode && u.Status == UserStatus.Active && !u.MustChangePassword
+               select new PaymentDepartmentManager(u.UserId, u.FullName, d.Code))
+            .SingleOrDefaultAsync(ct);
+
+    public async Task<PaymentApprovalInboxPage> ApprovalInboxAsync(Guid actorId, bool done, CancellationToken ct)
+    {
+        var baseQuery =
+            from step in db.Set<ApprovalStep>().AsNoTracking()
+            join round in db.Set<ApprovalRound>().AsNoTracking() on step.RoundId equals round.RoundId
+            join stmt in Statements on round.StatementId equals stmt.StatementId
+            join contract in db.Contracts.AsNoTracking() on stmt.ContractId equals contract.ContractId
+            join submitter in db.UserAccounts.AsNoTracking() on round.SubmittedBy equals submitter.UserId
+            where round.RecordType == DocumentRecordType.PaymentStatement && step.AssigneeId == actorId
+            select new { Step = step, Round = round, Stmt = stmt, contract.ContractCode, SubmitterName = submitter.FullName };
+
+        var pendingPredicate = baseQuery.Where(x =>
+            x.Round.Result == ApprovalResult.Running
+            && x.Stmt.Status == PaymentStatus.Submitted
+            && (x.Step.StepStatus == ApprovalStepStatus.Pending || x.Step.StepStatus == ApprovalStepStatus.Reviewing));
+
+        var processedPredicate = baseQuery.Where(x => x.Step.StepStatus == ApprovalStepStatus.Completed);
+
+        var pendingCount = await pendingPredicate.CountAsync(ct);
+        var processedCount = await processedPredicate.CountAsync(ct);
+
+        var rows = done
+            ? await processedPredicate.OrderByDescending(x => x.Step.DecidedAt ?? x.Round.SubmittedAt).ToListAsync(ct)
+            : await pendingPredicate.OrderBy(x => x.Step.AssignedAt ?? x.Round.SubmittedAt).ToListAsync(ct);
+
+        var items = rows.Select(x => new PaymentApprovalInboxItem(
+            x.Stmt.StatementId,
+            x.Stmt.Code,
+            x.Stmt.CustomerNameSnapshot,
+            x.ContractCode,
+            x.Stmt.BillingPeriod,
+            x.Stmt.TotalAmount,
+            x.Stmt.Status.ToString(),
+            x.Round.RoundId,
+            x.Round.RoundNo,
+            x.Step.StepId,
+            x.Step.StepOrder,
+            x.Step.StepName,
+            x.Step.StepStatus.ToString(),
+            x.Step.Decision?.ToString(),
+            x.Step.AssignedAt,
+            x.Step.DecidedAt,
+            x.SubmitterName,
+            x.Round.SubmittedAt)).ToList();
+
+        return new PaymentApprovalInboxPage(items, pendingCount, processedCount);
     }
 
     public Task<string?> ApprovedRevisionAsync(Guid statementId, CancellationToken ct) =>
@@ -208,6 +418,93 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
             NotificationId = Guid.NewGuid(), RecipientId = recipient, RecordType = RecordType.Contract, RecordId = contractId,
             Content = text, SendStatus = SendStatus.Pending, CreatedAt = now, SourceEventKey = key,
         });
+    }
+
+    public void AddApprovalRound(ApprovalRound round, IReadOnlyList<ApprovalStep> steps)
+    {
+        db.Set<ApprovalRound>().Add(round);
+        db.Set<ApprovalStep>().AddRange(steps);
+    }
+
+    public void NotifyStatement(Guid recipientId, Guid statementId, string content, DateTime now, string? sourceEventKey = null) =>
+        db.Notifications.Add(new Notification
+        {
+            NotificationId = Guid.NewGuid(),
+            RecipientId = recipientId,
+            RecordType = RecordType.PaymentStatement,
+            RecordId = statementId,
+            Content = content,
+            SendStatus = SendStatus.Pending,
+            CreatedAt = now,
+            SourceEventKey = sourceEventKey,
+        });
+
+    public void AddIssueOutbox(MailOutbox mail) => db.Set<MailOutbox>().Add(mail);
+
+    public async Task<MailOutbox?> LatestIssueOutboxAsync(Guid statementId, bool forUpdate, CancellationToken ct)
+    {
+        if (forUpdate)
+        {
+            return (await db.Set<MailOutbox>().FromSqlInterpolated($"""
+                SELECT * FROM qtkd.mail_outbox
+                WHERE record_type = 'PaymentStatement' AND payment_statement_id = {statementId} AND purpose = 'PaymentIssued'
+                ORDER BY created_at DESC
+                LIMIT 1
+                FOR UPDATE
+                """).ToListAsync(ct)).SingleOrDefault();
+        }
+
+        return await db.Set<MailOutbox>()
+            .Where(m => m.RecordType == DocumentRecordType.PaymentStatement
+                        && m.PaymentStatementId == statementId
+                        && m.Purpose == "PaymentIssued")
+            .OrderByDescending(m => m.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<FileMetadata?> StatementFileAsync(Guid statementId, Guid fileId, CancellationToken ct)
+    {
+        var att = await db.Set<Attachment>().AsNoTracking()
+            .SingleOrDefaultAsync(a => a.AttachmentId == fileId
+                                       && a.RecordType == DocumentRecordType.PaymentStatement
+                                       && a.StatementId == statementId, ct);
+        return att is null
+            ? null
+            : new FileMetadata(att.AttachmentId, att.FileName, att.FileSize,
+                string.IsNullOrWhiteSpace(att.ContentType) ? "application/pdf" : att.ContentType, att.FilePath);
+    }
+
+    public async Task DeliverIssueOutboxAsync(Guid statementId, Guid outboxId, Func<MailOutbox, CancellationToken, Task> deliver, DateTime now, CancellationToken ct, Guid? retryActorId = null)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        db.ChangeTracker.Clear();
+        var outbox = (await db.Set<MailOutbox>().FromSqlInterpolated($"""
+            SELECT * FROM qtkd.mail_outbox
+            WHERE mail_outbox_id = {outboxId} AND record_type = 'PaymentStatement' AND payment_statement_id = {statementId} AND purpose = 'PaymentIssued'
+            FOR UPDATE
+            """).ToListAsync(ct)).SingleOrDefault();
+        if (outbox is null || outbox.State is "Sent" or "Cancelled")
+        {
+            await tx.CommitAsync(ct);
+            return;
+        }
+
+        await deliver(outbox, ct);
+        if (retryActorId is { } actorId)
+        {
+            AddHistory(
+                statementId,
+                actorId,
+                "PAYMENT_ISSUE_DELIVERY_RETRY",
+                PaymentStatus.Issued,
+                PaymentStatus.Issued,
+                $"Gửi lại bản phát hành tới {outbox.Recipient}: {outbox.State}",
+                null,
+                JsonSerializer.Serialize(new { outboxId = outbox.Id, state = outbox.State, attempts = outbox.Attempts }, WebJson));
+        }
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     public void Add(PaymentStatement statement, IReadOnlyList<PaymentStatementLine> lines)
@@ -338,8 +635,82 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 
+    public async Task<JsonObject> IdempotentAsync(Actor actor, string operation, string key, object payload,
+        Func<Task<JsonObject>> action, CancellationToken ct)
+    {
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload, WebJson))));
+        while (true)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var stored = await db.Set<IdempotencyRequest>().AsNoTracking()
+                .SingleOrDefaultAsync(r => r.ActorId == actor.Id && r.Operation == operation && r.Key == key, ct);
+            if (stored is not null)
+            {
+                if (stored.Fingerprint != fingerprint)
+                {
+                    throw new BusinessException("IDEMPOTENCY_CONFLICT", 409, new
+                    {
+                        message = "Khóa chống gửi lặp đã được dùng cho nội dung yêu cầu khác.",
+                    });
+                }
+
+                var response = JsonNode.Parse(stored.Response)!.AsObject();
+                response["replayed"] = true;
+                await tx.CommitAsync(ct);
+                return response;
+            }
+
+            var request = new IdempotencyRequest
+            {
+                ActorId = actor.Id,
+                Operation = operation,
+                Key = key,
+                Fingerprint = fingerprint,
+                Response = "{}",
+            };
+            db.Add(request);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                await tx.RollbackAsync(ct);
+                db.ChangeTracker.Clear();
+                continue;
+            }
+
+            try
+            {
+                var result = await action();
+                request.Response = result.ToJsonString();
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return result;
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { ConstraintName: "round_one_running_payment" })
+            {
+                await tx.RollbackAsync(ct);
+                db.ChangeTracker.Clear();
+                throw new BusinessException("PAYMENT_ALREADY_SUBMITTED", 409, new
+                {
+                    message = "Bảng thanh toán đang có một lượt phê duyệt chưa kết thúc.",
+                });
+            }
+            catch
+            {
+                await tx.RollbackAsync(ct);
+                db.ChangeTracker.Clear();
+                throw;
+            }
+        }
+    }
+
     public async Task<T> WriteAsync<T>(Func<Task<T>> operation, CancellationToken ct)
     {
+        if (db.Database.CurrentTransaction is not null)
+            return await operation();
+
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         try
         {

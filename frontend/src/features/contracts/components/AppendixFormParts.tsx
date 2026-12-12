@@ -20,6 +20,8 @@ export type AppendixFormFieldsProps = {
   setField: <K extends keyof AppendixDraft>(field: K, value: AppendixDraft[K]) => void;
   onServiceOptionsStateChange?: (state: AppendixServiceOptionsState) => void;
 };
+const nextDay = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+
 export function AppendixFormFields({ draft, original, options, errors, disabled, editingCode, setField, onServiceOptionsStateChange }: AppendixFormFieldsProps) {
   const changed = (key: keyof AppendixDraft) => !!original && JSON.stringify(draft[key]) !== JSON.stringify(original[key]);
   const has = (type: AppendixDraft['adjustmentTypes'][number]) => draft.adjustmentTypes.includes(type);
@@ -72,8 +74,8 @@ export function AppendixFormFields({ draft, original, options, errors, disabled,
     <ContractSection title="2. Thông tin phụ lục" description="Người tạo được ghi nhận là người phụ trách phụ lục.">
       <InputField label="Tên phụ lục" required maxLength={500} value={draft.title} error={errors.title} changed={changed('title')} disabled={disabled} placeholder="Nhập tên phụ lục" onChange={e => setField('title', e.target.value)} />
       <div className="contract-grid">
-        <InputField label="Ngày bắt đầu hiệu lực" required type="date" value={draft.effectiveFrom} error={errors.effectiveFrom} changed={changed('effectiveFrom')} disabled={disabled} onChange={e => setField('effectiveFrom', e.target.value)} />
-        <InputField label="Ngày kết thúc áp dụng (nếu có)" type="date" value={draft.applicableUntil ?? ''} error={errors.applicableUntil} changed={changed('applicableUntil')} disabled={disabled} onChange={e => setField('applicableUntil', e.target.value || null)} />
+        <InputField label="Ngày bắt đầu hiệu lực" required type="date" min={parent.effectiveFrom} value={draft.effectiveFrom} error={errors.effectiveFrom} changed={changed('effectiveFrom')} disabled={disabled} onChange={e => setField('effectiveFrom', e.target.value)} />
+        <InputField label="Ngày kết thúc áp dụng (nếu có)" type="date" min={draft.effectiveFrom || undefined} value={draft.applicableUntil ?? ''} error={errors.applicableUntil} changed={changed('applicableUntil')} disabled={disabled} onChange={e => setField('applicableUntil', e.target.value || null)} />
       </div>
       <TextAreaField label="Lý do lập phụ lục" required rows={3} maxLength={4000} value={draft.reason} error={errors.reason} changed={changed('reason')} disabled={disabled} placeholder="Nhập lý do lập phụ lục" onChange={e => setField('reason', e.target.value)} />
     </ContractSection>
@@ -93,7 +95,7 @@ export function AppendixFormFields({ draft, original, options, errors, disabled,
       {!draft.adjustmentTypes.length && <p className="field__hint">Chọn loại điều chỉnh để nhập nội dung phụ lục.</p>}
       {has('extension') && <div className="appendix-adjustment"><h3>Gia hạn hợp đồng</h3><div className="contract-grid">
         <SelectField label="Mốc kết thúc cần gia hạn" required value={draft.extensionBaseEndDate ?? ''} placeholder="Chọn mốc kết thúc cần gia hạn" options={[{ value: extensionBase.value, label: `${formatDate(extensionBase.value)}${extensionBase.reservationCode ? ` · sau ${extensionBase.reservationCode}` : ' · hiệu lực hiện hành'}` }]} error={errors.extensionBaseEndDate} changed={changed('extensionBaseEndDate')} disabled={disabled} onChange={value => setField('extensionBaseEndDate', value || null)} />
-        <InputField label="Ngày kết thúc mới" type="date" required value={draft.newContractEndDate ?? ''} error={errors.newContractEndDate} changed={changed('newContractEndDate')} disabled={disabled} onChange={e => setField('newContractEndDate', e.target.value || null)} />
+        <InputField label="Ngày kết thúc mới" type="date" required min={draft.extensionBaseEndDate ? nextDay(draft.extensionBaseEndDate) : undefined} value={draft.newContractEndDate ?? ''} error={errors.newContractEndDate} changed={changed('newContractEndDate')} disabled={disabled} onChange={e => setField('newContractEndDate', e.target.value || null)} />
       </div><p className="field__hint">Mốc gia hạn bao gồm chuỗi phụ lục đang giữ chỗ, kể cả Nháp. Hệ thống kiểm tra lại xung đột khi lưu.</p></div>}
       {has('services') && <div className="appendix-adjustment"><h3>Điều chỉnh dịch vụ và khu vực {changed('serviceChanges') && <ChangedTag />}</h3>
         <p className="field__hint">Dịch vụ đang áp dụng tại ngày {formatDate(baselineAt)}. Chỉ loại bỏ cặp dịch vụ và khu vực có trong danh sách này.</p>
@@ -113,8 +115,8 @@ export function AppendixFormFields({ draft, original, options, errors, disabled,
           const rowDisabled = disabled || baselineLoading || !!baselineError;
           return <div className="appendix-service-row" key={index}>
             <SelectField label={`Thao tác ${index + 1}`} placeholder="Chọn thao tác" options={[{ value: 'add', label: 'Bổ sung' }, { value: 'remove', label: 'Loại bỏ' }]} value={row.operation} disabled={rowDisabled} onChange={operation => { if (operation) changeOperation(index, operation as 'add' | 'remove'); }} />
-            <SelectField label={`Dịch vụ ${index + 1}`} required placeholder="Chọn dịch vụ" options={serviceChoices} value={row.serviceCode} disabled={rowDisabled} onChange={serviceCode => updateRow(index, { serviceCode, areaCode: null })} />
-            <SelectField label={`Khu vực thực hiện ${index + 1}`} required={!choices.allowNoArea} placeholder={choices.allowNoArea ? 'Không chọn khu vực' : 'Chọn khu vực'} options={areaChoices} value={row.areaCode ?? ''} disabled={rowDisabled || !row.serviceCode} onChange={areaCode => updateRow(index, { areaCode: areaCode || null })} />
+            <SelectField label={`Dịch vụ ${index + 1}`} required placeholder="Chọn dịch vụ" options={serviceChoices} value={row.serviceCode} disabled={rowDisabled} error={errors.serviceChanges && !row.serviceCode ? 'Chọn dịch vụ.' : undefined} onChange={serviceCode => updateRow(index, { serviceCode, areaCode: null })} />
+            <SelectField label={`Khu vực thực hiện ${index + 1}`} required={!choices.allowNoArea} placeholder={choices.allowNoArea ? 'Không chọn khu vực' : 'Chọn khu vực'} options={areaChoices} value={row.areaCode ?? ''} error={errors.serviceChanges && row.serviceCode && !choices.allowNoArea && !row.areaCode ? 'Chọn khu vực.' : undefined} disabled={rowDisabled || !row.serviceCode} onChange={areaCode => updateRow(index, { areaCode: areaCode || null })} />
             <button type="button" className="contract-icon-button" disabled={disabled} aria-label={`Xóa thay đổi dịch vụ ${index + 1}`} onClick={() => setField('serviceChanges', draft.serviceChanges.filter((_, i) => i !== index))}><Icon name="x" size={16} /></button>
           </div>;
         })}
@@ -128,8 +130,8 @@ export function AppendixFormFields({ draft, original, options, errors, disabled,
       {has('other') && <div className="appendix-adjustment"><h3>Điều chỉnh khác</h3>
         <InputField label="Tên nội dung điều chỉnh" required maxLength={500} value={draft.otherName ?? ''} disabled={disabled} error={errors.otherName} changed={changed('otherName')} onChange={e => setField('otherName', e.target.value)} />
         <div className="contract-grid">
-          <TextAreaField label="Nội dung khác trước điều chỉnh (nếu có)" rows={5} maxLength={100000} value={draft.otherBefore ?? ''} disabled={disabled} error={errors.otherBefore} changed={changed('otherBefore')} onChange={e => setField('otherBefore', e.target.value)} />
-          <TextAreaField label="Nội dung khác sau điều chỉnh" required rows={5} maxLength={100000} value={draft.otherAfter ?? ''} disabled={disabled} error={errors.otherAfter} changed={changed('otherAfter')} onChange={e => setField('otherAfter', e.target.value)} />
+          <TextAreaField label="Nội dung trước điều chỉnh (nếu có)" rows={5} maxLength={100000} value={draft.otherBefore ?? ''} disabled={disabled} error={errors.otherBefore} changed={changed('otherBefore')} onChange={e => setField('otherBefore', e.target.value)} />
+          <TextAreaField label="Nội dung sau điều chỉnh" required rows={5} maxLength={100000} value={draft.otherAfter ?? ''} disabled={disabled} error={errors.otherAfter} changed={changed('otherAfter')} onChange={e => setField('otherAfter', e.target.value)} />
         </div>
       </div>}
     </ContractSection>

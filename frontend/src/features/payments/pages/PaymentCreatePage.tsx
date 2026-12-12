@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { useToast } from '@/components/feedback/Toast';
@@ -25,10 +25,27 @@ export function PaymentCreatePage() {
   const [check, setCheck] = useState<PaymentCheckResult>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [params] = useSearchParams();
+  const handoff = useRef(false);
+  const [handoffMissing, setHandoffMissing] = useState(false);
 
   const customers = [...new Map(contracts.map((c) => [c.customerId, c])).values()];
   const customerContracts = contracts.filter((c) => c.customerId === customerId);
   const contract = contracts.find((c) => c.contractId === contractId);
+
+  useEffect(() => {
+    const wanted = params.get('contract');
+    if (!wanted || !options.result || handoff.current) return;
+    handoff.current = true;
+    const target = options.result.contracts.find((c) => c.contractId === wanted);
+    const wantedPeriod = params.get('period') ?? '';
+    if (!target) { setHandoffMissing(true); return; }
+    setCustomerId(target.customerId);
+    setContractId(target.contractId);
+    if (!target.periods.includes(wantedPeriod)) { setHandoffMissing(true); return; }
+    setPeriod(wantedPeriod);
+    void run(async () => setCheck(await paymentsApi.check(target.contractId, wantedPeriod)));
+  }, [options.result, params]);
 
   function choose(next: { customerId?: string; contractId?: string; period?: string }) {
     if (next.customerId !== undefined) { setCustomerId(next.customerId); setContractId(''); setPeriod(''); }
@@ -93,6 +110,12 @@ export function PaymentCreatePage() {
         {options.result && contracts.length === 0 && <p className="pay-empty">Hiện không có hợp đồng nào có kỳ đủ điều kiện lập bảng thanh toán.</p>}
         {busy && !check && <p role="status">Đang tải dữ liệu nguồn…</p>}
       </PaymentCard>
+
+      {handoffMissing && (
+        <Alert tone="warning" title="Chưa chọn sẵn được hợp đồng và kỳ từ hồ sơ tính phí">
+          Hợp đồng hoặc kỳ đã chọn chưa đủ điều kiện lập bảng (kỳ chưa khóa sản lượng, thiếu đơn giá hoặc đã có bảng thanh toán). Vui lòng chọn lại.
+        </Alert>
+      )}
 
       {error && (
         <Alert tone="danger" title="Chưa lập được bảng thanh toán"

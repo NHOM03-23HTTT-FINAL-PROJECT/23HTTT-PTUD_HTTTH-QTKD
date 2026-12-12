@@ -52,7 +52,10 @@ public sealed class ContractApprovalService(IContractApprovalEngine engine, IIde
         if (!InScope(actor, d)) throw new ReviewFailure(403, "FORBIDDEN");
         if (request.RoundId != d.RoundId || d.RoundResult != "in-progress") throw new ReviewFailure(409, "STEP_DONE");
         if (request.ViewedVersion != d.Version || d.Version != d.SubmittedVersion) throw new ReviewFailure(409, "VERSION_MISMATCH");
-        if (new[] { "sales", "legal", "board" }.Any(key => d.Steps.Count(s => s.Key == key) != 1)
+        // Exit documents were already reviewed by every department, so only the board approves them.
+        var exit = d.DocumentType == "exit";
+        if (exit ? d.Steps.Count != 1 || d.Steps[0].Key != "board"
+            : new[] { "sales", "legal", "board" }.Any(key => d.Steps.Count(s => s.Key == key) != 1)
             || d.Steps.Single(s => s.Key == "sales").Order >= d.Steps.Single(s => s.Key == "legal").Order
             || d.Steps.Single(s => s.Key == "legal").Order >= d.Steps.Single(s => s.Key == "board").Order
             || d.Steps.Max(s => s.Order) != d.Steps.Single(s => s.Key == "board").Order)
@@ -60,11 +63,12 @@ public sealed class ContractApprovalService(IContractApprovalEngine engine, IIde
         var step = d.Steps.SingleOrDefault(s => s.Id == request.StepId && s.Key == request.Step)
             ?? throw new ReviewFailure(409, "STEP_NOT_READY");
         if (step.AssigneeId != actor.Id) throw new ReviewFailure(403, "NOT_ASSIGNEE");
+        if (exit && decision == "revision") throw new ReviewFailure(400, "VALIDATION");
         if (d.DocumentType == "appendix" && d.Appendix is null && (step.Key == "sales" ? decision is not null : decision == "approve"))
             throw new ReviewFailure(409, "APPENDIX_PARENT_UNAVAILABLE");
         if (decision == "approve" && d.Appendix?.Parent.Status is not (null or "approved" or "signed" or "active"))
             throw new ReviewFailure(409, "PARENT_STATUS");
-        var predecessors = step.Key switch { "legal" => new[] { "sales" }, "board" => new[] { "sales", "legal" }, _ => Array.Empty<string>() };
+        var predecessors = step.Key switch { "legal" => new[] { "sales" }, "board" when !exit => new[] { "sales", "legal" }, _ => Array.Empty<string>() };
         if (predecessors.Any(key => !d.Steps.Any(s => s.Key == key && s.Order < step.Order))
             || d.Steps.Any(s => s.Order < step.Order && (s.State != "done" || s.Decision != "approve" || s.ReviewedVersion != d.SubmittedVersion)))
             throw new ReviewFailure(409, "STEP_NOT_READY");

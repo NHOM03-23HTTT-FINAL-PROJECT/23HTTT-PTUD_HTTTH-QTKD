@@ -1,11 +1,13 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 using QTKD.Domain.Notifications;
+using QTKD.Infrastructure.Payments;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Infrastructure.Repositories;
 using UserAccount = QTKD.Domain.Identity.UserAccount;
@@ -47,7 +49,8 @@ public sealed partial class PaymentCancellationRepositoryTests : IDisposable
             SentBy = accountant, SentAt = DateTime.UnixEpoch });
         db.Add(new MailOutbox { Id = Guid.NewGuid(), RecordType = DocumentRecordType.PaymentStatement, PaymentStatementId = signing, SigningSessionId = session,
             Recipient = "k@example.invalid", Body = "invite", State = "Pending", NextAttemptAt = DateTime.UnixEpoch, CreatedAt = DateTime.UnixEpoch });
-        db.Add(new Reconciliation { ReconciliationId = Guid.NewGuid(), StatementId = signing, SentToCustomerAt = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc) });
+        db.Add(new Reconciliation { ReconciliationId = Guid.NewGuid(), StatementId = signing, SentToCustomerAt = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+            CustomerContactName = "Chị Lan", CustomerEmail = "lan@khach.invalid" });
         db.SaveChanges(); db.ChangeTracker.Clear();
     }
 
@@ -189,5 +192,60 @@ public sealed partial class PaymentCancellationRepositoryTests : IDisposable
         Assert.Equal(SigningStatus.Signing, (await db.Set<SigningSession>().SingleAsync(s => s.SigningSessionId == session)).Status);
         Assert.Contains(db.Notifications, n => n.RecipientId == accountant && n.Content == $"Đề nghị hủy bảng thanh toán {Code} không được chấp thuận. Ý kiến: Chưa đủ căn cứ");
         Assert.Empty(await repository.PendingAsync(default));
+        Assert.False(await db.Set<MailOutbox>().AnyAsync(m => m.Purpose == PaymentCancellationRepository.CustomerNotice));
+    }
+
+    [Fact]
+    public async Task Approval_emails_the_customer_only_when_the_figures_were_sent()
+    {
+        var repository = Repository();
+        var sent = (await repository.RequestAsync(Accountant, signing, Open, Code, "Khách chấm dứt", default))!.Value;
+        var unsent = (await repository.RequestAsync(Accountant, submitted, Open, "HD-001 kỳ 2026-10", "Sai kỳ", default))!.Value;
+        Assert.True(await repository.DecideAsync(Member, signing, sent, Open, true, Code, "Đồng ý", default));
+        Assert.True(await repository.DecideAsync(Member, submitted, unsent, Open, true, "HD-001 kỳ 2026-10", "Đồng ý", default));
+        db.ChangeTracker.Clear();
+
+        var notice = await db.Set<MailOutbox>().SingleAsync(m => m.Purpose == PaymentCancellationRepository.CustomerNotice);
+        Assert.Equal((signing, "lan@khach.invalid", "customer", "Pending"), (notice.PaymentStatementId!.Value, notice.Recipient, notice.Party, notice.State));
+        Assert.Equal($"Hủy bảng thanh toán BTT-{signing:N} · kỳ 10/2026", notice.Subject);
+        Assert.StartsWith("Kính gửi Chị Lan,", notice.Body);
+    }
+
+    [Fact]
+    public async Task Notice_worker_sends_due_emails_and_backs_off_after_a_failure()
+    {
+        var repository = Repository();
+        var request = (await repository.RequestAsync(Accountant, signing, Open, Code, "Khách chấm dứt", default))!.Value;
+        await repository.DecideAsync(Member, signing, request, Open, true, Code, "Đồng ý", default);
+        db.ChangeTracker.Clear();
+        var worker = new PaymentNoticeWorker(null!, TimeProvider.System, NullLogger<PaymentNoticeWorker>.Instance);
+
+        var failing = new Mail(fail: true);
+        await worker.DeliverDue(db, failing, default);
+        db.ChangeTracker.Clear();
+        var notice = await db.Set<MailOutbox>().SingleAsync(m => m.Purpose == PaymentCancellationRepository.CustomerNotice);
+        Assert.Equal(("Failed", 1), (notice.State, notice.Attempts));
+        Assert.True(notice.NextAttemptAt > DateTime.UtcNow);
+
+        notice.NextAttemptAt = DateTime.UnixEpoch;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var working = new Mail(fail: false);
+        await worker.DeliverDue(db, working, default);
+        await worker.DeliverDue(db, working, default);
+        db.ChangeTracker.Clear();
+        Assert.Equal("Sent", (await db.Set<MailOutbox>().SingleAsync(m => m.Id == notice.Id)).State);
+        Assert.Equal(["lan@khach.invalid"], working.Recipients);
+    }
+
+    private sealed class Mail(bool fail) : IPriceMailSender
+    {
+        public List<string> Recipients { get; } = [];
+        public Task Send(string recipient, string subject, string body, string htmlBody, string attachmentName, byte[] attachment, CancellationToken ct)
+        {
+            if (fail) throw new InvalidOperationException("smtp down");
+            Recipients.Add(recipient);
+            return Task.CompletedTask;
+        }
     }
 }

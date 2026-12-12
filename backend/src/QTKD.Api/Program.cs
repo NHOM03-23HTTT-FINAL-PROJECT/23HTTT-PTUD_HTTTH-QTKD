@@ -64,6 +64,7 @@ builder.Services.AddSingleton<PasswordRecoveryQueue>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PasswordRecoveryQueue>());
 builder.Services.AddAuthOpenApi();
 builder.Services.AddOutputsOpenApi();
+builder.Services.AddPaymentsOpenApi();
 builder.Services.AddScoped<ContractApprovalService>();
 builder.Services.AddSingleton<WorkflowEngine>();
 builder.Services.AddScoped<ContractCoordinationService>();
@@ -147,6 +148,7 @@ builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<QTKD.Application.Features.Contracts.Renewals.ContractRenewalService>();
 builder.Services.AddScoped<ContractWithdrawalService>();
 builder.Services.AddScoped<AppendixService>();
+builder.Services.AddScoped<QTKD.Application.Features.ContractExits.ContractExitService>();
 builder.Services.AddScoped<QTKD.Application.Features.Drafts.DocumentDraftService>();
 builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, ContractDraftScope>();
 builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, QTKD.Application.Features.Areas.AreaDraftScope>();
@@ -155,12 +157,14 @@ builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, QTKD.Ap
 builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, QTKD.Application.Features.Outputs.OutputDraftScope>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceListService>();
 builder.Services.AddScoped<IOutputRepository, OutputRepository>();
+builder.Services.AddScoped<QTKD.Application.Features.ContractExits.IContractExitBasis, ContractExitBasisRepository>();
 builder.Services.AddScoped<QTKD.Application.Features.Outputs.OutputService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceConfirmationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentCancellationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceApprovalService>();
 builder.Services.AddSingleton<QTKD.Application.Common.Interfaces.IPriceMailSender, QTKD.Infrastructure.Signatures.PriceMailSender>();
 builder.Services.AddScoped<EffectiveContractService>();
+builder.Services.AddScoped<BillingDossierService>();
 builder.Services.AddScoped<ContractVolumeService>();
 builder.Services.AddScoped<SigningService>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Signing").Get<SigningOptions>() ?? new SigningOptions());
@@ -180,6 +184,7 @@ if (!builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddHostedService<SigningMailWorker>();
     builder.Services.AddHostedService<ContractLifecycleWorker>();
     builder.Services.AddHostedService<QTKD.Infrastructure.Contracts.ContractDeliveryWorker>();
+    builder.Services.AddHostedService<QTKD.Infrastructure.Payments.PaymentNoticeWorker>();
 }
 builder.Services.AddQtkdPersistence(
     sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Identity") ?? throw new InvalidOperationException("ConnectionStrings:Identity is required."),
@@ -187,6 +192,8 @@ builder.Services.AddQtkdPersistence(
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentRevisionService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentApprovalService>();
+builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentIssueService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.SalesManagerDashboardService>();
 builder.Services.AddScoped<QTKD.Application.Features.Dashboard.AccountingDashboardService>();
@@ -285,6 +292,7 @@ if (app.Environment.IsDevelopment())
     {
         options.SwaggerEndpoint("/openapi/v1.json", "QTKD Authentication API");
         options.SwaggerEndpoint("/openapi/outputs.json", "QTKD Outputs API");
+        options.SwaggerEndpoint("/openapi/payments.json", "QTKD Payments API");
     });
 }
 app.UseCors();
