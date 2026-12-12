@@ -12,26 +12,26 @@ namespace QTKD.Application.Features.Pricing;
 public static class PriceDocx
 {
     private const string Font = "Arial";
-    private const int PageWidth = 9638; // A4 minus 2 cm margins, in twentieths of a point
-    private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
+    internal const int PageWidth = 9638; // A4 minus 2 cm margins, in twentieths of a point
+    internal static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
-    private static string X(string? v) => System.Security.SecurityElement.Escape(v ?? "") ?? "";
+    internal static string X(string? v) => System.Security.SecurityElement.Escape(v ?? "") ?? "";
 
-    private static string Run(string text, bool bold = false, int size = 21, string? color = null, bool italic = false) =>
+    internal static string Run(string text, bool bold = false, int size = 21, string? color = null, bool italic = false) =>
         $"<w:r><w:rPr><w:rFonts w:ascii=\"{Font}\" w:hAnsi=\"{Font}\" w:cs=\"{Font}\"/>{(bold ? "<w:b/>" : "")}{(italic ? "<w:i/>" : "")}" +
         $"{(color == null ? "" : $"<w:color w:val=\"{color}\"/>")}<w:sz w:val=\"{size}\"/></w:rPr><w:t xml:space=\"preserve\">{X(text)}</w:t></w:r>";
 
-    private static string Para(string runs, string align = "left", int after = 80, int before = 0) =>
+    internal static string Para(string runs, string align = "left", int after = 80, int before = 0) =>
         $"<w:p><w:pPr><w:spacing w:before=\"{before}\" w:after=\"{after}\"/><w:jc w:val=\"{align}\"/></w:pPr>{runs}</w:p>";
 
-    private static string Text(string text, bool bold = false, int size = 21, string align = "left", string? color = null, int after = 80, int before = 0, bool italic = false) =>
+    internal static string Text(string text, bool bold = false, int size = 21, string align = "left", string? color = null, int after = 80, int before = 0, bool italic = false) =>
         Para(Run(text, bold, size, color, italic), align, after, before);
 
-    private static string Cell(int width, string content, string? fill = null, int span = 1) =>
+    internal static string Cell(int width, string content, string? fill = null, int span = 1) =>
         $"<w:tc><w:tcPr><w:tcW w:w=\"{width}\" w:type=\"dxa\"/>{(span > 1 ? $"<w:gridSpan w:val=\"{span}\"/>" : "")}" +
         $"{(fill == null ? "" : $"<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{fill}\"/>")}<w:vAlign w:val=\"center\"/></w:tcPr>{content}</w:tc>";
 
-    private static string Table(int[] widths, IEnumerable<string> rows, bool borders = true)
+    internal static string Table(int[] widths, IEnumerable<string> rows, bool borders = true)
     {
         var line = borders ? "<w:{0} w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"94A3B8\"/>" : "<w:{0} w:val=\"nil\"/>";
         var b = string.Concat(new[] { "top", "left", "bottom", "right", "insideH", "insideV" }.Select(n => string.Format(line, n)));
@@ -40,7 +40,7 @@ public static class PriceDocx
                $"<w:tblGrid>{string.Concat(widths.Select(w => $"<w:gridCol w:w=\"{w}\"/>"))}</w:tblGrid>{string.Concat(rows)}</w:tbl>";
     }
 
-    private static string Row(params string[] cells) => $"<w:tr><w:trPr><w:cantSplit/></w:trPr>{string.Concat(cells)}</w:tr>";
+    internal static string Row(params string[] cells) => $"<w:tr><w:trPr><w:cantSplit/></w:trPr>{string.Concat(cells)}</w:tr>";
 
     public static byte[] Build(PriceListView p, string exportedAt, bool official = false)
     {
@@ -102,6 +102,12 @@ public static class PriceDocx
 
         body.Append(Text($"{p.Code} · v{p.Version} · xuất lúc {exportedAt}", size: 16, color: "94A3B8", align: "center", before: 240, after: 0));
 
+        return Package(body.ToString());
+    }
+
+    /// <summary>Wraps body XML into a minimal .docx package (A4, 2 cm margins).</summary>
+    internal static byte[] Package(string body)
+    {
         var document = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>" +
                        body +
                        "<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>";

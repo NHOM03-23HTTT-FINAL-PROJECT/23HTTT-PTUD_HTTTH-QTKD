@@ -212,7 +212,7 @@ public sealed partial class PriceConfirmationServiceTests
     private sealed class Repo(PriceListView view) : IPriceListRepository
     {
         public List<MailOutbox> Sends { get; } = [];
-        public List<PriceListCustomerResponse> Responses { get; } = [];
+        public List<CustomerResponse> Responses { get; } = [];
         public bool FailResponse { get; set; }
         public List<string> Notices { get; } = [];
         public Task<PriceListView?> GetAsync(Actor actor, string code, CancellationToken ct) => Task.FromResult<PriceListView?>(view);
@@ -221,9 +221,9 @@ public sealed partial class PriceConfirmationServiceTests
             Task.FromResult(Sends.Where(s => s.Id == sendId).Select(s => new PriceLink(view, s.CreatedBy!.Value)).FirstOrDefault());
         public Task<PriceActivity> ActivityAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => Task.FromResult(new PriceActivity(
             Sends.Select(m => new PriceListSend(m.Id, view.Id, m.Channel, m.Recipient, m.Subject, m.Body, m.ContentVersion ?? 1, m.Payload, m.CreatedAt, "NV")).ToList(),
-            Responses.Select(r => new PriceListResponse(r.PriceListCustomerResponseId, view.Id, r.MailOutboxId, r.Version, r.Result, r.DocumentName, r.DocumentPath, r.DocumentContentType, r.DocumentSize, r.Snapshot, r.RecordedAt, "NV")).ToList()));
+            Responses.Select(r => new PriceListResponse(r.CustomerResponseId, view.Id, r.MailOutboxId, r.Version!.Value, r.Result, r.DocumentName, r.DocumentPath, r.DocumentContentType, r.DocumentSize, r.Snapshot, r.RecordedAt, "NV")).ToList()));
         public async Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, Func<Task>? deliver, CancellationToken ct) { if (deliver != null) await deliver(); Sends.Add(send); }
-        public Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct, Guid? onlySendId = null, string? notice = null)
+        public Task RecordResponseAsync(Guid priceListId, int version, CustomerResponse response, CancellationToken ct, Guid? onlySendId = null, string? notice = null)
         {
             if (notice != null) Notices.Add(notice);
             if (FailResponse) throw new BusinessException("PRICE_LIST_CHANGED");

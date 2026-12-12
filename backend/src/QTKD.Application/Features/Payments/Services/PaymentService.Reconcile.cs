@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Mail;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Contracts;
@@ -48,58 +47,6 @@ public sealed partial class PaymentService
         }, ct);
     }
 
-    public async Task<PaymentReconcileView> SendToCustomer(Actor actor, string code, PaymentSendToCustomer request, CancellationToken ct)
-    {
-        var name = (request.Name ?? "").Trim();
-        var email = (request.Email ?? "").Trim();
-        if (name.Length is 0 or > 200)
-            throw new BusinessException("VALIDATION", 400, new { field = "name", message = "Vui lòng nhập người nhận (tối đa 200 ký tự)." });
-        if (!IsEmail(email))
-            throw new BusinessException("VALIDATION", 400, new { field = "email", message = "Email người nhận không hợp lệ." });
-        return await ReconcileAsync(actor, code, async (record, _, row) =>
-        {
-            if (row.PriceConfirmedAt is null)
-                throw new BusinessException("PRICE_NOT_CONFIRMED", 409, new { message = "Cần xác nhận đơn giá khớp trước khi gửi số liệu cho khách hàng." });
-            RequireCustomerOpen(row);
-            var s = record.Statement;
-            var subject = $"Số liệu thanh toán {s.Code} · kỳ {PeriodLabel(s.BillingPeriod)}";
-            try { await mail.Send(email, subject, CustomerText(record, name), CustomerHtml(record, name), "", [], ct); }
-            catch (BusinessException) { throw; }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch
-            {
-                throw new BusinessException("MAIL_FAILED", 502, new { message = "Không gửi được email cho khách hàng. Vui lòng thử lại." });
-            }
-            row.SentToCustomerAt = Now;
-            row.CustomerContactName = name;
-            row.CustomerEmail = email;
-            return "PAYMENT_SEND_CUSTOMER";
-        }, ct);
-    }
-
-    public Task<PaymentReconcileView> RecordCustomerResponse(Actor actor, string code, PaymentCustomerResponse request, CancellationToken ct)
-    {
-        if (!Enum.TryParse<CustomerResult>(request.Result, out var result) || !Enum.IsDefined(result))
-            throw new BusinessException("VALIDATION", 400, new { field = "result", message = "Chọn khách hàng đồng ý hoặc chưa đồng ý số liệu." });
-        var feedback = request.Feedback?.Trim();
-        if (string.IsNullOrEmpty(feedback)) feedback = null;
-        if (result == CustomerResult.Disagreed && feedback is null)
-            throw new BusinessException("VALIDATION", 400, new { field = "feedback", message = "Vui lòng nhập nội dung chênh lệch khách hàng phản hồi." });
-        if (feedback?.Length > 2000)
-            throw new BusinessException("VALIDATION", 400, new { field = "feedback", message = "Nội dung phản hồi tối đa 2000 ký tự." });
-        return Reconcile(actor, code, (_, _, row) =>
-        {
-            if (row.SentToCustomerAt is null)
-                throw new BusinessException("NOT_SENT_TO_CUSTOMER", 409, new { message = "Chưa gửi số liệu cho khách hàng." });
-            RequireCustomerOpen(row);
-            row.CustomerResult = result;
-            row.CustomerFeedback = feedback;
-            row.CustomerResultBy = actor.Id;
-            row.CustomerResultAt = Now;
-            return "PAYMENT_CUSTOMER_RESPONSE";
-        }, ct);
-    }
-
     public Task<PaymentReconcileView> CompleteReconciliation(Actor actor, string code, PaymentReconcileComplete request, CancellationToken ct)
     {
         var note = request.Note?.Trim();
@@ -124,25 +71,29 @@ public sealed partial class PaymentService
         Func<PaymentStatementRecord, PaymentSource, Reconciliation, string?> act, CancellationToken ct) =>
         ReconcileAsync(actor, code, (record, source, row) => Task.FromResult(act(record, source, row)), ct);
 
-    /// <summary>Runs one reconciliation step under the statement lock; the step returns the history action, if any.</summary>
     private async Task<PaymentReconcileView> ReconcileAsync(Actor actor, string code,
         Func<PaymentStatementRecord, PaymentSource, Reconciliation, Task<string?>> act, CancellationToken ct)
     {
+        await Step(actor, actor.Id, code, act, ct);
+        return await GetReconciliation(actor, code, ct);
+    }
+
+    /// <summary>Runs one reconciliation step under the statement lock; the step returns the history action, if any. Only the creator acts unless actor is null (the customer's own link).</summary>
+    private async Task Step(Actor? actor, Guid historyBy, string code,
+        Func<PaymentStatementRecord, PaymentSource, Reconciliation, Task<string?>> act, CancellationToken ct) =>
         await repository.WriteAsync(async () =>
         {
             var (record, source) = await LoadStatement(code, true, ct);
             var s = record.Statement;
-            RequireCreator(actor, s);
+            if (actor is not null) RequireCreator(actor, s);
             var current = await repository.ReconciliationAsync(s.StatementId, true, ct);
             var change = SourceChange(record, source);
             var blocker = ReconcileBlocker(s, change, VolumeResult(current, s, change));
             if (blocker is not null) throw new BusinessException("PAYMENT_NOT_RECONCILABLE", 409, new { message = blocker });
-            if (await act(record, source, current!.Row) is { } action) repository.AddHistory(s.StatementId, actor.Id, action, s.Status, s.Status);
+            if (await act(record, source, current!.Row) is { } action) repository.AddHistory(s.StatementId, historyBy, action, s.Status, s.Status);
             await repository.SaveAsync(ct);
             return true;
         }, ct);
-        return await GetReconciliation(actor, code, ct);
-    }
 
     private async Task<PaymentReconcileView> ReconcileView(PaymentStatementRecord record, PaymentSource source, PaymentReconciliationRecord? current,
         CancellationToken ct)
@@ -157,15 +108,17 @@ public sealed partial class PaymentService
             { PriceMismatchAt: { } at } => new PaymentPriceResult(Mismatched, current!.PriceByName, at, row.PriceMismatchNote),
             _ => new PaymentPriceResult(Unchecked, null, null, null),
         };
+        var activity = await repository.CustomerActivityAsync(s.StatementId, ct);
+        var latestSend = activity.Sends.LastOrDefault(x => IsCurrent(x.At, row));
         var customer = new PaymentCustomerAnswer(row?.SentToCustomerAt, row?.CustomerContactName, row?.CustomerEmail, row?.CustomerResult?.ToString(),
-            row?.CustomerFeedback, current?.CustomerByName, row?.CustomerResultAt);
+            row?.CustomerFeedback, current?.CustomerByName, row?.CustomerResultAt, latestSend?.Channel);
         var missing = s.Status == PaymentStatus.Reconciled ? [] : Missing(row, volume is { Status: Confirmed });
         return new PaymentReconcileView(s.Code, s.Status.ToString(), record.ContractCode, s.CustomerNameSnapshot, s.BillingPeriod,
             $"{record.PriceListCode} · phiên bản {record.PriceListVersionNo} · hiệu lực từ {record.PriceListFrom:dd/MM/yyyy}",
             s.Subtotal, s.TaxAmount, s.TotalAmount, volume, price, PriceLines(record, source), customer,
             await repository.ContactsAsync(source.Contract.Customer.Id, ct), missing,
             s.Status == PaymentStatus.Reconciled ? null : ReconcileBlocker(s, change, volume),
-            row?.ReconcileNote, current?.ReconciledByName, row?.CompletedAt);
+            row?.ReconcileNote, current?.ReconciledByName, row?.CompletedAt, CustomerHistory(activity, row), ContentStamp(row));
     }
 
     private static List<PaymentPriceLine> PriceLines(PaymentStatementRecord record, PaymentSource source)
@@ -245,59 +198,4 @@ public sealed partial class PaymentService
 
     private static bool IsEmail(string value) =>
         value.Length <= 254 && MailAddress.TryCreate(value, out var a) && a.Address == value && value.Split('@')[^1].Contains('.');
-
-    private static string CustomerText(PaymentStatementRecord record, string name)
-    {
-        var s = record.Statement;
-        var lines = record.Lines.Select((l, i) =>
-            $"{i + 1}. {l.ServiceName}{(l.AreaCode is null ? "" : $" ({l.AreaCode})")}: {Money(l.Line.Quantity)} {l.Unit} × {Money(l.Line.UnitPrice)} = {Money(l.Line.Amount)} ₫");
-        return string.Join('\n', [
-            $"Kính gửi {name},", "",
-            $"Chúng tôi gửi số liệu thanh toán kỳ {PeriodLabel(s.BillingPeriod)} để Quý khách đối chiếu và xác nhận.", "",
-            $"Bảng thanh toán: {s.Code}", $"Khách hàng: {s.CustomerNameSnapshot}", $"Hợp đồng: {record.ContractCode}", $"Kỳ thanh toán: {PeriodLabel(s.BillingPeriod)}", "",
-            .. lines, "",
-            $"Cộng tiền dịch vụ: {Money(s.Subtotal)} ₫", $"Tiền thuế: {Money(s.TaxAmount)} ₫", $"Tổng tiền thanh toán: {Money(s.TotalAmount)} ₫", "",
-            "Vui lòng trả lời email này để xác nhận đồng ý số liệu hoặc nêu nội dung chênh lệch (nếu có).",
-        ]);
-    }
-
-    /// <summary>HTML body: a summary, the statement lines and totals.</summary>
-    private static string CustomerHtml(PaymentStatementRecord record, string name)
-    {
-        static string H(string? v) => WebUtility.HtmlEncode(v ?? "");
-        const string label = "padding:4px 16px 4px 0;color:#475569";
-        const string cell = "padding:8px 10px;border-bottom:1px solid #e2e8f0";
-        const string head = "padding:8px 10px;border-bottom:1px solid #cbd5e1;color:#475569;font-weight:600";
-        var s = record.Statement;
-        var rows = string.Concat(record.Lines.Select(l => $"""
-            <tr><td style="{cell}">{H(l.ServiceName)}{(l.AreaCode is null ? "" : $"<br><span style=\"color:#64748b;font-size:12px\">{H(l.AreaCode)}</span>")}</td>
-            <td style="{cell};text-align:right;white-space:nowrap">{Money(l.Line.Quantity)} {H(l.Unit)}</td>
-            <td style="{cell};text-align:right;white-space:nowrap">{Money(l.Line.UnitPrice)}</td>
-            <td style="{cell};text-align:right;white-space:nowrap">{Money(l.Line.Amount)}</td></tr>
-            """));
-        return $$"""
-            <div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#0f172a;max-width:640px">
-              <p>Kính gửi {{H(name)}},</p>
-              <p>Chúng tôi gửi số liệu thanh toán kỳ {{PeriodLabel(s.BillingPeriod)}} để Quý khách đối chiếu và xác nhận.</p>
-              <table style="border-collapse:collapse;margin:16px 0;font-size:13px">
-                <tr><td style="{{label}}">Bảng thanh toán</td><td><b>{{H(s.Code)}}</b></td></tr>
-                <tr><td style="{{label}}">Khách hàng</td><td>{{H(s.CustomerNameSnapshot)}}</td></tr>
-                <tr><td style="{{label}}">Hợp đồng</td><td>{{H(record.ContractCode)}}</td></tr>
-                <tr><td style="{{label}}">Kỳ thanh toán</td><td>{{PeriodLabel(s.BillingPeriod)}}</td></tr>
-              </table>
-              <table style="border-collapse:collapse;width:100%;font-size:13px">
-                <tr><th style="{{head}};text-align:left">Dịch vụ</th><th style="{{head}};text-align:right">Sản lượng</th>
-                <th style="{{head}};text-align:right">Đơn giá (₫)</th><th style="{{head}};text-align:right">Thành tiền (₫)</th></tr>
-                {{rows}}
-              </table>
-              <table style="border-collapse:collapse;margin:12px 0 16px auto;font-size:13px">
-                <tr><td style="{{label}}">Cộng tiền dịch vụ</td><td style="text-align:right">{{Money(s.Subtotal)}} ₫</td></tr>
-                <tr><td style="{{label}}">Tiền thuế</td><td style="text-align:right">{{Money(s.TaxAmount)}} ₫</td></tr>
-                <tr><td style="padding:8px 16px 4px 0;font-weight:600">Tổng tiền thanh toán</td>
-                <td style="padding-top:8px;text-align:right;font-size:15px"><b>{{Money(s.TotalAmount)}} ₫</b></td></tr>
-              </table>
-              <p>Vui lòng trả lời email này để xác nhận đồng ý số liệu hoặc nêu nội dung chênh lệch (nếu có).</p>
-            </div>
-            """;
-    }
 }

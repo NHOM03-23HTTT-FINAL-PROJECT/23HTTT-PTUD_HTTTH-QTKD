@@ -50,7 +50,7 @@ public interface IPriceListRepository
     /// <summary>Under a per-list lock: checks the list is still open and at <paramref name="version"/>, then logs the send.</summary>
     Task RecordSendAsync(Guid priceListId, int version, MailOutbox send, Func<Task>? deliver, CancellationToken ct);
     /// <summary>Same lock and checks; with <paramref name="onlySendId"/> the send must still be the latest and unanswered; <paramref name="notice"/> notifies the recorder.</summary>
-    Task RecordResponseAsync(Guid priceListId, int version, PriceListCustomerResponse response, CancellationToken ct, Guid? onlySendId = null, string? notice = null);
+    Task RecordResponseAsync(Guid priceListId, int version, CustomerResponse response, CancellationToken ct, Guid? onlySendId = null, string? notice = null);
     /// <summary>The price list behind an emailed send, whoever asks; the caller must verify the link token.</summary>
     Task<PriceLink?> LinkAsync(Guid sendId, CancellationToken ct);
     Task<PriceListResponse?> ResponseAsync(Guid priceListId, Guid responseId, CancellationToken ct);
