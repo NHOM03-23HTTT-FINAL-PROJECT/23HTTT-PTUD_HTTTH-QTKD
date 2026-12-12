@@ -10,6 +10,7 @@ import { ApiError } from '@/lib/http/client';
 import '@/features/pricing/pages/PriceList.css';
 import { exportAreaOutputs, fetchAreaOutputs } from '../api/areaOutputsApi';
 import type { Area, AreaOutputPeriodStatus, AreaOutputQuery, AreaOutputRow, AreaOutputs } from '../types/area';
+import { SummaryCard } from './AreaRecordTabs';
 import { ReportExportDialog, type ReportFormat } from './ReportExportDialog';
 
 const PERIOD_STATUS: Record<Exclude<AreaOutputPeriodStatus, 'open'>, { label: string; tone: BadgeTone }> = {
@@ -184,14 +185,16 @@ export function AreaOutputsTab({ area }: { area: Area }) {
 
       {data && data.items.length > 0 && (
         <>
-          <dl className="area-output-totals">
+          <div className="area-output-totals">
             {data.totals.map((total) => (
-              <div className="area-card area-output-total" key={`${total.label}:${total.unit}`}>
-                <dt>{total.label}</dt>
-                <dd><strong>{quantityFormat.format(total.quantity)}</strong><small>{total.unit}</small></dd>
-              </div>
+              <SummaryCard
+                key={`${total.label}:${total.unit}`}
+                label={total.label}
+                value={quantityFormat.format(total.quantity)}
+                note={total.unit}
+              />
             ))}
-          </dl>
+          </div>
           <section className="area-card">
             <div className="area-card__heading">
               <h2>Chi tiết theo hợp đồng và kỳ</h2>
