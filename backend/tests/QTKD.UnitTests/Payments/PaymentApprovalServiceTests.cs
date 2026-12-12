@@ -458,6 +458,9 @@ public sealed class PaymentApprovalServiceTests
                 null,
                 null));
 
+        public Task<IReadOnlyDictionary<(Guid ContractId, string Period), PaymentSource>> SourcesAsync(
+            IReadOnlyCollection<(Guid ContractId, string Period)> keys, CancellationToken ct) => throw new NotSupportedException();
+
         public Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct) =>
             throw new NotSupportedException();
 
@@ -476,7 +479,7 @@ public sealed class PaymentApprovalServiceTests
 
         public Task<string> NextCodeAsync(int year, CancellationToken ct) => Task.FromResult(Code);
 
-        public Task NotifyOnceAsync(Guid recipient, Guid contractId, string key, string text, DateTime now, CancellationToken ct) => Task.CompletedTask;
+        public Task NotifyOnceAsync(IReadOnlyCollection<PaymentNotice> notices, DateTime now, CancellationToken ct) => Task.CompletedTask;
 
         public void Add(PaymentStatement statement, IReadOnlyList<PaymentStatementLine> lines) => throw new NotSupportedException();
 

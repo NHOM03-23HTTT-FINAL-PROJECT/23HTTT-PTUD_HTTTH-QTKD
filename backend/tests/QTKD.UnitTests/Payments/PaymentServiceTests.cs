@@ -709,6 +709,14 @@ public sealed partial class PaymentServiceTests
                     new PaymentCustomer(Guid.NewGuid(), "CTCP Cảng Sao Biển", "0315550123", "TP.HCM", "Nguyễn Văn A", CustomerStatus, null)),
                 Period, Lines.ToList(), true, Processing, null));
 
+        public async Task<IReadOnlyDictionary<(Guid ContractId, string Period), PaymentSource>> SourcesAsync(
+            IReadOnlyCollection<(Guid ContractId, string Period)> keys, CancellationToken ct)
+        {
+            var sources = new Dictionary<(Guid ContractId, string Period), PaymentSource>();
+            foreach (var key in keys) sources[key] = (await SourceAsync(key.ContractId, key.Period, false, ct))!;
+            return sources;
+        }
+
         public Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct) =>
             throw new NotSupportedException();
 
@@ -726,9 +734,9 @@ public sealed partial class PaymentServiceTests
 
         public Task<string?> ApprovedRevisionAsync(Guid statementId, CancellationToken ct) => Task.FromResult(ApprovedRevision);
 
-        public Task NotifyOnceAsync(Guid recipient, Guid contractId, string key, string text, DateTime now, CancellationToken ct)
+        public Task NotifyOnceAsync(IReadOnlyCollection<PaymentNotice> notices, DateTime now, CancellationToken ct)
         {
-            if (keys.Add(key)) Notified.Add(recipient);
+            Notified.AddRange(notices.Where(n => keys.Add(n.Key)).Select(n => n.Recipient));
             return Task.CompletedTask;
         }
 

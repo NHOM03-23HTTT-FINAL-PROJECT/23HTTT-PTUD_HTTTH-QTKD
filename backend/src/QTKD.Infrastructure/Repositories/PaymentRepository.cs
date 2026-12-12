@@ -56,76 +56,108 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
 
     public async Task<PaymentSource?> SourceAsync(Guid contractId, string period, bool lockPeriod, CancellationToken ct)
     {
-        var row = await (from k in db.Contracts.AsNoTracking()
-                         join u in db.Set<Customer>().AsNoTracking() on k.CustomerId equals u.CustomerId
-                         where k.ContractId == contractId && k.DocumentType == ContractDocumentType.Contract
-                         select new { Contract = k, Customer = u }).SingleOrDefaultAsync(ct);
-        if (row is null) return null;
-
-        var start = DateOnly.ParseExact(period + "-01", "yyyy-MM-dd", null);
-        var end = start.AddMonths(1).AddDays(-1);
-        var c = row.Contract;
-        var customer = row.Customer;
-        var contract = new PaymentContract(c.ContractId, c.ContractCode, c.Status, c.StartDate,
-            await appendices.EffectiveEndAsync(c.ContractId, end, ct), c.OwnerId,
-            new PaymentCustomer(customer.CustomerId, customer.CustomerName, customer.TaxCode, customer.Address, customer.LegalRepresentative,
-                customer.Status, customer.StatusDecidedAt));
-
-        var volume = lockPeriod
-            ? (await db.Set<VolumePeriod>().FromSqlInterpolated($"""
+        // Lock first so every value below is read after any concurrent unlock has finished.
+        if (lockPeriod)
+            await db.Set<VolumePeriod>().FromSqlInterpolated($"""
                 SELECT * FROM qtkd.volume_period WHERE contract_id = {contractId} AND billing_period = {period} FOR UPDATE
-                """).AsNoTracking().ToListAsync(ct)).SingleOrDefault()
-            : await db.Set<VolumePeriod>().AsNoTracking().SingleOrDefaultAsync(p => p.ContractId == contractId && p.BillingPeriod == period, ct);
+                """).AsNoTracking().ToListAsync(ct);
+        return (await SourcesAsync([(contractId, period)], ct)).GetValueOrDefault((contractId, period));
+    }
 
-        var lists = await (from l in db.Set<PriceListLine>().AsNoTracking()
-                           join p in db.Set<PriceList>().AsNoTracking() on l.PriceListId equals p.PriceListId
-                           where p.ContractId == contractId && Priced.Contains(p.Status)
-                           select new { Line = l, List = p }).ToListAsync(ct);
-        var hasPriceList = await db.Set<PriceList>().AsNoTracking().AnyAsync(p => p.ContractId == contractId && Priced.Contains(p.Status)
-            && (p.AppliedFrom ?? p.EffectiveFrom) <= end && (p.AppliedTo ?? p.EffectiveTo) >= start, ct);
+    public async Task<IReadOnlyDictionary<(Guid ContractId, string Period), PaymentSource>> SourcesAsync(
+        IReadOnlyCollection<(Guid ContractId, string Period)> keys, CancellationToken ct)
+    {
+        var sources = new Dictionary<(Guid ContractId, string Period), PaymentSource>();
+        var requested = keys.Select(k => k.ContractId).Distinct().ToList();
+        var contracts = await (from k in db.Contracts.AsNoTracking()
+                               join u in db.Set<Customer>().AsNoTracking() on k.CustomerId equals u.CustomerId
+                               where requested.Contains(k.ContractId) && k.DocumentType == ContractDocumentType.Contract
+                               select new { Contract = k, Customer = u }).ToDictionaryAsync(r => r.Contract.ContractId, ct);
+        var wanted = keys.Distinct().Where(k => contracts.ContainsKey(k.ContractId)).ToList();
+        if (wanted.Count == 0) return sources;
 
-        PaymentPeriod? periodInfo = null;
-        var lines = new List<PaymentSourceLine>();
-        if (volume is not null)
-        {
-            var revision = await db.Set<VolumePeriodVersion>().AsNoTracking().Where(v => v.VolumePeriodId == volume.VolumePeriodId)
-                .MaxAsync(v => (int?)v.Revision, ct);
-            var lockedBy = volume.LockedBy is null ? null
-                : await db.UserAccounts.AsNoTracking().Where(u => u.UserId == volume.LockedBy).Select(u => u.FullName).SingleOrDefaultAsync(ct);
-            periodInfo = new PaymentPeriod(volume.VolumePeriodId, volume.Status, revision, lockedBy, volume.LockedAt, volume.ActiveUnlockId);
+        var ids = contracts.Keys.ToList();
+        var periods = wanted.Select(k => k.Period).Distinct().ToList();
+        var ends = await appendices.EffectiveEndsAsync(wanted.Select(k => (k.ContractId, Range(k.Period).End)).ToList(), ct);
 
-            var volumeLines = await (from l in db.Set<VolumeLine>().AsNoTracking()
-                                     join s in db.Services.AsNoTracking() on l.ServiceId equals s.ServiceId
-                                     from a in db.Areas.AsNoTracking().Where(a => a.AreaId == l.AreaId).DefaultIfEmpty()
-                                     where l.VolumePeriodId == volume.VolumePeriodId
-                                     orderby s.ServiceName, l.AreaCodeSnapshot, l.VolumeLineId
-                                     select new
-                                     {
-                                         Line = l, s.ServiceName, s.IsMandatory, ServiceUnit = s.Unit,
-                                         AreaCode = l.AreaCodeSnapshot ?? (a == null ? null : a.AreaCode),
-                                     }).ToListAsync(ct);
-            foreach (var v in volumeLines)
+        var volumes = await db.Set<VolumePeriod>().AsNoTracking().Where(p => ids.Contains(p.ContractId) && periods.Contains(p.BillingPeriod))
+            .Select(p => new
             {
-                var unit = v.Line.Unit ?? v.ServiceUnit;
-                var day = v.Line.PerformedAt is { } at ? OutputRepository.LocalDate(at) : start;
-                if (day < start) day = start;
-                if (day > end) day = end;
-                var price = lists.Where(x => x.Line.ServiceId == v.Line.ServiceId && x.Line.AreaId == v.Line.AreaId && x.Line.Unit == unit
-                        && (x.Line.AppliedFrom ?? x.List.EffectiveFrom) <= day && day <= (x.Line.AppliedTo ?? x.List.EffectiveTo))
-                    .OrderByDescending(x => x.List.EffectiveFrom).ThenByDescending(x => x.List.VersionNo)
-                    .Select(x => new PaymentPrice(x.Line.LineId, x.List.PriceListId, x.List.PriceListCode, x.List.VersionNo, x.List.EffectiveFrom,
-                        x.Line.UnitPrice, x.Line.TaxRate))
-                    .FirstOrDefault();
-                lines.Add(new PaymentSourceLine(v.Line.VolumeLineId, v.Line.ServiceId, v.ServiceName, v.IsMandatory, v.Line.AreaId, v.AreaCode,
-                    unit, v.Line.Quantity, price));
-            }
-        }
+                Period = p,
+                LockedRevision = db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == p.VolumePeriodId).Max(v => (int?)v.Revision),
+                LockedByName = db.UserAccounts.Where(u => u.UserId == p.LockedBy).Select(u => u.FullName).SingleOrDefault(),
+            }).ToDictionaryAsync(v => (v.Period.ContractId, v.Period.BillingPeriod), ct);
+        var volumeIds = volumes.Values.Select(v => v.Period.VolumePeriodId).ToList();
+        var volumeLines = (await (from l in db.Set<VolumeLine>().AsNoTracking()
+                                  join s in db.Services.AsNoTracking() on l.ServiceId equals s.ServiceId
+                                  from a in db.Areas.AsNoTracking().Where(a => a.AreaId == l.AreaId).DefaultIfEmpty()
+                                  where volumeIds.Contains(l.VolumePeriodId)
+                                  orderby s.ServiceName, l.AreaCodeSnapshot, l.VolumeLineId
+                                  select new
+                                  {
+                                      Line = l, s.ServiceName, s.IsMandatory, ServiceUnit = s.Unit,
+                                      AreaCode = l.AreaCodeSnapshot ?? (a == null ? null : a.AreaCode),
+                                  }).ToListAsync(ct)).ToLookup(v => v.Line.VolumePeriodId);
 
-        var existing = await Statements.Where(s => s.ContractId == contractId && s.BillingPeriod == period
-                && (Processing.Contains(s.Status) || s.Status == PaymentStatus.Issued))
-            .OrderByDescending(s => s.CreatedAt).Select(s => new PaymentExisting(s.StatementId, s.Code, s.Status)).ToListAsync(ct);
-        return new PaymentSource(contract, periodInfo, lines, hasPriceList,
-            existing.FirstOrDefault(s => s.Status != PaymentStatus.Issued), existing.FirstOrDefault(s => s.Status == PaymentStatus.Issued));
+        // Lists without lines are kept: they still count as a price list for the period.
+        var prices = (await (from p in db.Set<PriceList>().AsNoTracking()
+                             from l in db.Set<PriceListLine>().AsNoTracking().Where(l => l.PriceListId == p.PriceListId).DefaultIfEmpty()
+                             where ids.Contains(p.ContractId) && Priced.Contains(p.Status)
+                             select new { List = p, Line = l }).ToListAsync(ct)).ToLookup(x => x.List.ContractId);
+
+        var statements = (await Statements.Where(s => ids.Contains(s.ContractId) && periods.Contains(s.BillingPeriod)
+                    && (Processing.Contains(s.Status) || s.Status == PaymentStatus.Issued))
+                .OrderByDescending(s => s.CreatedAt)
+                .Select(s => new { s.ContractId, s.BillingPeriod, s.StatementId, s.Code, s.Status }).ToListAsync(ct))
+            .ToLookup(s => (s.ContractId, s.BillingPeriod), s => new PaymentExisting(s.StatementId, s.Code, s.Status));
+
+        foreach (var key in wanted)
+        {
+            var (start, end) = Range(key.Period);
+            var c = contracts[key.ContractId].Contract;
+            var customer = contracts[key.ContractId].Customer;
+            var contract = new PaymentContract(c.ContractId, c.ContractCode, c.Status, c.StartDate, ends[(key.ContractId, end)], c.OwnerId,
+                new PaymentCustomer(customer.CustomerId, customer.CustomerName, customer.TaxCode, customer.Address, customer.LegalRepresentative,
+                    customer.Status, customer.StatusDecidedAt));
+            var hasPriceList = prices[key.ContractId].Any(x => (x.List.AppliedFrom ?? x.List.EffectiveFrom) <= end
+                && (x.List.AppliedTo ?? x.List.EffectiveTo) >= start);
+
+            PaymentPeriod? periodInfo = null;
+            var lines = new List<PaymentSourceLine>();
+            if (volumes.TryGetValue(key, out var found))
+            {
+                var volume = found.Period;
+                periodInfo = new PaymentPeriod(volume.VolumePeriodId, volume.Status, found.LockedRevision, found.LockedByName, volume.LockedAt,
+                    volume.ActiveUnlockId);
+                foreach (var v in volumeLines[volume.VolumePeriodId])
+                {
+                    var unit = v.Line.Unit ?? v.ServiceUnit;
+                    var day = v.Line.PerformedAt is { } at ? OutputRepository.LocalDate(at) : start;
+                    if (day < start) day = start;
+                    if (day > end) day = end;
+                    var price = prices[key.ContractId].Where(x => x.Line is not null && x.Line.ServiceId == v.Line.ServiceId
+                            && x.Line.AreaId == v.Line.AreaId && x.Line.Unit == unit
+                            && (x.Line.AppliedFrom ?? x.List.EffectiveFrom) <= day && day <= (x.Line.AppliedTo ?? x.List.EffectiveTo))
+                        .OrderByDescending(x => x.List.EffectiveFrom).ThenByDescending(x => x.List.VersionNo)
+                        .Select(x => new PaymentPrice(x.Line.LineId, x.List.PriceListId, x.List.PriceListCode, x.List.VersionNo, x.List.EffectiveFrom,
+                            x.Line.UnitPrice, x.Line.TaxRate))
+                        .FirstOrDefault();
+                    lines.Add(new PaymentSourceLine(v.Line.VolumeLineId, v.Line.ServiceId, v.ServiceName, v.IsMandatory, v.Line.AreaId, v.AreaCode,
+                        unit, v.Line.Quantity, price));
+                }
+            }
+
+            var existing = statements[key];
+            sources[key] = new PaymentSource(contract, periodInfo, lines, hasPriceList,
+                existing.FirstOrDefault(s => s.Status != PaymentStatus.Issued), existing.FirstOrDefault(s => s.Status == PaymentStatus.Issued));
+        }
+        return sources;
+    }
+
+    private static (DateOnly Start, DateOnly End) Range(string period)
+    {
+        var start = DateOnly.ParseExact(period + "-01", "yyyy-MM-dd", null);
+        return (start, start.AddMonths(1).AddDays(-1));
     }
 
     public async Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct)
@@ -410,14 +442,17 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         return $"{prefix}{last + 1:000}";
     }
 
-    public async Task NotifyOnceAsync(Guid recipient, Guid contractId, string key, string text, DateTime now, CancellationToken ct)
+    public async Task NotifyOnceAsync(IReadOnlyCollection<PaymentNotice> notices, DateTime now, CancellationToken ct)
     {
-        if (await db.Notifications.AnyAsync(n => n.SourceEventKey == key && n.RecipientId == recipient, ct)) return;
-        db.Notifications.Add(new Notification
+        if (notices.Count == 0) return;
+        var keys = notices.Select(n => n.Key).ToList();
+        var queued = (await db.Notifications.AsNoTracking().Where(n => n.SourceEventKey != null && keys.Contains(n.SourceEventKey))
+            .Select(n => new { n.SourceEventKey, n.RecipientId }).ToListAsync(ct)).Select(n => (n.SourceEventKey!, n.RecipientId)).ToHashSet();
+        db.Notifications.AddRange(notices.Where(n => queued.Add((n.Key, n.Recipient))).Select(n => new Notification
         {
-            NotificationId = Guid.NewGuid(), RecipientId = recipient, RecordType = RecordType.Contract, RecordId = contractId,
-            Content = text, SendStatus = SendStatus.Pending, CreatedAt = now, SourceEventKey = key,
-        });
+            NotificationId = Guid.NewGuid(), RecipientId = n.Recipient, RecordType = RecordType.Contract, RecordId = n.ContractId,
+            Content = n.Text, SendStatus = SendStatus.Pending, CreatedAt = now, SourceEventKey = n.Key,
+        }));
     }
 
     public void AddApprovalRound(ApprovalRound round, IReadOnlyList<ApprovalStep> steps)

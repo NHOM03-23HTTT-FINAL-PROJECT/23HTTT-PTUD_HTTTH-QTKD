@@ -20,19 +20,23 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
     /// <summary>Only contracts and periods a statement can be created for right now.</summary>
     public async Task<PaymentOptions> Options(CancellationToken ct)
     {
+        var options = await repository.ContractOptionsAsync(ct);
+        var sources = await repository.SourcesAsync(options.SelectMany(o => o.Periods.Select(p => (o.ContractId, p))).ToList(), ct);
         var contracts = new List<PaymentContractOption>();
-        foreach (var option in await repository.ContractOptionsAsync(ct))
+        var notices = new List<PaymentNotice>();
+        foreach (var option in options)
         {
             var periods = new List<string>();
             foreach (var period in option.Periods)
             {
-                if (await repository.SourceAsync(option.ContractId, period, false, ct) is not { } source) continue;
+                if (!sources.TryGetValue((option.ContractId, period), out var source)) continue;
                 var result = Evaluate(source, period);
                 if (result.CanCreate) periods.Add(period);
-                else await NotifySales(source, period, result.Issues, ct);
+                else notices.AddRange(SalesNotices(source, period, result.Issues));
             }
             if (periods.Count > 0) contracts.Add(option with { Periods = periods });
         }
+        await repository.NotifyOnceAsync(notices, Now, ct);
         await repository.SaveAsync(ct);
         return new(contracts);
     }
@@ -49,7 +53,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         PaymentValidator.Check(request);
         var source = await Load(request.ContractId, request.BillingPeriod, false, ct);
         var result = Evaluate(source, request.BillingPeriod);
-        await NotifySales(source, request.BillingPeriod, result.Issues, ct);
+        await repository.NotifyOnceAsync(SalesNotices(source, request.BillingPeriod, result.Issues).ToList(), Now, ct);
         await repository.SaveAsync(ct);
         return result;
     }
@@ -183,7 +187,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         return new(canCreate, issues, warnings, preview, existing);
     }
 
-    private async Task NotifySales(PaymentSource source, string period, IReadOnlyList<PaymentIssue> issues, CancellationToken ct)
+    private static IEnumerable<PaymentNotice> SalesNotices(PaymentSource source, string period, IReadOnlyList<PaymentIssue> issues)
     {
         var contract = source.Contract;
         foreach (var issue in issues.Where(i => i.Code is "CONTRACT_NOT_ACTIVE" or "PRICE_LIST_MISSING" or "PRICE_MISSING"))
@@ -195,8 +199,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
                 _ => $"Hợp đồng {contract.Code} không có hiệu lực trong kỳ {PeriodLabel(period)}. Vui lòng kiểm tra để Kế toán lập bảng thanh toán.",
             };
             var detail = issue.Items is null ? "" : string.Join("|", issue.Items);
-            await repository.NotifyOnceAsync(contract.OwnerId, contract.Id,
-                $"payments:{issue.Code}:{contract.Id:N}:{period}:{Hash(detail)[..12]}", text, Now, ct);
+            yield return new(contract.OwnerId, contract.Id, $"payments:{issue.Code}:{contract.Id:N}:{period}:{Hash(detail)[..12]}", text);
         }
     }
 
