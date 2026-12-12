@@ -701,6 +701,14 @@ public sealed class PaymentApprovalService(
 
         var canDecide = isCurrentAssignee && lifecycle.PendingChangeRequest is null;
         var canApprove = canDecide && sourceChange is null;
+        var canAssign = actor is not null && s.Status == PaymentStatus.Submitted
+            && activeStep is { State: "WaitingAssignment" }
+            && (PaymentApprovalRoute.Department(runningRound?.Snapshot, activeStep.Order, activeStep.Name) switch
+            {
+                "KTOAN" => actor.Role == "Accountant" && accountingManager?.Id == actor.Id,
+                "BGD" => actor.Role == "BoardChair" && boardManager?.Id == actor.Id,
+                _ => false
+            });
 
         return new PaymentApprovalProgress(
             canSubmit,
@@ -712,7 +720,8 @@ public sealed class PaymentApprovalService(
             activeStep?.Name,
             submitBlockers,
             decisionWarnings,
-            roundViews);
+            roundViews,
+            canAssign);
     }
 
     private static string ComputeStepDisplayState(ApprovalResult roundResult, ApprovalStep step, bool priorApproved)

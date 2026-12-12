@@ -187,6 +187,7 @@ export function PriceListDetailPage() {
           <h1 className="price-title">Bảng giá {p.code} <StatusBadge label={badge.label} tone={badge.tone} /></h1>
         </div>
         <div className="page-header__actions">
+          {user?.permissions.has("prices.view") && <Link className="btn btn--secondary" to={ROUTES.priceListHistory(p.code)}>Lịch sử phiên bản</Link>}
           {readOnly ? null : editing ? <StatusBadge label="Đang chỉnh sửa" tone="warning" /> : <>
 
           {ov && <div id="price-version-actions"><PriceVersionsPanel versions={[ov]} customerCode={p.customerCode} detail onReload={refresh} /></div>}

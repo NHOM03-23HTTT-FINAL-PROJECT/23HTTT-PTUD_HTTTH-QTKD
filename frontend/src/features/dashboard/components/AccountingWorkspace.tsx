@@ -1,7 +1,8 @@
 import type { CurrentUser } from '@/app/providers/AuthProvider';
-import { Button } from '@/components/button/Button';
+import { Button, ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
+import { ROUTES } from '@/constants/routes';
 import { formatMoney } from '@/utils/format';
 import { accountingDashboardApi, type AccountingDashboard, type PaymentStatementRow } from '../api/accountingDashboardApi';
 import type { SalesProgressState } from '../api/salesDashboardApi';
@@ -92,7 +93,7 @@ export function AccountingWorkspace({ user, forbidden }: { user: CurrentUser; fo
         meta={workspaceMeta(user)}
         customActions={
           <>
-            <Button variant="secondary" disabled title={PAYMENT_UNAVAILABLE}>Bảng thanh toán</Button>
+            <ButtonLink variant="secondary" to={ROUTES.paymentLookup}>Bảng thanh toán</ButtonLink>
             <Button disabled title={PAYMENT_UNAVAILABLE}>+ Lập bảng thanh toán</Button>
           </>
         }

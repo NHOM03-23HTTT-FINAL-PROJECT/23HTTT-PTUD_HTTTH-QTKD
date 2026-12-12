@@ -16,6 +16,16 @@ namespace QTKD.UnitTests.Payments;
 /// <summary>SYS-PAY-04 (Trình duyệt bảng thanh toán) & SYS-PAY-05 (Duyệt bảng thanh toán) unit tests covering normal, alternative and exception flows.</summary>
 public sealed class PaymentApprovalServiceTests
 {
+    [Theory]
+    [InlineData(1, "KTOAN")]
+    [InlineData(2, "BGD")]
+    public void AssignmentRouteReadsStepLabelsFromSubmittedSnapshot(int order, string department)
+    {
+        const string snapshot = """{"workflow":{"stages":["Duyệt kế toán","Phê duyệt"]}}""";
+
+        Assert.Equal(department, PaymentApprovalRoute.Department(snapshot, order, "Unknown"));
+    }
+
     private const string Code = "BTT-2026-001";
     private const string Period = "2026-11";
     private readonly Actor creator = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Bùi Thu Hà");

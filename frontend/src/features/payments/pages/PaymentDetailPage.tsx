@@ -1,12 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
-import { ROUTES } from '@/constants/routes';
+import { PAYMENT_ASSIGNMENT_QUERY, ROUTES } from '@/constants/routes';
 import { SigningMilestones } from '@/features/contracts/components/SigningMilestones';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
@@ -31,6 +31,7 @@ import {
   PaymentTotals,
 } from '../components/PaymentParts';
 import { PaymentSubmitDialog } from '../components/PaymentSubmitDialog';
+import { PaymentAssignmentDialog, PaymentSendSigningDialog } from '../components/PaymentWorkflowActions';
 import type { PaymentApprovalReconciliationSummary, PaymentDetail, PaymentStatus, PaymentVolumeResult } from '../types/payment';
 import { paymentError } from '../utils/paymentFormat';
 import { RevisionHistory } from './PaymentRevisionPage';
@@ -39,7 +40,8 @@ const REVISABLE: PaymentStatus[] = ['Submitted', 'Approved', 'Signing', 'Signed'
 
 export function PaymentDetailPage() {
   const code = useParams().code ?? '';
-  const request = useOutputRequest(() => paymentsApi.get(code), code);
+  const { key } = useLocation();
+  const request = useOutputRequest(() => paymentsApi.get(code), `${code}:${key}`);
   return (
     <div className="pay-page">
       <PaymentBreadcrumb current="Bảng thanh toán" code={code} />
@@ -67,9 +69,11 @@ export function PaymentDetailPage() {
 function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload: () => void }) {
   const { user, can } = useAuth();
   const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState(initial);
   const [confirming, setConfirming] = useState(false);
   const [submitOpen, setSubmitOpen] = useState(false);
+  const [sendSigningOpen, setSendSigningOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
@@ -82,6 +86,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const blocked = !!sourceChange || failed.length > 0;
   const isCreator = !data.createdById || user?.id === data.createdById;
   const canCreatePayments = can('payments.create');
+  const canSendSigning = data.status === 'Approved' && user?.primaryRole.code === 'NV_KTOAN' && can('payments.view');
   const submitBlockers = data.approval?.submitBlockers ?? [];
   // Thiếu Kế toán trưởng được giải thích trong bản xem trước (04.2).
   const submitBlockedByChecks = !!data.approval && !data.approval.canSubmit &&
@@ -100,10 +105,20 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
     ((isBoardUser && (step1?.state !== 'Approved' || (step2?.state === 'InProgress' && step2.assigneeId !== user?.id))) ||
       (!isCreator && !!activeStep?.assigneeId && activeStep.assigneeId !== user?.id));
   const volume = data.reconciliation.volume;
+  const assignmentOpen = data.approval?.canAssign && searchParams.get(PAYMENT_ASSIGNMENT_QUERY) === '1';
   const withRevision = (REVISABLE.includes(data.status) || data.status === 'Revision') && can('payments.request-revision');
   const revision = useOutputRequest(
     (signal) => (withRevision ? paymentsApi.revision(data.code, signal) : Promise.resolve(null)), `${data.code}:${data.status}:${withRevision}`).result;
   const pendingRevision = revision?.requests.find((r) => r.status === 'Pending');
+
+  function setAssignmentOpen(open: boolean) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (open) next.set(PAYMENT_ASSIGNMENT_QUERY, '1');
+      else next.delete(PAYMENT_ASSIGNMENT_QUERY);
+      return next;
+    }, { replace: true });
+  }
 
   async function confirm() {
     setBusy(true);
@@ -177,6 +192,9 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
         </div>
 
         <div className="page-header__actions">
+          {data.approval?.canAssign && (
+            <Button onClick={() => setAssignmentOpen(true)}>Phân công</Button>
+          )}
           {draft && canCreatePayments && (
             <>
               <ButtonLink to={ROUTES.payments} variant="secondary">
@@ -248,15 +266,15 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           )}
 
           {data.status === 'Approved' && canCreatePayments && isCreator && (
-            <>
-              <ButtonLink
-                to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
-                variant="secondary"
-              >
-                Lập yêu cầu chỉnh sửa
-              </ButtonLink>
-            </>
+            <ButtonLink
+              to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
+              variant="secondary"
+            >
+              Lập yêu cầu chỉnh sửa
+            </ButtonLink>
           )}
+
+          {canSendSigning && <Button onClick={() => setSendSigningOpen(true)}>Gửi ký điện tử</Button>}
 
           {data.status === 'Signed' && canCreatePayments && isCreator && (
             <>
@@ -273,6 +291,10 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
                 Yêu cầu hủy
               </ButtonLink>
             </>
+          )}
+
+          {data.status === 'Signing' && (
+            <ButtonLink to={ROUTES.paymentWorkflow(data.id)}>Tiến độ và ký</ButtonLink>
           )}
 
           {data.status === 'Issued' && (
@@ -457,6 +479,23 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
               description: `Đã khởi tạo Lượt duyệt #${roundNo} và gửi thông báo Kế toán trưởng phân công bước đầu (SYS-PAY-16).`,
             });
           }}
+        />
+      )}
+      {sendSigningOpen && canSendSigning && (
+        <PaymentSendSigningDialog
+          paymentId={data.id}
+          onClose={() => setSendSigningOpen(false)}
+          onSent={() => {
+            setSendSigningOpen(false);
+            reload();
+          }}
+        />
+      )}
+      {assignmentOpen && (
+        <PaymentAssignmentDialog
+          paymentId={data.id}
+          onClose={() => setAssignmentOpen(false)}
+          onAssigned={() => setAssignmentOpen(false)}
         />
       )}
     </div>

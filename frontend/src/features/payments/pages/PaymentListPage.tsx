@@ -72,6 +72,7 @@ export function PaymentListPage({ embedded = false }: { embedded?: boolean }) {
           <h1>Bảng thanh toán</h1>
         </div>
         <div className="page-header__actions">
+          <ButtonLink to={ROUTES.paymentLookup} variant="secondary">Tra cứu và theo dõi</ButtonLink>
           <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" disabled={request.pending} onClick={request.retry}><Icon name="refresh" size={16} /></Button>
           {can('payments.create') && <ButtonLink to={ROUTES.paymentCreate}><Icon name="file-plus" size={16} /> Lập bảng</ButtonLink>}
         </div>

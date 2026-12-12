@@ -62,6 +62,12 @@ import { OutputUnlockFormPage } from '@/features/outputs/pages/OutputUnlockFormP
 import { OutputUnlockDetailPage, OutputUnlockRequestsPage } from '@/features/outputs/pages/OutputUnlockRequestsPage';
 import { OutputPeriodsPage } from '@/features/outputs/pages/OutputPeriodsPage';
 import { PaymentCreatePage } from '@/features/payments/pages/PaymentCreatePage';
+import { PaymentAssignmentQueuePage } from '@/features/payments/pages/PaymentAssignmentQueuePage';
+import { PaymentLookupPage } from '@/features/payments/pages/PaymentLookupPage';
+import { PaymentWorkflowPage } from '@/features/payments/pages/PaymentWorkflowPage';
+import { PriceLookupPage } from '@/features/pricing/pages/PriceLookupPage';
+import { PriceLookupHistoryPage } from '@/features/pricing/pages/PriceLookupHistoryPage';
+
 import { PaymentDetailPage } from '@/features/payments/pages/PaymentDetailPage';
 import { AccountingPaymentLegacyPage, AccountingPaymentsPage } from '@/features/payments/pages/AccountingPaymentsPage';
 import { PaymentEditPage } from '@/features/payments/pages/PaymentEditPage';
@@ -91,6 +97,9 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.areaChangeParent,
   ROUTES.areaAssignStaff,
   ROUTES.priceLists,
+  ROUTES.priceLookup,
+  ROUTES.paymentLookup,
+  ROUTES.paymentAssignments,
   ROUTES.paymentCancellations,
   ROUTES.paymentCancellationRequests,
   ROUTES.priceListCreate,
@@ -159,6 +168,9 @@ export function AppRoutes() {
             <Route path="/de-xuat-gia-han/:code" element={<BusinessRoute permission="contracts.view" apiReady label="Đề xuất gia hạn"><RenewalProposalPage /></BusinessRoute>} />
             <Route path="/de-xuat-gia-han/:proposalCode/sua" element={<BusinessRoute permission="contracts.create" apiReady label="Sửa đề xuất gia hạn"><RenewalProposalFormPage /></BusinessRoute>} />
             <Route path="/hop-dong/:code/ky-ket" element={<BusinessRoute permission="contracts.view" apiReady label="Theo dõi ký hợp đồng"><SigningProgressPage /></BusinessRoute>} />
+            <Route path={ROUTES.priceLookup} element={<BusinessRoute permission="prices.view" apiReady label="Tra cứu bảng giá"><PriceLookupPage /></BusinessRoute>} />
+            <Route path="/bang-gia/:code/lich-su" element={<BusinessRoute permission="prices.view" apiReady label="Lịch sử bảng giá"><PriceLookupHistoryPage /></BusinessRoute>} />
+
             <Route path={ROUTES.priceLists} element={<BusinessRoute permission={can('contracts.view') ? 'contracts.view' : 'prices.view'} apiReady label="Danh sách bảng giá"><PriceListListPage /></BusinessRoute>} />
             <Route path={ROUTES.contractCustomers} element={<BusinessRoute permission="contracts.view" apiReady label="Tra cứu khách hàng"><ContractCustomerListPage /></BusinessRoute>} />
             <Route path="/phap-che/khach-hang/:code" element={<BusinessRoute permission="contracts.view" apiReady label="Hợp đồng của khách hàng"><ContractCustomerDetailPage /></BusinessRoute>} />
@@ -409,6 +421,10 @@ export function AppRoutes() {
                 </BusinessRoute>
               }
             />
+            <Route path={ROUTES.paymentLookup} element={<BusinessRoute permission="payments.view" apiReady label="Tra cứu bảng thanh toán"><PaymentLookupPage /></BusinessRoute>} />
+            <Route path={ROUTES.paymentAssignments} element={<BusinessRoute permission="payments.view" apiReady label="Bảng thanh toán chờ phân công"><PaymentAssignmentQueuePage /></BusinessRoute>} />
+            <Route path="/bang-thanh-toan/theo-doi/:id" element={<BusinessRoute permission="payments.view" apiReady label="Tiến độ bảng thanh toán"><PaymentWorkflowPage /></BusinessRoute>} />
+
             <Route path={ROUTES.payments} element={<BusinessRoute permission="payments.view" apiReady label="Bảng thanh toán"><AccountingPaymentsPage /></BusinessRoute>} />
             <Route path={ROUTES.paymentCreate} element={<BusinessRoute permission="payments.create" apiReady label="Lập bảng thanh toán"><PaymentCreatePage /></BusinessRoute>} />
             <Route path={ROUTES.paymentApprovals} element={<BusinessRoute permission="approvals.approve" apiReady label="Bảng thanh toán chờ duyệt"><AccountingPaymentLegacyPage view="approval" /></BusinessRoute>} />

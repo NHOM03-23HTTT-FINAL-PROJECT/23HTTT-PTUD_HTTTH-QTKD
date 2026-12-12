@@ -110,7 +110,7 @@ export function notificationTarget(
     const code = item.recordCode ?? item.recordTitle;
     if (!code || !/^BTT-\d{4}-\d{3,}$/.test(code) || !user.permissions.has('payments.view')) return null;
     return {
-      path: ROUTES.paymentDetail(code),
+      path: ROUTES.paymentDetail(code, item.kind === 'ReviewAssignmentRequired'),
       verify: async () => {
         try {
           return await paymentsApi.get(code);

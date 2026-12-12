@@ -123,7 +123,10 @@ export function PriceListListPage() {
         <div className="page-header__title">
           <h1>Danh sách bảng giá</h1>
         </div>
-        {user?.permissions.has('contracts.create') && <div className="page-header__actions"><ButtonLink to={ROUTES.priceListCreate}><span aria-hidden>＋</span> Lập bảng giá</ButtonLink></div>}
+        <div className="page-header__actions">
+          {user?.permissions.has('prices.view') && <ButtonLink to={ROUTES.priceLookup} variant="secondary">Tra cứu đơn giá</ButtonLink>}
+          {user?.permissions.has('contracts.create') && <ButtonLink to={ROUTES.priceListCreate}>Lập bảng giá</ButtonLink>}
+        </div>
       </div>
       {!readOnly && state.kind === 'ok' && <StatisticTabs label="Trạng thái bảng giá"
         selected={statuses.length === 1 ? statuses[0] : statuses.length ? undefined : ''}
