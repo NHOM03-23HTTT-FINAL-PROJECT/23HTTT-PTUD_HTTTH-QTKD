@@ -225,7 +225,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
             Quantity = l.Quantity, UnitPrice = l.Price.UnitPrice, Amount = Amount(l.Quantity, l.Price.UnitPrice), IsMandatory = l.Mandatory,
         }).ToList();
         var subtotal = lines.Sum(l => l.Amount);
-        var tax = source.Lines.Zip(lines, (s, l) => Math.Round(l.Amount * s.Price!.TaxRate / 100m, 2, MidpointRounding.AwayFromZero)).Sum();
+        var tax = source.Lines.Zip(lines, (s, l) => LineTax(l.Amount, s.Price!.TaxRate)).Sum();
         return (lines, subtotal, tax);
     }
 
@@ -277,7 +277,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
             new PaymentSourceInfo(s.VolumeRevision, source.Period?.LockedByName, source.Period?.LockedAt,
                 $"{record.PriceListCode} · phiên bản {record.PriceListVersionNo}", record.PriceListFrom, s.CustomerNameSnapshot, s.TaxCodeSnapshot),
             record.Lines.Select(l => new PaymentLineView(l.Line.LineId, l.Line.VolumeLineId, l.ServiceName, l.AreaCode, l.Unit, l.Line.Quantity,
-                l.Line.UnitPrice, l.Line.Amount, changed.Contains(l.Line.VolumeLineId))).ToList(),
+                l.Line.UnitPrice, l.Line.Amount, l.TaxRate, LineTax(l.Line.Amount, l.TaxRate), changed.Contains(l.Line.VolumeLineId))).ToList(),
             s.Subtotal,
             s.TaxAmount,
             s.TotalAmount,
@@ -406,6 +406,8 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
 
     internal static decimal Amount(decimal quantity, decimal unitPrice) => Math.Round(quantity * unitPrice, 2, MidpointRounding.AwayFromZero);
 
+    internal static decimal LineTax(decimal amount, decimal taxRate) => Math.Round(amount * taxRate / 100m, 2, MidpointRounding.AwayFromZero);
+
     private static string LineLabel(PaymentSourceLine l) => $"{l.ServiceName} · {l.AreaCode ?? "không gắn khu vực"} · {l.Unit}";
 
     private static (DateOnly Start, DateOnly End) Range(string period)
@@ -416,7 +418,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
 
     internal static string PeriodLabel(string period) => $"{period[5..]}/{period[..4]}";
 
-    internal static string Money(decimal value) => value.ToString("#,##0.####", Vi);
+    internal static string Money(decimal value) => value.ToString("#,##0", Vi);
 
     private static DateTime LocalDate(DateTime utc) => utc.AddHours(7);
 

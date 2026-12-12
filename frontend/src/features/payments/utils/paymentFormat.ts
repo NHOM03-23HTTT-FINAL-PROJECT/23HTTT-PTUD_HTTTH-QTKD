@@ -42,11 +42,12 @@ export const VOLUME_STATUS: Record<PaymentVolumeStatus, { label: string; tone: B
 /** Thứ tự trạng thái trên thanh tiến trình của bảng thanh toán. */
 export const PAYMENT_STEPS: PaymentStatus[] = ['Draft', 'Calculated', 'Reconciled', 'Submitted', 'Approved', 'Signing', 'Signed', 'Issued'];
 
-const money = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+const money = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 const quantity = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 4 });
 
 export const formatMoney = (value: number) => money.format(value);
 export const formatQuantity = (value: number) => quantity.format(value);
+export const formatTaxRate = (value: number) => `${quantity.format(value)}%`;
 
 const messages: Record<string, string> = {
   FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
