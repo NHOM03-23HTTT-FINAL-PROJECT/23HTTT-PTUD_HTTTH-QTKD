@@ -170,7 +170,6 @@ builder.Services.AddScoped<ContractVolumeService>();
 builder.Services.AddScoped<SigningService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentWorkflowService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentSigningService>();
-builder.Services.AddHostedService<PaymentSigningWorker>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Signing").Get<SigningOptions>() ?? new SigningOptions());
 // The existing OTP relay can also deliver signing mail. An explicit SigningMail section owns
 // all signing-mail settings when present, so credentials are never mixed across two relays.
@@ -186,6 +185,7 @@ builder.Services.AddSingleton<ISigningMailSender>(sp => sp.GetRequiredService<Mi
 if (!builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<SigningMailWorker>();
+    builder.Services.AddHostedService<PaymentSigningWorker>();
     builder.Services.AddHostedService<ContractLifecycleWorker>();
     builder.Services.AddHostedService<QTKD.Infrastructure.Contracts.ContractDeliveryWorker>();
     builder.Services.AddHostedService<QTKD.Infrastructure.Payments.PaymentNoticeWorker>();

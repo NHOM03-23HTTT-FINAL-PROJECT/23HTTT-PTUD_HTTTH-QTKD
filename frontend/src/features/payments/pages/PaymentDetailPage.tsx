@@ -30,7 +30,7 @@ import {
   PaymentTotals,
 } from '../components/PaymentParts';
 import { PaymentSubmitDialog } from '../components/PaymentSubmitDialog';
-import { PaymentAssignmentDialog } from '../components/PaymentWorkflowActions';
+import { PaymentAssignmentDialog, PaymentSendSigningDialog } from '../components/PaymentWorkflowActions';
 import type { PaymentApprovalReconciliationSummary, PaymentDetail, PaymentStatus, PaymentVolumeResult } from '../types/payment';
 import { paymentError } from '../utils/paymentFormat';
 import { RevisionHistory } from './PaymentRevisionPage';
@@ -72,6 +72,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const [data, setData] = useState(initial);
   const [confirming, setConfirming] = useState(false);
   const [submitOpen, setSubmitOpen] = useState(false);
+  const [sendSigningOpen, setSendSigningOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
@@ -83,6 +84,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const blocked = !!sourceChange || failed.length > 0;
   const isCreator = !data.createdById || user?.id === data.createdById;
   const canCreatePayments = can('payments.create');
+  const canSendSigning = data.status === 'Approved' && user?.primaryRole.code === 'NV_KTOAN' && can('payments.view');
   const submitBlockers = data.approval?.submitBlockers ?? [];
   // Thiếu Kế toán trưởng được giải thích trong bản xem trước (04.2).
   const submitBlockedByChecks = !!data.approval && !data.approval.canSubmit &&
@@ -262,16 +264,15 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           )}
 
           {data.status === 'Approved' && canCreatePayments && isCreator && (
-            <>
-              <ButtonLink
-                to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
-                variant="secondary"
-              >
-                Lập yêu cầu chỉnh sửa
-              </ButtonLink>
-              <ButtonLink to={ROUTES.paymentWorkflow(data.id)}>Tiến độ và ký</ButtonLink>
-            </>
+            <ButtonLink
+              to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
+              variant="secondary"
+            >
+              Lập yêu cầu chỉnh sửa
+            </ButtonLink>
           )}
+
+          {canSendSigning && <Button onClick={() => setSendSigningOpen(true)}>Gửi ký điện tử</Button>}
 
           {data.status === 'Signed' && canCreatePayments && isCreator && (
             <>
@@ -461,6 +462,16 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
               title: roundNo > 1 ? `Đã trình lại ${data.code}` : `Đã trình duyệt ${data.code}`,
               description: `Đã khởi tạo Lượt duyệt #${roundNo} và gửi thông báo Kế toán trưởng phân công bước đầu (SYS-PAY-16).`,
             });
+          }}
+        />
+      )}
+      {sendSigningOpen && canSendSigning && (
+        <PaymentSendSigningDialog
+          paymentId={data.id}
+          onClose={() => setSendSigningOpen(false)}
+          onSent={() => {
+            setSendSigningOpen(false);
+            reload();
           }}
         />
       )}

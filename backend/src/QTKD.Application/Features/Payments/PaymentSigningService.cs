@@ -21,7 +21,9 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
     {
         await RequireAccounting(actor, ct);
         var header = await repository.Header(id, ct);
+        if (header.Status != PaymentStatus.Approved) throw new BusinessException("PAYMENT_NOT_APPROVED");
         var source = await repository.SigningSource(id, ct);
+        RequireCurrent(source);
         var director = await RequireDirector(ct);
         return new(id, header.Code, header.Status.ToString(), director.Id, director.Name,
             source.Document.Representative, source.CustomerEmail);

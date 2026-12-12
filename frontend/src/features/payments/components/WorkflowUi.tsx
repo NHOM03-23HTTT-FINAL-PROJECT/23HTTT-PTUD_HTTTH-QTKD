@@ -21,6 +21,7 @@ const messages: Record<string, string> = {
   PAYMENT_CUSTOMER_SIGNER_REQUIRED: 'Hãy kiểm tra họ tên và địa chỉ email của đại diện khách hàng.',
   SIGNING_PUBLIC_URL_NOT_CONFIGURED: 'Hệ thống chưa cấu hình địa chỉ mở liên kết ký.',
   PAYMENT_NOT_APPROVED: 'Bảng thanh toán không ở trạng thái Đã duyệt.',
+  PAYMENT_APPROVAL_REQUIRED: 'Bảng chưa có lượt phê duyệt hoàn tất để đối chiếu nội dung gửi ký. Hãy dùng bảng đã đi qua đầy đủ hai bước duyệt.',
   PRICE_LOOKUP_SCOPE_REQUIRED: 'Hãy nhập mã khách hàng hoặc mã hợp đồng và ngày cần tra.',
   PRICE_LOOKUP_PERIOD_TOO_LONG: 'Khoảng thời gian tra cứu tối đa là 367 ngày.',
   INVALID_PRICE_LOOKUP_FILTER: 'Hãy kiểm tra lại điều kiện tra cứu và thứ tự các ngày.',

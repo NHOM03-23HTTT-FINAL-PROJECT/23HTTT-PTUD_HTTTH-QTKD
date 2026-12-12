@@ -84,7 +84,7 @@ function AssignmentForm({ paymentId, onClose, onAssigned, options }: Props & { o
 type SendProps = { paymentId: string; onClose: () => void; onSent: () => void };
 
 export function PaymentSendSigningDialog(props: SendProps) {
-  const request = useOutputRequest((signal) => paymentWorkflowApi.signingOptions(props.paymentId, signal), props.paymentId);
+  const request = useOutputRequest((signal) => paymentWorkflowApi.signingOptions(props.paymentId, signal), props.paymentId, workflowError);
   return request.result ? <SendSigningForm {...props} options={request.result} />
     : <Dialog title="Gửi ký bảng thanh toán" onClose={props.onClose}
       actions={<Button variant="secondary" onClick={props.onClose}>Đóng</Button>}>

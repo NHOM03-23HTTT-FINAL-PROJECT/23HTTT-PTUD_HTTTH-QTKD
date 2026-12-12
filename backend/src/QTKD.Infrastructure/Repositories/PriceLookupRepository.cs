@@ -139,7 +139,7 @@ public sealed class PriceLookupRepository(QtkdDbContext db, TimeProvider clock) 
                               from u in employees.DefaultIfEmpty()
                               where m.PriceListId == start.Id
                               select new PriceHistoryEvent(m.SentAt ?? m.CreatedAt, m.Purpose, u.FullName, null, m.State, null)).ToListAsync(ct);
-        var responses = await (from r in db.Set<PriceListCustomerResponse>().AsNoTracking()
+        var responses = await (from r in db.Set<CustomerResponse>().AsNoTracking()
                                join u in db.UserAccounts on r.RecordedBy equals u.UserId
                                where r.PriceListId == start.Id
                                select new PriceHistoryEvent(r.RecordedAt, "PRICE_CUSTOMER_RESPONSE", u.FullName, null, r.Result.ToString(), null))
