@@ -45,7 +45,14 @@ public sealed record PaymentSigner(Guid Id, string Name, string Email);
 public sealed record PaymentSigningDocument(Guid RoundId, int Version, Guid PaymentId, string Code, string Contract,
     string Period, string Customer, string TaxCode, string Address, string Representative, Guid PriceListId, int PriceVersion, Guid VolumePeriodId, int VolumeRevision,
     decimal Subtotal, decimal Tax, decimal Total, IReadOnlyList<PaymentLine> Lines);
-public sealed record PaymentSigningSource(PaymentSigningDocument Document, string? CustomerEmail, bool SourcesCurrent, bool HasPendingRequest);
+public sealed record PaymentSigningPreview(PaymentSigningDocument Document, string CompanySigner, string CustomerSigner,
+    DateTime? CompanySignedAt, DateTime ExpiresAt, string? PriceListCode = null)
+{
+    public IEnumerable<decimal?> LineTaxes => Document.Lines.Select(line =>
+        line.TaxRate is decimal rate ? (decimal?)PaymentService.LineTax(line.Amount, rate) : null);
+}
+public sealed record PaymentSigningSource(PaymentSigningDocument Document, string? CustomerEmail, bool SourcesCurrent, bool HasPendingRequest,
+    string ApprovedSnapshot, string? PriceListCode = null);
 public sealed record PaymentSigningRun(SigningSession Session, SigningEvidence Evidence, MailOutbox? Invitation);
 
 public static class PaymentApprovalRoute

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using QTKD.Api.Filters;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Payments;
+using QTKD.Application.Features.Signatures;
 
 namespace QTKD.Api.Controllers.Payments;
 
@@ -57,6 +58,17 @@ public sealed class PaymentWorkflowController(PaymentWorkflowService payments, P
     public async Task<PaymentSigningStatus> StartSigning(Guid id, [FromHeader(Name = "Idempotency-Key")] Guid key,
         StartPaymentSigning request, CancellationToken ct) =>
         await signing.Start(await actor.Get(ct), id, key, request, ct);
+
+    [HttpGet("{id:guid}/signing/{session:guid}/company-preview")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<PaymentSigningPreview> CompanyPreview(Guid id, Guid session, CancellationToken ct) =>
+        await signing.CompanyPreview(await actor.Get(ct), id, session, ct);
+
+    [HttpPost("{id:guid}/signing/{session:guid}/company-link")]
+    [RequireCsrf]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<SigningInboxLink> CompanyLink(Guid id, Guid session, CancellationToken ct) =>
+        await signing.OpenCompanyWhiteboard(await actor.Get(ct), id, session, ct);
 
     [HttpPost("{id:guid}/signing/{session:guid}/company-sign")]
     [RequireCsrf]

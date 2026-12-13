@@ -155,12 +155,14 @@ public sealed record PaymentSendToCustomer(string? Name, string? Email, string? 
 
 public sealed record PaymentCustomerResponse(string? Result, string? Feedback, string? ResponseDate = null);
 
-public sealed record PublicPaymentLine(string ServiceName, string? AreaCode, string Unit, decimal Quantity, decimal UnitPrice, decimal Amount);
+public sealed record PublicPaymentLine(string ServiceName, string? AreaCode, string Unit, decimal Quantity, decimal UnitPrice, decimal Amount,
+    decimal? TaxRate = null, decimal? TaxAmount = null);
 
 public sealed record PublicPaymentAnswer(string? Result, string? Reason);
 
 public sealed record PublicPaymentView(string Code, string CustomerName, string ContractCode, string BillingPeriod, IReadOnlyList<PublicPaymentLine> Lines,
-    decimal Subtotal, decimal TaxAmount, decimal TotalAmount, string Recipient, DateTime ExpiresAt, string? Result, string? Reason);
+    decimal Subtotal, decimal TaxAmount, decimal TotalAmount, string Recipient, DateTime ExpiresAt, string? Result, string? Reason,
+    string? TaxCode = null, string? Address = null, string? Representative = null);
 
 public sealed record PaymentReconcileComplete(string? Note);
 

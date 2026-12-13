@@ -34,7 +34,7 @@ public sealed partial class PaymentWorkflowRepository
                             join volume in db.Set<VolumePeriod>() on p.VolumePeriodId equals volume.VolumePeriodId
                             where p.StatementId == statement
                             select new { Payment = p, contract.ContractCode, contract.Status, customer.Email,
-                                volume.LockedAt, volume.ActiveUnlockId, VolumeStatus = volume.Status, PriceVersion = price.Version,
+                                volume.LockedAt, volume.ActiveUnlockId, VolumeStatus = volume.Status, PriceVersion = price.Version, price.PriceListCode,
                                 Revision = db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == volume.VolumePeriodId)
                                     .Max(v => (int?)v.Revision) ?? Math.Max(volume.Revision, 1),
                                 PriceStatus = price.Status }).SingleAsync(ct);
@@ -51,7 +51,8 @@ public sealed partial class PaymentWorkflowRepository
             payment.TotalAmount, lines);
         return new(document, source.Email, matchesApproval && !approvedChange && source.VolumeStatus == VolumeStatus.Locked && source.ActiveUnlockId == null && source.Revision == payment.VolumeRevision &&
             (source.LockedAt == null || source.LockedAt <= round.SubmittedAt) &&
-            source.PriceStatus != PriceListStatus.Cancelled && source.Status != ContractStatus.Cancelled && lines.Count > 0, pending);
+            source.PriceStatus != PriceListStatus.Cancelled && source.Status != ContractStatus.Cancelled && lines.Count > 0,
+            pending, round.RecordSnapshot, source.PriceListCode);
     }
 
     public async Task<PaymentSigningRun?> SigningRun(Guid statement, Guid? session, CancellationToken ct)

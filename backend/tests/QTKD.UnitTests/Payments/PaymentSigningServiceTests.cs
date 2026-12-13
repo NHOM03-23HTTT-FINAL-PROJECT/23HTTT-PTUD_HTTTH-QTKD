@@ -1,0 +1,180 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Contracts;
+using QTKD.Application.Features.Payments;
+using QTKD.Application.Features.Signatures;
+using QTKD.Domain.Contracts;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Enums;
+using QTKD.Domain.Signatures;
+using Xunit;
+
+namespace QTKD.UnitTests.Payments;
+
+public sealed class PaymentSigningServiceTests
+{
+    [Fact]
+    public async Task Only_assigned_director_sees_approved_preview_and_delivery_uses_current_public_url()
+    {
+        var repository = new SigningStore();
+        var options = new SigningOptions { PublicBaseUrl = "https://old.example.test" };
+        var service = new PaymentSigningService(repository, null!, options, TimeProvider.System, NullLogger<PaymentSigningService>.Instance);
+        var director = new Actor(repository.Signer.Id, "BoardChair", Guid.NewGuid(), repository.Signer.Name);
+        var other = new Actor(Guid.NewGuid(), "BoardChair", director.DepartmentId, "Người khác");
+        var id = repository.Statement.StatementId;
+        var session = repository.Session.SigningSessionId;
+
+        var denied = await Assert.ThrowsAsync<BusinessException>(() => service.CompanyPreview(other, id, session, default));
+        Assert.Equal(403, denied.Status);
+        var preview = await service.CompanyPreview(director, id, session, default);
+        Assert.Equal(repository.Document.Total, preview.Document.Total);
+        Assert.Equal(10m, Assert.Single(preview.LineTaxes));
+
+        await service.CompanySign(director, id, session, default);
+        var token = repository.Invitation!.Body;
+        repository.Invitation.Body = $"Vui lòng mở liên kết:\n{PaymentPublicLinks.Invitation(options, session, token)}\n";
+        options.PublicBaseUrl = "https://new.example.test/gateway";
+        var expectedUrl = $"https://new.example.test/gateway/api/v1/payment-signing/public/{session:D}/{token}";
+        (string Recipient, string Subject, string Plain, string Html)? email = null;
+        await service.Deliver(session, (recipient, subject, plain, html, _) =>
+        {
+            email = (recipient, subject, plain, html);
+            return Task.CompletedTask;
+        }, default);
+
+        Assert.NotNull(email);
+        var sent = email.Value;
+        Assert.Equal(repository.Session.CustomerSignerEmail, sent.Recipient);
+        Assert.Contains(repository.Document.Code, sent.Subject);
+        Assert.Contains(expectedUrl, sent.Plain.Split('\n'));
+        Assert.Contains($"href=\"{expectedUrl}\"", sent.Html);
+        Assert.Contains(expectedUrl + "</p>", sent.Html);
+        Assert.Contains(repository.Document.Contract, sent.Html);
+        Assert.Contains("Hạn mở liên kết", System.Net.WebUtility.HtmlDecode(sent.Html));
+        Assert.Contains("Tổng tiền thanh toán", System.Net.WebUtility.HtmlDecode(sent.Html));
+        Assert.DoesNotContain("old.example.test", sent.Html);
+
+        Assert.Equal("Sent", repository.Invitation.State);
+        Assert.Empty(repository.Invitation.Body);
+        var customerPreview = await service.Review(session, token, default);
+        Assert.Equal(preview.Document.Total, customerPreview.Document.Total);
+        Assert.Equal(preview.Document.Version, customerPreview.Document.Version);
+        Assert.Equal("BG-DEMO", customerPreview.PriceListCode);
+
+        var sender = new Actor(repository.Session.SentBy, "Accountant", Guid.NewGuid(), "Kế toán");
+        await service.RetryInvitation(sender, id, session, default);
+        var newToken = repository.Invitation.Body;
+        Assert.NotEqual(token, newToken);
+        await service.Deliver(session, (_, _, plain, _, _) =>
+        {
+            Assert.Contains(PaymentPublicLinks.Invitation(options, session, newToken), plain.Split('\n'));
+            return Task.CompletedTask;
+        }, default);
+        await Assert.ThrowsAsync<BusinessException>(() => service.Review(session, token, default));
+        Assert.Equal(repository.Document.Code, (await service.Review(session, newToken, default)).Document.Code);
+    }
+
+    [Fact]
+    public async Task Completing_an_existing_signing_session_saves_the_approved_snapshot_alongside_the_file()
+    {
+        var repository = new SigningStore();
+        var options = new SigningOptions { PublicBaseUrl = "https://sign.example.test" };
+        var service = new PaymentSigningService(repository, new SigningStorage(), options, TimeProvider.System, NullLogger<PaymentSigningService>.Instance);
+        var director = new Actor(repository.Signer.Id, "BoardChair", Guid.NewGuid(), repository.Signer.Name);
+        var id = repository.Statement.StatementId;
+        var session = repository.Session.SigningSessionId;
+        var plainSnapshot = repository.Evidence.Snapshot;
+        var fingerprint = repository.Evidence.RequestFingerprint;
+
+        await service.CompanySign(director, id, session, default);
+        var token = repository.Invitation!.Body;
+        await service.Deliver(session, (_, _, _, _, _) => Task.CompletedTask, default);
+        var completed = await service.Callback(session, new(token, "Signed", null), default);
+        var replay = await service.Callback(session, new(token, "Signed", null), default);
+
+        Assert.Equal(PaymentStatus.Signed, repository.Statement.Status);
+        Assert.Equal(Assert.Single(repository.Attachments).AttachmentId, completed.SignedFileId);
+        Assert.Equal(completed, replay);
+        Assert.Equal(fingerprint, repository.Evidence.RequestFingerprint);
+
+        using var original = JsonDocument.Parse(plainSnapshot);
+        using var saved = JsonDocument.Parse(repository.Evidence.Snapshot);
+        using var approved = JsonDocument.Parse(repository.ApprovedSnapshot);
+        Assert.True(JsonElement.DeepEquals(approved.RootElement, saved.RootElement.GetProperty("statement")));
+        foreach (var property in original.RootElement.EnumerateObject())
+            Assert.True(JsonElement.DeepEquals(property.Value, saved.RootElement.GetProperty(property.Name)), property.Name);
+    }
+
+    private sealed class SigningStorage : IContractFileStorage
+    {
+        public Task<StagedContractFile> StageAsync(Stream content, string filename, long length, CancellationToken ct) =>
+            Task.FromResult(new StagedContractFile { Name = filename, Size = length, StorageKey = "test-signed-file" });
+
+        public void Discard(StagedContractFile file) => throw new NotSupportedException();
+        public Stream Open(FileMetadata file) => throw new NotSupportedException();
+    }
+
+    private sealed class SigningStore : IPaymentWorkflowRepository
+    {
+        public PaymentSigner Signer { get; } = new(Guid.NewGuid(), "Giám đốc Demo", "director@example.test");
+        public PaymentStatement Statement { get; } = new() { StatementId = Guid.NewGuid(), Code = "BTT-DEMO", Status = PaymentStatus.Signing };
+        public PaymentSigningDocument Document { get; }
+        public string ApprovedSnapshot { get; }
+        public SigningSession Session { get; }
+        public SigningEvidence Evidence { get; }
+        public MailOutbox? Invitation { get; private set; }
+        public List<Attachment> Attachments { get; } = [];
+
+        public SigningStore()
+        {
+            var line = new PaymentLine(Guid.NewGuid(), "Lưu kho", null, "ngày", 2, 50, 100, 10);
+            Document = new(Guid.NewGuid(), 1, Statement.StatementId, Statement.Code, "HD-DEMO", "2026-12", "Khách hàng",
+                "0000000000", "Địa chỉ Demo", "Người ký Demo", Guid.NewGuid(), 2, Guid.NewGuid(), 3, 100, 10, 110, [line]);
+            ApprovedSnapshot = JsonSerializer.Serialize(new
+            {
+                statementId = Statement.StatementId, contractId = Guid.NewGuid(), billingPeriod = Document.Period,
+                priceListId = Document.PriceListId, volumePeriodId = Document.VolumePeriodId,
+                customerNameSnapshot = Document.Customer, taxCodeSnapshot = Document.TaxCode, addressSnapshot = Document.Address,
+                representativeSnapshot = Document.Representative, subtotal = Document.Subtotal, taxAmount = Document.Tax, totalAmount = Document.Total,
+                lines = new[] { new { lineId = line.Id, volumeLineId = Guid.NewGuid(), priceListLineId = Guid.NewGuid(),
+                    quantity = line.Quantity, unitPrice = line.UnitPrice, amount = line.Amount, isMandatory = true } }
+            });
+            Session = new() { SigningSessionId = Guid.NewGuid(), CompanySignerId = Signer.Id, StatementId = Statement.StatementId,
+                Status = SigningStatus.Signing, CustomerSignerName = "Người ký Demo", CustomerSignerEmail = "customer@example.test" };
+            var snapshot = JsonSerializer.Serialize(Document);
+            Evidence = new() { SigningSessionId = Session.SigningSessionId, Snapshot = snapshot, CompanySignerName = Signer.Name,
+                ExpiresAt = DateTime.UtcNow.AddHours(1), RequestFingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot))) };
+        }
+
+        public Task<T> WithLock<T>(Guid statement, Func<PaymentStatement, Task<T>> work, CancellationToken ct) => work(Statement);
+        public Task<PaymentSigner?> Director(CancellationToken ct) => Task.FromResult<PaymentSigner?>(Signer);
+        public Task<PaymentSigningSource> SigningSource(Guid statement, CancellationToken ct) =>
+            Task.FromResult(new PaymentSigningSource(Document, Session.CustomerSignerEmail, true, false, ApprovedSnapshot, "BG-DEMO"));
+        public Task<PaymentSigningRun?> SigningRun(Guid statement, Guid? session, CancellationToken ct) =>
+            Task.FromResult<PaymentSigningRun?>(new(Session, Evidence, Invitation));
+        public Task<Guid?> StatementForSession(Guid session, CancellationToken ct) => Task.FromResult<Guid?>(Statement.StatementId);
+        public void Add(MailOutbox mail) => Invitation = mail;
+        public void Audit(Guid statement, Guid? actor, string action, DateTime at, string? before, string? after, string? note = null, object? details = null) { }
+
+        public Task<PaymentLookupPage<PaymentHeader>> List(Actor actor, PaymentFilter filter, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PaymentLookupDetail> Detail(Actor actor, Guid id, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PaymentRoundDetail> Round(Actor actor, Guid id, Guid round, CancellationToken ct) => throw new NotSupportedException();
+        public Task<FileMetadata> File(Actor actor, Guid id, Guid file, CancellationToken ct) => throw new NotSupportedException();
+        public Task<string?> ManagedApprovalDepartment(Guid actor, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PaymentHeader>> AssignmentQueue(string department, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ApprovalRound?> RunningRound(Guid statement, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ApprovalStep>> Steps(Guid round, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PaymentHeader> Header(Guid statement, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PaymentStep>> DescribeSteps(Guid round, bool includeComments, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Assignee>> Candidates(string department, Guid creator, Guid submitter, Guid? candidate, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> HasPermission(Guid user, string permission, CancellationToken ct) => Task.FromResult(permission == "payments.view");
+        public Task<IReadOnlyList<Guid>> DueInvitations(DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> ExpiredSessions(DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public void Add(SigningSession session, SigningEvidence evidence) => throw new NotSupportedException();
+        public void Add(Attachment file) => Attachments.Add(file);
+        public void Notify(Guid statement, Guid recipient, string eventKey, string message, DateTime at) { }
+    }
+}

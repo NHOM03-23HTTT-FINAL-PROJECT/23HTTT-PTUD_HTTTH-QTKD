@@ -86,6 +86,50 @@ public sealed class SigningRepositorySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task Director_inbox_includes_only_assigned_current_payments_with_contracts()
+    {
+        await Add("HD-READY", assignee: other, customerSigned: true);
+        var visible = Payment("BTT-READY", other, now.AddMinutes(-10));
+        Payment("BTT-OTHER", signer, now.AddMinutes(-5));
+        Payment("BTT-EXPIRED", other, now.AddDays(-2));
+        await db.SaveChangesAsync();
+
+        var director = new Actor(other, "BoardChair", department, "Other signer");
+        var inbox = await Repository.InboxAsync(director, new() { Ready = true }, now, default);
+        Assert.Equal(2, inbox.Total);
+        var payment = Assert.Single(inbox.Items, item => item.DocumentType == "payment");
+        Assert.Equal(visible, payment.PaymentId);
+        Assert.True(payment.CanSign);
+        Assert.Null(payment.CustomerSignedAt);
+        var filtered = await Repository.InboxAsync(director, new() { Keyword = "BTT-READY", Size = 1 }, now, default);
+        Assert.Equal("BTT-READY", Assert.Single(filtered.Items).Code);
+
+        Guid Payment(string code, Guid assignee, DateTime sentAt)
+        {
+            var statement = new PaymentStatement
+            {
+                StatementId = Guid.NewGuid(), Code = code, BillingPeriod = "2026-11", CustomerNameSnapshot = "Customer",
+                ContractId = Guid.NewGuid(), PriceListId = Guid.NewGuid(), VolumePeriodId = Guid.NewGuid(),
+                Status = PaymentStatus.Signing, CreatedBy = owner, CreatedAt = sentAt
+            };
+            var session = new SigningSession
+            {
+                SigningSessionId = Guid.NewGuid(), StatementId = statement.StatementId, RecordType = DocumentRecordType.PaymentStatement,
+                ProviderSessionId = Guid.NewGuid().ToString(), CompanySignerId = assignee, SentBy = owner, SentAt = sentAt,
+                Status = SigningStatus.Signing, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test"
+            };
+            db.AddRange(statement, session, new SigningEvidence
+            {
+                SigningSessionId = session.SigningSessionId, DocumentVersion = statement.Version,
+                Snapshot = "{}", CreatedAt = sentAt, ExpiresAt = sentAt.AddDays(1), CompanySignerName = "Signer",
+                CompanySignerEmail = "s@example.test", CustomerTokenHash = Guid.NewGuid().ToString("N"),
+                CompanyTokenHash = Guid.NewGuid().ToString("N")
+            });
+            return statement.StatementId;
+        }
+    }
+
+    [Fact]
     public async Task Inbox_filters_assignee_closed_expired_ended_and_version_changed_before_paging()
     {
         var pending = await Add("HD-WAIT");

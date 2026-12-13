@@ -25,13 +25,19 @@ const REFRESH_INTERVAL_MS = 20000;
 const SESSION_REASONS: SignOutReason[] = ['expired', 'password-changed', 'locked', 'disabled', 'permissions-changed'];
 
 function readyToSign(row: SigningInboxItem) {
-  return row.canSign && !!row.customerSignedAt && row.sessionStatus === 'Signing' && Date.parse(row.expiresAt) > Date.now();
+  return row.canSign && (row.documentType === 'payment' || !!row.customerSignedAt) && row.sessionStatus === 'Signing' && Date.parse(row.expiresAt) > Date.now();
+}
+
+function inboxPath(row: SigningInboxItem) {
+  return row.documentType === 'payment' && row.paymentId
+    ? ROUTES.paymentWorkflow(row.paymentId)
+    : row.documentType === 'payment' ? ROUTES.paymentLookup : ROUTES.signingProgress(row.code, row.documentType);
 }
 
 function waitingBadge(row: SigningInboxItem) {
   if (!['PendingSend', 'Signing'].includes(row.sessionStatus)) return SIGNING_BADGES[row.sessionStatus];
   if (Date.parse(row.expiresAt) <= Date.now()) return { label: 'Hết hạn ký', tone: 'danger' as const };
-  if (!row.customerSignedAt) return { label: 'Chờ khách hàng', tone: 'warning' as const };
+  if (row.documentType !== 'payment' && !row.customerSignedAt) return { label: 'Chờ khách hàng', tone: 'warning' as const };
   return { label: readyToSign(row) ? 'Chờ bạn ký' : 'Chưa thể ký', tone: 'info' as const };
 }
 
@@ -136,9 +142,9 @@ export function SigningInboxPage() {
   }
 
   const columns: Column<SigningInboxItem>[] = [
-    { key: 'code', header: 'Mã hồ sơ', width: 140, render: row => <Link className="contract-list__code" to={ROUTES.signingProgress(row.code, row.documentType)} state={{ fromSigningInbox: true }} aria-label={`Xem tiến độ ký ${row.code}`}>{row.code}</Link> },
+    { key: 'code', header: 'Mã hồ sơ', width: 140, render: row => <Link className="contract-list__code" to={inboxPath(row)} state={{ fromSigningInbox: true }} aria-label={`Xem tiến độ ký ${row.code}`}>{row.code}</Link> },
     { key: 'title', header: 'Tên hồ sơ', render: row => row.title },
-    { key: 'type', header: 'Loại hồ sơ', width: 140, render: row => row.documentType === 'appendix' ? 'Phụ lục' : row.documentType === 'exit' ? 'Hủy / chấm dứt' : 'Hợp đồng' },
+    { key: 'type', header: 'Loại hồ sơ', width: 140, render: row => row.documentType === 'appendix' ? 'Phụ lục' : row.documentType === 'exit' ? 'Hủy / chấm dứt' : row.documentType === 'payment' ? 'Bảng thanh toán' : 'Hợp đồng' },
     { key: 'customer', header: 'Khách hàng', render: row => row.customerName },
     { key: 'sent', header: 'Gửi ký', width: 145, render: row => formatDateTime(row.sentAt) },
     { key: 'expires', header: 'Hết hạn', width: 145, render: row => formatDateTime(row.expiresAt) },
@@ -147,7 +153,7 @@ export function SigningInboxPage() {
 
   return <>
     <nav className="breadcrumb" aria-label="Đường dẫn"><span>Hợp đồng</span><span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">Hồ sơ chờ ký</span></nav>
-    <div className="page-header"><div className="page-header__title"><h1>Hồ sơ chờ ký</h1><p>Hợp đồng và phụ lục được giao cho bạn ký đại diện công ty. Bạn ký sau khi khách hàng hoàn tất ký.</p></div><div className="page-header__actions"><Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" disabled={loading} onClick={() => refresh.current()}><Icon name="refresh" size={16} /></Button></div></div>
+    <div className="page-header"><div className="page-header__title"><h1>Hồ sơ chờ ký</h1><p>Hồ sơ được giao cho bạn ký đại diện công ty.</p></div><div className="page-header__actions"><Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" disabled={loading} onClick={() => refresh.current()}><Icon name="refresh" size={16} /></Button></div></div>
     <ListFilters onSearch={search} search={<label className="contract-filters__search"><Icon name="search" /><span className="visually-hidden">Từ khóa</span><input type="search" value={draft} maxLength={100} placeholder="Tìm theo mã, tiêu đề hoặc khách hàng" onChange={event => setDraft(event.target.value)} /></label>
       }><label className="contract-filters__select"><span className="visually-hidden">Trạng thái ký</span><select value={ready ? 'ready' : ''} onChange={event => update({ ready: event.target.value === 'ready' })}><option value="">Tất cả hồ sơ chờ ký</option><option value="ready">Chờ tôi ký</option></select><Icon name="chevron" /></label>
         <SingleChoiceFilter label="Kiểu hiển thị" value={view} onChange={setView}
@@ -162,7 +168,7 @@ export function SigningInboxPage() {
         ? <div className="review-board" aria-label="Hồ sơ theo trạng thái ký">
           {groupRecords(result.items, row => waitingBadge(row).label).map(group => <section key={group.key}>
             <h3>{group.key} ({group.items.length})</h3><ul>{group.items.map(row => <li key={row.sessionId}>
-              <Link to={ROUTES.signingProgress(row.code, row.documentType)} state={{ fromSigningInbox: true }}>{row.code}</Link>
+              <Link to={inboxPath(row)} state={{ fromSigningInbox: true }}>{row.code}</Link>
               <strong>{row.title}</strong><span>{row.customerName}</span>
               {row.requestedByName && <RecordAvatar name={row.requestedByName} />}
               <small>Hết hạn {formatDateTime(row.expiresAt)}</small>
