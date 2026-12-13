@@ -55,7 +55,8 @@
     "suspendDemoCustomer": "00000000-0000-4000-8000-000000001f43",
     "reactivateDemoCustomer": "00000000-0000-4000-8000-000000001f44",
     "peerCustomer": "00000000-0000-4000-8000-000000001f45",
-    "suspendDemoContract": "00000000-0000-4000-8000-0000000036b8"
+    "suspendDemoContract": "00000000-0000-4000-8000-0000000036b8",
+    "accountantSecond": "00000000-0000-4000-8000-0000000007dd"
   },
   "tables": {
     "role_definition": [
@@ -82,6 +83,11 @@
       {
         "role": "Accountant",
         "name": "Nhân viên Kế toán",
+        "department_code": "KTOAN"
+      },
+      {
+        "role": "AccountingManager",
+        "name": "Kế toán trưởng",
         "department_code": "KTOAN"
       },
       {
@@ -226,6 +232,46 @@
       {
         "permission_code": "prices.manage",
         "name": "Quản lý phiên bản bảng giá"
+      },
+      {
+        "permission_code": "customers.history",
+        "name": "customers.history"
+      },
+      {
+        "permission_code": "payments.cancel",
+        "name": "payments.cancel"
+      },
+      {
+        "permission_code": "payments.cancel-approve",
+        "name": "payments.cancel-approve"
+      },
+      {
+        "permission_code": "payments.create",
+        "name": "payments.create"
+      },
+      {
+        "permission_code": "payments.reconcile",
+        "name": "payments.reconcile"
+      },
+      {
+        "permission_code": "payments.confirm-volume",
+        "name": "payments.confirm-volume"
+      },
+      {
+        "permission_code": "payments.request-revision",
+        "name": "payments.request-revision"
+      },
+      {
+        "permission_code": "payments.approve-revision",
+        "name": "payments.approve-revision"
+      },
+      {
+        "permission_code": "outputs.unlock.decide",
+        "name": "outputs.unlock.decide"
+      },
+      {
+        "permission_code": "customers.billing-dossier",
+        "name": "customers.billing-dossier"
       }
     ],
     "role_permission": [
@@ -314,6 +360,10 @@
         "permission_code": "outputs.submit"
       },
       {
+        "role": "OperationsStaff",
+        "permission_code": "payments.confirm-volume"
+      },
+      {
         "role": "OperationsManager",
         "permission_code": "areas.view"
       },
@@ -350,10 +400,98 @@
         "permission_code": "outputs.lock"
       },
       {
+        "role": "OperationsManager",
+        "permission_code": "payments.confirm-volume"
+      },
+      {
         "role": "Accountant",
         "permission_code": "outputs.view"
       },
       {
+        "role": "Accountant",
+        "permission_code": "payments.view"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "prices.view"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "customers.billing-dossier"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "payments.create"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "payments.reconcile"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "payments.cancel"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "payments.request-revision"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "approvals.track"
+      },
+      {
+        "role": "Accountant",
+        "permission_code": "approvals.approve"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "areas.view"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "outputs.view"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "payments.view"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "approvals.track"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "approvals.approve"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "approvals.assign"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "prices.view"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "customers.billing-dossier"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "payments.create"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "payments.reconcile"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "payments.cancel"
+      },
+      {
+        "role": "AccountingManager",
+        "permission_code": "payments.request-revision"
+      },
+      {
         "role": "LegalStaff",
         "permission_code": "areas.view"
       },
@@ -402,6 +540,10 @@
         "permission_code": "approvals.approve"
       },
       {
+        "role": "BoardMember",
+        "permission_code": "payments.view"
+      },
+      {
         "role": "BoardChair",
         "permission_code": "contracts.view"
       },
@@ -416,6 +558,10 @@
       {
         "role": "BoardChair",
         "permission_code": "approvals.assign"
+      },
+      {
+        "role": "BoardChair",
+        "permission_code": "payments.view"
       },
       {
         "role": "SystemAdmin",
@@ -576,11 +722,24 @@
         "can_sign": false
       },
       {
+        "user_account_id": "00000000-0000-4000-8000-0000000007dd",
+        "username": "demo.accountant.second",
+        "full_name": "Trần Minh Anh Demo",
+        "department_id": "00000000-0000-4000-8000-0000000003eb",
+        "role": "Accountant",
+        "company_email": "demo.accountant.second@example.invalid",
+        "password_hash": "__SEED_PASSWORD_HASH__",
+        "status": "Active",
+        "failed_login_count": 0,
+        "must_change_password": true,
+        "can_sign": false
+      },
+      {
         "user_account_id": "00000000-0000-4000-8000-0000000007d6",
         "username": "demo.accountant.reviewer",
         "full_name": "Đỗ Khang Demo",
         "department_id": "00000000-0000-4000-8000-0000000003eb",
-        "role": "Accountant",
+        "role": "AccountingManager",
         "company_email": "demo.accountant.reviewer@example.invalid",
         "password_hash": "__SEED_PASSWORD_HASH__",
         "status": "Active",
@@ -1245,7 +1404,8 @@
         "created_at": "2026-11-01T02:00:00.000Z",
         "version": 1,
         "issued_at": "2026-11-02T02:00:00.000Z",
-        "is_locked": true
+        "is_locked": true,
+        "created_by_role": "Accountant"
       }
     ],
     "payment_statement_line": [
@@ -1295,7 +1455,10 @@
         "reason": "Đề nghị điều chỉnh dữ liệu demo; chưa có hiệu lực thay thế.",
         "status": "Pending",
         "requested_by": "00000000-0000-4000-8000-0000000007d5",
-        "requested_at": "2026-11-02T03:00:00.000Z"
+        "requested_at": "2026-11-02T03:00:00.000Z",
+        "description": "Kiểm tra lại số liệu trên bảng thanh toán demo.",
+        "request_source": "Review",
+        "statement_status": "Issued"
       }
     ],
     "approval_round": [

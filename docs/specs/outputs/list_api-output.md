@@ -59,7 +59,16 @@ Trong môi trường Development, chọn **QTKD Outputs API** trên Swagger UI h
 - `GET /unlock-requests` trả `queue` với tên khách hàng, phạm vi, số dòng và mã định danh/trạng thái PAY để dựng bảng trực tiếp. Dashboard BGĐ dùng `status=Pending`. Dữ liệu `queue` chỉ có trong API danh sách đề nghị.
 - Mở và khóa lại qua `POST /unlock-requests/{id}/open`, `GET /unlock-requests/{id}/relock-preview` và `POST /unlock-requests/{id}/relock`. Gửi revision từ lần xem tổng hợp. Nếu đã khóa thành công, gửi lặp trả cùng phiên bản chốt.
 - `GET /periods/{id}/history` trả `isRelock` để phân biệt phiên bản tạo khi khóa lại. `relockRequestCode` chỉ có khi người xem được quyền xem hồ sơ đề nghị tương ứng.
-- `GET /periods/{id}/history/detail` và `GET /periods/{id}/history/{version}/payments/{statement}` áp dụng cùng quyền PAY. Kế toán có `payments.view` xem được bảng mình lập hoặc được giao một bước trong lượt duyệt mới nhất. Kế toán trưởng có quyền trong phạm vi kỳ, phiên bản và dòng được chọn. Endpoint tham chiếu trả `payment` và `currentRevision`, trả `403` khi thiếu quyền PAY và `404` khi bảng nằm ngoài phạm vi.
+
+### Phạm vi Kế toán theo SYS-OUT-11 và SYS-OUT-14
+
+Yêu cầu Sprint 3 của #801, dùng chung [quy tắc PAY](../../../sys-spec-sprint03.md#quy-tắc-phân-quyền-và-tuyến-duyệt-pay) với #796. Không thay đổi quyền của Khai thác.
+
+- Với `outputs.view`, Nhân viên Kế toán (NVKT) và Kế toán trưởng (KTT) chỉ đọc sản lượng đã khóa và lịch sử điều chỉnh. Khi kỳ đang điều chỉnh, dùng phiên bản đã chốt, không trả dòng đang sửa. Cả hai không được ghi nhận, sửa, xác nhận, khóa, mở khóa hoặc khóa lại sản lượng.
+- Khi `POST /unlock-requests/{id}/relock` chốt thành công, thông báo cho NVKT liên quan và KTT để đối chiếu phiên bản trước và sau. Kiểm tra lại quyền khi mở liên kết từ thông báo.
+- `GET /periods/{id}/history/detail` chỉ kèm các bảng được phép xem. Nếu thiếu `payments.view`, người có quyền xem lịch sử vẫn xem được dữ liệu sản lượng được cấp nhưng không nhận tham chiếu PAY.
+- `GET /periods/{id}/history/{version}/payments/{statement}` trả `payment` và `currentRevision`. Khi đã có quyền xem lịch sử, thiếu quyền PAY trả `403`. Bảng ngoài phạm vi hoặc không khớp kỳ, phiên bản hay dòng đã chọn trả `404`.
+- Hai API dùng cùng bộ lọc theo kỳ, phiên bản và dòng (nếu chọn). Với `payments.view`, NVKT xem bảng mình lập hoặc được giao một bước trong lượt duyệt mới nhất. Phân công ở lượt cũ không đủ. KTT xem tất cả bảng của phòng khớp bộ lọc, kể cả bản nháp. Quyền xem không cho phép phát hành thay người lập (SYS-PAY-09).
 
 ## Bộ lọc và UI đồng bộ Figma ngày 28/11/2026
 

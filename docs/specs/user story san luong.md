@@ -215,6 +215,7 @@ Là một Trưởng phòng Khai thác, tôi muốn thực hiện mở khóa kỳ
 * **AC-06:** Sau khi điều chỉnh hoàn tất và dữ liệu đáp ứng điều kiện, Trưởng phòng Khai thác có thể xác nhận khóa lại theo UC-OUT-03.
 * **AC-07:** Khi khóa lại thành công, hệ thống tạo phiên bản sản lượng mới, bảo toàn phiên bản cũ và lưu liên kết với hồ sơ mở khóa cùng lịch sử điều chỉnh.
 * **AC-08:** Sau khi khóa lại, dữ liệu tiếp tục bị hạn chế chỉnh sửa trực tiếp như các kỳ đã khóa thông thường.
+* **AC-09:** Khi khóa lại thành công, hệ thống thông báo cho Nhân viên Kế toán liên quan và Kế toán trưởng. Cả hai được đối chiếu các bản chốt theo SYS-OUT-14. Quyền xem không cho phép ghi nhận, sửa, xác nhận, khóa hoặc mở khóa sản lượng.
 
 ### **US-OUT-12 \- Kiểm tra ảnh hưởng của điều chỉnh sản lượng đến bảng thanh toán (sprint 3\)**
 
@@ -265,3 +266,5 @@ Là một người dùng có quyền tra cứu lịch sử sản lượng, tôi 
 * **AC-04:** Nếu kỳ sản lượng đã được mở khóa đặc biệt, người dùng có thể tra cứu hồ sơ mở khóa, quyết định phê duyệt và các phiên bản dữ liệu liên quan.
 * **AC-05:** Khi một kỳ có nhiều phiên bản sản lượng đã khóa, người dùng có thể phân biệt phiên bản hiện hành và các phiên bản lịch sử mà không làm mất dữ liệu cũ.
 * **AC-06:** Người dùng có quyền có thể tra cứu chứng từ nguồn của bản ghi sản lượng và thông tin về các bảng thanh toán đã sử dụng phiên bản sản lượng đang xem. Hệ thống chỉ hiển thị chứng từ và thông tin bảng thanh toán trong phạm vi người dùng được phép truy cập.
+* **AC-07:** Nhân viên Kế toán và Kế toán trưởng chỉ xem sản lượng đã chốt và lịch sử điều chỉnh trong phạm vi được cấp. Khi kỳ đang điều chỉnh, dùng bản chốt đã lưu.
+* **AC-08:** Với cùng kỳ, phiên bản và dòng đã chọn, áp dụng [quy tắc PAY](../../sys-spec-sprint03.md#quy-tắc-phân-quyền-và-tuyến-duyệt-pay) tại danh sách và khi mở liên kết. Cả hai vai trò cần `payments.view`. Nhân viên Kế toán chỉ xem bảng mình lập hoặc được giao duyệt ở lượt mới nhất. Kế toán trưởng xem mọi bảng của phòng khớp lựa chọn, kể cả bản nháp.

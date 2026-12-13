@@ -54,9 +54,17 @@ export async function verifyOutputUnlocks({
   const fixturePayment = { ...tables.payment_statement[0], payment_statement_id: paymentId,
     payment_statement_code: nextPaymentCode(),
     billing_period: '2027-03', volume_period_id: period, created_at: new Date().toISOString() };
-  await insertFixture('payment_statement', fixturePayment);
-  await insertFixture('payment_statement_line', { ...tables.payment_statement_line[0],
-    payment_statement_line_id: randomUUID(), payment_statement_id: paymentId, volume_line_id: manual });
+  // The legacy issued fixture predates issued file metadata.
+  await db.exec("BEGIN; SET LOCAL qtkd.history_import = 'on'");
+  try {
+    await insertFixture('payment_statement', { ...fixturePayment, volume_period_version_id: original.id });
+    await insertFixture('payment_statement_line', { ...tables.payment_statement_line[0],
+      payment_statement_line_id: randomUUID(), payment_statement_id: paymentId, volume_line_id: manual });
+    await db.exec('COMMIT');
+  } catch (failure) {
+    await db.exec('ROLLBACK');
+    throw failure;
+  }
   const payment = (await request(impactPath, manager, 200, originalSelection)).payments.find(p => p.id === paymentId);
   assert.equal(payment.versionId, original.id);
   assert.equal(payment.status, 'Issued');
@@ -80,7 +88,8 @@ export async function verifyOutputUnlocks({
     ...originalSelection, impactToken: unknown.token, discrepancy: 'Sai lệch', reason: 'Cần sửa', basis: 'Biên bản',
     scope: 'Một dòng', impact: 'Còn tham chiếu chưa xác minh',
   }))).code, 'OUTPUT_UNLOCK_PAY_UNKNOWN');
-  await db.query('UPDATE qtkd.payment_statement SET volume_period_version_id=$1 WHERE payment_statement_id=$2', [original.id, importedPaymentId]);
+  // Remove the temporary unknown-version fixture. Cancelled records cannot be edited.
+  await db.query('DELETE FROM qtkd.payment_statement WHERE payment_statement_id=$1', [importedPaymentId]);
   await verifyHistoryPaymentScope();
 
   const makeForm = async (lineId, base = original.id) => {
@@ -330,9 +339,17 @@ export async function verifyOutputUnlocks({
         step_status: 'Completed', decision: 'Approve', comment: 'Đã đối chiếu', decided_by: assignee, decided_at: date });
     }
 
-    const assigned = await addPayment(manual);
-    const outside = await addPayment(manual);
-    const differentLine = await addPayment(areaLine);
+    await db.exec("BEGIN; SET LOCAL qtkd.history_import = 'on'");
+    let assigned, outside, differentLine;
+    try {
+      assigned = await addPayment(manual);
+      outside = await addPayment(manual);
+      differentLine = await addPayment(areaLine);
+      await db.exec('COMMIT');
+    } catch (failure) {
+      await db.exec('ROLLBACK');
+      throw failure;
+    }
     await assign(assigned, 1, ids.accountant);
     await assign(outside, 1, ids.accountant);
     await assign(outside, 2, ids.accountingReviewer);

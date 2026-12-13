@@ -2,13 +2,15 @@
 
 Nguồn: US-PAY-09 – Phát hành bảng thanh toán
 
+Áp dụng [quy tắc PAY](../../../sys-spec-sprint03.md#quy-tắc-phân-quyền-và-tuyến-duyệt-pay) · BR-PAY-ROLE-02 đến 04, 10, 12 · #801, #787.
+
 ## Tên Use Case (SYS-PAY-09)
 
 Phát hành bảng thanh toán
 
 ## Tác nhân
 
-Nhân viên Kế toán.
+Nhân viên Kế toán hoặc Kế toán trưởng đã lập bảng cần phát hành.
 
 ## Mục tiêu
 
@@ -20,7 +22,7 @@ Người dùng chọn "Phát hành" trên màn hình chi tiết bảng thanh to�
 
 ## Tiền điều kiện
 
-- Người dùng đã đăng nhập (UC-CHUNG-01) và có quyền phát hành bảng thanh toán.
+- Người dùng đã đăng nhập (UC-CHUNG-01), có quyền phát hành và là người lập bảng. Quyền xem toàn phòng hoặc được giao duyệt không cho phép phát hành thay.
 - Bảng thanh toán ở trạng thái Ký hoàn tất (Signed).
 
 ## Hậu điều kiện
@@ -28,15 +30,15 @@ Người dùng chọn "Phát hành" trên màn hình chi tiết bảng thanh to�
 - Thành công: bảng chuyển sang Phát hành (Issued) và bị khóa; hệ thống lưu người phát hành, thời điểm phát hành và gửi bản phát hành cho khách hàng.
 - Nếu là bảng điều chỉnh, bảng gốc được ghi chú là đã được điều chỉnh.
 - Sai lệch phát hiện sau khi phát hành được xử lý bằng cách thực hiện use case Lập yêu cầu chỉnh sửa (SYS-PAY-19).
-- Thất bại: bảng giữ trạng thái Ký hoàn tất.
+- Nếu chưa ghi nhận phát hành, bảng đủ điều kiện ban đầu vẫn ở Ký hoàn tất. Nếu chỉ lỗi chuyển bản đã phát hành đến khách hàng, áp dụng E7.
 
 ## Dòng cơ bản
 
 1. Người dùng mở bảng Ký hoàn tất và chọn "Phát hành".
-2. Hệ thống kiểm tra quyền, trạng thái Ký hoàn tất và không có yêu cầu chỉnh sửa, yêu cầu hủy đang chờ duyệt.
-3. Hệ thống hiển thị bản đã ký và kết quả kiểm tra phiên ký: đủ chữ ký của Giám đốc và đại diện khách hàng, nội dung khớp bản đã duyệt.
+2. Backend kiểm tra quyền phát hành, danh tính người lập, trạng thái Ký hoàn tất và không có yêu cầu chỉnh sửa hoặc hủy đang chờ duyệt.
+3. Hệ thống hiển thị bản đã ký và kết quả kiểm tra phiên ký. Giám đốc đã phê duyệt ký trước đại diện khách hàng. Cả hai chữ ký phải hợp lệ và nội dung phải khớp bản đã duyệt.
 4. Người dùng kiểm tra và chọn "Xác nhận phát hành".
-5. Hệ thống kiểm tra lại trạng thái bảng, kết quả phiên ký và bản đã ký.
+5. Khi xác nhận, hệ thống kiểm tra lại quyền, người lập, trạng thái, yêu cầu đang chờ, kết quả phiên ký và bản đã ký.
 6. Hệ thống chuyển bảng sang Phát hành, khóa bảng và lưu người phát hành, thời điểm phát hành.
 7. Hệ thống gửi bản phát hành cho khách hàng và hiển thị "Phát hành bảng thanh toán thành công".
 
@@ -52,9 +54,9 @@ Người dùng chọn "Phát hành" trên màn hình chi tiết bảng thanh to�
 
 ## Dòng ngoại lệ
 
-### E2.1 – Người dùng không có quyền phát hành (tại bước 2)
+### E2.1 – Thiếu quyền hoặc không phải người lập (tại bước 2 hoặc 5)
 
-- Hệ thống từ chối thao tác; bảng giữ nguyên trạng thái.
+- Từ chối kể cả khi Kế toán trưởng mở được bảng của nhân viên. Không ghi nhận phát hành và không gửi tài liệu.
 
 ### E2.2 – Bảng không ở trạng thái Ký hoàn tất (tại bước 2)
 
@@ -68,7 +70,7 @@ Người dùng chọn "Phát hành" trên màn hình chi tiết bảng thanh to�
 
 - Hệ thống thông báo lỗi và không cho phát hành; người dùng có thể thử lại.
 
-### E5 – Bản đã ký thiếu chữ ký hoặc không khớp bản đã duyệt (tại bước 5)
+### E5 – Bản đã ký thiếu chữ ký, có chữ ký không hợp lệ hoặc không khớp bản đã duyệt (tại bước 5)
 
 - Hệ thống không phát hành, nêu rõ nội dung không đạt và hướng dẫn thực hiện use case Lập yêu cầu chỉnh sửa (SYS-PAY-19).
 
@@ -78,4 +80,4 @@ Người dùng chọn "Phát hành" trên màn hình chi tiết bảng thanh to�
 
 ### E7 – Gửi bản phát hành cho khách hàng thất bại (tại bước 7)
 
-- Bảng vẫn ở trạng thái Phát hành; hệ thống ghi nhận bản phát hành cần gửi lại và báo cho người dùng (APR-07).
+- Giữ trạng thái Phát hành và ghi nhận lỗi giao tài liệu (APR-07). Khi người dùng yêu cầu gửi lại, kiểm tra lại quyền phát hành và người lập. Chỉ gửi lại bản đã phát hành, không phát hành lần hai.

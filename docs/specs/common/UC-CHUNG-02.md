@@ -5,7 +5,7 @@
 | Tên UC | Quên mật khẩu |
 | Use case ID | UC-CHUNG-02 |
 | Mô tả | Use case mô tả quá trình người dùng nội bộ lấy lại quyền truy cập khi quên mật khẩu, bằng cách xác thực qua mã OTP gửi đến email công ty đã đăng ký và thiết lập mật khẩu mới. |
-| Actor | Nhân viên/Trưởng phòng Kinh doanh, Nhân viên/Trưởng phòng Khai thác, Nhân viên Kế toán, Nhân viên Pháp chế, Ban Giám đốc, Quản trị hệ thống |
+| Actor | Nhân viên/Trưởng phòng Kinh doanh, Nhân viên/Trưởng phòng Khai thác, Nhân viên Kế toán, Kế toán trưởng, Nhân viên Pháp chế, Giám đốc, Quản trị hệ thống |
 | Độ ưu tiên | Trung bình |
 | Trigger | Người dùng nhấn "Quên mật khẩu" trên màn hình đăng nhập (UC-CHUNG-01, luồng A1). |
 

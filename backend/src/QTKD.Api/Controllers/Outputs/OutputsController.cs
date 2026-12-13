@@ -150,7 +150,8 @@ public sealed partial class OutputsController(OutputService service, ICurrentAct
     }
 
     [HttpGet("periods")]
-    public async Task<IReadOnlyList<OutputPeriodItem>> Periods(CancellationToken ct) => await service.Periods(await actor.Get(ct), ct);
+    public async Task<IReadOnlyList<OutputPeriodItem>> Periods(CancellationToken ct, [FromQuery] bool includePreparation = false) =>
+        await service.Periods(await actor.Get(ct), includePreparation, ct);
 
     [HttpGet("periods/{id:guid}")]
     public async Task<OutputPeriodDetail> Period(Guid id, CancellationToken ct) => await service.Period(await actor.Get(ct), id, ct);

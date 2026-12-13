@@ -5,7 +5,7 @@
 | Tên UC | Đăng xuất |
 | Use case ID | UC-CHUNG-03 |
 | Mô tả | Use case mô tả quá trình kết thúc phiên làm việc hiện tại của người dùng nội bộ, do người dùng chủ động hoặc do phiên hết hạn/bị thu hồi. |
-| Actor | Nhân viên/Trưởng phòng Kinh doanh, Nhân viên/Trưởng phòng Khai thác, Nhân viên Kế toán, Nhân viên Pháp chế, Ban Giám đốc, Quản trị hệ thống |
+| Actor | Nhân viên/Trưởng phòng Kinh doanh, Nhân viên/Trưởng phòng Khai thác, Nhân viên Kế toán, Kế toán trưởng, Nhân viên Pháp chế, Giám đốc, Quản trị hệ thống |
 | Độ ưu tiên | Cao |
 | Trigger | Người dùng chọn "Đăng xuất" trong menu tài khoản; hoặc phiên hết hạn do không thao tác; hoặc phiên bị thu hồi (đổi/đặt lại mật khẩu, tài khoản bị vô hiệu hóa). |
 

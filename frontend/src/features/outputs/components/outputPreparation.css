@@ -1,0 +1,58 @@
+.out-preparation .list-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 8px;
+  overflow: visible;
+}
+.out-preparation .list-filters__search-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1.4fr 1.2fr 1fr 1fr;
+  max-width: none;
+  align-items: end;
+}
+.out-preparation .list-filters__search-row > .list-filter:first-child > summary {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.out-preparation .list-filter > summary { justify-content: space-between; min-height: 40px; }
+.out-preparation .list-filters__options { flex-wrap: wrap; white-space: normal; }
+.out-preparation .list-filters__options > .btn:last-child { margin-left: auto; }
+.out-preparation .list-filter__choices { width: min(310px, 82vw); }
+.out-preparation .list-filter__choices > label { display: flex; align-items: center; overflow-wrap: anywhere; }
+.out-preparation .list-filter__choices > input { position: sticky; top: 0; }
+.out-preparation .list-filter__choices > p { padding-inline: 8px; color: var(--text-secondary); }
+.out-preparation .out-chips { margin: 0; }
+.out-preparation .out-chip { overflow-wrap: anywhere; }
+.out-contract-periods { border-top: 1px solid var(--border-default); }
+.out-contract-periods > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  list-style: none;
+  padding: 16px 8px;
+  cursor: pointer;
+}
+.out-contract-periods > summary:hover { background: var(--bg-subtle); }
+.out-contract-periods > summary::-webkit-details-marker { display: none; }
+.out-contract-periods:not([open]) > summary > .icon { transform: rotate(-90deg); }
+.out-contract-title { overflow-wrap: anywhere; }
+.out-contract-title strong { color: var(--accent-strong); margin-right: 12px; }
+.out-contract-periods small { display: block; margin-top: 4px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.out-contract-periods td small { max-width: 320px; white-space: pre-line; }
+.out-contract-periods td a { white-space: nowrap; }
+.out-contract-periods .out-table-wrap { margin-bottom: 12px; }
+@media (max-width: 1080px) {
+  .out-preparation .list-filters__search-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .out-contract-periods > summary { grid-template-columns: auto minmax(0, 1fr); }
+  .out-contract-periods .out-actions { grid-column: 2; }
+}
+@media (max-width: 580px) {
+  .out-preparation .list-filters__search-row { grid-template-columns: minmax(0, 1fr); }
+  .out-preparation .list-filters__options { grid-column: 1 / -1; }
+  .out-preparation .list-filters > .btn { grid-column: 2; }
+  .out-preparation .list-filters__options > .btn:last-child { margin-left: 0; }
+  .out-preparation .out-panel { padding: 12px; }
+}

@@ -6,6 +6,7 @@ import { outputsApi } from '../api/outputsApi';
 import { ChoiceField } from '../components/OutputFormFields';
 import { OutputHeader, Panel, RequestState } from '../components/OutputLayout';
 import { PeriodBadge } from '../components/OutputStatus';
+import { OutputPreparation } from '../components/OutputPreparation';
 import { useOutputRequest } from '../hooks/useOutputRequest';
 import type { OutputPeriod } from '../types/output';
 import { formatPeriod, outputDate } from '../utils/outputFormat';
@@ -18,6 +19,12 @@ const STATUS_FILTERS = [
 ];
 
 export function OutputPeriodsPage() {
+  const { user } = useAuth();
+  if (user?.permissions.has('outputs.submit') && !user.permissions.has('outputs.lock')) return <OutputPreparation />;
+  return <PeriodList />;
+}
+
+function PeriodList() {
   const { user } = useAuth();
   const manager = user?.permissions.has('outputs.lock');
   const query = useOutputRequest(outputsApi.periods);

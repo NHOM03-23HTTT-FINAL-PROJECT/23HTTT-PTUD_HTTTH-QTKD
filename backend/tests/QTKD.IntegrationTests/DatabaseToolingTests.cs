@@ -52,7 +52,7 @@ public sealed class DatabaseToolingTests
     {
         var counts = DemoSeedValidator.Validate(Fixture(), Model);
         Assert.Equal(28, counts.Count);
-        Assert.Equal(12, counts["user_account"]);
+        Assert.Equal(13, counts["user_account"]);
         Assert.Equal(6, counts["department"]);
     }
 
@@ -155,39 +155,82 @@ public sealed class DatabaseToolingTests
     }
 
     [Fact]
-    public void Identity_catalog_ten_roles_read_only_accountant_and_admin_capabilities()
+    public void Identity_catalog_includes_accounting_manager_without_assign_grant_for_accountant()
     {
         var data = Fixture();
-        Assert.Equal(10, data.Rows("role_definition").Count);
+        Assert.Equal(Enum.GetNames<QTKD.Domain.Identity.UserRole>().Order(),
+            data.Rows("role_definition").Select(r => r["role"]!.GetValue<string>()).Order());
         var grants = data.Rows("role_permission");
         var permissions = data.Rows("permission").Select(p => p["permission_code"]!.GetValue<string>()).ToHashSet();
         Assert.All(grants, g => Assert.Contains(g["permission_code"]!.GetValue<string>(), permissions));
-        Assert.Equal(["areas.view", "outputs.view"], grants.Where(g => g["role"]!.GetValue<string>() == "Accountant")
-            .Select(g => g["permission_code"]!.GetValue<string>()).Order().ToArray());
+        string[] Codes(string role) => grants.Where(g => g["role"]!.GetValue<string>() == role)
+            .Select(g => g["permission_code"]!.GetValue<string>()).Order().ToArray();
+        var accountant = Codes("Accountant");
+        Assert.Equal(11, accountant.Length);
+        Assert.DoesNotContain("approvals.assign", accountant);
+        Assert.DoesNotContain("payments.cancel-approve", accountant);
+        Assert.DoesNotContain("payments.approve-revision", accountant);
+        Assert.Equal(accountant.Append("approvals.assign").Order(), Codes("AccountingManager"));
         foreach (var code in new[] { "users.manage", "roles.manage", "departments.manage" })
             Assert.Contains(grants, g => g["role"]!.GetValue<string>() == "SystemAdmin" && g["permission_code"]!.GetValue<string>() == code);
     }
 
     [Fact]
-    public void Migration_sql_bootstraps_the_same_grants_as_the_fixture()
+    public void Accounting_department_manager_must_have_manager_role()
     {
-        // Grants bootstrapped by 0003 plus grants added later in the same `SELECT 'Role', unnest(ARRAY[...])` form.
-        var sql = MigrationSql.Read("202611020003_identity") + "\n" + MigrationSql.Read("202611030004_approval_assignment")
-            + "\n" + MigrationSql.Read("20261119000500_OutputWorkflow") + "\n" + MigrationSql.Read("20261120000100_PriceEffectivity")
-            + "\n" + MigrationSql.Read("20261125000300_AreaRolePermissions")
-            + "\n" + MigrationSql.Read("20261207000100_LegalAreaView");
         var data = Fixture();
-        foreach (var role in data.Rows("role_definition").Select(r => r["role"]!.GetValue<string>()))
+        var reviewer = data.Rows("user_account").Single(u => u["username"]!.GetValue<string>() == "demo.accountant.reviewer");
+        reviewer["role"] = "Accountant";
+        Rejects(data, "KTOAN manager must have AccountingManager role");
+    }
+
+    [Fact]
+    public void Statement_role_is_a_snapshot_independent_of_the_current_account()
+    {
+        var data = Fixture();
+        var row = data.Rows("payment_statement").Single();
+        row["created_by_role"] = "AccountingManager";
+        DemoSeedValidator.Validate(data, Model);
+        row["created_by_role"] = "SalesStaff";
+        Rejects(data, "Invalid payment creator role");
+    }
+
+    [Fact]
+    public void Missing_second_accountant_or_invalid_accounting_grants_are_rejected()
+    {
+        var data = Fixture();
+        data.Rows("user_account").RemoveAll(u => u["username"]!.GetValue<string>() == "demo.accountant.second");
+        Rejects(data, "at least two active Accountants");
+        foreach (var role in new[] { "Accountant", "AccountingManager" })
         {
-            var fromSql = Regex.Matches(sql, $@"SELECT '{role}', unnest\(ARRAY\[([^\]]*)\]")
-                .SelectMany(m => Regex.Matches(m.Groups[1].Value, "'([^']+)'").Select(v => v.Groups[1].Value))
-                .Except(Regex.Matches(sql, $@"DELETE FROM qtkd\.role_permission WHERE role = '{role}' AND permission_code = '([^']+)'")
-                    .Select(m => m.Groups[1].Value))
-                .Order().ToList();
-            var fromFixture = data.Rows("role_permission").Where(g => g["role"]!.GetValue<string>() == role)
-                .Select(g => g["permission_code"]!.GetValue<string>()).Order().ToList();
-            Assert.Equal(fromFixture, fromSql);
+            var broken = Fixture();
+            broken.Rows("role_permission").RemoveAll(g => g["role"]!.GetValue<string>() == role &&
+                g["permission_code"]!.GetValue<string>() == "payments.create");
+            Rejects(broken, $"Invalid {role} permissions");
         }
+    }
+
+    [Fact]
+    public void Accounting_enum_commits_before_permissions_and_creator_role_backfill()
+    {
+        using var db = new QtkdDbContext(QtkdPersistence.Options("Host=offline.invalid"));
+        var assembly = db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsAssembly>();
+        Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation Operation(string id) =>
+            Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(Assert.Single(
+                assembly.CreateMigration(assembly.Migrations[id], db.Database.ProviderName!).UpOperations));
+        var role = Operation("20261212000300_AccountingManagerRole");
+        var grants = Operation("20261212000400_AccountingManagerPermissions");
+        var creator = Operation("20261212000500_PaymentStatementCreatorRole");
+        Assert.True(role.SuppressTransaction);
+        Assert.Contains("ADD VALUE IF NOT EXISTS 'AccountingManager'", role.Sql);
+        Assert.False(grants.SuppressTransaction);
+        Assert.False(creator.SuppressTransaction);
+        Assert.Contains("DEFAULT 'Accountant'", creator.Sql);
+        // Full grant parity is checked against the migrated database by dbtool-pglite.mjs.
+        var expected = Fixture().Rows("role_permission").Where(g => g["role"]!.GetValue<string>() == "AccountingManager")
+            .Select(g => g["permission_code"]!.GetValue<string>()).Order();
+        var values = Regex.Match(grants.Sql, @"unnest\(ARRAY\[([^\]]*)\]").Groups[1].Value;
+        Assert.Equal(expected, Regex.Matches(values, "'([^']+)'").Select(m => m.Groups[1].Value).Order());
     }
 
     [Fact]
@@ -213,7 +256,7 @@ public sealed class DatabaseToolingTests
             ["volume_line"] = ["area_code_snapshot", "area_name_snapshot", "area_source_id", "area_source_revision", "confirmation_status", "confirmed_at", "confirmed_by",
                 "performed_at", "public_code", "record_code", "recorded_at", "recorded_by", "source_key", "source_kind", "unit", "version"],
             ["volume_period"] = ["active_unlock_id", "return_reason", "revision", "submitted_at", "submitted_by", "submitted_revision"],
-            ["payment_statement"] = ["issued_by", "issued_file_id", "issued_file_sha256", "payment_statement_code", "submission_note", "version", "volume_period_version_id", "volume_revision"],
+            ["payment_statement"] = ["created_by_role", "issued_by", "issued_file_id", "issued_file_sha256", "payment_statement_code", "submission_note", "version", "volume_period_version_id", "volume_revision"],
             ["customer"] = ["created_at", "created_by", "customer_code", "flow_revision", "profile_updated_at", "service_groups", "status_basis",
                 "status_confirmed_by", "status_decided_at", "status_decision_id", "status_decision_type", "status_follow_up_plan",
                 "status_reason", "status_review_metadata", "updated_at"],

@@ -67,13 +67,16 @@ const seedOrder = ['role_definition', 'permission', 'department', 'user_account'
   'price_list_line', 'volume_period', 'volume_line', 'payment_statement', 'payment_statement_line', 'reconciliation',
   'change_request', 'approval_round', 'approval_step', 'attachment', 'signing_session', 'notification',
   'login_session', 'password_otp', 'audit_log'];
+const fixture = JSON.parse((await readFile(join(repo, 'backend/src/QTKD.Infrastructure/Persistence/Seed/demo-seed.json'), 'utf8')).replace(/^\uFEFF/, ''));
 async function seedLegacy(db) {
-  const fixture = JSON.parse((await readFile(join(repo, 'backend/src/QTKD.Infrastructure/Persistence/Seed/demo-seed.json'), 'utf8')).replace(/^\uFEFF/, ''));
   const legacy = (table, row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [renamed[table]?.[k] ?? k,
     v === fixture.passwordHashPlaceholder ? '$2b$12$' + 'a'.repeat(53) : v]));
   for (const table of seedOrder)
     for (const source of fixture.tables[table] ?? []) {
+      // These source schemas predate the separate AccountingManager enum value.
+      if (table === 'role_definition' && source.role === 'AccountingManager') continue;
       const row = legacy(table, source);
+      if (table === 'user_account' && row.role === 'AccountingManager') row.role = 'Accountant';
       if (table === 'department') delete row.manager_id;
       // Columns added after the legacy baseline (for example price list owner/applied period) do not exist there yet.
       const known = new Set((await db.query("SELECT column_name FROM information_schema.columns WHERE table_schema='qtkd' AND table_name=$1", [table])).rows.map(c => c.column_name));
@@ -103,7 +106,7 @@ try {
     assert.match(r.out, new RegExp(`${migrationCount} applied, 0 pending`));
     r = await run(port, 'check');
     assert.equal(r.code, 0, r.out);
-    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 49);
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 52);
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('customer_profile_data','customer_operation','customer_status_outbox','customer_status_delegation')"), 0);
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('contract_appendix_detail','signing_evidence','mail_outbox') AND rowsecurity"), 3, 'appendix and signing tables exist with RLS enabled');
     for (const role of ['anon', 'authenticated'])
@@ -113,7 +116,16 @@ try {
         const result = await db.query('SELECT has_table_privilege($1, $2, $3) AS allowed', [role, 'qtkd.' + table, 'SELECT,INSERT,UPDATE,DELETE']);
         assert.equal(result.rows[0].allowed, false, role + ' must not have direct access to ' + table);
       }
-    assert.equal(await count(db, "SELECT count(*) n FROM qtkd.role_permission"), 80, 'grants bootstrapped by migration');
+    const grants = (await db.query('SELECT role, permission_code FROM qtkd.role_permission')).rows;
+    const key = g => g.role + ':' + g.permission_code;
+    const actual = new Set(grants.map(key));
+    assert.equal(actual.size, 99, 'grants bootstrapped by migration');
+    for (const row of fixture.tables.role_permission)
+      assert.ok(actual.has(key(row)), 'missing migration grant ' + key(row));
+    for (const role of ['Accountant', 'AccountingManager']) {
+      const codes = rows => rows.filter(g => g.role === role).map(g => g.permission_code).sort();
+      assert.deepEqual(codes(grants), codes(fixture.tables.role_permission), role);
+    }
     assert.equal(await count(db, `SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename='ef_migrations_history' AND rowsecurity`), 1);
     r = await run(port, 'seed');
     assert.equal(r.code, 0, r.out);
@@ -149,6 +161,9 @@ try {
       if (part.trim()) await db.exec(part);
   }, async (port, db) => {
     await seedLegacy(db);
+    // A different employee is in charge on this installation.
+    await db.query("UPDATE qtkd.department SET manager_id=$1 WHERE code='KTOAN'", [fixture.ids.accountant]);
+    const before = (await db.query("SELECT password_hash FROM qtkd.user_account WHERE user_id=$1", [fixture.ids.accountant])).rows[0];
     const rows = async (table, sql) => (await db.query(sql)).rows.map(r => ({ data: current(table, r.data) }));
     const customers = await rows('customer', 'SELECT to_jsonb(c) data FROM qtkd.customer c ORDER BY customer_id');
     // The latest decision per customer moves onto customer (customer_status_decision is merged into customer).
@@ -157,6 +172,10 @@ try {
     const audits = await rows('audit_log', 'SELECT to_jsonb(a) data FROM qtkd.audit_log a ORDER BY log_id');
     let r = await run(port, 'migrate');
     assert.equal(r.code, 0, r.out);
+    const manager = (await db.query("SELECT user_account_id, password_hash FROM qtkd.user_account WHERE role='AccountingManager'")).rows;
+    assert.deepEqual(manager, [{ user_account_id: fixture.ids.accountant, password_hash: before.password_hash }]);
+    assert.equal(await count(db, "SELECT count(*) n FROM qtkd.payment_statement WHERE created_by_role='Accountant'"),
+      fixture.tables.payment_statement.length);
     assert(r.out.includes('Applied: ' + efMigrations.filter(n => n > '20261104154412_EfHistoryRls').join(', ')), r.out);
     assert.deepEqual((await db.query(`SELECT to_jsonb(c)-'updated_at'-'flow_revision'-'created_at'-'created_by'-'profile_updated_at'-'service_groups'
       -'status_decision_id'-'status_decision_type'-'status_reason'-'status_basis'-'status_follow_up_plan'-'status_confirmed_by'-'status_decided_at'-'status_review_metadata' data

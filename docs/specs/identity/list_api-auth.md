@@ -84,12 +84,39 @@ Lookup department/role cho màn quản trị hiện dành cho QTHT có bộ quy�
 | OperationsStaff | NV_KT | KT |
 | OperationsManager | TP_KT | KT |
 | Accountant | NV_KTOAN | KTOAN |
+| AccountingManager | TP_KTOAN | KTOAN |
 | LegalStaff | NV_PC | PC |
 | BoardMember | GD | BGD |
 | SystemAdmin | QTHT | QTHT |
 
-Ma trận grants khởi tạo nằm trong migration 202611020003_identity (backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql) và bảng role_permission của fixture demo-seed.json.
+Quyền khởi tạo được cấp qua các migration Identity và nghiệp vụ. Đối chiếu dữ liệu mẫu trong `demo-seed.json` với các migration liên quan.
 Sau khi admin thay grants, DB là nguồn quyền; chạy seed không tự phục hồi quyền đã gỡ.
+
+### Phòng Kế toán · yêu cầu Sprint 3 (#795)
+
+Khi đăng nhập hoặc xem thông tin tài khoản, người dùng thuộc phòng `KTOAN` có đúng một phần tử trong `roles`. Nhân viên Kế toán nhận `["NV_KTOAN"]`, Kế toán trưởng nhận `["TP_KTOAN"]`. Trường `permissions` chứa quyền thực tế từ backend. Không gộp hai vai trò khi cấp quyền KTT.
+
+| Quyền mặc định | NVKT | KTT |
+| --- | :---: | :---: |
+| `areas.view` | Có | Có |
+| `outputs.view` | Có | Có |
+| `prices.view` | Có | Có |
+| `customers.billing-dossier` | Có | Có |
+| `payments.view` | Có | Có |
+| `payments.create` | Có | Có |
+| `payments.reconcile` | Có | Có |
+| `payments.cancel` | Có | Có |
+| `payments.request-revision` | Có | Có |
+| `approvals.track` | Có | Có |
+| `approvals.approve` | Có | Có |
+| `approvals.assign` | Không | Có |
+| `payments.cancel-approve` | Không | Không |
+| `payments.approve-revision` | Không | Không |
+| **Tổng quyền được cấp** | **11** | **12** |
+
+Bảng trên là cấu hình mặc định cần đạt. Quản trị viên có thể thay đổi quyền. Backend kiểm tra thêm người lập, bộ phận, trạng thái và bước được giao theo [quy tắc PAY](../../../sys-spec-sprint03.md#quy-tắc-phân-quyền-và-tuyến-duyệt-pay). Thiếu quyền thao tác trả `403`, không làm mất phiên hợp lệ.
+
+Chuyển tài khoản quản lý phòng Kế toán hiện hữu sang `AccountingManager` và giữ liên kết quản lý phòng cùng lịch sử. Dữ liệu demo cần ít nhất hai NVKT và một KTT đang hoạt động để kiểm tra phân công chéo. Thay đổi vai trò tài khoản không thay đổi vai trò đã lưu khi lập bảng. Bảng cũ thiếu thông tin đó áp dụng tuyến của NVKT.
 
 ## Tích hợp các module tiếp theo
 

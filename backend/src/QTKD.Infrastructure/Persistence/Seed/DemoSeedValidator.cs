@@ -85,6 +85,23 @@ public static partial class DemoSeedValidator
             Check(role is not null && department is not null && S(role, "department_code") == S(department, "code"),
                 "Invalid identity role/department assignment");
         }
+        var accountingDepartment = data.Rows("department").Single(d => S(d, "code") == "KTOAN");
+        var accountingManagerId = S(accountingDepartment, "manager_id");
+        Check(users.Any(u => S(u, "user_account_id") == accountingManagerId
+                             && S(u, "role") == "AccountingManager" && S(u, "status") == "Active"
+                             && S(u, "department_id") == S(accountingDepartment, "department_id")),
+            "KTOAN manager must have AccountingManager role");
+        Check(users.Count(u => S(u, "role") == "Accountant" && S(u, "status") == "Active") >= 2,
+            "Demo requires at least two active Accountants");
+        var grants = data.Rows("role_permission");
+        HashSet<string?> Permissions(string role) => grants.Where(g => S(g, "role") == role)
+            .Select(g => S(g, "permission_code")).ToHashSet();
+        var accountant = Permissions("Accountant");
+        Check(accountant.SetEquals(["areas.view", "outputs.view", "prices.view", "customers.billing-dossier",
+            "payments.view", "payments.create", "payments.reconcile", "payments.cancel", "payments.request-revision",
+            "approvals.track", "approvals.approve"]), "Invalid Accountant permissions");
+        Check(Permissions("AccountingManager").SetEquals(accountant.Append("approvals.assign")),
+            "Invalid AccountingManager permissions");
 
         var areaCodes = data.Rows("area").Select(a => S(a, "area_code")!.Trim().ToLowerInvariant()).ToList();
         Check(areaCodes.Distinct().Count() == areaCodes.Count, "Case-insensitive duplicate area code");
@@ -155,6 +172,7 @@ public static partial class DemoSeedValidator
         }
         foreach (var statement in data.Rows("payment_statement"))
         {
+            Check(S(statement, "created_by_role") is "Accountant" or "AccountingManager", "Invalid payment creator role");
             var subtotal = data.Rows("payment_statement_line")
                 .Where(r => S(r, "payment_statement_id") == S(statement, "payment_statement_id")).Sum(r => D(r, "amount"));
             Check(subtotal == D(statement, "subtotal"), "Incorrect payment subtotal");

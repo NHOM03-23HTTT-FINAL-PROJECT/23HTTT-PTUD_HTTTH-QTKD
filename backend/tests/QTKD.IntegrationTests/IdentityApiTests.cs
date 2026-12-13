@@ -49,6 +49,48 @@ public sealed class IdentityApiTests : IDisposable
         var cookie = string.Join(";", response.Headers.GetValues("Set-Cookie"));
         Assert.Contains("httponly", cookie.ToLowerInvariant()); Assert.Contains("secure", cookie.ToLowerInvariant()); Assert.Contains("samesite=strict", cookie.ToLowerInvariant()); Assert.Contains("expires=", cookie.ToLowerInvariant());
     }
+    [Theory]
+    [InlineData(UserRole.Accountant, "NV_KTOAN", 11)]
+    [InlineData(UserRole.AccountingManager, "TP_KTOAN", 12)]
+    public async Task Accounting_login_session_and_access_use_the_current_role(UserRole role, string code, int count)
+    {
+        using var client = await factory.Client();
+        var expected = QTKD.Infrastructure.Persistence.Seed.DemoSeedData.Load().Rows("role_permission")
+            .Where(g => g["role"]!.GetValue<string>() == role.ToString())
+            .Select(g => g["permission_code"]!.GetValue<string>()).Order().ToArray();
+        Assert.Equal(count, expected.Length);
+        await Mutate(async db =>
+        {
+            var account = await db.UserAccounts.SingleAsync(u => u.UserId == factory.AccountantId);
+            account.Role = role;
+            if (!factory.PostgreSql)
+                db.Grants.AddRange(expected.Select(p => new RolePermission { Role = role, PermissionCode = p }));
+        });
+        var login = await Login(client, "accountant");
+        var session = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/session");
+        foreach (var body in new[] { login, session })
+        {
+            var user = body.GetProperty("user");
+            Assert.Equal(code, Assert.Single(user.GetProperty("roles").EnumerateArray()).GetString());
+            Assert.Equal(expected, user.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()).Order());
+        }
+        await using var scope = factory.Services.CreateAsyncScope();
+        var identity = scope.ServiceProvider.GetRequiredService<IIdentityService>();
+        var info = await identity.User(factory.AccountantId, default);
+        Assert.Equal(code, Assert.Single(info.Roles));
+        Assert.Equal(expected, info.Permissions.Order());
+        foreach (var permission in expected)
+            Assert.True(await identity.HasPermission(factory.AccountantId, permission, default));
+        Assert.Equal(role == UserRole.AccountingManager,
+            await identity.HasPermission(factory.AccountantId, "approvals.assign", default));
+        foreach (var denied in new[] { "payments.cancel-approve", "payments.approve-revision", "outputs.lock" })
+            Assert.False(await identity.HasPermission(factory.AccountantId, denied, default));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/payment-statements/cancellation-requests")).StatusCode);
+        if (factory.PostgreSql)
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/payments/options")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/users")).StatusCode);
+    }
+
     [Fact]
     public async Task Wrong_password_and_unknown_account_do_not_issue_a_session()
     {

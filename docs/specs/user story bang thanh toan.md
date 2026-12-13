@@ -45,42 +45,54 @@ Là một Nhân viên Phòng Kế toán, tôi muốn đối chiếu đơn giá v
 
 # **US-PAY-04 \- Trình duyệt bảng thanh toán**
 
-Nguồn: UC-PAY-03 bước 1-2, A3.6  
-**User Story**  
-Là một Nhân viên Phòng Kế toán, tôi muốn trình duyệt bảng thanh toán đã đối soát theo quy trình phê duyệt đã quy định, để bảng được duyệt trước khi gửi ký.  
-**Acceptance Criteria**  
-\-        AC-01: Chỉ trình duyệt bảng ở trạng thái Đã đối soát, có tổng tiền không âm và đủ các dòng dịch vụ bắt buộc (PAY-04).  
-\-        AC-02: Mỗi lần trình chỉ lập một hồ sơ trình duyệt; bảng chuyển sang trạng thái Trình duyệt (Submitted).  
-\-        AC-03: Từng bước duyệt được giao cho người duyệt theo quy trình đã quy định:  
-\-        bước đầu: người được giao ở Phòng Kế toán;  
-\-        bước cuối: Ban Giám đốc.  
-\-        AC-04: Trong khi bảng đang chờ duyệt, Phòng Kế toán không tự sửa bảng. Nếu phát hiện sai sót, nhân viên báo người được giao ở bước hiện tại để yêu cầu chỉnh sửa; nếu bảng không còn cần thì hủy bảng (US-PAY-12).  
- 
+Nguồn: UC-PAY-03 bước 1–2, A3.6 · [SYS-PAY-04](payments/SYS-PAY-04.md) · #795, #798
+
+**User Story**
+
+Là Nhân viên Kế toán (NVKT) hoặc Kế toán trưởng (KTT), tôi muốn biết tuyến duyệt trước khi trình bảng do mình lập để hồ sơ đến đúng người.
+
+**Acceptance Criteria**
+
+- **AC-01** Chỉ người lập còn quyền trình được trình bảng Đã đối soát, đủ dòng dịch vụ bắt buộc, đủ đơn giá và tổng tiền không âm (PAY-04).
+- **AC-02** Mỗi lần trình hợp lệ chỉ tạo một lượt, kể cả khi gửi đồng thời. Lưu bản đã trình và tuyến duyệt, chuyển bảng sang Trình duyệt (Submitted).
+- **AC-03** Hộp thoại hiển thị đúng tuyến theo vai trò lưu khi lập. Bảng NVKT lập hoặc bảng cũ thiếu vai trò có hai bước, báo KTT phân công Duyệt kế toán trước, sau đó hệ thống tự giao Giám đốc phê duyệt. Bảng KTT lập chỉ có một bước, giao và báo thẳng Giám đốc.
+- **AC-04** Khóa chỉnh sửa trực tiếp khi chờ duyệt. Nếu có sai sót, báo người đang duyệt để yêu cầu sửa. Nếu bảng không còn cần, lập đề nghị hủy (US-PAY-12).
+- **AC-05** Thiếu KTT có thể phân công ở tuyến hai bước hoặc Giám đốc đủ điều kiện ở tuyến một bước thì không tạo lượt và giữ nguyên trạng thái.
+- **AC-06** Đổi vai trò hoặc cấu hình không thay đổi lượt đang chạy. Trình lại sau trả sửa sử dụng vai trò lưu khi lập, không dùng vai trò mới để rút ngắn tuyến.
 
 # **US-PAY-05 \- Duyệt bảng thanh toán**
 
-Nguồn: UC-PAY-03 bước 3-4, A3.1-A3.5  
-**User Story**  
-Là người được giao duyệt (Phòng Kế toán ở bước đầu, Ban Giám đốc ở bước cuối), tôi muốn xem xét số liệu và cho ý kiến duyệt, yêu cầu chỉnh sửa hoặc từ chối, để chỉ bảng thanh toán đúng số liệu mới được chuyển sang ký.  
-**Acceptance Criteria**  
-\-        AC-01: Chỉ người được giao ở bước hiện tại mới được cho ý kiến duyệt, kể cả khi người khác có cùng vai trò (APR-01).  
-\-        AC-02: Không được bỏ qua bước hoặc duyệt lại bước đã hoàn thành (APR-02).  
-\-        AC-03: Mỗi ý kiến duyệt có kèm nhận xét; duyệt xong bước đầu thì bảng được chuyển cho người được giao ở bước cuối.  
-\-        AC-04: Yêu cầu chỉnh sửa hoặc từ chối phải có lý do. Nếu thiếu lý do, ý kiến không được chấp nhận và bước duyệt giữ nguyên (APR-03).  
-\-        AC-05: Nếu người duyệt yêu cầu chỉnh sửa, bảng bị trả về để chỉnh sửa (Revision) và việc phê duyệt dừng lại (US-PAY-14).  
-\-        AC-06: Nếu người duyệt từ chối, bảng chuyển sang trạng thái Bị từ chối (Rejected), việc phê duyệt kết thúc và bảng không được trình lại (APR-04). Nếu vẫn cần thu phí, Phòng Kế toán lập bảng mới (US-PAY-01).  
-\-        AC-07: Nếu một bước được hai người cùng xử lý, chỉ kết quả của người xử lý trước được tính; người sau được báo bước đã được xử lý.  
-   
-**US-PAY-06 \- Hoàn tất phê duyệt**  
-Nguồn: UC-PAY-03 bước 5-6  
-**User Story**  
-Là một thành viên Ban Giám đốc, tôi muốn xác nhận hoàn tất phê duyệt bảng thanh toán, để bảng được chuyển sang bước ký và mọi lần duyệt đều truy vết được.  
-**Acceptance Criteria**  
-\-        AC-01: Chỉ xác nhận hoàn tất khi tất cả các bước duyệt đã được duyệt.  
-\-        AC-02: Khi hoàn tất, bảng chuyển sang trạng thái Đã duyệt (Approved).  
-\-        AC-03: Mỗi lần duyệt được ghi lại: người duyệt, thời điểm, kết quả và ý kiến.  
-\-        AC-04: Phòng Kế toán thông báo kết quả duyệt cho khách hàng và chuyển bảng sang bước ký điện tử (US-PAY-07).  
-   
+Nguồn: UC-PAY-03 bước 3–4, A3.1–A3.5 · [SYS-PAY-05](payments/SYS-PAY-05.md) · #798, #785
+
+**User Story**
+
+Là người được giao bước duyệt hiện tại, tôi muốn kiểm tra bản đã trình để duyệt, yêu cầu chỉnh sửa hoặc từ chối trong phạm vi trách nhiệm của mình.
+
+**Acceptance Criteria**
+
+- **AC-01** Chỉ người được giao bước hiện tại, đúng vai trò theo loại bước mới được quyết định. Người lập và người trình không được duyệt, kể cả khi được giao nhầm (APR-01).
+- **AC-02** Không bỏ qua hoặc duyệt lại bước đã hoàn thành (APR-02). Giám đốc có thể được giao ngay bước đầu nếu đó là bước Phê duyệt.
+- **AC-03** Mỗi lần duyệt có nhận xét. Duyệt xong bước kế toán, hệ thống tự giao bước Phê duyệt cho Giám đốc và thông báo ngay. Bảng vẫn ở Trình duyệt.
+- **AC-04** Trả sửa hoặc từ chối phải có lý do. Thiếu lý do thì giữ nguyên bước (APR-03).
+- **AC-05** Trả sửa kết thúc lượt, chuyển bảng về Revision và báo đúng người lập để xử lý (US-PAY-14). Trình lại sau khi sửa và đối soát tạo lượt mới theo cùng loại tuyến, không dùng lại kết quả cũ.
+- **AC-06** Từ chối kết thúc lượt ở Rejected, không được trình lại (APR-04). Nếu vẫn cần thu phí thì lập bảng mới (US-PAY-01).
+- **AC-07** Hai yêu cầu xử lý đồng thời chỉ ghi một quyết định. Yêu cầu sau nhận thông báo bước đã xử lý.
+
+**US-PAY-06 \- Hoàn tất phê duyệt**
+
+Nguồn: UC-PAY-03 bước 5–6 · [SYS-PAY-05](payments/SYS-PAY-05.md) · #798, #787
+
+**User Story**
+
+Là Giám đốc, tôi muốn phê duyệt bước cuối để bảng đủ điều kiện gửi ký và từng quyết định có thể được truy vết.
+
+**Acceptance Criteria**
+
+- **AC-01** Hoàn tất khi Giám đốc duyệt và mọi bước trong tuyến của lượt này đã được duyệt. Với bảng KTT lập, Phê duyệt là bước duy nhất.
+- **AC-02** Chuyển bảng sang Đã duyệt (Approved) và khóa chỉnh sửa trực tiếp. Duyệt kế toán riêng lẻ không làm bảng thành Approved.
+- **AC-03** Lưu người duyệt, loại bước, thời điểm, kết quả, ý kiến và phiên bản theo từng lượt. Không tạo bước kế toán giả cho tuyến một bước.
+- **AC-04** Hệ thống báo người lập để thông báo kết quả cho khách hàng và gửi ký (US-PAY-07). Chính Giám đốc đã duyệt ký đại diện công ty trước khách hàng. Hệ thống điền sẵn người ký, lưu duyệt và ký thành hai hành động có thời điểm riêng.
+
 **US-PAY-07 \- Gửi ký điện tử và theo dõi phiên ký**  
 Nguồn: UC-PAY-04 bước 1, 3-4, A1, A3, A4.1, A4.2  
 **User Story**  
@@ -104,18 +116,22 @@ Là một thành viên Ban Giám đốc, tôi muốn ký bảng thanh toán đã
 \-        AC-02: Ban Giám đốc ký trên dịch vụ ký điện tử theo danh sách người ký đã gửi.  
 \-        AC-03: Chữ ký của Ban Giám đốc được ghi nhận vào phiên ký; phiên ký tiếp tục chờ đại diện khách hàng ký.  
    
-**US-PAY-09 \- Phát hành bảng thanh toán**  
-Nguồn: UC-PAY-05 bước 1-4, A2, A2.1, A4  
-**User Story**  
-Là một Nhân viên Phòng Kế toán, tôi muốn phát hành bảng thanh toán đã ký đủ, để bảng trở thành chứng từ chính thức và không bị sửa trực tiếp.  
-**Acceptance Criteria**  
-\-        AC-01: Chỉ phát hành bảng ở trạng thái Ký hoàn tất.  
-\-        AC-02: Nhân viên tiếp nhận bản đã ký và kiểm tra bản đã ký có đủ chữ ký của các bên và chữ ký hợp lệ.  
-\-        AC-03: Nếu thiếu chữ ký hoặc chữ ký không hợp lệ, bảng không được phát hành và bị trả về để chỉnh sửa như khi ký thất bại.  
-\-        AC-04: Nếu phát hiện sai sót trước khi phát hành, nhân viên lập yêu cầu chỉnh sửa (US-PAY-10); nếu bảng không còn cần thì hủy bảng (US-PAY-12).  
-\-        AC-05: Khi phát hành, bảng chuyển sang trạng thái Phát hành (Issued).  
-\-        AC-06: Sau khi phát hành, bảng được chốt và không được sửa trực tiếp; sai lệch phát hiện sau đó phải xử lý bằng hồ sơ điều chỉnh (PAY-05, US-PAY-10).  
- 
+**US-PAY-09 \- Phát hành bảng thanh toán**
+
+Nguồn: UC-PAY-05 bước 1–4, A2, A2.1, A4 · [SYS-PAY-09](payments/SYS-PAY-09.md) · #801
+
+**User Story**
+
+Là Nhân viên Kế toán hoặc Kế toán trưởng, tôi muốn phát hành bảng do mình lập sau khi ký đủ để gửi chứng từ chính thức cho khách hàng.
+
+**Acceptance Criteria**
+
+- **AC-01** Chỉ người lập còn quyền phát hành được phát hành bảng Ký hoàn tất (Signed). Kiểm tra lại khi xác nhận. KTT xem được bảng của nhân viên nhưng không được phát hành thay.
+- **AC-02** Người lập kiểm tra nội dung khớp bản đã duyệt và chữ ký hợp lệ của Giám đốc đã duyệt cùng đại diện khách hàng, theo đúng thứ tự ký.
+- **AC-03** Thiếu chữ ký, chữ ký không hợp lệ hoặc sai nội dung thì chặn phát hành và hướng dẫn xử lý theo SYS-PAY-09, E5.
+- **AC-04** Nếu phát hiện sai sót trước khi phát hành, người lập yêu cầu chỉnh sửa (US-PAY-10) hoặc đề nghị hủy khi bảng không còn cần (US-PAY-12). Không phát hành khi các yêu cầu này đang chờ duyệt.
+- **AC-05** Khi phát hành, bảng chuyển sang Phát hành (Issued). Nếu giao tài liệu thất bại, giữ Issued và chỉ người lập có quyền phát hành mới được yêu cầu gửi lại bản đã phát hành.
+- **AC-06** Sau khi phát hành, khóa chỉnh sửa trực tiếp. Sai lệch phát hiện sau đó phải xử lý bằng hồ sơ điều chỉnh (PAY-05, US-PAY-10).
 
 # **US-PAY-10 \- Lập yêu cầu chỉnh sửa**
 

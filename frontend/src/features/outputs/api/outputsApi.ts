@@ -1,5 +1,5 @@
 import { api, ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
-import type { AreaHandover, AreaHandoverOptions, AreaSource, Evidence, OutputDraft, OutputLine, OutputOptions, OutputPeriod, PeriodDetail, OutputFilterOptions, OutputInputOptions } from '../types/output';
+import type { AreaHandover, AreaHandoverOptions, AreaSource, Evidence, OutputDraft, OutputLine, OutputOptions, OutputPeriod, PeriodDetail, OutputFilterOptions, OutputInputOptions, PreparedPeriod } from '../types/output';
 import type { HistoryIndex, HistoryPayment, LockedVersion, PaymentImpact, ReconciliationHold, RelockPreview, UnlockDetail, UnlockForm, UnlockPreview, UnlockSummary, VersionDetail } from '../types/unlock';
 
 type NewDraft = OutputDraft & { sourceKey: string; file: File | null };
@@ -68,6 +68,7 @@ export const outputsApi = {
   downloadSource: (source: AreaSource, areaId?: string) =>
     download(`${areaId ? areaHandovers(areaId) : areaSources}/${source.id}/files/${source.revision}`, source.evidenceName),
   periods: () => api<OutputPeriod[]>(`${base}/periods`),
+  preparations: (signal: AbortSignal) => api<PreparedPeriod[]>(`${base}/periods?includePreparation=true`, { signal }),
   period: (id: string) => api<PeriodDetail>(`${base}/periods/${id}`),
   transition: (period: OutputPeriod, action: 'submit' | 'return' | 'lock', reason?: string) =>
     api<PeriodDetail>(`${base}/periods/${period.id}/${action}`, { method: 'POST', body: json({ revision: period.revision, reason }) }),

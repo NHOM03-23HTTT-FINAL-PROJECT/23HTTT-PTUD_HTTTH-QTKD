@@ -230,7 +230,7 @@ public sealed class AreaHandoverTests
         public Task<OutputListItem> Get(Actor actor, Guid lineId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<FileMetadata> File(Actor actor, Guid lineId, Guid fileId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<FileMetadata> VersionEvidence(Guid lineId, Guid fileId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, bool includePreparation, CancellationToken ct) => throw new NotSupportedException();
         public Task<OutputPeriodDetail> Period(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> SourceExists(string kind, string key, CancellationToken ct) => throw new NotSupportedException();
@@ -268,7 +268,6 @@ public sealed class AreaHandoverTests
             throw new NotSupportedException();
         public Task<OutputVersionChange[]> VersionChanges(IReadOnlyDictionary<Guid, int> versions, CancellationToken ct) =>
             throw new NotSupportedException();
-        public Task<OutputLockBlocker[]> LockBlockers(Guid period, CancellationToken ct) => throw new NotSupportedException();
         public Task<OutputReconciliationHold?> OpenHold(Guid line, CancellationToken ct) => throw new NotSupportedException();
         public void AddHold(OutputReconciliationHold hold) => throw new NotSupportedException();
     }

@@ -64,6 +64,9 @@ export async function verifyOutputFilters({ db, ids, tables, signing, insertFixt
   assert(choices.customers.some(c => c.id === customerId));
   assert(choices.customers.some(c => c.id === ids.customer));
   assert(!choices.contracts.some(c => c.id === hiddenContract));
+  const preparations = await request('/outputs/periods?includePreparation=true', staff, 200);
+  assert(!preparations.some(p => p.contractId === hiddenContract));
+  assert(preparations.some(p => p.contractId === contractId && p.customerId === customerId));
   const managerChoices = await request('/outputs/filter-options?' + base, manager, 200);
   assert(managerChoices.contracts.some(c => c.id === hiddenContract));
   assert(managerChoices.areas.some(a => a.id === ids.warehouse));
@@ -83,9 +86,9 @@ export async function verifyOutputFilters({ db, ids, tables, signing, insertFixt
   const first = await request('/outputs?' + base, staff, 200);
   const second = await request('/outputs?' + base + '&page=2', staff, 200);
   assert.equal(first.total, 25);
-  assert.equal(first.items.length, 20);
-  assert.equal(second.items.length, 5);
-  assert(first.items.every(x => !second.items.some(y => x.id === y.id)));
+  const third = await request('/outputs?' + base + '&page=3', staff, 200);
+  assert.deepEqual([first, second, third].map(page => page.items.length), [10, 10, 5]);
+  assert.equal(new Set([first, second, third].flatMap(page => page.items.map(x => x.id))).size, first.total);
   assert(first.items.every(x => x.files[0]?.name === 'evidence-0.pdf' || x.files[0]?.name.startsWith('evidence-')));
   assert.equal(first.items[0].contractId, contractId);
   base.set('from', '2027-02-02'); base.set('to', '2027-02-02');
@@ -124,7 +127,7 @@ export async function verifyOutputFilters({ db, ids, tables, signing, insertFixt
   assert.deepEqual(restored.services.map(s => s.id), [ids.storage]);
   const wrongService = { contractId, billingPeriod: '2027-02', lines: [entry('FILTER-REMOVED', { serviceId: ids.storage, unit: 'TEU-ngày', performedAt: '2027-02-04T12:00:00+07:00' })] };
   assert.equal((await request('/outputs', staff, 422, payload(wrongService))).code, 'OUTPUT_OUTSIDE_SERVICE');
-  assert((await request('/outputs', staff, 200)).items.length <= 20);
+  assert((await request('/outputs', staff, 200)).items.length <= 10);
   console.log('PASS dependent options: scope, customers/contracts, all pages, UTC+7 boundaries, edit context, signed appendix windows and write parity.');
   return { customerId, contractId, otherContract, hiddenContract, editLineId: tail[0].id };
 }

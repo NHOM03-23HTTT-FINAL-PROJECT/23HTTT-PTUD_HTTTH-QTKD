@@ -35,7 +35,11 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
         return repository.InputOptions(actor, query, lineId, Now, ct);
     }
     public Task<OutputListItem> Get(Actor actor, Guid id, CancellationToken ct) => repository.Get(actor, id, Now, ct);
-    public Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, CancellationToken ct) => repository.Periods(actor, Now, ct);
+    public Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, bool includePreparation, CancellationToken ct)
+    {
+        if (includePreparation) Staff(actor);
+        return repository.Periods(actor, Now, includePreparation, ct);
+    }
     public Task<OutputPeriodDetail> Period(Actor actor, Guid id, CancellationToken ct) => repository.Period(actor, id, Now, ct);
 
     public async Task<object> List(Actor actor, OutputFilter filter, CancellationToken ct)
