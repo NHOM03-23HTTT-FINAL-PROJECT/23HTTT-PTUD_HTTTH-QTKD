@@ -11,6 +11,7 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { hash } from 'bcryptjs';
 import pg from 'pg';
 import { verifyOutputFilters } from './outputs-filters.mjs';
+import { verifyPreparationUi } from './outputs-preparation-ui.mjs';
 import { captureOutputUi, verifyOutputsUi } from './outputs-ui.mjs';
 import { verifyOutputUnlocks } from './outputs-unlocks.mjs';
 
@@ -136,6 +137,13 @@ async function browserFlow(port, apiPort, fixtures) {
       await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
       return page;
     }
+    if (fixtures.preparationOnly) {
+      const page = await open(ids.operationsStaff, '/san-luong/ky');
+      await verifyPreparationUi(page, url);
+      assert.deepEqual(pageErrors, []);
+      console.log('PASS browser OUT preparation: contract groups, filters, navigation, submission and refresh.');
+      return;
+    }
     const page = await open(ids.operationsStaff, '/san-luong/ghi-nhan');
     await page.getByRole('heading', { name: 'Ghi nhận sản lượng', exact: true }).waitFor();
     await page.getByRole('combobox', { name: /^Khách hàng/ }).selectOption(ids.customer);
@@ -172,7 +180,11 @@ async function browserFlow(port, apiPort, fixtures) {
     await page.getByRole('heading', { name: 'Điều chỉnh đã thực hiện' }).waitFor();
     const detailPath = new URL(page.url()).pathname;
     await page.getByRole('link', { name: 'Chuẩn bị khóa kỳ', exact: true }).click();
-    await page.getByRole('row').filter({ hasText: '01/2027' }).getByRole('link', { name: 'Xem kỳ' }).click();
+    const code = tables.contract.find(c => c.contract_id === ids.contract).contract_code;
+    const group = page.locator('details.out-contract-periods').filter({ hasText: code }).first();
+    await group.waitFor();
+    if (!(await group.evaluate(el => el.open))) await group.locator('summary').click();
+    await group.getByRole('row').filter({ hasText: '01/2027' }).getByRole('link', { name: 'Xem kỳ' }).click();
     await page.getByRole('button', { name: 'Hoàn tất và chuyển xem xét' }).click();
     await page.getByText('Chờ xem xét', { exact: true }).first().waitFor();
     const manager = await open(ids.operationsManager, '/san-luong/ky/cho-xem-xet');
@@ -514,7 +526,7 @@ async function browserFlow(port, apiPort, fixtures) {
   }
 }
 
-try {
+async function run() {
   const files = (await readdir(migrations)).filter(name => name.endsWith('.sql') && !name.includes('_EfHistoryRls')).sort();
   const areaSourcesMigration = '20261127103000_OutputAreaSources.sql';
   for (const file of files.filter(name => !name.includes('_Output') && name < areaSourcesMigration))
@@ -703,7 +715,31 @@ try {
   const original = await request(periodPath, staff, 200);
   assert.equal(original.groups[0].quantity, 48);
   assert.equal(original.warnings.length, 1);
+  const preparationPath = rootPath + '/periods?includePreparation=true';
+  const prepared = async id => (await request(preparationPath, staff, 200)).find(period => period.id === id);
+  for (const other of [manager, accountant]) await request(preparationPath, other, 403);
+  const plainPeriods = await request(rootPath + '/periods', staff, 200);
+  assert(plainPeriods.every(p => !('canSubmit' in p) && !('blockerSummary' in p)));
+  const started = performance.now();
+  const preparations = await request(preparationPath, staff, 200);
+  console.log('Preparation list:', preparations.length, 'periods in', Math.round(performance.now() - started), 'ms');
+  assert.deepEqual(preparations.map(p => p.id).sort(), plainPeriods.map(p => p.id).sort());
+  const ready = preparations.find(p => p.id === line.periodId);
+  assert.equal(ready.contractId, ids.contract);
+  assert.equal(ready.customerId, ids.customer);
+  assert.equal(ready.canSubmit, true);
+  assert.deepEqual(ready.blockerSummary, {});
+  // One visible line must not expose a partially visible period or its preparation counts.
+  await db.query('UPDATE qtkd.volume_line SET area_id=$1 WHERE volume_line_id=$2', [ids.warehouse, created[1].id]);
+  try {
+    assert.equal(await prepared(line.periodId), undefined);
+    await request(periodPath, staff, 404);
+  } finally {
+    await db.query('UPDATE qtkd.volume_line SET area_id=$1 WHERE volume_line_id=$2', [created[1].areaId, created[1].id]);
+  }
+  assert.deepEqual((await prepared(legacyPeriod)).blockerSummary, { NOT_CONFIRMED: 1 });
   const firstReview = await request(periodPath + '/submit', staff, 200, { revision: original.period.revision });
+  assert.equal((await prepared(line.periodId)).canSubmit, false);
   const fields = { ...entry(''), version: line.version, quantity: 26, reason: 'Đối chiếu lại chứng từ' };
   const beforeAdjustFiles = (await readdir(documents)).sort();
   const earlyAdjust = await request(rootPath + '/' + line.id + '/adjust', staff, 422, payload({ ...fields, ...beforeSigning }));
@@ -724,6 +760,9 @@ try {
   await request(periodPath + '/submit', staff, 200, { revision: fresh.period.revision });
   const returned = await request(periodPath + '/return', manager, 200, { revision: fresh.period.revision, reason: 'Kiểm tra lại' });
   assert.equal(returned.period.returnReason, 'Kiểm tra lại');
+  const rework = await prepared(line.periodId);
+  assert.equal(rework.returnReason, returned.period.returnReason);
+  assert.equal(rework.canSubmit, true);
   const submitted = await request(periodPath + '/submit', staff, 200, { revision: returned.period.revision });
   await request(periodPath + '/lock', staff, 403, { revision: submitted.period.revision });
   const locked = await request(periodPath + '/lock', manager, 200, { revision: submitted.period.revision });
@@ -773,7 +812,16 @@ try {
   assert.equal((await request(handoverPath, manager, 409, payload(handover))).code, 'OUTPUT_SOURCE_REFERENCE_EXISTS');
   const awaitingReceipt = await request(legacyPeriodPath, staff, 200);
   assert.deepEqual(awaitingReceipt.blockers, [handedOver.id]);
-  assert.equal((await request(legacyPeriodPath + '/submit', staff, 409, { revision: awaitingReceipt.period.revision })).code, 'OUTPUT_BLOCKED');
+  assert.deepEqual((await prepared(legacyPeriod)).blockerSummary, { AREA_SOURCE_UNRECEIVED: 1 });
+  const hold = rootPath + '/' + legacyIssue + '/reconciliation';
+  await request(hold, staff, 200, { reason: 'Đối chiếu chứng từ', reportedBy: 'Ca vận hành' });
+  const multiple = await prepared(legacyPeriod);
+  assert.equal(multiple.canSubmit, false);
+  assert.deepEqual(multiple.blockerSummary, { AREA_SOURCE_UNRECEIVED: 1, RECONCILIATION_OPEN: 1 });
+  assert.equal((await request(legacyPeriodPath, staff, 200)).blockers.length, 2);
+  await request(hold + '/close', manager, 200, { adjusted: false, conclusion: 'Đã đối chiếu', basis: 'Chứng từ gốc' });
+  const afterHold = await request(legacyPeriodPath, staff, 200);
+  assert.equal((await request(legacyPeriodPath + '/submit', staff, 409, { revision: afterHold.period.revision })).code, 'OUTPUT_BLOCKED');
   const source = `${sourcePath}/${handedOver.id}`;
   assert.deepEqual((await request(sourcePath, staff, 200)).map(x => x.id), [handedOver.id]);
   assert.match(await request(source + '/files/1', staff, 200), /Disposable test evidence/);
@@ -816,6 +864,7 @@ try {
   assert.equal((await request(revisionPath, manager, 409, payload(revision))).code, 'OUTPUT_STALE');
   const needsReceipt = await request(legacyPeriodPath, staff, 200);
   assert.deepEqual(needsReceipt.blockers, [receipt.id]);
+  assert.deepEqual((await prepared(legacyPeriod)).blockerSummary, { AREA_RECHECK_PENDING: 1 });
   assert.equal(needsReceipt.lines.find(x => x.id === receipt.id).quantity, 100);
   assert.equal((await request(legacyPeriodPath + '/lock', manager, 409, { revision: forReview.period.revision })).code, 'OUTPUT_STALE');
   assert.equal((await request(legacyPeriodPath + '/submit', staff, 409, { revision: needsReceipt.period.revision })).code, 'OUTPUT_BLOCKED');
@@ -866,6 +915,8 @@ try {
     console.log('PASS PostgreSQL concurrent recording versus locking.');
   }
   const filterFixtures = await verifyOutputFilters({ db, ids, tables, signing, insertFixture, request, payload, entry, staff, manager, accountant, sales, password });
+  if (browserPort) await browserFlow(browserPort, apiPort, { preparationOnly: true });
+  if (process.argv.includes('--preparation')) return;
   await verifyOutputUnlocks({ db, request, payload, login, insertFixture, tables, ids, staff, manager, accountant, sales, nativePort,
     period: legacyPeriod, manual: legacyIssue, areaLine: receipt.id, areaSource: handedOver.id, revisionPath, revision });
   // Exercise the actual accounting repository query with no payment masking the period.
@@ -929,6 +980,10 @@ try {
   }
 
   console.log('PASS OUT upgrade, multi-line capture, scope checks, deduplication, document download, versions, review, return, locking and rejection of invalid outputs.');
+}
+
+try {
+  await run();
 } catch (error) {
   console.error(error);
   if (process.env.QTKD_OUTPUTS_DEBUG) console.error(logs.slice(-14_000));

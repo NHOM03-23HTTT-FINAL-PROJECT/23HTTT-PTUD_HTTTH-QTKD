@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using QTKD.Domain.Entities;
 
 namespace QTKD.Application.Features.Outputs;
@@ -44,7 +45,39 @@ public sealed record OutputListItem(Guid Id, string? Code, Guid PeriodId, string
 }
 public sealed record OutputPeriodItem(Guid Id, string ContractCode, string Customer, string BillingPeriod, int Revision,
     int? SubmittedRevision, string? SubmittedBy, DateTime? SubmittedAt, string Status, string? ReturnReason,
-    DateTime? LockedAt, string? LockedBy, int? LockedRevision);
+    DateTime? LockedAt, string? LockedBy, int? LockedRevision)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ContractId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? CustomerId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ContractTotalPeriods { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CanSubmit { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, int>? BlockerSummary { get; init; }
+}
+public sealed record OutputPeriodFilter(
+    bool Paged = false,
+    bool IncludePreparation = false,
+    Guid[]? ContractIds = null,
+    Guid[]? CustomerIds = null,
+    string? Search = null,
+    string? From = null,
+    string? To = null,
+    string? Status = null,
+    string? Condition = null,
+    string[]? Reasons = null,
+    int Page = 1);
+public sealed record OutputPeriodPage(
+    IReadOnlyList<OutputPeriodItem> Items,
+    int Total,
+    int TotalContracts,
+    int Page,
+    int PageSize,
+    IReadOnlyList<OutputContract> Contracts,
+    IReadOnlyList<OutputChoice> Customers);
 public sealed record OutputGroup(Guid ServiceId, Guid? AreaId, string Service, string? AreaName, string Unit, decimal Quantity, int Count);
 public sealed record OutputPeriodDetail(OutputPeriodItem Period, IReadOnlyList<OutputListItem> Lines, IReadOnlyList<string> Warnings,
     IReadOnlyList<string> Blockers, IReadOnlyList<OutputGroup> Groups)

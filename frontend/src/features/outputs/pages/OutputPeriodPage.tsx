@@ -7,13 +7,14 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { outputsApi } from '../api/outputsApi';
 import { Facts, Notice, OutputHeader, Panel, RequestState } from '../components/OutputLayout';
+import { PeriodChecksSummary } from '../components/PeriodChecksSummary';
 import { PeriodBadge } from '../components/OutputStatus';
 import { OutputTable } from '../components/OutputTable';
-import { LockBlockers, paymentStatus, S3Card, UnlockLines } from '../components/OutputUnlockParts';
+import { S3Card, UnlockLines, paymentStatus } from '../components/OutputUnlockParts';
 import { useOutputRequest } from '../hooks/useOutputRequest';
 import type { PeriodDetail } from '../types/output';
 import { outputError } from '../utils/outputErrors';
-import { formatPeriod, outputDate, outputQuantity } from '../utils/outputFormat';
+import { formatPeriod, outputDate } from '../utils/outputFormat';
 
 export function OutputPeriodPage() {
   const id = useParams().id ?? '';
@@ -32,10 +33,7 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<number>();
-  const { period, lines, groups, blockers, warnings } = data;
-  const blockerIds = new Set(blockers);
-  const blockedLines = lines.filter(line => blockerIds.has(line.id));
-  const unreceivedSourceCount = blockers.length - blockedLines.length;
+  const { period, lines, groups, blockers } = data;
   const hasMultipleGroups = groups.length > 1;
   const review = period.status === 'Confirmed';
   const manager = user?.permissions.has('outputs.lock');
@@ -76,37 +74,15 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
         ['Phiên bản chốt', period.lockedRevision ?? 'Kỳ cũ'], ['Người khóa', period.lockedBy], ['Thời điểm khóa', outputDate(period.lockedAt)],
       ] as [string, string | number | null][] : []),
     ]} /></Panel>
-    {period.returnReason && <Notice tone="warning">Yêu cầu hoàn thiện: {period.returnReason}</Notice>}
-    {warnings.length > 0 && <Notice tone="warning"><strong>Thiếu bảng giá Effective</strong><p>{warnings.join(', ')}. Sản lượng hợp lệ vẫn có thể được khóa.</p></Notice>}
-    {unreceivedSourceCount > 0 && period.status !== 'Locked' && <Notice tone="danger">
-      Còn {unreceivedSourceCount} nguồn ARE chờ tiếp nhận trước khi trình hoặc khóa kỳ.
-      {user?.permissions.has('outputs.create') && <> <Link to={ROUTES.outputSources}>Xem nguồn bàn giao</Link></>}
-    </Notice>}
-    {Boolean(data.blockerDetails?.length) && period.status !== 'Locked' && <LockBlockers blockers={data.blockerDetails ?? []} lines={lines} />}
-    {blockedLines.length > 0 && !data.blockerDetails?.length && period.status !== 'Locked' && <Notice tone="danger">
-      Còn {blockedLines.length} dòng chưa đủ điều kiện khóa kỳ.
-      <ul>{blockedLines.map(line => {
-        const waitingForArea = line.areaSourceId && line.status === 'Confirmed' && line.files.length > 0;
-        return <li key={line.id}>
-          <Link to={ROUTES.outputDetail(line.id)}>{line.code ?? line.service}</Link>
-          {' · '}{waitingForArea ? 'Chờ tiếp nhận bản xác nhận lại từ khu vực' : line.status === 'Confirmed' ? 'Thiếu chứng từ' : 'Chưa xác nhận'}
-          {waitingForArea && user?.permissions.has('outputs.adjust') && user.permissions.has('outputs.create') &&
-            <> · <Link to={`${ROUTES.outputSources}?source=${line.areaSourceId}`}>Xem phiên bản đã bàn giao</Link></>}
-        </li>;
-      })}</ul>
-    </Notice>}
     {data.snapshotVersionId && <Notice tone="info">
       Đang xem bản đã chốt v{period.lockedRevision}. Kỳ đang điều chỉnh; bản này chỉ dùng để tra cứu và đối chiếu.
     </Notice>}
-    <Panel title={data.snapshotVersionId ? 'Sản lượng trong bản đã chốt' : 'Sản lượng đủ điều kiện khóa'}>
-      {groups.length ? <div className="out-table-wrap"><table className="out-table">
-        <thead><tr><th>Loại dịch vụ</th><th>Khu vực</th><th>Số bản ghi</th><th>Số lượng</th><th>Đơn vị tính</th>{hasMultipleGroups && <th>Thao tác</th>}</tr></thead>
-        <tbody>{groups.map((item, index) => <tr key={`${item.serviceId}:${item.areaId}:${item.areaName}:${item.unit}`}>
-          <td>{item.service}</td><td>{item.areaName ?? '—'}</td><td>{item.count}</td><td>{outputQuantity(item.quantity, null)}</td><td>{item.unit}</td>
-          {hasMultipleGroups && <td><Button variant="ghost" onClick={() => setSelectedGroup(index)}>Xem chi tiết</Button></td>}
-        </tr>)}</tbody>
-      </table></div> : <p>Chưa có dòng đủ dữ liệu để tổng hợp.</p>}
-    </Panel>
+    <PeriodChecksSummary
+      detail={data}
+      canViewSources={user?.permissions.has('outputs.create')}
+      canReconcileArea={user?.permissions.has('outputs.adjust') && user.permissions.has('outputs.create')}
+      onSelectGroup={setSelectedGroup}
+    />
     <Panel title="Đối chiếu bản ghi, nguồn và điều chỉnh">
       {group && <Button variant="secondary" onClick={() => setSelectedGroup(undefined)}>Xem tất cả nhóm</Button>}
       {displayed.length ? <OutputTable lines={displayed} showAdjustment

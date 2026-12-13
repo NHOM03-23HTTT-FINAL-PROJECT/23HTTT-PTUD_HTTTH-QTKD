@@ -182,7 +182,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
             .Select(f => new FileMetadata(f.AttachmentId, f.FileName, f.FileSize, f.ContentType, f.FilePath)).SingleOrDefaultAsync(ct)
         ?? throw new BusinessException("NOT_FOUND", 404);
 
-    private IQueryable<OutputPeriodItem> PeriodViews(IQueryable<VolumePeriod> source) =>
+    private IQueryable<OutputPeriodItem> PeriodViews(IQueryable<VolumePeriod> source, bool includePreparation = false) =>
         from p in source
         join c in db.Contracts.AsNoTracking() on p.ContractId equals c.ContractId
         join customer in db.Set<Customer>().AsNoTracking() on c.CustomerId equals customer.CustomerId
@@ -192,10 +192,196 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
         select new OutputPeriodItem(p.VolumePeriodId, c.ContractCode, customer.CustomerName, p.BillingPeriod, p.Revision,
             p.SubmittedRevision, submitter == null ? null : submitter.FullName, p.SubmittedAt,
             p.ActiveUnlockId != null ? "Adjusting" : p.Status.ToString(), p.ReturnReason, p.LockedAt, user == null ? null : user.FullName,
-            db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == p.VolumePeriodId).Max(v => (int?)v.Revision));
+            db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == p.VolumePeriodId).Max(v => (int?)v.Revision))
+        {
+            ContractId = includePreparation ? p.ContractId : null,
+            CustomerId = includePreparation ? c.CustomerId : null,
+        };
 
-    public async Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, CancellationToken ct) =>
-        await PeriodViews(ScopedPeriods(actor, now)).ToListAsync(ct);
+    private const string Unreceived = "AREA_SOURCE_UNRECEIVED";
+
+    private sealed class PeriodBlocker
+    {
+        public required Guid PeriodId { get; init; }
+        public required Guid ItemId { get; init; }
+        public required string Reason { get; init; }
+    }
+
+    // Only pass periods obtained from ScopedPeriods. Each branch yields one row per affected line or source.
+    private IQueryable<PeriodBlocker> PeriodBlockers(IQueryable<VolumePeriod> source, bool checkRevisions, bool checkSources)
+    {
+        var lines = AllLines.Where(l => source.Any(p => p.VolumePeriodId == l.VolumePeriodId));
+        IQueryable<PeriodBlocker> ForLines(IQueryable<VolumeLine> affected, string reason) =>
+            affected.Select(l => new PeriodBlocker { PeriodId = l.VolumePeriodId, ItemId = l.VolumeLineId, Reason = reason });
+
+        var query = ForLines(lines.Where(l => !Attachments.Any(f => f.VolumeLineId == l.VolumeLineId)), "EVIDENCE_MISSING")
+            .Concat(ForLines(lines.Where(l => l.ConfirmationStatus != "Confirmed"), "NOT_CONFIRMED"))
+            .Concat(ForLines(lines.Where(l => db.Set<OutputReconciliationHold>()
+                .Any(h => h.LineId == l.VolumeLineId && h.ClosedAt == null)), "RECONCILIATION_OPEN"));
+        if (checkRevisions)
+            query = query.Concat(ForLines(lines.Where(l => AreaSourceVersions
+                .Any(s => s.SourceId == l.AreaSourceId && s.Revision > l.AreaSourceRevision)), "AREA_RECHECK_PENDING"));
+        if (checkSources)
+            query = query.Concat(
+                from p in source
+                join s in AreaSourceVersions on new { p.ContractId, p.BillingPeriod } equals new { s.ContractId, s.BillingPeriod }
+                where s.Revision == 1 && !AllLines.Any(l => l.AreaSourceId == s.SourceId)
+                select new PeriodBlocker { PeriodId = p.VolumePeriodId, ItemId = s.SourceId, Reason = Unreceived });
+        return query;
+    }
+
+    private IQueryable<PeriodBlocker> Blockers(Guid[] periodIds, bool checkRevisions, bool checkSources) =>
+        PeriodBlockers(AllPeriods.Where(p => periodIds.Contains(p.VolumePeriodId)), checkRevisions, checkSources);
+
+    public async Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, bool includePreparation, CancellationToken ct, Guid? contractId = null)
+    {
+        var scoped = ScopedPeriods(actor, now);
+        if (contractId is { } cid) scoped = scoped.Where(p => p.ContractId == cid);
+        var periods = await PeriodViews(scoped, includePreparation).ToListAsync(ct);
+        if (!includePreparation) return periods;
+
+        // ScopedPeriods already requires at least one visible line and no hidden lines.
+        var drafts = periods.Where(p => p.Status == "Draft").Select(p => p.Id).ToArray();
+        var counts = drafts.Length == 0 ? [] : await Blockers(drafts, true, true)
+            .GroupBy(b => new { b.PeriodId, b.Reason })
+            .Select(g => new { g.Key.PeriodId, g.Key.Reason, Count = g.Count() }).ToListAsync(ct);
+        var byPeriod = counts.ToLookup(b => b.PeriodId);
+        return periods.Select(p => p with
+        {
+            CanSubmit = p.Status == "Draft" && !byPeriod.Contains(p.Id),
+            BlockerSummary = byPeriod[p.Id].ToDictionary(b => b.Reason, b => b.Count),
+        }).ToArray();
+    }
+
+    public async Task<OutputPeriodPage> PeriodsPage(Actor actor, OutputPeriodFilter filter, int pageSize, DateTime now, CancellationToken ct)
+    {
+        var scoped = ScopedPeriods(actor, now);
+        var facetRows = await (from p in scoped
+                               join c in db.Contracts.AsNoTracking() on p.ContractId equals c.ContractId
+                               join customer in db.Set<Customer>().AsNoTracking() on c.CustomerId equals customer.CustomerId
+                               select new { c.ContractId, c.ContractCode, customer.CustomerId, customer.CustomerName })
+            .Distinct()
+            .ToListAsync(ct);
+
+        var contracts = facetRows
+            .GroupBy(x => x.ContractId)
+            .Select(g => g.First())
+            .OrderBy(x => x.ContractCode, StringComparer.Ordinal)
+            .Select(x => new OutputContract(x.ContractId, x.ContractCode, x.CustomerId, x.CustomerName))
+            .ToArray();
+        var customers = facetRows
+            .GroupBy(x => x.CustomerId)
+            .Select(g => g.First())
+            .OrderBy(x => x.CustomerName, StringComparer.Ordinal)
+            .Select(x => new OutputChoice(x.CustomerId, x.CustomerName))
+            .ToArray();
+
+        var query = from p in scoped
+                    join c in db.Contracts.AsNoTracking() on p.ContractId equals c.ContractId
+                    join customer in db.Set<Customer>().AsNoTracking() on c.CustomerId equals customer.CustomerId
+                    select new { p, c, customer };
+
+        if (filter.ContractIds is { Length: > 0 } contractIds)
+            query = query.Where(x => contractIds.Contains(x.p.ContractId));
+        if (filter.CustomerIds is { Length: > 0 } customerIds)
+            query = query.Where(x => customerIds.Contains(x.c.CustomerId));
+        if (filter.Search is { Length: > 0 } search)
+        {
+            var term = $"%{search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+            query = query.Where(x => EF.Functions.ILike(x.c.ContractCode, term, "\\") || EF.Functions.ILike(x.customer.CustomerName, term, "\\"));
+        }
+        if (filter.From is { Length: > 0 } from)
+            query = query.Where(x => string.Compare(x.p.BillingPeriod, from) >= 0);
+        if (filter.To is { Length: > 0 } to)
+            query = query.Where(x => string.Compare(x.p.BillingPeriod, to) <= 0);
+
+        query = filter.Status switch
+        {
+            "Draft" => query.Where(x => x.p.ActiveUnlockId == null && x.p.Status == VolumeStatus.Draft),
+            "returned" => query.Where(x => x.p.ActiveUnlockId == null && x.p.Status == VolumeStatus.Draft && x.p.ReturnReason != null && x.p.ReturnReason != ""),
+            "Confirmed" => query.Where(x => x.p.ActiveUnlockId == null && x.p.Status == VolumeStatus.Confirmed),
+            "Locked" => query.Where(x => x.p.ActiveUnlockId == null && x.p.Status == VolumeStatus.Locked),
+            "Adjusting" => query.Where(x => x.p.ActiveUnlockId != null),
+            _ => query,
+        };
+
+        var blockers = PeriodBlockers(scoped, checkRevisions: true, checkSources: true);
+
+        if (filter.Condition is "ready" or "blocked")
+        {
+            var wantBlocked = filter.Condition == "blocked";
+            query = query.Where(x => x.p.ActiveUnlockId == null && x.p.Status == VolumeStatus.Draft &&
+                blockers.Any(b => b.PeriodId == x.p.VolumePeriodId) == wantBlocked);
+        }
+
+        if (filter.Reasons is { Length: > 0 } reasons)
+        {
+            query = query.Where(x => x.p.ActiveUnlockId == null && x.p.Status == VolumeStatus.Draft &&
+                blockers.Any(b => b.PeriodId == x.p.VolumePeriodId && reasons.Contains(b.Reason)));
+        }
+
+        var total = await query.CountAsync(ct);
+        var totalContracts = await query.Select(x => x.p.ContractId).Distinct().CountAsync(ct);
+        var maxPage = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        var page = Math.Min(filter.Page, maxPage);
+
+        var ordered = filter.IncludePreparation
+            ? query
+                .OrderBy(x => x.p.ActiveUnlockId == null && x.p.Status == VolumeStatus.Draft && x.p.ReturnReason != null && x.p.ReturnReason != "" ? 0
+                    : x.p.ActiveUnlockId == null && x.p.Status == VolumeStatus.Draft
+                        ? (blockers.Any(b => b.PeriodId == x.p.VolumePeriodId) ? 1 : 2)
+                        : 3)
+                .ThenBy(x => x.p.BillingPeriod)
+                .ThenBy(x => x.c.ContractCode)
+                .ThenBy(x => x.p.VolumePeriodId)
+            : query
+                .OrderByDescending(x => x.p.SubmittedRevision.HasValue)
+                .ThenByDescending(x => x.p.SubmittedAt)
+                .ThenByDescending(x => x.p.BillingPeriod)
+                .ThenBy(x => x.c.ContractCode)
+                .ThenBy(x => x.p.VolumePeriodId);
+
+        var pageRows = await (from x in ordered.Skip((page - 1) * pageSize).Take(pageSize)
+                              from user in db.UserAccounts.AsNoTracking().Where(u => u.UserId == x.p.LockedBy).DefaultIfEmpty()
+                              from submitter in db.UserAccounts.AsNoTracking().Where(u => u.UserId == x.p.SubmittedBy).DefaultIfEmpty()
+                              select new OutputPeriodItem(
+                                  x.p.VolumePeriodId, x.c.ContractCode, x.customer.CustomerName, x.p.BillingPeriod, x.p.Revision,
+                                  x.p.SubmittedRevision, submitter == null ? null : submitter.FullName, x.p.SubmittedAt,
+                                  x.p.ActiveUnlockId != null ? "Adjusting" : x.p.Status.ToString(), x.p.ReturnReason, x.p.LockedAt,
+                                  user == null ? null : user.FullName,
+                                  db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == x.p.VolumePeriodId).Max(v => (int?)v.Revision))
+                              {
+                                  ContractId = x.p.ContractId,
+                                  CustomerId = x.c.CustomerId,
+                              }).ToListAsync(ct);
+
+        var pageContractIds = pageRows.Select(r => r.ContractId!.Value).Distinct().ToArray();
+        var contractCounts = pageContractIds.Length == 0
+            ? new Dictionary<Guid, int>()
+            : await query.Where(x => pageContractIds.Contains(x.p.ContractId))
+                .GroupBy(x => x.p.ContractId)
+                .Select(g => new { ContractId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.ContractId, x => x.Count, ct);
+
+        ILookup<Guid, (string Reason, int Count)>? byPeriod = null;
+        if (filter.IncludePreparation)
+        {
+            var drafts = pageRows.Where(p => p.Status == "Draft").Select(p => p.Id).ToArray();
+            var counts = drafts.Length == 0 ? [] : await Blockers(drafts, true, true)
+                .GroupBy(b => new { b.PeriodId, b.Reason })
+                .Select(g => new { g.Key.PeriodId, g.Key.Reason, Count = g.Count() }).ToListAsync(ct);
+            byPeriod = counts.ToLookup(b => b.PeriodId, b => (b.Reason, b.Count));
+        }
+
+        var items = pageRows.Select(p => p with
+        {
+            ContractTotalPeriods = contractCounts.GetValueOrDefault(p.ContractId!.Value, 1),
+            CanSubmit = filter.IncludePreparation ? p.Status == "Draft" && !byPeriod!.Contains(p.Id) : null,
+            BlockerSummary = filter.IncludePreparation ? byPeriod![p.Id].ToDictionary(b => b.Reason, b => b.Count) : null,
+        }).ToArray();
+
+        return new(items, total, totalContracts, page, pageSize, contracts, customers);
+    }
 
     public async Task<OutputPeriodDetail> Period(Actor actor, Guid id, DateTime now, CancellationToken ct)
     {
@@ -213,22 +399,12 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
         }
         var periodLines = await Views(ScopedLines(actor, now).Where(l => l.VolumePeriodId == id)).ToListAsync(ct);
         var lines = await WithDetails(periodLines.OrderBy(l => l.PerformedAt).ThenBy(l => l.Id).ToList(), ct);
-        var pendingRevisions = period.Status == "Locked" ? [] : await AllLines.Where(l => l.VolumePeriodId == id &&
-            AreaSourceVersions.Any(s => s.SourceId == l.AreaSourceId && s.Revision > l.AreaSourceRevision))
-            .Select(l => l.VolumeLineId).ToListAsync(ct);
-        var holdBlockers = await LockBlockers(id, ct);
-        var blockerDetails = holdBlockers.Concat(lines.SelectMany(l => new[]
-        {
-            l.Files.Count == 0 ? new OutputLockBlocker(l.Id, "EVIDENCE_MISSING") : null,
-            l.Status != "Confirmed" ? new OutputLockBlocker(l.Id, "NOT_CONFIRMED") : null,
-            pendingRevisions.Contains(l.Id) ? new OutputLockBlocker(l.Id, "AREA_RECHECK_PENDING") : null,
-        }.OfType<OutputLockBlocker>())).ToArray();
-        var good = lines.Where(l => !blockerDetails.Any(b => b.LineId == l.Id)).ToList();
+        var blockers = await Blockers([id], period.Status != "Locked", period.Status is "Draft" or "Confirmed").ToListAsync(ct);
+        var blockerDetails = blockers.Where(b => b.Reason != Unreceived)
+            .Select(b => new OutputLockBlocker(b.ItemId, b.Reason)).ToArray();
+        var blockedLines = blockerDetails.Select(b => b.LineId).ToHashSet();
+        var good = lines.Where(l => !blockedLines.Contains(l.Id)).ToList();
         var contract = await AllPeriods.Where(p => p.VolumePeriodId == id).Select(p => p.ContractId).SingleAsync(ct);
-        var unreceived = period.Status is "Draft" or "Confirmed" ? await AreaSourceVersions
-            .Where(s => s.Revision == 1 && s.ContractId == contract && s.BillingPeriod == period.BillingPeriod
-                && !AllLines.Any(l => l.AreaSourceId == s.SourceId))
-            .Select(s => s.SourceId.ToString()).ToListAsync(ct) : [];
         var warnings = new HashSet<string>();
         foreach (var line in good)
             if (line.PerformedAt is DateTime occurred && !await HasPrice(contract, line.ServiceId, line.AreaId, line.Unit!, LocalDate(occurred), ct))
@@ -237,7 +413,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
             .Select(g => new OutputGroup(g.Key.ServiceId, g.Key.AreaId, g.First().Service, g.First().AreaName, g.Key.Unit!, g.Sum(l => l.Quantity), g.Count()))
             .OrderBy(g => g.Service).ThenBy(g => g.AreaName).ThenBy(g => g.Unit).ToList();
         return new(period, lines, warnings.Order().ToArray(),
-            blockerDetails.Select(l => l.LineId.ToString()).Concat(unreceived).Distinct().ToArray(), groups)
+            blockers.Select(b => b.ItemId.ToString()).Distinct().ToArray(), groups)
         { ActiveUnlockId = active, BlockerDetails = blockerDetails };
     }
 

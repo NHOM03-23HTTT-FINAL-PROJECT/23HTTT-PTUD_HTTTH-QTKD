@@ -150,7 +150,10 @@ public sealed partial class OutputsController(OutputService service, ICurrentAct
     }
 
     [HttpGet("periods")]
-    public async Task<IReadOnlyList<OutputPeriodItem>> Periods(CancellationToken ct) => await service.Periods(await actor.Get(ct), ct);
+    public async Task<object> Periods([FromQuery] OutputPeriodFilter filter, [FromQuery] Guid? contractId, CancellationToken ct) =>
+        filter.Paged
+            ? await service.PeriodsPage(await actor.Get(ct), filter, ct)
+            : await service.Periods(await actor.Get(ct), filter.IncludePreparation, ct, contractId);
 
     [HttpGet("periods/{id:guid}")]
     public async Task<OutputPeriodDetail> Period(Guid id, CancellationToken ct) => await service.Period(await actor.Get(ct), id, ct);

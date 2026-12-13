@@ -132,7 +132,7 @@ Là một Nhân viên Khai thác, tôi muốn tổng hợp và kiểm tra các d
 * **AC-03:** Nhân viên có thể đối chiếu kết quả tổng hợp với chứng từ nguồn và các biên bản xác nhận liên quan.
 * **AC-04:** Dữ liệu thiếu chứng từ, chưa được xác nhận hoặc còn sai lệch chưa xử lý phải được xác định rõ và không được đưa vào tập dữ liệu đủ điều kiện khóa.
 * **AC-05:** Khi phát hiện dữ liệu trùng hoặc sai lệch, nhân viên có thể thực hiện UC-OUT-02 để điều chỉnh trước khi tiếp tục trình khóa kỳ.
-* **AC-06:** Khi dữ liệu đáp ứng điều kiện, nhân viên có thể hoàn tất bảng tổng hợp và chuyển cho Trưởng phòng Khai thác xem xét khóa kỳ.
+* **AC-06:** Khi dữ liệu đáp ứng điều kiện, nhân viên có thể hoàn tất bảng tổng hợp và chuyển cho Trưởng phòng Khai thác xem xét khóa kỳ; hỗ trợ lọc theo hợp đồng (tìm mã HĐ hoặc tên khách hàng), khách hàng, khoảng kỳ, trạng thái, điều kiện trình, lý do bị chặn, phân trang 20 kỳ/trang (cả Nhân viên và Trưởng phòng) và nút **Yêu cầu khóa kỳ** trực tiếp trên danh sách (chọn hợp đồng/kỳ, xem trước tổng hợp & blocker, chặn kỳ chưa phát sinh sản lượng hoặc đang chờ xem xét/đã khóa).
 
 ### **US-OUT-07 \- Xem xét và xác nhận khóa kỳ sản lượng (sprint 2\)**
 

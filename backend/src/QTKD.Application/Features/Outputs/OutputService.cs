@@ -35,7 +35,66 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
         return repository.InputOptions(actor, query, lineId, Now, ct);
     }
     public Task<OutputListItem> Get(Actor actor, Guid id, CancellationToken ct) => repository.Get(actor, id, Now, ct);
-    public Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, CancellationToken ct) => repository.Periods(actor, Now, ct);
+    public const int PeriodPageSize = 20;
+    private static readonly HashSet<string> PeriodStatuses = new(StringComparer.Ordinal)
+        { "all", "Draft", "returned", "Confirmed", "Locked", "Adjusting" };
+    private static readonly HashSet<string> PeriodReasons = new(StringComparer.Ordinal)
+        { "EVIDENCE_MISSING", "NOT_CONFIRMED", "AREA_RECHECK_PENDING", "RECONCILIATION_OPEN", "AREA_SOURCE_UNRECEIVED" };
+
+    public Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, bool includePreparation, CancellationToken ct, Guid? contractId = null)
+    {
+        if (includePreparation) Staff(actor);
+        return repository.Periods(actor, Now, includePreparation, ct, contractId);
+    }
+
+    public Task<OutputPeriodPage> PeriodsPage(Actor actor, OutputPeriodFilter filter, CancellationToken ct)
+    {
+        if (filter.IncludePreparation) Staff(actor);
+        var normalized = ValidatePeriodFilter(filter);
+        return repository.PeriodsPage(actor, normalized, PeriodPageSize, Now, ct);
+    }
+
+    private static OutputPeriodFilter ValidatePeriodFilter(OutputPeriodFilter filter)
+    {
+        if (filter.Page is < 1 or > 100_000 ||
+            filter.ContractIds is { Length: > 100 } ||
+            filter.CustomerIds is { Length: > 100 } ||
+            filter.Reasons is { Length: > 10 } ||
+            (filter.Status is { Length: > 0 } status && !PeriodStatuses.Contains(status)) ||
+            (filter.Condition is { Length: > 0 } cond && cond is not ("ready" or "blocked")) ||
+            (filter.Reasons is not null && filter.Reasons.Any(r => !PeriodReasons.Contains(r))))
+            throw new BusinessException("OUTPUT_INVALID", 422);
+
+        static string? ValidMonth(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var trimmed = value.Trim();
+            if (trimmed.Length != 7 || !DateOnly.TryParseExact(trimmed + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                throw new BusinessException("OUTPUT_INVALID", 422);
+            return trimmed;
+        }
+
+        var from = ValidMonth(filter.From);
+        var to = ValidMonth(filter.To);
+        if (from is not null && to is not null && string.CompareOrdinal(from, to) > 0)
+            throw new BusinessException("OUTPUT_INVALID", 422);
+
+        var normalizedStatus = string.IsNullOrEmpty(filter.Status) ? "all" : filter.Status;
+        var includesDrafts = normalizedStatus is "all" or "Draft" or "returned";
+        var reasons = includesDrafts && filter.Reasons is { Length: > 0 } r ? r.Distinct(StringComparer.Ordinal).ToArray() : null;
+        var condition = !includesDrafts ? null : reasons is not null ? "blocked" : string.IsNullOrEmpty(filter.Condition) ? null : filter.Condition;
+        var search = string.IsNullOrWhiteSpace(filter.Search) ? null : filter.Search.Trim();
+
+        return filter with
+        {
+            From = from,
+            To = to,
+            Status = normalizedStatus,
+            Condition = condition,
+            Reasons = reasons,
+            Search = search,
+        };
+    }
     public Task<OutputPeriodDetail> Period(Actor actor, Guid id, CancellationToken ct) => repository.Period(actor, id, Now, ct);
 
     public async Task<object> List(Actor actor, OutputFilter filter, CancellationToken ct)
