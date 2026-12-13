@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
-import type { Permission } from '@/constants/roles';
+import type { Permission, RoleCode } from '@/constants/roles';
 import { REDIRECT_PARAM, ROUTES, safeRedirect } from '@/constants/routes';
 import type { ForbiddenRedirectState } from '@/features/dashboard/pages/DashboardPage';
 
@@ -46,16 +46,20 @@ export function PublicOnly() {
  */
 export function RequirePermission({
   permission,
+  roles,
   label,
   children,
 }: {
-  permission?: Permission;
+  permission?: Permission | readonly Permission[];
+  roles?: readonly RoleCode[];
   label: string;
   children: ReactNode;
 }) {
-  const { can } = useAuth();
+  const { user, can } = useAuth();
+  const required = permission === undefined ? [] : Array.isArray(permission) ? permission : [permission];
+  const roleAllowed = !roles || (user !== null && roles.includes(user.primaryRole.code));
 
-  if (permission && !can(permission)) {
+  if (required.some((item) => !can(item)) || !roleAllowed) {
     const state: ForbiddenRedirectState = { forbidden: label };
     return <Navigate to={ROUTES.dashboard} replace state={state} />;
   }

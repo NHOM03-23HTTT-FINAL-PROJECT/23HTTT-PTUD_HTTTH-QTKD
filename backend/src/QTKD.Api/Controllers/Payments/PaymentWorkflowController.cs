@@ -33,14 +33,17 @@ public sealed class PaymentWorkflowController(PaymentWorkflowService payments, P
     }
 
     [HttpGet("assignments")]
+    [Authorize(Policy = "approvals.assign")]
     public async Task<IReadOnlyList<PaymentHeader>> AssignmentQueue(CancellationToken ct) =>
         await payments.AssignmentQueue(await actor.Get(ct), ct);
 
     [HttpGet("{id:guid}/assignments")]
+    [Authorize(Policy = "approvals.assign")]
     public async Task<PaymentAssignmentOptions> AssignmentOptions(Guid id, CancellationToken ct) =>
         await payments.AssignmentOptions(await actor.Get(ct), id, ct);
 
     [HttpPost("{id:guid}/assignments")]
+    [Authorize(Policy = "approvals.assign")]
     [RequireCsrf]
     public async Task<PaymentAssignment> Assign(Guid id, AssignPayment request, CancellationToken ct) =>
         await payments.Assign(await actor.Get(ct), id, request, ct);

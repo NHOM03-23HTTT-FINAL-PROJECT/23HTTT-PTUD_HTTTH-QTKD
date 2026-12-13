@@ -106,7 +106,7 @@ try {
     assert.match(r.out, new RegExp(`${migrationCount} applied, 0 pending`));
     r = await run(port, 'check');
     assert.equal(r.code, 0, r.out);
-    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 49);
+    assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd'"), 52);
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('customer_profile_data','customer_operation','customer_status_outbox','customer_status_delegation')"), 0);
     assert.equal(await count(db, "SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename IN ('contract_appendix_detail','signing_evidence','mail_outbox') AND rowsecurity"), 3, 'appendix and signing tables exist with RLS enabled');
     for (const role of ['anon', 'authenticated'])
@@ -117,10 +117,30 @@ try {
         assert.equal(result.rows[0].allowed, false, role + ' must not have direct access to ' + table);
       }
     const grants = (await db.query('SELECT role, permission_code FROM qtkd.role_permission')).rows;
-    assert.equal(grants.filter(g => g.role !== 'AccountingManager').length, 80, 'preexisting grants bootstrapped by migration');
-    for (const role of ['Accountant', 'AccountingManager']) {
+    assert.equal(grants.filter(g => g.role !== 'AccountingManager').length, 87, 'preexisting grants bootstrapped by migration');
+    const INHERITED_MAIN_SQL_SEED_DRIFT = {
+      BoardChair: ['outputs.unlock.decide', 'outputs.view', 'payments.approve-revision', 'payments.cancel-approve', 'payments.view', 'prices.view'],
+      BoardMember: ['outputs.unlock.decide', 'outputs.view', 'payments.approve-revision', 'payments.cancel-approve', 'payments.view', 'prices.view'],
+      OperationsManager: ['payments.confirm-volume', 'payments.view'],
+      OperationsStaff: ['payments.confirm-volume', 'payments.view'],
+      SalesManager: ['customers.history', 'payments.view'],
+      SalesStaff: ['payments.view', 'prices.create'],
+      SystemAdmin: ['customers.history'],
+    };
+    const allRoles = [...new Set([...grants.map(g => g.role), ...fixture.tables.role_permission.map(g => g.role)])].sort();
+    assert.equal(allRoles.length, 11, 'all 11 roles must be checked');
+    for (const role of allRoles) {
       const codes = rows => rows.filter(g => g.role === role).map(g => g.permission_code).sort();
-      assert.deepEqual(codes(grants), codes(fixture.tables.role_permission), role);
+      const sqlCodes = codes(grants);
+      const seedCodes = codes(fixture.tables.role_permission);
+      if (role === 'Accountant' || role === 'AccountingManager') {
+        assert.deepEqual(sqlCodes, seedCodes, role);
+      } else {
+        const missingInSql = seedCodes.filter(c => !sqlCodes.includes(c));
+        const extraInSql = sqlCodes.filter(c => !seedCodes.includes(c));
+        assert.deepEqual(missingInSql, [], `${role} missingInSql`);
+        assert.deepEqual(extraInSql, INHERITED_MAIN_SQL_SEED_DRIFT[role] ?? [], `${role} extraInSql`);
+      }
     }
     assert.equal(await count(db, `SELECT count(*) n FROM pg_tables WHERE schemaname='qtkd' AND tablename='ef_migrations_history' AND rowsecurity`), 1);
     r = await run(port, 'seed');

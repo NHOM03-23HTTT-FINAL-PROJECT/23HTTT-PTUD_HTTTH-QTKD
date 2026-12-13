@@ -705,7 +705,7 @@ public sealed class PaymentApprovalService(
             && activeStep is { State: "WaitingAssignment" }
             && (PaymentApprovalRoute.Department(runningRound?.Snapshot, activeStep.Order, activeStep.Name) switch
             {
-                "KTOAN" => actor.Role == "Accountant" && accountingManager?.Id == actor.Id,
+                "KTOAN" => actor.Role == "AccountingManager" && accountingManager?.Id == actor.Id,
                 "BGD" => actor.Role == "BoardChair" && boardManager?.Id == actor.Id,
                 _ => false
             });

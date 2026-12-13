@@ -14,11 +14,18 @@ test('seed grants, FE role display and BE role codes match the accepted matrix',
   const contracts = text('../../backend/src/QTKD.Application/Features/Identity/Contracts.cs');
   const mapping = Object.fromEntries([...contracts.matchAll(/\[UserRole\.(\w+)\] = "(\w+)"/g)].map(match => [match[1], match[2]]));
   assert.deepEqual(roles.map(role => role.role).toSorted(), Object.keys(mapping).toSorted());
+  // Known FE-vs-seed grant drift inherited from main (outside #795 scope); any new drift fails this test.
+  const inheritedFeOnlyDrift = {
+    OperationsStaff: ['payments.confirm-volume'],
+    OperationsManager: ['payments.confirm-volume'],
+    BoardMember: ['payments.view'],
+    BoardChair: ['payments.view'],
+  };
   for (const role of roles) {
     const frontend = ROLES[mapping[role.role]];
     assert.equal(frontend.department, role.department_code);
-    if (role.department_code === 'KTOAN')
-      assert.deepEqual(frontend.permissions.toSorted(), permissionsOf(role.role));
+    const expected = [...permissionsOf(role.role), ...(inheritedFeOnlyDrift[role.role] ?? [])].toSorted();
+    assert.deepEqual(frontend.permissions.toSorted(), expected, role.role);
   }
   const accountant = [
     'areas.view', 'outputs.view', 'prices.view', 'customers.billing-dossier', 'payments.view', 'payments.create',
@@ -35,14 +42,18 @@ test('seed grants, FE role display and BE role codes match the accepted matrix',
   assert.equal(active.find(u => u.user_account_id === accounting.manager_id)?.role, 'AccountingManager');
 });
 // The migrated grants are checked against live PostgreSQL in dbtool-pglite.mjs.
-test('accounting grants are present in the backend and seed permission catalogs', () => {
+test('backend and seed permission catalogs match except for known drift inherited from main', () => {
   const policies = text('../../backend/src/QTKD.Api/Authorization/IdentityPolicies.cs');
   const codes = [...policies.match(/Codes = \[([\s\S]*?)\];/)[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
-  const seedCodes = new Set(fixture.tables.permission.map(permission => permission.permission_code));
-  for (const code of permissionsOf('AccountingManager')) {
-    assert.ok(codes.includes(code), code + ' is missing from the backend catalog');
-    assert.ok(seedCodes.has(code), code + ' is missing from the seed catalog');
-  }
+  const seedCodes = fixture.tables.permission.map(permission => permission.permission_code);
+  const inheritedCatalogDrift = [
+    'customers.history',
+    'outputs.unlock.decide',
+    'payments.approve-revision',
+    'payments.cancel-approve',
+    'payments.confirm-volume',
+  ];
+  assert.deepEqual(codes.toSorted(), [...seedCodes, ...inheritedCatalogDrift].toSorted());
 });
 // Dictionary column coverage moved to backend DatabaseToolingTests (EF model ↔ data-dictionary/source-columns.json).
 test('FE auth source contains no normal missing-role branch', () => {

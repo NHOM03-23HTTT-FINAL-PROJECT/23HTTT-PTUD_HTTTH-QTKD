@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { ApiError } from '@/features/contracts/api/contractHttp';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
@@ -16,14 +17,14 @@ type Props = { paymentId: string; onClose: () => void; onAssigned: () => void };
 
 export function PaymentAssignmentDialog(props: Props) {
   const request = useOutputRequest((signal) => paymentWorkflowApi.assignment(props.paymentId, signal), props.paymentId);
-  return request.result ? <AssignmentForm {...props} options={request.result} />
+  return request.result ? <AssignmentForm {...props} options={request.result} onRefreshOptions={request.retry} />
     : <Dialog title="Phân công người duyệt" className="pay-dialog--figma" icon="users" tone="info" width={540} onClose={props.onClose}
       actions={<Button variant="secondary" onClick={props.onClose}>Đóng</Button>}>
       <RequestState {...request} />
     </Dialog>;
 }
 
-function AssignmentForm({ paymentId, onClose, onAssigned, options }: Props & { options: AssignmentOptions }) {
+function AssignmentForm({ paymentId, onClose, onAssigned, onRefreshOptions, options }: Props & { options: AssignmentOptions; onRefreshOptions: () => void }) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const [assignee, setAssignee] = useState('');
@@ -42,7 +43,18 @@ function AssignmentForm({ paymentId, onClose, onAssigned, options }: Props & { o
       showToast({ title: 'Phân công thành công', description: payment.code });
       onAssigned();
     } catch (failure) {
-      setError(workflowError(failure));
+      const message = workflowError(failure);
+      setError(message);
+      if (failure instanceof ApiError) {
+        if (failure.status === 422) {
+          showToast({ title: 'Chưa phân công được', description: message, tone: 'danger' });
+          setAssignee('');
+          onRefreshOptions();
+        } else if (failure.status === 403 || failure.status === 409) {
+          showToast({ title: 'Chưa phân công được', description: message, tone: 'danger' });
+          onAssigned();
+        }
+      }
     } finally {
       setBusy(false);
     }
