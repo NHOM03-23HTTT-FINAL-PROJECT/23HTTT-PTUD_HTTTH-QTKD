@@ -94,7 +94,7 @@ public sealed class PaymentSigningAccountingAccessTests
                 nameof(IPaymentWorkflowRepository.Audit) or nameof(IPaymentWorkflowRepository.Notify) => null,
                 _ => throw new InvalidOperationException($"Unexpected repository method {method.Name}")
             };
-            Service = new(repository, null!, new SigningOptions(), TimeProvider.System, NullLogger<PaymentSigningService>.Instance);
+            Service = new(repository, null!, new SigningOptions { PublicBaseUrl = "https://erp.example.invalid" }, TimeProvider.System, NullLogger<PaymentSigningService>.Instance);
         }
 
         private object? Save(SigningSession session, SigningEvidence signingEvidence)
