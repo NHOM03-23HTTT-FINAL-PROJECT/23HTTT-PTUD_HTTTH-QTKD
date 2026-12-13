@@ -16,6 +16,10 @@ public interface IPaymentRepository
     /// <summary>Null when no main contract has this id. With lockPeriod the volume period row is locked until the transaction ends.</summary>
     Task<PaymentSource?> SourceAsync(Guid contractId, string period, bool lockPeriod, CancellationToken ct);
 
+    /// <summary>Sources of many contract periods with a fixed number of queries; keys without a main contract are left out.</summary>
+    Task<IReadOnlyDictionary<(Guid ContractId, string Period), PaymentSource>> SourcesAsync(
+        IReadOnlyCollection<(Guid ContractId, string Period)> keys, CancellationToken ct);
+
     Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct);
 
     /// <summary>With forUpdate the statement row is locked until the transaction ends.</summary>
@@ -26,8 +30,8 @@ public interface IPaymentRepository
     /// <summary>Description and reason of the latest approved revision request, if any.</summary>
     Task<string?> ApprovedRevisionAsync(Guid statementId, CancellationToken ct);
 
-    /// <summary>Queues a notification unless one with the same key was already queued.</summary>
-    Task NotifyOnceAsync(Guid recipient, Guid contractId, string key, string text, DateTime now, CancellationToken ct);
+    /// <summary>Queues each notification unless one with the same key was already queued.</summary>
+    Task NotifyOnceAsync(IReadOnlyCollection<PaymentNotice> notices, DateTime now, CancellationToken ct);
 
     void Add(PaymentStatement statement, IReadOnlyList<PaymentStatementLine> lines);
 
@@ -123,6 +127,8 @@ public interface IPaymentRepository
     Task<JsonObject> IdempotentAsync(Actor actor, string operation, string key, object payload, Func<Task<JsonObject>> action, CancellationToken ct) =>
         WriteAsync(action, ct);
 }
+
+public sealed record PaymentNotice(Guid Recipient, Guid ContractId, string Key, string Text);
 
 public sealed record PaymentDepartmentManager(Guid Id, string Name, string DepartmentCode);
 
