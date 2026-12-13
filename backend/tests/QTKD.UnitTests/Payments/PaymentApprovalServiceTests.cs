@@ -481,7 +481,9 @@ public sealed class PaymentApprovalServiceTests
         public Task<IReadOnlyDictionary<(Guid ContractId, string Period), PaymentSource>> SourcesAsync(
             IReadOnlyCollection<(Guid ContractId, string Period)> keys, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct) =>
+        public Task<bool> CanReadAsAccountant(string code, Guid accountantId, CancellationToken ct) => Task.FromResult(true);
+
+        public Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct, Actor? actor = null) =>
             throw new NotSupportedException();
 
         public Task<PaymentStatementRecord?> FindAsync(string code, bool forUpdate, CancellationToken ct)

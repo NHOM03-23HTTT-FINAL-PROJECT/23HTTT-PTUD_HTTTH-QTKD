@@ -5,6 +5,7 @@ import { Icon } from '@/components/icon/Icon';
 import { ButtonLink } from '@/components/button/Button';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { PaymentLookupPanel } from '@/features/payments/pages/PaymentLookupPage';
 import { formatDate, formatDateTime, todayIso } from '@/utils/format';
 import { CurrentContactSummary } from '../components/CustomerDirectory';
 import { customerStatusApi } from '../api/customerStatusApi';
@@ -55,12 +56,13 @@ export const CUSTOMER_STATUS_BADGE: Record<CustomerStatus, { label: string; tone
 };
 
 
-type TabKey = 'tong-quan' | 'hop-dong' | 'bang-gia' | 'lich-su';
+type TabKey = 'tong-quan' | 'hop-dong' | 'bang-gia' | 'bang-thanh-toan' | 'lich-su';
 
 const TABS: { key: TabKey; label: string; group?: CustomerRecordGroup }[] = [
   { key: 'tong-quan', label: 'Tổng quan' },
   { key: 'hop-dong', label: 'Hợp đồng', group: 'contracts' },
   { key: 'bang-gia', label: 'Bảng giá', group: 'priceLists' },
+  { key: 'bang-thanh-toan', label: 'Bảng thanh toán' },
   { key: 'lich-su', label: 'Lịch sử' },
 ];
 
@@ -126,6 +128,7 @@ function CustomerProfile({ customer }: { customer: Customer }) {
   const visibleTabs = TABS.filter(item => {
     if (item.key === 'hop-dong') return canViewContracts;
     if (item.key === 'lich-su') return canViewHistory;
+    if (item.key === 'bang-thanh-toan') return can('payments.view');
     if (item.key === 'bang-gia') return canViewPrices && !(records.state.priceLists.status === 'error' && records.state.priceLists.reason === 'forbidden');
     return true;
   });
@@ -191,6 +194,7 @@ function CustomerProfile({ customer }: { customer: Customer }) {
       {tab === 'bang-gia' && (
         <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />
       )}
+      {tab === 'bang-thanh-toan' && <div className="sprint-page"><PaymentLookupPanel customerCode={customer.code} /></div>}
       {tab === 'lich-su' && (
         <CustomerHistoryPanel code={customer.code} catalogs={catalogs} />
       )}

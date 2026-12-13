@@ -31,10 +31,20 @@ const filters = ['search', 'customer', 'contract', 'period', 'status'] as const;
 
 export function PaymentLookupPage() {
   const { user, can } = useAuth();
+  return <div className="sprint-page">
+    <WorkflowHeader parent={ROUTES.payments} section="Thanh toán" title="Tra cứu bảng thanh toán"
+      subtitle="Tìm theo hợp đồng và kỳ tính phí, xem tiến độ phê duyệt và ký."
+      actions={can('approvals.assign') && can('payments.view') && (user?.primaryRole.code === 'TP_KTOAN' || user?.primaryRole.code === 'TGD')
+        ? <ButtonLink to={ROUTES.paymentAssignments} variant="secondary">Bảng chờ phân công</ButtonLink> : undefined} />
+    <PaymentLookupPanel />
+  </div>;
+}
+
+export function PaymentLookupPanel({ customerCode }: { customerCode?: string }) {
   const [params, setParams] = useSearchParams();
   const query = new URLSearchParams();
   for (const field of filters) {
-    const value = params.get(field);
+    const value = field === 'customer' && customerCode ? customerCode : params.get(field);
     if (value) query.set(field, value);
   }
   const currentFilters = query.toString();
@@ -47,6 +57,7 @@ export function PaymentLookupPage() {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const next = new URLSearchParams();
+    if (customerCode) next.set('tab', 'bang-thanh-toan');
     for (const field of filters) {
       const value = String(data.get(field) ?? '').trim();
       if (value) next.set(field, value);
@@ -54,16 +65,12 @@ export function PaymentLookupPage() {
     setParams(next);
   }
 
-  return <div className="sprint-page">
-    <WorkflowHeader parent={ROUTES.payments} section="Thanh toán" title="Tra cứu bảng thanh toán"
-      subtitle="Tìm theo hợp đồng và kỳ tính phí, xem tiến độ phê duyệt và ký."
-      actions={can('approvals.assign') && can('payments.view') && (user?.primaryRole.code === 'TP_KTOAN' || user?.primaryRole.code === 'TGD')
-        ? <ButtonLink to={ROUTES.paymentAssignments} variant="secondary">Bảng chờ phân công</ButtonLink> : undefined} />
+  return <>
     <WorkflowCard title="Bộ lọc">
       <form className="sprint-stack sprint-payment-filter" key={currentFilters} role="search" onSubmit={search}>
         <div className="sprint-fields">
           <label>Từ khóa<input name="search" type="search" maxLength={100} defaultValue={params.get('search') ?? ''} placeholder="Mã hoặc tên khách hàng" /></label>
-          <label>Mã khách hàng<input name="customer" maxLength={100} defaultValue={params.get('customer') ?? ''} /></label>
+          {!customerCode && <label>Mã khách hàng<input name="customer" maxLength={100} defaultValue={params.get('customer') ?? ''} /></label>}
           <label>Mã hợp đồng<input name="contract" maxLength={100} defaultValue={params.get('contract') ?? ''} /></label>
           <label>Kỳ tính phí<input name="period" type="month" defaultValue={params.get('period') ?? ''} /></label>
           <label>Trạng thái<select name="status" defaultValue={params.get('status') ?? ''}>
@@ -72,7 +79,7 @@ export function PaymentLookupPage() {
           </select></label>
         </div>
         <div className="sprint-actions sprint-filter-actions"><Button type="submit">Tra cứu</Button>
-          <Button type="reset" variant="secondary" onClick={() => setParams(new URLSearchParams())}>Xóa lọc</Button></div>
+          <Button type="reset" variant="secondary" onClick={() => setParams(customerCode ? { tab: 'bang-thanh-toan' } : {})}>Xóa lọc</Button></div>
       </form>
     </WorkflowCard>
     <RequestState {...request} />
@@ -81,5 +88,5 @@ export function PaymentLookupPage() {
       {request.result.total > 0 && <Pagination size={request.result.pageSize} page={page} total={request.result.total} unit="bảng thanh toán"
         arrows onPageChange={(next) => { const updated = new URLSearchParams(params); updated.set('page', String(next)); setParams(updated); }} />}
     </>}
-  </div>;
+  </>;
 }

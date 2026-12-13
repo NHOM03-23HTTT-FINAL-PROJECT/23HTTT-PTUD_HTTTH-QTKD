@@ -20,10 +20,11 @@ public interface IPaymentRepository
     Task<IReadOnlyDictionary<(Guid ContractId, string Period), PaymentSource>> SourcesAsync(
         IReadOnlyCollection<(Guid ContractId, string Period)> keys, CancellationToken ct);
 
-    Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct);
+    Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct, Actor? actor = null);
 
     /// <summary>With forUpdate the statement row is locked until the transaction ends.</summary>
     Task<PaymentStatementRecord?> FindAsync(string code, bool forUpdate, CancellationToken ct);
+    Task<bool> CanReadAsAccountant(string code, Guid accountantId, CancellationToken ct);
 
     Task<string> NextCodeAsync(int year, CancellationToken ct);
 
