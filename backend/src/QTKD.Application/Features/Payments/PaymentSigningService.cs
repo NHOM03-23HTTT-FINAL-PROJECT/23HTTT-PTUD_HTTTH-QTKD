@@ -235,6 +235,7 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
                 var document = JsonSerializer.Deserialize<PaymentSigningDocument>(run.Evidence.Snapshot)!;
                 // Keep the signed presentation and pin the exact approved data read by issuance.
                 var signedSnapshot = JsonNode.Parse(run.Evidence.Snapshot)!.AsObject();
+                if (string.IsNullOrWhiteSpace(source.ApprovedSnapshot)) throw new BusinessException("PAYMENT_APPROVAL_REQUIRED");
                 signedSnapshot["statement"] = JsonNode.Parse(source.ApprovedSnapshot);
                 var content = Encoding.UTF8.GetBytes(PaymentSigningHtml.Render(document, run.Session, run.Evidence.CompanySignerName, now, source.PriceListCode));
                 await using var stream = new MemoryStream(content);

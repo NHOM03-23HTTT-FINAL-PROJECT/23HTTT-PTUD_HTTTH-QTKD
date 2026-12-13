@@ -52,7 +52,7 @@ public sealed record PaymentSigningPreview(PaymentSigningDocument Document, stri
         line.TaxRate is decimal rate ? (decimal?)PaymentService.LineTax(line.Amount, rate) : null);
 }
 public sealed record PaymentSigningSource(PaymentSigningDocument Document, string? CustomerEmail, bool SourcesCurrent, bool HasPendingRequest,
-    string ApprovedSnapshot, string? PriceListCode = null);
+    string? ApprovedSnapshot = null, string? PriceListCode = null);
 public sealed record PaymentSigningRun(SigningSession Session, SigningEvidence Evidence, MailOutbox? Invitation);
 
 public static class PaymentApprovalRoute
