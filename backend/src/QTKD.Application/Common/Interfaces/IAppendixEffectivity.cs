@@ -6,6 +6,11 @@ public interface IAppendixEffectivity
 {
     Task<DateOnly> ValidateDraftAsync(Guid parentId, Guid? excludingAppendixId, AppendixDraft draft, CancellationToken ct);
     Task<DateOnly> EffectiveEndAsync(Guid parentId, DateOnly at, CancellationToken ct);
+
+    /// <summary>EffectiveEndAsync for many contracts and dates with a fixed number of queries.</summary>
+    Task<IReadOnlyDictionary<(Guid ParentId, DateOnly At), DateOnly>> EffectiveEndsAsync(
+        IReadOnlyCollection<(Guid ParentId, DateOnly At)> keys, CancellationToken ct);
+
     Task<DateOnly> ResolveAppendixEndAsync(Guid parentId, string status, DateOnly from, DateOnly? until, CancellationToken ct);
     Task RequireLiveParentAsync(Guid parentId, CancellationToken ct);
     Task ValidateRemovalAsync(Guid appendixId, CancellationToken ct);

@@ -17,12 +17,15 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
     internal async Task<List<AppendixEffect>> Effects(Guid parentId, CancellationToken ct)
     {
         var rows = await AppendixEffectivityQuery.Read(db).Where(row => row.Contract.ParentContractId == parentId).ToListAsync(ct);
-        return rows.Select(r => new AppendixEffect(r.Contract.ContractId, r.Contract.ContractCode, r.Contract.Status.ToString(),
+        return rows.Select(ToEffect).ToList();
+    }
+
+    private static AppendixEffect ToEffect(AppendixEffectivityQuery.Row r) =>
+        new(r.Contract.ContractId, r.Contract.ContractCode, r.Contract.Status.ToString(),
             r.Details.EffectiveFrom, r.Details.ApplicableUntil, r.Details.OriginalEndDate, r.Details.NewContractEndDate,
             (JsonSerializer.Deserialize<AppendixServiceChange[]>(r.Details.ServiceChanges, Json) ?? [])
                 .Select(s => new ServiceAdjustment(s.ServiceCode, s.AreaCode, s.Operation)).ToArray(),
-            r.Details.TermsBefore, r.Details.TermsAfter, r.Details.OtherName, r.Details.OtherBefore, r.Details.OtherAfter, r.Signed)).ToList();
-    }
+            r.Details.TermsBefore, r.Details.TermsAfter, r.Details.OtherName, r.Details.OtherBefore, r.Details.OtherAfter, r.Signed);
 
     public async Task<DateOnly> EffectiveEndAsync(Guid parentId, DateOnly at, CancellationToken ct)
     {
@@ -30,18 +33,39 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
         return await End(parentId, parent.EndDate, await Effects(parentId, ct), at, ct);
     }
 
-    /// <summary>Effective end, cut short by a signed termination record.</summary>
-    internal async Task<DateOnly> End(Guid parentId, DateOnly originalEnd, IReadOnlyList<AppendixEffect> effects, DateOnly at, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<(Guid ParentId, DateOnly At), DateOnly>> EffectiveEndsAsync(
+        IReadOnlyCollection<(Guid ParentId, DateOnly At)> keys, CancellationToken ct)
     {
-        var end = ContractEffectivity.End(originalEnd, effects, at);
-        return await TerminatedOn(parentId, ct) is DateOnly terminated && terminated < end ? terminated : end;
+        var ids = keys.Select(k => k.ParentId).Distinct().ToList();
+        var parents = await db.Contracts.AsNoTracking()
+            .Where(c => ids.Contains(c.ContractId) && c.DocumentType == ContractDocumentType.Contract)
+            .Select(c => new
+            {
+                c.ContractId, c.EndDate,
+                Terminated = SignedTerminations().Where(exit => exit.ContractId == c.ContractId).Select(exit => (DateOnly?)exit.EffectiveOn).SingleOrDefault(),
+            }).ToDictionaryAsync(c => c.ContractId, ct);
+        if (parents.Count != ids.Count) throw new BusinessException("PARENT_NOT_FOUND", 404);
+        var effects = (await AppendixEffectivityQuery.Read(db)
+                .Where(row => row.Contract.ParentContractId != null && ids.Contains(row.Contract.ParentContractId.Value)).ToListAsync(ct))
+            .ToLookup(row => row.Contract.ParentContractId!.Value, ToEffect);
+        return keys.Distinct().ToDictionary(k => k, k =>
+            Cut(ContractEffectivity.End(parents[k.ParentId].EndDate, effects[k.ParentId].ToList(), k.At), parents[k.ParentId].Terminated));
     }
 
+    /// <summary>Effective end, cut short by a signed termination record.</summary>
+    internal async Task<DateOnly> End(Guid parentId, DateOnly originalEnd, IReadOnlyList<AppendixEffect> effects, DateOnly at, CancellationToken ct) =>
+        Cut(ContractEffectivity.End(originalEnd, effects, at), await TerminatedOn(parentId, ct));
+
+    private static DateOnly Cut(DateOnly end, DateOnly? terminated) => terminated is DateOnly day && day < end ? day : end;
+
     internal Task<DateOnly?> TerminatedOn(Guid parentId, CancellationToken ct) =>
-        (from exit in db.Set<ContractExitCase>()
-         join document in db.Contracts on exit.DocumentId equals (Guid?)document.ContractId
-         where exit.ContractId == parentId && exit.Kind == "termination" && document.Status == ContractStatus.Signed
-         select (DateOnly?)exit.EffectiveOn).SingleOrDefaultAsync(ct);
+        SignedTerminations().Where(exit => exit.ContractId == parentId).Select(exit => (DateOnly?)exit.EffectiveOn).SingleOrDefaultAsync(ct);
+
+    private IQueryable<ContractExitCase> SignedTerminations() =>
+        from exit in db.Set<ContractExitCase>()
+        join document in db.Contracts on exit.DocumentId equals (Guid?)document.ContractId
+        where exit.Kind == "termination" && document.Status == ContractStatus.Signed
+        select exit;
 
     public async Task<DateOnly> ResolveAppendixEndAsync(Guid parentId, string status, DateOnly from, DateOnly? until, CancellationToken ct)
     {

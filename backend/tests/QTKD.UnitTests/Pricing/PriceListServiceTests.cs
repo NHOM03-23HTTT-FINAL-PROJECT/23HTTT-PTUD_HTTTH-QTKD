@@ -362,6 +362,7 @@ public sealed class PriceListServiceTests
     private sealed class FakeEffectivity : IAppendixEffectivity
     {
         public Task<DateOnly> EffectiveEndAsync(Guid parentId, DateOnly at, CancellationToken ct) => Task.FromResult(new DateOnly(2026, 12, 31));
+        public Task<IReadOnlyDictionary<(Guid ParentId, DateOnly At), DateOnly>> EffectiveEndsAsync(IReadOnlyCollection<(Guid ParentId, DateOnly At)> keys, CancellationToken ct) => throw new NotSupportedException();
         public Task<DateOnly> ValidateDraftAsync(Guid parentId, Guid? excludingAppendixId, AppendixDraft draft, CancellationToken ct) => Task.FromResult(new DateOnly(2026, 12, 31));
         public Task<DateOnly> ResolveAppendixEndAsync(Guid parentId, string status, DateOnly from, DateOnly? until, CancellationToken ct) => Task.FromResult(new DateOnly(2026, 12, 31));
         public Task RequireLiveParentAsync(Guid parentId, CancellationToken ct) => Task.CompletedTask;
