@@ -30,7 +30,7 @@ export const paymentColumns: Column<PaymentRow>[] = [
 const filters = ['search', 'customer', 'contract', 'period', 'status'] as const;
 
 export function PaymentLookupPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const [params, setParams] = useSearchParams();
   const query = new URLSearchParams();
   for (const field of filters) {
@@ -57,7 +57,7 @@ export function PaymentLookupPage() {
   return <div className="sprint-page">
     <WorkflowHeader parent={ROUTES.payments} section="Thanh toán" title="Tra cứu bảng thanh toán"
       subtitle="Tìm theo hợp đồng và kỳ tính phí, xem tiến độ phê duyệt và ký."
-      actions={user?.primaryRole.code === 'NV_KTOAN' || user?.primaryRole.code === 'TGD'
+      actions={can('approvals.assign') && can('payments.view') && (user?.primaryRole.code === 'TP_KTOAN' || user?.primaryRole.code === 'TGD')
         ? <ButtonLink to={ROUTES.paymentAssignments} variant="secondary">Bảng chờ phân công</ButtonLink> : undefined} />
     <WorkflowCard title="Bộ lọc">
       <form className="sprint-stack sprint-payment-filter" key={currentFilters} role="search" onSubmit={search}>

@@ -407,7 +407,11 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
     public async Task<PaymentDepartmentManager?> ActiveDepartmentManagerAsync(string departmentCode, CancellationToken ct) =>
         await (from d in db.Set<Department>().AsNoTracking()
                join u in db.UserAccounts.AsNoTracking() on d.ManagerId equals u.UserId
-               where d.Code == departmentCode && u.Status == UserStatus.Active && !u.MustChangePassword
+               where d.Code == departmentCode && u.DepartmentId == d.DepartmentId
+                     && u.Status == UserStatus.Active && !u.MustChangePassword
+                     && (departmentCode != "KTOAN" || (u.Role == UserRole.AccountingManager
+                         && db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.assign")
+                         && db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "payments.view")))
                select new PaymentDepartmentManager(u.UserId, u.FullName, d.Code))
             .SingleOrDefaultAsync(ct);
 

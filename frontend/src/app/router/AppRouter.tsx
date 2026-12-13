@@ -422,7 +422,7 @@ export function AppRoutes() {
               }
             />
             <Route path={ROUTES.paymentLookup} element={<BusinessRoute permission="payments.view" apiReady label="Tra cứu bảng thanh toán"><PaymentLookupPage /></BusinessRoute>} />
-            <Route path={ROUTES.paymentAssignments} element={<BusinessRoute permission="payments.view" apiReady label="Bảng thanh toán chờ phân công"><PaymentAssignmentQueuePage /></BusinessRoute>} />
+            <Route path={ROUTES.paymentAssignments} element={<BusinessRoute permission={['payments.view', 'approvals.assign']} roles={['TP_KTOAN', 'TGD']} apiReady label="Bảng thanh toán chờ phân công"><PaymentAssignmentQueuePage /></BusinessRoute>} />
             <Route path="/bang-thanh-toan/theo-doi/:id" element={<BusinessRoute permission="payments.view" apiReady label="Tiến độ bảng thanh toán"><PaymentWorkflowPage /></BusinessRoute>} />
 
             <Route path={ROUTES.payments} element={<BusinessRoute permission="payments.view" apiReady label="Bảng thanh toán"><AccountingPaymentsPage /></BusinessRoute>} />

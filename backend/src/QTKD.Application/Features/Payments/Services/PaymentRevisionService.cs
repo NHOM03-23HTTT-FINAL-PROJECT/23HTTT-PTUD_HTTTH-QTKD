@@ -71,7 +71,7 @@ public sealed class PaymentRevisionService(IPaymentRepository payments, IPayment
             if (!check.CanCreate) throw new BusinessException("PAYMENT_NOT_ELIGIBLE", 409, new { message = check.Issues[0].Message, issues = check.Issues });
 
             var now = DateTime.UtcNow;
-            var statement = PaymentService.Build(source, original.BillingPeriod, actor.Id, now,
+            var statement = PaymentService.Build(source, original.BillingPeriod, actor, now,
                 await payments.NextCodeAsync(now.AddHours(7).Year, ct), out var lines);
             statement.OriginalStatementId = original.StatementId;
             payments.Add(statement, lines);

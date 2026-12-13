@@ -41,7 +41,7 @@ namespace QTKD.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "send_status", new[] { "Failed", "Pending", "Sent" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "session_end_reason", new[] { "Expired", "Logout", "Revoked" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "signing_status", new[] { "Cancelled", "Declined", "Failed", "PendingSend", "Signing", "Succeeded" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "user_role", new[] { "Accountant", "BoardChair", "BoardMember", "LegalManager", "LegalStaff", "OperationsManager", "OperationsStaff", "SalesManager", "SalesStaff", "SystemAdmin" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "user_role", new[] { "Accountant", "AccountingManager", "BoardChair", "BoardMember", "LegalManager", "LegalStaff", "OperationsManager", "OperationsStaff", "SalesManager", "SalesStaff", "SystemAdmin" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "user_status", new[] { "Active", "Disabled", "TemporarilyLocked" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "qtkd", "volume_status", new[] { "Confirmed", "Draft", "Locked" });
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -2177,6 +2177,12 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
+
+                    b.Property<UserRole>("CreatedByRole")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("qtkd.user_role")
+                        .HasColumnName("created_by_role")
+                        .HasDefaultValueSql("'Accountant'::qtkd.user_role");
 
                     b.Property<string>("CustomerNameSnapshot")
                         .IsRequired()

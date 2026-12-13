@@ -7,6 +7,7 @@ using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using UserRole = QTKD.Domain.Identity.UserRole;
 
 namespace QTKD.Application.Features.Payments;
 
@@ -75,7 +76,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
                 });
 
             var now = Now;
-            var statement = Build(source, request.BillingPeriod, actor.Id, now,
+            var statement = Build(source, request.BillingPeriod, actor, now,
                 await repository.NextCodeAsync(LocalYear(now), ct), out var lines);
             repository.Add(statement, lines);
             repository.AddHistory(statement.StatementId, actor.Id, "PAYMENT_CREATE", null, PaymentStatus.Draft);
@@ -203,7 +204,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         }
     }
 
-    internal static PaymentStatement Build(PaymentSource source, string period, Guid actor, DateTime now, string code,
+    internal static PaymentStatement Build(PaymentSource source, string period, Actor actor, DateTime now, string code,
         out List<PaymentStatementLine> lines)
     {
         var statementId = Guid.NewGuid();
@@ -217,7 +218,13 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
             CustomerNameSnapshot = customer.Name, TaxCodeSnapshot = customer.TaxCode, AddressSnapshot = customer.Address,
             RepresentativeSnapshot = customer.Representative,
             Subtotal = subtotal, TaxAmount = tax, TotalAmount = subtotal + tax, Status = PaymentStatus.Draft,
-            CreatedBy = actor, CreatedAt = now, Version = 1,
+            CreatedBy = actor.Id, CreatedAt = now, Version = 1,
+            CreatedByRole = actor.Role switch
+            {
+                nameof(UserRole.Accountant) => UserRole.Accountant,
+                nameof(UserRole.AccountingManager) => UserRole.AccountingManager,
+                _ => throw new BusinessException("FORBIDDEN", 403),
+            },
         };
     }
 

@@ -128,13 +128,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
                 var departmentCodes = new[] { "KD", "KT", "KTOAN", "PC", "BGD", "QTHT" };
                 db.Departments.AddRange(departmentCodes.Select(code => new Department { Code = code, DepartmentName = code }));
                 db.Roles.AddRange(Enum.GetValues<UserRole>().Select(role => new RoleDefinition { Code = role, Name = role.ToString(), DepartmentCode = role switch
-                { UserRole.SalesStaff or UserRole.SalesManager => "KD", UserRole.OperationsStaff or UserRole.OperationsManager => "KT", UserRole.Accountant => "KTOAN", UserRole.LegalStaff or UserRole.LegalManager => "PC", UserRole.BoardMember or UserRole.BoardChair => "BGD", _ => "QTHT" } }));
+                { UserRole.SalesStaff or UserRole.SalesManager => "KD", UserRole.OperationsStaff or UserRole.OperationsManager => "KT", UserRole.Accountant or UserRole.AccountingManager => "KTOAN", UserRole.LegalStaff or UserRole.LegalManager => "PC", UserRole.BoardMember or UserRole.BoardChair => "BGD", _ => "QTHT" } }));
                 db.Permissions.AddRange(PermissionCatalog.Codes.Select(code => new Permission { Code = code, Name = code }));
                 db.Grants.AddRange(new[] { "users.manage", "roles.manage", "departments.manage", "audit.view" }.Select(code => new RolePermission { Role = UserRole.SystemAdmin, PermissionCode = code }));
                 db.Grants.Add(new RolePermission { Role = UserRole.SalesStaff, PermissionCode = "contracts.create" });
                 await db.SaveChangesAsync();
             }
-            else if (await db.Roles.CountAsync() != 10) throw new InvalidOperationException("Apply the EF Core migrations (QTKD.DbTool migrate) to the dedicated test DB first.");
+            else if (await db.Roles.CountAsync() != Enum.GetValues<UserRole>().Length) throw new InvalidOperationException("Apply the EF Core migrations (QTKD.DbTool migrate) to the dedicated test DB first.");
             var departments = await db.Departments.ToDictionaryAsync(x => x.Code, x => x.DepartmentId);
             SalesDepartment = departments["KD"];
             string hash = BCrypt.Net.BCrypt.HashPassword(Password, 12);
@@ -157,11 +157,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             var ids = db.UserAccounts.Where(x => x.Username.StartsWith(Prefix + ".")).Select(x => x.UserId).ToArray();
             db.Sessions.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
             db.PasswordOtps.Where(x => ids.Contains(x.UserId)).ExecuteDelete();
-            var audited = db.Set<QTKD.Domain.Entities.AuditLog>().Where(a => a.ActorId.HasValue && ids.Contains(a.ActorId.Value))
-                .Select(a => a.ActorId!.Value).Distinct().ToArray();
-            db.UserAccounts.Where(x => ids.Contains(x.UserId) && audited.Contains(x.UserId))
+            var referenced = new HashSet<Guid>(
+                db.Set<QTKD.Domain.Entities.AuditLog>().Where(a => a.ActorId.HasValue && ids.Contains(a.ActorId.Value)).Select(a => a.ActorId!.Value)
+                .Concat(db.Set<QTKD.Domain.Entities.ApprovalStep>().Where(s => s.AssigneeId.HasValue && ids.Contains(s.AssigneeId.Value)).Select(s => s.AssigneeId!.Value))
+                .Concat(db.Set<QTKD.Domain.Entities.ApprovalStep>().Where(s => s.AssignedBy.HasValue && ids.Contains(s.AssignedBy.Value)).Select(s => s.AssignedBy!.Value))
+                .Concat(db.Set<QTKD.Domain.Entities.ApprovalRound>().Where(r => ids.Contains(r.SubmittedBy)).Select(r => r.SubmittedBy))
+                .Concat(db.Set<QTKD.Domain.Entities.PaymentStatement>().Where(p => ids.Contains(p.CreatedBy)).Select(p => p.CreatedBy))
+                .Concat(db.Set<QTKD.Domain.Entities.Reconciliation>().Where(r => r.ReconciledBy.HasValue && ids.Contains(r.ReconciledBy.Value)).Select(r => r.ReconciledBy!.Value))
+                .Concat(db.Set<QTKD.Domain.Entities.Reconciliation>().Where(r => r.VolumeConfirmedBy.HasValue && ids.Contains(r.VolumeConfirmedBy.Value)).Select(r => r.VolumeConfirmedBy!.Value))
+                .Concat(db.Notifications.Where(n => ids.Contains(n.RecipientId)).Select(n => n.RecipientId))
+                .Concat(db.Departments.Where(d => d.ManagerId.HasValue && ids.Contains(d.ManagerId.Value)).Select(d => d.ManagerId!.Value)));
+            db.UserAccounts.Where(x => ids.Contains(x.UserId) && referenced.Contains(x.UserId))
                 .ExecuteUpdate(update => update.SetProperty(x => x.Status, UserStatus.Disabled));
-            db.UserAccounts.Where(x => ids.Contains(x.UserId) && !audited.Contains(x.UserId)).ExecuteDelete();
+            db.UserAccounts.Where(x => ids.Contains(x.UserId) && !referenced.Contains(x.UserId)).ExecuteDelete();
         }
         base.Dispose(disposing); if (disposing) sqlite.Dispose();
     }

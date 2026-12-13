@@ -30,7 +30,7 @@ public sealed class PaymentApprovalServiceTests
     private const string Period = "2026-11";
     private readonly Actor creator = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Bùi Thu Hà");
     private readonly Actor otherAccountant = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Trần Minh Khoa");
-    private readonly Actor accountingManager = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Đỗ Lan Hương");
+    private readonly Actor accountingManager = new(Guid.NewGuid(), "AccountingManager", Guid.NewGuid(), "Đỗ Lan Hương");
     private readonly Actor boardReviewer = new(Guid.NewGuid(), "BoardMember", Guid.NewGuid(), "Lê Quốc Tuấn");
     private readonly Actor boardManager = new(Guid.NewGuid(), "BoardChair", Guid.NewGuid(), "Nguyễn Hoàng Long");
     private readonly FakeApprovalRepository repository;
@@ -204,6 +204,26 @@ public sealed class PaymentApprovalServiceTests
 
         var inboxDone = await Service().Inbox(otherAccountant, done: true, CancellationToken.None);
         Assert.Equal(1, inboxDone.ProcessedCount);
+    }
+
+    [Fact]
+    public async Task Accounting_manager_can_decide_only_when_assigned_to_step1()
+    {
+        var submitted = await Service().Submit(creator, Code, new PaymentSubmitRequest(1, null), "idem-manager-submit", CancellationToken.None);
+        var step = repository.Steps.Single(s => s.StepOrder == 1);
+        repository.AssignStep(step, otherAccountant.Id, accountingManager.Id);
+
+        var unassigned = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().Decide(accountingManager, Code,
+                new PaymentDecisionRequest(submitted.RoundId, step.StepId, 1, "approve", "Đã kiểm tra", null),
+                "idem-manager-unassigned", CancellationToken.None));
+        Assert.Equal("NOT_ASSIGNEE", unassigned.Code);
+
+        repository.AssignStep(step, accountingManager.Id, accountingManager.Id);
+        var decided = await Service().Decide(accountingManager, Code,
+            new PaymentDecisionRequest(submitted.RoundId, step.StepId, 1, "approve", "Đồng ý số liệu", null),
+            "idem-manager-assigned", CancellationToken.None);
+        Assert.Equal("step1-approved", decided.Result);
     }
 
     [Fact]

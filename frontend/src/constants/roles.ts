@@ -66,11 +66,17 @@ export type Permission =
   | 'audit.view'
   | 'catalogs.manage';
 
-export type RoleCode = 'NV_KD' | 'TP_KD' | 'TP_KT' | 'NV_KT' | 'NV_KTOAN' | 'NV_PC' | 'TP_PC' | 'GD' | 'TGD' | 'QTHT';
+export type RoleCode = 'NV_KD' | 'TP_KD' | 'TP_KT' | 'NV_KT' | 'NV_KTOAN' | 'TP_KTOAN' | 'NV_PC' | 'TP_PC' | 'GD' | 'TGD' | 'QTHT';
 
 /** Vai trò duyệt từng bước: nhân viên và trưởng phòng của bộ phận đó (trưởng phòng có thêm tab phân công). */
 export const LEGAL_ROLES: RoleCode[] = ['NV_PC', 'TP_PC'];
 export const BOARD_ROLES: RoleCode[] = ['GD', 'TGD'];
+
+const accountantPermissions: Permission[] = [
+  'areas.view', 'outputs.view', 'payments.view', 'prices.view', 'customers.billing-dossier',
+  'payments.create', 'payments.reconcile', 'payments.cancel', 'payments.request-revision',
+  'approvals.track', 'approvals.approve',
+];
 
 export type Role = {
   code: RoleCode;
@@ -124,7 +130,13 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'NV_KTOAN',
     name: 'Nhân viên Kế toán',
     department: 'KTOAN',
-    permissions: ['outputs.view', 'areas.view', 'payments.view', 'payments.create', 'payments.reconcile', 'payments.request-revision', 'customers.billing-dossier', 'approvals.track', 'approvals.approve'],
+    permissions: [...accountantPermissions],
+  },
+  TP_KTOAN: {
+    code: 'TP_KTOAN',
+    name: 'Kế toán trưởng',
+    department: 'KTOAN',
+    permissions: [...accountantPermissions, 'approvals.assign'],
   },
   NV_PC: {
     code: 'NV_PC',
