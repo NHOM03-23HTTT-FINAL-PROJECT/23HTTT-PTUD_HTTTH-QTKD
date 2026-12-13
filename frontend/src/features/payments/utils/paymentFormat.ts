@@ -73,6 +73,7 @@ const messages: Record<string, string> = {
   MAIL_NOT_CONFIGURED: 'Hệ thống chưa cấu hình gửi email. Vui lòng liên hệ quản trị viên.',
   RECONCILIATION_INVALID: 'Kết quả đối soát không còn khớp dữ liệu nguồn hiện hành.',
   NO_ACCOUNTING_MANAGER: 'Hệ thống chưa có Kế toán trưởng đang hoạt động để nhận phân công bước Duyệt kế toán (E7.1).',
+  DIRECTOR_REQUIRED: 'Chưa có tài khoản Giám đốc đang hoạt động để nhận hồ sơ. Liên hệ Quản trị hệ thống.',
   PAYMENT_NOT_SUBMITTED: 'Bảng thanh toán không còn ở trạng thái Trình duyệt. Vui lòng tải lại.',
   NOT_ASSIGNEE: 'Bạn không phải người được phân công ở bước phê duyệt hiện tại (APR-01).',
   STEP_OUT_OF_ORDER: 'Còn bước phê duyệt đứng trước chưa hoàn tất nên không thể duyệt vượt bước (APR-02).',

@@ -128,7 +128,7 @@ public sealed partial class OutputService
 
     public async Task<OutputUnlockDetail> DecideUnlock(Actor actor, Guid id, OutputUnlockDecision decision, CancellationToken ct)
     {
-        if (actor.Role is not (nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair)) ||
+        if (actor.Role is not nameof(UserRole.BoardMember) ||
             !await repository.HasPermission(actor, "outputs.unlock.decide", ct)) throw new BusinessException("FORBIDDEN", 403);
         var summary = await VisibleUnlock(actor, id, ct);
         if (decision.Approve is not bool approve)

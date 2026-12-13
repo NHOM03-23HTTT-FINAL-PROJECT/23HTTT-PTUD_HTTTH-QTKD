@@ -151,7 +151,7 @@ public partial class ContractRepository
             "SalesStaff" => contracts.Where(c => c.OwnerId == me),
             "SalesManager" when actor.ManagedDepartmentId is Guid department => contracts.Where(c => c.OwningDepartmentId == department),
             // The board and the legal manager read every document; writing still needs ownership or an assignment.
-            "BoardMember" or "BoardChair" or "LegalManager" => contracts,
+            "BoardMember" or "LegalManager" => contracts,
             "LegalStaff" => contracts.Where(c =>
                 db.Set<ApprovalRound>().Any(r => r.ContractId == c.ContractId &&
                     db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.AssigneeId == me)) ||

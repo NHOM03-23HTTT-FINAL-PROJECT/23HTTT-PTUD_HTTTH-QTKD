@@ -124,6 +124,7 @@ public sealed class ContractExitRepository(QtkdDbContext db, AppendixEffectivity
 
     public async Task SubmitDocument(ContractExitCase request, Actor actor, string title, string content, decimal value, CancellationToken ct)
     {
+        var director = await db.DirectorIdAsync(ct);
         var now = clock.GetUtcNow().UtcDateTime;
         Contract document;
         if (request.DocumentId is Guid id)
@@ -166,13 +167,8 @@ public sealed class ContractExitRepository(QtkdDbContext db, AppendixEffectivity
                 workflow = new { version = 1, stages = new[] { "BoardMember" } }
             })
         });
-        db.Add(new ApprovalStep { RoundId = roundId, StepName = "Phê duyệt", StepOrder = 1, StepStatus = ApprovalStepStatus.NotStarted });
-        var managers = await (from department in db.Departments
-                              join user in db.UserAccounts on department.ManagerId equals (Guid?)user.UserId
-                              where user.Status == UserStatus.Active && user.Role == UserRole.BoardChair
-                              select user.UserId).Distinct().ToListAsync(ct);
-        foreach (var manager in managers)
-            Notify(request, manager, $"Cần phân công Ban Giám đốc phê duyệt văn bản {request.Code} tại mục Phân công phê duyệt.");
+        db.Add(new ApprovalStep { RoundId = roundId, StepName = "Phê duyệt", StepOrder = 1, AssigneeId = director, AssignedAt = now, StepStatus = ApprovalStepStatus.Pending });
+        Notify(request, director, $"Văn bản {request.Code} chờ Giám đốc phê duyệt.");
     }
 
     public void Notify(ContractExitCase request, Guid recipient, string content) => db.Notifications.Add(new()

@@ -163,7 +163,7 @@ export function PaymentSubmitDialog({ statement, onClose, onSubmitted }: Payment
                 <div>
                   <p className="pay-route-item__title">Phê duyệt (Ban Giám đốc)</p>
                   <p className="pay-route-item__sub">
-                    {missingManager ? 'Chờ phân công sau bước 1' : 'Chờ Giám đốc phân công sau khi bước 1 hoàn tất'}
+                    Giám đốc phê duyệt sau khi bước 1 hoàn tất
                   </p>
                 </div>
               </div>

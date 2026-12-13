@@ -47,7 +47,7 @@ public sealed class PaymentApprovalService(
         var source = await repository.SourceAsync(s.ContractId, s.BillingPeriod, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var lifecycle = await repository.LifecycleAsync(s.StatementId, false, ct);
         var accountingManager = await repository.ActiveDepartmentManagerAsync("KTOAN", ct);
-        var boardManager = await repository.ActiveDepartmentManagerAsync("BGD", ct);
+        var director = await repository.DirectorAsync(ct);
         var sourceChange = PaymentService.SourceChange(record, source);
 
         var blockers = EvaluateSubmitBlockers(actor, record, source, lifecycle, accountingManager, sourceChange);
@@ -62,7 +62,7 @@ public sealed class PaymentApprovalService(
             s.TotalAmount,
             blockers.Count == 0,
             accountingManager?.Name,
-            boardManager?.Name,
+            director?.Name,
             blockers);
     }
 
@@ -292,7 +292,7 @@ public sealed class PaymentApprovalService(
 
                 // E4.1 (APR-01): Must be exact assigned user of the current step
                 if (step.AssigneeId is null || step.AssigneeId != actor.Id
-                    || (step.StepOrder == 1 ? actor.Role != "Accountant" : actor.Role is not ("BoardMember" or "BoardChair")))
+                    || (step.StepOrder == 1 ? actor.Role != "Accountant" : actor.Role is not "BoardMember"))
                 {
                     throw new BusinessException("NOT_ASSIGNEE", 403, new
                     {
@@ -411,31 +411,29 @@ public sealed class PaymentApprovalService(
                     other.StepStatus = task.State switch
                     {
                         "stopped" => ApprovalStepStatus.Skipped,
-                        "reviewing" => ApprovalStepStatus.Pending,
-                        _ => ApprovalStepStatus.NotStarted,
+                        _ => ApprovalStepStatus.Pending,
                     };
+                    if (other.StepStatus != ApprovalStepStatus.Pending) continue;
+                    other.AssigneeId ??= (await repository.DirectorAsync(ct) ?? throw new BusinessException("DIRECTOR_REQUIRED")).Id;
+                    other.AssignedAt ??= now;
+                    repository.NotifyStatement(
+                        other.AssigneeId.Value,
+                        s.StatementId,
+                        NotificationKinds.Assigned(other.StepName, s.Code),
+                        now,
+                        $"payments:decide:{step.StepId:N}:step2-assigned");
                 }
                 await repository.SaveAsync(ct);
 
                 string outcomeCode;
                 if (nextState.Result == "in-progress")
                 {
-                    // A10: Step 1 approved -> statement stays Submitted, Step 2 awaits Board manager assignment (SYS-PAY-16)
+                    // Step 1 approved -> statement stays Submitted, step 2 is with the director
                     outcomeCode = "step1-approved";
-                    var boardManager = await repository.ActiveDepartmentManagerAsync("BGD", ct);
-                    if (boardManager is not null)
-                    {
-                        repository.NotifyStatement(
-                            boardManager.Id,
-                            s.StatementId,
-                            NotificationKinds.AssignmentRequired(Step2Name, s.Code),
-                            now,
-                            $"payments:decide:{step.StepId:N}:step2-assign");
-                    }
                     repository.NotifyStatement(
                         round.SubmittedBy,
                         s.StatementId,
-                        NotificationKinds.Decision(s.Code, "step1-approved", $"Bước {Step1Name} đã được duyệt. Bảng chuyển sang chờ Giám đốc phân công bước {Step2Name} (SYS-PAY-05, A10)."),
+                        NotificationKinds.Decision(s.Code, "step1-approved", $"Bước {Step1Name} đã được duyệt. Bảng chuyển sang chờ Giám đốc xử lý bước {Step2Name}."),
                         now,
                         $"payments:decide:{step.StepId:N}:step1-approved-submitter");
                     repository.AddHistory(
@@ -615,7 +613,6 @@ public sealed class PaymentApprovalService(
         PaymentLifecycleData lifecycle,
         Actor? actor,
         PaymentDepartmentManager? accountingManager,
-        PaymentDepartmentManager? boardManager,
         PaymentSourceChange? sourceChange)
     {
         var s = record.Statement;
@@ -697,18 +694,14 @@ public sealed class PaymentApprovalService(
             && activeStep.AssigneeId == actor.Id
             && actor.Id != s.CreatedBy
             && actor.Id != runningRound.SubmittedById
-            && (activeStep.Order == 1 ? actor.Role == "Accountant" : actor.Role is "BoardMember" or "BoardChair");
+            && (activeStep.Order == 1 ? actor.Role == "Accountant" : actor.Role is "BoardMember");
 
         var canDecide = isCurrentAssignee && lifecycle.PendingChangeRequest is null;
         var canApprove = canDecide && sourceChange is null;
         var canAssign = actor is not null && s.Status == PaymentStatus.Submitted
             && activeStep is { State: "WaitingAssignment" }
-            && (PaymentApprovalRoute.Department(runningRound?.Snapshot, activeStep.Order, activeStep.Name) switch
-            {
-                "KTOAN" => actor.Role == "Accountant" && accountingManager?.Id == actor.Id,
-                "BGD" => actor.Role == "BoardChair" && boardManager?.Id == actor.Id,
-                _ => false
-            });
+            && PaymentApprovalRoute.Department(runningRound?.Snapshot, activeStep.Order, activeStep.Name) == "KTOAN"
+            && actor.Role == "Accountant" && accountingManager?.Id == actor.Id;
 
         return new PaymentApprovalProgress(
             canSubmit,

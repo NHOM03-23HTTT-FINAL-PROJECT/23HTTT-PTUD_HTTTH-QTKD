@@ -13,7 +13,7 @@ const permissionsOf = code => grants.filter(grant => grant.role === code).map(gr
 test('seed grants, FE role display and BE role codes match the accepted matrix', () => {
   const contracts = text('../../backend/src/QTKD.Application/Features/Identity/Contracts.cs');
   const mapping = Object.fromEntries([...contracts.matchAll(/\[UserRole\.(\w+)\] = "(\w+)"/g)].map(match => [match[1], match[2]]));
-  assert.equal(roles.length, 10);
+  assert.equal(roles.length, 9);
   for (const role of roles) {
     const frontend = ROLES[mapping[role.role]];
     assert.equal(frontend.department, role.department_code);

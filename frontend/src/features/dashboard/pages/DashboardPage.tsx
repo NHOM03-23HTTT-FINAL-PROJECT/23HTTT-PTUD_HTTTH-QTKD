@@ -205,10 +205,6 @@ export function DashboardPage() {
     return <BoardWorkspace user={user} forbidden={forbidden} />;
   }
 
-  if (user.primaryRole.code === 'TGD') {
-    return <BoardWorkspace user={user} forbidden={forbidden} chair />;
-  }
-
   if (user.primaryRole.code === 'QTHT') {
     return <ActivityDashboardPage forbidden={forbidden} />;
   }

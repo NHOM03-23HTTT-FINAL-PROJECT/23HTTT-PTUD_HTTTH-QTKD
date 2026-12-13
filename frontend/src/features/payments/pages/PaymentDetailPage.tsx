@@ -93,7 +93,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
     (submitBlockers.length === 0 || submitBlockers.some((blocker) => blocker.code !== 'NO_ACCOUNTING_MANAGER'));
   const latestRound = data.approval?.rounds[0];
 
-  const isBoardUser = user?.roles.some((r) => r === 'GD' || r === 'TGD') ?? false;
+  const isBoardUser = user?.roles.some((r) => r === 'GD') ?? false;
   const activeStep = latestRound?.steps.find((s) => s.state === 'InProgress');
   const step1 = latestRound?.steps.find((s) => s.order === 1);
   const step2 = latestRound?.steps.find((s) => s.order === 2);

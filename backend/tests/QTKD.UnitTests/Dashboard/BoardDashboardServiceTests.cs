@@ -18,12 +18,8 @@ public sealed class BoardDashboardServiceTests
     private sealed class FakeRepository(IReadOnlyList<BoardTaskRow> assigned, IReadOnlyList<BoardResultRow> results) : IBoardDashboardRepository
     {
         public Task<IReadOnlyList<BoardTaskRow>> AssignedAsync(Guid member, CancellationToken ct) => Task.FromResult(assigned);
-        public Task<IReadOnlyList<BoardWaitingRow>> WaitingAsync(Guid member, bool chair, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<BoardWaitingRow>>(
-            [
-                new("Step", "Contract", Guid.NewGuid(), "HD-9", "K", 5m, "NotStarted", null, Now.AddDays(-1)),
-                .. chair ? [new BoardWaitingRow("Step", "Contract", Guid.NewGuid(), "HD-8", "K", 5m, "Pending", "A", Now.AddDays(-5))] : Array.Empty<BoardWaitingRow>(),
-            ]);
+        public Task<IReadOnlyList<BoardWaitingRow>> WaitingAsync(Guid member, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<BoardWaitingRow>>([new("Contract", Guid.NewGuid(), "HD-9", "K", 5m, "A", Now.AddDays(-1))]);
         public Task<IReadOnlyList<BoardOverviewRow>> OverviewAsync(CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<BoardOverviewRow>>([new("Contract", "Active", 4)]);
         public Task<IReadOnlyList<BoardResultRow>> ResultsAsync(Guid member, CancellationToken ct) => Task.FromResult(results);
@@ -63,21 +59,7 @@ public sealed class BoardDashboardServiceTests
         Assert.Equal("T10/2026 · HD-3", result.Tasks[3].Code);
         Assert.Equal(["HD-1", "HD-2"], result.PendingContracts.Select(c => c.Code));
         Assert.Equal("HD-1", result.Progress!.Code);
-        Assert.True(Assert.Single(result.Waiting).Unassigned);
-    }
-
-    [Fact]
-    public async Task Chair_assigns_unassigned_documents_and_sees_overdue_ones_waiting()
-    {
-        var result = await Get([Row("Approval", "Contract", "HD-1", "Reviewing", 9)],
-            actor: new(Guid.NewGuid(), "BoardChair", Guid.NewGuid(), "TGD"));
-
-        Assert.Equal(["HD-9", "HD-1"], result.Tasks.Select(t => t.Code));
-        Assert.Equal(("board-assign", "board-self-assign"), (result.Tasks[0].PrimaryAction, result.Tasks[0].SecondaryAction));
-        Assert.Equal("Tự nhận", result.Tasks[1].Assignment);
-        Assert.Equal(1, result.Counts.PendingAssign);
-        Assert.Equal("HD-9", Assert.Single(result.Unassigned).Code);
-        Assert.Equal("Chờ tiếp nhận quá ngưỡng", Assert.Single(result.Waiting).Step);
+        Assert.Equal("Ký kết", Assert.Single(result.Waiting).Step);
         Assert.Single(result.Overview);
     }
 

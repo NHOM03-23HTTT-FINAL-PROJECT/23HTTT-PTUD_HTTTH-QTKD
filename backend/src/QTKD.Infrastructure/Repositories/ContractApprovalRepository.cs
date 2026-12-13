@@ -267,17 +267,15 @@ public sealed class ContractApprovalRepository(
         public ReviewDocument Document => document;
         public Guid OwnerId => ownerId;
 
-        public async Task<IReadOnlyList<Guid>> AssignmentManagers(string step, CancellationToken ct)
-        {
-            var department = step == "legal" ? "PC" : "BGD";
-            var role = step == "legal" ? UserRole.LegalManager : UserRole.BoardChair;
-            return await (from d in db.Set<Department>()
-                          join u in db.UserAccounts on d.ManagerId equals u.UserId
-                          join permission in db.Set<RolePermission>() on u.Role equals permission.Role
-                          where d.Code == department && u.Role == role && u.Status == UserStatus.Active
-                              && !u.MustChangePassword && permission.PermissionCode == "approvals.assign"
-                          select u.UserId).Distinct().ToListAsync(ct);
-        }
+        public async Task<IReadOnlyList<Guid>> LegalManagers(CancellationToken ct) =>
+            await (from d in db.Set<Department>()
+                   join u in db.UserAccounts on d.ManagerId equals u.UserId
+                   join permission in db.Set<RolePermission>() on u.Role equals permission.Role
+                   where d.Code == "PC" && u.Role == UserRole.LegalManager && u.Status == UserStatus.Active
+                       && !u.MustChangePassword && permission.PermissionCode == "approvals.assign"
+                   select u.UserId).Distinct().ToListAsync(ct);
+
+        public Task<Guid> Director(CancellationToken ct) => db.DirectorIdAsync(ct);
 
         public Task AssertActor(ReviewActor actor, CancellationToken ct) => AssertActorAsync(db, actor, ct);
 
@@ -327,7 +325,7 @@ public sealed class ContractApprovalRepository(
                 var assigned = status is ApprovalStepStatus.Pending or ApprovalStepStatus.Reviewing;
                 var accepted = status == ApprovalStepStatus.Reviewing;
                 await db.Set<ApprovalStep>().Where(s => s.StepId == step.Id)
-                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.StepStatus, status)
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.StepStatus, status).SetProperty(s => s.AssigneeId, step.AssigneeId)
                         .SetProperty(s => s.Decision, decision).SetProperty(s => s.Comment, step.Comment)
                         .SetProperty(s => s.LegalConclusion, conclusion).SetProperty(s => s.DecidedBy, decidedBy)
                         .SetProperty(s => s.DecidedAt, step.DecidedAt)

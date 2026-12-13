@@ -34,14 +34,9 @@ public sealed class PriceLookupRepository(QtkdDbContext db, TimeProvider clock) 
         var prices = Lists.Where(p => contracts.Any(c => c.ContractId == p.ContractId));
         if (actor.Role == "Accountant")
             return prices.Where(p => p.AppliedFrom != null && p.AppliedTo != null);
-        if (actor.Role is "BoardMember" or "BoardChair")
-        {
-            var chair = actor.Role == "BoardChair" && actor.ManagedDepartmentId != null;
+        if (actor.Role is "BoardMember")
             return prices.Where(p => p.AppliedFrom != null && p.AppliedTo != null ||
-                Rounds.Any(r => r.PriceListId == p.PriceListId && (Steps.Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id) ||
-                    chair && r.Result == ApprovalResult.Running &&
-                    Steps.Any(s => s.RoundId == r.RoundId && s.StepOrder == 1 && s.Decision == ApprovalDecision.Approve))));
-        }
+                Rounds.Any(r => r.PriceListId == p.PriceListId && Steps.Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id)));
         return actor.IsSalesStaff ? prices.Where(p => p.OwnerId == actor.Id) : prices;
     }
 

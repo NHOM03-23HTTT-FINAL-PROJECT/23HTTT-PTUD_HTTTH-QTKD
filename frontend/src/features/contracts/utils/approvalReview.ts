@@ -22,6 +22,7 @@ export const approvalPermission = (step: ApprovalStepKey) => step === 'legal' ? 
 export function approvalError(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Chưa nhận được kết quả. Tải lại hồ sơ để kiểm tra trước khi gửi lại; nội dung nhận xét vẫn được giữ.';
   if (error.code === 'APPENDIX_PARENT_UNAVAILABLE') return 'Chưa tải được hợp đồng gốc hoặc nội dung điều chỉnh của phụ lục; chưa thể ghi nhận quyết định.';
+  if (error.code === 'DIRECTOR_REQUIRED') return 'Chưa có tài khoản Giám đốc đang hoạt động để nhận hồ sơ. Liên hệ Quản trị hệ thống.';
   if (error.status === 403) return 'Bạn không có quyền hoặc không còn là người được giao xử lý. Hãy tải lại hồ sơ để kiểm tra phân công.';
   if (error.status === 409) return 'Lượt duyệt, bước xử lý hoặc phiên bản đã thay đổi. Hãy tải lại hồ sơ trước khi quyết định.';
   if (error.status === 400 || error.status === 422) return 'Kiểm tra nội dung nhận xét và thông tin lượt duyệt trước khi gửi.';

@@ -411,6 +411,9 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
                select new PaymentDepartmentManager(u.UserId, u.FullName, d.Code))
             .SingleOrDefaultAsync(ct);
 
+    public Task<PaymentDepartmentManager?> DirectorAsync(CancellationToken ct) =>
+        db.Directors().AsNoTracking().Select(u => new PaymentDepartmentManager(u.UserId, u.FullName, "BGD")).SingleOrDefaultAsync(ct);
+
     public async Task<PaymentApprovalInboxPage> ApprovalInboxAsync(Guid actorId, bool done, CancellationToken ct)
     {
         var baseQuery =

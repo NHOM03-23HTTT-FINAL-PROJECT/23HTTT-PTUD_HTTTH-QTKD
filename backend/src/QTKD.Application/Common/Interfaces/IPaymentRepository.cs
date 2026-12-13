@@ -81,8 +81,11 @@ public interface IPaymentRepository
     Task<PaymentLifecycleData> LifecycleAsync(Guid statementId, bool lockRunningRound, CancellationToken ct) =>
         Task.FromResult(PaymentLifecycleData.Empty);
 
-    /// <summary>Active manager of a department code ("KTOAN" or "BGD") who is not required to change password first.</summary>
+    /// <summary>Active manager of a department code ("KTOAN") who is not required to change password first.</summary>
     Task<PaymentDepartmentManager?> ActiveDepartmentManagerAsync(string departmentCode, CancellationToken ct) =>
+        Task.FromResult<PaymentDepartmentManager?>(null);
+
+    Task<PaymentDepartmentManager?> DirectorAsync(CancellationToken ct) =>
         Task.FromResult<PaymentDepartmentManager?>(null);
 
     /// <summary>Approval tasks assigned to <paramref name="actorId"/> (done=false for pending, done=true for processed).</summary>

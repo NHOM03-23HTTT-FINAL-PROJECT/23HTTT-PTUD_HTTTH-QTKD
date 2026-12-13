@@ -125,7 +125,7 @@ function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () =
           aside={data.canAssign ? <Button variant="secondary" onClick={() => setDialog('assign')}>Phân công</Button> : undefined}>
           {header.progress && <div className="sprint-entry">
             <strong>{header.progress.step}</strong>
-            <p>{header.progress.assignee ?? (header.progress.assigningDepartment === 'KTOAN' ? 'Chờ Phòng Kế toán phân công' : 'Chờ Ban Giám đốc phân công')}</p>
+            <p>{header.progress.assignee ?? (header.progress.assigningDepartment === 'KTOAN' ? 'Chờ Phòng Kế toán phân công' : 'Chờ Giám đốc phê duyệt')}</p>
             <span className="sprint-subline">Chờ từ {date(header.progress.waitingSince)}</span>
           </div>}
           {data.rounds.length === 0 && <p className="sprint-muted">Bảng thanh toán chưa có lượt phê duyệt.</p>}

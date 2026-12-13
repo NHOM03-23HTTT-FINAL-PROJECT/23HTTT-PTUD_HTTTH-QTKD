@@ -30,12 +30,8 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
         switch (actor.Role)
         {
             case "Accountant":
-            case "BoardChair":
-                return all;
             case "BoardMember":
-                return all.Where(p => db.Set<ApprovalRound>().Any(r => r.StatementId == p.StatementId &&
-                    db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id)) ||
-                    db.Set<SigningSession>().Any(s => s.StatementId == p.StatementId && s.CompanySignerId == actor.Id));
+                return all;
             case "SalesStaff":
                 return all.Where(p => db.Contracts.Any(c => c.ContractId == p.ContractId && c.OwnerId == actor.Id));
             case "SalesManager" when actor.ManagedDepartmentId is Guid department:
@@ -54,7 +50,7 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
     }
 
     private IQueryable<PaymentStatement> Visible(Actor actor) => Visible(db, actor, clock.GetUtcNow().UtcDateTime);
-    private static bool Sensitive(Actor actor) => actor.Role is "Accountant" or "BoardMember" or "BoardChair";
+    private static bool Sensitive(Actor actor) => actor.Role is "Accountant" or "BoardMember";
 
     private IQueryable<HeaderRow> Headers(IQueryable<PaymentStatement> source) =>
         from p in source.AsNoTracking()
@@ -274,16 +270,14 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
         (await Share(from u in Eligible
                      join d in db.Departments on u.DepartmentId equals d.DepartmentId
                      where u.UserId == actor && d.ManagerId == actor &&
-                         ((d.Code == "KTOAN" && u.Role == UserRole.Accountant) ||
-                          (d.Code == "BGD" && u.Role == UserRole.BoardChair))
+                         d.Code == "KTOAN" && u.Role == UserRole.Accountant
                      select d.Code).ToListAsync(ct)).SingleOrDefault();
 
     public async Task<IReadOnlyList<Assignee>> Candidates(string department, Guid creator, Guid submitter, Guid? candidate, CancellationToken ct) =>
         await Share(from u in Eligible
                     join d in db.Departments on u.DepartmentId equals d.DepartmentId
                     where d.Code == department && u.UserId != creator && u.UserId != submitter && (candidate == null || u.UserId == candidate) &&
-                        (department == "KTOAN" && u.Role == UserRole.Accountant ||
-                         department == "BGD" && (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair))
+                        department == "KTOAN" && u.Role == UserRole.Accountant
                     orderby u.FullName, u.UserId
                     select new Assignee(u.UserId, u.FullName, u.Role.ToString())).ToListAsync(ct);
 

@@ -16,6 +16,7 @@ public interface IIdentityRepository
     Task<bool> UsernameExists(string username, CancellationToken ct);
     Task<bool> EmailExists(string email, CancellationToken ct);
     Task<bool> HasOtherActiveAdministrator(Guid id, CancellationToken ct);
+    Task<bool> HasOtherDirector(Guid? id, CancellationToken ct);
 
     Task<LoginTrace?> FindPreviousLogin(Guid userId, CancellationToken ct);
     Task<LoginSession?> FindSession(Guid id, CancellationToken ct, bool tracked = false);

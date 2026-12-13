@@ -7,8 +7,8 @@ export async function verifyOutputUnlocks({
 }) {
   const periodPath = `/outputs/periods/${period}`;
   const queue = '/outputs/unlock-requests';
-  const board = await login(ids.boardMember);
-  const chair = await login(ids.boardChair);
+  const board = await login(ids.director);
+  const chair = await login(ids.director);
   const headAccountant = await login(ids.accountingReviewer);
   const preview = await request(periodPath + '/unlock-preview', manager, 200);
   const original = preview.baseVersion;
@@ -247,7 +247,7 @@ export async function verifyOutputUnlocks({
       assert.equal(stale.status, 'Stale');
       assert(stale.decidedAt);
       assert.equal(stale.decisionNote, 'Đồng ý');
-      assert.deepEqual(await staleRecipients(areaRequest.request.id), [ids.operationsManager, ids.boardChair].sort());
+      assert.deepEqual(await staleRecipients(areaRequest.request.id), [ids.operationsManager, ids.director].sort());
     }
     const managerIndex = await request(periodPath + '/history?line=' + manual, manager, 200);
     assert.equal(managerIndex.versions.find(item => item.id === locked.id).relockRequestCode, requestCode);

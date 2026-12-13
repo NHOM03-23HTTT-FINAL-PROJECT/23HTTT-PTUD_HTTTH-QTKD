@@ -48,6 +48,8 @@ public sealed class IdentityRepository(QtkdDbContext db) : IIdentityRepository
     public Task<bool> HasOtherActiveAdministrator(Guid id, CancellationToken ct) =>
         db.UserAccounts.AnyAsync(x => x.UserId != id && x.Role == UserRole.SystemAdmin && x.Status == UserStatus.Active, ct);
 
+    public Task<bool> HasOtherDirector(Guid? id, CancellationToken ct) => db.Directors().AnyAsync(x => x.UserId != id, ct);
+
     public Task<LoginTrace?> FindPreviousLogin(Guid userId, CancellationToken ct) =>
         db.Sessions.Where(x => x.UserId == userId).OrderByDescending(x => x.CreatedAt)
             .Select(x => new LoginTrace(x.CreatedAt, x.Device ?? "Không xác định")).FirstOrDefaultAsync(ct);

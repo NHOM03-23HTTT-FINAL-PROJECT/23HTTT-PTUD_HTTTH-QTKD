@@ -31,7 +31,7 @@ public sealed partial class PaymentCancellationRepositoryTests : IDisposable
         db.Database.EnsureCreated();
         User(accountant, UserRole.Accountant, UserStatus.Active);
         User(member, UserRole.BoardMember, UserStatus.Active);
-        User(chair, UserRole.BoardChair, UserStatus.Active);
+        User(chair, UserRole.BoardMember, UserStatus.Active);
         User(retired, UserRole.BoardMember, UserStatus.Disabled);
         var alpha = Contract("HD-001");
         var beta = Contract("HD-002");

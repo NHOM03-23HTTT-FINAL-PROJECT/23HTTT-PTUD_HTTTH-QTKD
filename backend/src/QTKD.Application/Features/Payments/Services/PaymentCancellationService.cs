@@ -10,7 +10,7 @@ public sealed class PaymentCancellationService(IPaymentCancellationRepository re
 {
     public const int MaxReasonLength = 2000;
     private static readonly int[] Sizes = [10, 20, 50];
-    private static readonly string[] Board = ["BoardMember", "BoardChair"];
+    private static readonly string[] Board = ["BoardMember"];
 
     public static readonly PaymentStatus[] Cancellable =
     [

@@ -99,8 +99,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         var reconciliation = await repository.ReconciliationAsync(s.StatementId, false, ct);
         var lifecycle = await repository.LifecycleAsync(s.StatementId, false, ct);
         var accountingManager = await repository.ActiveDepartmentManagerAsync("KTOAN", ct);
-        var boardManager = await repository.ActiveDepartmentManagerAsync("BGD", ct);
-        return ToDetail(record, source, reconciliation, lifecycle, actor, accountingManager, boardManager, files);
+        return ToDetail(record, source, reconciliation, lifecycle, actor, accountingManager, files);
     }
 
     public async Task<PaymentDetail> Confirm(Actor actor, string code, CancellationToken ct)
@@ -244,7 +243,6 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         PaymentLifecycleData lifecycle,
         Actor? actor,
         PaymentDepartmentManager? accountingManager,
-        PaymentDepartmentManager? boardManager,
         IContractFileStorage? fileStorage)
     {
         var s = record.Statement;
@@ -262,7 +260,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
                 lifecycle.PendingChangeRequestedByName ?? "Người yêu cầu", pending.RequestedAt)
             : null;
 
-        var approval = PaymentApprovalService.BuildApprovalProgress(record, source, lifecycle, actor, accountingManager, boardManager, change);
+        var approval = PaymentApprovalService.BuildApprovalProgress(record, source, lifecycle, actor, accountingManager, change);
         var issueCheck = s.Status is PaymentStatus.Signed or PaymentStatus.Issued
             ? PaymentIssueService.BuildIssuePreview(record, lifecycle, actor, fileStorage)
             : null;

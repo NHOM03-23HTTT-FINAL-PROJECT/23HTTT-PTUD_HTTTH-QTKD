@@ -2,6 +2,15 @@
 
 Tài liệu bàn giao các thay đổi schema cho thành viên tích hợp API, báo cáo và dữ liệu. Nguồn chuẩn là migration EF Core trong `backend/src/QTKD.Infrastructure/Persistence/Migrations`; tài liệu này không thay thế migration.
 
+## 12/12/2026 — Một vai trò và một tài khoản Giám đốc
+
+Migration [`20261212000500_SingleDirector`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261212000500_SingleDirector.cs) chạy sau `20261212000400_ContractItemEstimatedQuantity`. [SQL migration](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261212000500_SingleDirector.sql)
+
+- Giữ một tài khoản `BoardMember` (ưu tiên trưởng phòng BGD, sau đó `BoardChair`); các tài khoản giám đốc khác chuyển `Disabled` và bị thu hồi phiên đăng nhập. Nhãn enum `BoardChair` còn trong PostgreSQL nhưng không dữ liệu nào dùng.
+- Bước duyệt chưa quyết định và yêu cầu hủy đang chờ của các tài khoản đó chuyển cho Giám đốc; bước cấp Giám đốc đã tới lượt mà chưa có người được giao luôn cho Giám đốc.
+- Index duy nhất `user_account_single_director_key` chặn tài khoản Giám đốc thứ hai chưa `Disabled`.
+- Phiên ký đang mở giữ nguyên người ký; nếu người ký bị vô hiệu hóa thì hủy phiên và gửi ký lại. Liệt kê: `SELECT s.* FROM qtkd.signing_session s JOIN qtkd.user_account u ON u.user_account_id = s.company_signer_id WHERE u.status = 'Disabled' AND s.status IN ('PendingSend', 'Signing');`
+
 - Cấp bổ sung quyền `approvals.track`, `approvals.approve` cho `Accountant` và `payments.view` cho `BoardMember`, `BoardChair` để xem và xử lý bước duyệt được giao.
 
 ## 09/12/2026 — Đề xuất gia hạn, không gia hạn và thông báo kết thúc hợp đồng

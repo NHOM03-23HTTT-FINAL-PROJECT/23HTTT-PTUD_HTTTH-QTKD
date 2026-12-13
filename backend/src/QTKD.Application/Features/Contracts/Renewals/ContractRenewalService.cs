@@ -383,7 +383,7 @@ public sealed class ContractRenewalService(IContractRenewalRepository repository
     private static bool IsManager(Actor actor, RenewalContract contract) =>
         actor.IsSalesManager && actor.ManagedDepartmentId is Guid managed && managed == contract.DepartmentId;
     private static bool CanView(Actor actor, RenewalContract contract) =>
-        IsOwner(actor, contract) || IsManager(actor, contract) || actor.Role is "BoardMember" or "BoardChair" or "LegalManager";
+        IsOwner(actor, contract) || IsManager(actor, contract) || actor.Role is "BoardMember" or "LegalManager";
 
     private static void RequireOwner(Actor actor, RenewalContract contract)
     {

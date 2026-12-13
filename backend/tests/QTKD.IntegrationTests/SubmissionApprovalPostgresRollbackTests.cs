@@ -42,19 +42,19 @@ public sealed class SubmissionApprovalPostgresRollbackTests
         }
         try
         {
-            // owner, TP KD, NV Pháp chế, TP Pháp chế, thành viên BGĐ, Tổng Giám đốc
+            // owner, TP KD, NV Pháp chế, TP Pháp chế, Giám đốc
             var people = new (string Role, string Dept)[] { ("SalesStaff", "KD"), ("SalesManager", "KD"), ("LegalStaff", "PC"),
-                ("LegalManager", "PC"), ("BoardMember", "BGD"), ("BoardChair", "BGD") };
+                ("LegalManager", "PC"), ("BoardMember", "BGD") };
+            await Exec("UPDATE qtkd.user_account SET status='Disabled' WHERE role='BoardMember'");
             var ids = people.Select(_ => Guid.NewGuid()).ToArray();
             for (var i = 0; i < people.Length; i++)
                 await Exec("""
                     INSERT INTO qtkd.user_account(user_account_id,username,company_email,password_hash,full_name,department_id,role,status,failed_login_count,must_change_password,can_sign)
                     SELECT @id,@name,@email,'unused-test-hash',@name,department_id,@role::qtkd.user_role,'Active',0,false,false FROM qtkd.department WHERE code=@dept
                     """, ("id", ids[i]), ("name", prefix + "." + i), ("email", prefix + "." + i + "@example.invalid"), ("role", people[i].Role), ("dept", people[i].Dept));
-            var (owner, salesHead, legalStaff, legalHead, boardMember, boardHead) = (ids[0], ids[1], ids[2], ids[3], ids[4], ids[5]);
+            var (owner, salesHead, legalStaff, legalHead, director) = (ids[0], ids[1], ids[2], ids[3], ids[4]);
             await Exec("UPDATE qtkd.department SET manager_id=@m WHERE code='KD'", ("m", salesHead));
             await Exec("UPDATE qtkd.department SET manager_id=@m WHERE code='PC'", ("m", legalHead));
-            await Exec("UPDATE qtkd.department SET manager_id=@m WHERE code='BGD'", ("m", boardHead));
             var sales = (Guid)(await Scalar("SELECT department_id FROM qtkd.department WHERE code='KD'"))!;
 
             // Hồ sơ Nháp đủ điều kiện: một hạng mục ở khu vực gốc đang Hoạt động và một tệp đính kèm.
@@ -96,7 +96,7 @@ public sealed class SubmissionApprovalPostgresRollbackTests
                 await assignment.Assign(new Actor(head, "", Guid.Empty, ""), id, new(document.RoundId, document.Steps.Single(s => s.Key == step).Id, document.Version, assignee), ct);
             }
 
-            // Trình: bước đầu giao TP KD; Pháp chế và BGĐ chờ phân công; lượt ghi đúng version hiện tại.
+            // Trình: bước đầu giao TP KD; Pháp chế chờ phân công, BGĐ chờ tới lượt; lượt ghi đúng version hiện tại.
             var document = await Read();
             Assert.Equal(("submitted", 1), (document.Status, document.RoundNo));
             Assert.Equal(["pending-accept", "waiting", "waiting"], document.Steps.Select(s => s.State));
@@ -123,8 +123,9 @@ public sealed class SubmissionApprovalPostgresRollbackTests
             Assert.Equal("pending-accept", (await Read()).Steps[1].State);
             await Act("legal", "accept");
             await Act("legal", "approve");
-            Assert.Equal(["done", "done", "unassigned"], (await Read()).Steps.Select(s => s.State));
-            await Assign(boardHead, "board", boardMember);
+            document = await Read();
+            Assert.Equal(["done", "done", "pending-accept"], document.Steps.Select(s => s.State));
+            Assert.Equal(director, document.Steps[2].AssigneeId);
             await Act("board", "accept");
             await Act("board", "approve");
 

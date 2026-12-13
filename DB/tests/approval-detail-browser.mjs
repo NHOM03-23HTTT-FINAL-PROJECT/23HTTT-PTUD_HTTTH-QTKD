@@ -157,10 +157,6 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
       roundId: assigned.body.roundId, stepId: assigned.body.steps[1].id, viewedVersion: assigned.body.version, assigneeId: actors.legal.user.userAccountId,
     });
     assert.equal(again.status, 409, 'Even the department head cannot reassign a pending step');
-    const premature = await call(`/approvals/contracts/${submitted.id}/assignment`, actors.board.token, 'POST', {
-      roundId: assigned.body.roundId, stepId: assigned.body.steps[2].id, viewedVersion: assigned.body.version, assigneeId: actors.board.user.userAccountId,
-    });
-    assert.equal(premature.status, 409, 'The director cannot assign before legal approval');
     const legal = await pageFor(actors.legalReviewer);
     await legal.goto(`${origin}/phe-duyet/cho-ra-soat`);
     await legal.getByRole('heading', { name: 'Hợp đồng chờ rà soát pháp lý', exact: true }).waitFor();
@@ -231,10 +227,6 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     const forwarded = await call(`/approvals/contracts/${submitted.id}?step=sales`, actors.manager.token);
     assert.equal(forwarded.body.steps[2].state, 'unassigned');
     const board = await pageFor(actors.board);
-    await board.goto(`${origin}/phe-duyet/phan-cong`);
-    await board.getByRole('row').filter({ hasText: submitted.title }).getByRole('button', { name: 'Phân công', exact: true }).click();
-    await board.getByRole('alertdialog').getByRole('button', { name: 'Tự nhận', exact: true }).click();
-    await board.getByText('Đã phân công', { exact: true }).waitFor();
     await detail(board, submitted);
     assert.equal(await board.getByRole('button', { name: 'Phê duyệt', exact: true }).count(), 0);
     await board.getByRole('button', { name: 'Tiếp nhận rà soát', exact: true }).click();

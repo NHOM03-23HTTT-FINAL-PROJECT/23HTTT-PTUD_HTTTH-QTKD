@@ -992,7 +992,7 @@ public sealed class AreasServiceTests
         await Fails(() => OutputService().GetOutputsAsync(new Actor(Guid.NewGuid(), "OperationsStaff", Guid.NewGuid(), "KT"), "KV-BAI", new(), default),
             "NOT_FOUND", 404);
 
-        var board = await OutputService().GetOutputsAsync(new Actor(Guid.NewGuid(), "BoardChair", Guid.NewGuid(), "GĐ"), "KV-BAI", new(), default);
+        var board = await OutputService().GetOutputsAsync(new Actor(Guid.NewGuid(), "BoardMember", Guid.NewGuid(), "GĐ"), "KV-BAI", new(), default);
         Assert.False(board.CanOpenOutputs);
     }
 

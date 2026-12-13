@@ -95,18 +95,6 @@ public sealed class WorkflowEngineTests
         Assert.Equal(before, store.Document); Assert.Single(store.Audit); Assert.Empty(store.Messages);
     }
     [Fact]
-    public async Task Missing_board_assignee_retains_legal_conclusion_and_never_skips_to_approved()
-    {
-        var initial = Submitted(); initial = initial with { Steps = [initial.Steps[0], initial.Steps[1], initial.Steps[2] with { AssigneeId = null, AssigneeName = null }] };
-        var store = new MemoryApprovalStore(initial); var engine = Engine(store);
-        await engine.Execute(Command(store.Document, "sales", "accept"), default);
-        await engine.Execute(Command(store.Document, "sales", "approve"), default);
-        await engine.Execute(Command(store.Document, "legal", "accept"), default);
-        await engine.Execute(Command(store.Document, "legal", "approve"), default);
-        Assert.Equal("approve", store.Document.Steps[1].Decision); Assert.Equal("unassigned", store.Document.Steps[2].State);
-        Assert.Equal("under-review", store.Document.Status); Assert.Equal("in-progress", store.Document.RoundResult);
-    }
-    [Fact]
     public async Task Notification_retry_failure_does_not_undo_approved_contract_or_repeat_decisions()
     {
         var store = new MemoryApprovalStore(Submitted()); var engine = Engine(store);
@@ -133,6 +121,23 @@ public sealed class WorkflowEngineTests
         var command = Command(store.Document, "legal", "approve", "combined");
         await engine.Execute(command, default); await engine.Execute(command, default);
         Assert.Equal("pending-accept", store.Document.Steps[2].State); Assert.Equal(4, store.Audit.Count);
+    }
+
+    [Fact]
+    public async Task Legal_approval_hands_the_board_step_to_the_director_and_stops_without_one()
+    {
+        var submitted = Submitted();
+        var store = new MemoryApprovalStore(submitted with { Steps = submitted.Steps.Select(s => s.Key == "board" ? s with { AssigneeId = null } : s).ToArray() });
+        var engine = Engine(store);
+        foreach (var (step, action) in new[] { ("sales", "accept"), ("sales", "approve"), ("legal", "accept") })
+            await engine.Execute(Command(store.Document, step, action), default);
+        var missing = await Assert.ThrowsAsync<QTKD.Domain.Contracts.BusinessException>(() => engine.Execute(Command(store.Document, "legal", "approve"), default));
+        Assert.Equal("DIRECTOR_REQUIRED", missing.Code);
+        Assert.Equal("reviewing", store.Document.Steps[1].State);
+        store.Director = Guid.NewGuid(); store.Messages.Clear();
+        await engine.Execute(Command(store.Document, "legal", "approve"), default);
+        Assert.Equal((store.Director, "pending-accept"), (store.Document.Steps[2].AssigneeId, store.Document.Steps[2].State));
+        Assert.Contains("phân công Phê duyệt", Assert.Single(store.Messages, m => m.RecipientId == store.Director).Content);
     }
 
     [Theory]
@@ -182,6 +187,7 @@ internal sealed class MemoryApprovalStore(ReviewDocument initial) : IApprovalSto
     public List<ApprovalMessage> Messages = [];
     public Dictionary<(Guid, string), ApprovalReceipt> Receipts = [];
     public bool FailSave, FailDelivery;
+    public Guid? Director;
     public Task<IReadOnlyList<ReviewDocument>> Inbox(ReviewActor actor, string step, bool done, CancellationToken ct) => Task.FromResult<IReadOnlyList<ReviewDocument>>([Document]);
     public Task<ReviewDocument?> Read(Guid id, CancellationToken ct) => Task.FromResult<ReviewDocument?>(Document.Id == id ? Document : null);
     public async Task<T> Locked<T>(Guid id, Func<IApprovalTransaction, Task<T>> action, CancellationToken ct)
@@ -213,6 +219,7 @@ internal sealed class MemoryApprovalStore(ReviewDocument initial) : IApprovalSto
         public ReviewDocument? Saved; public ReviewCommand? Command; public string? Fingerprint;
         public IReadOnlyList<ApprovalMessage> Messages = [];
         public Task AssertActor(ReviewActor actor, CancellationToken ct) => Task.CompletedTask;
+        public Task<Guid> Director(CancellationToken ct) => Task.FromResult(store.Director ?? throw new QTKD.Domain.Contracts.BusinessException("DIRECTOR_REQUIRED"));
         public Task<ApprovalReceipt?> Receipt(Guid actorId, string key, CancellationToken ct) => Task.FromResult(store.Receipts.GetValueOrDefault((actorId, key)));
         public Task Save(ReviewCommand command, ReviewDocument next, string fingerprint, IReadOnlyList<ApprovalMessage> messages, CancellationToken ct)
         { Saved = next; Command = command; Fingerprint = fingerprint; Messages = messages; return Task.CompletedTask; }

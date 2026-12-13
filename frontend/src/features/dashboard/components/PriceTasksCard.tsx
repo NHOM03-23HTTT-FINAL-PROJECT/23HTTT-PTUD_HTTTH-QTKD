@@ -7,14 +7,13 @@ import { APPROVALS_CHANGED } from '@/features/contracts/api/approvalEvents';
 import { priceTasksApi, type PriceTask, type PriceTaskKind } from '@/features/pricing/api/priceTasksApi';
 import { formatDate, formatDateTime } from '@/utils/format';
 
-const KIND: Record<PriceTaskKind, { title: string; action: string; tone: BadgeTone; to?: (code: string) => string }> = {
+const KIND: Record<PriceTaskKind, { title: string; action: string; tone: BadgeTone }> = {
   ReadyToSubmit: { title: 'Khách hàng đã đồng ý – có thể trình duyệt', action: 'Trình duyệt', tone: 'success' },
   NeedsRevision: { title: 'Được yêu cầu chỉnh sửa', action: 'Chỉnh sửa', tone: 'warning' },
   Rejected: { title: 'Bị từ chối – xem lý do và xử lý', action: 'Xem lý do', tone: 'danger' },
   SendOfficial: { title: 'Đã duyệt – cần gửi chính thức', action: 'Gửi chính thức', tone: 'info' },
   ReviewStep: { title: 'Chờ bạn xem xét (Trưởng phòng Kinh doanh)', action: 'Xem xét', tone: 'warning' },
   Approve: { title: 'Chờ bạn phê duyệt (Ban Giám đốc)', action: 'Phê duyệt', tone: 'warning' },
-  Assign: { title: 'Chờ bạn phân công người duyệt Ban Giám đốc', action: 'Phân công', tone: 'danger', to: (code) => `${ROUTES.priceListDetail(code)}?action=assign` },
   AccountingNotice: { title: 'Bảng giá đã duyệt gửi Phòng Kế toán', action: 'Xem', tone: 'info' },
 };
 const days = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
@@ -57,7 +56,7 @@ export function PriceTasksCard() {
         <div className="pending-records__list">
           {[...state.rows].sort((a, b) => Date.parse(a.since) - Date.parse(b.since)).map((t) => {
             const k = KIND[t.kind];
-            const to = t.kind === 'AccountingNotice' ? undefined : (k.to ?? ROUTES.priceListDetail)(t.code);
+            const to = t.kind === 'AccountingNotice' ? undefined : ROUTES.priceListDetail(t.code);
             return (
               <div className="pending-record" key={`${t.kind}:${t.code}`}>
                 <div className="pending-record__identity">

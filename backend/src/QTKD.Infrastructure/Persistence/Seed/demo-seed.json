@@ -15,10 +15,9 @@
     "accountant": "00000000-0000-4000-8000-0000000007d5",
     "accountingReviewer": "00000000-0000-4000-8000-0000000007d6",
     "legalStaff": "00000000-0000-4000-8000-0000000007d7",
-    "boardMember": "00000000-0000-4000-8000-0000000007d8",
     "admin": "00000000-0000-4000-8000-0000000007d9",
     "legalManager": "00000000-0000-4000-8000-0000000007da",
-    "boardChair": "00000000-0000-4000-8000-0000000007db",
+    "director": "00000000-0000-4000-8000-0000000007db",
     "customer": "00000000-0000-4000-8000-000000001f41",
     "suspendedCustomer": "00000000-0000-4000-8000-000000001f42",
     "port": "00000000-0000-4000-8000-000000002711",
@@ -96,12 +95,7 @@
       },
       {
         "role": "BoardMember",
-        "name": "Ban Giám đốc",
-        "department_code": "BGD"
-      },
-      {
-        "role": "BoardChair",
-        "name": "Tổng Giám đốc",
+        "name": "Giám đốc",
         "department_code": "BGD"
       },
       {
@@ -338,10 +332,6 @@
         "permission_code": "areas.view"
       },
       {
-        "role": "BoardChair",
-        "permission_code": "areas.view"
-      },
-      {
         "role": "OperationsManager",
         "permission_code": "outputs.view"
       },
@@ -400,22 +390,6 @@
       {
         "role": "BoardMember",
         "permission_code": "approvals.approve"
-      },
-      {
-        "role": "BoardChair",
-        "permission_code": "contracts.view"
-      },
-      {
-        "role": "BoardChair",
-        "permission_code": "approvals.track"
-      },
-      {
-        "role": "BoardChair",
-        "permission_code": "approvals.approve"
-      },
-      {
-        "role": "BoardChair",
-        "permission_code": "approvals.assign"
       },
       {
         "role": "SystemAdmin",
@@ -602,19 +576,6 @@
         "can_sign": false
       },
       {
-        "user_account_id": "00000000-0000-4000-8000-0000000007d8",
-        "username": "demo.board",
-        "full_name": "Hoàng Minh Demo",
-        "department_id": "00000000-0000-4000-8000-0000000003ed",
-        "role": "BoardMember",
-        "company_email": "demo.board@example.invalid",
-        "password_hash": "__SEED_PASSWORD_HASH__",
-        "status": "Active",
-        "failed_login_count": 0,
-        "must_change_password": true,
-        "can_sign": true
-      },
-      {
         "user_account_id": "00000000-0000-4000-8000-0000000007da",
         "username": "demo.legal.manager",
         "full_name": "Đinh Quang Demo",
@@ -632,7 +593,7 @@
         "username": "demo.board.chair",
         "full_name": "Lý Tâm Demo",
         "department_id": "00000000-0000-4000-8000-0000000003ed",
-        "role": "BoardChair",
+        "role": "BoardMember",
         "company_email": "demo.board.chair@example.invalid",
         "password_hash": "__SEED_PASSWORD_HASH__",
         "status": "Active",
@@ -1108,7 +1069,7 @@
         "updated_at": "2026-10-01T02:00:00.000Z",
         "contract_id": "00000000-0000-4000-8000-0000000036b7",
         "document_type": "Contract",
-        "title": "Chờ Tổng Giám đốc phân công Demo",
+        "title": "Chờ Giám đốc phê duyệt Demo",
         "status": "UnderReview"
       },
       {
@@ -1509,7 +1470,7 @@
         "result": "Running",
         "record_snapshot": {
           "contractId": "00000000-0000-4000-8000-0000000036b7",
-          "title": "Chờ Tổng Giám đốc phân công Demo",
+          "title": "Chờ Giám đốc phê duyệt Demo",
           "customer": {
             "customerName": "Công ty Logistics Minh An Demo",
             "taxCode": "0000000001"
@@ -1563,13 +1524,13 @@
         "approval_round_id": "00000000-0000-4000-8000-000000005dc1",
         "step_name": "Phê duyệt",
         "step_order": 3,
-        "assignee_id": "00000000-0000-4000-8000-0000000007d8",
+        "assignee_id": "00000000-0000-4000-8000-0000000007db",
         "step_status": "Completed",
         "assigned_at": "2026-10-01T04:00:00.000Z",
         "accepted_at": "2026-10-01T04:00:00.000Z",
         "decision": "Approve",
         "comment": "Đồng ý (lịch sử giả lập).",
-        "decided_by": "00000000-0000-4000-8000-0000000007d8",
+        "decided_by": "00000000-0000-4000-8000-0000000007db",
         "decided_at": "2026-10-01T04:00:00.000Z"
       },
       {
@@ -1594,7 +1555,7 @@
         "approval_round_id": "00000000-0000-4000-8000-000000005dc2",
         "step_name": "Phê duyệt",
         "step_order": 3,
-        "assignee_id": "00000000-0000-4000-8000-0000000007d8",
+        "assignee_id": "00000000-0000-4000-8000-0000000007db",
         "step_status": "NotStarted"
       },
       {
@@ -1616,13 +1577,13 @@
         "approval_round_id": "00000000-0000-4000-8000-000000005dc3",
         "step_name": "Phê duyệt",
         "step_order": 2,
-        "assignee_id": "00000000-0000-4000-8000-0000000007d8",
+        "assignee_id": "00000000-0000-4000-8000-0000000007db",
         "assigned_at": "2026-11-01T03:00:00.000Z",
         "accepted_at": "2026-11-01T03:00:00.000Z",
         "step_status": "Completed",
         "decision": "Approve",
         "comment": "Đồng ý số liệu demo.",
-        "decided_by": "00000000-0000-4000-8000-0000000007d8",
+        "decided_by": "00000000-0000-4000-8000-0000000007db",
         "decided_at": "2026-11-01T04:00:00.000Z"
       },
       {
@@ -1713,7 +1674,7 @@
         "contract_id": "00000000-0000-4000-8000-0000000036b1",
         "provider_session_id": "DEMO-CONTRACT-SIGN-1",
         "status": "Succeeded",
-        "company_signer_id": "00000000-0000-4000-8000-0000000007d8",
+        "company_signer_id": "00000000-0000-4000-8000-0000000007db",
         "company_signed_at": "2026-10-03T02:00:00.000Z",
         "customer_signer_name": "Nguyễn Đại Diện Demo",
         "customer_signer_email": "signer@example.invalid",
@@ -1729,7 +1690,7 @@
         "payment_statement_id": "00000000-0000-4000-8000-000000004e21",
         "provider_session_id": "DEMO-PAYMENT-SIGN-1",
         "status": "Succeeded",
-        "company_signer_id": "00000000-0000-4000-8000-0000000007d8",
+        "company_signer_id": "00000000-0000-4000-8000-0000000007db",
         "company_signed_at": "2026-11-01T08:00:00.000Z",
         "customer_signer_name": "Nguyễn Đại Diện Demo",
         "customer_signer_email": "signer@example.invalid",

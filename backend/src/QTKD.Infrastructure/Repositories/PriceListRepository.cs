@@ -64,15 +64,10 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
     {
         var contracts = Scoped(actor);
         var lists = db.Set<PriceList>().AsNoTracking();
-        if (actor.Role is not ("BoardMember" or "BoardChair"))
+        if (actor.Role is not "BoardMember")
             return lists.Where(p => contracts.Any(c => c.ContractId == p.ContractId) && (!actor.IsSalesStaff || p.OwnerId == actor.Id));
-        var manager = db.UserAccounts.Where(u => u.UserId == actor.Id && u.Status == QTKD.Domain.Identity.UserStatus.Active && !u.MustChangePassword &&
-            db.Departments.Any(d => d.ManagerId == u.UserId && d.DepartmentId == u.DepartmentId) &&
-            db.Set<QTKD.Domain.Identity.RoleDefinition>().Any(r => r.Code == u.Role && db.Departments.Any(d => d.DepartmentId == u.DepartmentId && d.Code == r.DepartmentCode)) &&
-            db.Set<QTKD.Domain.Identity.RolePermission>().Any(r => r.Role == u.Role && r.PermissionCode == "approvals.assign"));
         return lists.Where(p => db.Set<ApprovalRound>().Any(r => r.PriceListId == p.PriceListId &&
-            (db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id) ||
-             (r.Result == ApprovalResult.Running && manager.Any() && db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.StepOrder == 1 && s.Decision == ApprovalDecision.Approve)))));
+            db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id)));
     }
 
     private async Task<IReadOnlyList<PriceListView>> Load(IQueryable<PriceList> lists, CancellationToken ct)

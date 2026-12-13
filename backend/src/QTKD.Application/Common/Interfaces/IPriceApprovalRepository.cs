@@ -8,11 +8,9 @@ public interface IPriceApprovalRepository
 {
     Task<T> LockedAsync<T>(Actor actor, string code, Func<PriceApprovalData, Task<T>> action, CancellationToken ct);
     Task<PriceApprovalData?> ReadAsync(Actor actor, string code, CancellationToken ct);
-    Task<IReadOnlyList<PriceApprover>> CandidatesAsync(CancellationToken ct);
-    Task<IReadOnlyList<PriceApprover>> AssignmentManagersAsync(CancellationToken ct);
+    Task<Guid> DirectorAsync(CancellationToken ct);
     Task<bool> CanSubmitAsync(Actor actor, CancellationToken ct);
     Task<Guid?> SalesManagerAsync(Guid? department, Guid owner, CancellationToken ct);
-    Task<bool> CanAssignAsync(Actor actor, CancellationToken ct);
     Task<bool> CanApproveAsync(Actor actor, CancellationToken ct);
     Task<IReadOnlyList<PriceApprovalConflict>> ConflictingAsync(PriceApprovalData data, CancellationToken ct);
     Task<bool> HasBilledFromAsync(Guid priceListId, DateOnly from, CancellationToken ct);
@@ -26,7 +24,7 @@ public interface IPriceApprovalRepository
     Task SaveAsync(CancellationToken ct);
 }
 
-/// <summary>Việc cần làm trên dashboard. Kind: ReadyToSubmit, NeedsRevision, Rejected, SendOfficial, ReviewStep, Approve, Assign, AccountingNotice.</summary>
+/// <summary>Việc cần làm trên dashboard. Kind: ReadyToSubmit, NeedsRevision, Rejected, SendOfficial, ReviewStep, Approve, AccountingNotice.</summary>
 public sealed record PriceTask(string Code, string Customer, string Kind, string Status, DateTime Since, DateOnly EffectiveFrom, DateOnly EffectiveTo, string? Detail);
 public sealed record PriceApprover(Guid Id, string Name);
 public sealed record PriceApprovalConflict(string PriceListCode, string Status, string Service, string? Area, DateOnly From, DateOnly To);

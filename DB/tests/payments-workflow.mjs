@@ -99,7 +99,7 @@ try {
       SELECT user_account_id FROM qtkd.user_account WHERE role = 'Accountant' AND status = 'Active' ORDER BY username
     `)).rows;
     const boards = (await db.query(`
-      SELECT user_account_id FROM qtkd.user_account WHERE role IN ('BoardMember', 'BoardChair') AND status = 'Active' ORDER BY username
+      SELECT user_account_id FROM qtkd.user_account WHERE role = 'BoardMember' AND status = 'Active' ORDER BY username
     `)).rows;
 
     const creatorId = accountants[0].user_account_id;

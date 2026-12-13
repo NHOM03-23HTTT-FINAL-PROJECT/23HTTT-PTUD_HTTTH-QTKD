@@ -252,7 +252,7 @@ public sealed class SigningServiceTests
         Assert.Equal($"https://sign.example.test/api/v1/signing/public/{Token('B')}", link.Url);
         // Another currently eligible signer still cannot retrieve a session assigned to someone else.
         repository.OtherEligible = Guid.NewGuid();
-        var other = new Actor(repository.OtherEligible.Value, "BoardChair", Guid.NewGuid(), "Other signer");
+        var other = new Actor(repository.OtherEligible.Value, "BoardMember", Guid.NewGuid(), "Other signer");
         var forbidden = await Assert.ThrowsAsync<BusinessException>(() => Service().InboxLink(other, repository.Session.Summary.Id, default));
         Assert.Equal("NOT_FOUND", forbidden.Code);
     }

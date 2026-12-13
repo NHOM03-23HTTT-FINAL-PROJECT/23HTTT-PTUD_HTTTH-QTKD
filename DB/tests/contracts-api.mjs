@@ -548,7 +548,7 @@ try {
   const signingId = randomUUID();
   await db.query(
     "INSERT INTO qtkd.signing_session(signing_session_id,record_type,contract_id,provider_session_id,status,company_signer_id,customer_signer_name,customer_signer_email,sent_by,sent_at) SELECT $1,'Contract',contract_id,'isolated-test-signing','Signing',$2,'Customer Demo','customer@example.invalid',$3,now() FROM qtkd.contract WHERE contract_code=$4",
-    [signingId, ids.boardMember, ids.salesStaff, signingCode],
+    [signingId, ids.director, ids.salesStaff, signingCode],
   );
   const signingContract = (await call(`/contracts/${signingCode}`, sales)).body;
   let signingRequest = (
@@ -721,7 +721,8 @@ try {
   const idempotency = randomUUID();
   const approved = await call(`/approvals/contracts/${ready.id}/decisions`, legalStaff, 'POST', decisionRequest, idempotency);
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
-  assert.equal(approved.body.document.steps[2].state, 'unassigned');
+  assert.equal(approved.body.document.steps[2].state, 'pending-accept');
+  assert.equal(approved.body.document.steps[2].assigneeId, ids.director);
   const senderHistory = await call('/approvals/coordination-inbox', legalStaff);
   assert.equal(senderHistory.body.find(item => item.id === legacyCoordinationId)?.isClosed, true);
   assert.equal((await call(`/approvals/contracts/${ready.id}/decisions`, legalStaff, 'POST', decisionRequest, idempotency)).status, 200);
@@ -730,19 +731,10 @@ try {
   const history = (await call(`/contracts/${ready.code}`, manager)).body.rounds.at(-1).log;
   assert(history.some(row => row.action === 'approve' && row.stepKey === 'legal'));
   assert(history.some(row => row.action === 'handoff-board' && row.stepKey === 'legal'));
-  const notifications = await db.query("SELECT count(*)::int AS n FROM qtkd.notification WHERE record_id=$1 AND recipient_id=$2 AND content LIKE 'Cần phân công %' AND send_status='Pending'", [ready.id, ids.boardChair]);
+  const notifications = await db.query("SELECT count(*)::int AS n FROM qtkd.notification WHERE record_id=$1 AND recipient_id=$2 AND content NOT LIKE 'Cần phân công %' AND send_status='Pending'", [ready.id, ids.director]);
   assert.equal(notifications.rows[0].n, 1);
   pass('assignment is immutable and legal acceptance plus combined approval is idempotent and queues the director notice');
 
-  let legacy = (await call(`/approvals/contracts/${ids.assignBoardContract}?step=sales`, manager)).body;
-  // Emulate an old round whose legal conclusion was saved before the former handoff button was pressed.
-  await db.query("UPDATE qtkd.approval_step SET step_status='Completed',decision='Approve',comment='Legacy legal conclusion',decided_by=assignee_id,decided_at=now() WHERE approval_step_id=$1 AND decision IS NULL", [legacy.steps[1].id]);
-  legacy = (await call(`/approvals/contracts/${legacy.id}?step=sales`, manager)).body;
-  assert.equal(legacy.steps[2].state, 'unassigned');
-  const continued = await call(`/approvals/contracts/${legacy.id}/assignment`, board, 'POST', assignmentRequest(legacy, 'board', ids.boardChair));
-  assert.equal(continued.status, 200, JSON.stringify(continued.body));
-  assert.equal(continued.body.steps[2].state, 'pending-accept');
-  pass('older rounds with an approved legal conclusion continue without a separate handoff');
   if (process.env.QTKD_APPROVAL_BROWSER === 'true') {
     assert(process.env.QTKD_PLAYWRIGHT_MODULE, 'Set QTKD_PLAYWRIGHT_MODULE for the optional approval browser checks');
     const { approvalDetailBrowserCheck } = await import('./approval-detail-browser.mjs');
@@ -762,7 +754,7 @@ try {
       manager: { user: data.userAccount.find(u => u.userAccountId === ids.salesManager), role: 'TP_KD', token: manager, department: 'KD', permissions: ['contracts.view', 'approvals.approve', 'approvals.track', 'approvals.assign'] },
       legal: { user: data.userAccount.find(u => u.userAccountId === ids.legalManager), role: 'TP_PC', token: tokenFor('demo.legal.manager'), department: 'PC', permissions: ['contracts.view', 'approvals.review-legal', 'approvals.assign'] },
       legalReviewer: { user: data.userAccount.find(u => u.userAccountId === ids.legalStaff), role: 'NV_PC', token: tokenFor('demo.legal'), department: 'PC', permissions: ['contracts.view', 'approvals.review-legal', 'approvals.track'] },
-      board: { user: data.userAccount.find(u => u.userAccountId === ids.boardChair), role: 'TGD', token: board, department: 'BGD', permissions: ['contracts.view', 'approvals.approve', 'approvals.assign'] },
+      board: { user: data.userAccount.find(u => u.userAccountId === ids.director), role: 'GD', token: board, department: 'BGD', permissions: ['contracts.view', 'approvals.approve'] },
     };
     await approvalDetailBrowserCheck({ repo, apiPort, browserPort: approvalUiPort, actors, createSubmitted, call, serialHttp,
       screenshotRoot: process.env.QTKD_APPROVAL_SCREENSHOTS ?? tempRoot });

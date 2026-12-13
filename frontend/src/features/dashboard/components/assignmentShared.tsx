@@ -6,13 +6,12 @@ import { approvalApi, type AssignmentWorkload } from '@/features/contracts/api/a
 import { TableCard } from './DashboardCards';
 import { useWorkspaceData } from './WorkQueue';
 
-export type AssignableStep = 'legal' | 'board';
+export type AssignableStep = 'legal';
 
 const total = (row: AssignmentWorkload) => row.pendingAccept + row.reviewing;
 
 const LOADERS: Record<AssignableStep, () => Promise<AssignmentWorkload[]>> = {
   legal: () => approvalApi.assignmentWorkload('legal'),
-  board: () => approvalApi.assignmentWorkload('board'),
 };
 
 export function WorkloadCard({ user, stepKey, title, subtitle, doingLabel }: {

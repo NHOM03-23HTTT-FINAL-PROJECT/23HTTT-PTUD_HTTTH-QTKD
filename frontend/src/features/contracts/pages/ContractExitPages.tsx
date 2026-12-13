@@ -95,6 +95,7 @@ const ERRORS: Record<string, string> = {
   CONTRACT_EXIT_INVALID_STATEMENT: 'Kiểm tra kỳ thanh toán, số dư và chứng từ đối soát của các kỳ đã chọn.',
   CONTRACT_EXIT_STATEMENT_INVALID: 'Kỳ thanh toán không hợp lệ hoặc bị chọn trùng. Kiểm tra số dư và chứng từ đối soát.',
   CONTRACT_EXIT_ADDITIONAL_DEBT_BASIS_REQUIRED: 'Nhập căn cứ công nợ khác, không bao gồm số tiền của các kỳ đã chọn.',
+  DIRECTOR_REQUIRED: 'Chưa có tài khoản Giám đốc đang hoạt động để nhận hồ sơ. Liên hệ Quản trị hệ thống.',
   CONTRACT_EXIT_IN_APPROVAL: 'Hồ sơ đang trình Giám đốc hoặc đang ký nên không sửa được.',
   CONTRACT_EXIT_NOT_READY: 'Cần Pháp chế, Khai thác và Kế toán xác nhận đủ trước khi trình Giám đốc.',
   CONTRACT_EXIT_VOLUME_NOT_SETTLED: 'Sản lượng chưa chốt. Chọn phương án quyết toán bổ sung hoặc hoàn tất bản khóa thực tế.',

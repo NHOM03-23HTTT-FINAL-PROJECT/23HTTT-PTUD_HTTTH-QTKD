@@ -113,7 +113,7 @@ public sealed partial class CustomerRepository(QtkdDbContext db, IOptionsMonitor
     {
         var contracts = reader.Role switch
         {
-            "LegalStaff" or "LegalManager" or "BoardMember" or "BoardChair" => ContractReadScope.Query(db, reader),
+            "LegalStaff" or "LegalManager" or "BoardMember" => ContractReadScope.Query(db, reader),
             _ => null
         };
         return contracts is null ? null : await Records(Customers.Where(c => c.CustomerCode == code &&

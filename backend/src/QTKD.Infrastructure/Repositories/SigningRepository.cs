@@ -102,12 +102,15 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             throw new BusinessException("FORBIDDEN", 403);
     }
 
+    private IQueryable<UserAccount> Signers => db.Set<UserAccount>().AsNoTracking()
+        .Where(u => u.Role == QTKD.Domain.Identity.UserRole.BoardMember && u.Status == UserStatus.Active && !u.MustChangePassword && u.CanSign);
+
     public async Task<IReadOnlyList<SigningCandidate>> CandidatesAsync(CancellationToken ct) =>
-        await db.Set<UserAccount>().AsNoTracking().Where(u => u.Status == UserStatus.Active && !u.MustChangePassword && u.CanSign)
+        await Signers
             .OrderBy(u => u.FullName).Select(u => new SigningCandidate(u.UserId, u.FullName, u.CompanyEmail)).ToListAsync(ct);
 
-    public Task<SigningCandidate?> SignerAsync(Guid id, CancellationToken ct) => db.Set<UserAccount>().AsNoTracking()
-        .Where(u => u.UserId == id && u.Status == UserStatus.Active && !u.MustChangePassword && u.CanSign)
+    public Task<SigningCandidate?> SignerAsync(Guid id, CancellationToken ct) => Signers
+        .Where(u => u.UserId == id)
         .Select(u => new SigningCandidate(u.UserId, u.FullName, u.CompanyEmail)).SingleOrDefaultAsync(ct);
 
     public async Task<Guid?> DefaultSignerAsync(Guid documentId, CancellationToken ct)
@@ -118,7 +121,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         return await (from step in db.Set<ApprovalStep>().AsNoTracking()
                       join user in db.Set<UserAccount>().AsNoTracking() on step.DecidedBy equals (Guid?)user.UserId
                       where step.RoundId == round.RoundId && step.Decision == ApprovalDecision.Approve &&
-                          (user.Role == QTKD.Domain.Identity.UserRole.BoardMember || user.Role == QTKD.Domain.Identity.UserRole.BoardChair)
+                          user.Role == QTKD.Domain.Identity.UserRole.BoardMember
                       orderby step.StepOrder descending
                       select step.DecidedBy).FirstOrDefaultAsync(ct);
     }

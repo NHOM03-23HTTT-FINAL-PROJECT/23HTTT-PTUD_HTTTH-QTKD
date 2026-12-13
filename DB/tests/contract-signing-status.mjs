@@ -32,7 +32,7 @@ try {
   async function session(contractId, { status = 'PendingSend', version = 1, expired = false, evidence = true } = {}) {
     const id = randomUUID();
     await insert('signing_session', { signing_session_id: id, record_type: 'Contract', contract_id: contractId,
-      provider_session_id: 'qa:' + id, status, reason: status === 'Cancelled' ? 'QA cancellation' : null, company_signer_id: fixture.ids.boardMember,
+      provider_session_id: 'qa:' + id, status, reason: status === 'Cancelled' ? 'QA cancellation' : null, company_signer_id: fixture.ids.director,
       customer_signer_name: 'QA', customer_signer_email: 'qa@example.invalid', sent_by: source.owner_id,
       sent_at: '2026-01-01T00:00:00Z' });
     if (evidence) await insert('signing_evidence', { signing_session_id: id, document_version: version,
@@ -52,7 +52,7 @@ try {
   const cancellation = await contract(); await session(cancellation);
   await insert('contract_cancellation_request', { contract_cancellation_request_id: randomUUID(), contract_id: cancellation,
     requested_by: source.owner_id, party: 'company', reason: 'QA pending cancellation', original_status: 'Approved',
-    contract_version: 1, sales_assignee_id: fixture.ids.salesManager, board_assignee_id: fixture.ids.boardMember, status: 'pending-sales' });
+    contract_version: 1, sales_assignee_id: fixture.ids.salesManager, board_assignee_id: fixture.ids.director, status: 'pending-sales' });
   const child = await contract({ document_type: 'Appendix', parent_contract_id: pending, status: 'Draft' });
   await insert('contract_appendix_detail', { contract_id: child, created_by: source.owner_id, adjustment_types: ['terms'],
     effective_from: '2026-01-01', service_changes: [], terms_after: 'QA terms', reason: 'QA' });

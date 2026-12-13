@@ -31,13 +31,12 @@ public sealed class PaymentApprovalServiceTests
     private readonly Actor creator = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Bùi Thu Hà");
     private readonly Actor otherAccountant = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Trần Minh Khoa");
     private readonly Actor accountingManager = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Đỗ Lan Hương");
-    private readonly Actor boardReviewer = new(Guid.NewGuid(), "BoardMember", Guid.NewGuid(), "Lê Quốc Tuấn");
-    private readonly Actor boardManager = new(Guid.NewGuid(), "BoardChair", Guid.NewGuid(), "Nguyễn Hoàng Long");
+    private readonly Actor director = new(Guid.NewGuid(), "BoardMember", Guid.NewGuid(), "Lê Quốc Tuấn");
     private readonly FakeApprovalRepository repository;
 
     public PaymentApprovalServiceTests()
     {
-        repository = new FakeApprovalRepository(creator, otherAccountant, accountingManager, boardReviewer, boardManager);
+        repository = new FakeApprovalRepository(creator, otherAccountant, accountingManager, director);
     }
 
     private PaymentApprovalService Service()
@@ -181,16 +180,13 @@ public sealed class PaymentApprovalServiceTests
         Assert.Equal("Submitted", d1.Statement.Status);
         Assert.Equal(ApprovalStepStatus.Completed, step1.StepStatus);
         Assert.Equal(ApprovalDecision.Approve, step1.Decision);
-        Assert.Equal(ApprovalStepStatus.NotStarted, step2.StepStatus);
-        Assert.Contains(repository.Notifications, n => n.RecipientId == boardManager.Id && n.Content.Contains("Phê duyệt"));
+        Assert.Equal((ApprovalStepStatus.Pending, director.Id), (step2.StepStatus, step2.AssigneeId));
+        Assert.Contains(repository.Notifications, n => n.RecipientId == director.Id && n.Content.Contains("Phê duyệt"));
         Assert.Contains(repository.Notifications, n => n.RecipientId == creator.Id && n.Content.Contains("Duyệt kế toán"));
-
-        // Simulate SYS-PAY-16 assignment of Step 2 to boardReviewer
-        repository.AssignStep(step2, boardReviewer.Id, boardManager.Id);
 
         // Step 2 approve -> Approved, internal notification ONLY to submitting accountant (no customer outbox)
         var notifCountBeforeStep2 = repository.Notifications.Count;
-        var d2 = await Service().Decide(boardReviewer, Code,
+        var d2 = await Service().Decide(director, Code,
             new PaymentDecisionRequest(submit.RoundId, step2.StepId, 1, "approve", "Đồng ý phê duyệt bảng thanh toán", null),
             "idem-d2", CancellationToken.None);
 
@@ -214,9 +210,9 @@ public sealed class PaymentApprovalServiceTests
         var step2 = repository.Steps.Single(s => s.StepOrder == 2);
 
         // E4.2 / APR-02: Board tries to decide Step 2 before Step 1 is approved
-        repository.AssignStep(step2, boardReviewer.Id, boardManager.Id);
+        repository.AssignStep(step2, director.Id, accountingManager.Id);
         var outOfOrder = await Assert.ThrowsAsync<BusinessException>(() =>
-            Service().Decide(boardReviewer, Code,
+            Service().Decide(director, Code,
                 new PaymentDecisionRequest(submit.RoundId, step2.StepId, 1, "approve", "Duyệt sớm", null),
                 "idem-ooo", CancellationToken.None));
         Assert.Equal("STEP_OUT_OF_ORDER", outOfOrder.Code);
@@ -350,7 +346,7 @@ public sealed class PaymentApprovalServiceTests
         public Reconciliation? Reconciliation;
         public ChangeRequest? PendingChangeRequest;
         public PaymentDepartmentManager? AccountingManager;
-        public PaymentDepartmentManager? BoardManager;
+        public PaymentDepartmentManager? Director;
         public PaymentStatementRef? OriginalStatement;
         public readonly List<PaymentStatementRef> AdjustedByStatements = [];
         public PaymentSigningRecord? LatestSigning;
@@ -365,16 +361,15 @@ public sealed class PaymentApprovalServiceTests
         public readonly Dictionary<Guid, string> Users = [];
         private readonly Dictionary<(Guid ActorId, string Op, string Key), (string Fingerprint, JsonObject Response)> idempotency = [];
 
-        public FakeApprovalRepository(Actor creator, Actor otherAccountant, Actor accountingManager, Actor boardReviewer, Actor boardManager)
+        public FakeApprovalRepository(Actor creator, Actor otherAccountant, Actor accountingManager, Actor director)
         {
             Users[creator.Id] = creator.Name;
             Users[otherAccountant.Id] = otherAccountant.Name;
             Users[accountingManager.Id] = accountingManager.Name;
-            Users[boardReviewer.Id] = boardReviewer.Name;
-            Users[boardManager.Id] = boardManager.Name;
+            Users[director.Id] = director.Name;
 
             AccountingManager = new(accountingManager.Id, accountingManager.Name, "KTOAN");
-            BoardManager = new(boardManager.Id, boardManager.Name, "BGD");
+            Director = new(director.Id, director.Name, "BGD");
 
             var priceListId = Guid.NewGuid();
             var price1 = new PaymentPrice(Guid.NewGuid(), priceListId, "BG-2026-001", 1, new DateOnly(2026, 1, 1), 650_000m, 8m);
@@ -555,9 +550,10 @@ public sealed class PaymentApprovalServiceTests
             Task.FromResult(departmentCode switch
             {
                 "KTOAN" => AccountingManager,
-                "BGD" => BoardManager,
                 _ => null,
             });
+
+        public Task<PaymentDepartmentManager?> DirectorAsync(CancellationToken ct) => Task.FromResult(Director);
 
         public Task<PaymentApprovalInboxPage> ApprovalInboxAsync(Guid actorId, bool done, CancellationToken ct)
         {

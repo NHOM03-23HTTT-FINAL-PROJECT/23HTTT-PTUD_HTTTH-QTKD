@@ -84,7 +84,7 @@ public sealed class PriceLookupService(IPriceLookupRepository repo)
 
     private static void RequireViewer(Actor actor)
     {
-        if (actor.Role is not ("SalesStaff" or "SalesManager" or "Accountant" or "BoardMember" or "BoardChair"))
+        if (actor.Role is not ("SalesStaff" or "SalesManager" or "Accountant" or "BoardMember"))
             throw new BusinessException("FORBIDDEN", 403);
     }
 

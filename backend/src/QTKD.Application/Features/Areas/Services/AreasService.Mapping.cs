@@ -139,7 +139,6 @@ public sealed partial class AreasService
                     UserRole.LegalStaff => "Nhân viên Pháp chế",
                     UserRole.LegalManager => "Trưởng phòng Pháp chế",
                     UserRole.BoardMember => "Giám đốc",
-                    UserRole.BoardChair => "Tổng Giám đốc",
                     UserRole.SystemAdmin => "Quản trị hệ thống",
                     _ => "",
                 },

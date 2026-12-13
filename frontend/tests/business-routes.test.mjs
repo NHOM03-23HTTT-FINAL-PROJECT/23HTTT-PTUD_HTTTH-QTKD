@@ -436,7 +436,7 @@ test('unassigned, concluded and new manager roles produce explicit read-only sta
   f.contract.rounds[0].result = 'revision';
   assert.match(api.approvalView(f.contract, f.actor, f.doc).message, /đã kết thúc/);
   assert.equal(api.approvalStepFor({ roles: ['TP_PC'] }), 'legal');
-  assert.equal(api.approvalStepFor({ roles: ['TGD'] }), 'board');
+  assert.equal(api.approvalStepFor({ roles: ['GD'] }), 'board');
   assert.equal(api.approvalStepFor({ roles: ['NV_KD'] }), undefined);
 });
 

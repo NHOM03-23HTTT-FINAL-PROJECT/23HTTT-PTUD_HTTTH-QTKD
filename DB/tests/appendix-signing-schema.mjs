@@ -36,7 +36,7 @@ try {
   await assert.rejects(() => db.query("UPDATE qtkd.contract_appendix_detail SET terms_after='Edited' WHERE contract_id=$1", [appendix]), /editable only/); checks++;
   const session = randomUUID();
   const signing = { signing_session_id: session, record_type: 'Contract', contract_id: parent, provider_session_id: 'qa:' + session,
-    status: 'PendingSend', company_signer_id: fixture.ids.boardMember, customer_signer_name: 'Khách hàng QA',
+    status: 'PendingSend', company_signer_id: fixture.ids.director, customer_signer_name: 'Khách hàng QA',
     customer_signer_email: 'qa@example.invalid', sent_by: source.owner_id, sent_at: new Date().toISOString() };
   await insert('signing_session', signing);
   await assert.rejects(() => insert('signing_session', { ...signing, signing_session_id: randomUUID(), provider_session_id: randomUUID() }), /signing_one_contract/); checks++;

@@ -54,7 +54,7 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         connection.Open();
         db = new(new DbContextOptionsBuilder<QtkdDbContext>().UseSqlite(connection).AddInterceptors(commands).Options);
         db.Database.EnsureCreated();
-        foreach (var (id, name, role) in new[] { (signer, "Selected signer", UserRole.BoardMember), (other, "Other signer", UserRole.BoardChair), (owner, "Request owner", UserRole.SalesStaff) })
+        foreach (var (id, name, role) in new[] { (signer, "Selected signer", UserRole.BoardMember), (other, "Other signer", UserRole.LegalManager), (owner, "Request owner", UserRole.SalesStaff) })
             db.Add(new UserAccount { UserId = id, Username = id.ToString(), FullName = name, CompanyEmail = $"{id:N}@example.test", PasswordHash = "test-only", DepartmentId = department, Role = role, Status = UserStatus.Active, MustChangePassword = false, CanSign = id != owner });
         db.Add(new Customer { CustomerId = customer, CustomerCode = "KH-1", CustomerName = "Logistics customer", TaxCode = "0123456789", Address = "Address", LegalRepresentative = "Customer", AccountManagerId = owner });
         db.SaveChanges();
@@ -83,6 +83,13 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         return (document, session, evidence);
+    }
+
+    [Fact]
+    public async Task Only_the_director_can_sign_even_when_another_role_has_the_signing_flag()
+    {
+        Assert.Equal(signer, Assert.Single(await Repository.CandidatesAsync(default)).Id);
+        Assert.Null(await Repository.SignerAsync(other, default));
     }
 
     [Fact]

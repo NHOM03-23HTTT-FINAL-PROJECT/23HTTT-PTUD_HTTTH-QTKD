@@ -292,9 +292,15 @@ public sealed class ContractExitScenarioTests : IDisposable
         var owner = new Actor(store.Request.OwnerId, "SalesStaff", Guid.NewGuid(), "Kinh doanh");
         db.Add(new QTKD.Domain.Identity.UserAccount { UserId = owner.Id, Username = "sales", CompanyEmail = "sales@example.invalid",
             FullName = "Kinh doanh", PasswordHash = "x", Role = QTKD.Domain.Identity.UserRole.SalesStaff });
+        var director = Guid.NewGuid();
         db.Add(store.Request);
         db.SaveChanges();
 
+        Assert.Equal("DIRECTOR_REQUIRED", (await Assert.ThrowsAsync<BusinessException>(() =>
+            service.SubmitApproval(owner, store.Request.Code, store.Request.Version, default))).Code);
+        db.Add(new QTKD.Domain.Identity.UserAccount { UserId = director, Username = "director", CompanyEmail = "director@example.invalid",
+            FullName = "Giám đốc", PasswordHash = "x", Role = QTKD.Domain.Identity.UserRole.BoardMember });
+        db.SaveChanges();
         await service.SubmitApproval(owner, store.Request.Code, store.Request.Version, default);
         var document = db.Contracts.Single(c => c.ContractId == store.Request.DocumentId);
         Assert.Equal(ContractDocumentType.TerminationRecord, document.DocumentType);
@@ -304,7 +310,8 @@ public sealed class ContractExitScenarioTests : IDisposable
         Assert.Contains("550 đ", document.Content);
         var round = db.Set<ApprovalRound>().Single(r => r.ContractId == document.ContractId);
         Assert.Contains("\"BoardMember\"]", round.RecordSnapshot);
-        Assert.Equal(1, db.Set<ApprovalStep>().Count(s => s.RoundId == round.RoundId));
+        var step = db.Set<ApprovalStep>().Single(s => s.RoundId == round.RoundId);
+        Assert.Equal((director, ApprovalStepStatus.Pending), (step.AssigneeId, step.StepStatus));
         Assert.Equal("CONTRACT_EXIT_IN_APPROVAL", (await Assert.ThrowsAsync<BusinessException>(() =>
             Act(accountant, "accounting", "reopen", null))).Code);
 

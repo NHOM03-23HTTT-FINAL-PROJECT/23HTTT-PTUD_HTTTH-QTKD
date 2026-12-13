@@ -18,8 +18,7 @@ public sealed class PaymentIssueServiceTests
     private readonly Actor creator = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Bùi Thu Hà");
     private readonly Actor otherAccountant = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Trần Minh Khoa");
     private readonly Actor accountingManager = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Đỗ Lan Hương");
-    private readonly Actor boardReviewer = new(Guid.NewGuid(), "BoardMember", Guid.NewGuid(), "Lê Quốc Tuấn");
-    private readonly Actor boardManager = new(Guid.NewGuid(), "BoardChair", Guid.NewGuid(), "Nguyễn Hoàng Long");
+    private readonly Actor director = new(Guid.NewGuid(), "BoardMember", Guid.NewGuid(), "Lê Quốc Tuấn");
     private readonly PaymentApprovalServiceTests.FakeApprovalRepository repository;
     private readonly FakeFileStorage storage = new();
     private readonly FakeMailSender mail = new();
@@ -28,7 +27,7 @@ public sealed class PaymentIssueServiceTests
 
     public PaymentIssueServiceTests()
     {
-        repository = new PaymentApprovalServiceTests.FakeApprovalRepository(creator, otherAccountant, accountingManager, boardReviewer, boardManager);
+        repository = new PaymentApprovalServiceTests.FakeApprovalRepository(creator, otherAccountant, accountingManager, director);
         repository.Statement.Status = PaymentStatus.Signed;
 
         var validSnapshot = BuildValidSnapshotJson(repository.Statement, repository.StatementLines);
@@ -60,7 +59,7 @@ public sealed class PaymentIssueServiceTests
                 StatementId = repository.Statement.StatementId,
                 ProviderSessionId = "PROV-001",
                 Status = SigningStatus.Succeeded,
-                CompanySignerId = boardManager.Id,
+                CompanySignerId = director.Id,
                 CompanySignedAt = new DateTime(2026, 12, 8, 11, 0, 0, DateTimeKind.Utc),
                 CustomerSignerName = "Nguyễn Văn Hải",
                 CustomerSignerEmail = "hai.nguyen@saobien.example.vn",
@@ -70,14 +69,14 @@ public sealed class PaymentIssueServiceTests
                 SentAt = new DateTime(2026, 12, 8, 10, 30, 0, DateTimeKind.Utc),
                 ResultAt = new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc),
             },
-            boardManager.Name,
+            director.Name,
             "long.nguyen@abc.example.vn",
             new SigningEvidence
             {
                 SigningSessionId = sessionId,
                 DocumentVersion = 1,
                 Snapshot = validSnapshot,
-                CompanySignerName = boardManager.Name,
+                CompanySignerName = director.Name,
                 CompanySignerEmail = "long.nguyen@abc.example.vn",
             },
             signedFile);

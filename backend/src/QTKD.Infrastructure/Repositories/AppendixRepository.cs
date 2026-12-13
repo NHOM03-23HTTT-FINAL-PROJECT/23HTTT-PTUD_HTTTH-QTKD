@@ -36,7 +36,7 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
             "SalesManager" when actor.ManagedDepartmentId is Guid department => source.Where(c => c.OwningDepartmentId == department),
             // Assignment on one appendix also grants reading its sibling appendices.
             // The board and the legal manager read every document; writing still needs ownership or an assignment.
-            "BoardMember" or "BoardChair" or "LegalManager" => source,
+            "BoardMember" or "LegalManager" => source,
             "LegalStaff" => source.Where(c => db.Contracts.Any(a => a.DocumentType == ContractDocumentType.Appendix
                 && a.ParentContractId == c.ParentContractId && db.Set<ApprovalRound>().Any(r => r.ContractId == a.ContractId
                     && db.Set<ApprovalStep>().Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id)))),

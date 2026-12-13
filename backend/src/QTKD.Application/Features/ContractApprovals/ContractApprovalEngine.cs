@@ -40,11 +40,19 @@ public sealed class ContractApprovalEngine(IApprovalStore store, WorkflowEngine 
         catch (UnauthorizedAccessException e) { throw new ReviewFailure(403, e.Message); }
         catch (InvalidOperationException e) { throw new ReviewFailure(409, e.Message); }
         var now = clock.GetUtcNow().UtcDateTime;
+        // The board step always goes to the director, at the moment it becomes current.
+        var boardStep = document.Steps.SingleOrDefault(s => s.Key == "board" && s.AssigneeId is null
+            && result.Tasks.Single(t => t.Id == s.Id).State == "unassigned");
+        if (boardStep is not null)
+        {
+            var director = await tx.Director(ct);
+            result = result with { Tasks = result.Tasks.Select(t => t.Id == boardStep.Id ? t with { AssigneeId = director, State = "pending-accept" } : t).ToArray() };
+        }
         var steps = document.Steps.Select(s =>
         {
             var updated = result.Tasks.Single(t => t.Id == s.Id);
             var decided = s.State != "done" && updated.State == "done";
-            return s with { State = updated.State, Decision = updated.Decision,
+            return s with { AssigneeId = updated.AssigneeId, State = updated.State, Decision = updated.Decision,
                 ReviewedVersion = decided ? document.SubmittedVersion : s.ReviewedVersion,
                 Comment = decided ? command.Comment : s.Comment, DecidedAt = decided ? now : s.DecidedAt };
         }).ToArray();
@@ -55,8 +63,14 @@ public sealed class ContractApprovalEngine(IApprovalStore store, WorkflowEngine 
         var recipients = steps.Where(s => s.State is "reviewing" or "pending-accept" && s.AssigneeId != command.Actor.Id && document.Steps.Single(old => old.Id == s.Id).State != s.State)
             .Select(s => s.AssigneeId!.Value).ToList();
         var assignmentMessages = new List<ApprovalMessage>();
+        if (boardStep is not null)
+        {
+            var director = steps.Single(s => s.Id == boardStep.Id).AssigneeId!.Value;
+            recipients.Remove(director);
+            assignmentMessages.Add(new(director, NotificationKinds.Assigned(AssignmentRules.StepLabel("board"), document.Title)));
+        }
         foreach (var step in steps.Where(s => s.State == "unassigned" && document.Steps.Single(old => old.Id == s.Id).State != "unassigned"))
-            foreach (var manager in await tx.AssignmentManagers(step.Key, ct))
+            foreach (var manager in await tx.LegalManagers(ct))
                 assignmentMessages.Add(new(manager, NotificationKinds.AssignmentRequired(AssignmentRules.StepLabel(step.Key), document.Title)));
         if (result.Result != "in-progress")
         {

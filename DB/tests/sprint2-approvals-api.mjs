@@ -33,8 +33,6 @@ try {
   const staff = users.find(u => u.username === 'demo.sales'), manager = users.find(u => u.username === 'demo.sales.manager'), board = users.find(u => u.username === 'demo.board.chair');
   const legal = users.find(u => u.username === 'demo.legal'), legalManager = users.find(u => u.username === 'demo.legal.manager');
   const other = { ...staff, user_account_id: randomUUID(), username: 'isolated.other', company_email: 'other@example.invalid', must_change_password: false }; await insert('user_account', other);
-  const wrongBoard = { ...other, user_account_id: randomUUID(), username: 'isolated.wrong-department', company_email: 'wrong-department@example.invalid', role: 'BoardMember' };
-  await insert('user_account', wrongBoard);
   const source = fixture.tables.contract.find(c => c.document_type === 'Contract' && c.owner_id === staff.user_account_id && fixture.tables.contract_item.some(i => i.contract_id === c.contract_id));
   let number = 0;
   async function contract(status = 'Signed', appendix = false) {
@@ -146,26 +144,21 @@ try {
   const decision = { roundId: round.id, stepId: round.steps[0].id, baseVersion: 1, action: 'approve', comment: 'Sales approves' };
   assert.equal((await call(path + '/decisions', manager, 'POST', { ...decision, comment: '' }, randomUUID())).status, 422);
   let next = await success(path + '/decisions', manager, 'POST', decision, 'sales-decision');
-  assert.equal(next.progress.status, 'UnderReview'); assert.equal(next.progress.rounds[0].steps[1].assigneeId, null);
+  assert.equal(next.progress.status, 'UnderReview'); assert.equal(next.progress.rounds[0].steps[1].assigneeId, board.user_account_id);
+  assert.equal(next.progress.rounds[0].steps[1].status, 'Pending');
   assert.equal((await success(path + '/decisions', manager, 'POST', decision, 'sales-decision')).replayed, true);
   assert.equal((await call(path + '/withdraw', staff, 'POST', { roundId: round.id, baseVersion: 1, reason: 'Too late' }, randomUUID())).status, 409);
   assert.equal((await call(path + '/decisions', manager, 'POST', decision, randomUUID())).status, 409);
   pass('sales decision requires comment, cannot repeat, and makes withdrawal unavailable');
-  const boardView = await success(path, board);
-  assert.equal(boardView.canAssign, true);
-  assert(!boardView.candidates.some(c => c.id === wrongBoard.user_account_id));
-  assert.equal((await call(path + '/assign', board, 'POST', { roundId: round.id, stepId: round.steps[1].id, baseVersion: 1, assigneeId: wrongBoard.user_account_id }, randomUUID())).body.code, 'INVALID_ASSIGNEE');
-  await success(path + '/assign', board, 'POST', { roundId: round.id, stepId: round.steps[1].id, baseVersion: 1, assigneeId: board.user_account_id });
   next = await success(path + '/decisions', board, 'POST', { roundId: round.id, stepId: round.steps[1].id, baseVersion: 1, action: 'revision', comment: 'Please revise' });
   assert.equal(next.progress.status, 'RevisionRequested'); assert.equal(next.progress.rounds[0].result, 'RevisionRequested');
   submitted = await success(path + '/submit', staff, 'POST', { baseVersion: 1 }); round = submitted.progress.rounds[0];
   await success(path + '/decisions', manager, 'POST', { ...decision, roundId: round.id, stepId: round.steps[0].id });
-  await success(path + '/assign', board, 'POST', { roundId: round.id, stepId: round.steps[1].id, baseVersion: 1, assigneeId: board.user_account_id });
   next = await success(path + '/decisions', board, 'POST', { roundId: round.id, stepId: round.steps[1].id, baseVersion: 1, action: 'approve', comment: 'Approved internally' });
   assert.equal(next.progress.status, 'Approved'); assert.equal(next.progress.rounds[0].result, 'Completed');
   assert.equal(next.progress.rounds.length, 3); assert.equal(next.progress.rounds[2].result, 'Withdrawn');
   assert.equal((await sql('SELECT applied_at FROM qtkd.price_list WHERE price_list_code=$1', [code])).rows[0].applied_at, null);
-  pass('board assignment, revision/resubmission, history preservation and Approved without automatic application');
+  pass('automatic director assignment, revision/resubmission, history preservation and Approved without automatic application');
   // A competing approved price is imported only into this isolated fixture to emulate a conflict arriving while waiting.
   const conflictDoc = await contract();
   const conflictItem = (await sql('SELECT * FROM qtkd.contract_item WHERE contract_id=$1 LIMIT 1', [conflictDoc.id])).rows[0];
@@ -224,7 +217,6 @@ try {
   const versionProgress = (await success(versionPath + '/submit', staff, 'POST', { baseVersion: 1 })).progress;
   const versionRound = versionProgress.rounds[0];
   await success(versionPath + '/decisions', manager, 'POST', { roundId: versionRound.id, stepId: versionRound.steps[0].id, baseVersion: 1, action: 'approve', comment: 'Version checked' });
-  await success(versionPath + '/assign', board, 'POST', { roundId: versionRound.id, stepId: versionRound.steps[1].id, baseVersion: 1, assigneeId: board.user_account_id });
   await sql("UPDATE qtkd.payment_statement SET status='Draft' WHERE payment_statement_id=$1", [paymentId]);
   const usageId = randomUUID();
   await insert('volume_line', { volume_line_id: usageId, volume_period_id: volumeId, service_id: item.service_id, area_id: item.area_id, quantity: 1 });
@@ -381,10 +373,9 @@ try {
   assert.equal(legalItem.documentType, 'appendix'); assert.equal(legalItem.appendix.related.filter(r => r.overlaps).length, 1);
   await success(review.path + '/accept', legal, 'POST', review.legal);
   reviewOutcome = await success(review.path + '/decisions', legal, 'POST', { ...review.legal, decision: 'approve', comment: `Đã đối chiếu ${main.code}; chồng lấn với ${overlapping.code} không mâu thuẫn` });
-  assert.equal(reviewOutcome.document.status, 'under-review'); assert.equal(reviewOutcome.document.steps.find(s => s.key === 'board').state, 'unassigned');
+  assert.equal(reviewOutcome.document.status, 'under-review'); assert.equal(reviewOutcome.document.steps.find(s => s.key === 'board').state, 'pending-accept');
   pass('legal reviews an appendix against its parent and overlapping sibling appendices, then hands it to the board');
   const boardStep = { ...review.legal, stepId: review.steps[2], step: 'board' };
-  await success(review.path + '/assignment', board, 'POST', { roundId: review.roundId, stepId: review.steps[2], viewedVersion: reviewed.version, assigneeId: board.user_account_id });
   const boardItem = (await success('/approvals/inbox?step=board', board)).find(d => d.id === reviewed.id);
   assert.equal(boardItem.documentType, 'appendix'); assert.equal(boardItem.appendix.parent.code, main.code);
   assert(boardItem.steps.find(s => s.key === 'legal').comment.includes(main.code));

@@ -192,7 +192,7 @@ export function AdminWorkspace({ user, forbidden }: { user: CurrentUser; forbidd
   const contractSteps = [
     { title: 'Rà soát kinh doanh', meta: `Phòng Kinh doanh · ${managerName('KD')}`, mode: 'Tự động', tone: 'success' as const },
     { title: 'Rà soát pháp lý', meta: `Phòng Pháp chế · ${managerName('PC')}`, mode: 'Phân công', tone: 'info' as const },
-    { title: 'Phê duyệt', meta: `Ban Giám đốc · ${managerName('BGD')}`, mode: 'Phân công', tone: 'info' as const },
+    { title: 'Phê duyệt', meta: `Ban Giám đốc · ${managerName('BGD')}`, mode: 'Tự động', tone: 'success' as const },
   ];
   const auditItems: ActivityItem[] = (audit.kind === 'ready' ? audit.data : []).map((item) => ({
     title: `${item.actorName ?? 'Hệ thống'} · ${actionLabel(item.action)} ${entityTypeLabel(item.entityType)}${item.entityCode ? ` ${item.entityCode}` : ''}`,

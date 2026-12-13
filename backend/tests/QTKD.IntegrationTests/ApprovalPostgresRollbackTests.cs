@@ -42,6 +42,7 @@ public sealed class ApprovalPostgresRollbackTests
         {
             var roles = new[] { "SalesStaff", "SalesManager", "LegalStaff", "BoardMember", "OperationsStaff", "SystemAdmin" };
             var departments = new[] { "KD", "KD", "PC", "BGD", "KT", "QTHT" };
+            await Exec("UPDATE qtkd.user_account SET status='Disabled' WHERE role='BoardMember'");
             var users = roles.Select(_ => Guid.NewGuid()).ToArray();
             for (var i = 0; i < roles.Length; i++)
                 await Exec("""

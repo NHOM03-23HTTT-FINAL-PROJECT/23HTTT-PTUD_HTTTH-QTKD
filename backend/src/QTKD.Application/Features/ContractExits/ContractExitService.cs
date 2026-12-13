@@ -333,7 +333,7 @@ public sealed class ContractExitService(IContractExitRepository repository, ICon
     {
         var request = await repository.Find(code, false, ct);
         View(actor, request);
-        string[] stages = request.OwnerId == actor.Id || actor.Role is "BoardMember" or "BoardChair" ? Stages
+        string[] stages = request.OwnerId == actor.Id || actor.Role is "BoardMember" ? Stages
             : new[] { StaffStage(actor), ManagedStage(actor) }.OfType<string>().Distinct().ToArray();
         return await context!.GetAsync(request, stages, ct);
     }
@@ -850,7 +850,7 @@ public sealed class ContractExitService(IContractExitRepository repository, ICon
     }
 
     private static bool CanView(Actor actor, ContractExitCase request) => request.OwnerId == actor.Id ||
-        request.DocumentId is not null && actor.Role is "BoardMember" or "BoardChair" ||
+        request.DocumentId is not null && actor.Role is "BoardMember" ||
         request.Tasks.Any(t => t.AssigneeId == actor.Id && StaffStage(actor) == t.Stage || ManagedStage(actor) == t.Stage);
     private static void View(Actor actor, ContractExitCase request)
     {

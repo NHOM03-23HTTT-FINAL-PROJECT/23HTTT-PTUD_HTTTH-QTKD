@@ -47,11 +47,9 @@ public sealed class PriceApprovalRepository(QtkdDbContext db, TimeProvider clock
         if (p == null) return null;
         var c = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == p.ContractId, ct);
         var assigned = await Rounds.AnyAsync(r => r.PriceListId == p.PriceListId && Steps.Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id), ct);
-        var assigner = await CanAssignAsync(actor, ct) && await Rounds.AnyAsync(r => r.PriceListId == p.PriceListId && r.Result == ApprovalResult.Running &&
-            Steps.Any(s => s.RoundId == r.RoundId && s.StepOrder == 1 && s.Decision == ApprovalDecision.Approve), ct);
         if (!(actor.IsSalesStaff && p.OwnerId == actor.Id) &&
             !(actor.Role == "SalesManager" && actor.ManagedDepartmentId != null && actor.ManagedDepartmentId == c.OwningDepartmentId) &&
-            !(actor.Role is "BoardMember" or "BoardChair" && (assigned || assigner))) return null;
+            !(actor.Role is "BoardMember" && assigned)) return null;
         var rounds = await Rounds.AsNoTracking().Where(r => r.PriceListId == p.PriceListId).OrderBy(r => r.RoundNo).ToListAsync(ct);
         var ids = rounds.Select(r => r.RoundId).ToList();
         return new(p, c, await db.Set<Customer>().AsNoTracking().SingleAsync(x => x.CustomerId == c.CustomerId, ct),
@@ -66,22 +64,9 @@ public sealed class PriceApprovalRepository(QtkdDbContext db, TimeProvider clock
         (from d in db.Departments where d.DepartmentId == department
          from u in Eligible where u.UserId == d.ManagerId && u.DepartmentId == d.DepartmentId && u.Role == UserRole.SalesManager && u.UserId != owner
          select (Guid?)u.UserId).SingleOrDefaultAsync(ct);
-    public async Task<IReadOnlyList<PriceApprover>> CandidatesAsync(CancellationToken ct) =>
-        await Eligible.Where(u => u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair)
-            .OrderBy(u => u.FullName).Select(u => new PriceApprover(u.UserId, u.FullName)).ToListAsync(ct);
-    public async Task<IReadOnlyList<PriceApprover>> AssignmentManagersAsync(CancellationToken ct) =>
-        await Users.Where(u => u.Status == UserStatus.Active && !u.MustChangePassword && (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair) &&
-            db.Departments.Any(d => d.ManagerId == u.UserId && d.DepartmentId == u.DepartmentId) &&
-            db.Set<RoleDefinition>().Any(r => r.Code == u.Role && db.Departments.Any(d => d.DepartmentId == u.DepartmentId && d.Code == r.DepartmentCode)) &&
-            db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.assign"))
-            .Select(u => new PriceApprover(u.UserId, u.FullName)).ToListAsync(ct);
+    public Task<Guid> DirectorAsync(CancellationToken ct) => db.DirectorIdAsync(ct);
     public Task<bool> CanSubmitAsync(Actor actor, CancellationToken ct) => Users.AnyAsync(u => u.UserId == actor.Id && u.Role == UserRole.SalesStaff &&
         u.Status == UserStatus.Active && !u.MustChangePassword && db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "contracts.create"), ct);
-    public Task<bool> CanAssignAsync(Actor actor, CancellationToken ct) => Users.AnyAsync(u => u.UserId == actor.Id &&
-        u.Status == UserStatus.Active && !u.MustChangePassword && (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair) &&
-        db.Departments.Any(d => d.ManagerId == u.UserId && d.DepartmentId == u.DepartmentId) &&
-        db.Set<RoleDefinition>().Any(r => r.Code == u.Role && db.Departments.Any(d => d.DepartmentId == u.DepartmentId && d.Code == r.DepartmentCode)) &&
-        db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.assign"), ct);
     public Task<bool> CanApproveAsync(Actor actor, CancellationToken ct) => Eligible.AnyAsync(u => u.UserId == actor.Id && u.Role.ToString() == actor.Role &&
         (u.Role != UserRole.SalesManager || db.Departments.Any(d => d.DepartmentId == actor.ManagedDepartmentId && d.ManagerId == u.UserId)), ct);
 
@@ -152,7 +137,6 @@ public sealed class PriceApprovalRepository(QtkdDbContext db, TimeProvider clock
     });
     public async Task<IReadOnlyList<PriceTask>> TasksAsync(Actor actor, CancellationToken ct)
     {
-        var assign = await CanAssignAsync(actor, ct);
         var role = actor.Role;
         // Mỗi nhánh chỉ trả bảng giá đang chờ đúng tài khoản này; trạng thái được suy ra từ dữ liệu, không lưu bảng việc riêng.
         var rows = await db.Database.SqlQuery<PriceTaskRow>($"""
@@ -180,12 +164,7 @@ public sealed class PriceApprovalRepository(QtkdDbContext db, TimeProvider clock
               UNION ALL SELECT b.*, 'Approve', s.assigned_at, 'Bước 2 · Ban Giám đốc' FROM b
                 JOIN qtkd.approval_round ar ON ar.price_list_id = b.price_list_id AND ar.result = 'Running'
                 JOIN qtkd.approval_step s ON s.approval_round_id = ar.approval_round_id AND s.step_order = 2 AND s.assignee_id = {actor.Id} AND s.step_status IN ('Pending', 'Reviewing')
-                WHERE {role} IN ('BoardMember', 'BoardChair')
-              UNION ALL SELECT b.*, 'Assign', s1.decided_at, 'Bước 2 · Ban Giám đốc chưa có người duyệt' FROM b
-                JOIN qtkd.approval_round ar ON ar.price_list_id = b.price_list_id AND ar.result = 'Running'
-                JOIN qtkd.approval_step s1 ON s1.approval_round_id = ar.approval_round_id AND s1.step_order = 1 AND s1.decision = 'Approve'
-                JOIN qtkd.approval_step s2 ON s2.approval_round_id = ar.approval_round_id AND s2.step_order = 2 AND s2.assignee_id IS NULL
-                WHERE {assign} AND {role} IN ('BoardMember', 'BoardChair')
+                WHERE {role} = 'BoardMember'
               UNION ALL SELECT b.*, 'AccountingNotice', r.sent_at, 'Đã gửi nội bộ cho Phòng Kế toán' FROM b JOIN r ON r.price_list_id = b.price_list_id AND r.party = 'Accounting'
                 WHERE {role} = 'Accountant' AND b.status IN ('Approved', 'Effective') AND (b.applied_at IS NULL OR b.applied_at > now() - interval '14 days'))
             SELECT price_list_code AS "Code", customer_name AS "Customer", kind AS "Kind", status AS "Status", since AS "Since",

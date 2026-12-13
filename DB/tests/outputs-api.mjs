@@ -190,7 +190,7 @@ async function browserFlow(port, apiPort, fixtures) {
     assert(download.suggestedFilename().endsWith('.pdf'));
     const periodPage = new URL(manager.url()).pathname;
     await captureOutputUi(manager, 'out-s3-01-locked-period');
-    const director = await open(ids.boardMember, '/');
+    const director = await open(ids.director, '/');
     const queueCard = director.locator('section.out-s3-card').filter({
       has: director.getByRole('heading', { name: 'Đề nghị mở khóa chờ phê duyệt', exact: true }),
     });
@@ -309,7 +309,7 @@ async function browserFlow(port, apiPort, fixtures) {
     assert.equal(await rejection.getByRole('button', { name: 'Từ chối', exact: true }).isDisabled(), true);
     await captureOutputUi(director, 'out-s3-rejection-error');
     await rejection.getByRole('button', { name: 'Hủy', exact: true }).click();
-    const chair = await open(ids.boardChair, requestPath);
+    const chair = await open(ids.director, requestPath);
     await chair.getByRole('button', { name: 'Chấp thuận', exact: true }).waitFor();
     await director.getByRole('button', { name: 'Chấp thuận', exact: true }).click();
     await director.getByLabel('Ý kiến phê duyệt *').fill('Đồng ý trong phạm vi đã trình');
@@ -637,7 +637,7 @@ try {
   const checkedSnapshot = await request(`${rootPath}/periods/${ids.volume}/history/detail?version=${legacySnapshotId}`, accountant, 200);
   assert.equal(checkedSnapshot.lines[0].code, oldPublic.public_code);
   assert.equal(checkedSnapshot.lines[0].quantity, oldLine.quantity);
-  const boardForCodeSearch = await login(ids.boardMember);
+  const boardForCodeSearch = await login(ids.director);
   const oldUnlockRef = 'MK-2027-' + legacyUnlock.replaceAll('-', '');
   const boardQueue = rootPath + '/unlock-requests?code=';
   for (const code of [oldUnlockRef, oldUnlockCode]) {

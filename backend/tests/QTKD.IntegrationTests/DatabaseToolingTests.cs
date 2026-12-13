@@ -52,7 +52,7 @@ public sealed class DatabaseToolingTests
     {
         var counts = DemoSeedValidator.Validate(Fixture(), Model);
         Assert.Equal(28, counts.Count);
-        Assert.Equal(12, counts["user_account"]);
+        Assert.Equal(11, counts["user_account"]);
         Assert.Equal(6, counts["department"]);
     }
 
@@ -139,7 +139,7 @@ public sealed class DatabaseToolingTests
         otp.Rows("password_otp")[0]["is_used"] = false;
         Rejects(otp, "usable OTP");
         var signer = Fixture();
-        signer.Rows("user_account").Single(u => u["user_account_id"]!.GetValue<string>() == Id(signer, "boardMember"))["can_sign"] = false;
+        signer.Rows("user_account").Single(u => u["user_account_id"]!.GetValue<string>() == Id(signer, "director"))["can_sign"] = false;
         Rejects(signer, "signing authority");
         var department = Fixture();
         department.Rows("user_account")[0]["department_id"] = Id(department, "accounting");
@@ -155,10 +155,10 @@ public sealed class DatabaseToolingTests
     }
 
     [Fact]
-    public void Identity_catalog_ten_roles_read_only_accountant_and_admin_capabilities()
+    public void Identity_catalog_nine_roles_read_only_accountant_and_admin_capabilities()
     {
         var data = Fixture();
-        Assert.Equal(10, data.Rows("role_definition").Count);
+        Assert.Equal(9, data.Rows("role_definition").Count);
         var grants = data.Rows("role_permission");
         var permissions = data.Rows("permission").Select(p => p["permission_code"]!.GetValue<string>()).ToHashSet();
         Assert.All(grants, g => Assert.Contains(g["permission_code"]!.GetValue<string>(), permissions));

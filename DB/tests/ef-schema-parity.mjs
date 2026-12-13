@@ -23,6 +23,7 @@ const sqlOnlyIndexes = new Set([
   'mail_outbox_signing_session_id_party_key', 'mail_outbox_price_list_official_key', 'mail_outbox_price_notice_key',
   'output_unlock_one_active', 'output_hold_one_open',
   'change_request_one_pending_payment_revision',
+  'user_account_single_director_key',
 ]);
 
 async function catalog(db) {
@@ -39,8 +40,9 @@ async function catalog(db) {
       FROM pg_constraint WHERE connamespace='qtkd'::regnamespace AND contype IN ('p','u','f')`),
     indexes: await rows(`SELECT indexname, indexdef FROM pg_indexes WHERE schemaname='qtkd' AND tablename NOT IN ${skip}`),
     sequences: await rows(`SELECT sequencename, data_type, start_value, increment_by FROM pg_sequences WHERE schemaname='qtkd'`),
+    // PostgreSQL cannot drop an enum label, so the retired one stays in migrated databases.
     enums: await rows(`SELECT t.typname, string_agg(e.enumlabel, ',' ORDER BY e.enumlabel) FROM pg_type t
-      JOIN pg_enum e ON e.enumtypid=t.oid WHERE t.typnamespace='qtkd'::regnamespace GROUP BY t.typname`),
+      JOIN pg_enum e ON e.enumtypid=t.oid WHERE t.typnamespace='qtkd'::regnamespace AND e.enumlabel <> 'BoardChair' GROUP BY t.typname`),
   };
 }
 

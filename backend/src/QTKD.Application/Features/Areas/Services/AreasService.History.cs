@@ -63,7 +63,7 @@ public sealed partial class AreasService
     private static string Json(Dictionary<string, string?> values) => JsonSerializer.Serialize(values, ReadableJson);
 
     private static bool CanViewHistory(Actor actor) =>
-        actor.Role is nameof(UserRole.OperationsManager) or nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair);
+        actor.Role is nameof(UserRole.OperationsManager) or nameof(UserRole.BoardMember);
 
     private static void RequireHistoryViewer(Actor actor)
     {

@@ -16,8 +16,7 @@ public sealed partial class PaymentWorkflowRepository
 
     public async Task<PaymentSigner?> Director(CancellationToken ct) =>
         (await Share(from u in Eligible
-                     join d in db.Departments on u.DepartmentId equals d.DepartmentId
-                     where u.Role == UserRole.BoardChair && d.Code == "BGD" && d.ManagerId == u.UserId
+                     where u.Role == UserRole.BoardMember
                      select new PaymentSigner(u.UserId, u.FullName, u.CompanyEmail)).ToListAsync(ct)).SingleOrDefault();
 
     public async Task<PaymentSigningSource> SigningSource(Guid statement, CancellationToken ct)

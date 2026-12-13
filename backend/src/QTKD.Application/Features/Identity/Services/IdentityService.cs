@@ -192,9 +192,10 @@ public sealed class IdentityService(IIdentityRepository repository, UserManager<
             return await View(await repository.FindUser(id, ct) ?? throw new IdentityFailure(404, "NOT_FOUND"), ct);
         }
         await ValidateAssignment(role, request.DepartmentId, ct);
+        if (role == UserRole.BoardMember && await repository.HasOtherDirector(null, ct)) throw new IdentityFailure(409, "DIRECTOR_EXISTS");
         if (await repository.UsernameExists(username, ct)) throw new IdentityFailure(409, "DUPLICATE_USERNAME");
         if (await repository.EmailExists(email, ct)) throw new IdentityFailure(409, "DUPLICATE_EMAIL");
-        var user = new UserAccount { Username = username, CompanyEmail = email, FullName = fullName, DepartmentId = request.DepartmentId, Role = role };
+        var user = new UserAccount { Username = username, CompanyEmail = email, FullName = fullName, DepartmentId = request.DepartmentId, Role = role, CanSign = role == UserRole.BoardMember };
         var created = await users.CreateAsync(user, request.Password);
         if (!created.Succeeded) throw new IdentityFailure(400, "VALIDATION");
         repository.AddAdminAudit("USER_CREATED", actorId, user.UserId, ip, Now, null, user.Status.ToString(), null,
@@ -232,8 +233,9 @@ public sealed class IdentityService(IIdentityRepository repository, UserManager<
         var user = await repository.FindUser(userId, ct, tracked: true) ?? throw new IdentityFailure(404, "NOT_FOUND");
         if (user.Status != UserStatus.Disabled) throw new IdentityFailure(409, "NOT_SUSPENDED");
         await ValidateAssignment(role, request.DepartmentId, ct);
+        if (role == UserRole.BoardMember && await repository.HasOtherDirector(userId, ct)) throw new IdentityFailure(409, "DIRECTOR_EXISTS");
         var before = new { role = IdentityCodes.RoleCodes[user.Role], departmentId = user.DepartmentId };
-        user.Status = UserStatus.Active; user.DepartmentId = request.DepartmentId; user.Role = role;
+        user.Status = UserStatus.Active; user.DepartmentId = request.DepartmentId; user.Role = role; user.CanSign = role == UserRole.BoardMember;
         user.LockedUntil = null; user.FailedLoginCount = 0;
         repository.AddAdminAudit("USER_REACTIVATED", actorId, userId, ip, Now, UserStatus.Disabled.ToString(), user.Status.ToString(), reason,
             new { role = IdentityCodes.RoleCodes[role], departmentId = request.DepartmentId }, before);
@@ -255,12 +257,13 @@ public sealed class IdentityService(IIdentityRepository repository, UserManager<
         await repository.LockAdministration(ct); await repository.LockUser(userId, ct);
         var user = await repository.FindUser(userId, ct, tracked: true) ?? throw new IdentityFailure(404, "NOT_FOUND");
         await ValidateAssignment(role, request.DepartmentId, ct);
+        if (role == UserRole.BoardMember && status != UserStatus.Disabled && await repository.HasOtherDirector(userId, ct)) throw new IdentityFailure(409, "DIRECTOR_EXISTS");
         if (actorId == userId && (role != user.Role || status != user.Status || request.DepartmentId != user.DepartmentId)) throw new IdentityFailure(409, "SELF_ADMIN_CHANGE");
         if (user.Role == UserRole.SystemAdmin && user.Status == UserStatus.Active && (role != UserRole.SystemAdmin || status != UserStatus.Active)
             && !await repository.HasOtherActiveAdministrator(userId, ct)) throw new IdentityFailure(409, "LAST_ADMIN");
         if (role != user.Role || status != user.Status || request.DepartmentId != user.DepartmentId) await repository.RevokeSessions(userId, status == UserStatus.Disabled ? "disabled" : "permissions-changed", ct);
         if (status == UserStatus.Disabled) await repository.InvalidatePasswordRecovery(userId, ct);
-        user.FullName = request.FullName.Trim(); user.DepartmentId = request.DepartmentId; user.Role = role; user.Status = status;
+        user.FullName = request.FullName.Trim(); user.DepartmentId = request.DepartmentId; user.Role = role; user.Status = status; user.CanSign = role == UserRole.BoardMember;
         user.LockedUntil = null; user.FailedLoginCount = 0;
         await repository.SaveChanges(ct); await transaction.CommitAsync(ct);
         log.LogInformation("USER_UPDATED {ActorId} {UserId}", actorId, userId);

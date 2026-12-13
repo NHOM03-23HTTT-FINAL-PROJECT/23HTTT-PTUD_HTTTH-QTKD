@@ -20,8 +20,8 @@ public static class ExitScenarioSeeder
             ?? throw new InvalidOperationException("Cần tài khoản demo.sales hiện có; không tự tạo hoặc đổi mật khẩu.");
         var operations = await db.UserAccounts.SingleOrDefaultAsync(u => u.Username == "demo.operations", ct)
             ?? throw new InvalidOperationException("Cần tài khoản demo.operations hiện có.");
-        var signer = await db.UserAccounts.SingleOrDefaultAsync(u => u.Username == "demo.board", ct)
-            ?? throw new InvalidOperationException("Cần tài khoản demo.board hiện có.");
+        var signer = await db.UserAccounts.SingleOrDefaultAsync(u => u.Username == "demo.board.chair", ct)
+            ?? throw new InvalidOperationException("Cần tài khoản demo.board.chair hiện có.");
         var customer = await db.Set<Customer>().Where(c => c.Status == ActiveStatus.Active && c.AccountManagerId == sales.UserId)
             .OrderBy(c => c.CustomerCode).FirstOrDefaultAsync(ct)
             ?? throw new InvalidOperationException("Cần khách hàng Active do demo.sales phụ trách.");

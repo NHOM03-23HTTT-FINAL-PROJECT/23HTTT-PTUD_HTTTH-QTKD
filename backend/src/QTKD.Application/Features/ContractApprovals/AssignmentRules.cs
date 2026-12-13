@@ -2,12 +2,11 @@ namespace QTKD.Application.Features.ContractApprovals;
 
 public static class AssignmentRules
 {
-    public static readonly IReadOnlyList<string> StepKeys = ["legal", "board"];
+    public static readonly IReadOnlyList<string> StepKeys = ["legal"];
 
     public static IReadOnlyList<string> StepRoles(string step) => step switch
     {
         "legal" => ["LegalStaff", "LegalManager"],
-        "board" => ["BoardMember", "BoardChair"],
         _ => throw new ReviewFailure(400, "VALIDATION"),
     };
 

@@ -74,7 +74,6 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView }: Payme
 
   if (statement.status === 'Submitted' && latestRound) {
     const step1 = latestRound.steps.find((s) => s.order === 1);
-    const step2 = latestRound.steps.find((s) => s.order === 2);
 
     if (readOnlyApproverView) {
       return (
@@ -91,16 +90,6 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView }: Payme
       return (
         <Alert tone="warning" title="Cảnh báo: Dữ liệu nguồn thay đổi / Có yêu cầu đang chờ duyệt (A5, E8.3, E9.2)">
           {approval.decisionWarnings.map((w) => w.message).join(' ')}
-        </Alert>
-      );
-    }
-
-    // Frame 05.7: Step 1 approved, Step 2 waiting for Board assignment (A10)
-    if (step1?.state === 'Approved' && step2?.state === 'WaitingAssignment') {
-      return (
-        <Alert tone="info" title="Đã duyệt bước Duyệt kế toán · Chờ phân công bước Phê duyệt (A10)">
-          {step1.assigneeName ?? 'Người duyệt bước 1'} đã duyệt bước 1
-          {step1.decidedAt ? ` lúc ${formatDateTime(step1.decidedAt)}` : ''}. Bước Phê duyệt đã chuyển sang Chờ phân công và thông báo Giám đốc chỉ định người duyệt (SYS-PAY-16); bảng giữ trạng thái Trình duyệt.
         </Alert>
       );
     }
@@ -269,7 +258,7 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
       if (outcome.result === 'step1-approved') {
         showToast({
           title: 'Đã duyệt bước Duyệt kế toán',
-          description: `${statement.code} chuyển bước Phê duyệt sang chờ Giám đốc phân công.`,
+          description: `${statement.code} chuyển Giám đốc phê duyệt.`,
         });
       } else if (outcome.result === 'approved') {
         showToast({

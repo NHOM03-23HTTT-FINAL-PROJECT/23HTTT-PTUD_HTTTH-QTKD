@@ -29,8 +29,8 @@ export async function browserCheck({ repo, apiPort, uiPort, priceCode, documentC
       });
       const source = users[index];
       const user = { id: source.user_account_id, username: source.username, email: source.company_email, fullName: source.full_name,
-        department: role === 'TGD' ? 'BGD' : 'KD', roles: [role], mustChangePassword: false,
-        permissions: ['contracts.view', 'approvals.track', ...(role === 'NV_KD' ? ['contracts.create'] : ['approvals.approve']), ...(role === 'TGD' ? ['approvals.assign'] : [])] };
+        department: role === 'GD' ? 'BGD' : 'KD', roles: [role], mustChangePassword: false,
+        permissions: ['contracts.view', 'approvals.track', ...(role === 'NV_KD' ? ['contracts.create'] : ['approvals.approve'])] };
       await page.addInitScript(({ id }) => sessionStorage.setItem('qtkd.session', JSON.stringify({ userId: id, signedInAt: new Date().toISOString(), lastActiveAt: Date.now() })), { id: user.id });
       await page.route('**/src/features/auth/api/authApi.ts*', route => route.fulfill({ contentType: 'text/javascript', body: `
         import { configureContractTokenProvider } from '/src/features/contracts/api/contractHttp.ts';
@@ -73,12 +73,8 @@ export async function browserCheck({ repo, apiPort, uiPort, priceCode, documentC
     await manager.screenshot({ path: screenshot.replace('.png', '-review.png'), fullPage: true });
     await salesDecision.click();
     await manager.getByText('Đã phê duyệt bước 1 và chuyển Ban Giám đốc', { exact: true }).waitFor();
-    const board = await pageFor(2, 'TGD');
+    const board = await pageFor(2, 'GD');
     await board.goto(`${origin}/bang-gia/${priceCode}`);
-    await board.getByRole('button', { name: 'Phân công người duyệt BGĐ' }).click();
-    await board.getByLabel('Người được giao').selectOption(users[2].user_account_id);
-    await board.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-    await board.getByRole('alertdialog').waitFor({ state: 'hidden' });
     await board.getByLabel('Ý kiến phê duyệt').fill('UI board approval');
     await board.getByRole('button', { name: 'Phê duyệt', exact: true }).click();
     await board.getByText('Đã duyệt nội bộ', { exact: true }).waitFor();

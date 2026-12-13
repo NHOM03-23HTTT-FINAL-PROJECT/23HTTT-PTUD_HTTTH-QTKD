@@ -57,7 +57,7 @@ export function PaymentLookupPage() {
   return <div className="sprint-page">
     <WorkflowHeader parent={ROUTES.payments} section="Thanh toán" title="Tra cứu bảng thanh toán"
       subtitle="Tìm theo hợp đồng và kỳ tính phí, xem tiến độ phê duyệt và ký."
-      actions={user?.primaryRole.code === 'NV_KTOAN' || user?.primaryRole.code === 'TGD'
+      actions={user?.primaryRole.code === 'NV_KTOAN'
         ? <ButtonLink to={ROUTES.paymentAssignments} variant="secondary">Bảng chờ phân công</ButtonLink> : undefined} />
     <WorkflowCard title="Bộ lọc">
       <form className="sprint-stack sprint-payment-filter" key={currentFilters} role="search" onSubmit={search}>

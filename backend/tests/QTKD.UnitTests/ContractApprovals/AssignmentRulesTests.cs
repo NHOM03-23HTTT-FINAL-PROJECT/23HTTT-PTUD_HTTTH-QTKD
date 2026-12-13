@@ -23,13 +23,14 @@ public sealed class AssignmentRulesTests
         var document = Document("KD", ("pending-accept", null, true), ("waiting", null, true), ("waiting", null, true));
         Assert.Empty(AssignmentRules.ManagedSteps(document, new HashSet<string> { "KD" }, RoleDepartments));
         Assert.Equal(["legal"], AssignmentRules.ManagedSteps(document, new HashSet<string> { "PC" }, RoleDepartments));
-        Assert.Equal(["board"], AssignmentRules.ManagedSteps(document, new HashSet<string> { "BGD" }, RoleDepartments));
+        Assert.Empty(AssignmentRules.ManagedSteps(document, new HashSet<string> { "BGD" }, RoleDepartments));
     }
 
     [Fact]
-    public void Sales_step_has_no_assignment_roles_and_cannot_be_assigned()
+    public void Sales_and_board_steps_have_no_assignment_roles_and_cannot_be_assigned()
     {
-        Assert.Equal("VALIDATION", Assert.Throws<ReviewFailure>(() => AssignmentRules.StepRoles("sales")).Code);
+        foreach (var step in new[] { "sales", "board" })
+            Assert.Equal("VALIDATION", Assert.Throws<ReviewFailure>(() => AssignmentRules.StepRoles(step)).Code);
         var document = Document("KD", ("waiting", null, true), ("unassigned", null, false), ("unassigned", null, false));
         Assert.False(AssignmentRules.CanAssign(document, document.Steps[0]));
     }
@@ -56,7 +57,8 @@ public sealed class AssignmentRulesTests
         Assert.False(AssignmentRules.CanAssign(ready with { RoundResult = "rejected" }, ready.Steps[1]));
         Assert.False(AssignmentRules.CanAssign(ready with { Version = 2 }, ready.Steps[1]));
         var board = Document("KD", ("done", "approve", true), ("done", "approve", true), ("unassigned", null, false));
-        Assert.True(AssignmentRules.ActivatesOnAssign(board, board.Steps[2]));
+        Assert.False(AssignmentRules.CanAssign(board, board.Steps[2]));
+        Assert.True(AssignmentRules.ActivatesOnAssign(ready, ready.Steps[1]));
         Assert.Equal("Pending", AssignmentRules.StatusAfterAssign(true));
     }
 
@@ -64,7 +66,6 @@ public sealed class AssignmentRulesTests
     [InlineData("legal", "NV_PC", true)]
     [InlineData("legal", "TP_PC", true)]
     [InlineData("board", "GD", true)]
-    [InlineData("board", "TGD", true)]
     [InlineData("legal", "GD", false)]
     [InlineData("board", "TP_PC", false)]
     public void Department_managers_review_their_own_step_like_staff(string step, string role, bool allowed)
@@ -73,6 +74,5 @@ public sealed class AssignmentRulesTests
         var actorId = document.Steps.Single(s => s.Key == step).AssigneeId!.Value;
         var actor = new ReviewActor(actorId, role, step == "legal" ? "PC" : "BGD", ContractApprovalService.Permission(step));
         Assert.Equal(allowed, ContractApprovalService.InScope(actor, document));
-        Assert.Contains(step == "legal" ? "LegalManager" : "BoardChair", AssignmentRules.StepRoles(step));
     }
 }

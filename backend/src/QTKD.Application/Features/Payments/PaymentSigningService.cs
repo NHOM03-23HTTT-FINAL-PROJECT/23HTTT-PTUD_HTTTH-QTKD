@@ -93,7 +93,7 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
         repository.WithLock(id, async statement =>
         {
             var run = await RequireRun(id, sessionId, ct);
-            if (actor.Role != "BoardChair" || run.Session.CompanySignerId != actor.Id ||
+            if (actor.Role != "BoardMember" || run.Session.CompanySignerId != actor.Id ||
                 (await repository.Director(ct))?.Id != actor.Id)
                 throw new BusinessException("FORBIDDEN", 403);
             if (run.Session.CompanySignedAt.HasValue && run.Session.Status is SigningStatus.Signing or SigningStatus.Succeeded)

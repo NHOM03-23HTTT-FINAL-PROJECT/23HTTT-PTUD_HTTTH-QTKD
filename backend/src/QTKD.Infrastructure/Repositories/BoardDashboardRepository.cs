@@ -57,28 +57,10 @@ public sealed class BoardDashboardRepository(QtkdDbContext db) : IBoardDashboard
             WHERE q.status = 'pending-board' AND q.board_assignee_id = {member}
             """).ToListAsync(ct);
 
-    public async Task<IReadOnlyList<BoardWaitingRow>> WaitingAsync(Guid member, bool chair, CancellationToken ct) =>
+    public async Task<IReadOnlyList<BoardWaitingRow>> WaitingAsync(Guid member, CancellationToken ct) =>
         await db.Database.SqlQuery<BoardWaitingRow>($"""
-            WITH cur AS (
-              SELECT r.contract_id, r.price_list_id, s.step_name, s.step_order, s.step_status::text AS state, u.full_name AS person,
-                     coalesce(s.assigned_at, prev.decided_at, r.submitted_at) AS since
-              FROM qtkd.approval_round r
-              JOIN LATERAL (SELECT x.* FROM qtkd.approval_step x WHERE x.approval_round_id = r.approval_round_id
-                            AND x.step_status NOT IN ('Completed', 'Skipped') ORDER BY x.step_order LIMIT 1) s ON true
-              LEFT JOIN LATERAL (SELECT max(p.decided_at) AS decided_at FROM qtkd.approval_step p WHERE p.approval_round_id = r.approval_round_id) prev ON true
-              LEFT JOIN qtkd.user_account u ON u.user_account_id = s.assignee_id
-              WHERE r.result = 'Running' AND (s.assignee_id IS NULL OR ({chair} AND s.assignee_id <> {member})))
-            SELECT 'Step' AS "Kind", c.document_type::text AS "RecordType", c.contract_id AS "Id", c.contract_code AS "Code",
-                   cu.customer_name AS "Customer", c.contract_value AS "Value", cur.state AS "State", cur.person AS "Person", cur.since AS "Since"
-            FROM cur JOIN qtkd.contract c ON c.contract_id = cur.contract_id JOIN qtkd.customer cu ON cu.customer_id = c.customer_id
-            WHERE cur.step_name = 'Phê duyệt' AND c.status IN ('Submitted', 'UnderReview')
-            UNION ALL
-            SELECT 'Step', 'PriceList', p.price_list_id, p.price_list_code, cu.customer_name, 0, cur.state, cur.person, cur.since
-            FROM cur JOIN qtkd.price_list p ON p.price_list_id = cur.price_list_id
-            JOIN qtkd.contract c ON c.contract_id = p.contract_id JOIN qtkd.customer cu ON cu.customer_id = c.customer_id
-            WHERE cur.step_order = 2 AND p.status IN ('Submitted', 'UnderReview')
-            UNION ALL
-            SELECT 'Signing', c.document_type::text, c.contract_id, c.contract_code, cu.customer_name, c.contract_value, 'Completed', o.full_name, approved.at
+            SELECT c.document_type::text AS "RecordType", c.contract_id AS "Id", c.contract_code AS "Code", cu.customer_name AS "Customer",
+                   c.contract_value AS "Value", o.full_name AS "Person", approved.at AS "Since"
             FROM qtkd.contract c JOIN qtkd.customer cu ON cu.customer_id = c.customer_id JOIN qtkd.user_account o ON o.user_account_id = c.owner_id
             JOIN LATERAL (
               SELECT max(s.decided_at) AS at FROM qtkd.approval_round r JOIN qtkd.approval_step s ON s.approval_round_id = r.approval_round_id

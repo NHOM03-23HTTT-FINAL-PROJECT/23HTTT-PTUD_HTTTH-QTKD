@@ -18,6 +18,7 @@ const ERRORS: Record<string, string> = {
   DUPLICATE_USERNAME: 'Tên đăng nhập đã được dùng, kể cả bởi tài khoản đã vô hiệu hóa. Nếu nhân sự đã có tài khoản bị vô hiệu hóa, hãy kích hoạt lại tài khoản đó.',
   DUPLICATE_EMAIL: 'Email đã được dùng, kể cả bởi tài khoản đã vô hiệu hóa. Nếu nhân sự đã có tài khoản bị vô hiệu hóa, hãy kích hoạt lại tài khoản đó.',
   INVALID_ROLE_DEPARTMENT: 'Vai trò không thuộc phòng ban đã chọn.',
+  DIRECTOR_EXISTS: 'Hệ thống chỉ có một tài khoản Giám đốc. Vô hiệu hóa tài khoản Giám đốc hiện tại trước.',
   WEAK_PASSWORD: 'Mật khẩu tạm chưa đáp ứng chính sách mật khẩu.',
   REASON_REQUIRED: 'Nhập lý do.',
   SELF_SUSPEND: 'Không thể vô hiệu hóa tài khoản đang đăng nhập.',

@@ -161,7 +161,7 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
             if (round.RecordVersion != d.List.Version) throw new BusinessException("VERSION_MISMATCH");
             var step = steps.SingleOrDefault(s => s.StepId == request.StepId) ?? throw new BusinessException("NOT_FOUND", 404);
             if (step.AssigneeId != actor.Id || !await repository.CanApproveAsync(actor, ct) ||
-                (step.StepOrder == 1 ? actor.Role != "SalesManager" || actor.ManagedDepartmentId != d.Contract.OwningDepartmentId : actor.Role is not ("BoardMember" or "BoardChair")))
+                (step.StepOrder == 1 ? actor.Role != "SalesManager" || actor.ManagedDepartmentId != d.Contract.OwningDepartmentId : actor.Role is not "BoardMember"))
                 throw new BusinessException("NOT_ASSIGNEE", 403);
             if (request.Action is not ("approve" or "revision" or "reject")) throw new BusinessException("VALIDATION", 422);
             var comment = Text(request.Comment);
@@ -183,7 +183,10 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
             foreach (var s in steps.Where(s => s.StepId != step.StepId && s.Decision == null))
             {
                 var task = next.Tasks.Single(t => t.Id == s.StepId);
-                s.StepStatus = task.State == "stopped" ? ApprovalStepStatus.Skipped : task.State == "reviewing" ? ApprovalStepStatus.Pending : ApprovalStepStatus.NotStarted;
+                s.StepStatus = task.State == "stopped" ? ApprovalStepStatus.Skipped : ApprovalStepStatus.Pending;
+                if (s.StepStatus != ApprovalStepStatus.Pending) continue;
+                s.AssigneeId ??= await repository.DirectorAsync(ct); s.AssignedAt ??= Now;
+                repository.Notify(s.AssigneeId.Value, d.List.PriceListId, $"Bạn được giao phê duyệt bảng giá {code}.");
             }
             await repository.SaveAsync(ct);
             if (next.Result != "in-progress")
@@ -194,28 +197,7 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
                 if (next.Result == "completed") d.List.ApprovedAt = Now;
                 repository.Notify(round.SubmittedBy, d.List.PriceListId, $"Bảng giá {code}: {d.List.Status}. {comment}");
             }
-            else
-            {
-                foreach (var candidate in await repository.AssignmentManagersAsync(ct))
-                    repository.Notify(candidate.Id, d.List.PriceListId, $"Bảng giá {code} chờ Ban Giám đốc phân công người duyệt.");
-            }
             repository.Audit(actor, d.List, "PRICE_" + request.Action.ToUpperInvariant(), before, new { roundId = round.RoundId, stepId = step.StepId }, comment);
-        }, ct);
-
-    public Task<JsonObject> Assign(Actor actor, string code, PriceAssignRequest request, string key, CancellationToken ct) =>
-        Write(actor, code, "assign", key, request, async d =>
-        {
-            Version(d, request.BaseVersion); var round = Running(d, request.RoundId); var steps = Steps(d, round.RoundId);
-            if (!await repository.CanAssignAsync(actor, ct)) throw new BusinessException("FORBIDDEN", 403);
-            if (round.RecordVersion != d.List.Version) throw new BusinessException("VERSION_MISMATCH");
-            var step = steps.SingleOrDefault(s => s.StepId == request.StepId && s.StepOrder == 2) ?? throw new BusinessException("NOT_FOUND", 404);
-            if (step.AssigneeId != null || step.StepStatus != ApprovalStepStatus.NotStarted || steps.Where(s => s.StepOrder < step.StepOrder).Any(s => s.Decision != ApprovalDecision.Approve))
-                throw new BusinessException("ASSIGNMENT_IMMUTABLE");
-            if (!(await repository.CandidatesAsync(ct)).Any(c => c.Id == request.AssigneeId) || request.AssigneeId == d.List.OwnerId)
-                throw new BusinessException("INVALID_ASSIGNEE", 422);
-            step.AssigneeId = request.AssigneeId; step.AssignedBy = actor.Id; step.AssignedAt = Now; step.StepStatus = ApprovalStepStatus.Pending;
-            repository.Notify(request.AssigneeId, d.List.PriceListId, $"Bạn được giao phê duyệt bảng giá {code}.");
-            repository.Audit(actor, d.List, "PRICE_APPROVER_ASSIGNED", d.List.Status.ToString(), new { roundId = round.RoundId, stepId = step.StepId, request.AssigneeId }, null);
         }, ct);
 
     private async Task<object> View(Actor actor, PriceApprovalData d, CancellationToken ct)
@@ -225,15 +207,12 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
         var current = d.Rounds.LastOrDefault(r => r.Result == ApprovalResult.Running);
         var steps = current == null ? [] : Steps(d, current.RoundId);
         var first = steps.FirstOrDefault(s => s.Decision == null && s.StepStatus != ApprovalStepStatus.Skipped);
-        var canAssign = first?.StepOrder == 2 && first.AssigneeId == null && await repository.CanAssignAsync(actor, ct);
         return new
         {
             code = d.List.PriceListCode, status = d.List.Status.ToString(), version = d.List.Version, asOf = Now,
             canSubmit = actor.IsSalesStaff && actor.Id == d.List.OwnerId && d.List.Status is PriceListStatus.Draft or PriceListStatus.RevisionRequested or PriceListStatus.Rejected,
             canWithdraw = current?.SubmittedBy == actor.Id && d.List.Status == PriceListStatus.Submitted && first?.StepOrder == 1 && first.AcceptedAt == null,
-            canDecide = first?.AssigneeId == actor.Id && await repository.CanApproveAsync(actor, ct), canAssign,
-            candidates = canAssign ? await repository.CandidatesAsync(ct) : [],
-            assignmentManagers = first?.StepOrder == 2 && first.AssigneeId == null ? await repository.AssignmentManagersAsync(ct) : [],
+            canDecide = first?.AssigneeId == actor.Id && await repository.CanApproveAsync(actor, ct),
             rounds = d.Rounds.OrderByDescending(r => r.RoundNo).Select(r => new
             {
                 id = r.RoundId, no = r.RoundNo, version = r.RecordVersion, result = r.Result.ToString(), r.SubmittedBy, submittedByName = Name(r.SubmittedBy), r.SubmittedAt, r.EndedAt, r.EndReason,

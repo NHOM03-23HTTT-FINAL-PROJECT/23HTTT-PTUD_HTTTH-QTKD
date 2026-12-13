@@ -181,7 +181,7 @@ public sealed class PaymentRevisionRepository(QtkdDbContext db, IHttpContextAcce
     }
 
     private Task<List<Guid>> Board(CancellationToken ct) =>
-        db.UserAccounts.Where(u => (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair) && u.Status == UserStatus.Active)
+        db.UserAccounts.Where(u => u.Role == UserRole.BoardMember && u.Status == UserStatus.Active)
             .Select(u => u.UserId).ToListAsync(ct);
 
     private Task<List<Guid>> OpenStepAssignees(Guid statementId, CancellationToken ct)

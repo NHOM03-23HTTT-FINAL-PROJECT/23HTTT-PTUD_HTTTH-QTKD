@@ -46,13 +46,7 @@ public partial class ContractRepository
                        where d.DepartmentId == departmentId && u.DepartmentId == d.DepartmentId && u.Role == UserRole.SalesManager && u.Status == UserStatus.Active && !u.MustChangePassword &&
                            db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.approve")
                        select (Guid?)u.UserId).FirstOrDefaultAsync(ct),
-        Board = await (from u in Users
-                       where (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair) && u.Status == UserStatus.Active && !u.MustChangePassword &&
-                           db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.approve") &&
-                           db.Set<RoleDefinition>().Any(r => r.Code == u.Role && db.Departments.Any(d => d.DepartmentId == u.DepartmentId && d.Code == r.DepartmentCode)) &&
-                           db.Set<Department>().Any(d => d.ManagerId == u.UserId && d.DepartmentId == u.DepartmentId)
-                       orderby u.UserId
-                       select (Guid?)u.UserId).FirstOrDefaultAsync(ct)
+        Board = await db.Directors().Select(u => (Guid?)u.UserId).SingleOrDefaultAsync(ct)
     };
 
     public async Task AddCancellationAsync(ContractRecord current, Actor actor, string party, string reason, Guid sales, Guid? board, CancellationToken ct)

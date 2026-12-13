@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
@@ -8,7 +7,6 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { Alert } from '@/components/feedback/Alert';
 import { ApprovalTimeline } from '@/components/feedback/ApprovalTimeline';
 import { TextAreaField } from '@/components/form/TextAreaField';
-import { SelectField } from '@/components/form/SelectField';
 import { Icon } from '@/components/icon/Icon';
 import { documentRequest } from '@/features/contracts/api/documentApi';
 import { ApiError, json } from '@/features/contracts/api/contractHttp';
@@ -25,8 +23,7 @@ type Round = { id: string; no: number; version: number; result: string; submitte
   steps: Step[]; snapshot: { priceList?: PriceListDetail; confirmation?: { id: string; documentName: string }; basis?: {
     original?: { code: string; effectiveFrom: string; effectiveTo: string; lines: PriceListDetail['lines'] };
     appendix?: { code: string; attachments: { id: string; fileName: string }[] } } } };
-type Progress = { code: string; status: string; version: number; asOf: string; canSubmit: boolean; canWithdraw: boolean; canDecide: boolean; canAssign: boolean;
-  candidates: { id: string; name: string }[]; assignmentManagers: { id: string; name: string }[]; rounds: Round[] };
+type Progress = { code: string; status: string; version: number; asOf: string; canSubmit: boolean; canWithdraw: boolean; canDecide: boolean; rounds: Round[] };
 type PriceSubmitPreview = {
   version: number;
   roundNo: number;
@@ -35,11 +32,11 @@ type PriceSubmitPreview = {
 };
 const DECISIONS = ['approve', 'revision', 'reject'] as const;
 type Decision = typeof DECISIONS[number];
-type ModalAction = 'submit' | 'withdraw' | 'assign';
+type ModalAction = 'submit' | 'withdraw';
 type Action = ModalAction | Decision;
 const LABEL: Record<string, string> = { Running: 'Đang xử lý', Completed: 'Đã phê duyệt', RevisionRequested: 'Yêu cầu chỉnh sửa', Rejected: 'Bị từ chối', Withdrawn: 'Đã kết thúc',
   Pending: 'Chờ xử lý', NotStarted: 'Chưa đến lượt', Reviewing: 'Đang xem xét', Skipped: 'Đã đóng', Approve: 'Phê duyệt', Reject: 'Từ chối', RequestRevision: 'Yêu cầu chỉnh sửa' };
-const ACTION: Record<Action, string> = { submit: 'Trình duyệt', withdraw: 'Rút bảng giá', approve: 'Phê duyệt', revision: 'Yêu cầu chỉnh sửa', reject: 'Từ chối', assign: 'Phân công Ban Giám đốc' };
+const ACTION: Record<Action, string> = { submit: 'Trình duyệt', withdraw: 'Rút bảng giá', approve: 'Phê duyệt', revision: 'Yêu cầu chỉnh sửa', reject: 'Từ chối' };
 const DECISION_HINT: Record<Decision, string> = {
   approve: 'Ghi nhận kết quả tại bước hiện tại.',
   revision: 'Trả bảng giá để chỉnh sửa.',
@@ -48,22 +45,18 @@ const DECISION_HINT: Record<Decision, string> = {
 // Stored snapshots may lack dates, which formatDate cannot render.
 const snapshotDate = (value?: string | null) => value ? formatDate(value) : '—';
 
-function priceStep(step: Step, round: Round, managers: Progress['assignmentManagers']) {
-  const needsAssignment = round.result === 'Running' && !step.assigneeId
-    && step.order === 2 && round.steps.some(previous => previous.order === 1 && previous.decision === 'Approve');
+function priceStep(step: Step) {
   const state = step.decision === 'Approve' || step.status === 'Completed' && !step.decision ? 'done'
     : step.decision ? 'stopped'
       : step.status === 'Skipped' ? 'skipped'
-        : needsAssignment ? 'unassigned'
-          : step.status === 'Reviewing' ? 'reviewing'
-            : step.status === 'Pending' ? 'pending-accept' : 'waiting';
-  const label = step.decision ? LABEL[step.decision] ?? step.decision
-    : needsAssignment ? 'Chờ phân công' : LABEL[step.status] ?? step.status;
+        : step.status === 'Reviewing' ? 'reviewing'
+          : step.status === 'Pending' ? 'pending-accept' : 'waiting';
+  const label = step.decision ? LABEL[step.decision] ?? step.decision : LABEL[step.status] ?? step.status;
   const tone = state === 'done' ? 'success' : step.decision === 'Reject' ? 'danger'
-    : state === 'unassigned' || state === 'stopped' ? 'warning'
+    : state === 'stopped' ? 'warning'
       : state === 'reviewing' || state === 'pending-accept' ? 'accent' : 'neutral';
   const at = step.decidedAt ?? step.assignedAt;
-  const meta = step.assigneeName ?? (needsAssignment ? managers.map(manager => manager.name).join(', ') : undefined);
+  const meta = step.assigneeName ?? undefined;
   return { id: step.id, label: step.name, state, badge: { label, tone }, meta, time: at ? { value: at, label: formatDateTime(at) } : undefined } as const;
 }
 export function approvalError(error: unknown): string {
@@ -78,7 +71,7 @@ export function approvalError(error: unknown): string {
     CONFLICT: 'Dữ liệu đã thay đổi. Tải lại trước khi thao tác.', PRICE_LIST_STATUS: 'Trạng thái bảng giá không còn cho phép thao tác này.',
     PRICE_DATES_INVALID: 'Thời gian hiệu lực không hợp lệ hoặc vượt thời hạn hợp đồng.', PRICE_LINES_INVALID: 'Dòng giá, dịch vụ hoặc khu vực không còn hợp lệ.',
     CONTRACT_STATUS: 'Hợp đồng không còn đủ điều kiện xử lý bảng giá.', CUSTOMER_SUSPENDED: 'Khách hàng đang tạm ngưng.',
-    INVALID_ASSIGNEE: 'Người được chọn không còn đủ quyền duyệt.', FORBIDDEN: 'Bạn không có quyền thực hiện thao tác.',
+    DIRECTOR_REQUIRED: 'Chưa có tài khoản Giám đốc đang hoạt động để nhận hồ sơ. Liên hệ Quản trị hệ thống.', FORBIDDEN: 'Bạn không có quyền thực hiện thao tác.',
     APPENDIX_NOT_APPROVED: 'Phụ lục căn cứ chưa được phê duyệt.', IDEMPOTENCY_CONFLICT: 'Yêu cầu trước dùng cùng mã nhưng khác nội dung. Tải lại để kiểm tra.',
   };
   return error instanceof ApiError ? messages[error.code] ?? 'Chưa hoàn tất thao tác. Kiểm tra dữ liệu và thử lại.' : 'Không kết nối được máy chủ.';
@@ -109,7 +102,6 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
   const [decisionError, setDecisionError] = useState('');
   const [notice, setNotice] = useState('');
   const [comment, setComment] = useState('');
-  const [assignee, setAssignee] = useState('');
   const [busy, setBusy] = useState(false);
   const keys = useRef(new Map<string, string>());
   const lock = useRef(false);
@@ -138,14 +130,6 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
     });
     return () => controller.abort();
   }, [action, code, price.version, previewRetry]);
-  const [params, setParams] = useSearchParams();
-  // Liên kết từ dashboard (?action=assign) mở thẳng hộp thoại phân công khi người dùng có quyền.
-  useEffect(() => {
-    if (params.get('action') !== 'assign' || !data) return;
-    if (data.canAssign) open('assign');
-    setParams((p) => { p.delete('action'); return p; }, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params, data]);
   const handled = useRef(submitRequest);
   useEffect(() => {
     if (submitRequest === handled.current || !data) return;
@@ -154,7 +138,7 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
     else setError('Bảng giá hiện tại chưa đủ điều kiện trình duyệt. Hãy tải lại và kiểm tra trạng thái.');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submitRequest, data]);
-  function open(next: ModalAction) { setAction(next); setPreview(null); setComment(''); setAssignee(''); setError(''); setConflicts([]); }
+  function open(next: ModalAction) { setAction(next); setPreview(null); setComment(''); setError(''); setConflicts([]); }
   const round = data?.rounds.find(r => r.result === 'Running');
   const step = round?.steps.find(s => s.decision === null && s.status !== 'Skipped');
   async function save(next: Action, note: string, inline = false) {
@@ -164,27 +148,25 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
     const reportError = inline ? setDecisionError : setError;
     if (version !== price.version) { reportError('Bản nội dung đã thay đổi. Hãy tải lại bảng giá và kiểm tra trước khi xác nhận.'); return; }
     if ((next === 'withdraw' || inline) && !note.trim()) { reportError('Nhập ý kiến hoặc lý do.'); return; }
-    if (next === 'assign' && !assignee) { reportError('Chọn người được giao.'); return; }
     const payload = next === 'submit' && preview ? {
       baseVersion: version,
       expected: { roundNo: preview.roundNo, firstApproverId: preview.firstApprover.id, confirmationId: preview.confirmation.id },
     } : {
       baseVersion: version, roundId: round?.id,
-      ...(next === 'withdraw' ? { reason: note.trim() } : next === 'assign' ? { stepId: step?.id, assigneeId: assignee }
+      ...(next === 'withdraw' ? { reason: note.trim() }
         : { stepId: step?.id, action: next, comment: note.trim() }),
     };
     const body = json(payload); const fingerprint = next + body;
     let key = keys.current.get(fingerprint); if (!key) { key = crypto.randomUUID(); keys.current.set(fingerprint, key); }
-    const path = next === 'submit' || next === 'withdraw' || next === 'assign' ? next : 'decisions';
+    const path = next === 'submit' || next === 'withdraw' ? next : 'decisions';
     lock.current = true; setBusy(true); reportError(''); setConflicts([]); setNotice('');
     try {
       await documentRequest(`/price-lists/${encodeURIComponent(code)}/approval/${path}`, { method: 'POST', body, headers: { 'Idempotency-Key': key } });
       keys.current.clear(); setAction(null); setDecisionNote(''); setDecision('approve'); setRevision(n => n + 1);
       setNotice(next === 'submit' ? `Đã trình duyệt bảng giá ${code}`
         : next === 'withdraw' ? `Đã rút bảng giá ${code}`
-          : next === 'assign' ? 'Đã phân công người duyệt Ban Giám đốc'
-            : next === 'approve' && step?.order === 1 ? 'Đã phê duyệt bước 1 và chuyển Ban Giám đốc'
-              : next === 'approve' ? 'Đã duyệt nội bộ' : `Đã ghi nhận ${ACTION[next].toLocaleLowerCase('vi')}`);
+          : next === 'approve' && step?.order === 1 ? 'Đã phê duyệt bước 1 và chuyển Ban Giám đốc'
+            : next === 'approve' ? 'Đã duyệt nội bộ' : `Đã ghi nhận ${ACTION[next].toLocaleLowerCase('vi')}`);
       try { await onChanged(); } catch { setError('Quyết định đã lưu. Tải lại trang để xem trạng thái mới nhất.'); }
     } catch (e) {
       reportError(approvalError(e));
@@ -200,7 +182,6 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
   const readyToSubmit = preview?.version === price.version;
   const actionButtons = <>
     {data?.canWithdraw && <Button variant="secondary" disabled={busy} onClick={() => open('withdraw')}>Rút bảng giá</Button>}
-    {data?.canAssign && <Button disabled={busy} onClick={() => open('assign')}>Phân công người duyệt BGĐ</Button>}
   </>;
   return <>
     {actionTarget && createPortal(actionButtons, actionTarget)}
@@ -230,7 +211,7 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
         <div className="price-progress__heading"><strong>Quy trình phê duyệt</strong>
           <span>{latest.steps.filter(step => step.decision === 'Approve' || step.status === 'Completed' && !step.decision).length}/{latest.steps.length} bước hoàn tất</span>
         </div>
-        <RoundSteps round={latest} managers={data.assignmentManagers} />
+        <RoundSteps round={latest} />
       </div>
       <details className="price-progress__disclosure">
         <summary><Icon name="file" size={16} /><strong>Nội dung đã trình</strong><span>Phiên bản {latest.version}</span><Icon name="chevron" size={16} /></summary>
@@ -244,7 +225,7 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
           <RoundFacts round={roundHistory} history />
           {roundHistory.endReason && <p>{roundHistory.endReason === 'RequesterWithdrawal' ? 'Đã rút bảng giá.' : roundHistory.endReason === 'DocumentCancelled' ? 'Bảng giá đã hủy.' : roundHistory.endReason}</p>}
           <h3>Kết quả xử lý</h3>
-          <RoundSteps round={roundHistory} managers={data.assignmentManagers} history />
+          <RoundSteps round={roundHistory} history />
           <Button variant="ghost" onClick={() => { setError(''); setSnapshotRound(roundHistory); }}>Xem nội dung đã trình</Button>
         </details>)}
       </details>
@@ -302,13 +283,11 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
           <h3><Icon name="workflow" size={16} /> Tuyến duyệt</h3>
           <dl>
             <div><dt>Trưởng phòng Kinh doanh</dt><dd>{preview?.firstApprover.name ?? '—'}</dd></div>
-            <div><dt>Bước 2 · Ban Giám đốc</dt><dd>Phân công sau bước 1</dd></div>
+            <div><dt>Bước 2 · Ban Giám đốc</dt><dd>Giám đốc nhận ngay sau khi bước 1 phê duyệt</dd></div>
           </dl>
         </section>
         {!preview && !error && <p role="status">Đang kiểm tra nội dung và người nhận bước đầu…</p>}
-      </> : action === 'assign' ? <SelectField label="Người được giao" required value={assignee} disabled={busy}
-        placeholder="Chọn người duyệt" onChange={setAssignee} options={data?.candidates.map(c => ({ value: c.id, label: c.name })) ?? []} />
-        : <><p>Bảng giá được trả về Dự thảo nếu bước đầu vẫn chưa xử lý.</p>
+      </> : <><p>Bảng giá được trả về Dự thảo nếu bước đầu vẫn chưa xử lý.</p>
           <TextAreaField label="Lý do rút" required value={comment} disabled={busy} maxLength={4000} onChange={e => setComment(e.target.value)} /></>}
         {error && <Alert tone="danger" title="Chưa hoàn tất" action={action === 'submit' && !preview
           ? <Button variant="secondary" disabled={busy} onClick={() => setPreviewRetry(value => value + 1)}>Kiểm tra lại</Button> : undefined}>
@@ -358,14 +337,12 @@ function RoundFacts({ round, history }: { round: Round; history?: boolean }) {
   </dl>;
 }
 
-function RoundSteps({ round, managers, history }: { round: Round; managers: Progress['assignmentManagers']; history?: boolean }) {
+function RoundSteps({ round, history }: { round: Round; history?: boolean }) {
   return <ApprovalTimeline compact steps={round.steps.map(step => {
-    const item = priceStep(step, round, managers);
+    const item = priceStep(step);
     return {
       ...item,
-      meta: item.meta || (!step.assigneeId && round.result === 'Running' ? 'Chờ phân công' : undefined),
-      comment: (history && step.comment) || (round.result === 'Running' && step.order === 2 && !step.assigneeId && !managers.length
-        ? 'Chưa cấu hình đầu mối phê duyệt.' : undefined),
+      comment: (history && step.comment) || undefined,
     };
   })} />;
 }

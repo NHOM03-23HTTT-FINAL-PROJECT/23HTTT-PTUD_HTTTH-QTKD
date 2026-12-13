@@ -13,7 +13,7 @@ namespace QTKD.IntegrationTests;
 public sealed class ApprovalAssignmentPostgresRollbackTests
 {
     [ApprovalPostgresRollbackFact]
-    public async Task Department_heads_assign_current_legal_and_board_steps_once_then_rollback()
+    public async Task Legal_head_assigns_the_current_legal_step_once_and_nobody_assigns_the_board_step()
     {
         await using var db = new QtkdDbContext(QtkdPersistence.Options(Environment.GetEnvironmentVariable("QTKD_APPROVAL_ROLLBACK_CONNECTION")!));
         await db.Database.OpenConnectionAsync();
@@ -32,7 +32,8 @@ public sealed class ApprovalAssignmentPostgresRollbackTests
             await using (var applied = ApprovalPostgresRollbackTests.Command(connection, transaction, "SELECT EXISTS(SELECT 1 FROM qtkd.permission WHERE permission_code='approvals.assign')"))
                 Assert.True((bool)(await applied.ExecuteScalarAsync())!, "Apply all migrations to the test DB first.");
 
-            var people = new (string Role, string Dept)[] { ("SalesStaff", "KD"), ("SalesManager", "KD"), ("LegalStaff", "PC"), ("LegalManager", "PC"), ("BoardChair", "BGD") };
+            var people = new (string Role, string Dept)[] { ("SalesStaff", "KD"), ("SalesManager", "KD"), ("LegalStaff", "PC"), ("LegalManager", "PC"), ("BoardMember", "BGD") };
+            await Exec("UPDATE qtkd.user_account SET status='Disabled' WHERE role='BoardMember'");
             var ids = people.Select(_ => Guid.NewGuid()).ToArray();
             for (var i = 0; i < people.Length; i++)
                 await Exec("""
@@ -59,9 +60,9 @@ public sealed class ApprovalAssignmentPostgresRollbackTests
                 INSERT INTO qtkd.approval_step(approval_step_id,approval_round_id,step_name,step_order,assignee_id,assigned_at,step_status)
                 VALUES(gen_random_uuid(),@round,'Rà soát kinh doanh',1,@sales,now(),'Pending')
                 """, ("round", round), ("sales", salesHead));
-            for (var i = 0; i < 2; i++)
+            foreach (var (step, order) in new[] { ("legal", 2), ("board", 3) })
                 await Exec("INSERT INTO qtkd.approval_step(approval_step_id,approval_round_id,step_name,step_order,step_status) VALUES(gen_random_uuid(),@round,@name,@order,'NotStarted')",
-                    ("round", round), ("name", AssignmentRules.StepLabel(AssignmentRules.StepKeys[i])), ("order", i + 2));
+                    ("round", round), ("name", AssignmentRules.StepLabel(step)), ("order", order));
 
             var service = new ApprovalAssignmentService(new ApprovalAssignmentRepository(db));
             static Actor As(Guid user) => new(user, "", Guid.Empty, "");
@@ -96,12 +97,11 @@ public sealed class ApprovalAssignmentPostgresRollbackTests
             await transaction.RollbackAsync("assignment_once");
             await Exec("UPDATE qtkd.approval_step SET step_status='Completed',decision='Approve',comment='Rollback test approval',decided_by=@m,decided_at=now(),accepted_at=now() WHERE approval_step_id=@s",
                 ("m", legalStaff), ("s", document.Steps[1].Id));
-            document = await service.Assign(As(boardHead), id, Request("board", boardHead), ct);
-            Assert.Equal(("pending-accept", boardHead), (document.Steps[2].State, document.Steps[2].AssigneeId!.Value));
+            Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<BusinessException>(() => service.Assign(As(boardHead), id, Request("board", boardHead), ct))).Code);
 
             await using var notifications = ApprovalPostgresRollbackTests.Command(connection, transaction,
                 "SELECT count(*) FROM qtkd.notification WHERE record_id=@id", ("id", id));
-            Assert.Equal(2L, await notifications.ExecuteScalarAsync());
+            Assert.Equal(1L, await notifications.ExecuteScalarAsync());
         }
         finally { await efTransaction.RollbackAsync(); }
         await using var cleanup = new NpgsqlCommand("SELECT count(*) FROM qtkd.user_account WHERE username LIKE @prefix", connection);

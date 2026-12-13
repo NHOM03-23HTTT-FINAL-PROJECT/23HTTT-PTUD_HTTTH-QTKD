@@ -161,7 +161,7 @@ try {
   await sql("UPDATE qtkd.contract SET status='Signed' WHERE contract_id=$1",[appendixId]);
   assert.equal(await endDate(),extendedEnd,ok('signed extension updates the valid price end date'));
   const perms = (await sql("SELECT role::text r, permission_code FROM qtkd.role_permission WHERE permission_code LIKE 'prices.%' ORDER BY 1,2")).rows.map(r => `${r.r}:${r.permission_code}`);
-  assert.deepEqual(perms, ['Accountant:prices.view', 'BoardChair:prices.view', 'BoardMember:prices.view', 'SalesManager:prices.manage', 'SalesManager:prices.view',
+  assert.deepEqual(perms, ['Accountant:prices.view', 'BoardMember:prices.view', 'SalesManager:prices.manage', 'SalesManager:prices.view',
     'SalesStaff:prices.create', 'SalesStaff:prices.manage', 'SalesStaff:prices.view'], ok('grants'));
   console.log(`PASS ${checks} price list lifecycle SQL checks on disposable PGlite; all migrations applied.`);
 } finally { await db.close(); }

@@ -12,7 +12,7 @@ public sealed class ContractApprovalService(IContractApprovalEngine engine, IIde
 
     public static IReadOnlyList<string> RoleCodes(string step) => step switch
     {
-        "sales" => ["TP_KD"], "legal" => ["NV_PC", "TP_PC"], "board" => ["GD", "TGD"],
+        "sales" => ["TP_KD"], "legal" => ["NV_PC", "TP_PC"], "board" => ["GD"],
         _ => throw new ReviewFailure(400, "VALIDATION")
     };
     private async Task<ReviewActor> Actor(Guid id, string step, CancellationToken ct)

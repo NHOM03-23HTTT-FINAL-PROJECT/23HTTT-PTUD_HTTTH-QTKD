@@ -112,7 +112,6 @@ export async function testPriceLifecycle({ db, one, ids, api, call, seed, passwo
     await confirm();
     const r = await round();
     assert.equal(verify(await decision(r,0,'approve','demo.sales.manager')).progress.status,'UnderReview');
-    verify(await approval('assign',{roundId:r.id,stepId:r.steps[1].id,baseVersion:Number(revision.contentKey),assigneeId:ids.boardChair},'demo.board.chair'));
     assert.equal(verify(await decision(r,1,'approve','demo.board.chair')).progress.status,'Approved');
     await openUi();
     await page.getByRole('button',{name:'Gửi chính thức cho khách hàng'}).first().waitFor();
@@ -204,7 +203,6 @@ export async function testPriceLifecycle({ db, one, ids, api, call, seed, passwo
     revision=next; await confirm();
     const r=await round();
     verify(await decision(r,0,'approve','demo.sales.manager'));
-    verify(await approval('assign',{roundId:r.id,stepId:r.steps[1].id,baseVersion:Number(revision.contentKey),assigneeId:ids.boardChair},'demo.board.chair'));
     verify(await decision(r,1,'approve','demo.board.chair'));
     verify(await call('PUT','/prices/'+revision.id+'/recipient/'+person.id),204);
     verify(await official('accounting'),204); verify(await official('customer'),204);

@@ -55,7 +55,7 @@ public partial class ContractService
             if (pending.Status is not ("pending-sales" or "pending-board"))
                 throw new BusinessException("STEP_DONE");
             var assignee = sales ? pending.SalesAssigneeId : pending.BoardAssigneeId;
-            if (actor.Id != assignee || (sales ? actor.Role != "SalesManager" : actor.Role is not ("BoardMember" or "BoardChair")) ||
+            if (actor.Id != assignee || (sales ? actor.Role != "SalesManager" : actor.Role is not "BoardMember") ||
                 (sales && actor.ManagedDepartmentId != current.OwningDepartmentId))
                 throw new BusinessException("NOT_ASSIGNEE", 403);
             ContractRules.RequireVersion(pending.Version, request.BaseVersion);

@@ -145,6 +145,32 @@ public sealed class UserAccountAdministrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_one_director_can_exist_until_the_current_one_is_suspended()
+    {
+        using var admin = await SignIn();
+        var board = await Department("BGD");
+        async Task<Guid> Created(HttpResponseMessage response)
+        {
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        }
+        var first = await Created(await admin.PostAsJsonAsync("/api/v1/users", NewUser("director", role: "GD", department: board)));
+        Assert.True(await Db(db => db.UserAccounts.Where(x => x.UserId == first).Select(x => x.CanSign).SingleAsync()));
+
+        var second = await admin.PostAsJsonAsync("/api/v1/users", NewUser("director2", role: "GD", department: board));
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal("DIRECTOR_EXISTS", await Code(second));
+        var promote = await admin.PutAsJsonAsync($"/api/v1/users/{factory.StaffId}", new { fullName = "Staff", departmentId = board, role = "GD", status = "Active" });
+        Assert.Equal(HttpStatusCode.Conflict, promote.StatusCode);
+        Assert.Equal("DIRECTOR_EXISTS", await Code(promote));
+
+        (await admin.PostAsJsonAsync($"/api/v1/users/{first}/suspend", new { reason = "Thay Giám đốc" })).EnsureSuccessStatusCode();
+        await Created(await admin.PostAsJsonAsync("/api/v1/users", NewUser("director2", role: "GD", department: board)));
+        var reactivate = await admin.PostAsJsonAsync($"/api/v1/users/{first}/reactivate", new { reason = "Quay lại", departmentId = board, role = "GD" });
+        Assert.Equal("DIRECTOR_EXISTS", await Code(reactivate));
+    }
+
+    [Fact]
     public async Task Last_active_system_admin_cannot_be_suspended()
     {
         await Seed();

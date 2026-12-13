@@ -20,11 +20,10 @@ import type { ConfirmationState, PriceListSummary } from '../types/priceList';
 import { CONFIRMATION_BADGE, PRICE_LIST_STATUS_BADGE, priceListErrorMessage, statusLabel } from '../utils/priceListPresentation';
 import './PriceList.css';
 
-type State = { kind: 'loading' } | { kind: 'ok'; items: PriceListSummary[]; myCodes: Set<string>; assignCodes: Set<string> } | { kind: 'error'; error: unknown };
+type State = { kind: 'loading' } | { kind: 'ok'; items: PriceListSummary[]; myCodes: Set<string> } | { kind: 'error'; error: unknown };
 
 
 const MY_TASKS = 'cho-toi-xu-ly';
-const MY_ASSIGNMENTS = 'cho-phan-cong';
 
 const STATUS_LABELS = [...new Set(Object.values(PRICE_LIST_STATUS_BADGE).map((b) => b.label))];
 const CONFIRMATION_LABELS: Record<ConfirmationState, string> = {
@@ -39,17 +38,14 @@ const CONFIRMATION_OPTIONS = Object.entries(CONFIRMATION_LABELS).map(([value, la
 const normalize = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase();
 
 /** Nhân viên lấy theo hàng đợi ở trang làm việc để khớp số trên thẻ; người duyệt lấy theo việc chờ duyệt. */
-async function loadMyCodes(isSalesStaff: boolean, canApprove: boolean, signal: AbortSignal): Promise<{ mine: string[]; assign: string[] }> {
+async function loadMyCodes(isSalesStaff: boolean, canApprove: boolean, signal: AbortSignal): Promise<string[]> {
   if (isSalesStaff) {
     const { tasks } = await salesDashboardApi.get(signal);
-    return { mine: tasks.filter((t) => t.recordType === 'PriceList').map((t) => t.code), assign: [] };
+    return tasks.filter((t) => t.recordType === 'PriceList').map((t) => t.code);
   }
-  if (!canApprove) return { mine: [], assign: [] };
+  if (!canApprove) return [];
   const tasks = await priceTasksApi.list(signal);
-  return {
-    mine: tasks.filter((t) => t.kind === 'ReviewStep' || t.kind === 'Approve').map((t) => t.code),
-    assign: tasks.filter((t) => t.kind === 'Assign').map((t) => t.code),
-  };
+  return tasks.filter((t) => t.kind === 'ReviewStep' || t.kind === 'Approve').map((t) => t.code);
 }
 
 /** Danh sách bảng giá theo khách hàng và hợp đồng; chọn một bảng giá để xem chi tiết. */
@@ -66,7 +62,6 @@ export function PriceListListPage() {
   const canApprove = user?.permissions.has('approvals.approve') ?? false;
   const isSalesStaff = user?.primaryRole.code === 'NV_KD';
   const myTasksLabel = isSalesStaff ? 'Cần tôi xử lý' : canApprove ? 'Chờ tôi duyệt' : null;
-  const canAssign = user?.primaryRole.code === 'TGD';
   const statuses = params.getAll('trang-thai');
   const confirmations = params.getAll('xac-nhan');
   const startDate = params.get('ngay-bat-dau') ?? '';
@@ -85,7 +80,7 @@ export function PriceListListPage() {
     const controller = new AbortController();
     Promise.all([priceListsApi.list(controller.signal), loadMyCodes(isSalesStaff, canApprove, controller.signal)])
       .then(([items, codes]) => {
-        if (!controller.signal.aborted) setState({ kind: 'ok', items, myCodes: new Set(codes.mine), assignCodes: new Set(codes.assign) });
+        if (!controller.signal.aborted) setState({ kind: 'ok', items, myCodes: new Set(codes) });
       })
       .catch((error) => { if (!controller.signal.aborted) setState({ kind: 'error', error }); });
     return () => controller.abort();
@@ -93,7 +88,7 @@ export function PriceListListPage() {
 
   const q = normalize(search.trim());
   const rows = state.kind === 'ok' ? state.items.filter(item => (!statuses.length || statuses.some(status => status === MY_TASKS ? state.myCodes.has(item.code)
-    : status === MY_ASSIGNMENTS ? state.assignCodes.has(item.code) : statusLabel(item.status) === status))
+    : statusLabel(item.status) === status))
     && (readOnly || !confirmations.length || confirmations.includes(item.confirmation))
     && (!startDate || item.effectiveFrom.slice(0, 10) === startDate)
     && (!endDate || item.effectiveTo.slice(0, 10) === endDate)
@@ -140,7 +135,6 @@ export function PriceListListPage() {
         {!readOnly && <CheckboxFilter label="Trạng thái" value={statuses} options={[
           ...STATUS_LABELS.map(label => ({ value: label, label })),
           ...(myTasksLabel ? [{ value: MY_TASKS, label: myTasksLabel }] : []),
-          ...(canAssign ? [{ value: MY_ASSIGNMENTS, label: "Chờ tôi phân công" }] : []),
         ]} onChange={values => updateFilter('trang-thai', values)} />}
         {!readOnly && <CheckboxFilter label="Xác nhận KH" value={confirmations} options={CONFIRMATION_OPTIONS}
           onChange={values => updateFilter('xac-nhan', values)} />}

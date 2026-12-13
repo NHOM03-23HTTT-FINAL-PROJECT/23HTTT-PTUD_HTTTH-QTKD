@@ -34,7 +34,7 @@ public sealed partial class OutputRepository
     public async Task<IReadOnlyList<OutputUnlockSummary>> UnlockRequests(Actor actor, Guid? period, Guid? id, DateTime now, CancellationToken ct,
         string? code = null, string? status = null, bool includeQueue = false)
     {
-        var allowed = actor.Role is nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair)
+        var allowed = actor.Role is nameof(UserRole.BoardMember)
             && await HasPermission(actor, "outputs.unlock.decide", ct);
         var visible = ScopedPeriods(actor, now);
         var query = Unlocks.AsNoTracking().Where(x => (!period.HasValue || x.PeriodId == period)
@@ -171,7 +171,7 @@ public sealed partial class OutputRepository
         var users = db.UserAccounts.Where(u => u.Status == UserStatus.Active);
         var recipients = action switch
         {
-            "submit" => users.Where(u => (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair)
+            "submit" => users.Where(u => u.Role == UserRole.BoardMember
                 && db.Grants.Any(g => g.Role == u.Role && g.PermissionCode == "outputs.unlock.decide")),
             "decide" => users.Where(u => u.UserId == request.SubmittedBy),
             "stale" => users.Where(u => u.UserId == request.SubmittedBy || u.UserId == request.DecidedBy),

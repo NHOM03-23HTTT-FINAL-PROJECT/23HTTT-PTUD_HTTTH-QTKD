@@ -118,7 +118,7 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
             RequestId = request, RequestType = ChangeRequestType.Cancellation, RecordType = DocumentRecordType.PaymentStatement,
             StatementId = id, Reason = reason, Status = ChangeRequestStatus.Pending, RequestedBy = actor.Id, RequestedAt = now
         });
-        var board = await db.UserAccounts.Where(u => (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair) && u.Status == UserStatus.Active)
+        var board = await db.UserAccounts.Where(u => u.Role == UserRole.BoardMember && u.Status == UserStatus.Active)
             .Select(u => u.UserId).ToArrayAsync(ct);
         foreach (var member in board) Notify(member, id, NotificationKinds.PaymentCancellationSubmitted($"bảng thanh toán {code}", reason), now);
         Audit(actor, id, Requested, now, statement.Status, statement.Status, new { requestId = request, reason }, reason);

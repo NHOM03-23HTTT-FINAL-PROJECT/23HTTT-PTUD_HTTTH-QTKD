@@ -66,11 +66,11 @@ export type Permission =
   | 'audit.view'
   | 'catalogs.manage';
 
-export type RoleCode = 'NV_KD' | 'TP_KD' | 'TP_KT' | 'NV_KT' | 'NV_KTOAN' | 'NV_PC' | 'TP_PC' | 'GD' | 'TGD' | 'QTHT';
+export type RoleCode = 'NV_KD' | 'TP_KD' | 'TP_KT' | 'NV_KT' | 'NV_KTOAN' | 'NV_PC' | 'TP_PC' | 'GD' | 'QTHT';
 
 /** Vai trò duyệt từng bước: nhân viên và trưởng phòng của bộ phận đó (trưởng phòng có thêm tab phân công). */
 export const LEGAL_ROLES: RoleCode[] = ['NV_PC', 'TP_PC'];
-export const BOARD_ROLES: RoleCode[] = ['GD', 'TGD'];
+export const BOARD_ROLES: RoleCode[] = ['GD'];
 
 export type Role = {
   code: RoleCode;
@@ -144,13 +144,6 @@ export const ROLES: Record<RoleCode, Role> = {
     name: 'Giám đốc',
     department: 'BGD',
     permissions: ['contracts.view', 'payments.view', 'approvals.track', 'approvals.approve', 'areas.view'],
-  },
-  TGD: {
-    code: 'TGD',
-    name: 'Tổng Giám đốc',
-    department: 'BGD',
-    // Giao diện như thành viên Ban Giám đốc, thêm tab "Phân công người duyệt" (SYS-CTR-10).
-    permissions: ['contracts.view', 'payments.view', 'approvals.track', 'approvals.approve', 'approvals.assign', 'areas.view'],
   },
   QTHT: {
     code: 'QTHT',

@@ -99,7 +99,6 @@ public sealed class AreaContractRepositoryTests : IDisposable
 
     [Theory]
     [InlineData("BoardMember")]
-    [InlineData("BoardChair")]
     [InlineData("LegalManager")]
     public async Task The_board_and_the_legal_manager_read_every_document_without_an_assignment(string role)
     {
@@ -118,7 +117,6 @@ public sealed class AreaContractRepositoryTests : IDisposable
 
     [Theory]
     [InlineData("BoardMember", true)]
-    [InlineData("BoardChair", true)]
     [InlineData("LegalManager", true)]
     [InlineData("LegalStaff", false)]
     [InlineData("SalesStaff", false)]

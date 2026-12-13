@@ -124,7 +124,7 @@ export function ContractApprovalPanel({ contract, user, onRefresh, children }: {
         : action === 'retry' ? 'Đã xử lý lại thông báo. Kết quả duyệt đã lưu được giữ nguyên.'
         : decision === 'revision' ? 'Đã yêu cầu chỉnh sửa. Lượt duyệt dừng lại; hồ sơ phải được trình lại từ Trưởng phòng Kinh doanh.'
         : decision === 'reject' ? 'Đã từ chối hồ sơ và kết thúc lượt duyệt.'
-        : step === 'legal' ? 'Đã chấp thuận và trình hồ sơ lên Ban Giám đốc. Kết luận Pháp chế đã được lưu; bước Phê duyệt chờ Giám đốc phân công nếu chưa có người nhận.'
+        : step === 'legal' ? 'Đã chấp thuận và trình hồ sơ lên Ban Giám đốc. Kết luận Pháp chế đã được lưu; bước Phê duyệt đã chuyển đến Giám đốc.'
         : step === 'board' ? 'Phê duyệt thành công. Hồ sơ chuyển sang Đã duyệt; phiên bản được duyệt bị khóa chỉnh sửa.'
         : 'Đã chấp thuận tại Trưởng phòng Kinh doanh. Hồ sơ tiếp tục ở bước Pháp chế; nếu chưa có người nhận thì cần phân công.';
       setNotice(saved);

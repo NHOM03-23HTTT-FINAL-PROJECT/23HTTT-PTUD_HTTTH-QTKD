@@ -79,12 +79,10 @@ public static partial class DemoSeeder
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"UPDATE qtkd.department SET manager_id = {manager} WHERE department_id = {department} AND manager_id IS NULL", ct);
         }
-        // SYS-CTR-10: Legal and Board have their own manager roles. Move only while the current manager is still the
+        // Legal has its own manager role. Move only while the current manager is still the
         // old demo account; never overwrite a manager set by an administrator.
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE qtkd.department SET manager_id = {data.Id("legalManager")} WHERE department_id = {data.Id("legal")} AND manager_id = {data.Id("legalStaff")}", ct);
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE qtkd.department SET manager_id = {data.Id("boardChair")} WHERE department_id = {data.Id("board")} AND manager_id = {data.Id("boardMember")}", ct);
     }
 
     private static string Identifier(string name) =>

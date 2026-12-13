@@ -42,7 +42,7 @@ public sealed class PaymentCancellationServiceTests
     }
 
     private static Actor As(string role) => new(Guid.NewGuid(), role, Guid.NewGuid(), role);
-    private static readonly Actor Accountant = As("Accountant"), Member = As("BoardMember"), Chair = As("BoardChair");
+    private static readonly Actor Accountant = As("Accountant"), Member = As("BoardMember");
 
     private static CancellationRequestRow Request(ChangeRequestStatus status) =>
         new(Guid.NewGuid(), "Không còn dùng", status, "Kế toán", DateTime.UnixEpoch, null, null, null);
@@ -207,9 +207,9 @@ public sealed class PaymentCancellationServiceTests
     {
         var pending = Request(ChangeRequestStatus.Pending);
         var repository = new Repository { Status = PaymentStatus.Signing, Requests = [pending] };
-        var item = (await new PaymentCancellationService(repository).Pending(Chair, "Pending", default)).Single();
+        var item = (await new PaymentCancellationService(repository).Pending(Member, "Pending", default)).Single();
         Assert.Equal((pending.Id, "HD-001 kỳ 2026-10", "Kế toán", DateTime.UnixEpoch), (item.RequestId, item.Statement.Code, item.RequestedBy, item.RequestedAt));
-        Assert.Equal("INVALID_QUERY", (await Fails(() => new PaymentCancellationService(repository).Pending(Chair, "Approved", default))).Code);
+        Assert.Equal("INVALID_QUERY", (await Fails(() => new PaymentCancellationService(repository).Pending(Member, "Approved", default))).Code);
     }
 
     [Fact]
@@ -227,17 +227,14 @@ public sealed class PaymentCancellationServiceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Board_member_or_chair_decides_a_pending_request(bool approve)
+    public async Task Director_decides_a_pending_request(bool approve)
     {
-        foreach (var actor in new[] { Member, Chair })
-        {
-            var pending = Request(ChangeRequestStatus.Pending);
-            var repository = new Repository { Status = PaymentStatus.Signing, Requests = [pending] };
-            var service = new PaymentCancellationService(repository);
-            Assert.True((await service.Get(actor, Id, default)).CanDecide);
-            await service.Decide(actor, Id, pending.Id, new(approve, "  Đồng ý theo đề nghị  "), default);
-            Assert.Equal((pending.Id, approve, "Đồng ý theo đề nghị"), repository.Decided);
-        }
+        var pending = Request(ChangeRequestStatus.Pending);
+        var repository = new Repository { Status = PaymentStatus.Signing, Requests = [pending] };
+        var service = new PaymentCancellationService(repository);
+        Assert.True((await service.Get(Member, Id, default)).CanDecide);
+        await service.Decide(Member, Id, pending.Id, new(approve, "  Đồng ý theo đề nghị  "), default);
+        Assert.Equal((pending.Id, approve, "Đồng ý theo đề nghị"), repository.Decided);
     }
 
     [Theory]
