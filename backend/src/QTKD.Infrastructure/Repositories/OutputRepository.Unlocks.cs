@@ -226,12 +226,6 @@ public sealed partial class OutputRepository
         return doc.RootElement.Clone();
     }
 
-    public Task<OutputLockBlocker[]> LockBlockers(Guid period, CancellationToken ct) =>
-        (from l in AllLines
-         where l.VolumePeriodId == period
-         from reason in db.Set<OutputReconciliationHold>().Where(h => h.LineId == l.VolumeLineId && h.ClosedAt == null)
-         select new OutputLockBlocker(l.VolumeLineId, "RECONCILIATION_OPEN")).ToArrayAsync(ct);
-
     public Task<OutputReconciliationHold?> OpenHold(Guid line, CancellationToken ct) =>
         db.Set<OutputReconciliationHold>().SingleOrDefaultAsync(x => x.LineId == line && x.ClosedAt == null, ct);
 

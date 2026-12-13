@@ -14,7 +14,8 @@ public interface IOutputRepository
     Task<OutputListItem> Get(Actor actor, Guid lineId, DateTime now, CancellationToken ct);
     Task<FileMetadata> File(Actor actor, Guid lineId, Guid fileId, DateTime now, CancellationToken ct);
     Task<FileMetadata> VersionEvidence(Guid lineId, Guid fileId, CancellationToken ct);
-    Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, CancellationToken ct);
+    Task<IReadOnlyList<OutputPeriodItem>> Periods(Actor actor, DateTime now, bool includePreparation, CancellationToken ct, Guid? contractId = null);
+    Task<OutputPeriodPage> PeriodsPage(Actor actor, OutputPeriodFilter filter, int pageSize, DateTime now, CancellationToken ct);
     Task<OutputPeriodDetail> Period(Actor actor, Guid id, DateTime now, CancellationToken ct);
     Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct);
     Task<DateTime?> SigningCompletedAt(Contract contract, CancellationToken ct);
@@ -58,7 +59,6 @@ public interface IOutputRepository
     Task<string> HistoryAccess(Actor actor, Guid period, Guid? line, DateTime now, CancellationToken ct);
     Task<Guid[]> VisibleHistoryLines(Actor actor, Guid period, Guid? line, DateTime now, CancellationToken ct);
     Task<OutputVersionChange[]> VersionChanges(IReadOnlyDictionary<Guid, int> versions, CancellationToken ct);
-    Task<OutputLockBlocker[]> LockBlockers(Guid period, CancellationToken ct);
     Task<OutputReconciliationHold?> OpenHold(Guid line, CancellationToken ct);
     void AddHold(OutputReconciliationHold hold);
 }

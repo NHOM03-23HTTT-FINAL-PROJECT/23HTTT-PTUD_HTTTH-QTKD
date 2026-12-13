@@ -85,6 +85,24 @@ export type OutputPeriod = {
   lockedRevision: number | null;
 };
 
+export type PreparedPeriod = OutputPeriod & {
+  contractId: string;
+  customerId: string;
+  contractTotalPeriods?: number;
+  canSubmit: boolean;
+  blockerSummary: Record<string, number>;
+};
+
+export type PeriodPage<T = OutputPeriod> = {
+  items: T[];
+  total: number;
+  totalContracts: number;
+  page: number;
+  pageSize: number;
+  contracts: OutputOptions['contracts'];
+  customers: Choice[];
+};
+
 export type PeriodDetail = {
   snapshotVersionId?: string | null;
   activeUnlockId?: string | null;
