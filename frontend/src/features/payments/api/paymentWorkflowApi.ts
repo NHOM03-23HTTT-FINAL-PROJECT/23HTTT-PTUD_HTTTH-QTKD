@@ -10,7 +10,7 @@ export type PaymentProgress = {
 export type PaymentRow = {
   id: string; code: string; customerCode: string; customerName: string; contractCode: string;
   billingPeriod: string; total: number; status: PaymentStatus; hasPendingRequest: boolean;
-  updatedAt: string; progress: PaymentProgress | null;
+  updatedAt: string; progress: PaymentProgress | null; createdById?: string | null;
 };
 
 export type PaymentStep = {

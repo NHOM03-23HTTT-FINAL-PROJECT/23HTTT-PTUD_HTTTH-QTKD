@@ -86,7 +86,9 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const blocked = !!sourceChange || failed.length > 0;
   const isCreator = !data.createdById || user?.id === data.createdById;
   const canCreatePayments = can('payments.create');
-  const canSendSigning = data.status === 'Approved' && user?.primaryRole.code === 'NV_KTOAN' && can('payments.view');
+  const role = user?.primaryRole.code;
+  const canSendSigning = data.status === 'Approved' && can('payments.view') &&
+    (role === 'NV_KTOAN' || (role === 'TP_KTOAN' && user?.id === data.createdById));
   const submitBlockers = data.approval?.submitBlockers ?? [];
   // Thiếu Kế toán trưởng được giải thích trong bản xem trước (04.2).
   const submitBlockedByChecks = !!data.approval && !data.approval.canSubmit &&

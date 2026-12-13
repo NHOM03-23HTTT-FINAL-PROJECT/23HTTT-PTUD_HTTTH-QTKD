@@ -69,9 +69,11 @@ function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () =
   const session = data.signing.find((run) => run.status === 'Signing') ?? data.signing[0];
   const active = header.status === 'Signing' && session?.status === 'Signing';
   const paused = header.hasPendingRequest;
-  const accountant = user?.primaryRole.code === 'NV_KTOAN';
+  const role = user?.primaryRole.code;
+  const canManageSigning = role === 'NV_KTOAN' ||
+    (role === 'TP_KTOAN' && user?.id === header.createdById);
   const companySign = active && !paused && !session.companySignedAt && session.companySignerId === user?.id;
-  const retryInvitation = active && !paused && accountant && session.invitationStatus === 'Failed';
+  const retryInvitation = active && !paused && canManageSigning && session.invitationStatus === 'Failed';
   const reloadAfter = () => { setDialog(null); reload(); };
 
   async function act(action: () => Promise<unknown>, message: string) {
@@ -135,7 +137,7 @@ function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () =
         </WorkflowCard>
 
         <WorkflowCard title="Ký bảng thanh toán"
-          aside={header.status === 'Approved' && accountant && !paused && session?.status !== 'Declined'
+          aside={header.status === 'Approved' && canManageSigning && !paused && session?.status !== 'Declined'
             ? <Button onClick={() => setDialog('send')}>Gửi ký</Button> : undefined}>
           {session ? <SigningSummary session={session} /> : <p className="sprint-muted">Chưa có phiên ký.</p>}
           {(companySign || retryInvitation) && session && <div className="sprint-actions">

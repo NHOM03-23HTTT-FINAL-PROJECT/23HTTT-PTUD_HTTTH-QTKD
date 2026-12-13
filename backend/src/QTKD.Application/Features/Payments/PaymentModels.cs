@@ -9,7 +9,7 @@ public sealed record PaymentFilter(string? Customer, string? Contract, string? P
     string? Search, int Page = 1, int PageSize = 25);
 public sealed record PaymentLookupPage<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 public sealed record PaymentHeader(Guid Id, string CustomerCode, string CustomerName, string ContractCode, string BillingPeriod,
-    decimal Total, PaymentStatus Status, bool HasPendingRequest, DateTime UpdatedAt, PaymentProgress? Progress, string Code);
+    decimal Total, PaymentStatus Status, bool HasPendingRequest, DateTime UpdatedAt, PaymentProgress? Progress, string Code, Guid? CreatedById = null);
 public sealed record PaymentProgress(Guid RoundId, Guid StepId, string Step, Guid? AssigneeId, string? Assignee,
     string? AssigningDepartment, DateTime WaitingSince);
 public sealed record PaymentLine(Guid Id, string Service, string? Area, string Unit, decimal Quantity, decimal? UnitPrice,
