@@ -69,7 +69,9 @@ function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () =
   const session = data.signing.find((run) => run.status === 'Signing') ?? data.signing[0];
   const active = header.status === 'Signing' && session?.status === 'Signing';
   const paused = header.hasPendingRequest;
-  const accountant = user?.primaryRole.code === 'NV_KTOAN';
+  const role = user?.primaryRole.code;
+  const accountant = role === 'NV_KTOAN' ||
+    (role === 'TP_KTOAN' && user?.id === header.createdById);
   const companySign = active && !paused && !session.companySignedAt && session.companySignerId === user?.id;
   const retryInvitation = active && !paused && accountant && (session.invitationStatus === 'Failed' || session.invitationStatus === 'Sent');
   const reloadAfter = () => { setDialog(null); reload(); };

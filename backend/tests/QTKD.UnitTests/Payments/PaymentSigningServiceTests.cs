@@ -9,6 +9,7 @@ using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 using QTKD.Domain.Signatures;
 using Xunit;
 
@@ -108,6 +109,46 @@ public sealed class PaymentSigningServiceTests
             Assert.True(JsonElement.DeepEquals(property.Value, saved.RootElement.GetProperty(property.Name)), property.Name);
     }
 
+    [Theory]
+    [InlineData(UserRole.BoardMember)]
+    [InlineData(UserRole.BoardChair)]
+    public async Task Only_the_final_board_signer_can_open_and_use_the_whiteboard(UserRole role)
+    {
+        var repository = new SigningStore();
+        repository.WorkflowVersion = 3;
+        repository.FinalRepresentative = new(repository.Signer, role);
+        var options = new SigningOptions { PublicBaseUrl = "https://sign.example.test" };
+        var service = new PaymentSigningService(repository, null!, options, TimeProvider.System, NullLogger<PaymentSigningService>.Instance);
+        var assigned = new Actor(repository.Signer.Id, role.ToString(), Guid.NewGuid(), repository.Signer.Name);
+        var oppositeRole = role == UserRole.BoardMember ? UserRole.BoardChair : UserRole.BoardMember;
+        var intermediate = new Actor(Guid.NewGuid(), oppositeRole.ToString(), assigned.DepartmentId, "Intermediate reviewer");
+        var wrongRole = new Actor(assigned.Id, oppositeRole.ToString(), assigned.DepartmentId, assigned.Name);
+        var id = repository.Statement.StatementId;
+        var session = repository.Session.SigningSessionId;
+
+        foreach (var forbidden in new[] { intermediate, wrongRole })
+        {
+            var error = await Assert.ThrowsAsync<BusinessException>(() => service.OpenCompanyWhiteboard(forbidden, id, session, default));
+            Assert.Equal(403, error.Status);
+        }
+
+        var whiteboard = await service.OpenCompanyWhiteboard(assigned, id, session, default);
+        var token = new Uri(whiteboard.Url).Segments[^1];
+        Assert.Contains($"/payment-signing/company/{session:D}/", whiteboard.Url);
+        var preview = await service.CompanyReviewWithLink(session, token, default);
+        Assert.Equal(repository.Document.Code, preview.Document.Code);
+
+        repository.FinalRepresentative = new(new(intermediate.Id, intermediate.Name, "other@example.test"), oppositeRole);
+        var mismatch = await Assert.ThrowsAsync<BusinessException>(() => service.CompanyReviewWithLink(session, token, default));
+        Assert.Equal(403, mismatch.Status);
+        Assert.Null(repository.Session.CompanySignedAt);
+
+        repository.FinalRepresentative = new(repository.Signer, role);
+        var signed = await service.CompanySignWithLink(session, token, default);
+        Assert.NotNull(signed.CompanySignedAt);
+        Assert.Equal(repository.Signer.Id, repository.Invitation!.CreatedBy);
+    }
+
     private sealed class SigningStorage : IContractFileStorage
     {
         public Task<StagedContractFile> StageAsync(Stream content, string filename, long length, CancellationToken ct) =>
@@ -127,6 +168,8 @@ public sealed class PaymentSigningServiceTests
         public SigningEvidence Evidence { get; }
         public MailOutbox? Invitation { get; private set; }
         public List<Attachment> Attachments { get; } = [];
+        public int WorkflowVersion { get; set; } = 1;
+        public PaymentCompanyRepresentative? FinalRepresentative { get; set; }
 
         public SigningStore()
         {
@@ -152,7 +195,11 @@ public sealed class PaymentSigningServiceTests
         public Task<T> WithLock<T>(Guid statement, Func<PaymentStatement, Task<T>> work, CancellationToken ct) => work(Statement);
         public Task<PaymentSigner?> Director(CancellationToken ct) => Task.FromResult<PaymentSigner?>(Signer);
         public Task<PaymentSigningSource> SigningSource(Guid statement, CancellationToken ct) =>
-            Task.FromResult(new PaymentSigningSource(Document, Session.CustomerSignerEmail, true, false, ApprovedSnapshot, "BG-DEMO"));
+            Task.FromResult(new PaymentSigningSource(Document, Session.CustomerSignerEmail, true, false, ApprovedSnapshot, "BG-DEMO")
+            {
+                WorkflowVersion = WorkflowVersion,
+                FinalRepresentative = FinalRepresentative
+            });
         public Task<PaymentSigningRun?> SigningRun(Guid statement, Guid? session, CancellationToken ct) =>
             Task.FromResult<PaymentSigningRun?>(new(Session, Evidence, Invitation));
         public Task<Guid?> StatementForSession(Guid session, CancellationToken ct) => Task.FromResult<Guid?>(Statement.StatementId);

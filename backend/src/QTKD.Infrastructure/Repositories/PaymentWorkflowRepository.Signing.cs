@@ -52,7 +52,35 @@ public sealed partial class PaymentWorkflowRepository
         return new(document, source.Email, matchesApproval && !approvedChange && source.VolumeStatus == VolumeStatus.Locked && source.ActiveUnlockId == null && source.Revision == payment.VolumeRevision &&
             (source.LockedAt == null || source.LockedAt <= round.SubmittedAt) &&
             source.PriceStatus != PriceListStatus.Cancelled && source.Status != ContractStatus.Cancelled && lines.Count > 0,
-            pending, round.RecordSnapshot, source.PriceListCode);
+            pending, round.RecordSnapshot, source.PriceListCode)
+        {
+            WorkflowVersion = PaymentApprovalRoute.WorkflowVersion(round.RecordSnapshot),
+            FinalRepresentative = await FindFinalBoardRepresentative(round, ct)
+        };
+    }
+
+    internal async Task<PaymentCompanyRepresentative?> FindFinalBoardRepresentative(ApprovalRound round, CancellationToken ct)
+    {
+        if (PaymentApprovalRoute.WorkflowVersion(round.RecordSnapshot) < PaymentApprovalRoute.DirectBoardRoutingMinVersion)
+            return null;
+
+        var finalStep = await ApprovalSteps.AsNoTracking().Where(step => step.RoundId == round.RoundId)
+            .OrderByDescending(step => step.StepOrder).FirstOrDefaultAsync(ct);
+        if (finalStep?.AssigneeId is not Guid assignee || finalStep.DecidedBy != assignee ||
+            finalStep.StepStatus != ApprovalStepStatus.Completed || finalStep.Decision != ApprovalDecision.Approve)
+            return null;
+
+        var stage = PaymentApprovalRoute.ResolveStage(round.RecordSnapshot, finalStep.StepOrder, finalStep.StepName);
+        if (stage is not { Department: "BGD", Type: PaymentApprovalRoute.BoardSignApprovalType,
+                RequiresSignature: true, Role: UserRole.BoardMember or UserRole.BoardChair })
+            return null;
+
+        var role = stage.Role.Value;
+        var signers = await Share(from user in Eligible
+                                  join department in db.Departments on user.DepartmentId equals department.DepartmentId
+                                  where department.Code == "BGD" && user.UserId == assignee && user.Role == role
+                                  select new PaymentSigner(user.UserId, user.FullName, user.CompanyEmail)).ToListAsync(ct);
+        return signers.SingleOrDefault() is { } signer ? new PaymentCompanyRepresentative(signer, role) : null;
     }
 
     public async Task<PaymentSigningRun?> SigningRun(Guid statement, Guid? session, CancellationToken ct)

@@ -11,6 +11,7 @@ using QTKD.Infrastructure.Persistence;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 using QTKD.Infrastructure.Repositories;
+using RolePermission = QTKD.Domain.Identity.RolePermission;
 using UserAccount = QTKD.Domain.Identity.UserAccount;
 using UserRole = QTKD.Domain.Identity.UserRole;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
@@ -85,16 +86,23 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         return (document, session, evidence);
     }
 
-    [Fact]
-    public async Task Director_inbox_includes_only_assigned_current_payments_with_contracts()
+    [Theory]
+    [InlineData(UserRole.BoardMember)]
+    [InlineData(UserRole.BoardChair)]
+    public async Task Board_signers_see_only_their_assigned_unsigned_payments_with_contracts(UserRole role)
     {
-        await Add("HD-READY", assignee: other, customerSigned: true);
-        var visible = Payment("BTT-READY", other, now.AddMinutes(-10));
-        Payment("BTT-OTHER", signer, now.AddMinutes(-5));
-        Payment("BTT-EXPIRED", other, now.AddDays(-2));
+        var assigned = role == UserRole.BoardMember ? signer : other;
+        var another = role == UserRole.BoardMember ? other : signer;
+        await Add("HD-READY", assignee: assigned, customerSigned: true);
+        var visible = Payment("BTT-READY", assigned, now.AddMinutes(-10));
+        Payment("BTT-OTHER", another, now.AddMinutes(-5));
+        Payment("BTT-EXPIRED", assigned, now.AddDays(-2));
+        Payment("BTT-SIGNED", assigned, now.AddMinutes(-2), companySigned: true);
+        var grant = new RolePermission { Role = role, PermissionCode = "payments.view" };
+        db.Add(grant);
         await db.SaveChangesAsync();
 
-        var director = new Actor(other, "BoardChair", department, "Other signer");
+        var director = new Actor(assigned, role.ToString(), department, "Company signer");
         var inbox = await Repository.InboxAsync(director, new() { Ready = true }, now, default);
         Assert.Equal(2, inbox.Total);
         var payment = Assert.Single(inbox.Items, item => item.DocumentType == "payment");
@@ -104,7 +112,12 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         var filtered = await Repository.InboxAsync(director, new() { Keyword = "BTT-READY", Size = 1 }, now, default);
         Assert.Equal("BTT-READY", Assert.Single(filtered.Items).Code);
 
-        Guid Payment(string code, Guid assignee, DateTime sentAt)
+        db.Remove(grant);
+        await db.SaveChangesAsync();
+        var contractsOnly = await Repository.InboxAsync(director, new() { Ready = true }, now, default);
+        Assert.Equal("HD-READY", Assert.Single(contractsOnly.Items).Code);
+
+        Guid Payment(string code, Guid assignee, DateTime sentAt, bool companySigned = false)
         {
             var statement = new PaymentStatement
             {
@@ -116,7 +129,8 @@ public sealed class SigningRepositorySqliteTests : IDisposable
             {
                 SigningSessionId = Guid.NewGuid(), StatementId = statement.StatementId, RecordType = DocumentRecordType.PaymentStatement,
                 ProviderSessionId = Guid.NewGuid().ToString(), CompanySignerId = assignee, SentBy = owner, SentAt = sentAt,
-                Status = SigningStatus.Signing, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test"
+                Status = SigningStatus.Signing, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test",
+                CompanySignedAt = companySigned ? now : null
             };
             db.AddRange(statement, session, new SigningEvidence
             {

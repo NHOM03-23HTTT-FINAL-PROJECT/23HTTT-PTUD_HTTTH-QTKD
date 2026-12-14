@@ -9,6 +9,8 @@ using QTKD.Domain.Notifications;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using RolePermission = QTKD.Domain.Identity.RolePermission;
+using UserRole = QTKD.Domain.Identity.UserRole;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
 using UserAccount = QTKD.Domain.Identity.UserAccount;
 
@@ -177,7 +179,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             row.SigningSessionId, row.SessionStatus, row.SentAt, row.CustomerSignedAt, row.ExpiresAt, Code = row.ContractCode,
             row.Title, DocumentType = (ContractDocumentType?)row.DocumentType, row.CustomerName, row.RequestedByName, PaymentId = (Guid?)null
         });
-        if (actor.Role == "BoardChair")
+        if (Enum.TryParse<UserRole>(actor.Role, out var role) && role is UserRole.BoardChair or UserRole.BoardMember)
         {
             var paymentInbox =
                 from session in db.Set<SigningSession>().AsNoTracking()
@@ -185,6 +187,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
                 join payment in db.Set<PaymentStatement>() on session.StatementId equals payment.StatementId
                 join requester in db.UserAccounts on session.SentBy equals requester.UserId
                 where session.RecordType == DocumentRecordType.PaymentStatement && session.CompanySignerId == actor.Id &&
+                      db.Set<RolePermission>().Any(grant => grant.Role == role && grant.PermissionCode == "payments.view") &&
                       session.CompanySignedAt == null && session.Status == SigningStatus.Signing &&
                       payment.Status == PaymentStatus.Signing && evidence.ExpiresAt > now && evidence.DocumentVersion == payment.Version &&
                       !db.Set<ChangeRequest>().Any(request => request.StatementId == payment.StatementId && request.Status == ChangeRequestStatus.Pending) &&

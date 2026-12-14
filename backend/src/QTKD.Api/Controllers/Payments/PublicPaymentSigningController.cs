@@ -73,7 +73,7 @@ public sealed class PublicPaymentSigningController(PaymentSigningService signing
             if (start < main.Length || end < start)
                 throw new InvalidOperationException("The signing whiteboard document slot is missing.");
             var content = """
-                <p class="note">Ký mô phỏng trên bảng trắng. Giám đốc ký trước, khách hàng ký sau.</p>
+                <p class="note">Ký mô phỏng trên bảng trắng. Đại diện công ty ký trước, khách hàng ký sau.</p>
                 <style>.pay-sign-document .table{overflow-x:auto}.pay-sign-document table{min-width:740px}.pay-sign-document .totals{text-align:right}</style>
                 <article class="doc pay-sign-document">
                 """ + PaymentSigningHtml.RenderReviewDocument(preview) + "</article>";

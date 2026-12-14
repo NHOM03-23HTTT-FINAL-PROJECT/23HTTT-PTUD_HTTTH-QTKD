@@ -5,6 +5,7 @@ using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 using QTKD.Domain.Notifications;
 using Xunit;
 
@@ -750,7 +751,7 @@ public sealed partial class PaymentServiceTests
         public Task<PaymentSource?> SourceAsync(Guid contractId, string period, bool lockPeriod, CancellationToken ct) =>
             Task.FromResult<PaymentSource?>(new PaymentSource(
                 new PaymentContract(ContractId, "HD-2025-061", ContractStatus.Active, new DateOnly(2025, 1, 1), new DateOnly(2027, 12, 31), OwnerId,
-                    new PaymentCustomer(Guid.NewGuid(), "CTCP Cảng Sao Biển", "0315550123", "TP.HCM", "Nguyễn Văn A", CustomerStatus, null)),
+                    new PaymentCustomer(Guid.NewGuid(), "CTCP Cảng Sao Biển", "0315550123", "TP.HCM", "Nguyễn Văn A", CustomerStatus, null), 1_500_000_000m),
                 Period, Lines.ToList(), true, Processing, null));
 
         public async Task<IReadOnlyDictionary<(Guid ContractId, string Period), PaymentSource>> SourcesAsync(
@@ -798,6 +799,12 @@ public sealed partial class PaymentServiceTests
         public void AddHistory(Guid statementId, Guid actorId, string action, PaymentStatus? before, PaymentStatus after, string? valueBefore = null,
             string? valueAfter = null, string? note = null) =>
             History.Add((action, before, after));
+
+        public Task<PaymentBoardApprover?> ActiveBoardApproverAsync(UserRole targetRole, Guid excludeCreatorId, Guid excludeSubmitterId, CancellationToken ct) =>
+            Task.FromResult<PaymentBoardApprover?>(new(Guid.NewGuid(), targetRole == UserRole.BoardChair ? "Tổng Giám đốc" : "Phó Giám đốc", targetRole));
+
+        public Task<bool> HasEligibleAccountingReviewerAsync(Guid excludeCreatorId, Guid excludeSubmitterId, CancellationToken ct) =>
+            Task.FromResult(true);
 
         public Task ReplaceLinesAsync(Guid statementId, IReadOnlyList<PaymentStatementLine> lines, CancellationToken ct)
         {

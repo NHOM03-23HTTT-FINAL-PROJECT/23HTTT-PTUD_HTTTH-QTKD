@@ -118,7 +118,7 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
             var customer = contracts[key.ContractId].Customer;
             var contract = new PaymentContract(c.ContractId, c.ContractCode, c.Status, c.StartDate, ends[(key.ContractId, end)], c.OwnerId,
                 new PaymentCustomer(customer.CustomerId, customer.CustomerName, customer.TaxCode, customer.Address, customer.LegalRepresentative,
-                    customer.Status, customer.StatusDecidedAt));
+                    customer.Status, customer.StatusDecidedAt), c.ContractValue);
             var hasPriceList = prices[key.ContractId].Any(x => (x.List.AppliedFrom ?? x.List.EffectiveFrom) <= end
                 && (x.List.AppliedTo ?? x.List.EffectiveTo) >= start);
 
@@ -415,6 +415,36 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
                select new PaymentDepartmentManager(u.UserId, u.FullName, d.Code))
             .SingleOrDefaultAsync(ct);
 
+    public async Task<PaymentBoardApprover?> ActiveBoardApproverAsync(
+        UserRole targetRole, Guid excludeCreatorId, Guid excludeSubmitterId, CancellationToken ct)
+    {
+        if (targetRole is not (UserRole.BoardChair or UserRole.BoardMember))
+            return null;
+
+        var candidates = from u in db.UserAccounts.AsNoTracking()
+                         join d in db.Set<Department>().AsNoTracking() on u.DepartmentId equals d.DepartmentId
+                         where d.Code == "BGD"
+                               && u.Role == targetRole
+                               && u.Status == UserStatus.Active
+                               && !u.MustChangePassword
+                               && u.UserId != excludeCreatorId
+                               && u.UserId != excludeSubmitterId
+                               && db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.approve")
+                               && db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "payments.view")
+                         select new { u.UserId, u.FullName, u.Role, IsManager = d.ManagerId == u.UserId };
+
+        var ordered = targetRole == UserRole.BoardChair
+            ? candidates.OrderBy(x => x.IsManager ? 0 : 1).ThenBy(x => x.UserId)
+            : candidates.OrderBy(x => x.UserId);
+
+        return await ordered
+            .Select(x => new PaymentBoardApprover(x.UserId, x.FullName, x.Role))
+            .FirstOrDefaultAsync(ct);
+    }
+
+    public Task<bool> HasEligibleAccountingReviewerAsync(Guid excludeCreatorId, Guid excludeSubmitterId, CancellationToken ct) =>
+        PaymentEligibility.AccountingReviewers(db, excludeCreatorId, excludeSubmitterId).AsNoTracking().AnyAsync(ct);
+
     public async Task<PaymentApprovalInboxPage> ApprovalInboxAsync(Guid actorId, bool done, CancellationToken ct)
     {
         var baseQuery =
@@ -458,7 +488,9 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
             x.Step.AssignedAt,
             x.Step.DecidedAt,
             x.SubmitterName,
-            x.Round.SubmittedAt)).ToList();
+            x.Round.SubmittedAt,
+            PaymentApprovalRoute.Department(x.Round.RecordSnapshot, x.Step.StepOrder, x.Step.StepName),
+            PaymentApprovalRoute.RequiresSignature(x.Round.RecordSnapshot, x.Step.StepOrder, x.Step.StepName))).ToList();
 
         return new PaymentApprovalInboxPage(items, pendingCount, processedCount);
     }
