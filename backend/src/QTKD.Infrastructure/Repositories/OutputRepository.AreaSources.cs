@@ -81,6 +81,17 @@ public sealed partial class OutputRepository
             .OrderBy(s => s.ConfirmedAt).ThenBy(s => s.SourceId).FirstOrDefaultAsync(ct);
     }
 
+    public async Task<(IReadOnlyList<AreaHandoverEstimate> Estimates, IReadOnlyList<AreaOutputSource> Sources)> AreaHandoverBasis(Guid areaId,
+        CancellationToken ct)
+    {
+        var estimates = await (from item in db.Set<ContractItem>().AsNoTracking()
+                               join contract in db.Contracts.AsNoTracking() on item.ContractId equals contract.ContractId
+                               where item.AreaId == areaId && contract.DocumentType == ContractDocumentType.Contract
+                               select new AreaHandoverEstimate(item.ContractId, item.ServiceId, item.EstimatedQuantity)).ToListAsync(ct);
+        var sources = await AreaSourceVersions.Where(s => s.AreaId == areaId).ToListAsync(ct);
+        return (estimates, sources);
+    }
+
     public async Task<AreaHandoverOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct)
     {
         await RequireAssignedArea(actor, areaId, now, ct);

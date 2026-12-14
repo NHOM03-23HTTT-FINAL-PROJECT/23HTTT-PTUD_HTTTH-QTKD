@@ -159,6 +159,49 @@ public sealed class AreaHandoverTests
         Assert.Equal(403, error.Status);
     }
 
+    private static AreaOutputSource Source(Guid id, int revision, Guid contract, Guid service, decimal quantity) =>
+        new() { SourceId = id, Revision = revision, ContractId = contract, ServiceId = service, Quantity = quantity };
+
+    [Fact]
+    public void Progress_counts_only_the_latest_revision_of_each_document()
+    {
+        Guid contract = Guid.NewGuid(), service = Guid.NewGuid(), first = Guid.NewGuid(), second = Guid.NewGuid();
+
+        var progress = OutputService.HandoverProgress([new(contract, service, 100)],
+            [Source(first, 1, contract, service, 30), Source(first, 2, contract, service, 25), Source(second, 1, contract, service, 40)]);
+
+        Assert.Equal(new AreaHandoverProgress(contract, service, 100, 65), Assert.Single(progress));
+    }
+
+    [Fact]
+    public void Progress_keeps_missing_estimates_and_lines_not_handed_over_yet()
+    {
+        Guid contract = Guid.NewGuid(), stated = Guid.NewGuid(), unstated = Guid.NewGuid(), appended = Guid.NewGuid();
+
+        var progress = OutputService.HandoverProgress([new(contract, stated, 50), new(contract, unstated, null)],
+            [Source(Guid.NewGuid(), 1, contract, appended, 7)]).ToDictionary(p => p.ServiceId);
+
+        Assert.Equal((50m, 0m), (progress[stated].Expected, progress[stated].HandedOver));
+        Assert.Equal(((decimal?)null, 0m), (progress[unstated].Expected, progress[unstated].HandedOver));
+        Assert.Equal(((decimal?)null, 7m), (progress[appended].Expected, progress[appended].HandedOver));
+    }
+
+    [Fact]
+    public async Task Handover_list_and_options_carry_expected_and_handed_over_quantities_of_offered_contracts()
+    {
+        repository.Estimates.Add(new(repository.Contract.ContractId, repository.ServiceId, 1000));
+        repository.Estimates.Add(new(Guid.NewGuid(), repository.ServiceId, 5));
+        var first = await Service().HandOverAreaSource(manager, AreaId, null, Request(), File(), CancellationToken.None);
+        await Service().HandOverAreaSource(manager, AreaId, first.Id, Request(revision: 1, reason: "Biên bản bổ sung", quantity: 600),
+            File(), CancellationToken.None);
+
+        var row = Assert.Single(await Service().AreaSources(manager, AreaId, CancellationToken.None));
+        var options = await Service().AreaHandoverOptions(manager, AreaId, CancellationToken.None);
+
+        Assert.Equal((1000m, 600m), (row.ExpectedQuantity, row.HandedOverQuantity));
+        Assert.Equal(new AreaHandoverProgress(repository.Contract.ContractId, repository.ServiceId, 1000, 600), Assert.Single(options.Progress!));
+    }
+
     private static JsonElement Details(BusinessException error) => JsonSerializer.SerializeToElement(error.Details);
 
     private static Dictionary<string, string> FieldErrors(BusinessException error) =>
@@ -197,6 +240,7 @@ public sealed class AreaHandoverTests
         public Contract Contract { get; } = new() { ContractId = Guid.NewGuid(), ContractCode = "HD-1", Status = ContractStatus.Active };
         public Guid ServiceId { get; } = Guid.NewGuid();
         public List<AreaOutputSource> Sources { get; } = [];
+        public List<AreaHandoverEstimate> Estimates { get; } = [];
         public VolumePeriod? OpenPeriod { get; set; }
         public bool InTerm { get; set; } = true;
 
@@ -223,6 +267,9 @@ public sealed class AreaHandoverTests
                     s.BillingPeriod, s.AreaId, s.AreaCode, s.AreaName, s.ServiceId, "Nâng hạ", s.Quantity, s.Unit, s.PerformedAt,
                     "Trưởng phòng", s.ConfirmedAt, s.EvidenceName, null, null, null, false)).ToList());
 
+        public Task<(IReadOnlyList<AreaHandoverEstimate> Estimates, IReadOnlyList<AreaOutputSource> Sources)> AreaHandoverBasis(Guid areaId, CancellationToken ct) =>
+            Task.FromResult<(IReadOnlyList<AreaHandoverEstimate>, IReadOnlyList<AreaOutputSource>)>((Estimates, Sources));
+
         public Task<OutputOptions> Options(Actor actor, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<OutputFilterOptions> FilterOptions(Actor actor, OutputFilter filter, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<OutputInputOptions> InputOptions(Actor actor, OutputInputQuery query, Guid? lineId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
@@ -235,7 +282,8 @@ public sealed class AreaHandoverTests
         public Task<OutputPeriodDetail> Period(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<Contract> InputContract(Actor actor, Guid id, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> SourceExists(string kind, string key, CancellationToken ct) => throw new NotSupportedException();
-        public Task<AreaHandoverOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<AreaHandoverOptions> AreaHandoverOptions(Actor actor, Guid areaId, DateTime now, CancellationToken ct) =>
+            Task.FromResult(new AreaHandoverOptions([new(Contract.ContractId, Contract.ContractCode, Guid.NewGuid(), "Khách hàng")], []));
         public Task<AreaOutputSource> AreaSourceEvidence(Actor actor, Guid id, int revision, Guid? areaId, DateTime now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> IsLocked(Guid contractId, string period, CancellationToken ct) => throw new NotSupportedException();
         public Task<VolumePeriod> LockForEntry(Guid contractId, string period, CancellationToken ct) => throw new NotSupportedException();

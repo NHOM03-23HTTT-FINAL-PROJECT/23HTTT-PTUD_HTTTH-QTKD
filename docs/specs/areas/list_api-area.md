@@ -45,10 +45,12 @@ Các endpoint dưới đây nằm dưới `/api/v1/areas/{areaId}/output-sources
 
 | Method | Đường dẫn | Hành vi |
 |---|---|---|
-| GET | Gốc | Phiên bản bàn giao mới nhất của khu vực; `receivedRevision` cho biết tình trạng tiếp nhận (null: Chờ tiếp nhận; bằng `revision`: Đã tiếp nhận; nhỏ hơn: Có phiên bản mới chờ tiếp nhận). |
-| GET | `/options` | Hợp đồng Đã ký hoặc Có hiệu lực có hạng mục tại khu vực và dịch vụ trong danh mục của khu vực. |
+| GET | Gốc | Phiên bản bàn giao mới nhất của khu vực; `receivedRevision` cho biết tình trạng tiếp nhận (null: Chờ tiếp nhận; bằng `revision`: Đã tiếp nhận; nhỏ hơn: Có phiên bản mới chờ tiếp nhận). `expectedQuantity` là số lượng dự kiến của dòng hợp đồng theo dịch vụ tại khu vực (null khi hợp đồng không khai báo), `handedOverQuantity` là tổng đã bàn giao của hợp đồng và dịch vụ đó. |
+| GET | `/options` | Hợp đồng Đã ký hoặc Có hiệu lực có hạng mục tại khu vực và dịch vụ trong danh mục của khu vực. `progress` liệt kê `expected` và `handedOver` theo từng cặp hợp đồng và dịch vụ. |
 | POST | Gốc và `/{sourceId}` | Bàn giao chứng từ đã ký hoặc một phiên bản xác nhận lại. Gửi multipart với `payload` và `file-0`. |
 | GET | `/{sourceId}/files/{revision}` | Tải chứng từ của phiên bản đã xác nhận. |
+
+Số lượng dự kiến lấy từ dòng dịch vụ của hợp đồng chính (không gồm phụ lục) và tính cho cả hợp đồng. Tổng đã bàn giao chỉ cộng phiên bản mới nhất của mỗi chứng từ. Biểu mẫu bàn giao hiện dự kiến, đã bàn giao và còn lại ở chế độ chỉ đọc, không tự điền số lượng; vượt dự kiến chỉ cảnh báo, vẫn cho bàn giao.
 
 Lỗi khi bàn giao:
 
