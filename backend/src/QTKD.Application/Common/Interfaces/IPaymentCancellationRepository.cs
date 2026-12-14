@@ -3,7 +3,8 @@ using QTKD.Domain.Enums;
 
 namespace QTKD.Application.Common.Interfaces;
 
-public sealed record PaymentStatementFilter(PaymentStatus? Status, string Term, string? Period, int Page, int Size, PaymentStatus[]? Statuses = null, string? Sort = null, bool Descending = false);
+public sealed record PaymentStatementFilter(PaymentStatus? Status, string Term, string? Period, int Page, int Size, PaymentStatus[]? Statuses = null, string? Sort = null, bool Descending = false,
+    Guid? Accountant = null);
 
 public sealed record PaymentStatementRow(Guid Id, string ContractCode, string CustomerName, string BillingPeriod, decimal TotalAmount,
     PaymentStatus Status, DateTime CreatedAt, DateTime? IssuedAt, bool PendingCancellation, bool PendingRevision, DateTime? SentToCustomerAt);
@@ -21,6 +22,9 @@ public interface IPaymentCancellationRepository
 {
     Task<(PaymentStatementRow[] Items, int Total)> SearchAsync(PaymentStatementFilter filter, CancellationToken ct);
     Task<PaymentStatementRow?> FindAsync(Guid id, CancellationToken ct);
+
+    /// <summary>True when the accountant created the statement or holds a step of its latest approval round.</summary>
+    Task<bool> InScopeAsync(Guid accountantId, Guid id, CancellationToken ct);
     Task<CancellationRequestRow[]> RequestsAsync(Guid id, CancellationToken ct);
     Task<PendingCancellationRow[]> PendingAsync(CancellationToken ct);
     Task<RunningStepRow?> RunningStepAsync(Guid id, CancellationToken ct);

@@ -18,7 +18,9 @@ public sealed class PaymentCancellationService(IPaymentCancellationRepository re
         PaymentStatus.Approved, PaymentStatus.Signing, PaymentStatus.Signed
     ];
 
+    // Accountants work within their own statements; the Chief Accountant covers the whole department. Neither decides.
     private static bool IsAccountant(Actor actor) => actor.Role == "Accountant";
+    private static bool IsAccounting(Actor actor) => IsAccountant(actor) || actor.Role == "AccountingManager";
     private static bool IsBoard(Actor actor) => Board.Contains(actor.Role);
 
     public async Task<PaymentStatementPage> Search(Actor actor, PaymentStatementQuery query, CancellationToken ct)
@@ -39,14 +41,15 @@ public sealed class PaymentCancellationService(IPaymentCancellationRepository re
             query.Sort is not (null or "" or "contract" or "period" or "customer" or "total" or "date" or "status"))
             throw new BusinessException("INVALID_QUERY", 400);
         var (items, total) = await repository.SearchAsync(new(status, (query.Q ?? "").Trim().ToLowerInvariant(), period, page, size,
-            selected.Length == 0 ? null : selected.Select(Enum.Parse<PaymentStatus>).ToArray(), query.Sort, query.Descending), ct);
+            selected.Length == 0 ? null : selected.Select(Enum.Parse<PaymentStatus>).ToArray(), query.Sort, query.Descending,
+            IsAccountant(actor) ? actor.Id : null), ct);
         return new(items.Select(Item).ToArray(), total, page, size);
     }
 
     public async Task<PaymentStatementDetail> Get(Actor actor, Guid id, CancellationToken ct)
     {
         RequireReader(actor);
-        var row = await repository.FindAsync(id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        var row = await Find(actor, id, ct);
         var requests = await repository.RequestsAsync(id, ct);
         var step = await repository.RunningStepAsync(id, ct);
         var signing = await repository.RunningSigningAsync(id, ct);
@@ -57,7 +60,7 @@ public sealed class PaymentCancellationService(IPaymentCancellationRepository re
             step is null ? null : new(step.StepName, step.Assignee, step.Status.ToString()),
             signing is null ? null : new(signing.Status.ToString(), signing.SentAt, signing.CustomerSignerName, signing.CompanySignedAt),
             row.SentToCustomerAt,
-            IsAccountant(actor) && cancellable && !row.PendingCancellation && !row.PendingRevision,
+            IsAccounting(actor) && cancellable && !row.PendingCancellation && !row.PendingRevision,
             IsBoard(actor) && cancellable && row.PendingCancellation);
     }
 
@@ -71,9 +74,9 @@ public sealed class PaymentCancellationService(IPaymentCancellationRepository re
 
     public async Task<CancellationRequestCreated> RequestCancellation(Actor actor, Guid id, CancelStatementRequest request, CancellationToken ct)
     {
-        if (!IsAccountant(actor)) throw new BusinessException("FORBIDDEN", 403);
+        if (!IsAccounting(actor)) throw new BusinessException("FORBIDDEN", 403);
         var reason = Text(request.Reason, "reason", "Vui lòng nhập lý do hủy (tối đa 2000 ký tự).");
-        var row = await repository.FindAsync(id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        var row = await Find(actor, id, ct);
         if (!Cancellable.Contains(row.Status)) throw new BusinessException("STATEMENT_NOT_CANCELLABLE");
         if (row.PendingCancellation) throw new BusinessException("CANCELLATION_PENDING");
         if (row.PendingRevision) throw new BusinessException("REVISION_PENDING");
@@ -96,9 +99,17 @@ public sealed class PaymentCancellationService(IPaymentCancellationRepository re
     /// <summary>Statements have no code of their own; the contract and billing period identify them to people.</summary>
     public static string Code(PaymentStatementRow row) => $"{row.ContractCode} kỳ {row.BillingPeriod}";
 
+    /// <summary>A statement outside the accountant's scope reads as missing, so its existence is not revealed.</summary>
+    private async Task<PaymentStatementRow> Find(Actor actor, Guid id, CancellationToken ct)
+    {
+        var row = await repository.FindAsync(id, ct);
+        if (row is null || IsAccountant(actor) && !await repository.InScopeAsync(actor.Id, id, ct)) throw new BusinessException("NOT_FOUND", 404);
+        return row;
+    }
+
     private static void RequireReader(Actor actor)
     {
-        if (!IsAccountant(actor) && !IsBoard(actor)) throw new BusinessException("FORBIDDEN", 403);
+        if (!IsAccounting(actor) && !IsBoard(actor)) throw new BusinessException("FORBIDDEN", 403);
     }
 
     private static string Text(string? value, string field, string message)

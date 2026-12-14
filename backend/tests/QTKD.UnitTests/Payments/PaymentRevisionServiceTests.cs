@@ -219,6 +219,7 @@ public sealed partial class PaymentServiceTests
 
     private sealed class Statements(FakeRepository payments, RevisionRepository revisions) : IPaymentCancellationRepository
     {
+        public Task<bool> InScopeAsync(Guid accountantId, Guid id, CancellationToken ct) => Task.FromResult(true);
         public Task<PaymentStatementRow?> FindAsync(Guid id, CancellationToken ct) =>
             Task.FromResult<PaymentStatementRow?>(new(id, "HD-2025-061", "CTCP Cảng Sao Biển", Period, 0, payments.Saved!.Status, DateTime.UnixEpoch,
                 null, false, revisions.Rows.Any(r => r.Status == ChangeRequestStatus.Pending), null));

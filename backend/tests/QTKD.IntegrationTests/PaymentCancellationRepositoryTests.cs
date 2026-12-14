@@ -21,7 +21,7 @@ public sealed partial class PaymentCancellationRepositoryTests : IDisposable
 {
     private readonly SqliteConnection connection = new("Data Source=:memory:;Foreign Keys=False");
     private readonly QtkdDbContext db;
-    private readonly Guid accountant = Guid.NewGuid(), member = Guid.NewGuid(), chair = Guid.NewGuid(), retired = Guid.NewGuid();
+    private readonly Guid accountant = Guid.NewGuid(), colleague = Guid.NewGuid(), manager = Guid.NewGuid(), member = Guid.NewGuid(), chair = Guid.NewGuid(), retired = Guid.NewGuid();
     private readonly Guid submitted = Guid.NewGuid(), signing = Guid.NewGuid(), issued = Guid.NewGuid(), round = Guid.NewGuid(), session = Guid.NewGuid();
 
     public PaymentCancellationRepositoryTests()
@@ -30,6 +30,8 @@ public sealed partial class PaymentCancellationRepositoryTests : IDisposable
         db = new QtkdDbContext(new DbContextOptionsBuilder<QtkdDbContext>().UseSqlite(connection).Options);
         db.Database.EnsureCreated();
         User(accountant, UserRole.Accountant, UserStatus.Active);
+        User(colleague, UserRole.Accountant, UserStatus.Active);
+        User(manager, UserRole.AccountingManager, UserStatus.Active);
         User(member, UserRole.BoardMember, UserStatus.Active);
         User(chair, UserRole.BoardChair, UserStatus.Active);
         User(retired, UserRole.BoardMember, UserStatus.Disabled);
@@ -92,6 +94,39 @@ public sealed partial class PaymentCancellationRepositoryTests : IDisposable
         Assert.Equal(new[] { signing }, (await repository.SearchAsync(All with { Term = "beta" }, default)).Items.Select(i => i.Id));
         Assert.Equal(new[] { issued }, (await repository.SearchAsync(All with { Status = PaymentStatus.Issued }, default)).Items.Select(i => i.Id));
         Assert.Equal(new[] { issued }, (await repository.SearchAsync(All with { Period = "2026-09" }, default)).Items.Select(i => i.Id));
+    }
+
+    [Fact]
+    public async Task Accountant_scope_covers_own_statements_and_steps_of_the_latest_round()
+    {
+        var repository = Repository();
+        var scoped = All with { Accountant = colleague };
+        Assert.Empty((await repository.SearchAsync(scoped, default)).Items);
+        Assert.Equal(3, (await repository.SearchAsync(All with { Accountant = accountant }, default)).Total);
+
+        db.Add(new ApprovalStep { StepId = Guid.NewGuid(), RoundId = round, StepName = "Duyệt kế toán", StepOrder = 3,
+            StepStatus = ApprovalStepStatus.Pending, AssigneeId = colleague });
+        await db.SaveChangesAsync();
+        Assert.Equal(new[] { submitted }, (await repository.SearchAsync(scoped, default)).Items.Select(i => i.Id));
+        Assert.True(await repository.InScopeAsync(colleague, submitted, default));
+        Assert.False(await repository.InScopeAsync(colleague, signing, default));
+
+        db.Add(new ApprovalRound { RoundId = Guid.NewGuid(), RecordType = DocumentRecordType.PaymentStatement, StatementId = submitted, RecordVersion = 2,
+            RoundNo = 2, SubmittedBy = accountant, SubmittedAt = DateTime.UnixEpoch, Result = ApprovalResult.Running, RecordSnapshot = "{}" });
+        await db.SaveChangesAsync();
+        Assert.False(await repository.InScopeAsync(colleague, submitted, default));
+    }
+
+    [Fact]
+    public async Task Decision_on_a_chief_accountant_request_reaches_the_requester_and_the_creator_once()
+    {
+        var repository = Repository();
+        var chief = new Actor(manager, "AccountingManager", Guid.NewGuid(), "Kế toán trưởng");
+        var request = (await repository.RequestAsync(chief, signing, Open, Code, "Sai đơn giá", default))!.Value;
+        Assert.True(await repository.DecideAsync(Member, signing, request, Open, true, Code, "Đồng ý", default));
+        var decided = $"Đề nghị hủy bảng thanh toán {Code} đã được chấp thuận. Ý kiến: Đồng ý";
+        var recipients = await db.Notifications.Where(n => n.Content == decided).Select(n => n.RecipientId).ToArrayAsync();
+        Assert.Equal(new[] { accountant, manager }.Order(), recipients.Order());
     }
 
     [Fact]

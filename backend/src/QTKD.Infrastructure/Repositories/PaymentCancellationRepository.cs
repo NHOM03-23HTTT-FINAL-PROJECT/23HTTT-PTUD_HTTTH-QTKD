@@ -35,7 +35,7 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
 
     public async Task<(PaymentStatementRow[] Items, int Total)> SearchAsync(PaymentStatementFilter f, CancellationToken ct)
     {
-        var statements = db.Set<PaymentStatement>().AsNoTracking();
+        var statements = f.Accountant is { } accountant ? AccountantScope(accountant) : db.Set<PaymentStatement>().AsNoTracking();
         if (f.Status is { } status) statements = statements.Where(s => s.Status == status);
         if (f.Statuses is { Length: > 0 } statuses) statements = statements.Where(s => statuses.Contains(s.Status));
         if (f.Period is { } period) statements = statements.Where(s => s.BillingPeriod == period);
@@ -57,6 +57,19 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
             f.Descending ? statements.OrderByDescending(key) : statements.OrderBy(key);
         var items = await Rows(ordered.ThenBy(s => s.StatementId).Skip((f.Page - 1) * f.Size).Take(f.Size)).ToArrayAsync(ct);
         return (items, total);
+    }
+
+    public Task<bool> InScopeAsync(Guid accountantId, Guid id, CancellationToken ct) =>
+        AccountantScope(accountantId).AnyAsync(s => s.StatementId == id, ct);
+
+    // An accountant works on the statements they created and those assigned to them in the latest approval round.
+    private IQueryable<PaymentStatement> AccountantScope(Guid accountantId)
+    {
+        var rounds = db.Set<ApprovalRound>();
+        var steps = db.Set<ApprovalStep>();
+        return db.Set<PaymentStatement>().AsNoTracking().Where(s => s.CreatedBy == accountantId || rounds.Any(r =>
+            r.StatementId == s.StatementId && !rounds.Any(later => later.StatementId == s.StatementId && later.RoundNo > r.RoundNo) &&
+            steps.Any(step => step.RoundId == r.RoundId && step.AssigneeId == accountantId)));
     }
 
     public Task<PaymentStatementRow?> FindAsync(Guid id, CancellationToken ct) =>
@@ -142,11 +155,14 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
         pending.DecidedAt = now;
         Audit(actor, id, approve ? Approved : Rejected, now, statement.Status, statement.Status, new { requestId = request, comment }, comment);
         var decided = NotificationKinds.CancellationDecided($"bảng thanh toán {code}", approve, comment);
+        // The requester and the statement's creator always hear the result; open-step assignees only when it was cancelled.
+        var recipients = new HashSet<Guid> { pending.RequestedBy, statement.CreatedBy };
         if (approve)
-            foreach (var assignee in await CancelStatement(actor, statement, request, pending.Reason, now, ct))
-                if (assignee != pending.RequestedBy) Notify(assignee, id, decided, now);
-        if (approve) await QueueCustomerNotice(actor, statement, now, ct);
-        Notify(pending.RequestedBy, id, decided, now);
+        {
+            recipients.UnionWith(await CancelStatement(actor, statement, request, pending.Reason, now, ct));
+            await QueueCustomerNotice(actor, statement, now, ct);
+        }
+        foreach (var recipient in recipients) Notify(recipient, id, decided, now);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return true;

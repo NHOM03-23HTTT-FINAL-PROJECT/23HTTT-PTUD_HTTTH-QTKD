@@ -16,6 +16,7 @@ public sealed class PaymentCancellationServiceTests
         public CancellationRequestRow[] Requests = [];
         public bool PendingRevision;
         public bool Succeeds = true;
+        public bool InScope = true;
         public PaymentStatementFilter? Filter;
         public (string Code, string Reason)? Requested;
         public (Guid Request, bool Approve, string Comment)? Decided;
@@ -26,6 +27,7 @@ public sealed class PaymentCancellationServiceTests
         public Task<(PaymentStatementRow[] Items, int Total)> SearchAsync(PaymentStatementFilter filter, CancellationToken ct)
         { Filter = filter; return Task.FromResult((new[] { Row }, 1)); }
         public Task<PaymentStatementRow?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult<PaymentStatementRow?>(id == Id ? Row : null);
+        public Task<bool> InScopeAsync(Guid accountantId, Guid id, CancellationToken ct) => Task.FromResult(InScope);
         public Task<CancellationRequestRow[]> RequestsAsync(Guid id, CancellationToken ct) => Task.FromResult(Requests);
         public Task<PendingCancellationRow[]> PendingAsync(CancellationToken ct) =>
             Task.FromResult(Requests.Where(r => r.Status == ChangeRequestStatus.Pending)
@@ -42,7 +44,7 @@ public sealed class PaymentCancellationServiceTests
     }
 
     private static Actor As(string role) => new(Guid.NewGuid(), role, Guid.NewGuid(), role);
-    private static readonly Actor Accountant = As("Accountant"), Member = As("BoardMember"), Chair = As("BoardChair");
+    private static readonly Actor Accountant = As("Accountant"), Manager = As("AccountingManager"), Member = As("BoardMember"), Chair = As("BoardChair");
 
     private static CancellationRequestRow Request(ChangeRequestStatus status) =>
         new(Guid.NewGuid(), "Không còn dùng", status, "Kế toán", DateTime.UnixEpoch, null, null, null);
@@ -172,7 +174,37 @@ public sealed class PaymentCancellationServiceTests
     }
 
     [Fact]
-    public async Task Only_the_accountant_requests_cancellation()
+    public async Task Chief_accountant_requests_cancellation_of_any_statement_in_the_department()
+    {
+        var repository = new Repository { Status = PaymentStatus.Approved, InScope = false };
+        var service = new PaymentCancellationService(repository);
+        await service.Search(Manager, new(null, null, null, null, null), default);
+        Assert.Null(repository.Filter!.Accountant);
+        Assert.True((await service.Get(Manager, Id, default)).CanRequestCancellation);
+        await service.RequestCancellation(Manager, Id, new("Sai đơn giá"), default);
+        Assert.Equal(("HD-001 kỳ 2026-10", "Sai đơn giá"), repository.Requested);
+    }
+
+    [Fact]
+    public async Task Accountant_searches_only_within_their_scope()
+    {
+        var repository = new Repository();
+        await new PaymentCancellationService(repository).Search(Accountant, new(null, null, null, null, null), default);
+        Assert.Equal(Accountant.Id, repository.Filter!.Accountant);
+    }
+
+    [Fact]
+    public async Task Statement_outside_the_accountant_scope_reads_as_missing()
+    {
+        var repository = new Repository { InScope = false };
+        var service = new PaymentCancellationService(repository);
+        Assert.Equal(404, (await Fails(() => service.Get(Accountant, Id, default))).Status);
+        Assert.Equal(404, (await Fails(() => service.RequestCancellation(Accountant, Id, new("Lý do"), default))).Status);
+        Assert.Null(repository.Requested);
+    }
+
+    [Fact]
+    public async Task Board_does_not_request_cancellation()
     {
         var error = await Fails(() => new PaymentCancellationService(new Repository()).RequestCancellation(Member, Id, new("Lý do"), default));
         Assert.Equal(403, error.Status);
@@ -195,6 +227,7 @@ public sealed class PaymentCancellationServiceTests
 
     [Theory]
     [InlineData("Accountant")]
+    [InlineData("AccountingManager")]
     [InlineData("SalesManager")]
     public async Task Only_the_board_lists_pending_requests(string role)
     {
@@ -255,6 +288,7 @@ public sealed class PaymentCancellationServiceTests
 
     [Theory]
     [InlineData("Accountant")]
+    [InlineData("AccountingManager")]
     [InlineData("SalesManager")]
     public async Task Only_the_board_decides(string role)
     {
