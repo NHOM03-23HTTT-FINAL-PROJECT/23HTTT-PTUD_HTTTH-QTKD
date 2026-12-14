@@ -136,6 +136,7 @@ public sealed partial class AreasService
                     UserRole.OperationsStaff => "Nhân viên Khai thác",
                     UserRole.OperationsManager => "Trưởng phòng Khai thác",
                     UserRole.Accountant => "Nhân viên Kế toán",
+                    UserRole.AccountingManager => "Kế toán trưởng",
                     UserRole.LegalStaff => "Nhân viên Pháp chế",
                     UserRole.LegalManager => "Trưởng phòng Pháp chế",
                     UserRole.BoardMember => "Giám đốc",

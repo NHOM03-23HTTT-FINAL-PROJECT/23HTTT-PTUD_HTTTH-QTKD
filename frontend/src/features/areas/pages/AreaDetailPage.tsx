@@ -149,7 +149,7 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
   const canHandOver = isOperationsManager && canViewHandover && canManage;
   const isBoard = !!role && BOARD_ROLES.includes(role);
   const canViewHistory = isOperationsManager || isBoard;
-  const canViewOutput = isOperationsManager || role === 'NV_KT' || role === 'NV_KTOAN' || isBoard;
+  const canViewOutput = isOperationsManager || role === 'NV_KT' || role === 'NV_KTOAN' || role === 'TP_KTOAN' || isBoard;
   const canViewContracts = can('contracts.view') || isOperationsManager || role === 'NV_KT';
   const canViewPrices = can('prices.view');
   const records = useAreaRecords(area.id, canViewPrices, canViewContracts);

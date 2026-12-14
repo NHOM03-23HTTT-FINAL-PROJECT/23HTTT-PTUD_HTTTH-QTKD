@@ -98,7 +98,7 @@ public sealed class ContractRenewalRepository(QtkdDbContext db, AppendixEffectiv
                            where u.Role == UserRole.OperationsStaff && areaIds.Contains(a.AreaId) && a.FromDate <= now && (a.ToDate == null || a.ToDate > now)
                            orderby area.AreaCode, u.FullName
                            select new { u.UserId, u.FullName, area.AreaCode }).ToListAsync(ct);
-        var accountants = await active.Where(u => u.Role == UserRole.Accountant).OrderBy(u => u.FullName)
+        var accountants = await active.Where(u => u.Role == UserRole.Accountant || u.Role == UserRole.AccountingManager).OrderBy(u => u.FullName)
             .Select(u => new { u.UserId, u.FullName }).ToListAsync(ct);
         return managers.Select(m => new NoticeRecipient(m.UserId, m.FullName, "Trưởng phòng Khai thác"))
             .Concat(staff.GroupBy(s => s.UserId).Select(g => new NoticeRecipient(g.Key, g.First().FullName,

@@ -162,6 +162,18 @@ public sealed class ContractExitScenarioTests : IDisposable
     private decimal Saved(string key) =>
         JsonDocument.Parse(store.Request.Tasks.Single(t => t.Stage == "accounting").Result!).RootElement.GetProperty(key).GetDecimal();
 
+    [Fact]
+    public void Chief_accountant_manages_the_accounting_stage_and_accountants_only_handle_it()
+    {
+        var department = Guid.NewGuid();
+        var chief = new Actor(Guid.NewGuid(), "AccountingManager", department, "Kế toán trưởng", department);
+
+        Assert.Equal("accounting", ContractExitService.ManagedStage(chief));
+        Assert.Null(ContractExitService.StaffStage(chief));
+        Assert.Null(ContractExitService.ManagedStage(accountant));
+        Assert.Equal("accounting", ContractExitService.StaffStage(accountant));
+    }
+
     // ---------- Khai thác: chấm dứt ----------
 
     [Fact] // K1: chưa có sản lượng nào → "Không phát sinh" được chấp nhận.

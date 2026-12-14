@@ -95,7 +95,7 @@ public sealed class ContractExitRepository(QtkdDbContext db, AppendixEffectivity
                               where user.Status == UserStatus.Active &&
                                   (stage == "legal" && user.Role == UserRole.LegalManager ||
                                    stage == "operations" && user.Role == UserRole.OperationsManager ||
-                                   stage == "accounting" && user.Role == UserRole.Accountant)
+                                   stage == "accounting" && user.Role == UserRole.AccountingManager)
                               select user.UserId).Distinct().ToListAsync(ct);
         foreach (var manager in managers)
             Notify(request, manager, $"Cần phân công xử lý hồ sơ {request.Code}.");

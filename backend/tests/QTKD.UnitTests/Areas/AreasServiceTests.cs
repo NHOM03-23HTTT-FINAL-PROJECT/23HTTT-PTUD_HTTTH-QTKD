@@ -996,6 +996,19 @@ public sealed class AreasServiceTests
         Assert.False(board.CanOpenOutputs);
     }
 
+    [Theory]
+    [InlineData("Accountant")]
+    [InlineData("AccountingManager")]
+    public async Task Accounting_roles_see_every_area_output_and_can_open_it(string role)
+    {
+        Output("2026-11", "HD-1", "Hãng A", "Lưu bãi", 10, "ngày");
+
+        var result = await OutputService().GetOutputsAsync(new Actor(Guid.NewGuid(), role, Guid.NewGuid(), "KTOAN"), "KV-BAI", new(), default);
+
+        Assert.Equal(["HD-1"], result.Items.Select(r => r.Contract));
+        Assert.True(result.CanOpenOutputs);
+    }
+
     [Fact]
     public async Task Output_export_writes_the_applied_filter_and_records_the_export()
     {

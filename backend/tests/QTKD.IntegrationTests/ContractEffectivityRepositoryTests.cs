@@ -91,6 +91,23 @@ public sealed class ContractEffectivityRepositoryTests : IDisposable
         return id;
     }
 
+    [Fact]
+    public async Task End_notices_reach_every_active_accountant_and_the_chief_accountant()
+    {
+        UserAccount User(string name, UserRole role, UserStatus status = UserStatus.Active) => new()
+        {
+            UserId = Guid.NewGuid(), Username = name, CompanyEmail = $"{name}@example.invalid", FullName = name,
+            DepartmentId = department, Role = role, Status = status, PasswordHash = "test-only"
+        };
+        db.AddRange(User("accountant", UserRole.Accountant), User("chief", UserRole.AccountingManager),
+            User("disabled-chief", UserRole.AccountingManager, UserStatus.Disabled));
+        await db.SaveChangesAsync();
+
+        var recipients = await new ContractRenewalRepository(db, Effectivity, clock).EndNoticeRecipientsAsync(parent, default);
+
+        Assert.Equal(["accountant", "chief"], recipients.Where(r => r.Group == "Phòng Kế toán").Select(r => r.Name).Order());
+    }
+
     private static AppendixServiceChange Change(string service, string operation) =>
         new() { ServiceCode = service, AreaCode = "PORT-A", Operation = operation };
 

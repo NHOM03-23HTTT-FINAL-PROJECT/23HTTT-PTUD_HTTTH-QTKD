@@ -382,7 +382,7 @@ function CreateExit({ code, kind }: { code: string; kind: ExitKind }) {
 function exitStage(role?: string): ExitStage | undefined {
   if (role && ['NV_PC', 'TP_PC'].includes(role)) return 'legal';
   if (role && ['NV_KT', 'TP_KT'].includes(role)) return 'operations';
-  if (role === 'NV_KTOAN') return 'accounting';
+  if (role && ['NV_KTOAN', 'TP_KTOAN'].includes(role)) return 'accounting';
   return undefined;
 }
 

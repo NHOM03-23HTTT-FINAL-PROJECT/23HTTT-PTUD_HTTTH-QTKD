@@ -136,6 +136,7 @@ public sealed class AreaHandoverTests
 
     [Theory]
     [InlineData("Accountant")]
+    [InlineData("AccountingManager")]
     [InlineData("BoardMember")]
     [InlineData("OperationsStaff")]
     public async Task Viewers_list_handovers_but_cannot_hand_over(string role)

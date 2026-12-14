@@ -211,7 +211,7 @@ public sealed partial class OutputService
     private static void RequireHandoverViewer(Actor actor)
     {
         if (actor.Role is not (nameof(UserRole.OperationsManager) or nameof(UserRole.OperationsStaff) or nameof(UserRole.Accountant)
-            or nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair)))
+            or nameof(UserRole.AccountingManager) or nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair)))
             throw new BusinessException("FORBIDDEN", 403);
     }
 
