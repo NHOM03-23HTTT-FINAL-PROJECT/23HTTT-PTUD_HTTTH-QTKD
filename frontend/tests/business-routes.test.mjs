@@ -93,6 +93,13 @@ test('signing decline notification opens the contract or appendix signing progre
   assert.equal(api.notificationTarget({ ...item, recordCode: null }, viewer, false), null);
 });
 
+test('official price notification opens the price list for the Chief Accountant', () => {
+  const item = { kind: 'Generic', recordType: 'PriceList', recordId: 'price-uuid', recordTitle: 'BG-000001' };
+  const user = (code, ...permissions) => ({ primaryRole: { code }, permissions: new Set(permissions) });
+  assert.equal(api.notificationTarget(item, user('TP_KTOAN', 'prices.view'), false)?.path, '/bang-gia/BG-000001');
+  assert.equal(api.notificationTarget({ ...item, recordTitle: null }, user('TP_KTOAN', 'prices.view'), false), null);
+});
+
 test('signing notifications open assigned signing queue and still require contract view permission', () => {
   for (const kind of ['SigningAssigned', 'SigningReady']) {
     const item = { kind, recordType: 'Contract', recordId: 'document-uuid', recordTitle: 'Title' };
