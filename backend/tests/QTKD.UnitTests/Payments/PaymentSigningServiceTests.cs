@@ -137,6 +137,7 @@ public sealed class PaymentSigningServiceTests
         Assert.Contains($"/payment-signing/company/{session:D}/", whiteboard.Url);
         var preview = await service.CompanyReviewWithLink(session, token, default);
         Assert.Equal(repository.Document.Code, preview.Document.Code);
+        Assert.Equal(role, preview.CompanySignerRole);
 
         repository.FinalRepresentative = new(new(intermediate.Id, intermediate.Name, "other@example.test"), oppositeRole);
         var mismatch = await Assert.ThrowsAsync<BusinessException>(() => service.CompanyReviewWithLink(session, token, default));

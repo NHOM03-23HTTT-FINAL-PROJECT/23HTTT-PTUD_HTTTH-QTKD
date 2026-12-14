@@ -64,21 +64,13 @@ public sealed class PublicPaymentSigningController(PaymentSigningService signing
             var view = new PublicSigningView(session, preview.Document.Code, "Bảng thanh toán", party,
                 party == "company" ? preview.CompanySigner : preview.CustomerSigner,
                 "Signing", false, true, "{}", preview.ExpiresAt);
-            var page = SigningWhiteboard.Render(view);
-            // The shared renderer is contract-specific above the canvas. Supply the payment document in that slot.
-            const string main = "<main>";
-            const string panel = "<section class=\"panel\">";
-            var start = page.IndexOf(main, StringComparison.Ordinal) + main.Length;
-            var end = page.IndexOf(panel, StringComparison.Ordinal);
-            if (start < main.Length || end < start)
-                throw new InvalidOperationException("The signing whiteboard document slot is missing.");
             var content = """
-                <p class="note">Ký mô phỏng trên bảng trắng. Đại diện công ty ký trước, khách hàng ký sau.</p>
                 <style>.pay-sign-document .table{overflow-x:auto}.pay-sign-document table{min-width:740px}.pay-sign-document .totals{text-align:right}</style>
                 <article class="doc pay-sign-document">
                 """ + PaymentSigningHtml.RenderReviewDocument(preview) + "</article>";
-            page = string.Concat(page.AsSpan(0, start), content, page.AsSpan(end));
-            return Html(page.Replace("maxlength=\"1000\"", $"maxlength=\"{PaymentSigningService.MaxDeclineReasonLength}\"", StringComparison.Ordinal));
+            return Html(SigningWhiteboard.Render(view, customDocumentHtml: content,
+                maxReasonLength: PaymentSigningService.MaxDeclineReasonLength,
+                signingNote: "Ký mô phỏng trên bảng trắng. Đại diện công ty ký trước, khách hàng ký sau."));
         }
         catch (BusinessException error) when (error.Status is 404 or 409)
         {

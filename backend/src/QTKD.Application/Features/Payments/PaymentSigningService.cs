@@ -139,7 +139,7 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
             var run = await RequireRun(id, sessionId, ct);
             var source = await authorize(run);
             RequireAwaitingCompany(statement, run, source);
-            return Preview(run, source.PriceListCode);
+            return Preview(run, source);
         }, ct);
 
     public Task<SigningInboxLink> OpenCompanyWhiteboard(Actor actor, Guid id, Guid sessionId, CancellationToken ct) =>
@@ -188,7 +188,7 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
             run.Session.CompanySignedAt is null || run.Invitation?.State != "Sent")
             throw new BusinessException("PAYMENT_SIGNING_UNAVAILABLE", 409);
         var source = await RequireSnapshot(id, run, ct);
-        return Preview(run, source.PriceListCode);
+        return Preview(run, source);
     }
 
     public async Task<PaymentSigningStatus> Callback(Guid sessionId, PaymentSigningCallback result, CancellationToken ct)
@@ -238,7 +238,8 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
                 var signedSnapshot = JsonNode.Parse(run.Evidence.Snapshot)!.AsObject();
                 if (string.IsNullOrWhiteSpace(source.ApprovedSnapshot)) throw new BusinessException("PAYMENT_APPROVAL_REQUIRED");
                 signedSnapshot["statement"] = JsonNode.Parse(source.ApprovedSnapshot);
-                var content = Encoding.UTF8.GetBytes(PaymentSigningHtml.Render(document, run.Session, run.Evidence.CompanySignerName, now, source.PriceListCode));
+                var content = Encoding.UTF8.GetBytes(PaymentSigningHtml.Render(document, run.Session,
+                    run.Evidence.CompanySignerName, now, source.PriceListCode, source.CompanySignerRole));
                 await using var stream = new MemoryStream(content);
                 staged = await storage.StageAsync(stream, $"{document.Code}-da-ky.html", content.Length, ct);
                 var file = new Attachment
@@ -428,9 +429,9 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
         RequireSnapshot(source, run);
     }
 
-    private static PaymentSigningPreview Preview(PaymentSigningRun run, string? priceListCode) =>
+    private static PaymentSigningPreview Preview(PaymentSigningRun run, PaymentSigningSource source) =>
         new(JsonSerializer.Deserialize<PaymentSigningDocument>(run.Evidence.Snapshot)!, run.Evidence.CompanySignerName,
-            run.Session.CustomerSignerName, run.Session.CompanySignedAt, run.Evidence.ExpiresAt, priceListCode);
+            run.Session.CustomerSignerName, run.Session.CompanySignedAt, run.Evidence.ExpiresAt, source.PriceListCode, source.CompanySignerRole);
 
     private async Task<Guid> FindStatement(Guid session, CancellationToken ct) =>
         await repository.StatementForSession(session, ct) ?? throw new BusinessException("NOT_FOUND", 404);

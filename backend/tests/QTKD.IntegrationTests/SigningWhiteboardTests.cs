@@ -11,15 +11,33 @@ namespace QTKD.IntegrationTests;
 public sealed class SigningWhiteboardTests
 {
     [Fact]
+    public void Payment_document_and_decline_limit_are_rendered_in_the_shared_whiteboard()
+    {
+        var render = typeof(SigningController).Assembly.GetType("QTKD.Api.Controllers.Signatures.SigningWhiteboard")!
+            .GetMethod("Render", BindingFlags.Public | BindingFlags.Static)!;
+        var view = new PublicSigningView(Guid.NewGuid(), "BTT-001", "Bảng thanh toán", "customer", "Khách hàng",
+            "Signing", false, true, "{}", DateTime.UtcNow.AddDays(1));
+        const string document = "<article id=\"payment-document\">Approved payment</article>";
+        var html = (string)render.Invoke(null, [view, document, 400, "Công ty ký trước"])!;
+
+        Assert.Contains(document, html);
+        Assert.Contains("Công ty ký trước", System.Net.WebUtility.HtmlDecode(html));
+        Assert.Contains("maxlength=\"400\"", html);
+        Assert.DoesNotContain("maxlength=\"1000\"", html);
+        Assert.True(html.IndexOf(document, StringComparison.Ordinal) < html.IndexOf("<canvas", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Canvas_requires_explicit_confirmation_and_preserves_marks_for_retry()
     {
         var render = typeof(SigningController).Assembly.GetType("QTKD.Api.Controllers.Signatures.SigningWhiteboard")!
             .GetMethod("Render", BindingFlags.Public | BindingFlags.Static)!;
         string Html(bool canSign, bool alreadySigned) => (string)render.Invoke(null,
             [new PublicSigningView(Guid.NewGuid(), "HD-2026-001", "Hồ sơ", "customer", "Khách hàng",
-                "Signing", alreadySigned, canSign, "{}", DateTime.UtcNow.AddDays(1))])!;
+                "Signing", alreadySigned, canSign, "{}", DateTime.UtcNow.AddDays(1)), null, 1000, null])!;
         var active = Html(true, false);
         Assert.Contains("Xác nhận ký", active);
+        Assert.Contains("maxlength=\"1000\"", active);
         Assert.DoesNotContain("lưu tự động", active);
         string Script(string html) => Regex.Match(html, "<script>([\\s\\S]*?)</script>").Groups[1].Value;
         var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("NODE_BINARY") ?? "node")

@@ -3,14 +3,17 @@ using QTKD.Application.Features.Payments;
 using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
+using QTKD.Domain.Identity;
 using Xunit;
 
 namespace QTKD.UnitTests.Payments;
 
 public sealed class PaymentSigningHtmlTests
 {
-    [Fact]
-    public void SignedDocumentShowsApprovedAmountsAndSimulatedSigningEvidence()
+    [Theory]
+    [InlineData(UserRole.BoardMember, "Phó Giám đốc")]
+    [InlineData(UserRole.BoardChair, "Tổng Giám đốc")]
+    public void SignedDocumentShowsApprovedAmountsAndSimulatedSigningEvidence(UserRole role, string roleLabel)
     {
         var line = new PaymentLine(Guid.NewGuid(), "Nâng hạ container", "DEMO-B03", "TEU",
             10, 100_000, 1_000_000, 10);
@@ -26,7 +29,7 @@ public sealed class PaymentSigningHtmlTests
         var customerSignedAt = new DateTime(2026, 12, 12, 4, 20, 0, DateTimeKind.Utc);
 
         var unsignedHtml = PaymentSigningHtml.Render(document);
-        var signedHtml = PaymentSigningHtml.Render(document, session, "Giám đốc Demo", customerSignedAt);
+        var signedHtml = PaymentSigningHtml.Render(document, session, "Giám đốc Demo", customerSignedAt, companySignerRole: role);
 
         Assert.Contains("Kỳ 11/2026", signedHtml);
         Assert.Contains("Phiên bản sản lượng: 2 · Phiên bản bảng giá: 1", signedHtml);
@@ -36,12 +39,14 @@ public sealed class PaymentSigningHtmlTests
         Assert.Contains("Tổng tiền thanh toán: 1.100.000 ₫", signedHtml);
         Assert.DoesNotContain("Ký điện tử mô phỏng", unsignedHtml);
         Assert.Contains("Ký điện tử mô phỏng", signedHtml);
+        Assert.Contains(roleLabel, WebUtility.HtmlDecode(signedHtml));
         Assert.Contains("Giám đốc Demo · Ký lúc 12/12/2026 10:10", WebUtility.HtmlDecode(signedHtml));
         Assert.Contains("Người ký <khách hàng> · Ký lúc 12/12/2026 11:20", WebUtility.HtmlDecode(signedHtml));
         Assert.DoesNotContain("<khách hàng>", signedHtml);
 
         var review = PaymentSigningHtml.RenderReviewDocument(new(document, "Giám đốc Demo", session.CustomerSignerName,
-            session.CompanySignedAt, customerSignedAt, "BG-DEMO"));
+            session.CompanySignedAt, customerSignedAt, "BG-DEMO", role));
+        Assert.Contains(roleLabel, WebUtility.HtmlDecode(review));
         Assert.Contains("Bảng giá áp dụng: BG-DEMO", review);
         Assert.Contains("<th>Sản lượng tính phí</th>", review);
         Assert.Contains("<td>100.000</td>", review);

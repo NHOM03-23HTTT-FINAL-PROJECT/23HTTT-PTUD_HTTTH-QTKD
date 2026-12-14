@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
+using QTKD.Application.Features.Workflows;
 using QTKD.Domain.Entities;
+using QTKD.Domain.Identity;
 
 namespace QTKD.Application.Features.Payments;
 
@@ -12,13 +14,16 @@ public static class PaymentSigningHtml
             .ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
         : "—";
 
+    private static string CompanyLabel(UserRole? role) => role is { } signerRole
+        ? $"Đại diện công ty · {BoardApprovalPolicy.RoleLabel(signerRole)}" : "Đại diện công ty";
+
     public static string Render(PaymentSigningDocument document, SigningSession? signing = null,
-        string? companySigner = null, DateTime? signedAt = null, string? priceListCode = null)
+        string? companySigner = null, DateTime? signedAt = null, string? priceListCode = null, UserRole? companySignerRole = null)
     {
         var verification = signing is null ? "" : $"""
             <h2>Ký điện tử mô phỏng</h2>
             <p>Mã phiên: {signing.SigningSessionId:D}</p>
-            <p>Đại diện công ty: {Text(companySigner)} · Ký lúc {LocalTime(signing.CompanySignedAt)} (giờ Việt Nam)</p>
+            <p>{Text(CompanyLabel(companySignerRole))}: {Text(companySigner)} · Ký lúc {LocalTime(signing.CompanySignedAt)} (giờ Việt Nam)</p>
             <p>Đại diện khách hàng: {Text(signing.CustomerSignerName)} · Ký lúc {LocalTime(signedAt)} (giờ Việt Nam)</p>
             """;
         return RenderDocument(document, priceListCode, verification);
@@ -28,8 +33,8 @@ public static class PaymentSigningHtml
     {
         var companyStatus = preview.CompanySignedAt.HasValue ? $"Đã ký lúc {LocalTime(preview.CompanySignedAt)}" : "Chờ ký";
         return DocumentContent(preview.Document, preview.PriceListCode, $"""
-            <p>Đại diện công ty: {Text(preview.CompanySigner)} · {companyStatus}</p>
-            <p>Đại diện khách hàng: {Text(preview.CustomerSigner)}</p>
+            <p>{Text(CompanyLabel(preview.CompanySignerRole))}: {Text(preview.CompanySigner)} · {companyStatus}</p>
+            <p>Đại diện khách hàng: {Text(preview.CustomerSigner)} · Chờ ký</p>
             """);
     }
 
