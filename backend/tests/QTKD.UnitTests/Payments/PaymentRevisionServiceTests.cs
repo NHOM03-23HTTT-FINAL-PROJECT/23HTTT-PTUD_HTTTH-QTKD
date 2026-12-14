@@ -14,7 +14,7 @@ public sealed partial class PaymentServiceTests
     private readonly Files files = new();
     private readonly Actor colleague = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Lê Minh Anh");
 
-    private PaymentRevisionService Revisions() => new(repository, revisions, new Statements(repository, revisions), files);
+    private PaymentRevisionService Revisions() => new(repository, revisions, new Statements(repository, revisions), files, Service());
 
     private async Task<string> Submitted()
     {

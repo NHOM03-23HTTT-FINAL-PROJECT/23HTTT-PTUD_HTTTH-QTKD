@@ -30,6 +30,7 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
         switch (actor.Role)
         {
             case "Accountant":
+                return AccountantStatements(db, actor.Id);
             case "AccountingManager":
             case "BoardChair":
                 return all;
@@ -52,6 +53,17 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
             default:
                 return all.Where(p => false);
         }
+    }
+
+    internal static IQueryable<PaymentStatement> AccountantStatements(QtkdDbContext db, Guid accountantId)
+    {
+        var rounds = db.Set<ApprovalRound>();
+        var steps = db.Set<ApprovalStep>();
+        return db.Set<PaymentStatement>().AsNoTracking().Where(statement =>
+            statement.CreatedBy == accountantId || rounds.Any(round =>
+                round.StatementId == statement.StatementId &&
+                !rounds.Any(later => later.StatementId == statement.StatementId && later.RoundNo > round.RoundNo) &&
+                steps.Any(step => step.RoundId == round.RoundId && step.AssigneeId == accountantId)));
     }
 
     private IQueryable<PaymentStatement> Visible(Actor actor) => Visible(db, actor, clock.GetUtcNow().UtcDateTime);
