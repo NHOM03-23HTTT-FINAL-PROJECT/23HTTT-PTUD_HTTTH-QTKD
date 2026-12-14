@@ -13,6 +13,12 @@ import { useOutputRequest } from '../hooks/useOutputRequest';
 import type { HistoryIndex } from '../types/unlock';
 import { outputError } from '../utils/outputErrors';
 import { formatPeriod, outputDate } from '../utils/outputFormat';
+import {
+  canOpenLiveOutputLine,
+  isAccountingOutputViewer,
+  resolveHistoryVersionId,
+  resolveSelectedHistoryVersion,
+} from '../utils/outputHistoryView';
 
 export function OutputHistoryPage() {
   const id = useParams().id ?? '';
@@ -36,10 +42,11 @@ function HistoryWorkspace({ period, line, index }: { period: string; line: strin
   const { user } = useAuth();
   const [fileError, setFileError] = useState('');
   const [paymentSelection, setPaymentSelection] = useState<{ version: string; line: string; id: string }>();
-  const version = params.get('version') ?? index.latestVersionId ?? '';
-  const versionId = version === 'working' ? '' : version;
-  const accountant = user?.roles.includes('NV_KTOAN');
-  const canOpenLiveLine = Boolean(line) && !(accountant && index.status === 'Adjusting');
+  const accountant = isAccountingOutputViewer(user?.roles);
+  const rawVersion = params.get('version');
+  const version = resolveSelectedHistoryVersion(rawVersion, index.latestVersionId, accountant);
+  const versionId = resolveHistoryVersionId(rawVersion, index.latestVersionId, accountant);
+  const canOpenLiveLine = canOpenLiveOutputLine(line, index.status, accountant);
   const details = useOutputRequest(() => outputsApi.versionDetail(period, versionId, line), `${period}:${version}:${line}`);
   const current = index.versions.find(v => v.id === index.latestVersionId);
   const firstVersionId = index.versions.at(-1)?.id;

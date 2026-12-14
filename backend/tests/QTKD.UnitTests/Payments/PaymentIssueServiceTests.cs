@@ -6,6 +6,7 @@ using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 using QTKD.Domain.Signatures;
 using Xunit;
 
@@ -17,7 +18,7 @@ public sealed class PaymentIssueServiceTests
     private const string Code = "BTT-2026-001";
     private readonly Actor creator = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Bùi Thu Hà");
     private readonly Actor otherAccountant = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Trần Minh Khoa");
-    private readonly Actor accountingManager = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Đỗ Lan Hương");
+    private readonly Actor accountingManager = new(Guid.NewGuid(), "AccountingManager", Guid.NewGuid(), "Đỗ Lan Hương");
     private readonly Actor boardReviewer = new(Guid.NewGuid(), "BoardMember", Guid.NewGuid(), "Lê Quốc Tuấn");
     private readonly Actor boardManager = new(Guid.NewGuid(), "BoardChair", Guid.NewGuid(), "Nguyễn Hoàng Long");
     private readonly PaymentApprovalServiceTests.FakeApprovalRepository repository;
@@ -586,5 +587,153 @@ public sealed class PaymentIssueServiceTests
         Assert.Equal(signedFile.Id, validPreview.SignedFileId);
         Assert.Equal(signedFile.Name, validPreview.SignedFileName);
         Assert.Equal(CurrentFileSha, validPreview.SignedFileSha256);
+    }
+
+    private PaymentIssueService CreateChiefOwnedService(Actor chief, out PaymentApprovalServiceTests.FakeApprovalRepository chiefRepo)
+    {
+        chiefRepo = new PaymentApprovalServiceTests.FakeApprovalRepository(
+            chief, otherAccountant, chief, boardReviewer, boardManager, createdByRole: UserRole.AccountingManager);
+        chiefRepo.Statement.Status = PaymentStatus.Signed;
+
+        var validSnapshot = BuildValidSnapshotJson(chiefRepo.Statement, chiefRepo.StatementLines);
+        chiefRepo.Rounds.Add(new ApprovalRound
+        {
+            RoundId = Guid.NewGuid(),
+            RecordType = DocumentRecordType.PaymentStatement,
+            StatementId = chiefRepo.Statement.StatementId,
+            RecordVersion = 1,
+            RoundNo = 1,
+            SubmittedBy = chief.Id,
+            SubmittedAt = new DateTime(2026, 12, 8, 8, 0, 0, DateTimeKind.Utc),
+            EndedAt = new DateTime(2026, 12, 8, 10, 0, 0, DateTimeKind.Utc),
+            Result = ApprovalResult.Completed,
+            RecordSnapshot = validSnapshot,
+        });
+        chiefRepo.Attachments[signedFile.Id] = signedFile;
+        chiefRepo.LatestSigning = new PaymentSigningRecord(
+            new SigningSession
+            {
+                SigningSessionId = sessionId,
+                RecordType = DocumentRecordType.PaymentStatement,
+                StatementId = chiefRepo.Statement.StatementId,
+                ProviderSessionId = "PROV-CHIEF-001",
+                Status = SigningStatus.Succeeded,
+                CompanySignerId = boardReviewer.Id,
+                CompanySignedAt = new DateTime(2026, 12, 8, 11, 0, 0, DateTimeKind.Utc),
+                CustomerSignerName = "Nguyễn Văn Hải",
+                CustomerSignerEmail = "hai.nguyen@saobien.example.vn",
+                CustomerSignedAt = new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc),
+                SignedFileId = signedFile.Id,
+                SentBy = chief.Id,
+                SentAt = new DateTime(2026, 12, 8, 10, 30, 0, DateTimeKind.Utc),
+                ResultAt = new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc),
+            },
+            boardReviewer.Name,
+            "tuan.le@abc.example.vn",
+            new SigningEvidence
+            {
+                SigningSessionId = sessionId,
+                DocumentVersion = 1,
+                Snapshot = validSnapshot,
+                CompanySignerName = boardReviewer.Name,
+                CompanySignerEmail = "tuan.le@abc.example.vn",
+            },
+            signedFile);
+
+        var clock = new FixedClock();
+        return new PaymentIssueService(chiefRepo, new PaymentService(chiefRepo, clock), clock, storage, mail);
+    }
+
+    [Fact]
+    public async Task Chief_accountant_can_preview_issue_replay_idempotently_retry_and_link_adjustment_for_own_statement()
+    {
+        var chief = new Actor(accountingManager.Id, "AccountingManager", creator.DepartmentId, "Đỗ Lan Hương", creator.DepartmentId);
+        var svc = CreateChiefOwnedService(chief, out var chiefRepo);
+        Assert.Equal(UserRole.AccountingManager, chiefRepo.Statement.CreatedByRole);
+        chiefRepo.OriginalStatement = new PaymentStatementRef(Guid.NewGuid(), "BTT-2026-000", "Issued", new DateTime(2026, 11, 1, 2, 0, 0, DateTimeKind.Utc));
+
+        var preview = await svc.IssuePreview(chief, Code, CancellationToken.None);
+        Assert.True(preview.CanIssue);
+        Assert.DoesNotContain(preview.Blockers, b => b.Code == "NOT_RESPONSIBLE_ACCOUNTANT");
+
+        // Fail initial SMTP to verify E7 + Chief Accountant RetryDelivery as well
+        mail.FailNext = true;
+        var req = new PaymentIssueRequest(1, sessionId, signedFile.Id, CurrentFileSha);
+        var first = await svc.Issue(chief, Code, req, "idem-chief-01", CancellationToken.None);
+
+        Assert.False(first.Replayed);
+        Assert.Equal("Issued", first.Statement.Status);
+        Assert.Equal(chief.Id, chiefRepo.Statement.IssuedBy);
+        Assert.True(chiefRepo.Statement.IsLocked);
+        Assert.Equal(signedFile.Id, chiefRepo.Statement.IssuedFileId);
+        Assert.Equal(CurrentFileSha, chiefRepo.Statement.IssuedFileSha256);
+        Assert.Equal("Failed", first.Delivery?.State);
+        Assert.Equal(1, chiefRepo.History.Count(h => h.Action == "PAYMENT_ISSUED"));
+        Assert.Equal(1, chiefRepo.History.Count(h => h.Action == "PAYMENT_ADJUSTED_BY"));
+        Assert.Single(chiefRepo.Outboxes);
+        Assert.Empty(mail.Sent);
+
+        // Idempotent replay with same key must NOT duplicate audit, outbox, or email
+        mail.FailNext = false;
+        var replay = await svc.Issue(chief, Code, req, "idem-chief-01", CancellationToken.None);
+        Assert.True(replay.Replayed);
+        Assert.Equal(1, chiefRepo.History.Count(h => h.Action == "PAYMENT_ISSUED"));
+        Assert.Equal(1, chiefRepo.History.Count(h => h.Action == "PAYMENT_ADJUSTED_BY"));
+        Assert.Single(chiefRepo.Outboxes);
+        Assert.Empty(mail.Sent);
+
+        // Chief Accountant can retry delivery on own Issued statement
+        var retried = await svc.RetryDelivery(chief, Code, "idem-chief-retry-01", CancellationToken.None);
+        Assert.Equal("Sent", retried.State);
+        Assert.Single(mail.Sent);
+
+        // Download returns pinned issued file
+        var (file, stream) = await svc.DownloadSignedOrIssuedFile(Code, CancellationToken.None);
+        await using (stream)
+        {
+            Assert.Equal(signedFile.Id, file.Id);
+        }
+    }
+
+    [Fact]
+    public async Task Chief_accountant_cannot_issue_or_retry_other_accountants_statement_and_accountant_cannot_issue_chiefs()
+    {
+        var chief = new Actor(accountingManager.Id, "AccountingManager", creator.DepartmentId, "Đỗ Lan Hương", creator.DepartmentId);
+
+        // Statement belongs to creator (Accountant) -> Chief Accountant can preview, but CanIssue=false & Issue/Retry return 403
+        Assert.Equal(UserRole.Accountant, repository.Statement.CreatedByRole);
+        var preview = await Service().IssuePreview(chief, Code, CancellationToken.None);
+        Assert.False(preview.CanIssue);
+        Assert.Contains(preview.Blockers, b => b.Code == "NOT_RESPONSIBLE_ACCOUNTANT");
+
+        var issueEx = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().Issue(chief, Code, new PaymentIssueRequest(1, sessionId, signedFile.Id, CurrentFileSha), "idem-chief-other", CancellationToken.None));
+        Assert.Equal("NOT_RESPONSIBLE_ACCOUNTANT", issueEx.Code);
+        Assert.Equal(403, issueEx.Status);
+        Assert.Equal(PaymentStatus.Signed, repository.Statement.Status);
+
+        repository.Statement.Status = PaymentStatus.Issued;
+        repository.Statement.IsLocked = true;
+        var retryOtherEx = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().RetryDelivery(chief, Code, "idem-chief-retry-other", CancellationToken.None));
+        Assert.Equal("NOT_RESPONSIBLE_ACCOUNTANT", retryOtherEx.Code);
+        Assert.Equal(403, retryOtherEx.Status);
+
+        // Statement belongs to Chief Accountant (CreatedByRole = AccountingManager) -> Accountant cannot issue or retry
+        var chiefSvc = CreateChiefOwnedService(chief, out var chiefRepo);
+        Assert.Equal(UserRole.AccountingManager, chiefRepo.Statement.CreatedByRole);
+
+        var accIssueEx = await Assert.ThrowsAsync<BusinessException>(() =>
+            chiefSvc.Issue(creator, Code, new PaymentIssueRequest(1, sessionId, signedFile.Id, CurrentFileSha), "idem-acc-chief", CancellationToken.None));
+        Assert.Equal("NOT_RESPONSIBLE_ACCOUNTANT", accIssueEx.Code);
+        Assert.Equal(403, accIssueEx.Status);
+        Assert.Equal(PaymentStatus.Signed, chiefRepo.Statement.Status);
+
+        chiefRepo.Statement.Status = PaymentStatus.Issued;
+        chiefRepo.Statement.IsLocked = true;
+        var accRetryEx = await Assert.ThrowsAsync<BusinessException>(() =>
+            chiefSvc.RetryDelivery(creator, Code, "idem-acc-retry-chief", CancellationToken.None));
+        Assert.Equal("NOT_RESPONSIBLE_ACCOUNTANT", accRetryEx.Code);
+        Assert.Equal(403, accRetryEx.Status);
     }
 }

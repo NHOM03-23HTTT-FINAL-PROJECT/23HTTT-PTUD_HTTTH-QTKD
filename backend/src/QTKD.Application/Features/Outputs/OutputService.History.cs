@@ -19,7 +19,7 @@ public sealed partial class OutputService
     {
         var index = await History(actor, period, line, ct);
         var visible = (await repository.VisibleHistoryLines(actor, period, line, Now, ct)).ToHashSet();
-        if (version == null && actor.Role == nameof(UserRole.Accountant))
+        if (version == null && IsAccountingViewer(actor))
             throw new BusinessException("FORBIDDEN", 403);
         var selected = version.HasValue ? index.Versions.SingleOrDefault(v => v.Id == version)
             ?? throw new BusinessException("NOT_FOUND", 404) : null;
@@ -54,8 +54,11 @@ public sealed partial class OutputService
         return new(payment, index.Versions.First(item => item.Id == index.LatestVersionId).Revision);
     }
 
+    private static bool IsAccountingViewer(Actor actor) =>
+        actor.Role is nameof(UserRole.Accountant) or nameof(UserRole.AccountingManager);
+
     private async Task<bool> CanViewHistoryPayments(Actor actor, CancellationToken ct) =>
-        actor.Role == nameof(UserRole.Accountant) && await repository.HasPermission(actor, "payments.view", ct);
+        IsAccountingViewer(actor) && await repository.HasPermission(actor, "payments.view", ct);
 
     private async Task<bool> CanViewUnlockHistory(Actor actor, CancellationToken ct) =>
         actor.Role == nameof(UserRole.OperationsManager) && actor.ManagedDepartmentId == actor.DepartmentId &&

@@ -8,7 +8,7 @@ Phát hành bảng thanh toán
 
 ## Tác nhân
 
-Nhân viên Kế toán.
+Nhân viên Kế toán, Kế toán trưởng (người lập bảng thanh toán theo `BR-PAY-ROLE-04`).
 
 ## Mục tiêu
 
@@ -20,7 +20,7 @@ Người dùng chọn "Phát hành" trên màn hình chi tiết bảng thanh to�
 
 ## Tiền điều kiện
 
-- Người dùng đã đăng nhập (UC-CHUNG-01) và có quyền phát hành bảng thanh toán.
+- Người dùng đã đăng nhập (UC-CHUNG-01), thuộc Phòng Kế toán (`NV_KTOAN` hoặc `TP_KTOAN`), có quyền phát hành bảng thanh toán và là người lập bảng thanh toán đó (`BR-PAY-ROLE-04`).
 - Bảng thanh toán ở trạng thái Ký hoàn tất (Signed).
 
 ## Hậu điều kiện
@@ -52,9 +52,9 @@ Người dùng chọn "Phát hành" trên màn hình chi tiết bảng thanh to�
 
 ## Dòng ngoại lệ
 
-### E2.1 – Người dùng không có quyền phát hành (tại bước 2)
+### E2.1 – Người dùng không có quyền phát hành hoặc không phải người lập bảng (tại bước 2)
 
-- Hệ thống từ chối thao tác; bảng giữ nguyên trạng thái.
+- Hệ thống từ chối thao tác (kể cả khi Kế toán trưởng mở bảng do người khác lập); bảng giữ nguyên trạng thái.
 
 ### E2.2 – Bảng không ở trạng thái Ký hoàn tất (tại bước 2)
 
