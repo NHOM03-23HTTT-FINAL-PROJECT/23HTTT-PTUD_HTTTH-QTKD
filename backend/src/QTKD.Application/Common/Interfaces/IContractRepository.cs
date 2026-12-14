@@ -25,6 +25,9 @@ public interface IContractRepository
     Task<bool> HasPendingCancellationAsync(Guid contractId, CancellationToken ct);
     Task<bool> HasPriceListAsync(Guid contractId, CancellationToken ct);
 
+    /// <summary>Codes of the contract's live price lists whose current version the customer has not agreed to.</summary>
+    Task<IReadOnlyList<string>> UnconfirmedPriceListsAsync(Guid contractId, CancellationToken ct);
+
     /// <summary>"Service · area" labels of items whose area, or any ancestor area, is no longer Active.</summary>
     Task<IReadOnlyList<string>> InactiveAreaItemsAsync(Guid contractId, CancellationToken ct);
 

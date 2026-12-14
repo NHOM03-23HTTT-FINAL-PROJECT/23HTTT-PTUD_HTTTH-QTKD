@@ -142,6 +142,49 @@ public sealed class SigningServiceTests
         Assert.Equal("IDEMPOTENCY_CONFLICT", conflict.Code);
     }
 
+    private void ApprovedWithCustomer(string email) => repository.Document = repository.Document with
+    {
+        Status = "Approved",
+        Snapshot = $"{{\"customerContact\":{{\"Name\":\"Đại diện KH\",\"Title\":\"Giám đốc\",\"Email\":\"{email}\"}}}}"
+    };
+
+    [Fact]
+    public async Task Auto_start_signs_with_the_approving_director_and_customer_contact_once_per_round()
+    {
+        repository.Session = null;
+        repository.DefaultSigner = repository.Company.Id;
+        ApprovedWithCustomer("customer@example.test");
+        var round = Guid.NewGuid();
+
+        var first = await Service().AutoStart("HD-1", round, default);
+        var repeat = await Service().AutoStart("HD-1", round, default);
+
+        Assert.Equal((repository.Company.Id, "customer@example.test"), (first!.CompanySignerId, first.CustomerSignerEmail));
+        Assert.Equal(first.Id, repeat!.Id);
+        Assert.Equal(1, repository.Creates);
+        Assert.Equal(repository.Document.OwnerId, repository.CustomerMail!.CreatedBy);
+        Assert.True(repository.RequireLive);
+        Assert.Empty(repository.OwnerNotices);
+    }
+
+    [Fact]
+    public async Task Auto_start_without_customer_email_or_director_keeps_the_contract_approved_and_tells_the_owner()
+    {
+        repository.Session = null;
+        repository.DefaultSigner = repository.Company.Id;
+        ApprovedWithCustomer("");
+        Assert.Null(await Service().AutoStart("HD-1", Guid.NewGuid(), default));
+
+        ApprovedWithCustomer("customer@example.test");
+        repository.DefaultSigner = null;
+        Assert.Null(await Service().AutoStart("HD-1", Guid.NewGuid(), default));
+
+        Assert.Equal(("Approved", 0), (repository.Document.Status, repository.Creates));
+        Assert.Collection(repository.OwnerNotices,
+            notice => Assert.Contains("email hợp lệ của người ký phía khách hàng", notice),
+            notice => Assert.Contains("không có quyền ký", notice));
+    }
+
     [Fact]
     public async Task Only_customer_can_decline_with_reason_before_signing_and_replay_is_idempotent()
     {
@@ -384,5 +427,11 @@ public sealed class SigningServiceTests
         public Task RetryAsync(SigningSessionRecord session, CancellationToken ct) => Task.CompletedTask;
         public Task<IReadOnlyList<Guid>> DueMailAsync(DateTime now, CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>([]);
         public Task DeliverAsync(Guid id, Func<string, string, CancellationToken, Task> send, DateTime now, CancellationToken ct) => Task.CompletedTask;
+        public List<string> OwnerNotices { get; } = [];
+        public Task NotifyOwnerAsync(string code, string content, CancellationToken ct)
+        {
+            OwnerNotices.Add(content);
+            return Task.CompletedTask;
+        }
     }
 }

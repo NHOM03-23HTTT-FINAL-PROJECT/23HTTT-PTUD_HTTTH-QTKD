@@ -2,13 +2,16 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { ROUTES } from '@/constants/routes';
+import { ContractCrumbs } from '@/features/contracts/components/ContractOrigin';
 import './outputs.css';
 
-export function OutputHeader({ title, subtitle, actions, badge, trail = 'Tra cứu' }: {
-  title: string; subtitle?: string; actions?: ReactNode; badge?: ReactNode; trail?: ReactNode;
+export function OutputHeader({ title, subtitle, actions, badge, trail = 'Tra cứu', contract }: {
+  title: string; subtitle?: string; actions?: ReactNode; badge?: ReactNode; trail?: ReactNode; contract?: string;
 }) {
   return <header className="out-header">
-    <nav aria-label="Đường dẫn"><Link to={ROUTES.outputs}>Sản lượng</Link> / {trail}</nav>
+    <nav aria-label="Đường dẫn">{contract
+      ? <><ContractCrumbs code={contract} separator={<> / </>} />{trail}</>
+      : <><Link to={ROUTES.outputs}>Sản lượng</Link> / {trail}</>}</nav>
     <div className="out-heading">
       <div><div className={badge ? 'out-title-line' : undefined}><h1>{title}</h1>{badge}</div>{subtitle && <p>{subtitle}</p>}</div>
       {actions && <div className="out-actions">{actions}</div>}

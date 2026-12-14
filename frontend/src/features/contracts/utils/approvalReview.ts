@@ -8,8 +8,8 @@ import { latestRound, STEP_LABELS } from './contractStatus';
 
 export type ApprovalRecord = Pick<Contract, 'id' | 'code' | 'version' | 'rounds'>;
 
-export const documentDetailPath = (doc: { code: string; documentType?: 'contract' | 'appendix' | 'exit' }) =>
-  doc.documentType === 'appendix' ? ROUTES.appendixDetail(doc.code) : doc.documentType === 'exit' ? ROUTES.contractExit(doc.code) : ROUTES.contractDetail(doc.code);
+export const documentDetailPath = (doc: { code: string; documentType?: 'contract' | 'appendix' | 'exit' | 'price' }) =>
+  doc.documentType === 'price' ? ROUTES.priceListDetail(doc.code) : doc.documentType === 'appendix' ? ROUTES.appendixDetail(doc.code) : doc.documentType === 'exit' ? ROUTES.contractExit(doc.code) : ROUTES.contractDetail(doc.code);
 
 export function approvalStepFor(user: Pick<CurrentUser, 'roles'>): ApprovalStepKey | undefined {
   if (user.roles.includes('TP_KD')) return 'sales';

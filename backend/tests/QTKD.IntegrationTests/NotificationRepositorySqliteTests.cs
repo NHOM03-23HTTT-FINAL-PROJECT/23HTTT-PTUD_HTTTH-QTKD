@@ -70,6 +70,24 @@ public sealed class NotificationRepositorySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task Price_list_notifications_expose_the_price_list_code()
+    {
+        var priceList = new QTKD.Domain.Entities.PriceList { PriceListId = Guid.NewGuid(), PriceListCode = "BG-000007" };
+        db.Set<QTKD.Domain.Entities.PriceList>().Add(priceList);
+        db.Notifications.Add(new Notification
+        {
+            NotificationId = Guid.NewGuid(), RecipientId = me, RecordType = RecordType.PriceList, RecordId = priceList.PriceListId,
+            Content = "Cần phân công Phê duyệt hồ sơ Bảng giá BG-000007.", SendStatus = SendStatus.Sent, CreatedAt = start
+        });
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+
+        var (items, _, _) = await Repository().ListAsync(me, new NotificationQuery(false, 1, 20), default);
+
+        Assert.Equal(("BG-000007", "BG-000007"), (Assert.Single(items).RecordTitle, items[0].RecordCode));
+    }
+
+    [Fact]
     public async Task Unread_filter_and_paging_apply_after_ordering()
     {
         Add(me, "a", read: false, minute: 1);

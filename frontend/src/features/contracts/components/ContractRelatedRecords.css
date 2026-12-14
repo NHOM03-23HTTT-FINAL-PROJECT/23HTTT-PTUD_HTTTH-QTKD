@@ -68,6 +68,13 @@
   white-space: nowrap;
 }
 
+.contract-related__name { display: flex; align-items: center; gap: 8px; }
+.contract-related__name > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.contract-related__name > .status-badge { flex-shrink: 0; }
+
+.contract-related__note { flex: 1 1 100%; color: var(--text-secondary); font-size: 12px; }
+.contract-related__row:has(.contract-related__note) { flex-wrap: wrap; }
+
 .contract-related__body a:hover { text-decoration: underline; }
 .contract-related__body p { color: var(--text-secondary); font-size: 12px; }
 

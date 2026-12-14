@@ -7,6 +7,7 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { PAYMENT_ASSIGNMENT_QUERY, ROUTES } from '@/constants/routes';
+import { contractOrigin } from '@/features/contracts/components/ContractOrigin';
 import { SigningMilestones } from '@/features/contracts/components/SigningMilestones';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
@@ -40,11 +41,11 @@ const REVISABLE: PaymentStatus[] = ['Submitted', 'Approved', 'Signing', 'Signed'
 
 export function PaymentDetailPage() {
   const code = useParams().code ?? '';
-  const { key } = useLocation();
+  const { key, state } = useLocation();
   const request = useOutputRequest(() => paymentsApi.get(code), `${code}:${key}`);
   return (
     <div className="pay-page">
-      <PaymentBreadcrumb current="Bảng thanh toán" code={code} />
+      <PaymentBreadcrumb current="Bảng thanh toán" code={code} contract={contractOrigin(state)} />
       {request.pending && <p role="status">Đang tải dữ liệu…</p>}
       {!request.pending && request.error && (
         <Alert

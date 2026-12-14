@@ -37,6 +37,94 @@ public sealed class PriceListServiceTests
     private static async Task<BusinessException> Fails(PriceListService service, CreatePriceList request) =>
         await Assert.ThrowsAsync<BusinessException>(() => service.Create(Staff, "HD-1", request, default));
 
+    private static readonly Guid ServiceC = Guid.NewGuid();
+
+    private static PriceAppendixChange Add(Guid service, Guid? area = null) => new("add", service, "S", "container", area, area == null ? null : "Khu");
+    private static PriceAppendixChange Remove(Guid service, Guid? area = null) => new("remove", service, "S", "container", area, area == null ? null : "Khu");
+
+    private static PriceAppendix Appendix(string status = "Draft", params PriceAppendixChange[] changes) =>
+        new(Guid.NewGuid(), "PL-000001", "Phụ lục", status, Staff.Id, Guid.NewGuid(), "HD-1", new(2026, 3, 1), null, "Bổ sung dịch vụ", changes);
+
+    private static CreateAppendixPriceList AppendixRequest(params PriceLineInput[] lines) =>
+        new() { SourceCode = "BG-000001", EffectiveFrom = "2026-03-01", EffectiveTo = "2026-06-30", Lines = [.. lines] };
+
+    private static (PriceListService Service, FakeRepository Repo) MakeForAppendix(PriceAppendix appendix, params PriceListView[] lists)
+    {
+        var repo = new FakeRepository(Contract(), [Item(ServiceA, null), Item(ServiceB, Area1)], lists)
+        {
+            Appendix = appendix, AppendixItems = [Item(ServiceC, null)]
+        };
+        return (new PriceListService(repo, new FakeEffectivity(), TimeProvider.System), repo);
+    }
+
+    [Fact]
+    public async Task Appendix_price_list_keeps_existing_lines_and_prices_the_added_service()
+    {
+        var source = Existing(PriceListStatus.Effective, (ServiceA, null), (ServiceB, Area1));
+        var (service, repo) = MakeForAppendix(Appendix(changes: Add(ServiceC)), source);
+        await service.CreateForAppendix(Staff, "PL-000001", AppendixRequest(Line(ServiceA, price: 150), Line(ServiceB, Area1), Line(ServiceC)), default);
+        Assert.Equal(3, repo.AppendixDraft!.Value.Lines.Count);
+        Assert.Equal(source.Id, repo.AppendixDraft.Value.Source.Id);
+    }
+
+    [Fact]
+    public async Task Appendix_price_list_without_the_added_service_is_rejected()
+    {
+        var (service, _) = MakeForAppendix(Appendix(changes: Add(ServiceC)), Existing(PriceListStatus.Effective, (ServiceA, null)));
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.CreateForAppendix(Staff, "PL-000001", AppendixRequest(Line(ServiceA)), default));
+        Assert.Equal("VALIDATION", error.Code);
+    }
+
+    [Fact]
+    public async Task Appendix_price_list_must_drop_a_removed_service()
+    {
+        var source = Existing(PriceListStatus.Approved, (ServiceA, null), (ServiceB, Area1));
+        var (service, repo) = MakeForAppendix(Appendix(changes: Remove(ServiceA)), source);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.CreateForAppendix(Staff, "PL-000001", AppendixRequest(Line(ServiceA), Line(ServiceB, Area1)), default));
+        Assert.Equal("VALIDATION", error.Code);
+        await service.CreateForAppendix(Staff, "PL-000001", AppendixRequest(Line(ServiceB, Area1)), default);
+        Assert.Single(repo.AppendixDraft!.Value.Lines);
+    }
+
+    [Fact]
+    public async Task Appendix_price_list_must_start_with_the_appendix()
+    {
+        var (service, _) = MakeForAppendix(Appendix(changes: Add(ServiceC)), Existing(PriceListStatus.Effective, (ServiceA, null)));
+        var request = AppendixRequest(Line(ServiceA), Line(ServiceC));
+        request.EffectiveFrom = "2026-02-01";
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.CreateForAppendix(Staff, "PL-000001", request, default));
+        Assert.Equal("VALIDATION", error.Code);
+    }
+
+    [Theory]
+    [InlineData("Submitted")]
+    [InlineData("UnderReview")]
+    [InlineData("Approved")]
+    public async Task Appendix_price_list_is_only_drafted_while_the_appendix_is_editable(string status)
+    {
+        var (service, _) = MakeForAppendix(Appendix(status, Add(ServiceC)), Existing(PriceListStatus.Effective, (ServiceA, null)));
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.CreateForAppendix(Staff, "PL-000001", AppendixRequest(Line(ServiceA), Line(ServiceC)), default));
+        Assert.Equal("APPENDIX_STATUS", error.Code);
+    }
+
+    [Fact]
+    public async Task Appendix_price_list_cannot_start_from_a_list_that_already_has_a_newer_version()
+    {
+        var source = Existing(PriceListStatus.Effective, (ServiceA, null));
+        var newer = Existing(PriceListStatus.Draft, (ServiceA, null)) with { Code = "BG-000009", ParentId = source.Id };
+        var (service, _) = MakeForAppendix(Appendix(changes: Add(ServiceC)), source, newer);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.CreateForAppendix(Staff, "PL-000001", AppendixRequest(Line(ServiceA), Line(ServiceC)), default));
+        Assert.Equal("PRICE_SOURCE_INELIGIBLE", error.Code);
+    }
+
+    [Fact]
+    public async Task Appendix_price_list_without_service_changes_may_only_reprice()
+    {
+        var (service, repo) = MakeForAppendix(Appendix(), Existing(PriceListStatus.Effective, (ServiceA, null)));
+        await service.CreateForAppendix(Staff, "PL-000001", AppendixRequest(Line(ServiceA, price: 200)), default);
+        Assert.Single(repo.AppendixDraft!.Value.Lines);
+    }
+
     [Fact]
     public async Task Valid_request_saves_a_draft()
     {
@@ -47,10 +135,11 @@ public sealed class PriceListServiceTests
 
     [Theory]
     [InlineData("Draft")]
+    [InlineData("RevisionRequested")]
     [InlineData("Approved")]
     [InlineData("Signed")]
     [InlineData("Active")]
-    public async Task Draft_approved_signed_or_active_contract_is_accepted(string status)
+    public async Task Draft_revision_approved_signed_or_active_contract_is_accepted(string status)
     {
         var (service, repo) = Make(Contract(status: status));
         await service.Create(Staff, "HD-1", Request(Line(ServiceA)), default);
@@ -82,12 +171,20 @@ public sealed class PriceListServiceTests
         {
             Line(Guid.NewGuid()),                       // service not in contract
             Line(ServiceB),                             // area required
-            Line(ServiceA, price: 0),                   // price must be positive
-            new PriceLineInput { ServiceId = ServiceA, Unit = "kg", UnitPrice = 1 } // unit not allowed
+            Line(ServiceA, price: 0)                    // price must be positive
         })
             Assert.Equal("VALIDATION", (await Fails(service, Request(bad))).Code);
         Assert.Equal("VALIDATION", (await Fails(service, Request(Line(ServiceA), Line(ServiceA)))).Code);
         Assert.Null(repo.Saved);
+    }
+
+    [Fact]
+    public async Task Line_unit_is_the_unit_of_the_service_whatever_the_request_says()
+    {
+        var teu = new PriceContractItem(Guid.NewGuid(), ServiceA, "S", "A", "TEU", false, null, null, null, true);
+        var (service, repo) = Make(null, null, teu);
+        await service.Create(Staff, "HD-1", Request(new PriceLineInput { ServiceId = ServiceA, Unit = "", UnitPrice = 100, TaxRate = 8 }), default);
+        Assert.Equal("TEU", Assert.Single(repo.Saved!).Unit);
     }
 
     [Fact]
@@ -377,6 +474,18 @@ public sealed class PriceListServiceTests
         public Task<PriceContract?> FindContractAsync(Actor actor, string contractCode, CancellationToken ct) => Task.FromResult<PriceContract?>(contract);
         public Task<IReadOnlyList<PriceContractItem>> ContractItemsAsync(Guid contractId, CancellationToken ct) => Task.FromResult(items);
         public Task<IReadOnlyList<PriceListView>> LiveListsAsync(Guid contractId, CancellationToken ct) => Task.FromResult(lists);
+        public IReadOnlyList<PriceContractItem> AppendixItems { get; set; } = [];
+        public PriceAppendix? Appendix { get; set; }
+        public Task<IReadOnlyList<PriceContractItem>> AppendixItemsAsync(Guid contractId, CancellationToken ct) => Task.FromResult(AppendixItems);
+        public Task<PriceAppendix?> FindAppendixAsync(Actor actor, string appendixCode, CancellationToken ct) => Task.FromResult(Appendix);
+        public Task<PriceAppendix?> FindAppendixAsync(Actor actor, Guid appendixId, CancellationToken ct) => Task.FromResult(Appendix);
+        public (PriceListView Source, IReadOnlyList<NewPriceLine> Lines)? AppendixDraft { get; private set; }
+        public async Task<string> CreateAppendixDraftAsync(Actor actor, PriceAppendix appendix, PriceListView source, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines, Func<Task> validate, CancellationToken ct)
+        {
+            await validate();
+            AppendixDraft = (source, lines);
+            return "BG-000002";
+        }
         public PriceListView? Editing { get; set; }
         public (DateOnly Earliest, DateOnly End)? Range { get; set; } = (new(2026, 1, 1), new(2026, 12, 31));
         public List<PriceListSend> Sends { get; } = [];

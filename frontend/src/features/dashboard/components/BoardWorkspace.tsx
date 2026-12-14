@@ -68,9 +68,7 @@ function progressOf(data: NonNullable<BoardDashboard['progress']>): ContractProg
 const RESULT_TITLE = 'Kết quả phê duyệt gần nhất';
 
 function unassignedColumns(): Column<BoardUnassigned>[] {
-  const target = (row: BoardUnassigned) => row.recordType === 'PriceList'
-    ? ROUTES.priceListDetail(row.code)
-    : `${ROUTES.approvalAssignments}?${new URLSearchParams({ 'ho-so': row.id })}`;
+  const target = (row: BoardUnassigned) => `${ROUTES.approvalAssignments}?${new URLSearchParams({ 'ho-so': row.id })}`;
   return [
     { key: 'code', header: 'Mã', width: 125, render: (row) => <CodeLink code={row.code} to={target(row)} /> },
     { key: 'customer', header: 'Khách hàng', render: (row) => row.customer },
@@ -108,7 +106,7 @@ function overviewRows(overview: BoardDashboard['overview']): OverviewRow[] {
   };
   return [
     row('Hợp đồng theo trạng thái', 'Contract', CONTRACT_OVERVIEW),
-    row('Bảng giá chờ duyệt', 'PriceList', [['Chờ Trưởng phòng Kinh doanh', ['1']], ['Chờ Ban Giám đốc', ['2']]]),
+    row('Bảng giá chờ duyệt', 'PriceList', [['Chờ Trưởng phòng Kinh doanh', ['1']], ['Chờ Pháp chế', ['2']], ['Chờ Ban Giám đốc', ['3']]]),
     row('Bảng thanh toán chờ duyệt hoặc ký', 'Payment', [['Chờ duyệt', ['Submitted']], ['Đang ký', ['Signing']]]),
   ];
 }

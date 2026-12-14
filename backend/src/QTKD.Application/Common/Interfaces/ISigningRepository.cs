@@ -28,6 +28,8 @@ public interface ISigningRepository
     Task RetryAsync(SigningSessionRecord session, CancellationToken ct);
     Task<IReadOnlyList<Guid>> DueMailAsync(DateTime now, CancellationToken ct);
     Task DeliverAsync(Guid mailId, Func<string, string, CancellationToken, Task> send, DateTime now, CancellationToken ct);
+    /// <summary>Notifies the contract's owner, discarding any unsaved changes of a failed signing attempt.</summary>
+    Task NotifyOwnerAsync(string code, string content, CancellationToken ct);
 }
 
 public sealed record SigningDocument(Guid Id, string Code, string Title, string Status, int Version,
