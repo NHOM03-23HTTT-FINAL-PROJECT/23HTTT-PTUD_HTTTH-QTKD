@@ -103,6 +103,9 @@ export type PaymentApprovalStepView = {
   comment: string | null;
   revisionDetail: string | null;
   decidedAt: string | null;
+  department?: 'KTOAN' | 'BGD' | null;
+  requiresSignature?: boolean;
+  stepType?: string | null;
 };
 
 export type PaymentApprovalRoundView = {
@@ -129,6 +132,8 @@ export type PaymentApprovalProgress = {
   currentStepId: string | null;
   currentStepOrder: number | null;
   currentStepName: string | null;
+  currentStepDepartment?: 'KTOAN' | 'BGD' | null;
+  currentStepRequiresSignature?: boolean;
   submitBlockers: PaymentIssue[];
   decisionWarnings: PaymentIssue[];
   rounds: PaymentApprovalRoundView[];
@@ -171,6 +176,18 @@ export type PaymentIssuePreview = {
   hasValidEvidence?: boolean;
 };
 
+export type PaymentSubmitRouteStep = {
+  order: number;
+  name: string;
+  department: 'KTOAN' | 'BGD';
+  mode: 'AssignByManager' | 'DirectByValue';
+  targetRoleLabel: string;
+  recipientName: string | null;
+  ready: boolean;
+  requiresSignature?: boolean;
+  stepType?: string | null;
+};
+
 export type PaymentSubmitPreview = {
   version: number;
   nextRoundNo: number;
@@ -183,6 +200,12 @@ export type PaymentSubmitPreview = {
   accountingManagerName: string | null;
   boardManagerName: string | null;
   blockers: PaymentIssue[];
+  routeKey?: string;
+  routeType?: 'one-step' | 'two-step' | 'three-step';
+  contractValue?: number;
+  targetBoardRole?: 'BoardChair' | 'BoardMember' | null;
+  targetBoardName?: string | null;
+  steps?: PaymentSubmitRouteStep[] | null;
 };
 
 export type PaymentSubmitOutcome = {
@@ -211,6 +234,8 @@ export type PaymentApprovalInboxItem = {
   decidedAt: string | null;
   submittedByName: string;
   submittedAt: string;
+  stepDepartment?: 'KTOAN' | 'BGD' | null;
+  requiresSignature?: boolean;
 };
 
 export type PaymentApprovalInboxPage = {
@@ -232,7 +257,7 @@ export type PaymentDecisionOutcome = {
   statement: PaymentDetail;
   roundId: string;
   stepId: string;
-  result: 'step1-approved' | 'approved' | 'revision' | 'rejected';
+  result: 'step-approved' | 'step1-approved' | 'approved' | 'revision' | 'rejected';
   replayed: boolean;
 };
 

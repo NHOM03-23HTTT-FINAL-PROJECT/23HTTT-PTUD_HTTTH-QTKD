@@ -5,6 +5,7 @@ using QTKD.Application.Features.Workflows;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 using QTKD.Domain.Notifications;
 
 namespace QTKD.Application.Features.Payments;
@@ -16,8 +17,8 @@ public sealed class PaymentApprovalService(
     WorkflowEngine workflow,
     TimeProvider clock)
 {
-    public const string Step1Name = "Duyệt kế toán";
-    public const string Step2Name = "Phê duyệt";
+    public const string AccountingReviewStepName = PaymentApprovalRoute.AccountingReviewStepName;
+    public const string BoardSignApprovalStepName = PaymentApprovalRoute.BoardSignApprovalStepName;
     private const string RevisionMarker = "[Nội dung cần chỉnh sửa] ";
     private const string ReasonMarker = "\n[Lý do] ";
 
@@ -40,18 +41,164 @@ public sealed class PaymentApprovalService(
     public async Task<PaymentApprovalInboxPage> Inbox(Actor actor, bool done, CancellationToken ct) =>
         await repository.ApprovalInboxAsync(actor.Id, done, ct);
 
+    internal static bool IsEligibleCreator(Actor actor, PaymentStatement statement) =>
+        actor.Role is nameof(UserRole.Accountant) or nameof(UserRole.AccountingManager)
+        && actor.Id == statement.CreatedBy;
+
+    internal sealed record ResolvedRouteStage(
+        int Order,
+        string Type,
+        string Name,
+        string Department,
+        UserRole? Role,
+        bool RequiresSignature,
+        string Mode,
+        string TargetRoleLabel,
+        Guid? DirectAssigneeId,
+        string? RecipientName,
+        bool Ready);
+
+    internal sealed record ResolvedRoutePlan(
+        bool HasAccountingStep,
+        string RouteKey,
+        string RouteType,
+        decimal ContractValue,
+        UserRole FinalSignerRole,
+        PaymentBoardApprover? FirstBoardApprover,
+        IReadOnlyList<ResolvedRouteStage> Stages,
+        IReadOnlyList<PaymentSubmitRouteStep> Steps,
+        IReadOnlyList<PaymentIssue> RouteBlockers);
+
+    internal static ResolvedRoutePlan ResolveRoutePlan(
+        PaymentStatement statement,
+        decimal contractValue,
+        PaymentDepartmentManager? accountingManager,
+        bool hasAccountingReviewer,
+        PaymentBoardApprover? deputyApprover,
+        PaymentBoardApprover? chairApprover = null)
+    {
+        var hasAccounting = PaymentApprovalRoute.HasAccountingReviewStep(statement.CreatedByRole);
+        var boardStages = BoardApprovalPolicy.ResolveStages(contractValue);
+        var routeKey = PaymentApprovalRoute.RouteKeyFor(statement.CreatedByRole, contractValue);
+        var routeBlockers = new List<PaymentIssue>();
+        var stages = new List<ResolvedRouteStage>();
+
+        if (hasAccounting)
+        {
+            var step1Ready = accountingManager is not null && hasAccountingReviewer;
+            if (accountingManager is null)
+            {
+                routeBlockers.Add(new("NO_ACCOUNTING_MANAGER",
+                    $"Hệ thống chưa có Kế toán trưởng đang hoạt động để nhận phân công bước {AccountingReviewStepName} (E7.1). Bảng giữ trạng thái Đã đối soát."));
+            }
+            else if (!hasAccountingReviewer)
+            {
+                routeBlockers.Add(new("NO_ACCOUNTING_REVIEWER",
+                    $"Hệ thống chưa có nhân sự Phòng Kế toán đủ điều kiện (khác người lập và có quyền duyệt) để xử lý bước {AccountingReviewStepName} (E7.1). Bảng giữ trạng thái Đã đối soát."));
+            }
+
+            stages.Add(new ResolvedRouteStage(
+                1,
+                PaymentApprovalRoute.AccountingReviewType,
+                AccountingReviewStepName,
+                "KTOAN",
+                null,
+                false,
+                "AssignByManager",
+                "Kế toán trưởng (TP_KTOAN)",
+                null,
+                accountingManager?.Name,
+                step1Ready));
+        }
+
+        foreach (var boardStage in boardStages)
+        {
+            var order = stages.Count + 1;
+            var approver = boardStage.Role == UserRole.BoardChair ? chairApprover : deputyApprover;
+            var stepName = PaymentApprovalRoute.BoardStepName(boardStage.Role, boardStage.RequiresSignature);
+            var stepType = boardStage.RequiresSignature
+                ? PaymentApprovalRoute.BoardSignApprovalType
+                : PaymentApprovalRoute.BoardReviewType;
+            var roleLabel = BoardApprovalPolicy.RoleLabel(boardStage.Role);
+            var ready = approver is not null;
+
+            // AC-09: Block submission when the first step itself has no eligible active approver.
+            if (!hasAccounting && order == 1 && !ready)
+            {
+                routeBlockers.Add(new("NO_BOARD_APPROVER",
+                    $"Hệ thống chưa có {roleLabel} đang hoạt động và đủ quyền để tiếp nhận bước {stepName} (E7.1). Bảng giữ trạng thái Đã đối soát."));
+            }
+
+            stages.Add(new ResolvedRouteStage(
+                order,
+                stepType,
+                stepName,
+                "BGD",
+                boardStage.Role,
+                boardStage.RequiresSignature,
+                "DirectByValue",
+                roleLabel,
+                approver?.Id,
+                approver?.Name,
+                ready));
+        }
+
+        var stepViews = stages.Select(st => new PaymentSubmitRouteStep(
+            st.Order,
+            st.Name,
+            st.Department,
+            st.Mode,
+            st.TargetRoleLabel,
+            st.RecipientName,
+            st.Ready,
+            st.RequiresSignature,
+            st.Type)).ToArray();
+
+        var routeType = stages.Count switch
+        {
+            1 => "one-step",
+            2 => "two-step",
+            _ => "three-step",
+        };
+        var finalSignerRole = boardStages[^1].Role;
+        return new ResolvedRoutePlan(
+            hasAccounting,
+            routeKey,
+            routeType,
+            contractValue,
+            finalSignerRole,
+            deputyApprover,
+            stages,
+            stepViews,
+            routeBlockers);
+    }
+
     public async Task<PaymentSubmitPreview> SubmitPreview(Actor actor, string code, CancellationToken ct)
     {
         var record = await repository.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var s = record.Statement;
+        if (!IsEligibleCreator(actor, s))
+            throw new BusinessException("NOT_STATEMENT_CREATOR", 403, new
+            {
+                message = "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền xem trước và trình duyệt.",
+            });
+
         var source = await repository.SourceAsync(s.ContractId, s.BillingPeriod, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var lifecycle = await repository.LifecycleAsync(s.StatementId, false, ct);
-        var accountingManager = await repository.ActiveDepartmentManagerAsync("KTOAN", ct);
-        var boardManager = await repository.ActiveDepartmentManagerAsync("BGD", ct);
+        var hasAccounting = PaymentApprovalRoute.HasAccountingReviewStep(s.CreatedByRole);
+        var accountingManager = hasAccounting ? await repository.ActiveDepartmentManagerAsync("KTOAN", ct) : null;
+        var hasAccountingReviewer = !hasAccounting || await repository.HasEligibleAccountingReviewerAsync(s.CreatedBy, actor.Id, ct);
+        var boardStages = BoardApprovalPolicy.ResolveStages(source.Contract.ContractValue);
+        var deputyApprover = await repository.ActiveBoardApproverAsync(UserRole.BoardMember, s.CreatedBy, actor.Id, ct);
+        var chairApprover = boardStages.Any(st => st.Role == UserRole.BoardChair)
+            ? await repository.ActiveBoardApproverAsync(UserRole.BoardChair, s.CreatedBy, actor.Id, ct)
+            : null;
         var sourceChange = PaymentService.SourceChange(record, source);
 
-        var blockers = EvaluateSubmitBlockers(actor, record, source, lifecycle, accountingManager, sourceChange);
+        var routePlan = ResolveRoutePlan(s, source.Contract.ContractValue, accountingManager, hasAccountingReviewer, deputyApprover, chairApprover);
+        var blockers = EvaluateSubmitBlockers(actor, record, source, lifecycle, routePlan, sourceChange);
         var nextRoundNo = lifecycle.Rounds.Select(r => r.RoundNo).DefaultIfEmpty(0).Max() + 1;
+        var finalSignerName = routePlan.FinalSignerRole == UserRole.BoardChair ? chairApprover?.Name : deputyApprover?.Name;
         return new PaymentSubmitPreview(
             s.Version,
             nextRoundNo,
@@ -62,8 +209,14 @@ public sealed class PaymentApprovalService(
             s.TotalAmount,
             blockers.Count == 0,
             accountingManager?.Name,
-            boardManager?.Name,
-            blockers);
+            finalSignerName,
+            blockers,
+            routePlan.RouteType,
+            routePlan.ContractValue,
+            routePlan.FinalSignerRole.ToString(),
+            finalSignerName,
+            routePlan.Steps,
+            routePlan.RouteKey);
     }
 
     public async Task<PaymentSubmitOutcome> Submit(Actor actor, string code, PaymentSubmitRequest request, string? idempotencyKey, CancellationToken ct)
@@ -73,19 +226,59 @@ public sealed class PaymentApprovalService(
         if (note is { Length: > 2000 })
             throw new BusinessException("VALIDATION", 422, new { field = "note", message = "Ghi chú trình không được vượt quá 2000 ký tự." });
 
-        var receipt = await repository.IdempotentAsync(actor, $"payments:{code}:submit", key, new { request.BaseVersion, Note = note }, async () =>
+        string? expectedRouteKey = null;
+        if (!string.IsNullOrWhiteSpace(request.ExpectedRouteKey))
+        {
+            var trimmedRouteKey = request.ExpectedRouteKey.Trim();
+            if (!PaymentApprovalRoute.ValidRouteKeys.Contains(trimmedRouteKey))
+            {
+                throw new BusinessException("VALIDATION", 422, new
+                {
+                    field = "expectedRouteKey",
+                    message = "Mã tuyến duyệt dự kiến không hợp lệ.",
+                });
+            }
+            expectedRouteKey = trimmedRouteKey;
+        }
+
+        UserRole? expectedTargetBoardRole = null;
+        if (!string.IsNullOrWhiteSpace(request.ExpectedTargetBoardRole))
+        {
+            if (!Enum.TryParse<UserRole>(request.ExpectedTargetBoardRole.Trim(), ignoreCase: true, out var parsedExpected)
+                || parsedExpected is not (UserRole.BoardMember or UserRole.BoardChair))
+            {
+                throw new BusinessException("VALIDATION", 422, new
+                {
+                    field = "expectedTargetBoardRole",
+                    message = "Vai trò Ban Giám đốc dự kiến không hợp lệ.",
+                });
+            }
+            expectedTargetBoardRole = parsedExpected;
+        }
+
+        var receipt = await repository.IdempotentAsync(
+            actor,
+            $"payments:{code}:submit",
+            key,
+            new
+            {
+                request.BaseVersion,
+                Note = note,
+                ExpectedRouteKey = expectedRouteKey,
+                ExpectedTargetBoardRole = expectedTargetBoardRole?.ToString(),
+            },
+            async () =>
         {
             var record = await repository.FindAsync(code, true, ct) ?? throw new BusinessException("NOT_FOUND", 404);
             var s = record.Statement;
             var source = await repository.SourceAsync(s.ContractId, s.BillingPeriod, true, ct) ?? throw new BusinessException("NOT_FOUND", 404);
             var lifecycle = await repository.LifecycleAsync(s.StatementId, true, ct);
-            var accountingManager = await repository.ActiveDepartmentManagerAsync("KTOAN", ct);
 
-            // E3.1: Must be statement creator
-            if (actor.Role != "Accountant" || actor.Id != s.CreatedBy)
+            // E3.1: Must be statement creator (Accountant or AccountingManager)
+            if (!IsEligibleCreator(actor, s))
                 throw new BusinessException("NOT_STATEMENT_CREATOR", 403, new
                 {
-                    message = "Chỉ Nhân viên Kế toán lập bảng thanh toán mới có quyền trình duyệt.",
+                    message = "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền trình duyệt.",
                 });
 
             // E3.2: Status checks
@@ -110,8 +303,35 @@ public sealed class PaymentApprovalService(
                     message = "Phiên bản bảng thanh toán đã thay đổi. Vui lòng tải lại dữ liệu trước khi trình.",
                 });
 
+            var hasAccounting = PaymentApprovalRoute.HasAccountingReviewStep(s.CreatedByRole);
+            var accountingManager = hasAccounting ? await repository.ActiveDepartmentManagerAsync("KTOAN", ct) : null;
+            var hasAccountingReviewer = !hasAccounting || await repository.HasEligibleAccountingReviewerAsync(s.CreatedBy, actor.Id, ct);
+            var deputyApprover = !hasAccounting
+                ? await repository.ActiveBoardApproverAsync(UserRole.BoardMember, s.CreatedBy, actor.Id, ct)
+                : null;
+            var routePlan = ResolveRoutePlan(s, source.Contract.ContractValue, accountingManager, hasAccountingReviewer, deputyApprover);
+
+            if (expectedRouteKey is not null && !string.Equals(expectedRouteKey, routePlan.RouteKey, StringComparison.Ordinal))
+            {
+                throw new BusinessException("ROUTE_CHANGED", 409, new
+                {
+                    message = "Giá trị hợp đồng đã thay đổi dẫn đến thay đổi tuyến phê duyệt Ban Giám đốc. Vui lòng tải lại xem trước tuyến duyệt trước khi xác nhận trình.",
+                    expectedRouteKey,
+                    actualRouteKey = routePlan.RouteKey,
+                });
+            }
+            if (expectedTargetBoardRole is { } expectedRole && expectedRole != routePlan.FinalSignerRole)
+            {
+                throw new BusinessException("ROUTE_CHANGED", 409, new
+                {
+                    message = $"Giá trị hợp đồng đã thay đổi dẫn đến thay đổi thẩm quyền ký duyệt ({BoardApprovalPolicy.RoleLabel(expectedRole)} → {BoardApprovalPolicy.RoleLabel(routePlan.FinalSignerRole)}). Vui lòng tải lại xem trước tuyến duyệt trước khi xác nhận trình.",
+                    expectedTargetBoardRole = expectedRole.ToString(),
+                    actualTargetBoardRole = routePlan.FinalSignerRole.ToString(),
+                });
+            }
+
             var sourceChange = PaymentService.SourceChange(record, source);
-            var blockers = EvaluateSubmitBlockers(actor, record, source, lifecycle, accountingManager, sourceChange);
+            var blockers = EvaluateSubmitBlockers(actor, record, source, lifecycle, routePlan, sourceChange);
             if (blockers.Count > 0)
             {
                 var primary = blockers[0];
@@ -125,7 +345,7 @@ public sealed class PaymentApprovalService(
             var now = Now;
             var nextRoundNo = lifecycle.Rounds.Select(r => r.RoundNo).DefaultIfEmpty(0).Max() + 1;
             var roundId = Guid.NewGuid();
-            var snapshot = BuildSubmissionSnapshot(record, source, lifecycle.Reconciliation, note, nextRoundNo);
+            var snapshot = BuildSubmissionSnapshot(record, source, lifecycle.Reconciliation, note, nextRoundNo, routePlan);
 
             var round = new ApprovalRound
             {
@@ -140,37 +360,47 @@ public sealed class PaymentApprovalService(
                 RecordSnapshot = snapshot,
             };
 
-            var steps = new[]
+            var steps = routePlan.Stages.Select(st =>
             {
-                new ApprovalStep
+                var assignDirectFirstStep = !routePlan.HasAccountingStep && st.Order == 1;
+                return new ApprovalStep
                 {
                     StepId = Guid.NewGuid(),
                     RoundId = roundId,
-                    StepOrder = 1,
-                    StepName = Step1Name,
-                    StepStatus = ApprovalStepStatus.NotStarted,
-                },
-                new ApprovalStep
-                {
-                    StepId = Guid.NewGuid(),
-                    RoundId = roundId,
-                    StepOrder = 2,
-                    StepName = Step2Name,
-                    StepStatus = ApprovalStepStatus.NotStarted,
-                },
-            };
+                    StepOrder = st.Order,
+                    StepName = st.Name,
+                    StepStatus = assignDirectFirstStep ? ApprovalStepStatus.Pending : ApprovalStepStatus.NotStarted,
+                    AssigneeId = assignDirectFirstStep ? routePlan.FirstBoardApprover!.Id : null,
+                    AssignedBy = null,
+                    AssignedAt = assignDirectFirstStep ? now : null,
+                };
+            }).ToArray();
 
             var beforeStatus = s.Status;
             s.Status = PaymentStatus.Submitted;
             s.SubmissionNote = note;
 
             repository.AddApprovalRound(round, steps);
-            repository.NotifyStatement(
-                accountingManager!.Id,
-                s.StatementId,
-                NotificationKinds.AssignmentRequired(Step1Name, s.Code),
-                now,
-                $"payments:submit:{roundId:N}:step1-assign");
+            if (!routePlan.HasAccountingStep)
+            {
+                var firstStepName = steps[0].StepName;
+                repository.NotifyStatement(
+                    routePlan.FirstBoardApprover!.Id,
+                    s.StatementId,
+                    NotificationKinds.Decision(s.Code, "under-review",
+                        $"Bảng thanh toán {s.Code} do Kế toán trưởng trình duyệt chuyển thẳng bước {firstStepName} tới bạn."),
+                    now,
+                    $"payments:submit:{roundId:N}:step1-board");
+            }
+            else
+            {
+                repository.NotifyStatement(
+                    accountingManager!.Id,
+                    s.StatementId,
+                    NotificationKinds.AssignmentRequired(AccountingReviewStepName, s.Code),
+                    now,
+                    $"payments:submit:{roundId:N}:step1-assign");
+            }
             repository.AddHistory(
                 s.StatementId,
                 actor.Id,
@@ -178,7 +408,18 @@ public sealed class PaymentApprovalService(
                 beforeStatus,
                 PaymentStatus.Submitted,
                 note: note ?? $"Lượt duyệt #{nextRoundNo}",
-                valueAfter: JsonSerializer.Serialize(new { roundId, roundNo = nextRoundNo, version = s.Version, note }, Json));
+                valueAfter: JsonSerializer.Serialize(new
+                {
+                    roundId,
+                    roundNo = nextRoundNo,
+                    version = s.Version,
+                    routeKey = routePlan.RouteKey,
+                    routeType = routePlan.RouteType,
+                    stepCount = routePlan.Stages.Count,
+                    targetBoardRole = routePlan.FinalSignerRole.ToString(),
+                    contractValue = routePlan.ContractValue,
+                    note,
+                }, Json));
 
             await repository.SaveAsync(ct);
 
@@ -290,9 +531,11 @@ public sealed class PaymentApprovalService(
                         message = $"Bước {priorIncomplete.StepOrder} ({priorIncomplete.StepName}) chưa được duyệt nên không thể duyệt vượt bước (APR-02).",
                     });
 
-                // E4.1 (APR-01): Must be exact assigned user of the current step
+                // E4.1 (APR-01) & AC-05/AC-08: Must be exact assigned user with valid role for the step type (and snapshot target Board role for v2/v3 rounds)
+                var wfVersion = PaymentApprovalRoute.WorkflowVersion(round.RecordSnapshot);
+                var currentStage = PaymentApprovalRoute.ResolveStage(round.RecordSnapshot, step.StepOrder, step.StepName);
                 if (step.AssigneeId is null || step.AssigneeId != actor.Id
-                    || (step.StepOrder == 1 ? actor.Role is not ("Accountant" or "AccountingManager") : actor.Role is not ("BoardMember" or "BoardChair")))
+                    || !PaymentApprovalRoute.IsAllowedRole(currentStage, wfVersion, actor.Role))
                 {
                     throw new BusinessException("NOT_ASSIGNEE", 403, new
                     {
@@ -386,6 +629,42 @@ public sealed class PaymentApprovalService(
                     });
                 }
 
+                // For v2/v3 rounds advancing into an unassigned next step, resolve and validate the snapshot target Board approver BEFORE saving current step Completed so the statement never gets stuck.
+                ApprovalStep? nextBoardStep = null;
+                PaymentRouteStageMetadata? nextBoardStage = null;
+                PaymentBoardApprover? directBoardApprover = null;
+                if (nextState.Result == "in-progress" && wfVersion >= PaymentApprovalRoute.DirectBoardRoutingMinVersion)
+                {
+                    var candidateNext = steps.FirstOrDefault(st => st.StepOrder > step.StepOrder && st.Decision is null);
+                    if (candidateNext is not null && candidateNext.AssigneeId is null)
+                    {
+                        var resolvedNext = PaymentApprovalRoute.ResolveStage(round.RecordSnapshot, candidateNext.StepOrder, candidateNext.StepName);
+                        if (resolvedNext is null)
+                        {
+                            throw new BusinessException("INVALID_WORKFLOW_SNAPSHOT", 409, new
+                            {
+                                message = "Snapshot tuyến duyệt của lượt hiện tại thiếu thông tin bước tiếp theo hợp lệ. Không thể tự động chuyển bước.",
+                            });
+                        }
+
+                        if (resolvedNext.Department == "BGD")
+                        {
+                            var targetRole = resolvedNext.Role!.Value;
+                            directBoardApprover = await repository.ActiveBoardApproverAsync(targetRole, s.CreatedBy, round.SubmittedBy, ct);
+                            if (directBoardApprover is null)
+                            {
+                                var roleLabel = BoardApprovalPolicy.RoleLabel(targetRole);
+                                throw new BusinessException("NO_BOARD_APPROVER", 409, new
+                                {
+                                    message = $"Hệ thống chưa có {roleLabel} đang hoạt động và đủ quyền để tiếp nhận bước {candidateNext.StepName}. Bước hiện tại chưa được hoàn tất để tránh treo hồ sơ.",
+                                });
+                            }
+                            nextBoardStep = candidateNext;
+                            nextBoardStage = resolvedNext;
+                        }
+                    }
+                }
+
                 var now = Now;
                 var storedComment = action == "revision" ? EncodeRevisionComment(revisionDetail, comment) : comment;
                 var beforeStatus = s.Status;
@@ -407,6 +686,15 @@ public sealed class PaymentApprovalService(
 
                 foreach (var other in steps.Where(st => st.StepId != step.StepId && st.Decision is null))
                 {
+                    if (nextBoardStep is not null && other.StepId == nextBoardStep.StepId)
+                    {
+                        other.AssigneeId = directBoardApprover!.Id;
+                        other.AssignedBy = null;
+                        other.AssignedAt = now;
+                        other.StepStatus = ApprovalStepStatus.Pending;
+                        continue;
+                    }
+
                     var task = nextState.Tasks.Single(t => t.Id == other.StepId);
                     other.StepStatus = task.State switch
                     {
@@ -420,24 +708,47 @@ public sealed class PaymentApprovalService(
                 string outcomeCode;
                 if (nextState.Result == "in-progress")
                 {
-                    // A10: Step 1 approved -> statement stays Submitted, Step 2 awaits Board manager assignment (SYS-PAY-16)
-                    outcomeCode = "step1-approved";
-                    var boardManager = await repository.ActiveDepartmentManagerAsync("BGD", ct);
-                    if (boardManager is not null)
+                    outcomeCode = "step-approved";
+                    if (nextBoardStep is not null && directBoardApprover is not null)
                     {
+                        // v2/v3 route: intermediate step approved -> statement stays Submitted, next Board step routes straight to snapshot target role
+                        var boardRoleLabel = BoardApprovalPolicy.RoleLabel(directBoardApprover.Role);
                         repository.NotifyStatement(
-                            boardManager.Id,
+                            directBoardApprover.Id,
                             s.StatementId,
-                            NotificationKinds.AssignmentRequired(Step2Name, s.Code),
+                            NotificationKinds.Decision(s.Code, "under-review",
+                                $"Bước {step.StepName} của bảng thanh toán {s.Code} đã được duyệt. Bảng chuyển thẳng bước {nextBoardStep.StepName} tới bạn."),
                             now,
-                            $"payments:decide:{step.StepId:N}:step2-assign");
+                            $"payments:decide:{step.StepId:N}:step{nextBoardStep.StepOrder}-board");
+                        repository.NotifyStatement(
+                            round.SubmittedBy,
+                            s.StatementId,
+                            NotificationKinds.Decision(s.Code, "step-approved",
+                                $"Bước {step.StepName} đã được duyệt. Bảng chuyển thẳng bước {nextBoardStep.StepName} tới {boardRoleLabel} ({directBoardApprover.Name})."),
+                            now,
+                            $"payments:decide:{step.StepId:N}:step-approved-submitter");
                     }
-                    repository.NotifyStatement(
-                        round.SubmittedBy,
-                        s.StatementId,
-                        NotificationKinds.Decision(s.Code, "step1-approved", $"Bước {Step1Name} đã được duyệt. Bảng chuyển sang chờ Giám đốc phân công bước {Step2Name} (SYS-PAY-05, A10)."),
-                        now,
-                        $"payments:decide:{step.StepId:N}:step1-approved-submitter");
+                    else
+                    {
+                        // Legacy v1 route: preserve existing assignment-required behavior until #799 migrates legacy rounds
+                        var nextStepName = steps.FirstOrDefault(st => st.StepOrder > step.StepOrder && st.Decision is null)?.StepName ?? BoardSignApprovalStepName;
+                        var boardManager = await repository.ActiveDepartmentManagerAsync("BGD", ct);
+                        if (boardManager is not null)
+                        {
+                            repository.NotifyStatement(
+                                boardManager.Id,
+                                s.StatementId,
+                                NotificationKinds.AssignmentRequired(nextStepName, s.Code),
+                                now,
+                                $"payments:decide:{step.StepId:N}:step-assign");
+                        }
+                        repository.NotifyStatement(
+                            round.SubmittedBy,
+                            s.StatementId,
+                            NotificationKinds.Decision(s.Code, "step-approved", $"Bước {step.StepName} đã được duyệt. Bảng chuyển sang chờ Giám đốc phân công bước {nextStepName} (SYS-PAY-05, A10)."),
+                            now,
+                            $"payments:decide:{step.StepId:N}:step-approved-submitter");
+                    }
                     repository.AddHistory(
                         s.StatementId,
                         actor.Id,
@@ -445,7 +756,19 @@ public sealed class PaymentApprovalService(
                         beforeStatus,
                         PaymentStatus.Submitted,
                         note: comment,
-                        valueAfter: JsonSerializer.Serialize(new { roundId = round.RoundId, stepId = step.StepId, stepOrder = step.StepOrder, stepName = step.StepName }, Json));
+                        valueAfter: JsonSerializer.Serialize(new
+                        {
+                            roundId = round.RoundId,
+                            stepId = step.StepId,
+                            stepOrder = step.StepOrder,
+                            stepName = step.StepName,
+                            nextStepId = nextBoardStep?.StepId,
+                            nextStepOrder = nextBoardStep?.StepOrder,
+                            nextStepName = nextBoardStep?.StepName,
+                            nextStepType = nextBoardStage?.Type,
+                            nextAssigneeId = directBoardApprover?.Id,
+                            nextAssigneeRole = directBoardApprover?.Role.ToString(),
+                        }, Json));
                 }
                 else if (nextState.Result == "completed")
                 {
@@ -561,14 +884,14 @@ public sealed class PaymentApprovalService(
         PaymentStatementRecord record,
         PaymentSource source,
         PaymentLifecycleData lifecycle,
-        PaymentDepartmentManager? accountingManager,
+        ResolvedRoutePlan routePlan,
         PaymentSourceChange? sourceChange)
     {
         var s = record.Statement;
         var blockers = new List<PaymentIssue>();
 
-        if (actor is not null && (actor.Role != "Accountant" || actor.Id != s.CreatedBy))
-            blockers.Add(new("NOT_STATEMENT_CREATOR", "Chỉ Nhân viên Kế toán lập bảng thanh toán mới có quyền trình duyệt (E3.1)."));
+        if (actor is not null && !IsEligibleCreator(actor, s))
+            blockers.Add(new("NOT_STATEMENT_CREATOR", "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền trình duyệt (E3.1)."));
 
         if (s.Status == PaymentStatus.Rejected)
         {
@@ -586,7 +909,7 @@ public sealed class PaymentApprovalService(
         if (lifecycle.PendingChangeRequest is { } pending)
         {
             var reqName = pending.RequestType == ChangeRequestType.Cancellation ? "yêu cầu hủy" : "yêu cầu chỉnh sửa";
-            blockers.Add(new("CHANGE_REQUEST_PENDING", $"Bảng thanh toán đang có {reqName} chờ Giám đốc duyệt (E4.1)."));
+            blockers.Add(new("CHANGE_REQUEST_PENDING", $"Bảng thanh toán đang có {reqName} chờ Ban Giám đốc duyệt (E4.1)."));
         }
 
         if (sourceChange is { PeriodUnlocked: true })
@@ -602,9 +925,7 @@ public sealed class PaymentApprovalService(
             blockers.Add(new("RECONCILIATION_INCOMPLETE",
                 "Bảng thanh toán chưa hoàn tất đầy đủ 3 bước đối soát (sản lượng Phòng Khai thác, đơn giá bảng giá hiệu lực và xác nhận đồng ý của khách hàng) hoặc kết quả đối soát đã hết hiệu lực (E4.2)."));
 
-        if (accountingManager is null)
-            blockers.Add(new("NO_ACCOUNTING_MANAGER",
-                "Hệ thống chưa có Kế toán trưởng đang hoạt động để nhận phân công bước Duyệt kế toán (E7.1). Bảng giữ trạng thái Đã đối soát."));
+        blockers.AddRange(routePlan.RouteBlockers);
 
         return blockers;
     }
@@ -616,7 +937,9 @@ public sealed class PaymentApprovalService(
         Actor? actor,
         PaymentDepartmentManager? accountingManager,
         PaymentDepartmentManager? boardManager,
-        PaymentSourceChange? sourceChange)
+        PaymentSourceChange? sourceChange,
+        bool hasAccountingReviewer = true,
+        PaymentBoardApprover? boardApprover = null)
     {
         var s = record.Statement;
         string? Name(Guid? id) => id is { } v ? lifecycle.UserNames.GetValueOrDefault(v) : null;
@@ -636,6 +959,9 @@ public sealed class PaymentApprovalService(
                     var priorApproved = rSteps.Take(idx).All(p => p.StepStatus == ApprovalStepStatus.Completed && p.Decision == ApprovalDecision.Approve);
                     var state = ComputeStepDisplayState(r.Result, st, priorApproved);
                     var (revDetail, cleanComment) = DecodeComment(st.Decision, st.Comment);
+                    var stage = PaymentApprovalRoute.ResolveStage(snap, st.StepOrder, st.StepName);
+                    var dept = stage?.Department ?? PaymentApprovalRoute.Department(snap, st.StepOrder, st.StepName);
+                    var requiresSignature = stage?.RequiresSignature ?? false;
                     return new PaymentApprovalStepView(
                         st.StepId,
                         st.StepOrder,
@@ -648,7 +974,10 @@ public sealed class PaymentApprovalService(
                         st.Decision?.ToString(),
                         cleanComment,
                         revDetail,
-                        st.DecidedAt);
+                        st.DecidedAt,
+                        dept,
+                        requiresSignature,
+                        stage?.Type);
                 }).ToList();
 
                 return new PaymentApprovalRoundView(
@@ -662,17 +991,27 @@ public sealed class PaymentApprovalService(
                     note,
                     r.EndedAt,
                     r.EndReason,
-                    snap,
+                    ProjectSnapshotForViewer(snap, actor),
                     stepViews);
             }).ToList();
 
+        var runningRawRound = lifecycle.Rounds
+            .OrderByDescending(r => r.RoundNo)
+            .FirstOrDefault(r => r.Result == ApprovalResult.Running);
         var runningRound = roundViews.FirstOrDefault(r => r.Result == nameof(ApprovalResult.Running));
         var activeStep = runningRound?.Steps.FirstOrDefault(st => st.State is "WaitingAssignment" or "InProgress");
 
-        var submitBlockers = s.Status is PaymentStatus.Reconciled or PaymentStatus.Rejected
-            ? EvaluateSubmitBlockers(actor, record, source, lifecycle, accountingManager, sourceChange)
-            : [];
-        var canSubmit = actor is not null && s.Status == PaymentStatus.Reconciled && submitBlockers.Count == 0;
+        IReadOnlyList<PaymentIssue> submitBlockers;
+        if (actor is not null && IsEligibleCreator(actor, s) && s.Status is PaymentStatus.Reconciled or PaymentStatus.Rejected)
+        {
+            var routePlan = ResolveRoutePlan(s, source.Contract.ContractValue, accountingManager, hasAccountingReviewer, boardApprover);
+            submitBlockers = EvaluateSubmitBlockers(actor, record, source, lifecycle, routePlan, sourceChange);
+        }
+        else
+        {
+            submitBlockers = [];
+        }
+        var canSubmit = actor is not null && IsEligibleCreator(actor, s) && s.Status == PaymentStatus.Reconciled && submitBlockers.Count == 0;
 
         var decisionWarnings = new List<PaymentIssue>();
         if (s.Status == PaymentStatus.Submitted)
@@ -681,7 +1020,7 @@ public sealed class PaymentApprovalService(
             {
                 var reqLabel = pending.RequestType == ChangeRequestType.Cancellation ? "yêu cầu hủy" : "yêu cầu chỉnh sửa";
                 decisionWarnings.Add(new("CHANGE_REQUEST_PENDING",
-                    $"Bảng thanh toán đang có {reqLabel} chờ Giám đốc duyệt (E8.3). Đã tạm dừng xử lý bước phê duyệt."));
+                    $"Bảng thanh toán đang có {reqLabel} chờ Ban Giám đốc duyệt (E8.3). Đã tạm dừng xử lý bước phê duyệt."));
             }
             if (sourceChange is not null)
             {
@@ -690,6 +1029,13 @@ public sealed class PaymentApprovalService(
             }
         }
 
+        var runningVersion = PaymentApprovalRoute.WorkflowVersion(runningRawRound?.RecordSnapshot);
+        var activeStage = activeStep is not null
+            ? PaymentApprovalRoute.ResolveStage(runningRawRound?.RecordSnapshot, activeStep.Order, activeStep.Name)
+            : null;
+        var activeDept = activeStage?.Department ?? activeStep?.Department;
+        var activeRequiresSignature = activeStage?.RequiresSignature ?? activeStep?.RequiresSignature ?? false;
+
         var isCurrentAssignee = actor is not null
             && s.Status == PaymentStatus.Submitted
             && runningRound is not null
@@ -697,16 +1043,16 @@ public sealed class PaymentApprovalService(
             && activeStep.AssigneeId == actor.Id
             && actor.Id != s.CreatedBy
             && actor.Id != runningRound.SubmittedById
-            && (activeStep.Order == 1 ? actor.Role is "Accountant" or "AccountingManager" : actor.Role is "BoardMember" or "BoardChair");
+            && PaymentApprovalRoute.IsAllowedRole(activeStage, runningVersion, actor.Role);
 
         var canDecide = isCurrentAssignee && lifecycle.PendingChangeRequest is null;
         var canApprove = canDecide && sourceChange is null;
         var canAssign = actor is not null && s.Status == PaymentStatus.Submitted
             && activeStep is { State: "WaitingAssignment" }
-            && (PaymentApprovalRoute.Department(runningRound?.Snapshot, activeStep.Order, activeStep.Name) switch
+            && (activeDept switch
             {
-                "KTOAN" => actor.Role == "AccountingManager" && accountingManager?.Id == actor.Id,
-                "BGD" => actor.Role == "BoardChair" && boardManager?.Id == actor.Id,
+                "KTOAN" => actor.Role == nameof(UserRole.AccountingManager) && accountingManager?.Id == actor.Id,
+                "BGD" when runningVersion < PaymentApprovalRoute.DirectBoardRoutingMinVersion => actor.Role == nameof(UserRole.BoardChair) && boardManager?.Id == actor.Id,
                 _ => false
             });
 
@@ -721,7 +1067,9 @@ public sealed class PaymentApprovalService(
             submitBlockers,
             decisionWarnings,
             roundViews,
-            canAssign);
+            canAssign,
+            activeDept,
+            activeRequiresSignature);
     }
 
     private static string ComputeStepDisplayState(ApprovalResult roundResult, ApprovalStep step, bool priorApproved)
@@ -770,7 +1118,8 @@ public sealed class PaymentApprovalService(
         PaymentSource source,
         Reconciliation? reconciliation,
         string? note,
-        int roundNo)
+        int roundNo,
+        ResolvedRoutePlan routePlan)
     {
         var s = record.Statement;
         var payload = new
@@ -779,6 +1128,7 @@ public sealed class PaymentApprovalService(
             code = s.Code,
             contractId = s.ContractId,
             contractCode = record.ContractCode,
+            contractValue = routePlan.ContractValue,
             billingPeriod = s.BillingPeriod,
             version = s.Version,
             roundNo,
@@ -834,11 +1184,46 @@ public sealed class PaymentApprovalService(
             }).ToList(),
             workflow = new
             {
-                version = 1,
-                stages = new[] { Step1Name, Step2Name },
+                version = PaymentApprovalRoute.CurrentWorkflowVersion,
+                routeKey = routePlan.RouteKey,
+                routeType = routePlan.RouteType,
+                createdByRole = s.CreatedByRole.ToString(),
+                contractValue = routePlan.ContractValue,
+                targetBoardRole = routePlan.FinalSignerRole.ToString(),
+                stages = routePlan.Stages.Select(st => new
+                {
+                    order = st.Order,
+                    type = st.Type,
+                    name = st.Name,
+                    department = st.Department,
+                    role = st.Role?.ToString(),
+                    requiresSignature = st.RequiresSignature,
+                }).ToArray(),
             },
         };
         return JsonSerializer.Serialize(payload, Json);
+    }
+
+    private static bool CanViewContractValueInSnapshot(Actor? actor) =>
+        actor?.Role is nameof(UserRole.Accountant)
+            or nameof(UserRole.AccountingManager)
+            or nameof(UserRole.BoardMember)
+            or nameof(UserRole.BoardChair)
+            or nameof(UserRole.SystemAdmin);
+
+    private static JsonElement? ProjectSnapshotForViewer(JsonElement? snapshot, Actor? actor)
+    {
+        if (snapshot is not { ValueKind: JsonValueKind.Object } raw || CanViewContractValueInSnapshot(actor))
+            return snapshot;
+
+        if (JsonNode.Parse(raw.GetRawText()) is not JsonObject obj)
+            return snapshot;
+
+        obj.Remove("contractValue");
+        if (obj["workflow"] is JsonObject wf)
+            wf.Remove("contractValue");
+
+        return TryParseJson(obj.ToJsonString());
     }
 
     private static JsonElement? TryParseJson(string? json)
