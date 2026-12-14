@@ -5,6 +5,7 @@ using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 using QTKD.Domain.Signatures;
 using Xunit;
 
@@ -56,16 +57,57 @@ public sealed class PaymentSigningAccountingAccessTests
         Assert.Null(fixture.Session);
     }
 
+    [Theory]
+    [InlineData(1, UserRole.BoardChair)]
+    [InlineData(2, UserRole.BoardMember)]
+    [InlineData(3, UserRole.BoardMember)]
+    [InlineData(3, UserRole.BoardChair)]
+    public async Task Signing_uses_the_pinned_final_representative(int workflowVersion, UserRole role)
+    {
+        var fixture = new Fixture("AccountingManager", ownsStatement: true, workflowVersion: workflowVersion, finalRole: role);
+        var id = fixture.Statement.StatementId;
+        var options = await fixture.Service.Options(fixture.Actor, id, default);
+        Assert.Equal(fixture.FinalSigner.Id, options.CompanySignerId);
+
+        var started = await fixture.Service.Start(fixture.Actor, id, Guid.NewGuid(), new(null, null), default);
+        Assert.Equal(fixture.FinalSigner.Id, fixture.Session!.CompanySignerId);
+
+        var signer = new Actor(fixture.FinalSigner.Id, role.ToString(), Guid.NewGuid(), fixture.FinalSigner.Name);
+        var otherSigner = new Actor(Guid.NewGuid(), role.ToString(), Guid.NewGuid(), "Other signer");
+        var otherRole = role == UserRole.BoardMember ? UserRole.BoardChair : UserRole.BoardMember;
+        var wrongRole = new Actor(signer.Id, otherRole.ToString(), Guid.NewGuid(), signer.Name);
+        foreach (var unauthorized in new[] { otherSigner, wrongRole })
+        {
+            var error = await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.CompanySign(unauthorized, id, started.Id, default));
+            Assert.Equal(403, error.Status);
+        }
+        Assert.Null(fixture.Session.CompanySignedAt);
+
+        var signed = await fixture.Service.CompanySign(signer, id, started.Id, default);
+        Assert.NotNull(signed.CompanySignedAt);
+        Assert.Equal("Pending", fixture.Invitation?.State);
+    }
+
+    [Fact]
+    public async Task Invalid_modern_snapshot_does_not_fall_back_to_the_legacy_director()
+    {
+        var fixture = new Fixture("AccountingManager", ownsStatement: true, workflowVersion: 3);
+        var id = fixture.Statement.StatementId;
+        var error = await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.Options(fixture.Actor, id, default));
+        Assert.Equal("PAYMENT_COMPANY_REPRESENTATIVE_REQUIRED", error.Code);
+    }
+
     private sealed class Fixture
     {
         public readonly Actor Actor;
         public readonly PaymentStatement Statement;
         public readonly PaymentSigningService Service;
+        public readonly PaymentSigner FinalSigner;
         public SigningSession? Session { get; private set; }
         public MailOutbox? Invitation { get; set; }
         private SigningEvidence? evidence;
 
-        public Fixture(string role, bool ownsStatement, bool grant = true)
+        public Fixture(string role, bool ownsStatement, bool grant = true, int workflowVersion = 1, UserRole? finalRole = null)
         {
             Actor = new(Guid.NewGuid(), role, Guid.NewGuid(), "Accounting tester");
             Statement = new()
@@ -75,7 +117,12 @@ public sealed class PaymentSigningAccountingAccessTests
             };
             var doc = new PaymentSigningDocument(Guid.NewGuid(), 1, Statement.StatementId, "BTT-1", "HD-1",
                 "2026-11", "Customer", "", "", "Customer representative", Guid.NewGuid(), 1, Guid.NewGuid(), 1, 1, 0, 1, []);
-            var director = new PaymentSigner(Guid.NewGuid(), "Director", "director@example.invalid");
+            FinalSigner = new PaymentSigner(Guid.NewGuid(), "Company representative", "signer@example.invalid");
+            var source = new PaymentSigningSource(doc, "customer@example.invalid", true, false)
+            {
+                WorkflowVersion = workflowVersion,
+                FinalRepresentative = finalRole is { } boardRole ? new(FinalSigner, boardRole) : null
+            };
             var repository = DispatchProxy.Create<IPaymentWorkflowRepository, RepositoryDouble>();
             ((RepositoryDouble)(object)repository).Handler = (method, args) => method.Name switch
             {
@@ -85,16 +132,23 @@ public sealed class PaymentSigningAccountingAccessTests
                 nameof(IPaymentWorkflowRepository.WithLock) =>
                     ((Func<PaymentStatement, Task<PaymentSigningStatus>>)args[1]!)(Statement),
                 nameof(IPaymentWorkflowRepository.HasPermission) => Task.FromResult(grant),
-                nameof(IPaymentWorkflowRepository.Director) => Task.FromResult<PaymentSigner?>(director),
-                nameof(IPaymentWorkflowRepository.SigningSource) =>
-                    Task.FromResult(new PaymentSigningSource(doc, "customer@example.invalid", true, false)),
+                nameof(IPaymentWorkflowRepository.Director) when workflowVersion == 1 => Task.FromResult<PaymentSigner?>(FinalSigner),
+                nameof(IPaymentWorkflowRepository.SigningSource) => Task.FromResult(source),
                 nameof(IPaymentWorkflowRepository.SigningRun) => Task.FromResult<PaymentSigningRun?>(
                     Session is { } session && evidence is { } saved ? new(session, saved, Invitation) : null),
-                nameof(IPaymentWorkflowRepository.Add) => Save((SigningSession)args[0]!, (SigningEvidence)args[1]!),
+                nameof(IPaymentWorkflowRepository.Add) => args[0] is MailOutbox mail
+                    ? SaveInvitation(mail)
+                    : Save((SigningSession)args[0]!, (SigningEvidence)args[1]!),
                 nameof(IPaymentWorkflowRepository.Audit) or nameof(IPaymentWorkflowRepository.Notify) => null,
                 _ => throw new InvalidOperationException($"Unexpected repository method {method.Name}")
             };
             Service = new(repository, null!, new SigningOptions { PublicBaseUrl = "https://erp.example.invalid" }, TimeProvider.System, NullLogger<PaymentSigningService>.Instance);
+        }
+
+        private object? SaveInvitation(MailOutbox mail)
+        {
+            Invitation = mail;
+            return null;
         }
 
         private object? Save(SigningSession session, SigningEvidence signingEvidence)

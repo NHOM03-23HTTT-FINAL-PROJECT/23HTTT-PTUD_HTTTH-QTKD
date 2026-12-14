@@ -10,6 +10,7 @@ using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 using QTKD.Domain.Signatures;
 
 namespace QTKD.Application.Features.Payments;
@@ -24,8 +25,8 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
         if (header.Status != PaymentStatus.Approved) throw new BusinessException("PAYMENT_NOT_APPROVED");
         var source = await repository.SigningSource(id, ct);
         RequireCurrent(source);
-        var director = await RequireDirector(ct);
-        return new(id, header.Code, header.Status.ToString(), director.Id, director.Name,
+        var companySigner = (await RequireCompanyRepresentative(source, ct)).Signer;
+        return new(id, header.Code, header.Status.ToString(), companySigner.Id, companySigner.Name,
             source.Document.Representative, source.CustomerEmail);
     }
 
@@ -60,7 +61,7 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
             if (last?.Session.Status == SigningStatus.Declined && last.Evidence.DocumentVersion == source.Document.Version &&
                 last.Evidence.RequestFingerprint == Hash(JsonSerializer.Serialize(source.Document)))
                 throw new BusinessException("PAYMENT_SIGNING_NEEDS_REVISION");
-            var director = await RequireDirector(ct);
+            var companySigner = (await RequireCompanyRepresentative(source, ct)).Signer;
             var name = (request.CustomerName ?? source.Document.Representative).Trim();
             var email = (request.CustomerEmail ?? source.CustomerEmail)?.Trim();
             if (name.Length is 0 or > 200 || name.Any(char.IsControl) || email is null || email.Length > 254 ||
@@ -70,21 +71,21 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
             var session = new SigningSession
             {
                 SigningSessionId = sessionId, RecordType = DocumentRecordType.PaymentStatement, StatementId = id,
-                ProviderSessionId = sessionId.ToString("D"), CompanySignerId = director.Id, CustomerSignerName = name,
+                ProviderSessionId = sessionId.ToString("D"), CompanySignerId = companySigner.Id, CustomerSignerName = name,
                 CustomerSignerEmail = email, Status = SigningStatus.Signing, SentBy = actor.Id, SentAt = now
             };
             var snapshot = JsonSerializer.Serialize(source.Document);
             repository.Add(session, new SigningEvidence
             {
                 SigningSessionId = sessionId, DocumentVersion = source.Document.Version, Snapshot = snapshot,
-                RequestFingerprint = Hash(snapshot), CompanySignerName = director.Name, CompanySignerEmail = director.Email,
+                RequestFingerprint = Hash(snapshot), CompanySignerName = companySigner.Name, CompanySignerEmail = companySigner.Email,
                 CustomerTokenHash = Hash(NewToken()), CompanyTokenHash = Hash(NewToken()), CreatedAt = now,
                 ExpiresAt = now.AddHours(Math.Clamp(options.LinkLifetimeHours, 1, 720))
             });
             statement.Status = PaymentStatus.Signing;
             repository.Audit(id, actor.Id, "PAYMENT_SIGNING_STARTED", now, "Approved", "Signing",
                 details: new { SessionId = sessionId, source.Document.RoundId, source.Document.Version });
-            repository.Notify(id, director.Id, $"payment:signing:{sessionId:D}:director", "Bạn có bảng thanh toán chờ ký.", now);
+            repository.Notify(id, companySigner.Id, $"payment:signing:{sessionId:D}:director", "Bạn có bảng thanh toán chờ ký đại diện công ty.", now);
             return Status(session);
         }, ct);
     }
@@ -93,13 +94,16 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
         repository.WithLock(id, async statement =>
         {
             var run = await RequireRun(id, sessionId, ct);
-            if (actor.Role != "BoardChair" || run.Session.CompanySignerId != actor.Id ||
-                (await repository.Director(ct))?.Id != actor.Id)
+            if (run.Session.CompanySignerId != actor.Id)
+                throw new BusinessException("FORBIDDEN", 403);
+            var source = await repository.SigningSource(id, ct);
+            var representative = await ResolveCompanyRepresentative(source, ct);
+            if (representative is null || representative.Signer.Id != actor.Id || actor.Role != representative.Role.ToString())
                 throw new BusinessException("FORBIDDEN", 403);
             if (run.Session.CompanySignedAt.HasValue && run.Session.Status is SigningStatus.Signing or SigningStatus.Succeeded)
                 return Status(run.Session);
             RequireRunning(statement, run);
-            await RequireSnapshot(id, run, ct);
+            RequireSnapshot(source, run);
             if (!Uri.TryCreate(options.PublicBaseUrl, UriKind.Absolute, out var baseUrl) ||
                 baseUrl.Scheme is not ("http" or "https") || !string.IsNullOrEmpty(baseUrl.UserInfo) ||
                 !string.IsNullOrEmpty(baseUrl.Query) || !string.IsNullOrEmpty(baseUrl.Fragment))
@@ -315,8 +319,19 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
             throw new BusinessException("FORBIDDEN", 403);
     }
 
-    private async Task<PaymentSigner> RequireDirector(CancellationToken ct) =>
-        await repository.Director(ct) ?? throw new BusinessException("PAYMENT_DIRECTOR_REQUIRED", 422);
+    private async Task<PaymentCompanyRepresentative> RequireCompanyRepresentative(PaymentSigningSource source, CancellationToken ct) =>
+        await ResolveCompanyRepresentative(source, ct) ?? throw new BusinessException(
+            source.WorkflowVersion < PaymentApprovalRoute.DirectBoardRoutingMinVersion
+                ? "PAYMENT_DIRECTOR_REQUIRED" : "PAYMENT_COMPANY_REPRESENTATIVE_REQUIRED", 422);
+
+    private async Task<PaymentCompanyRepresentative?> ResolveCompanyRepresentative(PaymentSigningSource source, CancellationToken ct)
+    {
+        if (source.WorkflowVersion >= PaymentApprovalRoute.DirectBoardRoutingMinVersion)
+            return source.FinalRepresentative;
+
+        var director = await repository.Director(ct);
+        return director is null ? null : new PaymentCompanyRepresentative(director, UserRole.BoardChair);
+    }
 
     private async Task<Guid> FindStatement(Guid session, CancellationToken ct) =>
         await repository.StatementForSession(session, ct) ?? throw new BusinessException("NOT_FOUND", 404);
@@ -326,7 +341,11 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
 
     private async Task RequireSnapshot(Guid id, PaymentSigningRun run, CancellationToken ct)
     {
-        var source = await repository.SigningSource(id, ct);
+        RequireSnapshot(await repository.SigningSource(id, ct), run);
+    }
+
+    private static void RequireSnapshot(PaymentSigningSource source, PaymentSigningRun run)
+    {
         RequireCurrent(source);
         if (run.Evidence.RequestFingerprint != Hash(JsonSerializer.Serialize(source.Document)))
             throw new BusinessException("PAYMENT_SIGNING_VERSION_CHANGED");

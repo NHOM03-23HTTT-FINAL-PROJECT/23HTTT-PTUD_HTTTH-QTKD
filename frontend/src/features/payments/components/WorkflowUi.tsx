@@ -18,6 +18,7 @@ const messages: Record<string, string> = {
   PAYMENT_SOURCE_CHANGED: 'Dữ liệu hiện tại không khớp với bản đã được phê duyệt.',
   PAYMENT_SIGNING_VERSION_CHANGED: 'Phiên ký không còn khớp phiên bản bảng thanh toán.',
   PAYMENT_DIRECTOR_REQUIRED: 'Chưa có Giám đốc đang hoạt động để ký.',
+  PAYMENT_COMPANY_REPRESENTATIVE_REQUIRED: 'Chưa xác định được người ký đại diện công ty theo lượt duyệt của bảng thanh toán.',
   PAYMENT_CUSTOMER_SIGNER_REQUIRED: 'Hãy kiểm tra họ tên và địa chỉ email của đại diện khách hàng.',
   SIGNING_PUBLIC_URL_NOT_CONFIGURED: 'Hệ thống chưa cấu hình địa chỉ mở liên kết ký.',
   PAYMENT_NOT_APPROVED: 'Bảng thanh toán không ở trạng thái Đã duyệt.',

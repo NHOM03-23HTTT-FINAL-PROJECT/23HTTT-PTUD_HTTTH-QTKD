@@ -44,10 +44,15 @@ public sealed record PaymentSigningStatus(Guid Id, string Status, DateTime? Comp
     DateTime? ResultAt, Guid? SignedFileId);
 public sealed record PaymentSigningCallback(string? Token, string? Result, string? Reason);
 public sealed record PaymentSigner(Guid Id, string Name, string Email);
+public sealed record PaymentCompanyRepresentative(PaymentSigner Signer, UserRole Role);
 public sealed record PaymentSigningDocument(Guid RoundId, int Version, Guid PaymentId, string Code, string Contract,
     string Period, string Customer, string TaxCode, string Address, string Representative, Guid PriceListId, int PriceVersion, Guid VolumePeriodId, int VolumeRevision,
     decimal Subtotal, decimal Tax, decimal Total, IReadOnlyList<PaymentLine> Lines);
-public sealed record PaymentSigningSource(PaymentSigningDocument Document, string? CustomerEmail, bool SourcesCurrent, bool HasPendingRequest);
+public sealed record PaymentSigningSource(PaymentSigningDocument Document, string? CustomerEmail, bool SourcesCurrent, bool HasPendingRequest)
+{
+    public int WorkflowVersion { get; init; } = 1;
+    public PaymentCompanyRepresentative? FinalRepresentative { get; init; }
+}
 public sealed record PaymentSigningRun(SigningSession Session, SigningEvidence Evidence, MailOutbox? Invitation);
 
 public sealed record PaymentRouteStageMetadata(
