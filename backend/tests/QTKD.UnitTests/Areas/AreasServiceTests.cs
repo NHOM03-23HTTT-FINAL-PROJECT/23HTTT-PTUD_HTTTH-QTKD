@@ -610,6 +610,7 @@ public sealed class AreasServiceTests
     private sealed class PriceSource(params PriceListView[] lists) : IAreaPriceListSource
     {
         public Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct) => Task.FromResult<IReadOnlyList<PriceListView>>(lists);
+        public Task<PriceListView?> NotifiedAsync(Actor actor, string code, CancellationToken ct) => Task.FromResult<PriceListView?>(null);
     }
 
     private static PriceListView Price(string code, PriceListStatus status, int fromMonth, string customer, params PriceListLineView[] lines) =>

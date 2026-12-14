@@ -27,6 +27,7 @@ public sealed partial class PriceConfirmationServiceTests
     private sealed class Viewable(params PriceListView[] lists) : IAreaPriceListSource
     {
         public Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct) => Task.FromResult<IReadOnlyList<PriceListView>>(lists);
+        public Task<PriceListView?> NotifiedAsync(Actor actor, string code, CancellationToken ct) => Task.FromResult<PriceListView?>(null);
     }
 
     [Theory]

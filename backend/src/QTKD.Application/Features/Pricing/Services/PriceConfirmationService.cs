@@ -64,7 +64,8 @@ public sealed partial class PriceConfirmationService(IPriceListRepository reposi
             View(actor);
             return await Detail(actor, await Find(actor, code, ct), ct);
         }
-        var list = (await viewable!.ViewableAsync(actor, ct)).FirstOrDefault(l => l.Code == code) ?? throw new BusinessException("NOT_FOUND", 404);
+        var list = (await viewable!.ViewableAsync(actor, ct)).FirstOrDefault(l => l.Code == code)
+            ?? await viewable.NotifiedAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         return await Detail(actor, list, ct);
     }
 
