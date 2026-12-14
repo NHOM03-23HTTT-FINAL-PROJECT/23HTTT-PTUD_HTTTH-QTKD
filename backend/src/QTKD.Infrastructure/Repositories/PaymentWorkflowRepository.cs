@@ -136,7 +136,7 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
             var stage = byId.GetValueOrDefault(p.StatementId);
             var updated = new[] { p.CreatedAt, p.IssuedAt, row.LastAudit, row.LastRound, row.LastSigning, row.LastRequest, stage?.WaitingSince }.Max()!.Value;
             return new PaymentHeader(p.StatementId, row.Customer, p.CustomerNameSnapshot, row.Contract, p.BillingPeriod,
-                p.TotalAmount, p.Status, row.NeedsAttention, updated, stage, p.Code);
+                p.TotalAmount, p.Status, row.NeedsAttention, updated, stage, p.Code, p.CreatedBy);
         }).ToArray();
     }
 

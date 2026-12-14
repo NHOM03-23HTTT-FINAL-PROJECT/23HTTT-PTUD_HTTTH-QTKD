@@ -125,7 +125,7 @@ function SendSigningForm({ paymentId, onClose, onSent, options }: SendProps & { 
     setError('');
     try {
       await paymentWorkflowApi.startSigning(paymentId, request.current.key, normalizedName, normalizedEmail);
-      showToast({ title: 'Đã gửi bảng thanh toán cho Giám đốc ký' });
+      showToast({ title: 'Đã gửi yêu cầu ký bảng thanh toán' });
       onSent();
     } catch (failure) {
       setError(workflowError(failure));
@@ -134,7 +134,7 @@ function SendSigningForm({ paymentId, onClose, onSent, options }: SendProps & { 
     }
   }
 
-  return <Dialog title="Gửi ký bảng thanh toán" description="Giám đốc ký trước, sau đó hệ thống gửi lời mời cho khách hàng."
+  return <Dialog title="Gửi ký bảng thanh toán" description="Đại diện công ty ký trước, sau đó hệ thống gửi lời mời cho khách hàng."
     width={540} icon="mail" tone="info" initialFocus="first" onClose={() => { if (!busy) onClose(); }}
     actions={<><Button variant="secondary" disabled={busy} onClick={onClose}>Đóng</Button>
       <Button disabled={busy} onClick={() => form.current?.requestSubmit()}>{busy ? 'Đang gửi…' : 'Xác nhận gửi ký'}</Button></>}>

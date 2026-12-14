@@ -11,7 +11,7 @@ public sealed record PaymentFilter(string? Customer, string? Contract, string? P
     string? Search, int Page = 1, int PageSize = 25);
 public sealed record PaymentLookupPage<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 public sealed record PaymentHeader(Guid Id, string CustomerCode, string CustomerName, string ContractCode, string BillingPeriod,
-    decimal Total, PaymentStatus Status, bool HasPendingRequest, DateTime UpdatedAt, PaymentProgress? Progress, string Code);
+    decimal Total, PaymentStatus Status, bool HasPendingRequest, DateTime UpdatedAt, PaymentProgress? Progress, string Code, Guid? CreatedById = null);
 public sealed record PaymentProgress(Guid RoundId, Guid StepId, string Step, Guid? AssigneeId, string? Assignee,
     string? AssigningDepartment, DateTime WaitingSince);
 public sealed record PaymentLine(Guid Id, string Service, string? Area, string Unit, decimal Quantity, decimal? UnitPrice,
@@ -44,10 +44,15 @@ public sealed record PaymentSigningStatus(Guid Id, string Status, DateTime? Comp
     DateTime? ResultAt, Guid? SignedFileId);
 public sealed record PaymentSigningCallback(string? Token, string? Result, string? Reason);
 public sealed record PaymentSigner(Guid Id, string Name, string Email);
+public sealed record PaymentCompanyRepresentative(PaymentSigner Signer, UserRole Role);
 public sealed record PaymentSigningDocument(Guid RoundId, int Version, Guid PaymentId, string Code, string Contract,
     string Period, string Customer, string TaxCode, string Address, string Representative, Guid PriceListId, int PriceVersion, Guid VolumePeriodId, int VolumeRevision,
     decimal Subtotal, decimal Tax, decimal Total, IReadOnlyList<PaymentLine> Lines);
-public sealed record PaymentSigningSource(PaymentSigningDocument Document, string? CustomerEmail, bool SourcesCurrent, bool HasPendingRequest);
+public sealed record PaymentSigningSource(PaymentSigningDocument Document, string? CustomerEmail, bool SourcesCurrent, bool HasPendingRequest)
+{
+    public int WorkflowVersion { get; init; } = 1;
+    public PaymentCompanyRepresentative? FinalRepresentative { get; init; }
+}
 public sealed record PaymentSigningRun(SigningSession Session, SigningEvidence Evidence, MailOutbox? Invitation);
 
 public sealed record PaymentRouteStageMetadata(
