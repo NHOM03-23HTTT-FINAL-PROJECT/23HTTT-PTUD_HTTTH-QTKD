@@ -7,6 +7,7 @@ import { ApiError } from '@/features/contracts/api/contractHttp';
 import './WorkflowUi.css';
 
 const messages: Record<string, string> = {
+  CANCELLATION_PENDING: 'Bảng thanh toán đang chờ duyệt đề nghị hủy. Chưa thể phân công người duyệt.',
   PAYMENT_ROUND_CLOSED: 'Lượt phê duyệt đã kết thúc. Hãy tải lại bảng thanh toán.',
   PAYMENT_STEP_ALREADY_ASSIGNED: 'Bước này đã được phân công. Hãy tải lại để xem người đang xử lý.',
   PAYMENT_STEP_NOT_READY: 'Bước này chưa đến lượt hoặc đã được xử lý.',

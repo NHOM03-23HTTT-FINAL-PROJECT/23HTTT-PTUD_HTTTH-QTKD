@@ -16,7 +16,7 @@ import { formatMoney } from '../utils/paymentFormat';
 type Props = { paymentId: string; onClose: () => void; onAssigned: () => void };
 
 export function PaymentAssignmentDialog(props: Props) {
-  const request = useOutputRequest((signal) => paymentWorkflowApi.assignment(props.paymentId, signal), props.paymentId);
+  const request = useOutputRequest((signal) => paymentWorkflowApi.assignment(props.paymentId, signal), props.paymentId, workflowError);
   return request.result ? <AssignmentForm {...props} options={request.result} onRefreshOptions={request.retry} />
     : <Dialog title="Phân công người duyệt" className="pay-dialog--figma" icon="users" tone="info" width={540} onClose={props.onClose}
       actions={<Button variant="secondary" onClick={props.onClose}>Đóng</Button>}>

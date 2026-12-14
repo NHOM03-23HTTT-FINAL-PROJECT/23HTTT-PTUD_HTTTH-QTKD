@@ -1,4 +1,5 @@
 using System.Reflection;
+using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
@@ -10,12 +11,14 @@ namespace QTKD.UnitTests.Payments;
 public sealed class PaymentWorkflowAssignmentTests
 {
     [Theory]
-    [InlineData("KTOAN", 1, true)]
-    [InlineData("BGD", 2, false)]
+    [InlineData("KTOAN", 1, true, 1)]
+    [InlineData("KTOAN", 1, false, 3)]
+    [InlineData("KTOAN", 1, true, 3)]
+    [InlineData("BGD", 2, false, 1)]
     public async Task Department_head_assigns_the_current_step_and_records_the_handoff(
-        string department, int order, bool takeOwnership)
+        string department, int order, bool takeOwnership, int workflowVersion)
     {
-        var fixture = new Fixture(department, accountingComplete: order == 2);
+        var fixture = new Fixture(department, accountingComplete: order == 2, workflowVersion: workflowVersion);
         var step = fixture.Steps[order - 1];
         var candidate = takeOwnership ? fixture.Manager.Id : fixture.EligibleReviewer;
 
@@ -53,6 +56,120 @@ public sealed class PaymentWorkflowAssignmentTests
         Assert.Null(fixture.NotifiedReviewer);
     }
 
+    [Fact]
+    public async Task Retry_returns_existing_assignment_and_attempt_to_replace_it_conflicts()
+    {
+        var fixture = new Fixture("KTOAN", workflowVersion: 3);
+        var request = fixture.Request();
+        var first = await fixture.Service.Assign(fixture.Manager, fixture.Statement.StatementId, request, default);
+        var replay = await fixture.Service.Assign(fixture.Manager, fixture.Statement.StatementId, request, default);
+
+        Assert.Equal(first, replay);
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.Assign(
+            fixture.Manager, fixture.Statement.StatementId, request with { AssigneeId = fixture.Manager.Id }, default));
+        Assert.Equal(409, error.Status);
+        Assert.Equal("PAYMENT_STEP_ALREADY_ASSIGNED", error.Code);
+        Assert.Equal(first, Assert.IsType<PaymentAssignment>(error.Details));
+        Assert.Equal(fixture.EligibleReviewer, fixture.Steps[0].AssigneeId);
+        Assert.Equal(1, fixture.AuditCount);
+        Assert.Equal(1, fixture.NotificationCount);
+    }
+
+    [Fact]
+    public async Task User_who_does_not_manage_an_approval_department_cannot_assign()
+    {
+        var fixture = new Fixture(null, workflowVersion: 3);
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.Assign(
+            fixture.Manager, fixture.Statement.StatementId, fixture.Request(), default));
+        Assert.Equal(403, error.Status);
+        Assert.Equal("FORBIDDEN", error.Code);
+        Assert.Null(fixture.Steps[0].AssigneeId);
+        Assert.Equal(0, fixture.AuditCount);
+        Assert.Equal(0, fixture.NotificationCount);
+    }
+
+    [Theory]
+    [InlineData(false, PaymentStatus.Submitted)]
+    [InlineData(true, PaymentStatus.Approved)]
+    public async Task Ended_round_or_statement_leaving_submitted_rejects_assignment(bool running, PaymentStatus status)
+    {
+        var fixture = new Fixture("KTOAN", workflowVersion: 3) { HasRunningRound = running };
+        fixture.Statement.Status = status;
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.Assign(
+            fixture.Manager, fixture.Statement.StatementId, fixture.Request(), default));
+        Assert.Equal(409, error.Status);
+        Assert.Equal("PAYMENT_ROUND_CLOSED", error.Code);
+        Assert.Null(fixture.Steps[0].AssigneeId);
+        Assert.Equal(0, fixture.AuditCount);
+        Assert.Equal(0, fixture.NotificationCount);
+    }
+
+    [Theory]
+    [InlineData("KTOAN", 3, false)]
+    [InlineData("BGD", 1, true)]
+    public async Task Assignment_options_include_only_previous_steps_and_eligible_candidates(
+        string department, int workflowVersion, bool accountingComplete)
+    {
+        var fixture = new Fixture(department, accountingComplete, workflowVersion);
+
+        var options = await fixture.Service.AssignmentOptions(fixture.Manager, fixture.Statement.StatementId, default);
+
+        Assert.Equal(fixture.Statement.StatementId, options.Payment.Id);
+        Assert.Equal(new[] { fixture.EligibleReviewer, fixture.Manager.Id }.Order(), options.Candidates.Select(c => c.Id).Order());
+        if (accountingComplete)
+        {
+            var previous = Assert.Single(options.PreviousSteps);
+            Assert.Equal(fixture.Steps[0].StepId, previous.Id);
+            Assert.Equal("Đã kiểm tra số liệu", previous.Comment);
+        }
+        else
+        {
+            Assert.Empty(options.PreviousSteps);
+        }
+    }
+
+    [Theory]
+    [InlineData("KTOAN", true)]
+    [InlineData("BGD", false)]
+    public async Task Assignment_options_hide_assigned_steps_and_other_departments(string department, bool alreadyAssigned)
+    {
+        var fixture = new Fixture(department, workflowVersion: 3);
+        if (alreadyAssigned)
+        {
+            fixture.Steps[0].AssigneeId = fixture.EligibleReviewer;
+            fixture.Steps[0].StepStatus = ApprovalStepStatus.Pending;
+        }
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.AssignmentOptions(
+            fixture.Manager, fixture.Statement.StatementId, default));
+        Assert.Equal(404, error.Status);
+        Assert.Equal("NOT_FOUND", error.Code);
+    }
+
+    [Fact]
+    public async Task Pending_cancellation_blocks_options_and_assignment_without_sending_a_notification()
+    {
+        var fixture = new Fixture("KTOAN", workflowVersion: 3) { PendingCancellation = true };
+
+        var options = await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.AssignmentOptions(
+            fixture.Manager, fixture.Statement.StatementId, default));
+        var assignment = await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.Assign(
+            fixture.Manager, fixture.Statement.StatementId, fixture.Request(), default));
+
+        Assert.All(new[] { options, assignment }, error =>
+        {
+            Assert.Equal(409, error.Status);
+            Assert.Equal("CANCELLATION_PENDING", error.Code);
+        });
+        Assert.Null(fixture.Steps[0].AssigneeId);
+        Assert.Equal(ApprovalStepStatus.NotStarted, fixture.Steps[0].StepStatus);
+        Assert.Equal(0, fixture.AuditCount);
+        Assert.Equal(0, fixture.NotificationCount);
+    }
+
     private sealed class Fixture
     {
         public readonly Actor Manager;
@@ -69,15 +186,31 @@ public sealed class PaymentWorkflowAssignmentTests
             RecordSnapshot = """{"workflow":{"stages":["Accountant","BoardMember"]}}"""
         };
         public readonly ApprovalStep[] Steps;
+        private bool insideLock;
         public readonly Guid EligibleReviewer = Guid.NewGuid();
         public readonly PaymentWorkflowService Service;
         public string? AuditAction { get; private set; }
         public Guid? NotifiedReviewer { get; private set; }
+        public int AuditCount { get; private set; }
+        public int NotificationCount { get; private set; }
+        public bool HasRunningRound { get; init; } = true;
+        public bool PendingCancellation { get; init; }
 
-        public Fixture(string department, bool accountingComplete = false)
+        public Fixture(string? department, bool accountingComplete = false, int workflowVersion = 1)
         {
-            Manager = new Actor(Guid.NewGuid(), department == "KTOAN" ? "AccountingManager" : "BoardChair",
-                Guid.NewGuid(), "Department head");
+            Manager = new Actor(Guid.NewGuid(), department switch
+            {
+                "KTOAN" => "AccountingManager", "BGD" => "BoardChair", _ => "Accountant"
+            }, Guid.NewGuid(), "Department head");
+            if (workflowVersion == 3)
+            {
+                Round.RecordSnapshot = """
+                    {"workflow":{"version":3,"stages":[
+                        {"order":1,"type":"AccountingReview","department":"KTOAN","role":"Accountant","requiresSignature":false},
+                        {"order":2,"type":"BoardSignApproval","department":"BGD","role":"BoardMember","requiresSignature":true}
+                    ]}}
+                    """;
+            }
             Steps =
             [
                 new ApprovalStep
@@ -85,49 +218,87 @@ public sealed class PaymentWorkflowAssignmentTests
                     RoundId = Round.RoundId,
                     StepId = Guid.NewGuid(),
                     StepOrder = 1,
+                    StepName = "Duyệt kế toán",
+                    Comment = accountingComplete ? "Đã kiểm tra số liệu" : null,
                     StepStatus = accountingComplete ? ApprovalStepStatus.Completed : ApprovalStepStatus.NotStarted,
                     Decision = accountingComplete ? ApprovalDecision.Approve : null
                 },
-                new ApprovalStep { RoundId = Round.RoundId, StepId = Guid.NewGuid(), StepOrder = 2 }
+                new ApprovalStep { RoundId = Round.RoundId, StepId = Guid.NewGuid(), StepOrder = 2, StepName = "Phê duyệt" }
             ];
 
             var repository = DispatchProxy.Create<IPaymentWorkflowRepository, RepositoryDouble>();
             ((RepositoryDouble)(object)repository).Handler = (method, args) => method.Name switch
             {
-                nameof(IPaymentWorkflowRepository.WithLock) =>
-                    ((Func<PaymentStatement, Task<PaymentAssignment>>)args[1]!)(Statement),
+                nameof(IPaymentWorkflowRepository.WithLock) => args[1] switch
+                {
+                    Func<PaymentStatement, Task<PaymentAssignment>> assign => Lock(assign),
+                    Func<PaymentStatement, Task<PaymentAssignmentOptions>> options => Lock(options),
+                    _ => throw new InvalidOperationException("Unexpected lock callback")
+                },
                 nameof(IPaymentWorkflowRepository.ManagedApprovalDepartment) => Task.FromResult<string?>(department),
-                nameof(IPaymentWorkflowRepository.RunningRound) => Task.FromResult<ApprovalRound?>(Round),
+                nameof(IPaymentWorkflowRepository.RunningRound) => Task.FromResult(HasRunningRound ? Round : null),
+                nameof(IPaymentWorkflowRepository.Header) => Task.FromResult(new PaymentHeader(Statement.StatementId,
+                    "KH-001", "Khách hàng", "HD-001", "2026-12", 0, Statement.Status, PendingCancellation,
+                    DateTime.UnixEpoch, null, Statement.Code)),
+                nameof(IPaymentWorkflowRepository.DescribeSteps) => DescribeSteps((bool)args[1]!),
                 nameof(IPaymentWorkflowRepository.Steps) => Task.FromResult<IReadOnlyList<ApprovalStep>>(Steps),
                 nameof(IPaymentWorkflowRepository.Candidates) => Candidates(department, args),
                 nameof(IPaymentWorkflowRepository.Audit) => RecordAudit((string)args[2]!),
                 nameof(IPaymentWorkflowRepository.Notify) => RecordNotification((Guid)args[1]!),
                 _ => throw new InvalidOperationException($"Unexpected repository method {method.Name}")
             };
-            Service = new(repository, null!, TimeProvider.System);
+            var cancellations = DispatchProxy.Create<IPaymentCancellationRepository, RepositoryDouble>();
+            ((RepositoryDouble)(object)cancellations).Handler = (method, args) =>
+            {
+                Assert.Equal(nameof(IPaymentCancellationRepository.HasPendingCancellationAsync), method.Name);
+                Assert.Equal(Statement.StatementId, args[0]);
+                Assert.True(insideLock);
+                return Task.FromResult(PendingCancellation);
+            };
+            Service = new(repository, cancellations, null!, TimeProvider.System);
         }
 
-        private Task<IReadOnlyList<Assignee>> Candidates(string department, object?[] args)
+        public AssignPayment Request() => new(Round.RoundId, Steps[0].StepId, EligibleReviewer);
+
+        private async Task<T> Lock<T>(Func<PaymentStatement, Task<T>> callback)
+        {
+            insideLock = true;
+            try { return await callback(Statement); }
+            finally { insideLock = false; }
+        }
+
+        private Task<IReadOnlyList<PaymentStep>> DescribeSteps(bool includeComments) =>
+            Task.FromResult<IReadOnlyList<PaymentStep>>(Steps
+                .Select(step => new PaymentStep(step.StepId, step.StepName, step.StepOrder, step.StepStatus.ToString(),
+                    step.AssigneeId, step.AssigneeId.HasValue ? "Reviewer" : null, null, step.AssignedAt,
+                    step.AcceptedAt, step.Decision?.ToString(), null, step.DecidedAt, includeComments ? step.Comment : null))
+                .ToArray());
+
+        private Task<IReadOnlyList<Assignee>> Candidates(string? department, object?[] args)
         {
             Assert.Equal(department, args[0]);
             Assert.Equal(Statement.CreatedBy, args[1]);
             Assert.Equal(Round.SubmittedBy, args[2]);
-            var requested = (Guid)args[3]!;
-            IReadOnlyList<Assignee> matches = requested == Manager.Id || requested == EligibleReviewer
-                ? [new(requested, "Reviewer", department == "KTOAN" ? "Accountant" : "BoardMember")]
-                : [];
-            return Task.FromResult(matches);
+            Assignee[] eligible =
+            [
+                new(EligibleReviewer, "Reviewer", department == "KTOAN" ? "Accountant" : "BoardMember"),
+                new(Manager.Id, "Department head", Manager.Role)
+            ];
+            return Task.FromResult<IReadOnlyList<Assignee>>(
+                args[3] is Guid requested ? eligible.Where(candidate => candidate.Id == requested).ToArray() : eligible);
         }
 
         private object? RecordAudit(string action)
         {
             AuditAction = action;
+            AuditCount++;
             return null;
         }
 
         private object? RecordNotification(Guid reviewer)
         {
             NotifiedReviewer = reviewer;
+            NotificationCount++;
             return null;
         }
     }
