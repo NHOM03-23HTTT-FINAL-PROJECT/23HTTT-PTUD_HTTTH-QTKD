@@ -10,7 +10,7 @@ export type PaymentProgress = {
 export type PaymentRow = {
   id: string; code: string; customerCode: string; customerName: string; contractCode: string;
   billingPeriod: string; total: number; status: PaymentStatus; hasPendingRequest: boolean;
-  updatedAt: string; progress: PaymentProgress | null;
+  updatedAt: string; progress: PaymentProgress | null; createdById?: string | null;
 };
 
 export type PaymentStep = {
@@ -77,8 +77,8 @@ export const paymentWorkflowApi = {
   signingOptions: (id: string, signal?: AbortSignal) => api<SigningOptions>(`${statement(id)}/signing/options`, { signal }),
   startSigning: (id: string, key: string, customerName: string, customerEmail: string) =>
     api(`${statement(id)}/signing`, { method: 'POST', headers: { 'Idempotency-Key': key }, body: json({ customerName, customerEmail }) }),
-  companySign: (id: string, session: string) =>
-    api(`${statement(id)}/signing/${encodeURIComponent(session)}/company-sign`, { method: 'POST' }),
+  companyLink: (id: string, session: string) =>
+    api<{ url: string }>(`${statement(id)}/signing/${encodeURIComponent(session)}/company-link`, { method: 'POST' }),
   retryInvitation: (id: string, session: string) =>
     api(`${statement(id)}/signing/${encodeURIComponent(session)}/retry-invitation`, { method: 'POST' }),
   download: (id: string, file: PaymentFile) => downloadFile(`${statement(id)}/files/${encodeURIComponent(file.id)}`, file.name),

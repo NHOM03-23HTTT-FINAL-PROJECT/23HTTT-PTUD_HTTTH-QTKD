@@ -60,7 +60,7 @@ const messages: Record<string, string> = {
   PAYMENT_SOURCE_CHANGED: 'Hợp đồng, bảng giá hoặc sản lượng đã thay đổi. Vui lòng kiểm tra và đối soát lại dữ liệu.',
   PERIOD_UNLOCKED: 'Kỳ sản lượng đang mở khóa để điều chỉnh. Vui lòng chờ kỳ được khóa lại.',
   PAYMENT_NOT_DRAFT: 'Bảng thanh toán không còn ở trạng thái Nháp. Vui lòng tải lại.',
-  NOT_STATEMENT_CREATOR: 'Chỉ Nhân viên Kế toán lập bảng thanh toán mới có quyền trình duyệt (E3.1).',
+  NOT_STATEMENT_CREATOR: 'Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền trình duyệt (E3.1).',
   PAYMENT_REJECTED_FINAL: 'Bảng thanh toán đã bị từ chối nên kết thúc vĩnh viễn và không được trình lại (APR-04).',
   PAYMENT_ALREADY_SUBMITTED: 'Bảng thanh toán đang có một lượt phê duyệt chưa kết thúc.',
   PAYMENT_INVALID_STATUS: 'Trạng thái bảng thanh toán hiện tại không cho phép thực hiện thao tác này.',
@@ -73,6 +73,11 @@ const messages: Record<string, string> = {
   MAIL_NOT_CONFIGURED: 'Hệ thống chưa cấu hình gửi email. Vui lòng liên hệ quản trị viên.',
   RECONCILIATION_INVALID: 'Kết quả đối soát không còn khớp dữ liệu nguồn hiện hành.',
   NO_ACCOUNTING_MANAGER: 'Hệ thống chưa có Kế toán trưởng đang hoạt động để nhận phân công bước Duyệt kế toán (E7.1).',
+  NO_ACCOUNTING_REVIEWER: 'Hệ thống chưa có nhân sự Phòng Kế toán đủ điều kiện (khác người lập và có quyền duyệt) để xử lý bước Duyệt kế toán (E7.1).',
+  NO_BOARD_APPROVER: 'Hệ thống chưa có lãnh đạo Ban Giám đốc đúng thẩm quyền đang hoạt động để tiếp nhận bước Ký duyệt (E7.1).',
+  ROUTE_CHANGED: 'Giá trị hợp đồng đã thay đổi làm thay đổi thẩm quyền ký duyệt Ban Giám đốc. Vui lòng kiểm tra lại tuyến duyệt vừa tải lại trước khi xác nhận trình.',
+  INVALID_WORKFLOW_SNAPSHOT: 'Dữ liệu snapshot tuyến duyệt của lượt hiện tại không hợp lệ. Vui lòng liên hệ quản trị viên.',
+  SIGNING_PUBLIC_URL_NOT_CONFIGURED: 'Hệ thống chưa cấu hình địa chỉ công khai để khách hàng mở liên kết số liệu.',
   PAYMENT_NOT_SUBMITTED: 'Bảng thanh toán không còn ở trạng thái Trình duyệt. Vui lòng tải lại.',
   NOT_ASSIGNEE: 'Bạn không phải người được phân công ở bước phê duyệt hiện tại (APR-01).',
   STEP_OUT_OF_ORDER: 'Còn bước phê duyệt đứng trước chưa hoàn tất nên không thể duyệt vượt bước (APR-02).',
@@ -89,6 +94,22 @@ const messages: Record<string, string> = {
   SIGNATURE_INVALID: 'Bản đã ký thiếu chữ ký hợp lệ của một trong hai bên (E5). Bảng giữ trạng thái Ký hoàn tất.',
   SIGNED_VERSION_MISMATCH: 'Bản đã ký hoặc bằng chứng ký không khớp nội dung bản đã duyệt (E5). Bảng giữ trạng thái Ký hoàn tất.',
 };
+
+export const SUBMIT_ROUTE_BLOCKER_CODES = new Set([
+  'NO_ACCOUNTING_MANAGER',
+  'NO_ACCOUNTING_REVIEWER',
+  'NO_BOARD_APPROVER',
+]);
+
+/** Xác định bộ phận xử lý bước phê duyệt theo loại bước (không suy từ thứ tự bước). */
+export function paymentStepDepartment(step: { department?: string | null; name?: string | null } | null | undefined): 'KTOAN' | 'BGD' {
+  if (step?.department === 'KTOAN' || step?.department === 'BGD') return step.department;
+  const normalized = step?.name?.trim().toUpperCase() ?? '';
+  if (normalized === 'DUYỆT KẾ TOÁN' || normalized === 'KẾ TOÁN' || normalized === 'ACCOUNTANT' || normalized === 'ACCOUNTING' || normalized === 'ACCOUNTING REVIEW') {
+    return 'KTOAN';
+  }
+  return 'BGD';
+}
 
 /** Ưu tiên thông báo nghiệp vụ do BE trả về; mã chưa biết dùng câu chung. */
 export function paymentError(error: unknown) {

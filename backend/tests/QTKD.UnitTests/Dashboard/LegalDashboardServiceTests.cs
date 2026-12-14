@@ -54,6 +54,19 @@ public sealed class LegalDashboardServiceTests
     }
 
     [Fact]
+    public async Task Price_lists_are_reviewed_from_the_same_queue_as_documents()
+    {
+        var priceListId = Guid.NewGuid();
+        var result = await Service(
+            [new(priceListId, "BG-1", "K", "PriceList", 0m, "Pending", Now.AddDays(-2))],
+            [new(Guid.NewGuid(), "BG-2", "K", "PriceList", "Rà soát pháp lý", "NotStarted", null, Now.AddDays(-1))]).Get(Legal, default);
+
+        var task = Assert.Single(result.Tasks);
+        Assert.Equal(("PriceList", "Bảng giá", "legal-accept", priceListId.ToString()), (task.RecordType, task.RecordLabel, task.PrimaryAction, task.Ref));
+        Assert.Equal("Bảng giá", Assert.Single(result.Waiting).RecordLabel);
+    }
+
+    [Fact]
     public async Task Manager_gets_unassigned_and_overdue_documents_as_tasks()
     {
         LegalWaitingRow Waiting(string code, string state, string? person, int days) =>

@@ -61,8 +61,8 @@ public sealed class BillingDossierRepository(QtkdDbContext db, IHttpContextAcces
         }).ToArray();
     }
 
-    public Task<DossierStatement[]> StatementsAsync(Guid customer, CancellationToken ct) =>
-        (from s in db.Set<PaymentStatement>().AsNoTracking()
+    public Task<DossierStatement[]> StatementsAsync(Actor actor, Guid customer, CancellationToken ct) =>
+        (from s in PaymentWorkflowRepository.Visible(db, actor, DateTime.UtcNow)
          join c in db.Contracts on s.ContractId equals c.ContractId
          where c.CustomerId == customer
          orderby s.CreatedAt descending, s.StatementId

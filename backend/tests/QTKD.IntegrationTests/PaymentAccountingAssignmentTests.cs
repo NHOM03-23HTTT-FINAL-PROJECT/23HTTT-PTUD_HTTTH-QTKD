@@ -16,6 +16,7 @@ using DomainUserStatus = QTKD.Domain.Identity.UserStatus;
 
 namespace QTKD.IntegrationTests;
 
+[Collection("PaymentWorkflowDb")]
 public sealed class PaymentAccountingAssignmentTests : IDisposable
 {
     private readonly ApiFactory factory = new();
@@ -24,6 +25,7 @@ public sealed class PaymentAccountingAssignmentTests : IDisposable
     private readonly Guid reviewerId = Guid.NewGuid();
     private readonly Guid managerId = Guid.NewGuid();
     private readonly Guid secondManagerId = Guid.NewGuid();
+    private readonly Guid boardMemberId = Guid.NewGuid();
     private readonly Guid boardChairId = Guid.NewGuid();
     private Guid? originalKtoanManagerId;
     private Guid? originalBgdManagerId;
@@ -109,6 +111,10 @@ public sealed class PaymentAccountingAssignmentTests : IDisposable
                 db.Grants.Add(new RolePermission { Role = DomainUserRole.AccountingManager, PermissionCode = perm });
         if (!await db.Grants.AnyAsync(g => g.Role == DomainUserRole.BoardChair && g.PermissionCode == "approvals.assign"))
             db.Grants.Add(new RolePermission { Role = DomainUserRole.BoardChair, PermissionCode = "approvals.assign" });
+        foreach (var role in new[] { DomainUserRole.BoardMember, DomainUserRole.BoardChair })
+            foreach (var perm in new[] { "payments.view", "approvals.approve" })
+                if (!await db.Grants.AnyAsync(g => g.Role == role && g.PermissionCode == perm))
+                    db.Grants.Add(new RolePermission { Role = role, PermissionCode = perm });
 
         var p = factory.Prefix;
         db.UserAccounts.AddRange(
@@ -140,6 +146,12 @@ public sealed class PaymentAccountingAssignmentTests : IDisposable
             {
                 UserId = secondManagerId, Username = $"{p}.ktt.other", FullName = "KTT Phụ", DepartmentId = ktoan.DepartmentId,
                 Role = DomainUserRole.AccountingManager, CompanyEmail = $"{p}.ktt.other@example.invalid", PasswordHash = hash,
+                Status = DomainUserStatus.Active, MustChangePassword = false
+            },
+            new DomainUser
+            {
+                UserId = boardMemberId, Username = $"{p}.bgd.member", FullName = "Phó Giám đốc", DepartmentId = bgd.DepartmentId,
+                Role = DomainUserRole.BoardMember, CompanyEmail = $"{p}.bgd.member@example.invalid", PasswordHash = hash,
                 Status = DomainUserStatus.Active, MustChangePassword = false
             },
             new DomainUser

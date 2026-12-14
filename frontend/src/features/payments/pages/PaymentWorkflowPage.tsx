@@ -61,7 +61,7 @@ export function PaymentWorkflowPage() {
 function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () => void }) {
   const { user, can } = useAuth();
   const { showToast } = useToast();
-  const [dialog, setDialog] = useState<'assign' | 'send' | 'sign' | null>(null);
+  const [dialog, setDialog] = useState<'assign' | 'send' | null>(null);
   const [round, setRound] = useState<PaymentRound | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -69,10 +69,27 @@ function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () =
   const session = data.signing.find((run) => run.status === 'Signing') ?? data.signing[0];
   const active = header.status === 'Signing' && session?.status === 'Signing';
   const paused = header.hasPendingRequest;
-  const accountant = user?.primaryRole.code === 'NV_KTOAN';
+  const role = user?.primaryRole.code;
+  const accountingCreator = can('payments.view') &&
+    (role === 'NV_KTOAN' || role === 'TP_KTOAN') && user?.id === header.createdById;
   const companySign = active && !paused && !session.companySignedAt && session.companySignerId === user?.id;
-  const retryInvitation = active && !paused && accountant && session.invitationStatus === 'Failed';
+  const retryInvitation = active && !paused && accountingCreator &&
+    (session.invitationStatus === 'Failed' || session.invitationStatus === 'Sent');
   const reloadAfter = () => { setDialog(null); reload(); };
+
+  async function openSigning(sessionId: string) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { url } = await paymentWorkflowApi.companyLink(header.id, sessionId);
+      window.location.assign(url);
+    } catch (failure) {
+      setError(workflowError(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function act(action: () => Promise<unknown>, message: string) {
     if (busy) return;
@@ -135,11 +152,11 @@ function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () =
         </WorkflowCard>
 
         <WorkflowCard title="Ký bảng thanh toán"
-          aside={header.status === 'Approved' && accountant && !paused && session?.status !== 'Declined'
+          aside={header.status === 'Approved' && accountingCreator && !paused && session?.status !== 'Declined'
             ? <Button onClick={() => setDialog('send')}>Gửi ký</Button> : undefined}>
           {session ? <SigningSummary session={session} /> : <p className="sprint-muted">Chưa có phiên ký.</p>}
           {(companySign || retryInvitation) && session && <div className="sprint-actions">
-            {companySign && <Button onClick={() => setDialog('sign')}>Ký đại diện công ty</Button>}
+            {companySign && <Button disabled={busy} onClick={() => void openSigning(session.id)}>Ký đại diện công ty</Button>}
             {retryInvitation && <Button variant="secondary" disabled={busy}
               onClick={() => void act(() => paymentWorkflowApi.retryInvitation(header.id, session.id), 'Đã đưa lời mời vào hàng đợi gửi lại')}>Gửi lại lời mời</Button>}
           </div>}
@@ -165,13 +182,6 @@ function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () =
     </div>
     {dialog === 'assign' && <PaymentAssignmentDialog paymentId={header.id} onClose={() => setDialog(null)} onAssigned={reloadAfter} />}
     {dialog === 'send' && <PaymentSendSigningDialog paymentId={header.id} onClose={() => setDialog(null)} onSent={reloadAfter} />}
-    {dialog === 'sign' && session && <Dialog title="Xác nhận ký đại diện công ty" description={`${header.code} · ${header.customerName}`}
-      icon="edit" tone="info" onClose={() => { if (!busy) setDialog(null); }}
-      actions={<><Button variant="secondary" disabled={busy} onClick={() => setDialog(null)}>Đóng</Button>
-        <Button disabled={busy} onClick={() => void act(() => paymentWorkflowApi.companySign(header.id, session.id), 'Đã ký đại diện công ty')}>Xác nhận ký</Button></>}>
-      <p>Hệ thống sẽ ghi nhận kết quả ký mô phỏng và đưa lời mời ký của khách hàng vào hàng đợi gửi.</p>
-      {error && <Alert tone="danger" title="Chưa ký được">{error}</Alert>}
-    </Dialog>}
     {round && <RoundDialog paymentId={header.id} round={round} onClose={() => setRound(null)} />}
   </>;
 }

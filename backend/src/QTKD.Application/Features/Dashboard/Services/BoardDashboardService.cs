@@ -93,7 +93,7 @@ public sealed class BoardDashboardService(IBoardDashboardRepository repository, 
         return new WorkTaskItem(type, label, r.Code, r.Code, r.Customer, "Unassigned", price ? "Chờ duyệt" : "Phê duyệt", "info",
             price ? "Bước Ban Giám đốc chưa có người được giao" : "Chờ phân công",
             price ? "Phân công người xử lý hoặc tự nhận" : "Chọn thành viên Ban Giám đốc đang hoạt động hoặc tự nhận",
-            price ? "price-assign" : "board-assign", price ? null : "board-self-assign",
+            "board-assign", "board-self-assign",
             r.Since, WorkQueueItems.Days(r.Since, now), null, 2, "Chờ phân công", r.Id.ToString());
     }
 
@@ -105,7 +105,6 @@ public sealed class BoardDashboardService(IBoardDashboardRepository repository, 
             ("Cancel", _) => ("Cancel", "Chờ quyết định", "Hồ sơ đã được Ban Giám đốc duyệt", "Chấp thuận hoặc không chấp thuận hủy", "cancel-review"),
             ("Signing", "PaymentStatement") => ("Sign", "Đang ký", "Chờ chữ ký đại diện công ty", "Ký trên dịch vụ ký điện tử", "pay-company-sign"),
             ("Signing", _) => ("Sign", "Đang ký", "Chờ chữ ký đại diện công ty", "Ký trên dịch vụ ký điện tử", "board-sign"),
-            (_, "PriceList") => ("Approve", "Chờ duyệt", "Bước Ban Giám đốc", "Phê duyệt, yêu cầu chỉnh sửa hoặc từ chối kèm ý kiến", "price-approve"),
             (_, "PaymentStatement") => ("Approve", "Trình duyệt", "Bước cuối", "Phê duyệt, yêu cầu chỉnh sửa hoặc từ chối kèm lý do", "pay-approve"),
             _ when r.State == "Pending" => ("Accept", "Phê duyệt", "Chờ tiếp nhận", "Tiếp nhận hồ sơ", "board-accept"),
             _ => ("Approve", "Phê duyệt", "Đang phê duyệt", type switch

@@ -16,7 +16,8 @@ public sealed class PaymentsController(
     ICurrentActor actor) : ControllerBase
 {
     [HttpGet]
-    public Task<PaymentPage> List([FromQuery] PaymentListQuery query, CancellationToken ct) => service.List(query, ct);
+    public async Task<PaymentPage> List([FromQuery] PaymentListQuery query, CancellationToken ct) =>
+        await service.List(await actor.Get(ct), query, ct);
 
     [HttpGet("options")]
     [Authorize(Policy = "payments.create")]
@@ -102,6 +103,7 @@ public sealed class PaymentsController(
         [FromQuery] Guid? fileId = null,
         CancellationToken ct = default)
     {
+        await service.RequireReadable(await actor.Get(ct), code, ct);
         var (file, content) = await issuance.DownloadSignedOrIssuedFile(code, ct, fileId);
         if (download)
             return File(content, file.ContentType, file.Name);

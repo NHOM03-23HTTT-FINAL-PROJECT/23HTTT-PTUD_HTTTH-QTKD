@@ -35,7 +35,10 @@ public sealed record PaymentApprovalStepView(
     string? Decision,
     string? Comment,
     string? RevisionDetail,
-    DateTime? DecidedAt);
+    DateTime? DecidedAt,
+    string? Department = null,
+    bool RequiresSignature = false,
+    string? StepType = null);
 
 public sealed record PaymentApprovalRoundView(
     Guid Id,
@@ -62,7 +65,9 @@ public sealed record PaymentApprovalProgress(
     IReadOnlyList<PaymentIssue> SubmitBlockers,
     IReadOnlyList<PaymentIssue> DecisionWarnings,
     IReadOnlyList<PaymentApprovalRoundView> Rounds,
-    bool CanAssign = false);
+    bool CanAssign = false,
+    string? CurrentStepDepartment = null,
+    bool CurrentStepRequiresSignature = false);
 
 public sealed record PaymentDeliveryView(
     Guid? OutboxId,
@@ -70,6 +75,17 @@ public sealed record PaymentDeliveryView(
     string Recipient,
     int Attempts,
     DateTime? SentAt);
+
+public sealed record PaymentSubmitRouteStep(
+    int Order,
+    string Name,
+    string Department,
+    string Mode,
+    string TargetRoleLabel,
+    string? RecipientName,
+    bool Ready,
+    bool RequiresSignature = false,
+    string? StepType = null);
 
 public sealed record PaymentSubmitPreview(
     int Version,
@@ -82,9 +98,19 @@ public sealed record PaymentSubmitPreview(
     bool CanSubmit,
     string? AccountingManagerName,
     string? BoardManagerName,
-    IReadOnlyList<PaymentIssue> Blockers);
+    IReadOnlyList<PaymentIssue> Blockers,
+    string RouteType = "two-step",
+    decimal ContractValue = 0m,
+    string? TargetBoardRole = null,
+    string? TargetBoardName = null,
+    IReadOnlyList<PaymentSubmitRouteStep>? Steps = null,
+    string RouteKey = PaymentApprovalRoute.RouteKeyAccountingDeputySign);
 
-public sealed record PaymentSubmitRequest(int BaseVersion, string? Note = null);
+public sealed record PaymentSubmitRequest(
+    int BaseVersion,
+    string? Note = null,
+    string? ExpectedRouteKey = null,
+    string? ExpectedTargetBoardRole = null);
 
 public sealed record PaymentSubmitOutcome(PaymentDetail Statement, Guid RoundId, int RoundNo, bool Replayed = false);
 
@@ -106,7 +132,9 @@ public sealed record PaymentApprovalInboxItem(
     DateTime? AssignedAt,
     DateTime? DecidedAt,
     string SubmittedByName,
-    DateTime SubmittedAt);
+    DateTime SubmittedAt,
+    string? StepDepartment = null,
+    bool RequiresSignature = false);
 
 public sealed record PaymentApprovalInboxPage(
     IReadOnlyList<PaymentApprovalInboxItem> Items,

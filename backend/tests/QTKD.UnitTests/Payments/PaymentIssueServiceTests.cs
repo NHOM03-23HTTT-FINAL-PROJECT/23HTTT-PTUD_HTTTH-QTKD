@@ -110,6 +110,30 @@ public sealed class PaymentIssueServiceTests
             }).ToList(),
         });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Legacy_signed_evidence_can_issue_only_if_it_matches_the_approved_amounts(bool changeAmount)
+    {
+        var record = (await repository.FindAsync(Code, false, CancellationToken.None))!;
+        var s = record.Statement;
+        var document = new PaymentSigningDocument(repository.Rounds.Single().RoundId, s.Version, s.StatementId, s.Code,
+            record.ContractCode, s.BillingPeriod, s.CustomerNameSnapshot, s.TaxCodeSnapshot, s.AddressSnapshot,
+            s.RepresentativeSnapshot, s.PriceListId, record.PriceListVersionNo, s.VolumePeriodId, s.VolumeRevision,
+            s.Subtotal, s.TaxAmount, s.TotalAmount + (changeAmount ? 1 : 0),
+            record.Lines.Select(line => new PaymentLine(line.Line.LineId, line.ServiceName, line.AreaCode, line.Unit,
+                line.Line.Quantity, line.Line.UnitPrice, line.Line.Amount, line.TaxRate)).ToArray());
+        var evidence = repository.LatestSigning!.Evidence!;
+        evidence.Snapshot = JsonSerializer.Serialize(document);
+        evidence.RequestFingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes(evidence.Snapshot)));
+
+        var preview = await Service().IssuePreview(creator, Code, CancellationToken.None);
+        Assert.Equal(!changeAmount, preview.CanIssue);
+        Assert.Equal(!changeAmount, preview.MatchesApprovedVersion);
+        Assert.Equal(signedFile.Id, preview.SignedFileId);
+    }
+
     private string CurrentFileSha => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(storage.Files[signedFile.StorageKey]));
 
     private PaymentIssueService Service()

@@ -206,7 +206,7 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
       <ContractSection step={3} title="Chi tiết bảng giá">
         <p className="price-section__hint">Mỗi loại dịch vụ chỉ có một đơn giá. Dịch vụ gắn mặt bằng bắt buộc chọn khu vực thực hiện đang Hoạt động của hợp đồng.</p>
         {options
-          ? <PriceLineTable items={options.items} units={options.units} lines={draft.lines} errors={fields} fixedScope={isVersion} onChange={(lines) => setDraft({ ...draft, lines })} />
+          ? <PriceLineTable items={options.items} lines={draft.lines} errors={fields} fixedScope={isVersion} onChange={(lines) => setDraft({ ...draft, lines })} />
           : !optionsError && <p role="status">Đang tải dịch vụ của hợp đồng…</p>}
       </ContractSection>
 

@@ -25,6 +25,16 @@ public sealed class PriceListsController(PriceListService service, PriceConfirma
     public async Task<object> Create(string contractCode, CreatePriceList request, CancellationToken ct) =>
         await service.Create(await actor.Get(ct), contractCode, request, ct);
 
+    [HttpGet("appendices/{appendixCode}/price-list-options")]
+    [Authorize(Policy = "contracts.create")]
+    public async Task<object> AppendixOptions(string appendixCode, CancellationToken ct) => await service.AppendixOptions(await actor.Get(ct), appendixCode, ct);
+
+    [HttpPost("appendices/{appendixCode}/price-lists")]
+    [Authorize(Policy = "contracts.create")]
+    [RequireCsrf]
+    public async Task<object> CreateForAppendix(string appendixCode, CreateAppendixPriceList request, CancellationToken ct) =>
+        await service.CreateForAppendix(await actor.Get(ct), appendixCode, request, ct);
+
     [HttpGet("price-lists")]
     public async Task<object> List(CancellationToken ct, [FromQuery] string? contractCode = null) =>
         await confirmation.List(await actor.Get(ct), ct, contractCode);

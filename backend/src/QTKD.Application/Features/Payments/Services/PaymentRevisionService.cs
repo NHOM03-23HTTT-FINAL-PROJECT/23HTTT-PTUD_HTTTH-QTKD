@@ -7,7 +7,7 @@ namespace QTKD.Application.Features.Payments;
 
 /// <summary>Revision requests for payment statements that can no longer be edited directly.</summary>
 public sealed class PaymentRevisionService(IPaymentRepository payments, IPaymentRevisionRepository repository,
-    IPaymentCancellationRepository statements, IContractFileStorage files)
+    IPaymentCancellationRepository statements, IContractFileStorage files, PaymentService readAccess)
 {
     public static readonly PaymentStatus[] Requestable =
         [PaymentStatus.Submitted, PaymentStatus.Approved, PaymentStatus.Signing, PaymentStatus.Signed, PaymentStatus.Issued];
@@ -18,6 +18,7 @@ public sealed class PaymentRevisionService(IPaymentRepository payments, IPayment
 
     public async Task<PaymentRevisionView> View(Actor actor, string code, CancellationToken ct)
     {
+        await readAccess.RequireReadable(actor, code, ct);
         var record = await payments.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var s = record.Statement;
         var row = await statements.FindAsync(s.StatementId, ct) ?? throw new BusinessException("NOT_FOUND", 404);
@@ -175,8 +176,9 @@ public sealed class PaymentRevisionService(IPaymentRepository payments, IPayment
         return await View(actor, code, ct);
     }
 
-    public async Task<(string Name, Stream Content)> File(string code, Guid requestId, CancellationToken ct)
+    public async Task<(string Name, Stream Content)> File(Actor actor, string code, Guid requestId, CancellationToken ct)
     {
+        await readAccess.RequireReadable(actor, code, ct);
         var record = await payments.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var file = (await repository.RequestsAsync(record.Statement.StatementId, ct)).SingleOrDefault(r => r.Id == requestId)?.File
             ?? throw new BusinessException("NOT_FOUND", 404);

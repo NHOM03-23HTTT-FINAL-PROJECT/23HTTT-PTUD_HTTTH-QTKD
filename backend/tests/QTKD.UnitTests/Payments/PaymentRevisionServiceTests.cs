@@ -14,7 +14,7 @@ public sealed partial class PaymentServiceTests
     private readonly Files files = new();
     private readonly Actor colleague = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Lê Minh Anh");
 
-    private PaymentRevisionService Revisions() => new(repository, revisions, new Statements(repository, revisions), files);
+    private PaymentRevisionService Revisions() => new(repository, revisions, new Statements(repository, revisions), files, Service());
 
     private async Task<string> Submitted()
     {
@@ -219,6 +219,8 @@ public sealed partial class PaymentServiceTests
 
     private sealed class Statements(FakeRepository payments, RevisionRepository revisions) : IPaymentCancellationRepository
     {
+        public Task<bool> InScopeAsync(Guid accountantId, Guid id, CancellationToken ct) => Task.FromResult(true);
+        public Task<bool> HasPermissionAsync(Guid user, string permission, CancellationToken ct) => Task.FromResult(true);
         public Task<PaymentStatementRow?> FindAsync(Guid id, CancellationToken ct) =>
             Task.FromResult<PaymentStatementRow?>(new(id, "HD-2025-061", "CTCP Cảng Sao Biển", Period, 0, payments.Saved!.Status, DateTime.UnixEpoch,
                 null, false, revisions.Rows.Any(r => r.Status == ChangeRequestStatus.Pending), null));
@@ -229,7 +231,7 @@ public sealed partial class PaymentServiceTests
         public Task<CancellationRequestRow[]> RequestsAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
         public Task<PendingCancellationRow[]> PendingAsync(CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> HasPendingCancellationAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
-        public Task<Guid?> RequestAsync(Actor actor, Guid id, PaymentStatus[] from, string code, string reason, CancellationToken ct) =>
+        public Task<Guid?> RequestAsync(Actor actor, Guid id, PaymentStatus[] from, string code, string reason, CancellationToken ct, Guid? scopedAccountant = null) =>
             throw new NotSupportedException();
         public Task<bool> DecideAsync(Actor actor, Guid id, Guid request, PaymentStatus[] from, bool approve, string code, string comment,
             CancellationToken ct) => throw new NotSupportedException();

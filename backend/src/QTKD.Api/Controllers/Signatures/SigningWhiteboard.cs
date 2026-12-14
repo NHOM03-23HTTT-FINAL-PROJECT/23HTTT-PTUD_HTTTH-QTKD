@@ -14,12 +14,20 @@ body{margin:0;background:#f8fafc;color:#0f172a;font:16px/1.5 Inter,system-ui,'Se
 """ + (expired ? "<p>Liên kết ký đã hết hạn.</p>" : "<p>Liên kết ký không còn khả dụng hoặc hồ sơ đã kết thúc.</p>") +
         "<p>Vui lòng liên hệ người phụ trách hợp đồng để kiểm tra hoặc nhận liên kết phù hợp.</p></main></body></html>";
     // A single standalone signing surface; no app shell or login is available to external customers.
-    public static string Render(PublicSigningView view)
+    public static string Render(PublicSigningView view, string? customDocumentHtml = null,
+        int maxReasonLength = 1000, string? signingNote = null)
     {
         static string E(string value) => WebUtility.HtmlEncode(value);
-        var content = SigningDocumentHtml.RenderSnapshot(view.Snapshot);
+        var content = customDocumentHtml ?? SigningDocumentHtml.RenderSnapshot(view.Snapshot);
         var declined = view.Status == "Declined";
         var canDecline = view.Party == "customer" && view.CanSign && !view.AlreadySigned;
+        var declinePanel = canDecline ? $"""
+            <div id="decline-panel" class="decline-panel" hidden>
+              <label for="decline-reason">Lý do từ chối ký (bắt buộc)</label>
+              <textarea id="decline-reason" maxlength="{maxReasonLength}"></textarea>
+              <div class="actions"><button type="button" id="decline-confirm" class="decline-confirm">Xác nhận từ chối</button><button type="button" id="decline-cancel">Quay lại</button></div>
+            </div>
+            """ : "";
         return $$$$"""
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -44,13 +52,14 @@ button[type=submit][data-state=done]{background:var(--status-ok);border-color:va
 <header class="bar"><div class="bar-in"><div><h1>Ký hồ sơ {{{{E(view.Code)}}}}</h1><p>{{{{E(view.Title)}}}}</p></div>
 <div><span class="chip">{{{{(view.Party == "customer" ? "Bên B – Khách hàng" : "Bên A – Doanh nghiệp")}}}}</span><p>Người ký: <strong>{{{{E(view.SignerName)}}}}</strong> · Hạn ký: {{{{view.ExpiresAt.AddHours(7):dd/MM/yyyy HH:mm}}}} (giờ Việt Nam)</p></div></div></header>
 <main>
-<p class="note">Vui lòng đọc kỹ toàn bộ văn bản trước khi ký. Đây là ký mô phỏng trên bảng trắng; khách hàng ký trước, doanh nghiệp ký sau.</p>
+<p class="note">{{{{E(signingNote ?? "Vui lòng đọc kỹ toàn bộ văn bản trước khi ký. Đây là ký mô phỏng trên bảng trắng; khách hàng ký trước, doanh nghiệp ký sau.")}}}}</p>
 {{{{content}}}}
 <section class="panel">
 <form id="sign-form"><h2 id="canvas-label">Chữ ký của {{{{(view.Party == "customer" ? "Bên B" : "Bên A")}}}}</h2>
 <p id="canvas-help">Chạm hoặc vẽ bằng chuột để tạo nét ký. Dùng bàn phím: phím cách hoặc phím mũi tên để tạo nét. Chọn Xác nhận ký khi bạn đã sẵn sàng.</p>
 <canvas id="canvas" width="1200" height="360" tabindex="0" role="img" aria-label="Bảng trắng chữ ký" aria-describedby="canvas-help">Trình duyệt cần hỗ trợ canvas để ký.</canvas>
-<div class="actions"><button type="submit" id="submit" disabled{{{{(view.AlreadySigned ? " data-state=\"done\"" : declined ? " data-state=\"declined\"" : "")}}}}>{{{{(view.AlreadySigned ? "✓ Đã ký" : declined ? "Đã từ chối ký" : "Xác nhận ký")}}}}</button>{{{{(canDecline ? "<button type=\"button\" id=\"decline\" class=\"decline-btn\">Từ chối ký</button>" : "")}}}}</div>{{{{(canDecline ? "<div id=\"decline-panel\" class=\"decline-panel\" hidden><label for=\"decline-reason\">Lý do từ chối ký (bắt buộc)</label><textarea id=\"decline-reason\" maxlength=\"1000\"></textarea><div class=\"actions\"><button type=\"button\" id=\"decline-confirm\" class=\"decline-confirm\">Xác nhận từ chối</button><button type=\"button\" id=\"decline-cancel\">Quay lại</button></div></div>" : "")}}}}
+<div class="actions"><button type="submit" id="submit" disabled{{{{(view.AlreadySigned ? " data-state=\"done\"" : declined ? " data-state=\"declined\"" : "")}}}}>{{{{(view.AlreadySigned ? "✓ Đã ký" : declined ? "Đã từ chối ký" : "Xác nhận ký")}}}}</button>{{{{(canDecline ? "<button type=\"button\" id=\"decline\" class=\"decline-btn\">Từ chối ký</button>" : "")}}}}</div>
+{{{{declinePanel}}}}
 <p id="message" role="status" aria-live="polite">{{{{(view.AlreadySigned ? "Đã ghi nhận chữ ký của bạn." : declined ? "Bạn đã từ chối ký hồ sơ này. Người phụ trách đã được thông báo." : view.CanSign ? "Tạo nét trên bảng, sau đó chọn Xác nhận ký để lưu." : "Hiện chưa thể ký. Doanh nghiệp cần chờ khách hàng ký trước hoặc phiên đã đóng.")}}}}</p></form>
 </section></main><div id="toast" class="toast" aria-hidden="true"></div><script>
 const enabled={{{{(view.CanSign && !view.AlreadySigned ? "true" : "false")}}}};

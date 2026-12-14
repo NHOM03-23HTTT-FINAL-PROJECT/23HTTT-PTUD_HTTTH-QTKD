@@ -26,6 +26,7 @@ public sealed class PaymentIssueService(
 
     public async Task<PaymentIssuePreview> IssuePreview(Actor actor, string code, CancellationToken ct)
     {
+        await payments.RequireReadable(actor, code, ct);
         var record = await repository.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         var lifecycle = await repository.LifecycleAsync(record.Statement.StatementId, false, ct);
         return BuildIssuePreview(record, lifecycle, actor, files);
@@ -493,9 +494,10 @@ public sealed class PaymentIssueService(
                              && signedVersion == approvedVersion;
         var snapshotMatches = versionMatches
                               && approvedDigest is not null
-                              && evidenceDigest is not null
                               && string.Equals(approvedDigest, currentDigest, StringComparison.Ordinal)
-                              && string.Equals(evidenceDigest, approvedDigest, StringComparison.Ordinal);
+                              && (string.Equals(evidenceDigest, approvedDigest, StringComparison.Ordinal)
+                                  || (evidenceDigest is null && completedRound is not null &&
+                                      PaymentSigningService.MatchesLegacySignedSnapshot(evidence!, completedRound.RoundId, record)));
 
         // Build 2-party signature table matching Figma 09.1 / 09.2
         var companyValid = session.Status == SigningStatus.Succeeded && session.CompanySignedAt is not null && hasValidEvidence;

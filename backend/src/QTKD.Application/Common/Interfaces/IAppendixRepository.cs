@@ -17,6 +17,8 @@ public interface IAppendixRepository
     Task CancelAsync(Guid id, Actor actor, string reason, CancellationToken ct);
     Task<JsonObject> OptionsAsync(CancellationToken ct);
     Task CheckResubmissionAsync(Guid appendixId, AppendixDraft draft, CancellationToken ct) => throw new NotSupportedException();
+    /// <summary>Added service/area pairs of the draft that no live price list drafted with the appendix prices; labels for display.</summary>
+    Task<IReadOnlyList<string>> UnpricedAdditionsAsync(Guid appendixId, AppendixDraft draft, CancellationToken ct) => throw new NotSupportedException();
 }
 public sealed record AppendixDocument(ContractRecord Document, AppendixDetails Details, AppendixParent Parent, string CreatorName);
 public sealed record AppendixParent(Guid Id, string Code, string Title, string CustomerName, string ContractType, string Status, DateOnly EffectiveFrom, DateOnly EffectiveTo, int Version);

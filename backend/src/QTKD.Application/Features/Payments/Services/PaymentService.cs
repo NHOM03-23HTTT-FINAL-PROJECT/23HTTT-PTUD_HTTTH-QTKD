@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Signatures;
+using QTKD.Application.Features.Workflows;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
@@ -42,10 +43,10 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         return new(contracts);
     }
 
-    public async Task<PaymentPage> List(PaymentListQuery request, CancellationToken ct)
+    public async Task<PaymentPage> List(Actor actor, PaymentListQuery request, CancellationToken ct)
     {
         var query = PaymentValidator.List(request);
-        var (items, total, counts) = await repository.ListAsync(query, ct);
+        var (items, total, counts) = await repository.ListAsync(actor, query, ct);
         return new PaymentPage(items, total, query.Page, query.PageSize, counts);
     }
 
@@ -89,8 +90,17 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
     public Task<PaymentDetail> Get(string code, CancellationToken ct, Actor? actor = null) =>
         GetCoreAsync(code, actor, ct);
 
-    public Task<PaymentDetail> Get(Actor actor, string code, CancellationToken ct) =>
-        GetCoreAsync(code, actor, ct);
+    public async Task<PaymentDetail> Get(Actor actor, string code, CancellationToken ct)
+    {
+        await RequireReadable(actor, code, ct);
+        return await GetCoreAsync(code, actor, ct);
+    }
+
+    public async Task RequireReadable(Actor actor, string code, CancellationToken ct)
+    {
+        if (actor.Role == "Accountant" && !await repository.CanReadAsAccountant(code, actor.Id, ct))
+            throw new BusinessException("NOT_FOUND", 404);
+    }
 
     private async Task<PaymentDetail> GetCoreAsync(string code, Actor? actor, CancellationToken ct)
     {
@@ -101,7 +111,16 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         var lifecycle = await repository.LifecycleAsync(s.StatementId, false, ct);
         var accountingManager = await repository.ActiveDepartmentManagerAsync("KTOAN", ct);
         var boardManager = await repository.ActiveDepartmentManagerAsync("BGD", ct);
-        return ToDetail(record, source, reconciliation, lifecycle, actor, accountingManager, boardManager, files);
+        var isCreatorCheckingSubmit = actor is not null
+            && PaymentApprovalService.IsEligibleCreator(actor, s)
+            && s.Status is PaymentStatus.Reconciled or PaymentStatus.Rejected;
+        var hasAccounting = PaymentApprovalRoute.HasAccountingReviewStep(s.CreatedByRole);
+        var hasAccountingReviewer = !isCreatorCheckingSubmit || !hasAccounting
+            || await repository.HasEligibleAccountingReviewerAsync(s.CreatedBy, actor!.Id, ct);
+        var boardApprover = isCreatorCheckingSubmit && !hasAccounting
+            ? await repository.ActiveBoardApproverAsync(UserRole.BoardMember, s.CreatedBy, actor!.Id, ct)
+            : null;
+        return ToDetail(record, source, reconciliation, lifecycle, actor, accountingManager, boardManager, files, hasAccountingReviewer, boardApprover);
     }
 
     public async Task<PaymentDetail> Confirm(Actor actor, string code, CancellationToken ct)
@@ -252,7 +271,9 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         Actor? actor,
         PaymentDepartmentManager? accountingManager,
         PaymentDepartmentManager? boardManager,
-        IContractFileStorage? fileStorage)
+        IContractFileStorage? fileStorage,
+        bool hasAccountingReviewer = true,
+        PaymentBoardApprover? boardApprover = null)
     {
         var s = record.Statement;
         var viewer = actor?.Id ?? Guid.Empty;
@@ -269,7 +290,8 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
                 lifecycle.PendingChangeRequestedByName ?? "Người yêu cầu", pending.RequestedAt)
             : null;
 
-        var approval = PaymentApprovalService.BuildApprovalProgress(record, source, lifecycle, actor, accountingManager, boardManager, change);
+        var approval = PaymentApprovalService.BuildApprovalProgress(
+            record, source, lifecycle, actor, accountingManager, boardManager, change, hasAccountingReviewer, boardApprover);
         var issueCheck = s.Status is PaymentStatus.Signed or PaymentStatus.Issued
             ? PaymentIssueService.BuildIssuePreview(record, lifecycle, actor, fileStorage)
             : null;

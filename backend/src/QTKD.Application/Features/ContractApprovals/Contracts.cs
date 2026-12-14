@@ -10,8 +10,10 @@ public sealed record ReviewDocument(Guid Id, string Title, string CustomerName, 
     string Content, string PaymentTerm, IReadOnlyList<ReviewAttachment> Attachments, string? PendingTask = null,
     string ContractType = "", DateOnly? StartDate = null, DateOnly? EndDate = null, IReadOnlyList<ReviewService>? Services = null,
     string Code = "", string? SubmittedByName = null, DateTime? UpdatedAt = null, string DocumentType = "contract",
-    ReviewAppendix? Appendix = null);
+    ReviewAppendix? Appendix = null, IReadOnlyList<ReviewPriceList>? PriceLists = null);
 public sealed record ReviewService(string Name, string Area, string Unit);
+public sealed record ReviewPriceList(string Code, int Version, DateOnly EffectiveFrom, DateOnly EffectiveTo, IReadOnlyList<ReviewPriceLine> Lines);
+public sealed record ReviewPriceLine(string Service, string? Area, string Unit, decimal UnitPrice, decimal TaxRate);
 /// <summary>Null when the parent contract or adjustment data cannot be loaded.</summary>
 public sealed record ReviewAppendix(ReviewParent Parent, IReadOnlyList<string> AdjustmentTypes, DateOnly EffectiveFrom,
     DateOnly? ApplicableUntil, DateOnly? OriginalEndDate, DateOnly? NewContractEndDate, IReadOnlyList<ReviewServiceChange> ServiceChanges,
@@ -64,6 +66,12 @@ public interface IContractApprovalEngine
     Task<ReviewDocument?> Read(Guid documentId, ReviewActor actor, CancellationToken ct);
     Task<ReviewOutcome> Execute(ReviewCommand command, CancellationToken ct);
     Task<ReviewOutcome> RetryPending(Guid documentId, ReviewActor actor, string idempotencyKey, CancellationToken ct);
+}
+
+/// <summary>Extra rules a kind of document must satisfy before a reviewer may approve it.</summary>
+public interface IApprovalGuard
+{
+    Task Check(ReviewDocument document, CancellationToken ct);
 }
 
 public sealed record ApprovalReceipt(string Fingerprint, ReviewOutcome Outcome);

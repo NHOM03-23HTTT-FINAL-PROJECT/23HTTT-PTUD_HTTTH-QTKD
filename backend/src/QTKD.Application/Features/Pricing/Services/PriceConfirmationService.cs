@@ -48,7 +48,7 @@ public sealed partial class PriceConfirmationService(IPriceListRepository reposi
             items = lists.OrderByDescending(l => l.CreatedAt).Select(l => new
             {
                 l.Code, l.ContractCode, l.CustomerCode, l.CustomerName, l.VersionNo, status = l.Status.ToString(), l.EffectiveFrom, l.EffectiveTo,
-                lineCount = l.Lines.Count, createdBy = l.CreatedByName, l.CreatedAt,
+                lineCount = l.Lines.Count, createdBy = l.CreatedByName, l.CreatedAt, appendixId = l.AppendixId, appendixCode = l.AppendixCode,
                 canCancel = actor.IsSalesStaff && l.OwnerId == actor.Id &&
                     l.Status is PriceListStatus.Draft or PriceListStatus.RevisionRequested or PriceListStatus.Rejected,
                 confirmation = PriceConfirmation.Compute(l.Version,
@@ -104,7 +104,8 @@ public sealed partial class PriceConfirmationService(IPriceListRepository reposi
                 latestSendAt = latest?.At, latestSendChannel = latest?.Channel,
                 canSend = open && actor.IsSalesStaff,
                 canRecord = open && actor.IsSalesStaff && latest != null,
-                canSubmit = open && state == ConfirmationState.Agreed,
+                canSubmit = open && state == ConfirmationState.Agreed && !p.WithContract,
+                withContract = p.WithContract,
                 canCancel = open && actor.IsSalesStaff && p.OwnerId == actor.Id,
                 isOwner = p.OwnerId == actor.Id
             },

@@ -28,3 +28,4 @@ Thumbs.db
 .packages/
 .data/
 graphify-out/
+.playwright-cli/
