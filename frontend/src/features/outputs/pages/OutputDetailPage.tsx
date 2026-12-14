@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { ButtonLink } from '@/components/button/Button';
 import { ROUTES } from '@/constants/routes';
+import { contractOrigin } from '@/features/contracts/components/ContractOrigin';
 import { outputsApi } from '../api/outputsApi';
 import { EvidenceList } from '../components/OutputEvidence';
 import { Facts, Notice, OutputHeader, Panel, RequestState } from '../components/OutputLayout';
@@ -14,7 +15,8 @@ import { formatPeriod, outputDate, outputQuantity } from '../utils/outputFormat'
 
 export function OutputDetailPage() {
   const id = useParams().id ?? '';
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
+  const fromContract = contractOrigin(state);
   const evidence = useRef<HTMLDivElement>(null);
   const { user } = useAuth();
   const query = useOutputRequest(() => outputsApi.get(id), id);
@@ -26,7 +28,7 @@ export function OutputDetailPage() {
   const editable = writable && user?.permissions.has('outputs.adjust');
   const canCloseHold = writable && user?.permissions.has('outputs.lock');
   return <div className="out-page">
-    <OutputHeader title="Chi tiết sản lượng"
+    <OutputHeader title="Chi tiết sản lượng" contract={fromContract} trail={fromContract ? line?.code ?? 'Chi tiết sản lượng' : undefined}
       subtitle={line && `${line.code ?? 'Dữ liệu cũ'} · ${line.contractCode} · Kỳ ${formatPeriod(line.billingPeriod)}`}
       actions={<>
         {line && <ButtonLink to={ROUTES.outputHistory(line.periodId, line.id)} variant="secondary">Lịch sử điều chỉnh và phiên bản</ButtonLink>}

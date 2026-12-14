@@ -6,7 +6,8 @@ using QTKD.Domain.Notifications;
 
 namespace QTKD.Application.Features.ContractApprovals;
 
-public sealed class ContractApprovalEngine(IApprovalStore store, WorkflowEngine workflow, TimeProvider clock) : IContractApprovalEngine
+public sealed class ContractApprovalEngine(IApprovalStore store, WorkflowEngine workflow, TimeProvider clock,
+    IEnumerable<IApprovalGuard>? guards = null) : IContractApprovalEngine
 {
     public Task<IReadOnlyList<ReviewDocument>> Inbox(ReviewActor actor, string step, bool done, CancellationToken ct) => store.Inbox(actor, step, done, ct);
     public Task<ReviewDocument?> Read(Guid id, ReviewActor actor, CancellationToken ct) => store.Read(id, ct);
@@ -27,6 +28,8 @@ public sealed class ContractApprovalEngine(IApprovalStore store, WorkflowEngine 
         var document = tx.Document;
         ContractApprovalService.Validate(command.Actor, document, command.Expected, command.Action == "accept", command.Action == "handoff",
             command.Action is "approve" or "revision" or "reject" ? command.Action : null);
+        if (command.Action == "approve")
+            foreach (var guard in guards ?? []) await guard.Check(document, ct);
         var state = new WorkflowState(document.RoundResult, document.Steps.Select(s => new WorkflowTask(s.Id, s.Order, s.AssigneeId, s.State, s.Decision, s.RequiresHandoff, RequiresAcceptance: true)).ToArray());
         WorkflowState result;
         try

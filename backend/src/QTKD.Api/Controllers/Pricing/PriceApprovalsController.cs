@@ -29,8 +29,4 @@ public sealed class PriceApprovalsController(PriceApprovalService service, ICurr
     public async Task<object> Submit(string code, PriceSubmitRequest request, CancellationToken ct) => await service.Submit(await actor.Get(ct), code, request, Key, ct);
     [HttpPost("withdraw"), Authorize(Policy = "contracts.create"), RequireCsrf]
     public async Task<object> Withdraw(string code, PriceWithdrawRequest request, CancellationToken ct) => await service.Withdraw(await actor.Get(ct), code, request, Key, ct);
-    [HttpPost("decisions"), Authorize(Policy = "approvals.approve"), RequireCsrf]
-    public async Task<object> Decide(string code, PriceReviewRequest request, CancellationToken ct) => await service.Decide(await actor.Get(ct), code, request, Key, ct);
-    [HttpPost("assign"), Authorize(Policy = "approvals.assign"), RequireCsrf]
-    public async Task<object> Assign(string code, PriceAssignRequest request, CancellationToken ct) => await service.Assign(await actor.Get(ct), code, request, Key, ct);
 }

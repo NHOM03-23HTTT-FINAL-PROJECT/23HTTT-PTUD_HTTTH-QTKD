@@ -12,9 +12,6 @@ const KIND: Record<PriceTaskKind, { title: string; action: string; tone: BadgeTo
   NeedsRevision: { title: 'Được yêu cầu chỉnh sửa', action: 'Chỉnh sửa', tone: 'warning' },
   Rejected: { title: 'Bị từ chối – xem lý do và xử lý', action: 'Xem lý do', tone: 'danger' },
   SendOfficial: { title: 'Đã duyệt – cần gửi chính thức', action: 'Gửi chính thức', tone: 'info' },
-  ReviewStep: { title: 'Chờ bạn xem xét (Trưởng phòng Kinh doanh)', action: 'Xem xét', tone: 'warning' },
-  Approve: { title: 'Chờ bạn phê duyệt (Ban Giám đốc)', action: 'Phê duyệt', tone: 'warning' },
-  Assign: { title: 'Chờ bạn phân công người duyệt Ban Giám đốc', action: 'Phân công', tone: 'danger', to: (code) => `${ROUTES.priceListDetail(code)}?action=assign` },
   AccountingNotice: { title: 'Bảng giá đã duyệt gửi Phòng Kế toán', action: 'Xem', tone: 'info' },
 };
 const days = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));

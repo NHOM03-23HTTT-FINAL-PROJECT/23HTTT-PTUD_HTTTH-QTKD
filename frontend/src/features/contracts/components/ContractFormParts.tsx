@@ -9,7 +9,6 @@ import type { Customer } from '@/features/customers/types/customer';
 import type { ContractDraftForm } from '../hooks/useContractDraftForm';
 import { useContractStepScroll } from '../hooks/useContractStepScroll';
 import type { ContractServiceItem } from '../types/contract';
-import { formatContractValueInput } from '../utils/contractValidation';
 
 export function ContractStepGroup({ className, children }: { className: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -235,6 +234,7 @@ function ServiceTable({
           <tr>
             <th>STT</th>
             <th>Hạng mục dịch vụ</th>
+            <th>Đơn vị tính</th>
             <th>Gắn mặt bằng</th>
             <th>Khu vực thực hiện</th>
             <th>Số lượng ước tính</th>
@@ -259,10 +259,9 @@ function ServiceTable({
                     </option>
                   ))}
                 </select>
-                <small>
-                  {item.serviceCode} · Đơn vị: {item.unit}
-                </small>
+                <small>{item.serviceCode}</small>
               </td>
+              <td>{item.unit || '—'}</td>
               <td>
                 <label className="contract-switch">
                   <input
@@ -470,15 +469,11 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
             />
           </div>
           <InputField
-            label="Giá trị hợp đồng"
-            required
-            inputMode="numeric"
+            label="Giá trị hợp đồng (đã gồm thuế)"
+            readOnly
             value={values.value}
-            error={errors.value}
-            disabled={disabled}
-            placeholder="0"
+            placeholder="Tự tính từ bảng giá khách đã đồng ý khi gửi duyệt"
             trailing={<span className="field__suffix">₫</span>}
-            onChange={(event) => setField('value', formatContractValueInput(event.target.value))}
           />
           <InputField
             label="Điều khoản thanh toán"

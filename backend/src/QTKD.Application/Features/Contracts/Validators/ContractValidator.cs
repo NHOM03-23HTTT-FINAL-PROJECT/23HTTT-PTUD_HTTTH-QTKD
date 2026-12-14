@@ -6,7 +6,7 @@ namespace QTKD.Application.Features.Contracts;
 
 public static class ContractValidator
 {
-    public static decimal Validate(ContractDraft draft)
+    public static void Validate(ContractDraft draft)
     {
         var errors = new Dictionary<string, object>();
 
@@ -58,17 +58,6 @@ public static class ContractValidator
             errors["effectiveTo"] = "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.";
         }
 
-        var raw = (draft.Value ?? "").Trim();
-        // FE formats VND using grouping dots; reject signs, exponents and malformed separators.
-        if (!Regex.IsMatch(raw, @"^(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)$") ||
-            !decimal.TryParse(raw.Replace(".", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ||
-            value <= 0 ||
-            value > 9007199254740991m)
-        {
-            value = 0;
-            errors["value"] = "Giá trị hợp đồng phải là số nguyên dương trong giới hạn cho phép.";
-        }
-
         if (draft.Services is null || draft.Services.Length is < 1 or > 100)
         {
             errors["services"] = "Cần từ 1 đến 100 hạng mục dịch vụ.";
@@ -108,8 +97,6 @@ public static class ContractValidator
                 fieldErrors = errors
             });
         }
-
-        return value;
     }
 
     public static string Reason(string? value)

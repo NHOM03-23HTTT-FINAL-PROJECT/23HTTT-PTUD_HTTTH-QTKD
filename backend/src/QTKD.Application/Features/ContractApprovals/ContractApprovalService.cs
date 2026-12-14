@@ -1,8 +1,9 @@
 using QTKD.Application.Features.Identity;
+using QTKD.Application.Features.Signatures;
 
 namespace QTKD.Application.Features.ContractApprovals;
 
-public sealed class ContractApprovalService(IContractApprovalEngine engine, IIdentityService identity)
+public sealed class ContractApprovalService(IContractApprovalEngine engine, IIdentityService identity, SigningService? signing = null)
 {
     public static string Permission(string step) => step switch
     {
@@ -104,7 +105,12 @@ public sealed class ContractApprovalService(IContractApprovalEngine engine, IIde
         Key(key);
         var actor = await Actor(actorId, request.Step, ct);
         // Validation and idempotent replay happen under the engine's transaction lock.
-        return await engine.Execute(new(id, actor, request, action, comment, key), ct);
+        var outcome = await engine.Execute(new(id, actor, request, action, comment, key), ct);
+        // Signing opens after the approval is committed, so a signing failure never undoes the approval.
+        var d = outcome.Document;
+        if (signing is not null && action == "approve" && request.Step == "board" && d.Status == "approved" && d.DocumentType == "contract")
+            await signing.AutoStart(d.Code, d.RoundId, ct);
+        return outcome;
     }
     public Task<ReviewOutcome> Handoff(Guid actorId, Guid id, ReviewRequest request, string key, CancellationToken ct)
         => Execute(actorId, id, request, "handoff", null, key, ct);

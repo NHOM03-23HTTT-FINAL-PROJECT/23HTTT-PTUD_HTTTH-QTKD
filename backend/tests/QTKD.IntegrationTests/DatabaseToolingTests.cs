@@ -267,6 +267,7 @@ public sealed class DatabaseToolingTests
                 "cancellation_reason", "cancelled_at", "cancelled_by", "created_at", "owner_id", "parent_price_list_id", "price_list_code", "recipient_contact_id",
                 "updated_at", "version_no"],
             ["price_list_line"] = ["applied_from", "applied_to", "contract_id", "contract_item_id", "is_open", "tax_rate"],
+            ["contract_item"] = ["estimated_quantity"],
             ["approval_round"] = ["end_reason", "price_list_id"],
             ["approval_step"] = ["assigned_by"],
             ["reconciliation"] = ["customer_contact_name", "customer_email", "customer_result_at", "customer_result_by", "discrepancy_line_ids", "price_checked_by",

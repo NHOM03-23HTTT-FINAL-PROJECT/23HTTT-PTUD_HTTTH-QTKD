@@ -224,7 +224,7 @@ function AssignDialog({ target, onClose, onFailed, onAssigned }: { target: Targe
               {candidates.map(person => <label key={person.id} className={person.id === user?.id ? 'approval-assignees__self' : undefined}>
                 <input type="radio" name="approval-assignee" value={person.id} checked={assigneeId === person.id}
                   onChange={() => setAssigneeId(person.id)} required />
-                <span><strong>{person.name} {person.id === user?.id && <small className="approval-assignee-me">Me</small>}</strong>
+                <span><strong>{person.name}</strong>
                   <span>{person.title}</span>
                 </span>
               </label>)}

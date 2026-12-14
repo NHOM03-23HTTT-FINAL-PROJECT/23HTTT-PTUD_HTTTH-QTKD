@@ -154,7 +154,7 @@ export function ContractDetailPage() {
     showAppendices: true,
     canAddAppendix: mayCreateRelated && ['approved', 'signing', 'signed', 'active'].includes(contract.status),
     active: contract.status === 'active',
-    canAddPrice: mayCreateRelated && ['draft', 'approved', 'signed', 'active'].includes(contract.status),
+    canAddPrice: mayCreateRelated && ['draft', 'revision-requested', 'approved', 'signed', 'active'].includes(contract.status),
   };
   const canCancelSigned = mayCreateRelated && contract.status === 'signed' && contract.effectiveFrom > todayIso();
   const canTerminate = mayCreateRelated && contract.status === 'active';

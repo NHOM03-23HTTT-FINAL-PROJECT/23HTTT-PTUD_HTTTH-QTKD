@@ -479,6 +479,21 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         ActedAt = clock.GetUtcNow().UtcDateTime, ValueAfter = JsonSerializer.Serialize(value)
     });
 
+    public async Task NotifyOwnerAsync(string code, string content, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        var contract = await db.Contracts.AsNoTracking().Where(c => c.ContractCode == code)
+            .Select(c => new { c.ContractId, c.OwnerId }).SingleOrDefaultAsync(ct);
+        if (contract is null) return;
+        db.Notifications.Add(new Notification
+        {
+            NotificationId = Guid.NewGuid(), RecipientId = contract.OwnerId, RecordType = RecordType.Contract,
+            RecordId = contract.ContractId, Content = content, IsRead = false, SendStatus = SendStatus.Pending,
+            CreatedAt = clock.GetUtcNow().UtcDateTime
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
     private async Task Notify(Guid documentId, Guid sessionId, Guid recipient, string stage, string content, DateTime now, CancellationToken ct)
     {
         var source = $"signing:{sessionId:D}:{stage}";

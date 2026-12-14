@@ -41,9 +41,9 @@ public sealed class ApprovalAssignmentRepository(QtkdDbContext db, IHttpContextA
 
     public async Task<IReadOnlyList<Guid>> RunningContractIdsAsync(CancellationToken ct) =>
         await db.Set<ApprovalRound>().AsNoTracking()
-            .Where(r => r.RecordType == DocumentRecordType.Contract && r.Result == ApprovalResult.Running && r.ContractId != null)
+            .Where(r => (r.RecordType == DocumentRecordType.Contract || r.RecordType == DocumentRecordType.PriceList) && r.Result == ApprovalResult.Running)
             .OrderBy(r => r.SubmittedAt)
-            .Select(r => r.ContractId!.Value)
+            .Select(r => r.ContractId ?? r.PriceListId!.Value)
             .ToListAsync(ct);
 
     public Task<AssignmentDocument?> LoadAsync(Guid contractId, CancellationToken ct) =>
@@ -129,7 +129,8 @@ public sealed class ApprovalAssignmentRepository(QtkdDbContext db, IHttpContextA
     {
         db.Notifications.Add(new Notification
         {
-            RecipientId = recipientId, RecordType = RecordType.Contract, RecordId = contractId, Content = content, SendStatus = SendStatus.Pending
+            RecipientId = recipientId, RecordId = contractId, Content = content, SendStatus = SendStatus.Pending,
+            RecordType = await db.Set<PriceList>().AnyAsync(p => p.PriceListId == contractId, ct) ? RecordType.PriceList : RecordType.Contract
         });
         await db.SaveChangesAsync(ct);
     }

@@ -7,6 +7,7 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { PAYMENT_ASSIGNMENT_QUERY, ROUTES } from '@/constants/routes';
+import { contractOrigin } from '@/features/contracts/components/ContractOrigin';
 import { SigningMilestones } from '@/features/contracts/components/SigningMilestones';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
@@ -37,14 +38,16 @@ import { paymentError, paymentStepDepartment, SUBMIT_ROUTE_BLOCKER_CODES } from 
 import { RevisionHistory } from './PaymentRevisionPage';
 
 const REVISABLE: PaymentStatus[] = ['Submitted', 'Approved', 'Signing', 'Signed', 'Issued'];
+// Statuses a cancellation request may still stop; issued, rejected and cancelled statements are final.
+const CANCELLABLE: PaymentStatus[] = ['Draft', 'Calculated', 'Reconciled', 'Submitted', 'Revision', 'Approved', 'Signing', 'Signed'];
 
 export function PaymentDetailPage() {
   const code = useParams().code ?? '';
-  const { key } = useLocation();
+  const { key, state } = useLocation();
   const request = useOutputRequest(() => paymentsApi.get(code), `${code}:${key}`);
   return (
     <div className="pay-page">
-      <PaymentBreadcrumb current="Bảng thanh toán" code={code} />
+      <PaymentBreadcrumb current="Bảng thanh toán" code={code} contract={contractOrigin(state)} />
       {request.pending && <p role="status">Đang tải dữ liệu…</p>}
       {!request.pending && request.error && (
         <Alert
@@ -86,6 +89,8 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const blocked = !!sourceChange || failed.length > 0;
   const isCreator = !data.createdById || user?.id === data.createdById;
   const canCreatePayments = can('payments.create');
+  // Any accounting user holding the grant may ask to cancel an unissued statement; the cancellation page enforces their scope.
+  const canRequestCancellation = can('payments.cancel') && CANCELLABLE.includes(data.status) && !data.approval?.canDecide;
   const role = user?.primaryRole.code;
   const canSendSigning = data.status === 'Approved' && can('payments.view') &&
     (role === 'NV_KTOAN' || role === 'TP_KTOAN') && user?.id === data.createdById;
@@ -233,14 +238,6 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
               <Button variant="secondary" onClick={scrollToApprovalProgress}>
                 Tiến độ phê duyệt
               </Button>
-              {canCreatePayments && isCreator && !data.approval?.canDecide && (
-                <ButtonLink
-                  to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}&type=Cancellation`}
-                  variant="secondary"
-                >
-                  Yêu cầu hủy
-                </ButtonLink>
-              )}
             </>
           )}
 
@@ -285,17 +282,17 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
               >
                 Lập yêu cầu chỉnh sửa
               </ButtonLink>
-              <ButtonLink
-                to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}&type=Cancellation`}
-                variant="secondary"
-              >
-                Yêu cầu hủy
-              </ButtonLink>
             </>
           )}
 
           {data.status === 'Signing' && (
             <ButtonLink to={ROUTES.paymentWorkflow(data.id)}>Tiến độ và ký</ButtonLink>
+          )}
+
+          {canRequestCancellation && (
+            <ButtonLink to={ROUTES.paymentCancellationDetail(data.id)} variant="secondary">
+              Yêu cầu hủy
+            </ButtonLink>
           )}
 
           {data.status === 'Issued' && (

@@ -31,7 +31,7 @@ const status: Record<string, string> = { Draft: 'Dự thảo', Approved: 'Đã d
 export const priceStatusLabel = (value: string) => status[value] ?? value;
 const awaitingReceipt = (p: PriceVersion) => p.readiness.deliveries.some(d => d.party === 'customer' && ['Pending', 'Blocked'].includes(d.state));
 const waits: Record<string, string> = { NOT_DUE: 'Chưa đến ngày bắt đầu.', WAIT_DELIVERY: 'Chờ kết quả gửi chính thức.',
-  WAIT_CONTRACT: 'Chờ hợp đồng đủ điều kiện.', WAIT_PREDECESSOR: 'Chờ xác định khoảng áp dụng của bản liền trước.',
+  WAIT_CONTRACT: 'Chờ hợp đồng đủ điều kiện.', WAIT_APPENDIX: 'Chờ phụ lục được ký.', WAIT_PREDECESSOR: 'Chờ xác định khoảng áp dụng của bản liền trước.',
   NO_LINES: 'Bảng giá thiếu dòng giá.', SCOPE_CONFLICT: 'Trùng khoảng áp dụng.', SAME_DAY_APPLIED: 'Bản cũ cùng ngày đã áp dụng. Chờ quyết định nghiệp vụ.',
   READY: 'Đã đủ điều kiện. Đang chờ tác vụ áp dụng.' };
 /** Bảng thông báo lỗi duy nhất của luồng bảng giá theo phiên bản và gửi chính thức. */
