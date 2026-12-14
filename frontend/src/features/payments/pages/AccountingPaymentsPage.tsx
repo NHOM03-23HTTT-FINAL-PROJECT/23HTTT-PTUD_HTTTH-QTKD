@@ -26,6 +26,8 @@ export function AccountingPaymentsPage() {
       <div className="page-header__title"><h1>Bảng thanh toán</h1></div>
       <div className="page-header__actions">
         <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" onClick={() => setRefresh(value => value + 1)}><Icon name="refresh" size={16} /></Button>
+        {user.primaryRole.code === 'TP_KTOAN' && can('payments.view') && can('approvals.assign') &&
+          <ButtonLink to={ROUTES.paymentAssignments} variant="secondary">Bảng chờ phân công</ButtonLink>}
         {can('payments.create') && <ButtonLink to={ROUTES.paymentCreate}><Icon name="file-plus" size={16} /> Lập bảng</ButtonLink>}
       </div>
     </header>

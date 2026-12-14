@@ -5,7 +5,8 @@ using QTKD.Domain.Notifications;
 
 namespace QTKD.Application.Features.Payments;
 
-public sealed class PaymentWorkflowService(IPaymentWorkflowRepository repository, IContractFileStorage files, TimeProvider clock)
+public sealed class PaymentWorkflowService(IPaymentWorkflowRepository repository, IPaymentCancellationRepository cancellations,
+    IContractFileStorage files, TimeProvider clock)
 {
     public Task<PaymentLookupPage<PaymentHeader>> List(Actor actor, PaymentFilter filter, CancellationToken ct)
     {
@@ -38,6 +39,7 @@ public sealed class PaymentWorkflowService(IPaymentWorkflowRepository repository
             if (statement.Status != PaymentStatus.Submitted || step is null || step.StepStatus != ApprovalStepStatus.NotStarted ||
                 step.AssigneeId.HasValue || PaymentApprovalRoute.Department(round.RecordSnapshot, step.StepOrder, step.StepName) != department)
                 throw new BusinessException("NOT_FOUND", 404);
+            await RequireNoPendingCancellation(id, ct);
             var payment = await repository.Header(id, ct);
             var steps = await repository.DescribeSteps(round.RoundId, true, ct);
             return new PaymentAssignmentOptions(payment, steps.Where(s => s.Order < step.StepOrder).ToArray(),
@@ -62,6 +64,7 @@ public sealed class PaymentWorkflowService(IPaymentWorkflowRepository repository
             var step = steps.SingleOrDefault(s => s.StepId == request.StepId);
             if (step is null || PaymentApprovalRoute.Department(round.RecordSnapshot, step.StepOrder, step.StepName) != department)
                 throw new BusinessException("FORBIDDEN", 403);
+            await RequireNoPendingCancellation(id, ct);
             if (step.AssigneeId.HasValue)
             {
                 var assigned = (await repository.DescribeSteps(round.RoundId, false, ct)).Single(s => s.Id == step.StepId);
@@ -85,6 +88,12 @@ public sealed class PaymentWorkflowService(IPaymentWorkflowRepository repository
                 NotificationKinds.Assigned(step.StepName, statement.Code), now);
             return new PaymentAssignment(id, round.RoundId, step.StepId, step.StepName, assignee.Id, assignee.Name, now);
         }, ct);
+    }
+
+    private async Task RequireNoPendingCancellation(Guid id, CancellationToken ct)
+    {
+        if (await cancellations.HasPendingCancellationAsync(id, ct))
+            throw new BusinessException("CANCELLATION_PENDING");
     }
 
     private async Task<string> RequireManager(Actor actor, CancellationToken ct) =>

@@ -219,6 +219,7 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
             ? await Files(id, p.Status).Select(a => new PaymentFile(a.AttachmentId, a.FileName)).ToListAsync(ct)
             : [];
         var canAssign = header.Status == PaymentStatus.Submitted && header.Progress?.AssigningDepartment is { } department &&
+            !requests.Any(r => r.Type == nameof(ChangeRequestType.Cancellation) && r.Status == nameof(ChangeRequestStatus.Pending)) &&
             await ManagedApprovalDepartment(actor.Id, ct) == department;
         return new(header, p.TaxCodeSnapshot, p.AddressSnapshot, p.RepresentativeSnapshot,
             p.Subtotal, p.TaxAmount, pricing.PriceListCode, pricing.VersionNo, p.VolumePeriodId, p.VolumeRevision, reconciliation,
@@ -315,7 +316,10 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
 
     public async Task<IReadOnlyList<PaymentHeader>> AssignmentQueue(string department, CancellationToken ct)
     {
+        var pendingCancellations = Requests.Where(r =>
+            r.RequestType == ChangeRequestType.Cancellation && r.Status == ChangeRequestStatus.Pending);
         var headers = await Headers(Statements.Where(p => p.Status == PaymentStatus.Submitted &&
+            !pendingCancellations.Any(request => request.StatementId == p.StatementId) &&
             Rounds.Any(r => r.StatementId == p.StatementId && r.Result == ApprovalResult.Running))).ToListAsync(ct);
         return (await Summaries(headers, ct)).Where(r => r.Progress?.AssigningDepartment == department)
             .OrderBy(r => r.Progress!.WaitingSince).ThenBy(r => r.Id).ToArray();
