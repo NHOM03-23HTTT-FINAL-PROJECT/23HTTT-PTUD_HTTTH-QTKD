@@ -113,7 +113,7 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
 
     // Accounting has no contract scope; a list becomes Effective only after it has been sent to them.
     public async Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct) =>
-        actor.Role == "Accountant"
+        actor.IsAccounting
             ? await Load(db.Set<PriceList>().AsNoTracking().Where(p => p.Status == PriceListStatus.Effective), ct)
             : await ListAsync(actor, ct);
 

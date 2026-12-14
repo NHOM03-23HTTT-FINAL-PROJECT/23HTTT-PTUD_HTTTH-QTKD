@@ -60,7 +60,8 @@ export function notificationTarget(
   item: NotificationItem,
   user: CurrentUser,
 ): { path: string; verify?: () => Promise<unknown> } | null {
-  if (item.recordType === 'PriceList' && user.permissions.has('prices.manage') && user.permissions.has('contracts.view') && item.recordTitle)
+  if (item.recordType === 'PriceList' && item.recordTitle
+    && (user.permissions.has('prices.manage') && user.permissions.has('contracts.view') || user.primaryRole.code === 'TP_KTOAN'))
     return { path: ROUTES.priceListDetail(item.recordTitle) };
   if (item.recordType === 'Customer') {
     const code = item.recordTitle;

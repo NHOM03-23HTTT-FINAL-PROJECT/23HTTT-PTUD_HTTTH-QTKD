@@ -29,12 +29,14 @@ public sealed partial class PriceConfirmationServiceTests
         public Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct) => Task.FromResult<IReadOnlyList<PriceListView>>(lists);
     }
 
-    [Fact]
-    public async Task Accounting_reads_a_viewable_list_without_customer_data_or_actions()
+    [Theory]
+    [InlineData("Accountant")]
+    [InlineData("AccountingManager")]
+    public async Task Accounting_reads_a_viewable_list_without_customer_data_or_actions(string role)
     {
         var view = View(PriceListStatus.Effective);
         var service = new PriceConfirmationService(new Repo(view), new Files(), new Mail(), TimeProvider.System, new Viewable(view));
-        var accountant = new Actor(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Kế toán");
+        var accountant = new Actor(Guid.NewGuid(), role, Guid.NewGuid(), "Kế toán");
 
         var json = System.Text.Json.JsonSerializer.SerializeToElement(await service.Get(accountant, view.Code, default));
 

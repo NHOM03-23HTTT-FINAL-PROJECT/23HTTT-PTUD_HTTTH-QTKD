@@ -20,7 +20,7 @@ public sealed class PriceLookupRepository(QtkdDbContext db, TimeProvider clock) 
 
     private IQueryable<Contract> Contracts(Actor actor, string? customer, string? contract)
     {
-        var source = actor.Role == "Accountant" ? db.Contracts.AsNoTracking() : ContractReadScope.Query(db, actor);
+        var source = actor.IsAccounting ? db.Contracts.AsNoTracking() : ContractReadScope.Query(db, actor);
         source = source.Where(c => c.DocumentType == ContractDocumentType.Contract);
         if (customer?.Trim().ToLowerInvariant() is { Length: > 0 } customerCode)
             source = source.Where(c => db.Set<Customer>().Any(u => u.CustomerId == c.CustomerId && u.CustomerCode.ToLower() == customerCode));
@@ -32,7 +32,7 @@ public sealed class PriceLookupRepository(QtkdDbContext db, TimeProvider clock) 
     private IQueryable<PriceList> Visible(Actor actor, IQueryable<Contract> contracts)
     {
         var prices = Lists.Where(p => contracts.Any(c => c.ContractId == p.ContractId));
-        if (actor.Role == "Accountant")
+        if (actor.IsAccounting)
             return prices.Where(p => p.AppliedFrom != null && p.AppliedTo != null);
         if (actor.Role is "BoardMember" or "BoardChair")
         {
@@ -52,7 +52,7 @@ public sealed class PriceLookupRepository(QtkdDbContext db, TimeProvider clock) 
     public async Task<PriceLookupOptions> Options(Actor actor, CancellationToken ct)
     {
         var contracts = Contracts(actor, null, null);
-        if (actor.Role == "Accountant")
+        if (actor.IsAccounting)
             contracts = contracts.Where(c => Lists.Any(p => p.ContractId == c.ContractId && p.AppliedFrom != null && p.AppliedTo != null));
         var items = Items.Where(i => contracts.Any(c => c.ContractId == i.ContractId));
         var services = await db.Set<Service>().AsNoTracking().Where(s => items.Any(i => i.ServiceId == s.ServiceId))
@@ -81,7 +81,7 @@ public sealed class PriceLookupRepository(QtkdDbContext db, TimeProvider clock) 
     {
         var contracts = Contracts(actor, filter.Customer, filter.Contract);
         // Accounting can see only contract scope that has already become available through pricing.
-        if (actor.Role == "Accountant")
+        if (actor.IsAccounting)
             contracts = contracts.Where(c => Lists.Any(p => p.ContractId == c.ContractId && p.AppliedFrom != null && p.AppliedTo != null));
         var prices = Group(Visible(actor, contracts), filter.ServiceGroup);
         if (filter.Status is { } status) prices = prices.Where(p => p.Status == status);

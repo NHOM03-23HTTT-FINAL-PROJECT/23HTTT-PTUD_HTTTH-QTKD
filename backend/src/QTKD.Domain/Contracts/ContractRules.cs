@@ -46,6 +46,8 @@ public class Actor
 
     public bool IsOperationsManager => Role == "OperationsManager";
 
+    public bool IsAccounting => Role is "Accountant" or "AccountingManager";
+
     public bool CanViewContracts => Role is "SalesStaff" or "SalesManager" or "LegalStaff" or "LegalManager" or "BoardMember" or "BoardChair";
 }
 
