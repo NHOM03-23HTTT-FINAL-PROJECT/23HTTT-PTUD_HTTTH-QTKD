@@ -267,7 +267,7 @@ Nguồn: [US-OUT-11](?tab=t.9s5tpq78ib37) (AC-01–08) và [UC-OUT-04](?tab=t.gw
 
 | Tên Use Case (SYS-OUT-11) | 11\. Thực hiện mở khóa và khóa lại kỳ sản lượng sau điều chỉnh |
 | :---- | :---- |
-| **Tác nhân** | Trưởng phòng Khai thác được phân quyền mở khóa và khóa lại. Nhân viên Khai thác được phân công điều chỉnh. Người phụ trách khu vực phối hợp xác nhận lại khi dữ liệu nguồn bị ảnh hưởng. Phòng Kế toán tiếp nhận kết quả sau khóa lại. |
+| **Tác nhân** | Trưởng phòng Khai thác được phân quyền mở khóa và khóa lại. Nhân viên Khai thác được phân công điều chỉnh. Người phụ trách khu vực phối hợp xác nhận lại khi dữ liệu nguồn bị ảnh hưởng. Phòng Kế toán (Nhân viên Kế toán và Kế toán trưởng có quyền `outputs.view`) tiếp nhận kết quả và thông báo sau khóa lại. |
 | **Mục tiêu** | Cho phép sửa đúng phần sản lượng đã được duyệt, chốt phiên bản mới sau xác nhận và bảo toàn căn cứ đối chiếu của phiên bản cũ. |
 | **Kích hoạt** | Trưởng phòng mở đề nghị Đã chấp thuận và chọn “Thực hiện mở khóa”. |
 | **Tiền điều kiện** | Kỳ còn Đã khóa. Có đề nghị được Ban Giám đốc chấp thuận theo SYS-OUT-10, xác định đúng hợp đồng, kỳ, phiên bản gốc và phạm vi được sửa. Trưởng phòng có quyền thực hiện trên kỳ này. |
@@ -281,7 +281,7 @@ Nguồn: [US-OUT-14](?tab=t.9s5tpq78ib37) (AC-01–06), [UC-OUT-05](?tab=t.gwcbd
 
 | Tên Use Case (SYS-OUT-14) | 14\. Tra cứu lịch sử điều chỉnh và phiên bản sản lượng |
 | :---- | :---- |
-| **Tác nhân** | Người dùng có quyền xem lịch sử sản lượng trong phạm vi được cấp, gồm nhân sự Khai thác, Kế toán hoặc bộ phận liên quan theo phân quyền. |
+| **Tác nhân** | Người dùng có quyền xem lịch sử sản lượng trong phạm vi được cấp, gồm nhân sự Khai thác, Nhân viên Kế toán, Kế toán trưởng (chỉ xem dữ liệu đã khóa và lịch sử phiên bản, không ghi nhận/xác nhận/khóa/mở khóa sản lượng) hoặc bộ phận liên quan theo phân quyền. |
 | **Mục tiêu** | Đối chiếu sản lượng trước/sau điều chỉnh, xác định ai đã thay đổi và căn cứ nào cho phép thay đổi, đồng thời tra được phiên bản mà từng bảng thanh toán đã sử dụng. |
 | **Kích hoạt** | Người dùng chọn “Lịch sử điều chỉnh và phiên bản” từ chi tiết bản ghi hoặc kỳ trong SYS-OUT-13. |
 | **Tiền điều kiện** | Người dùng đã đăng nhập, có quyền xem lịch sử và có phạm vi truy cập phù hợp với đối tượng đã chọn. Quyền mở chứng từ, hồ sơ phê duyệt và bảng thanh toán được kiểm tra trên từng đối tượng. |
@@ -472,7 +472,7 @@ Theo #795 và #814, bảng dưới đây mô tả quyền, phạm vi và tuyến
 
 | Tên Use Case (SYS-PAY-09) | Phát hành bảng thanh toán |
 | :---- | :---- |
-| **Tác nhân** | **Nhân viên Kế toán.** |
+| **Tác nhân** | **Nhân viên Kế toán, Kế toán trưởng (chỉ phát hành bảng thanh toán do mình lập theo BR-PAY-ROLE-04).** |
 | **Mục tiêu** | **Phát hành bảng thanh toán đã ký đủ thành chứng từ chính thức, gửi cho khách hàng và khóa bảng, không cho sửa hoặc hủy trực tiếp (PAY-05).** |
 | **Kích hoạt** | **Người dùng chọn "Phát hành" trên màn hình chi tiết bảng thanh toán.** |
 | **Tiền điều kiện** | **\- Người dùng đã đăng nhập (UC-CHUNG-01) và có quyền phát hành bảng thanh toán. \- Bảng thanh toán ở trạng thái Ký hoàn tất (Signed).** |

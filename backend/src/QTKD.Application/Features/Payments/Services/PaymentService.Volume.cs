@@ -59,6 +59,7 @@ public sealed partial class PaymentService
 
     public async Task<PaymentVolumePage> VolumeQueue(Actor actor, PaymentVolumeQuery request, CancellationToken ct)
     {
+        RequireOperationsVolumeReviewer(actor);
         if (request.Page < 1 || request.PageSize is < 1 or > 100 || request.Tab is not (null or "" or "pending" or "done"))
             throw new BusinessException("VALIDATION", 400);
         var query = request with { Search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim() };
@@ -68,6 +69,7 @@ public sealed partial class PaymentService
 
     public async Task<PaymentVolumeReview> VolumeReview(Actor actor, string code, CancellationToken ct)
     {
+        RequireOperationsVolumeReviewer(actor);
         var (record, source) = await LoadStatement(code, false, ct);
         await EnsureVolumeScope(actor, record.Statement.StatementId, ct);
         var reconciliation = await repository.ReconciliationAsync(record.Statement.StatementId, false, ct);
@@ -89,6 +91,7 @@ public sealed partial class PaymentService
 
     public Task<PaymentVolumeReview> ReportVolume(Actor actor, string code, PaymentVolumeReport request, CancellationToken ct)
     {
+        RequireOperationsVolumeReviewer(actor);
         var note = request.Note?.Trim();
         if (string.IsNullOrEmpty(note))
             throw new BusinessException("VALIDATION", 400, new { field = "note", message = "Vui lòng nhập ghi chú sai lệch." });
@@ -109,6 +112,7 @@ public sealed partial class PaymentService
         Func<PaymentVolumeReview, (string Status, string? Note, List<Guid> LineIds)> decide, Func<PaymentStatement, string, string> message,
         CancellationToken ct)
     {
+        RequireOperationsVolumeReviewer(actor);
         await repository.WriteAsync(async () =>
         {
             var (record, source) = await LoadStatement(code, true, ct);
@@ -138,6 +142,15 @@ public sealed partial class PaymentService
             return true;
         }, ct);
         return await VolumeReview(actor, code, ct);
+    }
+
+    private static void RequireOperationsVolumeReviewer(Actor actor)
+    {
+        if (actor.Role is not (nameof(UserRole.OperationsStaff) or nameof(UserRole.OperationsManager)))
+            throw new BusinessException("FORBIDDEN", 403, new
+            {
+                message = "Chỉ Phòng Khai thác mới có quyền xem và xác nhận sản lượng trên bảng thanh toán.",
+            });
     }
 
     /// <summary>Operations staff work only on statements with a line in an area currently assigned to them; managers see all.</summary>

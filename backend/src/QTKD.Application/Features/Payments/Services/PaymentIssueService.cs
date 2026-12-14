@@ -59,11 +59,11 @@ public sealed class PaymentIssueService(
             var s = record.Statement;
             var lifecycle = await repository.LifecycleAsync(s.StatementId, false, ct);
 
-            // E2.1: Must be responsible accountant (statement creator)
-            if (actor.Role != "Accountant" || actor.Id != s.CreatedBy)
+            // E2.1: Must be responsible accounting creator (Accountant or AccountingManager)
+            if (!PaymentApprovalService.IsEligibleCreator(actor, s))
                 throw new BusinessException("NOT_RESPONSIBLE_ACCOUNTANT", 403, new
                 {
-                    message = "Chỉ Nhân viên Kế toán phụ trách bảng thanh toán mới có quyền phát hành (E2.1).",
+                    message = "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền phát hành (E2.1).",
                 });
 
             // E2.2 / E6.1: Already issued or not in Signed status
@@ -273,10 +273,10 @@ public sealed class PaymentIssueService(
         {
             var record = await repository.FindAsync(code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
             var s = record.Statement;
-            if (actor.Role != "Accountant" || actor.Id != s.CreatedBy)
+            if (!PaymentApprovalService.IsEligibleCreator(actor, s))
                 throw new BusinessException("NOT_RESPONSIBLE_ACCOUNTANT", 403, new
                 {
-                    message = "Chỉ Nhân viên Kế toán phụ trách bảng thanh toán mới có quyền gửi lại bản phát hành.",
+                    message = "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền gửi lại bản phát hành.",
                 });
             if (s.Status != PaymentStatus.Issued)
                 throw new BusinessException("PAYMENT_NOT_ISSUED", 409, new
@@ -410,10 +410,10 @@ public sealed class PaymentIssueService(
         var signatures = new List<PaymentSignatureCheckView>();
         var fileLoadError = false;
 
-        if (actor is not null && s.Status == PaymentStatus.Signed && (actor.Role != "Accountant" || actor.Id != s.CreatedBy))
+        if (actor is not null && s.Status == PaymentStatus.Signed && !PaymentApprovalService.IsEligibleCreator(actor, s))
         {
             blockers.Add(new("NOT_RESPONSIBLE_ACCOUNTANT",
-                "Chỉ Nhân viên Kế toán phụ trách bảng thanh toán mới có quyền phát hành (E2.1)."));
+                "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền phát hành (E2.1)."));
         }
 
         if (s.Status == PaymentStatus.Issued)

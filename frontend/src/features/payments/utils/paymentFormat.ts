@@ -84,7 +84,7 @@ const messages: Record<string, string> = {
   STEP_ALREADY_PROCESSED: 'Bước phê duyệt này đã được xử lý trước đó. Hệ thống cập nhật kết quả hiện tại.',
   COMMENT_REQUIRED: 'Vui lòng nhập nhận xét hoặc lý do bắt buộc trước khi xác nhận (APR-03).',
   REVISION_DETAIL_REQUIRED: 'Vui lòng nhập rõ nội dung cần chỉnh sửa bắt buộc (SYS-PAY-05, A7.1).',
-  NOT_RESPONSIBLE_ACCOUNTANT: 'Chỉ Nhân viên Kế toán phụ trách bảng thanh toán mới có quyền phát hành (E2.1).',
+  NOT_RESPONSIBLE_ACCOUNTANT: 'Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền phát hành (E2.1).',
   PAYMENT_ALREADY_ISSUED: 'Bảng thanh toán đã được phát hành trước đó.',
   PAYMENT_NOT_SIGNED: 'Bảng thanh toán chưa ở trạng thái Ký hoàn tất nên chưa thể phát hành.',
   SIGNED_FILE_UNAVAILABLE: 'Không tải được tệp bản đã ký từ kho lưu trữ (E3). Vui lòng bấm Thử lại.',
