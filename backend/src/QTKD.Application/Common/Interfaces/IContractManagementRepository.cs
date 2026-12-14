@@ -16,7 +16,7 @@ public interface IContractManagementRepository
     Task<bool> CanCancelAsync(Actor actor, bool decision, CancellationToken ct) => Task.FromResult(false);
     Task<JsonObject> TransactionAsync(Func<Task<JsonObject>> action, CancellationToken ct);
     Task<ContractReferences> LockReferencesAsync(Actor actor, ContractDraft draft, CancellationToken ct);
-    Task<string> SaveDraftAsync(Guid? id, Actor actor, ContractDraft draft, decimal value, string customerSnapshot, CancellationToken ct);
+    Task<string> SaveDraftAsync(Guid? id, Actor actor, ContractDraft draft, string customerSnapshot, CancellationToken ct);
     Task CancelAsync(Guid id, Guid actorId, string reason, CancellationToken ct);
     Task<bool> HasSignedAsync(Guid id, CancellationToken ct);
     Task<bool> HasRunningSigningAsync(Guid id, CancellationToken ct);

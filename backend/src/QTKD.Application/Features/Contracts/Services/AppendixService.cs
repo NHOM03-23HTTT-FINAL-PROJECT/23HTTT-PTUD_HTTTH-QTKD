@@ -173,6 +173,9 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
         await repository.CheckResubmissionAsync(current.Document.Id, draft, ct);
         await effectivity.ValidateDraftAsync(current.Parent.Id, current.Document.Id, draft, ct);
         if (current.Document.Attachments.Count == 0) throw new BusinessException("MISSING", 409, new { items = new[] { "Tệp phụ lục hoặc tài liệu căn cứ (ít nhất 1 tệp)" } });
+        var missing = (await repository.UnpricedAdditionsAsync(current.Document.Id, draft, ct)).Select(s => $"Bảng giá cho dịch vụ {s}")
+            .Concat((await contracts.UnconfirmedPriceListsAsync(current.Document.Id, ct)).Select(c => $"Khách hàng đồng ý bảng giá {c}")).ToList();
+        if (missing.Count > 0) throw new BusinessException("MISSING", 409, new { items = missing });
         return await contracts.FindSalesReviewerAsync(current.Document.Id, ct) ?? throw new BusinessException("NO_APPROVER");
     }
 

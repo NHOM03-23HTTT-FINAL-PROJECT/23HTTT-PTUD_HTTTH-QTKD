@@ -60,9 +60,13 @@ export function notificationTarget(
   item: NotificationItem,
   user: CurrentUser,
 ): { path: string; verify?: () => Promise<unknown> } | null {
-  if (item.recordType === 'PriceList' && item.recordTitle
-    && (user.permissions.has('prices.manage') && user.permissions.has('contracts.view') || user.primaryRole.code === 'TP_KTOAN'))
-    return { path: ROUTES.priceListDetail(item.recordTitle) };
+  if (item.recordType === 'PriceList') {
+    const code = item.recordCode ?? item.recordTitle;
+    if ((user.permissions.has('prices.manage') && user.permissions.has('contracts.view') || user.primaryRole.code === 'TP_KTOAN') && code) return { path: ROUTES.priceListDetail(code) };
+    if (item.kind === 'ReviewAssignmentRequired') return user.permissions.has('approvals.assign') ? { path: ROUTES.approvalAssignments } : null;
+    const step = approvalStep(user);
+    return step ? { path: approvalReviewPath(item.recordId, step), verify: () => approvalApi.read(item.recordId, step) } : null;
+  }
   if (item.recordType === 'Customer') {
     const code = item.recordTitle;
     // Phòng ban khác không xem hồ sơ khách hàng: mở hộp yêu cầu phối hợp để phản hồi.

@@ -1,6 +1,6 @@
 import { documentRequest } from '@/features/contracts/api/documentApi';
 import { ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
-import type { PriceListDetail, PriceListDraft, PriceListFull, PriceListCancelResult, PriceListOptions, PriceListSummary, PriceListUpdateResult, RecordResponseInput, SendPriceListInput } from '../types/priceList';
+import type { AppendixPriceOptions, PriceListDetail, PriceListDraft, PriceListFull, PriceListCancelResult, PriceListOptions, PriceListSummary, PriceListUpdateResult, RecordResponseInput, SendPriceListInput } from '../types/priceList';
 
 async function download(path: string, name: string): Promise<Response> {
   const response = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${(await getContractAccessToken()) ?? ''}` } });
@@ -34,6 +34,17 @@ export const priceListsApi = {
     const result = await documentRequest<{ priceList: PriceListDetail }>(`/contracts/${encodeURIComponent(contractCode)}/price-lists`, {
       method: 'POST',
       body: json({ effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo, lines, preserveFormDraft: options?.preserveFormDraft }),
+    });
+    return result.priceList;
+  },
+
+  appendixOptions: (appendixCode: string, signal?: AbortSignal) =>
+    documentRequest<AppendixPriceOptions>(`/appendices/${encodeURIComponent(appendixCode)}/price-list-options`, { signal }),
+
+  async createForAppendix(appendixCode: string, sourceCode: string, draft: PriceListDraft): Promise<PriceListDetail> {
+    const result = await documentRequest<{ priceList: PriceListDetail }>(`/appendices/${encodeURIComponent(appendixCode)}/price-lists`, {
+      method: 'POST',
+      body: json({ sourceCode, effectiveFrom: draft.effectiveFrom, effectiveTo: draft.effectiveTo, lines: lineInputs(draft) }),
     });
     return result.priceList;
   },

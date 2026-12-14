@@ -18,8 +18,13 @@ export type ReviewDocument = {
   attachments: { id?: string | null; name: string; url: string }[]; pendingTask?: string | null;
   contractType: string; startDate: string | null; endDate: string | null;
   services: { name: string; area: string; unit: string }[] | null;
-  documentType?: 'contract' | 'appendix' | 'exit';
+  documentType?: 'contract' | 'appendix' | 'exit' | 'price';
   appendix?: ReviewAppendix | null;
+  priceLists?: ReviewPriceList[] | null;
+};
+export type ReviewPriceList = {
+  code: string; version: number; effectiveFrom: string; effectiveTo: string;
+  lines: { service: string; area: string | null; unit: string; unitPrice: number; taxRate: number }[];
 };
 export type ReviewRelatedAppendix = {
   code: string; title: string; status: DocumentStatus; adjustmentTypes: AdjustmentType[];

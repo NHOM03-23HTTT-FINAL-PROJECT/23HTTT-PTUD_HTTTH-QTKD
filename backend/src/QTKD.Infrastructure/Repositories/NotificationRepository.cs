@@ -66,5 +66,7 @@ public sealed class NotificationRepository(QtkdDbContext db) : INotificationRepo
                     .Select(p => p.Code).FirstOrDefault()
                 : n.RecordType == RecordType.Area
                     ? db.Areas.Where(a => a.AreaId == n.RecordId).Select(a => a.AreaCode).FirstOrDefault()
-                    : null));
+                    : n.RecordType == RecordType.PriceList
+                        ? db.Set<QTKD.Domain.Entities.PriceList>().Where(p => p.PriceListId == n.RecordId).Select(p => p.PriceListCode).FirstOrDefault()
+                        : null));
 }

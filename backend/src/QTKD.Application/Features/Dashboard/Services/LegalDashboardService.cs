@@ -65,6 +65,7 @@ public sealed class LegalDashboardService(ILegalDashboardRepository repository, 
     private static (string Type, string Label) Record(string documentType) => documentType switch
     {
         "Appendix" => ("Appendix", "Phụ lục"),
+        "PriceList" => ("PriceList", "Bảng giá"),
         "CancellationAgreement" => ("TerminationDocument", "Thỏa thuận hủy"),
         "TerminationRecord" => ("TerminationDocument", "Biên bản chấm dứt"),
         _ => ("Contract", "Hợp đồng"),

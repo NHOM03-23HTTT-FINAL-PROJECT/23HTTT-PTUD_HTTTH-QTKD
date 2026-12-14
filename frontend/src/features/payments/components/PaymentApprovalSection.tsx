@@ -9,7 +9,7 @@ import { ApiError } from '@/features/contracts/api/contractHttp';
 import { formatDateTime } from '@/utils/format';
 import { newPaymentIdempotencyKey, paymentsApi } from '../api/paymentsApi';
 import type { PaymentApprovalRoundView, PaymentApprovalStepView, PaymentDetail } from '../types/payment';
-import { PAYMENT_DECISION_LABEL, PAYMENT_STEP_BADGE, paymentError } from '../utils/paymentFormat';
+import { PAYMENT_DECISION_LABEL, PAYMENT_STEP_BADGE, paymentError, paymentStepDepartment, SUBMIT_ROUTE_BLOCKER_CODES } from '../utils/paymentFormat';
 import { PaymentCard } from './PaymentParts';
 
 type PaymentApprovalAlertsProps = {
@@ -34,7 +34,7 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView }: Payme
   }
 
   // Frame 04.5: Blocking submit conditions on Reconciled statement (E4.1 / E4.2 / E4.3 / E3.1)
-  const blockingChecks = approval?.submitBlockers.filter((blocker) => blocker.code !== 'NO_ACCOUNTING_MANAGER') ?? [];
+  const blockingChecks = approval?.submitBlockers.filter((blocker) => !SUBMIT_ROUTE_BLOCKER_CODES.has(blocker.code)) ?? [];
   if (statement.status === 'Reconciled' && blockingChecks.length > 0) {
     return (
       <Alert tone="danger" title="Chưa đủ điều kiện trình duyệt bảng thanh toán (E4.1 / E4.2 / E4.3)">
@@ -67,21 +67,26 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView }: Payme
     return (
       <Alert tone="success" title={`Đã hoàn tất phê duyệt ${statement.code} (Approved)`}>
         {finalStep?.assigneeName ? `${finalStep.assigneeName} phê duyệt` : 'Ban Giám đốc đã phê duyệt'}
-        {finalStep?.decidedAt ? ` lúc ${formatDateTime(finalStep.decidedAt)}` : ''} · Lượt duyệt #{latestRound.no} hoàn tất. Hệ thống đã gửi thông báo nội bộ cho Nhân viên Kế toán lập bảng để chuyển sang Gửi ký điện tử (SYS-PAY-07).
+        {finalStep?.decidedAt ? ` lúc ${formatDateTime(finalStep.decidedAt)}` : ''} · Lượt duyệt #{latestRound.no} hoàn tất. Hệ thống đã gửi thông báo nội bộ cho người lập bảng để chuyển sang Gửi ký điện tử (SYS-PAY-07).
       </Alert>
     );
   }
 
   if (statement.status === 'Submitted' && latestRound) {
     const step1 = latestRound.steps.find((s) => s.order === 1);
-    const step2 = latestRound.steps.find((s) => s.order === 2);
+    const activeStep = latestRound.steps.find((s) => s.state === 'InProgress' || s.state === 'WaitingAssignment');
+    const approvedSteps = latestRound.steps.filter((s) => s.state === 'Approved');
+    const lastApprovedStep = approvedSteps.length > 0 ? approvedSteps[approvedSteps.length - 1] : undefined;
 
     if (readOnlyApproverView) {
+      const priorIncomplete = activeStep
+        ? latestRound.steps.find((s) => s.order < activeStep.order && s.state !== 'Approved')
+        : latestRound.steps.find((s) => s.state !== 'Approved');
       return (
         <Alert tone="danger" title="Không thể xử lý bước duyệt này (E4.1 / E4.2 / E4.3 / E9.1)">
-          {step1?.state !== 'Approved'
-            ? `Bước 1 (${step1?.name ?? 'Duyệt kế toán'}${step1?.assigneeName ? ` – ${step1.assigneeName}` : ''}) chưa hoàn tất. Chỉ người được phân công ở bước hiện tại mới có quyền xử lý (APR-01 / APR-02).`
-            : 'Bạn không phải người được phân công ở bước phê duyệt hiện tại (APR-01) nên chỉ xem ở chế độ chỉ đọc.'}
+          {priorIncomplete && activeStep && priorIncomplete.order < activeStep.order
+            ? `Bước ${priorIncomplete.order} (${priorIncomplete.name}${priorIncomplete.assigneeName ? ` – ${priorIncomplete.assigneeName}` : ''}) chưa hoàn tất. Chỉ người được phân công ở bước hiện tại mới có quyền xử lý (APR-01 / APR-02).`
+            : 'Bạn không phải người được giao ở bước phê duyệt hiện tại (APR-01) nên chỉ xem ở chế độ chỉ đọc.'}
         </Alert>
       );
     }
@@ -95,12 +100,31 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView }: Payme
       );
     }
 
-    // Frame 05.7: Step 1 approved, Step 2 waiting for Board assignment (A10)
-    if (step1?.state === 'Approved' && step2?.state === 'WaitingAssignment') {
+    // Direct transition to next Board step (v2/v3, supports 2-step & 3-step routes)
+    if (lastApprovedStep && activeStep?.state === 'InProgress') {
       return (
-        <Alert tone="info" title="Đã duyệt bước Duyệt kế toán · Chờ phân công bước Phê duyệt (A10)">
-          {step1.assigneeName ?? 'Người duyệt bước 1'} đã duyệt bước 1
-          {step1.decidedAt ? ` lúc ${formatDateTime(step1.decidedAt)}` : ''}. Bước Phê duyệt đã chuyển sang Chờ phân công và thông báo Giám đốc chỉ định người duyệt (SYS-PAY-16); bảng giữ trạng thái Trình duyệt.
+        <Alert tone="info" title={`Đã duyệt bước ${lastApprovedStep.name} · Chuyển thẳng bước ${activeStep.name}`}>
+          {lastApprovedStep.assigneeName ?? `Người duyệt bước ${lastApprovedStep.order}`} đã duyệt bước {lastApprovedStep.order}
+          {lastApprovedStep.decidedAt ? ` lúc ${formatDateTime(lastApprovedStep.decidedAt)}` : ''}. Bước {activeStep.name} đã chuyển thẳng tới {activeStep.assigneeName ?? 'Ban Giám đốc'}; bảng giữ trạng thái Trình duyệt.
+        </Alert>
+      );
+    }
+
+    // Legacy v1 fallback: prior step approved, next step waiting for Board assignment (A10)
+    if (lastApprovedStep && activeStep?.state === 'WaitingAssignment') {
+      return (
+        <Alert tone="info" title={`Đã duyệt bước ${lastApprovedStep.name} · Chờ phân công bước ${activeStep.name} (A10)`}>
+          {lastApprovedStep.assigneeName ?? `Người duyệt bước ${lastApprovedStep.order}`} đã duyệt bước {lastApprovedStep.order}
+          {lastApprovedStep.decidedAt ? ` lúc ${formatDateTime(lastApprovedStep.decidedAt)}` : ''}. Bước {activeStep.name} đã chuyển sang Chờ phân công và thông báo Giám đốc chỉ định người duyệt (SYS-PAY-16); bảng giữ trạng thái Trình duyệt.
+        </Alert>
+      );
+    }
+
+    // Direct Board first step (KTT submitted: 1-step < 2B or 2-step >= 2B)
+    if (!lastApprovedStep && activeStep?.state === 'InProgress' && paymentStepDepartment(activeStep) === 'BGD') {
+      return (
+        <Alert tone="success" title={`Đã trình duyệt ${statement.code}`}>
+          Đã tạo Lượt duyệt #{latestRound.no} (tuyến {latestRound.steps.length} bước) · bước {activeStep.name} đã chuyển thẳng tới {activeStep.assigneeName ?? 'Ban Giám đốc'}. Số liệu bị khóa sửa trực tiếp.
         </Alert>
       );
     }
@@ -109,7 +133,7 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView }: Payme
     if (step1?.state === 'WaitingAssignment') {
       return (
         <Alert tone="success" title={`Đã trình duyệt ${statement.code}`}>
-          Đã tạo Lượt duyệt #{latestRound.no} · bước Duyệt kế toán chuyển sang Chờ phân công và đã thông báo Kế toán trưởng (SYS-PAY-16). Số liệu bị khóa sửa trực tiếp.
+          Đã tạo Lượt duyệt #{latestRound.no} (tuyến {latestRound.steps.length} bước) · bước {step1.name} chuyển sang Chờ phân công và đã thông báo Kế toán trưởng (SYS-PAY-16). Số liệu bị khóa sửa trực tiếp.
         </Alert>
       );
     }
@@ -240,10 +264,14 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
   }
 
   const stepOrder = approval.currentStepOrder ?? 1;
+  const stepDept = paymentStepDepartment({ department: approval.currentStepDepartment, name: approval.currentStepName });
+  const stepName = approval.currentStepName ?? (stepDept === 'KTOAN' ? 'Duyệt kế toán' : 'Ký duyệt');
+  const isFinalSignStep = Boolean(approval.currentStepRequiresSignature);
+  const primaryActionLabel = isFinalSignStep ? 'Ký duyệt' : 'Duyệt';
   const stepHeading =
-    stepOrder === 1
-      ? 'Quyết định bước 1 · Duyệt kế toán (Phòng Kế toán)'
-      : 'Quyết định bước 2 · Phê duyệt (Ban Giám đốc)';
+    stepDept === 'KTOAN'
+      ? `Quyết định bước ${stepOrder} · ${stepName} (Phòng Kế toán)`
+      : `Quyết định bước ${stepOrder} · ${stepName} (Ban Giám đốc)`;
 
   async function submitDecision(action: 'approve' | 'revision' | 'reject', text: string, detail?: string) {
     if (busy || stepChanged || !approval?.currentRoundId || !approval.currentStepId) return;
@@ -266,19 +294,23 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
       setDialogMode(null);
       onDecided(outcome.statement);
 
-      if (outcome.result === 'step1-approved') {
+      if (outcome.result === 'step-approved' || outcome.result === 'step1-approved') {
+        const nextStep = outcome.statement.approval?.rounds[0]?.steps.find((s) => s.order > stepOrder && s.state === 'InProgress')
+          ?? outcome.statement.approval?.rounds[0]?.steps.find((s) => s.order > stepOrder);
         showToast({
-          title: 'Đã duyệt bước Duyệt kế toán',
-          description: `${statement.code} chuyển bước Phê duyệt sang chờ Giám đốc phân công.`,
+          title: `Đã duyệt bước ${stepName}`,
+          description: nextStep?.assigneeName
+            ? `${statement.code} đã chuyển thẳng bước ${nextStep.name} tới ${nextStep.assigneeName}.`
+            : `${statement.code} đã hoàn tất bước ${stepName} và chuyển sang bước tiếp theo.`,
         });
       } else if (outcome.result === 'approved') {
         showToast({
           title: 'Đã hoàn tất phê duyệt bảng thanh toán',
-          description: `${statement.code} chuyển sang Đã duyệt và đã thông báo Kế toán gửi ký.`,
+          description: `${statement.code} chuyển sang Đã duyệt và đã thông báo người lập bảng.`,
         });
       } else if (outcome.result === 'revision') {
         showToast({
-          title: 'Đã gửi yêu cầu chỉnh sửa',
+          title: 'Đã gửi yêu cầu bổ sung',
           description: `${statement.code} chuyển về Yêu cầu sửa và thông báo người lập bảng.`,
         });
       } else {
@@ -400,21 +432,21 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
             Từ chối
           </Button>
           <Button variant="secondary" disabled={busy} onClick={() => openModal('revision')}>
-            Yêu cầu chỉnh sửa
+            Yêu cầu bổ sung
           </Button>
           <Button
             disabled={busy || !approval.canApprove}
-            title={!approval.canApprove ? 'Không thể chọn Duyệt khi dữ liệu nguồn đã thay đổi hoặc có yêu cầu chờ duyệt' : undefined}
+            title={!approval.canApprove ? `Không thể chọn ${primaryActionLabel} khi dữ liệu nguồn đã thay đổi hoặc có yêu cầu chờ duyệt` : undefined}
             onClick={handleApproveClick}
           >
-            {busy && !dialogMode ? 'Đang xử lý…' : 'Duyệt'}
+            {busy && !dialogMode ? 'Đang xử lý…' : primaryActionLabel}
           </Button>
         </div>
       </PaymentCard>
 
       {dialogMode === 'revision' && (
         <Dialog
-          title={`Yêu cầu chỉnh sửa ${statement.code}`}
+          title={`Yêu cầu bổ sung ${statement.code}`}
           className="pay-dialog--figma"
           hideCloseButton
           tone="warning"
@@ -429,7 +461,7 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
                 Hủy
               </Button>
               <Button disabled={busy} onClick={handleModalConfirm}>
-                {busy ? 'Đang gửi…' : 'Gửi yêu cầu chỉnh sửa'}
+                {busy ? 'Đang gửi…' : 'Gửi yêu cầu bổ sung'}
               </Button>
             </>
           }
@@ -528,5 +560,8 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
 }
 
 function formatStepTitle(step: PaymentApprovalStepView) {
-  return step.order === 1 ? 'Duyệt kế toán (Phòng Kế toán)' : 'Phê duyệt (Ban Giám đốc)';
+  const dept = paymentStepDepartment(step);
+  return dept === 'KTOAN'
+    ? `${step.name || 'Duyệt kế toán'} (Phòng Kế toán)`
+    : `${step.name || 'Ký duyệt'} (Ban Giám đốc)`;
 }

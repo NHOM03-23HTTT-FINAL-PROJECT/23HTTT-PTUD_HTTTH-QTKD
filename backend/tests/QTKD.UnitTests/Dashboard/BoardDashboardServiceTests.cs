@@ -58,8 +58,8 @@ public sealed class BoardDashboardServiceTests
             Row("Cancel", "CancelRequest", "HD-4", "Pending", 1),
         ]);
 
-        Assert.Equal((1, 1, 2), (result.Counts.ToSign, result.Counts.PendingAccept, result.Counts.Reviewing));
-        Assert.Equal(["board-accept", "board-approve", "price-approve", "pay-company-sign", "cancel-review"], result.Tasks.Select(t => t.PrimaryAction));
+        Assert.Equal((1, 2, 1), (result.Counts.ToSign, result.Counts.PendingAccept, result.Counts.Reviewing));
+        Assert.Equal(["board-accept", "board-approve", "board-accept", "pay-company-sign", "cancel-review"], result.Tasks.Select(t => t.PrimaryAction));
         Assert.Equal("T10/2026 · HD-3", result.Tasks[3].Code);
         Assert.Equal(["HD-1", "HD-2"], result.PendingContracts.Select(c => c.Code));
         Assert.Equal("HD-1", result.Progress!.Code);

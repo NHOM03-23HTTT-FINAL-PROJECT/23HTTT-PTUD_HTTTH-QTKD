@@ -4,12 +4,19 @@ import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { ContractCrumbs } from '@/features/contracts/components/ContractOrigin';
 import { formatDateTime } from '@/utils/format';
 import type { PaymentDetail, PaymentStatus } from '../types/payment';
 import { formatMoney, formatQuantity, formatTaxRate, PAYMENT_STATUS, PAYMENT_STEPS, VOLUME_STATUS } from '../utils/paymentFormat';
 import './Payments.css';
 
-export function PaymentBreadcrumb({ current, code }: { current: string; code?: string }) {
+export function PaymentBreadcrumb({ current, code, contract }: { current: string; code?: string; contract?: string }) {
+  if (contract && code) return (
+    <nav className="breadcrumb" aria-label="Đường dẫn">
+      <ContractCrumbs code={contract} />
+      <span className="breadcrumb__current" aria-current="page">{code}</span>
+    </nav>
+  );
   return (
     <nav className="breadcrumb" aria-label="Đường dẫn">
       <span>Thanh toán</span>

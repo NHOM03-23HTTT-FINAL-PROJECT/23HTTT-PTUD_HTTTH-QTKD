@@ -77,6 +77,19 @@ public sealed class ContractSubmissionServiceTests
     }
 
     [Fact]
+    public async Task Price_lists_the_customer_has_not_agreed_to_block_submission()
+    {
+        repository.Current = Contract();
+        repository.Unconfirmed = ["BG-1", "BG-2"];
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().Submit(actor, "HD-1", "key", default));
+
+        Assert.Equal(("MISSING", 409), (error.Code, error.Status));
+        Assert.Equal(["Khách hàng đồng ý bảng giá BG-1", "Khách hàng đồng ý bảng giá BG-2"], Items(error));
+        Assert.DoesNotContain("mark", repository.Calls);
+    }
+
+    [Fact]
     public async Task Inactive_area_and_missing_reviewer_block_submission()
     {
         repository.Current = Contract();
@@ -261,6 +274,8 @@ public sealed class ContractSubmissionServiceTests
         public bool PendingCancellation;
         public bool HasPriceList = true;
         public Task<bool> HasPriceListAsync(Guid contractId, CancellationToken ct) => Task.FromResult(HasPriceList);
+        public IReadOnlyList<string> Unconfirmed = [];
+        public Task<IReadOnlyList<string>> UnconfirmedPriceListsAsync(Guid contractId, CancellationToken ct) => Task.FromResult(Unconfirmed);
         public IReadOnlyList<string> InactiveAreas = [];
         public SalesReviewer? Reviewer = new(Guid.NewGuid(), "TP KD");
         public int RoundNo = 1;

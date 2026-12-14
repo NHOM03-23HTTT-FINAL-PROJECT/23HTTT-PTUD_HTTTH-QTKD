@@ -15,6 +15,7 @@ import { approvalError, approvalPermission, approvalStepFor, approvalView, type 
 import { latestRound, STEP_LABELS } from '../utils/contractStatus';
 import { LegalCoordinationPanel } from '../pages/LegalCoordinationPanel';
 import { AppendixReviewComparison } from './AppendixReviewComparison';
+import { ReviewPriceLists } from './ReviewPriceLists';
 import '@/components/feedback/ReviewDecision.css';
 
 const DECISIONS: ApprovalDecision[] = ['approve', 'revision', 'reject'];
@@ -142,6 +143,7 @@ export function ContractApprovalPanel({ contract, user, onRefresh, children }: {
   const confirmationEffect = decision === 'revision' ? 'Hồ sơ được trả về để chỉnh sửa và trình lại.'
     : decision === 'reject' ? 'Lượt duyệt hiện tại sẽ kết thúc.'
     : doc?.documentType === 'exit' ? EXIT_HINT.approve
+    : step === 'board' && doc?.documentType === 'contract' ? 'Hồ sơ và bảng giá kèm theo sẽ chuyển sang Đã duyệt; hệ thống tự gửi ký cho khách hàng và bạn.'
     : step === 'board' ? 'Hồ sơ sẽ chuyển sang Đã duyệt.'
     : step === 'legal' ? 'Hồ sơ sẽ chuyển đến Ban Giám đốc.'
     : 'Hồ sơ sẽ chuyển sang bước rà soát pháp lý.';
@@ -169,6 +171,7 @@ export function ContractApprovalPanel({ contract, user, onRefresh, children }: {
       ? 'Chưa thể ghi nhận quyết định cho đến khi xem được hợp đồng gốc và nội dung điều chỉnh của phụ lục.'
       : 'Chưa thể chấp thuận khi chưa đối chiếu được với hợp đồng gốc; vẫn có thể yêu cầu chỉnh sửa hoặc từ chối.'}</Alert>}
     {doc?.appendix && <AppendixReviewComparison appendix={doc.appendix} showRelated={step !== 'sales'} />}
+    {doc?.priceLists?.length ? <ReviewPriceLists lists={doc.priceLists} /> : null}
   </>;
   const reviewCard = doc && (view.kind === 'decide' || (step === 'legal' && view.kind !== 'accept')) ? <section
     className={step === 'sales' ? 'review-panel review-panel--manager' : 'review-panel'}

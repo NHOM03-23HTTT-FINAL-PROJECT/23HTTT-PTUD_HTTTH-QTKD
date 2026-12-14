@@ -136,7 +136,7 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
             var stage = byId.GetValueOrDefault(p.StatementId);
             var updated = new[] { p.CreatedAt, p.IssuedAt, row.LastAudit, row.LastRound, row.LastSigning, row.LastRequest, stage?.WaitingSince }.Max()!.Value;
             return new PaymentHeader(p.StatementId, row.Customer, p.CustomerNameSnapshot, row.Contract, p.BillingPeriod,
-                p.TotalAmount, p.Status, row.NeedsAttention, updated, stage, p.Code);
+                p.TotalAmount, p.Status, row.NeedsAttention, updated, stage, p.Code, p.CreatedBy);
         }).ToArray();
     }
 
@@ -281,16 +281,25 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
                          db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "payments.view")
                      select d.Code).ToListAsync(ct)).SingleOrDefault();
 
-    public async Task<IReadOnlyList<Assignee>> Candidates(string department, Guid creator, Guid submitter, Guid? candidate, CancellationToken ct) =>
-        await Share(from u in Eligible
-                    join d in db.Departments on u.DepartmentId equals d.DepartmentId
-                    where d.Code == department && u.UserId != creator && u.UserId != submitter && (candidate == null || u.UserId == candidate) &&
-                        ((department == "KTOAN" && (u.Role == UserRole.Accountant || (u.Role == UserRole.AccountingManager && d.ManagerId == u.UserId))) ||
-                         department == "BGD" && (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair)) &&
-                        db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.approve") &&
-                        db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "payments.view")
-                    orderby u.FullName, u.UserId
-                    select new Assignee(u.UserId, u.FullName, u.Role.ToString())).ToListAsync(ct);
+    public async Task<IReadOnlyList<Assignee>> Candidates(string department, Guid creator, Guid submitter, Guid? candidate, CancellationToken ct)
+    {
+        if (department == "KTOAN")
+        {
+            return await Share(PaymentEligibility.AccountingReviewers(db, creator, submitter)
+                .Where(u => candidate == null || u.UserId == candidate)
+                .OrderBy(u => u.FullName).ThenBy(u => u.UserId)
+                .Select(u => new Assignee(u.UserId, u.FullName, u.Role.ToString()))).ToListAsync(ct);
+        }
+
+        return await Share(from u in Eligible
+                           join d in db.Departments on u.DepartmentId equals d.DepartmentId
+                           where d.Code == department && u.UserId != creator && u.UserId != submitter && (candidate == null || u.UserId == candidate) &&
+                               department == "BGD" && (u.Role == UserRole.BoardMember || u.Role == UserRole.BoardChair) &&
+                               db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.approve") &&
+                               db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "payments.view")
+                           orderby u.FullName, u.UserId
+                           select new Assignee(u.UserId, u.FullName, u.Role.ToString())).ToListAsync(ct);
+    }
 
     public async Task<IReadOnlyList<PaymentHeader>> AssignmentQueue(string department, CancellationToken ct)
     {

@@ -5,7 +5,6 @@ import type { PriceContractItem, PriceLineDraft } from '../types/priceList';
 
 type Props = {
   items: PriceContractItem[];
-  units: string[];
   lines: PriceLineDraft[];
   errors: Record<string, string>;
   onChange: (lines: PriceLineDraft[]) => void;
@@ -17,24 +16,24 @@ let counter = 0;
 export const lineKey = () => `line-${Date.now()}-${++counter}`;
 
 /** Dòng giá của một dịch vụ/khu vực thuộc hợp đồng; số tiền để trống để nhân viên nhập. */
-export function newLine(item: PriceContractItem | undefined, units: string[]): PriceLineDraft {
-  const unit = item ? units.find((u) => u.toLowerCase() === item.defaultUnit.toLowerCase()) ?? '' : '';
+export function newLine(item: PriceContractItem | undefined): PriceLineDraft {
+  const unit = item?.defaultUnit ?? '';
   return { key: lineKey(), serviceId: item?.serviceId ?? '', areaId: item?.areaId ?? '', unit, unitPrice: '', taxRate: '8' };
 }
 
 /** Bảng "Dòng giá" (frame 01.3/01.10): chọn dịch vụ, khu vực, đơn vị, đơn giá, thuế suất; dòng lỗi đánh dấu đỏ. */
-export function PriceLineTable({ items, units, lines, errors, onChange, fixedScope = false }: Props) {
+export function PriceLineTable({ items, lines, errors, onChange, fixedScope = false }: Props) {
   const services = [...new Map(items.map((i) => [i.serviceId, i])).values()];
   const patch = (index: number, change: Partial<PriceLineDraft>) => onChange(lines.map((line, i) => (i === index ? { ...line, ...change } : line)));
   const pickService = (index: number, serviceId: string) => {
     const first = items.find((i) => i.serviceId === serviceId);
-    const next = newLine(first, units);
+    const next = newLine(first);
     patch(index, { serviceId, areaId: first?.requiresArea && items.filter((i) => i.serviceId === serviceId).length === 1 ? first.areaId ?? '' : '', unit: next.unit });
   };
 
   return (
     <div>
-      {!fixedScope && <div className="price-line-actions"><Button variant="secondary" onClick={() => onChange([...lines, newLine(undefined, units)])} aria-label="Thêm dòng giá">Thêm</Button></div>}
+      {!fixedScope && <div className="price-line-actions"><Button variant="secondary" onClick={() => onChange([...lines, newLine(undefined)])} aria-label="Thêm dòng giá">Thêm</Button></div>}
       <div className="price-table-wrap">
         <table className="price-table price-table--lines">
           <colgroup><col className="c-stt" /><col /><col className="c-area" /><col className="c-unit" /><col className="c-price" /><col className="c-tax" /><col className="c-x" /></colgroup>
@@ -75,12 +74,7 @@ export function PriceLineTable({ items, units, lines, errors, onChange, fixedSco
                       </select>
                     ) : '—'}
                   </td>
-                  <td>
-                    <select className={error && !line.unit ? 'price-input price-input--error' : 'price-input'} aria-label="Đơn vị tính" value={line.unit} onChange={(e) => patch(index, { unit: e.target.value })}>
-                      <option value="">Chọn</option>
-                      {units.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
-                    </select>
-                  </td>
+                  <td>{line.unit || '—'}</td>
                   <td><MoneyInput label="Đơn giá" value={line.unitPrice} invalid={Boolean(error) && !Number(line.unitPrice)} onChange={(unitPrice) => patch(index, { unitPrice })} /></td>
                   <td>
                     <div className="tax-input">
