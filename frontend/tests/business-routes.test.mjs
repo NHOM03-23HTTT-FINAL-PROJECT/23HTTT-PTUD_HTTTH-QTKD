@@ -109,6 +109,17 @@ test('cancellation notifications open the request on contract or appendix detail
   assert.equal(api.notificationTarget(item, { permissions: new Set() }), null);
 });
 
+test('price list review notifications open the shared approval screens for approvers', () => {
+  const item = { kind: 'General', recordType: 'PriceList', recordId: 'price-uuid', recordTitle: 'BG-000001', recordCode: 'BG-000001' };
+  const chair = { primaryRole: { code: 'TGD' }, permissions: new Set(['approvals.assign', 'approvals.approve']) };
+  assert.equal(api.notificationTarget({ ...item, kind: 'ReviewAssignmentRequired' }, chair)?.path, api.ROUTES.approvalAssignments);
+  assert.equal(api.notificationTarget(item, chair)?.path, api.approvalReviewPath('price-uuid', 'board'));
+  const legal = { primaryRole: { code: 'NV_PC' }, permissions: new Set(['approvals.review-legal']) };
+  assert.equal(api.notificationTarget(item, legal)?.path, api.approvalReviewPath('price-uuid', 'legal'));
+  const sales = { primaryRole: { code: 'NV_KD' }, permissions: new Set(['prices.manage', 'contracts.view']) };
+  assert.equal(api.notificationTarget(item, sales)?.path, '/bang-gia/BG-000001');
+});
+
 hooks.deregister();
 const user = {
   id: 'd14a4fc3-7a75-47a1-8093-dca852923864', username: 'synthetic-manager', fullName: 'Test Manager',

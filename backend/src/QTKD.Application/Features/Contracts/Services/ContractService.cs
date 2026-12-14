@@ -117,6 +117,8 @@ public partial class ContractService
 
         if (!await _contracts.HasPriceListAsync(current.Id, ct))
             missing.Add("Ít nhất một bảng giá của hợp đồng");
+        else
+            missing.AddRange((await _contracts.UnconfirmedPriceListsAsync(current.Id, ct)).Select(c => $"Khách hàng đồng ý bảng giá {c}"));
 
         if (missing.Count > 0)
         {

@@ -51,8 +51,10 @@ export function SendPriceListDialog({ data, onClose, onSent }: Props) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 254) {
       throw new ApiError('VALIDATION', 422, { fieldErrors: { recipient: 'Nhập địa chỉ email hợp lệ.' } });
     }
+    const chosen = choices?.find(c => c.id === contactId) ?? (contactId && contactId === data.customerContact.id ? data.customerContact : undefined);
+    const unchanged = chosen?.email?.toLowerCase() === address.toLowerCase();
     try {
-      onSent(await priceListsApi.send(p.code, { channel: 'Email', recipient: address, recipientContactId: contactId || null, contentVersion: p.version, subject, body }), 'Email');
+      onSent(await priceListsApi.send(p.code, { channel: 'Email', recipient: address, recipientContactId: unchanged ? contactId : null, contentVersion: p.version, subject, body }), 'Email');
     } catch (e) {
       if (e instanceof ApiError && e.code === 'PRICE_RESELECT_CONTACT') {
         setChoices(Array.isArray(e.details.contacts) ? e.details.contacts as Choice[] : []);
@@ -83,7 +85,7 @@ export function SendPriceListDialog({ data, onClose, onSent }: Props) {
               if (choice?.email) setEmail(choice.email);
             }} />
           <InputField label="Email người nhận" type="email" required maxLength={254} value={email} disabled={busy}
-            onChange={e => { setEmail(e.target.value); setContactId(''); }} error={fields.recipient} />
+            onChange={e => setEmail(e.target.value)} error={fields.recipient} />
         </div>
         <div className="price-line-actions">
           {contactsError && <p role="status">{contactsError}</p>}

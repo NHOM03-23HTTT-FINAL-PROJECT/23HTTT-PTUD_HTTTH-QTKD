@@ -203,13 +203,21 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
         detail.OtherName = draft.OtherName?.Trim(); detail.OtherBefore = draft.OtherBefore?.Trim(); detail.OtherAfter = draft.OtherAfter?.Trim(); detail.Reason = draft.Reason.Trim();
         if (current == null) db.Add(detail);
         await db.SaveChangesAsync(ct);
-        await db.Set<ContractItem>().Where(i => i.ContractId == entity.ContractId).ExecuteDeleteAsync(ct);
+        // Items that price lines already use are kept, so editing the appendix does not orphan its price lists.
+        var existing = await db.Set<ContractItem>().Where(i => i.ContractId == entity.ContractId).ToListAsync(ct);
+        var wanted = new List<ContractItem>();
         foreach (var change in draft.ServiceChanges)
         {
             var serviceId = await db.Set<Service>().Where(s => s.ServiceCode == change.ServiceCode).Select(s => s.ServiceId).SingleAsync(ct);
             var area = change.AreaCode == null ? null : await db.Set<Area>().AsNoTracking().SingleAsync(a => a.AreaCode == change.AreaCode, ct);
-            db.Add(new ContractItem { ContractId = entity.ContractId, ServiceId = serviceId, AreaId = area?.AreaId, AreaNameSnapshot = area?.AreaName ?? "" });
+            wanted.Add(new ContractItem { ContractId = entity.ContractId, ServiceId = serviceId, AreaId = area?.AreaId, AreaNameSnapshot = area?.AreaName ?? "" });
         }
+        var stale = existing.Where(i => !wanted.Any(w => w.ServiceId == i.ServiceId && w.AreaId == i.AreaId)).ToList();
+        var staleIds = stale.Select(i => i.ItemId).ToList();
+        if (await db.Set<PriceListLine>().AnyAsync(l => staleIds.Contains(l.ContractItemId), ct))
+            throw new BusinessException("APPENDIX_PRICE_IN_USE", 409, new { message = "Dịch vụ bị bỏ khỏi phụ lục đang có trong bảng giá đi kèm; hủy bảng giá đó trước." });
+        db.RemoveRange(stale);
+        db.AddRange(wanted.Where(w => !existing.Any(i => i.ServiceId == w.ServiceId && i.AreaId == w.AreaId)));
         await db.SaveChangesAsync(ct);
         return entity.ContractCode;
     }
@@ -234,6 +242,23 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
         if (!await db.Set<Customer>().AnyAsync(c => c.CustomerId == current.CustomerId && c.Status == ActiveStatus.Active, ct))
             throw new BusinessException("CUSTOMER_SUSPENDED");
         await ValidateCatalog(draft, ct);
+    }
+
+    private static readonly PriceListStatus[] LivePrice = [PriceListStatus.Draft, PriceListStatus.RevisionRequested, PriceListStatus.Submitted,
+        PriceListStatus.UnderReview, PriceListStatus.Approved, PriceListStatus.Effective];
+
+    public async Task<IReadOnlyList<string>> UnpricedAdditionsAsync(Guid appendixId, AppendixDraft draft, CancellationToken ct)
+    {
+        var priced = await (from l in db.Set<PriceListLine>().AsNoTracking()
+                            join p in db.Set<PriceList>().AsNoTracking() on l.PriceListId equals p.PriceListId
+                            join s in db.Set<Service>().AsNoTracking() on l.ServiceId equals s.ServiceId
+                            join a in db.Set<Area>().AsNoTracking() on l.AreaId equals a.AreaId into areas
+                            from a in areas.DefaultIfEmpty()
+                            where p.AppendixContractId == appendixId && LivePrice.Contains(p.Status)
+                            select new { s.ServiceCode, AreaCode = a == null ? null : a.AreaCode }).ToListAsync(ct);
+        var have = priced.Select(x => (x.ServiceCode, x.AreaCode)).ToHashSet();
+        return draft.ServiceChanges.Where(c => c.Operation == "add" && !have.Contains((c.ServiceCode, c.AreaCode)))
+            .Select(c => c.AreaCode is null ? c.ServiceCode : $"{c.ServiceCode} · {c.AreaCode}").ToList();
     }
 
     private async Task ValidateCatalog(AppendixDraft draft, CancellationToken ct)
@@ -263,6 +288,11 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
         await db.Entry(row).ReloadAsync(ct);
         row.Status = ContractStatus.Cancelled; row.CancelledBy = actor.Id; row.CancelledAt = DateTime.UtcNow; row.CancellationReason = reason.Trim(); row.Version++;
         await db.SaveChangesAsync(ct);
+        var cancelledAt = row.CancelledAt;
+        await db.Set<PriceList>().Where(p => p.AppendixContractId == id &&
+                (p.Status == PriceListStatus.Draft || p.Status == PriceListStatus.RevisionRequested || p.Status == PriceListStatus.Rejected))
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PriceListStatus.Cancelled).SetProperty(p => p.CancelledBy, actor.Id)
+                .SetProperty(p => p.CancelledAt, cancelledAt).SetProperty(p => p.CancellationReason, "Phụ lục đã hủy."), ct);
     }
 
     public async Task<JsonObject> OptionsAsync(CancellationToken ct)

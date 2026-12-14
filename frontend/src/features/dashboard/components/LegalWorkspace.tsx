@@ -15,6 +15,7 @@ import { CodeLink, documentBreakdown, waitingDays } from './workspaceShared';
 const DOCUMENT_LABEL: Record<string, string> = {
   Contract: 'Hợp đồng',
   Appendix: 'Phụ lục',
+  PriceList: 'Bảng giá',
   CancellationAgreement: 'Thỏa thuận hủy',
   TerminationRecord: 'Biên bản chấm dứt',
 };

@@ -14,7 +14,6 @@ public sealed class ContractEstimatedQuantityTests
         SourceMode = "blank",
         EffectiveFrom = "2026-12-01",
         EffectiveTo = "2027-01-01",
-        Value = "1000",
         PaymentTerm = "Sau nghiệm thu",
         Content = "Phạm vi dịch vụ",
         Services = [new() { Id = "line-1", ServiceCode = "DV-1", EstimatedQuantity = quantity }]
@@ -23,8 +22,8 @@ public sealed class ContractEstimatedQuantityTests
     [Fact]
     public void Estimate_is_optional_and_accepts_three_decimal_places()
     {
-        Assert.Equal(1000m, ContractValidator.Validate(Draft(null)));
-        Assert.Equal(1000m, ContractValidator.Validate(Draft(10.125m)));
+        ContractValidator.Validate(Draft(null));
+        ContractValidator.Validate(Draft(10.125m));
     }
 
     [Fact]

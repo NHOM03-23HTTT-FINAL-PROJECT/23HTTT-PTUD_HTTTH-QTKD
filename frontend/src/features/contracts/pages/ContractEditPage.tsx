@@ -51,7 +51,7 @@ function toDraft(contract: Contract): ContractDraft {
     contractType: contract.contractType,
     effectiveFrom: contract.effectiveFrom,
     effectiveTo: contract.effectiveTo,
-    value: formatContractValueInput(String(contract.value)),
+    value: contract.value ? formatContractValueInput(String(Math.round(contract.value))) : '',
     paymentTerm: contract.paymentTerm,
     services: contract.services,
     content: contract.content,
@@ -390,7 +390,7 @@ function EditForm({
         </form>
         <ContractSidebar records={{
           code: contract.code, contractId: contract.id,
-          canAddPrice: contract.status === 'draft' && contract.ownerId === user.id && user.permissions.has('contracts.create'),
+          canAddPrice: ['draft', 'revision-requested'].includes(contract.status) && contract.ownerId === user.id && user.permissions.has('contracts.create'),
           canRemovePrice: contract.ownerId === user.id && user.permissions.has('contracts.create'),
         }} onNavigate={leaveTo}>
           <ContractManagementCard fields={[

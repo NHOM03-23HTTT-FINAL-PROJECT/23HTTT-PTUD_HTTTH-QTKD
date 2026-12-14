@@ -2,16 +2,15 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
-using QTKD.Application.Features.Workflows;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 
 namespace QTKD.Application.Features.Pricing;
 
-/// <summary>US-PRC-05..09. WorkflowEngine owns transitions; this adapter owns price rules and the submitted snapshot.</summary>
+/// <summary>Submits and withdraws price lists and owns the price rules; the shared approval engine runs the review itself.</summary>
 public sealed class PriceApprovalService(IPriceApprovalRepository repository, IPriceListRepository prices,
-    IContractRepository receipts, IAppendixEffectivity effectivity, WorkflowEngine workflow, TimeProvider clock, IContractFileStorage files)
+    IContractRepository receipts, IAppendixEffectivity effectivity, TimeProvider clock, IContractFileStorage files)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -83,12 +82,15 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
                 RecordVersion = d.List.Version, RoundNo = roundNo,
                 SubmittedBy = actor.Id, SubmittedAt = Now, Result = ApprovalResult.Running,
                 RecordSnapshot = JsonSerializer.Serialize(new { priceList = view, confirmation = new { agreed.Id, agreed.Version, agreed.DocumentName, agreed.RecordedAt, agreed.By },
-                    basis = await repository.BasisAsync(d, ct), workflow = new { version = 1, stages = new[] { "SalesManager", "BoardMember" } } }, Json)
+                    basis = await repository.BasisAsync(d, ct), workflow = new { version = 1, stages = new[] { "SalesManager", "LegalStaff", "BoardMember" } },
+                    priceLists = new[] { new { code = view.Code, version = view.Version, effectiveFrom = view.EffectiveFrom, effectiveTo = view.EffectiveTo,
+                        lines = view.Lines.Select(l => new { service = l.ServiceName, area = l.AreaName, unit = l.Unit, unitPrice = l.UnitPrice, taxRate = l.TaxRate }) } } }, Json)
             };
             var steps = new[]
             {
-                new ApprovalStep { StepId = Guid.NewGuid(), RoundId = round.RoundId, StepOrder = 1, StepName = "Trưởng phòng Kinh doanh", AssigneeId = sales, AssignedAt = Now, StepStatus = ApprovalStepStatus.Pending },
-                new ApprovalStep { StepId = Guid.NewGuid(), RoundId = round.RoundId, StepOrder = 2, StepName = "Ban Giám đốc", StepStatus = ApprovalStepStatus.NotStarted }
+                new ApprovalStep { StepId = Guid.NewGuid(), RoundId = round.RoundId, StepOrder = 1, StepName = "Rà soát kinh doanh", AssigneeId = sales, AssignedAt = Now, StepStatus = ApprovalStepStatus.Pending },
+                new ApprovalStep { StepId = Guid.NewGuid(), RoundId = round.RoundId, StepOrder = 2, StepName = "Rà soát pháp lý", StepStatus = ApprovalStepStatus.NotStarted },
+                new ApprovalStep { StepId = Guid.NewGuid(), RoundId = round.RoundId, StepOrder = 3, StepName = "Phê duyệt", StepStatus = ApprovalStepStatus.NotStarted }
             };
             repository.AddRound(round, steps);
             // Make the newly created round visible to the response assembled below.
@@ -117,6 +119,10 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
             ?? throw new BusinessException("NO_APPROVER");
         return (assignee, confirmation);
     }
+
+    /// <summary>The price rules a reviewer's approval must still satisfy; used by the shared approval engine.</summary>
+    public async Task CheckForApproval(Guid priceListId, CancellationToken ct) =>
+        await Validate(await repository.DataAsync(priceListId, ct) ?? throw new BusinessException("NOT_FOUND", 404), ct);
 
     private async Task Validate(PriceApprovalData d, CancellationToken ct)
     {
@@ -154,70 +160,6 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
             repository.Audit(actor, d.List, "PRICE_WITHDRAWN", before, new { roundId = round.RoundId }, reason);
         }, ct);
 
-    public Task<JsonObject> Decide(Actor actor, string code, PriceReviewRequest request, string key, CancellationToken ct) =>
-        Write(actor, code, "decision", key, request, async d =>
-        {
-            Version(d, request.BaseVersion); var round = Running(d, request.RoundId); var steps = Steps(d, round.RoundId);
-            if (round.RecordVersion != d.List.Version) throw new BusinessException("VERSION_MISMATCH");
-            var step = steps.SingleOrDefault(s => s.StepId == request.StepId) ?? throw new BusinessException("NOT_FOUND", 404);
-            if (step.AssigneeId != actor.Id || !await repository.CanApproveAsync(actor, ct) ||
-                (step.StepOrder == 1 ? actor.Role != "SalesManager" || actor.ManagedDepartmentId != d.Contract.OwningDepartmentId : actor.Role is not ("BoardMember" or "BoardChair")))
-                throw new BusinessException("NOT_ASSIGNEE", 403);
-            if (request.Action is not ("approve" or "revision" or "reject")) throw new BusinessException("VALIDATION", 422);
-            var comment = Text(request.Comment);
-            if (d.List.Status is not (PriceListStatus.Submitted or PriceListStatus.UnderReview)) throw new BusinessException("PRICE_LIST_STATUS");
-            if (request.Action == "approve") await Validate(d, ct);
-            var state = new WorkflowState("in-progress", steps.Select(s => new WorkflowTask(s.StepId, s.StepOrder, s.AssigneeId,
-                s.StepStatus switch { ApprovalStepStatus.Completed => "done", ApprovalStepStatus.Pending or ApprovalStepStatus.Reviewing => "reviewing", _ => s.AssigneeId == null ? "unassigned" : "waiting" },
-                s.Decision switch { ApprovalDecision.Approve => "approve", ApprovalDecision.Reject => "reject", ApprovalDecision.RequestRevision => "revision", _ => null }, false)).ToArray());
-            WorkflowState next;
-            try { next = workflow.Apply(state, step.StepId, actor.Id, request.Action); }
-            catch (InvalidOperationException e) { throw new BusinessException(e.Message); }
-            catch (UnauthorizedAccessException e) { throw new BusinessException(e.Message, 403); }
-            var before = d.List.Status.ToString();
-            // The DB requires Submitted -> UnderReview before any final outcome.
-            if (d.List.Status == PriceListStatus.Submitted) { d.List.Status = PriceListStatus.UnderReview; await repository.SaveAsync(ct); }
-            step.StepStatus = ApprovalStepStatus.Completed; step.Decision = request.Action switch { "approve" => ApprovalDecision.Approve, "revision" => ApprovalDecision.RequestRevision, _ => ApprovalDecision.Reject };
-            step.Comment = comment; step.DecidedBy = actor.Id; step.DecidedAt = Now; step.AcceptedAt ??= Now;
-            await repository.SaveAsync(ct); // Commit the preceding decision before activating the next step.
-            foreach (var s in steps.Where(s => s.StepId != step.StepId && s.Decision == null))
-            {
-                var task = next.Tasks.Single(t => t.Id == s.StepId);
-                s.StepStatus = task.State == "stopped" ? ApprovalStepStatus.Skipped : task.State == "reviewing" ? ApprovalStepStatus.Pending : ApprovalStepStatus.NotStarted;
-            }
-            await repository.SaveAsync(ct);
-            if (next.Result != "in-progress")
-            {
-                round.Result = next.Result switch { "completed" => ApprovalResult.Completed, "revision" => ApprovalResult.RevisionRequested, _ => ApprovalResult.Rejected };
-                round.EndedAt = Now;
-                d.List.Status = next.Result switch { "completed" => PriceListStatus.Approved, "revision" => PriceListStatus.RevisionRequested, _ => PriceListStatus.Rejected };
-                if (next.Result == "completed") d.List.ApprovedAt = Now;
-                repository.Notify(round.SubmittedBy, d.List.PriceListId, $"Bảng giá {code}: {d.List.Status}. {comment}");
-            }
-            else
-            {
-                foreach (var candidate in await repository.AssignmentManagersAsync(ct))
-                    repository.Notify(candidate.Id, d.List.PriceListId, $"Bảng giá {code} chờ Ban Giám đốc phân công người duyệt.");
-            }
-            repository.Audit(actor, d.List, "PRICE_" + request.Action.ToUpperInvariant(), before, new { roundId = round.RoundId, stepId = step.StepId }, comment);
-        }, ct);
-
-    public Task<JsonObject> Assign(Actor actor, string code, PriceAssignRequest request, string key, CancellationToken ct) =>
-        Write(actor, code, "assign", key, request, async d =>
-        {
-            Version(d, request.BaseVersion); var round = Running(d, request.RoundId); var steps = Steps(d, round.RoundId);
-            if (!await repository.CanAssignAsync(actor, ct)) throw new BusinessException("FORBIDDEN", 403);
-            if (round.RecordVersion != d.List.Version) throw new BusinessException("VERSION_MISMATCH");
-            var step = steps.SingleOrDefault(s => s.StepId == request.StepId && s.StepOrder == 2) ?? throw new BusinessException("NOT_FOUND", 404);
-            if (step.AssigneeId != null || step.StepStatus != ApprovalStepStatus.NotStarted || steps.Where(s => s.StepOrder < step.StepOrder).Any(s => s.Decision != ApprovalDecision.Approve))
-                throw new BusinessException("ASSIGNMENT_IMMUTABLE");
-            if (!(await repository.CandidatesAsync(ct)).Any(c => c.Id == request.AssigneeId) || request.AssigneeId == d.List.OwnerId)
-                throw new BusinessException("INVALID_ASSIGNEE", 422);
-            step.AssigneeId = request.AssigneeId; step.AssignedBy = actor.Id; step.AssignedAt = Now; step.StepStatus = ApprovalStepStatus.Pending;
-            repository.Notify(request.AssigneeId, d.List.PriceListId, $"Bạn được giao phê duyệt bảng giá {code}.");
-            repository.Audit(actor, d.List, "PRICE_APPROVER_ASSIGNED", d.List.Status.ToString(), new { roundId = round.RoundId, stepId = step.StepId, request.AssigneeId }, null);
-        }, ct);
-
     private async Task<object> View(Actor actor, PriceApprovalData d, CancellationToken ct)
     {
         var names = await repository.NamesAsync(d.Rounds.Select(r => r.SubmittedBy).Concat(d.Steps.SelectMany(s => new[] { s.AssigneeId, s.AssignedBy }).OfType<Guid>()), ct);
@@ -225,15 +167,12 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
         var current = d.Rounds.LastOrDefault(r => r.Result == ApprovalResult.Running);
         var steps = current == null ? [] : Steps(d, current.RoundId);
         var first = steps.FirstOrDefault(s => s.Decision == null && s.StepStatus != ApprovalStepStatus.Skipped);
-        var canAssign = first?.StepOrder == 2 && first.AssigneeId == null && await repository.CanAssignAsync(actor, ct);
         return new
         {
             code = d.List.PriceListCode, status = d.List.Status.ToString(), version = d.List.Version, asOf = Now,
-            canSubmit = actor.IsSalesStaff && actor.Id == d.List.OwnerId && d.List.Status is PriceListStatus.Draft or PriceListStatus.RevisionRequested or PriceListStatus.Rejected,
+            canSubmit = actor.IsSalesStaff && actor.Id == d.List.OwnerId && d.List.Status is PriceListStatus.Draft or PriceListStatus.RevisionRequested or PriceListStatus.Rejected
+                && d.Contract.Status is ContractStatus.Approved or ContractStatus.Signed or ContractStatus.Active,
             canWithdraw = current?.SubmittedBy == actor.Id && d.List.Status == PriceListStatus.Submitted && first?.StepOrder == 1 && first.AcceptedAt == null,
-            canDecide = first?.AssigneeId == actor.Id && await repository.CanApproveAsync(actor, ct), canAssign,
-            candidates = canAssign ? await repository.CandidatesAsync(ct) : [],
-            assignmentManagers = first?.StepOrder == 2 && first.AssigneeId == null ? await repository.AssignmentManagersAsync(ct) : [],
             rounds = d.Rounds.OrderByDescending(r => r.RoundNo).Select(r => new
             {
                 id = r.RoundId, no = r.RoundNo, version = r.RecordVersion, result = r.Result.ToString(), r.SubmittedBy, submittedByName = Name(r.SubmittedBy), r.SubmittedAt, r.EndedAt, r.EndReason,

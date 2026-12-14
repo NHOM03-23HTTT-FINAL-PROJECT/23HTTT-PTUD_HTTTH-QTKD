@@ -163,6 +163,7 @@ builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceConfirmationSe
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentCancellationService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceLookupService>();
 builder.Services.AddScoped<QTKD.Application.Features.Pricing.PriceApprovalService>();
+builder.Services.AddScoped<QTKD.Application.Features.ContractApprovals.IApprovalGuard, QTKD.Application.Features.Pricing.PriceApprovalGuard>();
 builder.Services.AddSingleton<QTKD.Application.Common.Interfaces.IPriceMailSender, QTKD.Infrastructure.Signatures.PriceMailSender>();
 builder.Services.AddScoped<EffectiveContractService>();
 builder.Services.AddScoped<BillingDossierService>();

@@ -33,7 +33,7 @@ type Options = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ok'; data: Pric
 /** Những gì đang nhập trên biểu mẫu lập bảng giá, giữ làm bản nháp. */
 type PriceListDraftValues = { customerCode: string; contractCode: string; draft: PriceListDraft };
 
-const loadContracts = (keyword = '') => Promise.all((['draft', 'approved', 'signed', 'active'] as const).map((status) =>
+const loadContracts = (keyword = '') => Promise.all((['draft', 'revision-requested', 'approved', 'signed', 'active'] as const).map((status) =>
   contractsApi.list({ query: { documentType: 'contract', keyword, status, areaCode: '', contractType: '', page: 1, size: 100 }, variant: 'all' })))
   .then((results) => results.flatMap((result) => result.items));
 
@@ -133,7 +133,7 @@ export function PriceListCreatePage({ embedded }: { embedded?: EmbeddedPriceForm
     const restored = saved?.contractCode === contractCode ? saved.draft : EMPTY_PRICE_LIST_DRAFT;
     pendingRestore.current = null;
     const lines = ready.items.map(item => restored.lines.find(line =>
-      line.serviceId === item.serviceId && line.areaId === (item.areaId ?? '')) ?? newLine(item, ready.units));
+      line.serviceId === item.serviceId && line.areaId === (item.areaId ?? '')) ?? newLine(item));
     setDraft({ ...restored, lines });
   }, [ready, contractCode, restoreVersion]);
   const fieldErrors = priceListFieldErrors(saveError);
@@ -229,7 +229,7 @@ export function PriceListCreatePage({ embedded }: { embedded?: EmbeddedPriceForm
 
                 <ContractSection step={3} title="Chi tiết bảng giá">
                   <p className="price-section__hint">Dịch vụ và khu vực được lấy tự động từ hợp đồng.</p>
-                  <PriceLineTable fixedScope items={ready.items} units={ready.units} lines={draft.lines} errors={fieldErrors} onChange={(lines) => setDraft({ ...draft, lines })} />
+                  <PriceLineTable fixedScope items={ready.items} lines={draft.lines} errors={fieldErrors} onChange={(lines) => setDraft({ ...draft, lines })} />
                   <ExistingPriceLists lists={ready.existingPriceLists}
                     highlight={conflicts.length ? { codes: conflicts.map((c) => c.priceListCode), tone: 'danger' } : existing ? { codes: [existing], tone: 'warning' } : undefined} />
                 </ContractSection>

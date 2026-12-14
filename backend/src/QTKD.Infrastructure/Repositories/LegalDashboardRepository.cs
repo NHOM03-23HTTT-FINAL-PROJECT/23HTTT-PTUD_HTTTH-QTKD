@@ -22,12 +22,27 @@ public sealed class LegalDashboardRepository(QtkdDbContext db) : ILegalDashboard
                 OR (s.step_status = 'NotStarted' AND NOT EXISTS (
                       SELECT 1 FROM qtkd.approval_step p WHERE p.approval_round_id = s.approval_round_id AND p.step_order < s.step_order
                         AND (p.step_status <> 'Completed' OR p.decision IS DISTINCT FROM 'Approve'))))
+            UNION ALL
+            SELECT pl.price_list_id, pl.price_list_code, cu.customer_name, 'PriceList', 0::numeric,
+                   CASE s.step_status::text WHEN 'NotStarted' THEN 'Pending' ELSE s.step_status::text END,
+                   coalesce(s.assigned_at, r.submitted_at)
+            FROM qtkd.approval_round r
+            JOIN qtkd.approval_step s ON s.approval_round_id = r.approval_round_id
+            JOIN qtkd.price_list pl ON pl.price_list_id = r.price_list_id
+            JOIN qtkd.contract c ON c.contract_id = pl.contract_id
+            JOIN qtkd.customer cu ON cu.customer_id = c.customer_id
+            WHERE r.result = 'Running' AND pl.status IN ('Submitted', 'UnderReview')
+              AND s.step_name = 'Rà soát pháp lý' AND s.assignee_id = {reviewer}
+              AND (s.step_status IN ('Pending', 'Reviewing')
+                OR (s.step_status = 'NotStarted' AND NOT EXISTS (
+                      SELECT 1 FROM qtkd.approval_step p WHERE p.approval_round_id = s.approval_round_id AND p.step_order < s.step_order
+                        AND (p.step_status <> 'Completed' OR p.decision IS DISTINCT FROM 'Approve'))))
             """).ToListAsync(ct);
 
     public async Task<IReadOnlyList<LegalWaitingRow>> WaitingAsync(Guid reviewer, bool manager, CancellationToken ct) =>
         await db.Database.SqlQuery<LegalWaitingRow>($"""
             WITH cur AS (
-              SELECT r.contract_id, r.approval_round_id, s.step_name, s.step_status::text AS state, s.assignee_id, coalesce(s.assigned_at, prev.decided_at, r.submitted_at) AS since
+              SELECT r.contract_id, r.price_list_id, r.approval_round_id, s.step_name, s.step_status::text AS state, s.assignee_id, coalesce(s.assigned_at, prev.decided_at, r.submitted_at) AS since
               FROM qtkd.approval_round r
               JOIN LATERAL (SELECT x.* FROM qtkd.approval_step x WHERE x.approval_round_id = r.approval_round_id
                             AND x.step_status NOT IN ('Completed', 'Skipped') ORDER BY x.step_order LIMIT 1) s ON true
@@ -40,6 +55,20 @@ public sealed class LegalDashboardRepository(QtkdDbContext db) : ILegalDashboard
             JOIN qtkd.customer cu ON cu.customer_id = c.customer_id
             LEFT JOIN qtkd.user_account u ON u.user_account_id = cur.assignee_id
             WHERE c.status IN ('Submitted', 'UnderReview')
+              AND ((cur.step_name = 'Rà soát pháp lý' AND (cur.assignee_id IS NULL OR ({manager} AND cur.assignee_id <> {reviewer})))
+                OR (cur.step_name = 'Phê duyệt' AND ({manager} OR EXISTS (
+                      SELECT 1 FROM qtkd.approval_step m WHERE m.approval_round_id = cur.approval_round_id
+                        AND m.step_name = 'Rà soát pháp lý' AND m.assignee_id = {reviewer} AND m.decision = 'Approve'))))
+            UNION ALL
+            SELECT pl.price_list_id, pl.price_list_code, cu.customer_name, 'PriceList',
+                   cur.step_name, cur.state, u.full_name, cur.since
+            FROM cur
+            JOIN qtkd.price_list pl ON pl.price_list_id = cur.price_list_id
+            JOIN qtkd.contract c ON c.contract_id = pl.contract_id
+            JOIN qtkd.customer cu ON cu.customer_id = c.customer_id
+            LEFT JOIN qtkd.user_account u ON u.user_account_id = cur.assignee_id
+            WHERE pl.status IN ('Submitted', 'UnderReview')
+              AND EXISTS (SELECT 1 FROM qtkd.approval_step g WHERE g.approval_round_id = cur.approval_round_id AND g.step_name = 'Rà soát pháp lý')
               AND ((cur.step_name = 'Rà soát pháp lý' AND (cur.assignee_id IS NULL OR ({manager} AND cur.assignee_id <> {reviewer})))
                 OR (cur.step_name = 'Phê duyệt' AND ({manager} OR EXISTS (
                       SELECT 1 FROM qtkd.approval_step m WHERE m.approval_round_id = cur.approval_round_id

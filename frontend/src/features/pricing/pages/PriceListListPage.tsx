@@ -15,7 +15,7 @@ import { ROUTES } from '@/constants/routes';
 import { salesDashboardApi } from '@/features/dashboard/api/salesDashboardApi';
 import { formatDate } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
-import { priceTasksApi } from '../api/priceTasksApi';
+import { approvalApi } from '@/features/contracts/api/approvalApi';
 import type { ConfirmationState, PriceListSummary } from '../types/priceList';
 import { CONFIRMATION_BADGE, PRICE_LIST_STATUS_BADGE, priceListErrorMessage, statusLabel } from '../utils/priceListPresentation';
 import './PriceList.css';
@@ -45,11 +45,8 @@ async function loadMyCodes(isSalesStaff: boolean, canApprove: boolean, signal: A
     return { mine: tasks.filter((t) => t.recordType === 'PriceList').map((t) => t.code), assign: [] };
   }
   if (!canApprove) return { mine: [], assign: [] };
-  const tasks = await priceTasksApi.list(signal);
-  return {
-    mine: tasks.filter((t) => t.kind === 'ReviewStep' || t.kind === 'Approve').map((t) => t.code),
-    assign: tasks.filter((t) => t.kind === 'Assign').map((t) => t.code),
-  };
+  const inboxes = await Promise.all((['sales', 'board'] as const).map((step) => approvalApi.inbox(step, false, signal).catch(() => [])));
+  return { mine: inboxes.flat().filter((d) => d.documentType === 'price').map((d) => d.code ?? d.id), assign: [] };
 }
 
 /** Danh sách bảng giá theo khách hàng và hợp đồng; chọn một bảng giá để xem chi tiết. */

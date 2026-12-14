@@ -1,4 +1,5 @@
 import { ContractSection, ContractStepGroup } from '@/features/contracts/components/ContractFormParts';
+import { ContractCrumbs, contractOrigin } from '@/features/contracts/components/ContractOrigin';
 import '@/features/contracts/pages/Contracts.css';
 import { PriceVersionsPanel } from '../PriceVersionsPanel';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -42,7 +43,9 @@ const CANCEL_NOTICE: Record<string, { tone: AlertTone; text: string }> = {
 /** Frame 01.4 và 02.x · chi tiết bảng giá, gửi khách hàng và ghi nhận xác nhận. */
 export function PriceListDetailPage() {
   const { code = '' } = useParams();
-  const created = (useLocation().state as { created?: boolean } | null)?.created;
+  const { state: arrival } = useLocation();
+  const created = (arrival as { created?: boolean } | null)?.created;
+  const fromContract = contractOrigin(arrival);
   const { user } = useAuth();
   const readOnly = !user?.permissions.has('contracts.view');
   const [state, setState] = useState<State>({ kind: 'loading' });
@@ -77,7 +80,8 @@ export function PriceListDetailPage() {
       if (answer !== 'Agreed' && answer !== 'Disagreed') return;
       const reason = next.history.filter((h) => h.kind === 'Disagreed' && !h.outdated).at(-1)?.detail;
       setFlash(answer === 'Agreed'
-        ? { tone: 'success', title: 'Khách hàng đã đồng ý bảng giá', body: 'Bạn có thể trình duyệt bảng giá.' }
+        ? { tone: 'success', title: 'Khách hàng đã đồng ý bảng giá', body: next.confirmation.withContract
+          ? `Bạn có thể trình hợp đồng ${next.priceList.contractCode} kèm bảng giá này.` : 'Bạn có thể trình duyệt bảng giá.' }
         : { tone: 'warning', title: 'Khách hàng không đồng ý bảng giá', body: `Lý do: ${reason ?? '—'}` });
     }).catch(() => undefined);
   }, 5000);
@@ -178,7 +182,8 @@ export function PriceListDetailPage() {
   return (
     <>
       <nav className="breadcrumb" aria-label="Đường dẫn">
-        <Link to={ROUTES.priceLists}>Bảng giá</Link><span className="breadcrumb__separator">/</span>
+        {fromContract ? <ContractCrumbs code={fromContract} />
+          : <><Link to={ROUTES.priceLists}>Bảng giá</Link><span className="breadcrumb__separator">/</span></>}
         {source && <><Link to={ROUTES.priceListDetail(source.code)}>{source.code}</Link><span className="breadcrumb__separator">/</span></>}
         <span className="breadcrumb__current" aria-current="page">{p.code}</span>
       </nav>
@@ -322,7 +327,8 @@ export function PriceListDetailPage() {
               {c.latestSendChannel && <><dt>Kênh gửi</dt><dd>{CHANNEL_LABEL[c.latestSendChannel]}</dd></>}
               {stillOpen && <>
                 <dt>Điều kiện trình duyệt</dt>
-                <dd>{c.canSubmit ? 'Đã đáp ứng' : c.state === 'Disagreed' ? 'Cần chỉnh sửa và gửi lại'
+                <dd>{c.withContract && c.state === 'Agreed' ? `Đã đáp ứng · trình cùng hợp đồng ${p.contractCode}`
+                  : c.canSubmit ? 'Đã đáp ứng' : c.state === 'Disagreed' ? 'Cần chỉnh sửa và gửi lại'
                   : c.state === 'NeedsResend' ? 'Cần xác nhận phiên bản mới' : 'Cần khách hàng xác nhận'}</dd>
               </>}
             </dl>

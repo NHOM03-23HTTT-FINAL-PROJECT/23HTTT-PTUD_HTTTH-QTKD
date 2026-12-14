@@ -211,11 +211,11 @@ public partial class ContractService
     {
         if (!actor.IsSalesStaff)
             throw new BusinessException("FORBIDDEN", 403);
-        var value = ContractValidator.Validate(request.Draft);
+        ContractValidator.Validate(request.Draft);
         return Write(actor, "contracts:create", key, request.Draft, async () =>
         {
             var snapshot = await References(actor, request.Draft, ct);
-            var code = await _management.SaveDraftAsync(null, actor, request.Draft, value, snapshot, ct);
+            var code = await _management.SaveDraftAsync(null, actor, request.Draft, snapshot, ct);
             if (_drafts is not null) await _drafts.DeleteAsync(actor.Id, DraftKeys.ContractNew, ct);
             return new JsonObject { ["contract"] = await Changed(actor, code, "CONTRACT_CREATED", null, null, ct), ["replayed"] = false };
         }, ct);
@@ -223,13 +223,13 @@ public partial class ContractService
 
     public Task<JsonObject> Update(Actor actor, string code, UpdateContract request, CancellationToken ct)
     {
-        var value = ContractValidator.Validate(request.Draft);
+        ContractValidator.Validate(request.Draft);
         return _management.TransactionAsync(async () =>
         {
             var current = await Locked(actor, code, ct);
             await Editable(actor, current, request.BaseVersion, ct);
             var snapshot = await References(actor, request.Draft, ct);
-            await _management.SaveDraftAsync(current.Id, actor, request.Draft, value, snapshot, ct);
+            await _management.SaveDraftAsync(current.Id, actor, request.Draft, snapshot, ct);
             if (_drafts is not null) await _drafts.DeleteAsync(actor.Id, DraftKeys.EditContract(code), ct);
             return await Changed(actor, code, "CONTRACT_UPDATED", current, null, ct);
         }, ct);
