@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import type { Column } from '@/components/data-table/DataTable';
 import { Pagination } from '@/components/data-table/Pagination';
@@ -48,6 +49,8 @@ const coverageColumns: Column<PriceCoverage>[] = [
 ];
 
 export function PriceLookupPage() {
+  const { user } = useAuth();
+  const canOpenPriceLists = user != null && user.primaryRole.code !== 'TP_KTOAN';
   const [params, setParams] = useSearchParams();
   const [validation, setValidation] = useState('');
   const coverage = params.get('view') === 'coverage';
@@ -90,9 +93,9 @@ export function PriceLookupPage() {
   const list = request.result?.list;
   const periods = request.result?.coverage;
   return <div className="sprint-page">
-    <WorkflowHeader parent={ROUTES.priceLists} section="Bảng giá" title="Tra cứu bảng giá"
+    <WorkflowHeader parent={canOpenPriceLists ? ROUTES.priceLists : undefined} section="Bảng giá" title="Tra cứu bảng giá"
       subtitle="Tìm bảng giá và đối chiếu đơn giá theo ngày hoặc kỳ tính phí."
-      actions={<ButtonLink to={ROUTES.priceLists} variant="secondary">Danh sách bảng giá</ButtonLink>} />
+      actions={canOpenPriceLists && <ButtonLink to={ROUTES.priceLists} variant="secondary">Danh sách bảng giá</ButtonLink>} />
     <WorkflowCard title="Bộ lọc">
       <form key={formKey} className="sprint-stack" role="search" onSubmit={search}>
         <div className="sprint-fields">

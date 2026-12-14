@@ -39,11 +39,12 @@ export function workflowError(error: unknown) {
 }
 
 export function WorkflowHeader({ parent, section, title, subtitle, actions }: {
-  parent: string; section: string; title: string; subtitle?: ReactNode; actions?: ReactNode;
+  parent?: string; section: string; title: string; subtitle?: ReactNode; actions?: ReactNode;
 }) {
   return <>
     <nav className="breadcrumb" aria-label="Đường dẫn">
-      <Link to={parent}>{section}</Link><span className="breadcrumb__separator" aria-hidden>/</span>
+      {parent ? <Link to={parent}>{section}</Link> : <span>{section}</span>}
+      <span className="breadcrumb__separator" aria-hidden>/</span>
       <span className="breadcrumb__current" aria-current="page">{title}</span>
     </nav>
     <header className="page-header sprint-header">

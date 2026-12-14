@@ -24,7 +24,7 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
     public async Task<PaymentSigningOptions> Options(Actor actor, Guid id, CancellationToken ct)
     {
         var header = await repository.Header(id, ct);
-        await RequireAccounting(actor, header.CreatedById, ct);
+        await RequireCreator(actor, header.CreatedById, ct);
         if (header.Status != PaymentStatus.Approved) throw new BusinessException("PAYMENT_NOT_APPROVED");
         PaymentPublicLinks.RequireBase(options);
         var source = await repository.SigningSource(id, ct);
@@ -42,7 +42,7 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
         var sessionId = new Guid(Convert.FromHexString(key)[..16]);
         return repository.WithLock(id, async statement =>
         {
-            await RequireAccounting(actor, statement.CreatedBy, ct);
+            await RequireCreator(actor, statement.CreatedBy, ct);
             var prior = await repository.SigningRun(id, sessionId, ct);
             if (prior is not null)
             {
@@ -158,7 +158,7 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
     public Task<PaymentSigningStatus> RetryInvitation(Actor actor, Guid id, Guid sessionId, CancellationToken ct) =>
         repository.WithLock(id, async statement =>
         {
-            await RequireAccounting(actor, statement.CreatedBy, ct);
+            await RequireCreator(actor, statement.CreatedBy, ct);
             var run = await RequireRun(id, sessionId, ct);
             RequireRunning(statement, run);
             await RequireSnapshot(id, run, ct);
@@ -362,10 +362,10 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
                 "Phiên ký bảng thanh toán đã kết thúc. Vui lòng kiểm tra lý do.", now);
     }
 
-    private async Task RequireAccounting(Actor actor, Guid? createdBy, CancellationToken ct)
+    private async Task RequireCreator(Actor actor, Guid? createdBy, CancellationToken ct)
     {
         if (actor.Role is not ("Accountant" or "AccountingManager") ||
-            (actor.Role == "AccountingManager" && createdBy != actor.Id) ||
+            createdBy != actor.Id ||
             !await repository.HasPermission(actor.Id, "payments.view", ct))
             throw new BusinessException("FORBIDDEN", 403);
     }

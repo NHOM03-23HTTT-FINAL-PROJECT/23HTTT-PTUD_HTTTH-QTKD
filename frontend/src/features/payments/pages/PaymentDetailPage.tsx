@@ -88,7 +88,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const canCreatePayments = can('payments.create');
   const role = user?.primaryRole.code;
   const canSendSigning = data.status === 'Approved' && can('payments.view') &&
-    (role === 'NV_KTOAN' || (role === 'TP_KTOAN' && user?.id === data.createdById));
+    (role === 'NV_KTOAN' || role === 'TP_KTOAN') && user?.id === data.createdById;
   const submitBlockers = data.approval?.submitBlockers ?? [];
   // Thiếu người xử lý bước đầu (KTT / ứng viên kế toán / lãnh đạo BGD) được giải thích trong bản xem trước (04.2).
   const submitBlockedByChecks = !!data.approval && !data.approval.canSubmit &&
