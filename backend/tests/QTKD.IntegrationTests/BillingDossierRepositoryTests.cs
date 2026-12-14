@@ -81,6 +81,7 @@ public sealed class BillingDossierRepositoryTests : IDisposable
             PerformedAt = new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc), ConfirmationStatus = confirmation, AreaNameSnapshot = "Kho A" });
 
     private Actor Accountant => new(accountant, "Accountant", Guid.NewGuid(), "Kế toán");
+    private static Actor As(string role) => new(Guid.NewGuid(), role, Guid.NewGuid(), role);
 
     [Fact]
     public async Task Lists_suspended_customers_only()
@@ -102,7 +103,8 @@ public sealed class BillingDossierRepositoryTests : IDisposable
         Assert.Equal("phieu.pdf", line.Files.Single().Name);
         Assert.Empty(line.StatementStatuses);
         Assert.Equal(new[] { PaymentStatus.Approved }, lines.Single(l => l.Id == billed).StatementStatuses);
-        Assert.Equal((PaymentStatus.Approved, "HD-1"), (await new BillingDossierRepository(db).StatementsAsync(customer, default)) is [var s] ? (s.Status, s.ContractCode) : default);
+        Assert.Equal((PaymentStatus.Approved, "HD-1"), (await new BillingDossierRepository(db).StatementsAsync(As("AccountingManager"), customer, default)) is [var s] ? (s.Status, s.ContractCode) : default);
+        Assert.Empty(await new BillingDossierRepository(db).StatementsAsync(As("SystemAdmin"), customer, default));
     }
 
     [Fact]

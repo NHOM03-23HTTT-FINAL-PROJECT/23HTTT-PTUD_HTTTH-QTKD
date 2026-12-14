@@ -23,7 +23,7 @@ public sealed class BillingDossierServiceTests
             ? new(Guid.Empty, "KH-001", "Alpha", Status, 1, Status == "Suspended" ? SuspendedAt : null, "Công nợ", "HD-001: Tiếp tục", Metadata)
             : null);
         public Task<DossierLine[]> LinesAsync(Guid customer, int suspensionNo, CancellationToken ct) => Task.FromResult(Lines);
-        public Task<DossierStatement[]> StatementsAsync(Guid customer, CancellationToken ct) => Task.FromResult(Statements);
+        public Task<DossierStatement[]> StatementsAsync(Actor actor, Guid customer, CancellationToken ct) => Task.FromResult(Statements);
         public Task MarkAsync(Actor actor, Guid customer, int suspensionNo, Guid line, string mark, string? note, CancellationToken ct)
         { Marked = (line, mark, note); return Task.CompletedTask; }
     }
@@ -47,6 +47,19 @@ public sealed class BillingDossierServiceTests
         Assert.Equal(403, (await Fails(() => service.Customers(As(role), default))).Status);
         Assert.Equal(403, (await Fails(() => service.Get(As(role), "KH-001", default))).Status);
         Assert.Equal(403, (await Fails(() => service.Mark(As(role), "KH-001", Guid.NewGuid(), new(BillingDossierService.MatchesPlan, null), default))).Status);
+    }
+
+    [Fact]
+    public async Task Chief_accountant_reads_and_marks()
+    {
+        var line = Line(SuspendedAt.AddDays(2));
+        var repository = new Repository { Lines = [line] };
+        var service = new BillingDossierService(repository);
+        var chief = As("AccountingManager");
+        Assert.Single(await service.Customers(chief, default));
+        Assert.Equal(new[] { line.Id }, (await service.Get(chief, "KH-001", default)).AfterSuspension.Select(l => l.Id));
+        await service.Mark(chief, "KH-001", line.Id, new(BillingDossierService.MatchesPlan, null), default);
+        Assert.Equal((line.Id, BillingDossierService.MatchesPlan, (string?)null), repository.Marked);
     }
 
     [Fact]

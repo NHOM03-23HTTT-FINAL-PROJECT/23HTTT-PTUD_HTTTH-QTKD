@@ -24,7 +24,8 @@ public interface IBillingDossierRepository
 
     /// <summary>Confirmed lines of the customer's contracts in confirmed or locked periods; marks are those of the given suspension.</summary>
     Task<DossierLine[]> LinesAsync(Guid customer, int suspensionNo, CancellationToken ct);
-    Task<DossierStatement[]> StatementsAsync(Guid customer, CancellationToken ct);
+    /// <summary>Statements of the customer's contracts within the actor's payment access scope.</summary>
+    Task<DossierStatement[]> StatementsAsync(Actor actor, Guid customer, CancellationToken ct);
 
     /// <summary>Records or replaces the mark of a line for the suspension and audits it.</summary>
     Task MarkAsync(Actor actor, Guid customer, int suspensionNo, Guid line, string mark, string? note, CancellationToken ct);

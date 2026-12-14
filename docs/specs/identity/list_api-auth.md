@@ -12,7 +12,7 @@ Tiền tố /api/v1. Hợp đồng theo ADR 0001–0003, được chốt Phase 0
 - Body lỗi: code, traceId; remainingAttempts/lockedUntil chỉ có khi phù hợp. Không trả lỗi SQL hoặc nội dung secret.
 - Cookie __Host-qtkd-refresh: HttpOnly, Secure, SameSite=Strict, Path=/, không Domain. Secret không trả trong JSON.
 - Login/refresh/logout/change-password yêu cầu Origin trong Cors:Origins và X-QTKD-CSRF: 1. Body JSON. Server giới hạn auth 30 request/phút/IP, không hàng đợi; vượt trả 429.
-- Chỉ thêm permission đã có trong catalog. Role catalog tám mã cố định. QTHT không có wildcard bỏ qua scope/assignee.
+- Chỉ thêm permission đã có trong catalog. Role catalog mười một mã cố định. QTHT không có wildcard bỏ qua scope/assignee.
 - API không tự migrate/seed. OpenAPI JSON và Swagger UI có trong môi trường `Development`, xem [hướng dẫn Swagger và SMTP](../../../backend/README.md#swagger-và-email-otp).
 
 ## Xác thực và phiên
@@ -86,8 +86,12 @@ Lookup department/role cho màn quản trị hiện dành cho QTHT có bộ quy�
 | Accountant | NV_KTOAN | KTOAN |
 | AccountingManager | TP_KTOAN | KTOAN |
 | LegalStaff | NV_PC | PC |
+| LegalManager | TP_PC | PC |
 | BoardMember | GD | BGD |
+| BoardChair | TGD | BGD |
 | SystemAdmin | QTHT | QTHT |
+
+Trong phòng `BGD`, `BoardMember` (`GD`) là Phó Giám đốc và `BoardChair` (`TGD`) là Tổng Giám đốc; hai vai trò tách biệt, không gộp.
 
 Quyền khởi tạo được cấp qua các migration Identity và nghiệp vụ. Đối chiếu dữ liệu mẫu trong `demo-seed.json` với các migration liên quan.
 Sau khi admin thay grants, DB là nguồn quyền; chạy seed không tự phục hồi quyền đã gỡ.

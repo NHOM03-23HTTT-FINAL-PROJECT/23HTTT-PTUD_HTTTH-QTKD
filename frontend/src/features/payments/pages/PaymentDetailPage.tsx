@@ -33,7 +33,7 @@ import {
 import { PaymentSubmitDialog } from '../components/PaymentSubmitDialog';
 import { PaymentAssignmentDialog, PaymentSendSigningDialog } from '../components/PaymentWorkflowActions';
 import type { PaymentApprovalReconciliationSummary, PaymentDetail, PaymentStatus, PaymentVolumeResult } from '../types/payment';
-import { paymentError } from '../utils/paymentFormat';
+import { paymentError, paymentStepDepartment, SUBMIT_ROUTE_BLOCKER_CODES } from '../utils/paymentFormat';
 import { RevisionHistory } from './PaymentRevisionPage';
 
 const REVISABLE: PaymentStatus[] = ['Submitted', 'Approved', 'Signing', 'Signed', 'Issued'];
@@ -90,21 +90,20 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const canSendSigning = data.status === 'Approved' && can('payments.view') &&
     (role === 'NV_KTOAN' || (role === 'TP_KTOAN' && user?.id === data.createdById));
   const submitBlockers = data.approval?.submitBlockers ?? [];
-  // Thiếu Kế toán trưởng được giải thích trong bản xem trước (04.2).
+  // Thiếu người xử lý bước đầu (KTT / ứng viên kế toán / lãnh đạo BGD) được giải thích trong bản xem trước (04.2).
   const submitBlockedByChecks = !!data.approval && !data.approval.canSubmit &&
-    (submitBlockers.length === 0 || submitBlockers.some((blocker) => blocker.code !== 'NO_ACCOUNTING_MANAGER'));
+    (submitBlockers.length === 0 || submitBlockers.some((blocker) => !SUBMIT_ROUTE_BLOCKER_CODES.has(blocker.code)));
   const latestRound = data.approval?.rounds[0];
 
   const isBoardUser = user?.roles.some((r) => r === 'GD' || r === 'TGD') ?? false;
-  const activeStep = latestRound?.steps.find((s) => s.state === 'InProgress');
-  const step1 = latestRound?.steps.find((s) => s.order === 1);
-  const step2 = latestRound?.steps.find((s) => s.order === 2);
+  const activeStep = latestRound?.steps.find((s) => s.state === 'InProgress' || s.state === 'WaitingAssignment');
+  const activeDept = activeStep ? paymentStepDepartment(activeStep) : null;
 
-  // Read-only approver view (Frame 05.5): Board viewing before Step 1 completes, or another non-assignee approver
+  // Read-only approver view (Frame 05.5): Board viewing while accounting step is still active, or any non-assignee viewing an assigned step
   const isReadOnlyApproverView =
     data.status === 'Submitted' &&
     !data.approval?.canDecide &&
-    ((isBoardUser && (step1?.state !== 'Approved' || (step2?.state === 'InProgress' && step2.assigneeId !== user?.id))) ||
+    ((isBoardUser && (activeDept === 'KTOAN' || (activeDept === 'BGD' && !!activeStep?.assigneeId && activeStep.assigneeId !== user?.id))) ||
       (!isCreator && !!activeStep?.assigneeId && activeStep.assigneeId !== user?.id));
   const volume = data.reconciliation.volume;
   const assignmentOpen = data.approval?.canAssign && searchParams.get(PAYMENT_ASSIGNMENT_QUERY) === '1';
@@ -476,9 +475,14 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           onSubmitted={(updated, roundNo) => {
             setSubmitOpen(false);
             setData(updated);
+            const latestSteps = updated.approval?.rounds[0]?.steps ?? [];
+            const firstStep = latestSteps[0];
+            const isDirectBoardFirstStep = paymentStepDepartment(firstStep) === 'BGD';
             showToast({
               title: roundNo > 1 ? `Đã trình lại ${data.code}` : `Đã trình duyệt ${data.code}`,
-              description: `Đã khởi tạo Lượt duyệt #${roundNo} và gửi thông báo Kế toán trưởng phân công bước đầu (SYS-PAY-16).`,
+              description: isDirectBoardFirstStep
+                ? `Đã khởi tạo Lượt duyệt #${roundNo} (${latestSteps.length} bước) và chuyển thẳng bước ${firstStep?.name ?? 'Ký duyệt'} tới ${firstStep?.assigneeName ?? 'Ban Giám đốc'}.`
+                : `Đã khởi tạo Lượt duyệt #${roundNo} (${latestSteps.length} bước) và gửi thông báo Kế toán trưởng phân công bước đầu (SYS-PAY-16).`,
             });
           }}
         />
@@ -507,7 +511,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
 function computeHeaderSubtitle(data: PaymentDetail, periodText: string) {
   const round = data.approval?.rounds[0];
   if (data.status === 'Submitted' && data.approval?.canDecide && round && data.approval.currentStepOrder) {
-    return `${data.contractCode} · Kỳ ${periodText} · Lập bởi ${data.createdBy} · Lượt duyệt #${round.no} · bước ${data.approval.currentStepOrder}/2 giao bạn`;
+    return `${data.contractCode} · Kỳ ${periodText} · Lập bởi ${data.createdBy} · Lượt duyệt #${round.no} · bước ${data.approval.currentStepOrder}/${round.steps.length} giao bạn`;
   }
   if (data.originalStatement) {
     return `${data.contractCode} · Kỳ ${periodText} (Bảng điều chỉnh cho ${data.originalStatement.code}) · Lập bởi ${data.createdBy}`;
@@ -578,18 +582,17 @@ function PaymentInfoRow({
   }
 
   const decidedCount = latestRound.steps.filter((s) => s.decision !== null).length;
-  const currentStepOrder = statement.approval?.currentStepOrder;
   const canShowDecisionContext =
     statement.status === 'Submitted' &&
     statement.approval?.canDecide &&
     statement.approval.decisionWarnings.length === 0;
 
   // Frames 05.2, 05.3: reviewer context, then the source and reconciliation behind the service lines.
-  if (canShowDecisionContext && statement.approvalReconciliation && (currentStepOrder === 1 || currentStepOrder === 2)) {
+  if (canShowDecisionContext && statement.approvalReconciliation) {
     return (
       <div className="pay-review-context">
         <div className="pay-columns">
-          {currentStepOrder === 1 ? (
+          {decidedCount === 0 ? (
             <PaymentSubmissionNoteCard round={latestRound} />
           ) : (
             <PaymentOpinionsCard statement={statement} includeSubmissionNote />
@@ -605,7 +608,7 @@ function PaymentInfoRow({
   }
 
   // Frame 05.9: warning pauses approval; retain the compact reconciliation context.
-  if (statement.status === 'Submitted' && statement.approval?.canDecide && currentStepOrder === 1 && statement.approvalReconciliation) {
+  if (statement.status === 'Submitted' && statement.approval?.canDecide && statement.approvalReconciliation) {
     return (
       <div className="pay-columns">
         <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} compact />

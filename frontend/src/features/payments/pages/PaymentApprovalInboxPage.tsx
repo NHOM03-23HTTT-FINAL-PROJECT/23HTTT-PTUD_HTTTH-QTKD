@@ -14,7 +14,7 @@ import { formatDateTime } from '@/utils/format';
 import { paymentsApi } from '../api/paymentsApi';
 import { PaymentCard, PaymentStatusBadge } from '../components/PaymentParts';
 import type { PaymentApprovalInboxItem } from '../types/payment';
-import { formatMoney, PAYMENT_DECISION_LABEL, PAYMENT_STATUS } from '../utils/paymentFormat';
+import { formatMoney, PAYMENT_DECISION_LABEL, PAYMENT_STATUS, paymentStepDepartment } from '../utils/paymentFormat';
 import '@/features/customers/pages/CustomerRecords.css';
 
 /**
@@ -73,7 +73,10 @@ export function PaymentApprovalInboxPage({ embedded = false }: { embedded?: bool
       key: 'step',
       header: 'Bước',
       width: 170,
-      render: (row) => row.stepOrder === 1 ? 'Kế toán' : 'Ban Giám đốc',
+      render: (row) => {
+        const dept = paymentStepDepartment({ department: row.stepDepartment, name: row.stepName });
+        return dept === 'KTOAN' ? `Kế toán · ${row.stepName}` : `Ban Giám đốc · ${row.stepName}`;
+      },
     },
     ...(done
       ? [

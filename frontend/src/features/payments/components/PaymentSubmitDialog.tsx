@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { ApiError } from '@/features/contracts/api/contractHttp';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { newPaymentIdempotencyKey, paymentsApi } from '../api/paymentsApi';
-import type { PaymentDetail, PaymentSubmitPreview } from '../types/payment';
-import { formatMoney, paymentError } from '../utils/paymentFormat';
+import type { PaymentDetail, PaymentSubmitPreview, PaymentSubmitRouteStep } from '../types/payment';
+import { formatMoney, paymentError, SUBMIT_ROUTE_BLOCKER_CODES } from '../utils/paymentFormat';
 
 type PaymentSubmitDialogProps = {
   statement: PaymentDetail;
@@ -17,8 +18,9 @@ type PaymentSubmitDialogProps = {
 
 /**
  * SYS-PAY-04 · Hộp thoại xác nhận trình duyệt bảng thanh toán (Frames 04.1, 04.2, 04.4).
- * Hiển thị tuyến cố định 2 bước (Duyệt kế toán -> Phê duyệt), chặn trình khi thiếu Kế toán trưởng hoạt động (E7.1)
- * hoặc vi phạm điều kiện nguồn/đối soát (E4).
+ * Hiển thị tuyến duyệt theo vai trò người lập và giá trị hợp đồng (1, 2 hoặc 3 bước:
+ * < 2 tỷ Phó Giám đốc ký duyệt; >= 2 tỷ Phó Giám đốc duyệt trước rồi lên Tổng Giám đốc ký duyệt);
+ * chặn trình khi thiếu nhân sự hợp lệ (E7.1) hoặc vi phạm điều kiện nguồn/đối soát (E4).
  */
 export function PaymentSubmitDialog({ statement, onClose, onSubmitted }: PaymentSubmitDialogProps) {
   const [preview, setPreview] = useState<PaymentSubmitPreview | null>(null);
@@ -27,37 +29,64 @@ export function PaymentSubmitDialog({ statement, onClose, onSubmitted }: Payment
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [idemKey] = useState(() => newPaymentIdempotencyKey());
+  const [idemKey, setIdemKey] = useState(() => newPaymentIdempotencyKey());
+
+  const loadPreview = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const res = await paymentsApi.submitPreview(statement.code);
+      setPreview(res);
+    } catch (err) {
+      setPreview(null);
+      setLoadError(paymentError(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [statement.code]);
 
   useEffect(() => {
-    let cancelled = false;
+    let active = true;
     setLoading(true);
     setLoadError('');
     paymentsApi
       .submitPreview(statement.code)
       .then((res) => {
-        if (!cancelled) setPreview(res);
+        if (active) setPreview(res);
       })
       .catch((err) => {
-        if (!cancelled) setLoadError(paymentError(err));
+        if (active) setLoadError(paymentError(err));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (active) setLoading(false);
       });
     return () => {
-      cancelled = true;
+      active = false;
     };
   }, [statement.code]);
 
   async function handleConfirm() {
-    if (!preview?.canSubmit || submitting) return;
+    if (!preview?.canSubmit || loading || loadError || submitting) return;
     setSubmitting(true);
     setSubmitError('');
     try {
-      const outcome = await paymentsApi.submit(statement.code, preview.version, note.trim() || null, idemKey);
+      const outcome = await paymentsApi.submit(
+        statement.code,
+        preview.version,
+        note.trim() || null,
+        idemKey,
+        {
+          expectedRouteKey: preview.routeKey ?? null,
+          expectedTargetBoardRole: preview.targetBoardRole ?? null,
+        },
+      );
       onSubmitted(outcome.statement, outcome.roundNo);
     } catch (failure) {
       setSubmitError(paymentError(failure));
+      if (failure instanceof ApiError && (failure.code === 'ROUTE_CHANGED' || failure.code === 'VERSION_MISMATCH')) {
+        setIdemKey(newPaymentIdempotencyKey());
+        void loadPreview();
+      }
     } finally {
       setSubmitting(false);
     }
@@ -65,19 +94,39 @@ export function PaymentSubmitDialog({ statement, onClose, onSubmitted }: Payment
 
   const nextRoundNo = preview?.nextRoundNo ?? (statement.approval?.rounds.length ?? 0) + 1;
   const isResubmit = preview?.isResubmit ?? nextRoundNo > 1;
-  const missingManager = preview?.blockers.some((b) => b.code === 'NO_ACCOUNTING_MANAGER') ?? false;
-  const canConfirm = !!preview && preview.canSubmit && !loading && !submitting;
+  const routeSteps: PaymentSubmitRouteStep[] = preview?.steps ?? [];
+  const stepCount = routeSteps.length > 0
+    ? routeSteps.length
+    : preview?.routeType === 'one-step'
+      ? 1
+      : preview?.routeType === 'three-step'
+        ? 3
+        : 2;
+  const missingFirstStepActor = preview?.blockers.some((b) => SUBMIT_ROUTE_BLOCKER_CODES.has(b.code)) ?? false;
+  const canConfirm = !!preview && preview.canSubmit && !loading && !loadError && !submitting;
 
   const dialogTitle = isResubmit
     ? `Trình lại ${statement.code} · Lượt duyệt #${nextRoundNo}`
     : `Trình duyệt ${statement.code}`;
+
+  const routeSummaryText = routeSteps.length > 0
+    ? routeSteps.map((s) => s.name).join(' → ')
+    : stepCount === 1
+      ? 'Ký duyệt (Phó Giám đốc)'
+      : stepCount === 3
+        ? 'Duyệt kế toán → Duyệt Phó Giám đốc → Ký duyệt (Tổng Giám đốc)'
+        : 'Duyệt kế toán → Ký duyệt (Phó Giám đốc)';
+  const stepCountText = `Tuyến ${stepCount} bước`;
+  const contractValueText = typeof preview?.contractValue === 'number'
+    ? ` · Giá trị HĐ: ${formatMoney(preview.contractValue)} ₫`
+    : '';
 
   return (
     <Dialog
       title={dialogTitle}
       className="pay-dialog--figma"
       hideCloseButton
-      tone={missingManager ? 'danger' : 'info'}
+      tone={missingFirstStepActor ? 'danger' : 'info'}
       width={640}
       initialFocus="first"
       onClose={() => {
@@ -119,8 +168,8 @@ export function PaymentSubmitDialog({ statement, onClose, onSubmitted }: Payment
           <Alert
             tone="danger"
             title={
-              missingManager
-                ? 'Chưa có người có quyền phân công bước đầu (E7.1)'
+              missingFirstStepActor
+                ? 'Chưa có người xử lý hợp lệ cho bước đầu (E7.1)'
                 : 'Chưa đủ điều kiện trình duyệt bảng thanh toán'
             }
           >
@@ -133,43 +182,56 @@ export function PaymentSubmitDialog({ statement, onClose, onSubmitted }: Payment
             <h3>Tuyến duyệt áp dụng cho lần trình này</h3>
             <p>
               {isResubmit
-                ? `Tuyến cố định 2 bước · Lượt duyệt #${nextRoundNo} (tạo mới độc lập Lượt #${nextRoundNo - 1})`
-                : missingManager
-                  ? 'Tuyến cố định 2 bước · Duyệt kế toán → Phê duyệt'
-                  : `Tuyến cố định 2 bước · Lượt duyệt #${nextRoundNo} (Duyệt kế toán → Phê duyệt)`}
+                ? `${stepCountText} (${routeSummaryText})${contractValueText} · Lượt duyệt #${nextRoundNo} (tạo mới độc lập Lượt #${nextRoundNo - 1})`
+                : missingFirstStepActor
+                  ? `${stepCountText} · ${routeSummaryText}${contractValueText}`
+                  : `${stepCountText} · Lượt duyệt #${nextRoundNo} (${routeSummaryText})${contractValueText}`}
             </p>
           </div>
-          <ol className="pay-route-list">
-            <li className="pay-route-item">
-              <div className="pay-route-item__main">
-                <span className="pay-route-item__index">1</span>
-                <div>
-                  <p className="pay-route-item__title">Duyệt kế toán (Phòng Kế toán)</p>
-                  <p className="pay-route-item__sub">
-                    {missingManager
-                      ? 'Không tìm thấy Kế toán trưởng hoạt động'
-                      : 'Chờ Kế toán trưởng phân công sau khi trình (SYS-PAY-16)'}
-                  </p>
-                </div>
-              </div>
-              <StatusBadge
-                label={missingManager ? 'Thiếu người phân công' : 'Chờ phân công'}
-                tone={missingManager ? 'danger' : 'warning'}
-              />
-            </li>
-            <li className="pay-route-item">
-              <div className="pay-route-item__main">
-                <span className="pay-route-item__index">2</span>
-                <div>
-                  <p className="pay-route-item__title">Phê duyệt (Ban Giám đốc)</p>
-                  <p className="pay-route-item__sub">
-                    {missingManager ? 'Chờ phân công sau bước 1' : 'Chờ Giám đốc phân công sau khi bước 1 hoàn tất'}
-                  </p>
-                </div>
-              </div>
-              <StatusBadge label="Chưa đến lượt" tone="neutral" />
-            </li>
-          </ol>
+          {routeSteps.length > 0 && (
+            <ol className="pay-route-list">
+              {routeSteps.map((step, idx) => {
+                const isFirst = idx === 0;
+                const deptLabel = step.department === 'KTOAN' ? 'Phòng Kế toán' : 'Ban Giám đốc';
+                const stepDescription =
+                  step.mode === 'AssignByManager'
+                    ? step.ready
+                      ? `Chờ Kế toán trưởng${step.recipientName ? ` (${step.recipientName})` : ''} phân công hoặc tự nhận sau khi trình (SYS-PAY-16)`
+                      : !preview?.accountingManagerName
+                        ? 'Không tìm thấy Kế toán trưởng hoạt động'
+                        : 'Chưa có nhân sự Phòng Kế toán đủ điều kiện duyệt'
+                    : isFirst
+                      ? step.ready
+                        ? `Chuyển thẳng ngay khi trình tới ${step.targetRoleLabel}${step.recipientName ? ` – ${step.recipientName}` : ''}`
+                        : `Chưa có ${step.targetRoleLabel} đang hoạt động và đủ quyền`
+                      : `Chuyển thẳng tới ${step.targetRoleLabel}${step.recipientName ? ` – ${step.recipientName}` : ''} sau khi bước ${step.order - 1} được duyệt`;
+
+                const badge =
+                  isFirst && !step.ready
+                    ? { label: 'Thiếu người xử lý', tone: 'danger' as const }
+                    : isFirst && step.mode === 'AssignByManager'
+                      ? { label: 'Chờ phân công', tone: 'warning' as const }
+                      : isFirst
+                        ? { label: step.requiresSignature ? 'Ký duyệt cuối' : 'Chuyển thẳng', tone: 'info' as const }
+                        : step.requiresSignature
+                          ? { label: 'Ký duyệt cuối', tone: 'neutral' as const }
+                          : { label: 'Chưa đến lượt', tone: 'neutral' as const };
+
+                return (
+                  <li key={step.order} className="pay-route-item">
+                    <div className="pay-route-item__main">
+                      <span className="pay-route-item__index">{step.order}</span>
+                      <div>
+                        <p className="pay-route-item__title">{step.name} ({deptLabel})</p>
+                        <p className="pay-route-item__sub">{stepDescription}</p>
+                      </div>
+                    </div>
+                    <StatusBadge label={badge.label} tone={badge.tone} />
+                  </li>
+                );
+              })}
+            </ol>
+          )}
         </section>
 
         <TextAreaField
