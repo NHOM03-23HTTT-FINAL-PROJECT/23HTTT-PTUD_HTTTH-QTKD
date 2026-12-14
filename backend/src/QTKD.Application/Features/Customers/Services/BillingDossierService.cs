@@ -25,7 +25,7 @@ public sealed class BillingDossierService(IBillingDossierRepository repository)
         var customer = await Suspended(code, ct);
         var lines = Unbilled(await repository.LinesAsync(customer.Id, customer.SuspensionNo, ct));
         var suspendedAt = customer.SuspendedAt!.Value;
-        var statements = await repository.StatementsAsync(customer.Id, ct);
+        var statements = await repository.StatementsAsync(actor, customer.Id, ct);
         return new(customer.Id, customer.Code, customer.Name, suspendedAt, customer.Reason, customer.FollowUpPlan, Plan(customer.ReviewMetadata),
             lines.Where(l => !After(l, suspendedAt)).Select(l => Line(l, false)).ToArray(),
             lines.Where(l => After(l, suspendedAt)).Select(l => Line(l, true)).ToArray(),
@@ -74,7 +74,7 @@ public sealed class BillingDossierService(IBillingDossierRepository repository)
 
     private static void RequireAccountant(Actor actor)
     {
-        if (actor.Role != "Accountant") throw new BusinessException("FORBIDDEN", 403);
+        if (actor.Role is not ("Accountant" or "AccountingManager")) throw new BusinessException("FORBIDDEN", 403);
     }
 
     private static BillingPlanItem[] Plan(string? metadata)

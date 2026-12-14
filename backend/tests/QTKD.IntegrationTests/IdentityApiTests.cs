@@ -135,6 +135,36 @@ public sealed class IdentityApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Chief_accountant_account_is_created_in_accounting_only_and_can_be_suspended_and_reactivated()
+    {
+        using var client = await factory.Client(); await Login(client);
+        var departments = await client.GetFromJsonAsync<JsonElement>("/api/v1/departments");
+        var accounting = departments.EnumerateArray().Single(d => d.GetProperty("code").GetString() == "KTOAN").GetProperty("departmentId").GetGuid();
+        object Account(Guid department) => new
+        {
+            username = factory.Prefix + ".chief", email = factory.Prefix + ".chief@example.invalid", fullName = "Chief Accountant Test",
+            departmentId = department, role = "TP_KTOAN", password = factory.Password
+        };
+
+        using var wrongDepartment = await client.PostAsJsonAsync("/api/v1/users", Account(factory.SalesDepartment));
+        Assert.Equal(HttpStatusCode.BadRequest, wrongDepartment.StatusCode);
+        Assert.Equal("INVALID_ROLE_DEPARTMENT", (await wrongDepartment.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        using var created = await client.PostAsJsonAsync("/api/v1/users", Account(accounting));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var user = await created.Content.ReadFromJsonAsync<JsonElement>();
+        var id = user.GetProperty("id").GetGuid();
+        Assert.Equal("TP_KTOAN", user.GetProperty("roles").EnumerateArray().Single().GetString());
+
+        using var suspended = await client.PostAsJsonAsync($"/api/v1/users/{id}/suspend", new { reason = "Nghỉ phép dài hạn" });
+        Assert.Equal("Disabled", (await suspended.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+        using var reactivated = await client.PostAsJsonAsync($"/api/v1/users/{id}/reactivate",
+            new { reason = "Quay lại làm việc", departmentId = accounting, role = "TP_KTOAN" });
+        var active = await reactivated.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(("Active", "TP_KTOAN"), (active.GetProperty("status").GetString(), active.GetProperty("roles").EnumerateArray().Single().GetString()));
+    }
+
+    [Fact]
     public async Task Administration_writes_require_csrf_and_a_trusted_origin()
     {
         using var client = await factory.Client();
