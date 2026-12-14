@@ -27,7 +27,7 @@ public partial class ContractRepository
         return entity;
     }
 
-    public async Task<string> SaveDraftAsync(Guid? id, Actor actor, ContractDraft draft, decimal value, string customerSnapshot, CancellationToken ct)
+    public async Task<string> SaveDraftAsync(Guid? id, Actor actor, ContractDraft draft, string customerSnapshot, CancellationToken ct)
     {
         var customerId = await db.Set<Customer>().Where(c => c.CustomerCode == draft.CustomerCode).Select(c => c.CustomerId).SingleAsync(ct);
         var entity = id is Guid existing ? await TrackedContract(existing, ct) : new Contract
@@ -45,7 +45,6 @@ public partial class ContractRepository
         entity.ContractType = draft.ContractType.Trim();
         entity.StartDate = DateOnly.ParseExact(draft.EffectiveFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         entity.EndDate = DateOnly.ParseExact(draft.EffectiveTo, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-        entity.ContractValue = value;
         entity.PaymentTerms = draft.PaymentTerm.Trim();
         entity.Content = draft.Content.Trim();
         entity.SourceMode = draft.SourceMode;

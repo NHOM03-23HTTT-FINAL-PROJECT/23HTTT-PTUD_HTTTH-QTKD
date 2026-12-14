@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Pricing;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Notifications;
 using QTKD.Domain.Identity;
@@ -23,10 +24,23 @@ namespace QTKD.Infrastructure.Repositories;
 /// <summary>Submission checks and writes: pending cancellation, inactive areas, sales reviewer, first approval round, notice and audit.</summary>
 public partial class ContractRepository
 {
-    public Task<bool> HasPriceListAsync(Guid contractId, CancellationToken ct) =>
-        db.Set<PriceList>().AnyAsync(price => price.ContractId == contractId &&
+    public Task<bool> HasPriceListAsync(Guid contractId, CancellationToken ct) => LivePriceLists(contractId).AnyAsync(ct);
+
+    public async Task<IReadOnlyList<string>> UnconfirmedPriceListsAsync(Guid contractId, CancellationToken ct)
+    {
+        var lists = await LivePriceLists(contractId).OrderBy(p => p.PriceListCode)
+            .Select(p => new { p.PriceListId, p.PriceListCode, p.Version }).ToListAsync(ct);
+        var activity = await new PriceListRepository(db, clock ?? TimeProvider.System).ActivityAsync(lists.Select(p => p.PriceListId).ToList(), ct);
+        return lists.Where(p => PriceConfirmation.Compute(p.Version,
+                activity.Sends.Where(s => s.PriceListId == p.PriceListId),
+                activity.Responses.Where(r => r.PriceListId == p.PriceListId)) != ConfirmationState.Agreed)
+            .Select(p => p.PriceListCode).ToList();
+    }
+
+    private IQueryable<PriceList> LivePriceLists(Guid contractId) =>
+        ContractPriceBundle.Of(db, contractId).AsNoTracking().Where(price =>
             price.Status != PriceListStatus.Cancelled && price.Status != PriceListStatus.Rejected &&
-            price.Status != PriceListStatus.Expired && price.Status != PriceListStatus.Superseded, ct);
+            price.Status != PriceListStatus.Expired && price.Status != PriceListStatus.Superseded);
 
     public Task<bool> HasPendingCancellationAsync(Guid contractId, CancellationToken ct) =>
         CancellationRequests.AnyAsync(r => r.ContractId == contractId && (r.Status == "pending-sales" || r.Status == "pending-board"), ct);
@@ -97,6 +111,11 @@ public partial class ContractRepository
     public async Task<int> StartRoundAsync(Guid contractId, Guid submittedBy, Guid reviewerId, CancellationToken ct)
     {
         var contract = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == contractId, ct);
+        if (contract.DocumentType == ContractDocumentType.Contract && await ContractPriceBundle.ValueAsync(db, contractId, ct) is decimal priced)
+        {
+            contract.ContractValue = priced;
+            await db.Contracts.Where(c => c.ContractId == contractId).ExecuteUpdateAsync(s => s.SetProperty(c => c.ContractValue, priced), ct);
+        }
         var items = await Items.Where(i => i.ContractId == contractId).OrderBy(i => i.ItemId).ToListAsync(ct);
         var no = (await Rounds.Where(r => r.ContractId == contractId).MaxAsync(r => (int?)r.RoundNo, ct) ?? 0) + 1;
 
@@ -129,6 +148,8 @@ public partial class ContractRepository
                 ["stages"] = new JsonArray("SalesManager", "LegalStaff", "BoardMember")
             }
         };
+        if (contract.DocumentType is ContractDocumentType.Contract or ContractDocumentType.Appendix)
+            snapshot["priceLists"] = await ContractPriceBundle.SubmitAsync(db, contractId, ct);
 
         var roundId = Guid.NewGuid();
         db.Add(new ApprovalRound

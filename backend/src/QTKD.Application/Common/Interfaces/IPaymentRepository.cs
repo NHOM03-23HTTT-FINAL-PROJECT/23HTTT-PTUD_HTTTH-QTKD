@@ -4,6 +4,7 @@ using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
 using QTKD.Domain.Signatures;
 
 namespace QTKD.Application.Common.Interfaces;
@@ -86,6 +87,12 @@ public interface IPaymentRepository
     Task<PaymentDepartmentManager?> ActiveDepartmentManagerAsync(string departmentCode, CancellationToken ct) =>
         Task.FromResult<PaymentDepartmentManager?>(null);
 
+    /// <summary>Active eligible Board approver of the exact requested role (BoardChair or BoardMember), excluding creator and submitter.</summary>
+    Task<PaymentBoardApprover?> ActiveBoardApproverAsync(UserRole targetRole, Guid excludeCreatorId, Guid excludeSubmitterId, CancellationToken ct);
+
+    /// <summary>True when at least one active KTOAN reviewer (excluding creator and submitter) has approvals.approve and payments.view.</summary>
+    Task<bool> HasEligibleAccountingReviewerAsync(Guid excludeCreatorId, Guid excludeSubmitterId, CancellationToken ct);
+
     /// <summary>Approval tasks assigned to <paramref name="actorId"/> (done=false for pending, done=true for processed).</summary>
     Task<PaymentApprovalInboxPage> ApprovalInboxAsync(Guid actorId, bool done, CancellationToken ct) =>
         Task.FromResult(new PaymentApprovalInboxPage([], 0, 0));
@@ -133,6 +140,8 @@ public sealed record PaymentNotice(Guid Recipient, Guid ContractId, string Key, 
 
 public sealed record PaymentDepartmentManager(Guid Id, string Name, string DepartmentCode);
 
+public sealed record PaymentBoardApprover(Guid Id, string Name, UserRole Role);
+
 public sealed record PaymentSigningRecord(
     SigningSession Session,
     string CompanySignerName,
@@ -168,7 +177,7 @@ public sealed record PaymentSource(
     PaymentExisting? Issued);
 
 public sealed record PaymentContract(Guid Id, string Code, ContractStatus Status, DateOnly Start, DateOnly EffectiveEnd,
-    Guid OwnerId, PaymentCustomer Customer);
+    Guid OwnerId, PaymentCustomer Customer, decimal ContractValue);
 
 public sealed record PaymentCustomer(Guid Id, string Name, string TaxCode, string Address, string Representative, ActiveStatus Status,
     DateTime? StatusDecidedAt);

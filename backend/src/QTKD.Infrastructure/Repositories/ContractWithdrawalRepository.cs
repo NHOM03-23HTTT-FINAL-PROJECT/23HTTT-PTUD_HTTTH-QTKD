@@ -26,5 +26,6 @@ public sealed class ContractWithdrawalRepository(QtkdDbContext db, TimeProvider 
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Result, ApprovalResult.Withdrawn).SetProperty(x => x.EndedAt, clock.GetUtcNow().UtcDateTime)
                 .SetProperty(x => x.EndReason, "RequesterWithdrawal"), ct);
         await db.Contracts.Where(c => c.ContractId == contractId).ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, ContractStatus.Draft), ct);
+        await ContractPriceBundle.FollowAsync(db, contractId, ContractStatus.Draft, clock.GetUtcNow().UtcDateTime, ct);
     }
 }

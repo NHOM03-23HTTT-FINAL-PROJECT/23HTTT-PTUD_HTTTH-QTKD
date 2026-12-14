@@ -54,7 +54,7 @@ const SORTS = [
 type InboxRow = Pick<ApprovalInboxItem, 'code' | 'title' | 'customerName' | 'value' | 'status' | 'submittedAt' | 'assignedAt' | 'decidedAt' | 'decision' | 'previousStep'> & {
   reviewId?: string;
   detailCode?: string;
-  documentType?: 'contract' | 'appendix' | 'exit';
+  documentType?: 'contract' | 'appendix' | 'exit' | 'price';
   state?: 'pending-accept' | 'reviewing';
   areas: string[];
   comment?: string | null;
@@ -229,7 +229,7 @@ export function ApprovalInboxPage({ step, done = false, embedded = false, onCoun
   const reviewPath = (row: InboxRow) => row.detailCode ? documentDetailPath({ code: row.detailCode, documentType: row.documentType }) : approvalReviewPath(row.reviewId ?? row.code, step);
   let columns: Column<InboxRow>[] = [
     { key: 'code', header: 'Mã hồ sơ', width: 130, render: (row) => <Link to={reviewPath(row)} className="contract-list__code">{row.code}</Link> },
-    { key: 'type', header: 'Loại hồ sơ', width: 110, render: (row) => row.documentType === 'appendix' ? 'Phụ lục' : row.documentType === 'exit' ? 'Văn bản hủy ngang/chấm dứt' : 'Hợp đồng' },
+    { key: 'type', header: 'Loại hồ sơ', width: 110, render: (row) => row.documentType === 'appendix' ? 'Phụ lục' : row.documentType === 'exit' ? 'Văn bản hủy ngang/chấm dứt' : row.documentType === 'price' ? 'Bảng giá' : 'Hợp đồng' },
     { key: 'title', header: 'Hồ sơ · khách hàng', render: (row) => <span className="contract-list__stack"><span>{row.title}</span><small>{row.customerName} · {formatMoney(row.value)}</small></span> },
     { key: 'submitter', header: 'Người trình', width: 138, render: (row) => row.submittedByName || '—' },
     done

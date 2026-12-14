@@ -125,6 +125,21 @@ public sealed partial class PriceConfirmationServiceTests
         Assert.Empty(repo.Responses);
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Agreed_list_of_an_unapproved_contract_is_submitted_with_the_contract_not_on_its_own(bool withContract, bool canSubmit)
+    {
+        var (service, _, _) = Make(View() with { WithContract = withContract });
+        await service.Send(Staff, "BG-000001", Email(), default);
+        await service.Respond(Staff, "BG-000001", new() { Result = "Agreed", ResponseDate = Today() }, Doc(), "mail.pdf", 3, default);
+
+        var confirmation = System.Text.Json.JsonSerializer.SerializeToElement(await service.Get(Staff, "BG-000001", default)).GetProperty("confirmation");
+
+        Assert.Equal(("Agreed", canSubmit, withContract), (confirmation.GetProperty("state").GetString(),
+            confirmation.GetProperty("canSubmit").GetBoolean(), confirmation.GetProperty("withContract").GetBoolean()));
+    }
+
     [Fact]
     public async Task Agreed_response_with_document_is_saved_and_unlocks_submission()
     {
@@ -233,6 +248,10 @@ public sealed partial class PriceConfirmationServiceTests
         }
         public Task<PriceListResponse?> ResponseAsync(Guid priceListId, Guid responseId, CancellationToken ct) => Task.FromResult<PriceListResponse?>(null);
         public Task<PriceContract?> FindContractAsync(Actor actor, string contractCode, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PriceContractItem>> AppendixItemsAsync(Guid contractId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PriceAppendix?> FindAppendixAsync(Actor actor, string appendixCode, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PriceAppendix?> FindAppendixAsync(Actor actor, Guid appendixId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<string> CreateAppendixDraftAsync(Actor actor, PriceAppendix appendix, PriceListView source, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines, Func<Task> validate, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<PriceContractItem>> ContractItemsAsync(Guid contractId, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<PriceListView>> LiveListsAsync(Guid contractId, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<PriceListView>> ListAsync(Actor actor, CancellationToken ct) => Task.FromResult<IReadOnlyList<PriceListView>>([view]);

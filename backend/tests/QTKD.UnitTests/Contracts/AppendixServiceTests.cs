@@ -68,6 +68,61 @@ public sealed class AppendixServiceTests
         var error = await Assert.ThrowsAsync<BusinessException>(() => Service(Document(status: "RevisionRequested")).Cancel(Owner, "PL-1", new() { Version = 1, Reason = "No longer needed" }, "key", default));
         Assert.Equal("STATUS", error.Code);
     }
+    [Fact]
+    public async Task Appendix_that_only_extends_or_changes_terms_is_submitted_without_a_price_list()
+    {
+        var draft = new AppendixDraft { Title = "Terms", AdjustmentTypes = ["terms"], EffectiveFrom = "2026-11-15", Reason = "Change", TermsBefore = "Before", TermsAfter = "After" };
+        var result = await SubmitCheckService(Document(), draft, unpriced: [], unconfirmed: []).SubmitCheck(Owner, "PL-1", default);
+        Assert.Equal("Reviewer", result["salesReviewer"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Appendix_that_adds_a_service_needs_a_price_list_for_it()
+    {
+        var draft = new AppendixDraft { Title = "Add", AdjustmentTypes = ["services"], EffectiveFrom = "2026-11-15", Reason = "Change",
+            ServiceChanges = [new AppendixServiceChange { ServiceCode = "S1", AreaCode = "A1", Operation = "add" }] };
+        var error = await Assert.ThrowsAsync<BusinessException>(() => SubmitCheckService(Document(), draft, unpriced: ["S1 · A1"], unconfirmed: []).SubmitCheck(Owner, "PL-1", default));
+        Assert.Equal("MISSING", error.Code);
+    }
+
+    [Fact]
+    public async Task Appendix_price_lists_must_be_agreed_by_the_customer_before_submission()
+    {
+        var draft = new AppendixDraft { Title = "Terms", AdjustmentTypes = ["terms"], EffectiveFrom = "2026-11-15", Reason = "Change", TermsBefore = "Before", TermsAfter = "After" };
+        var error = await Assert.ThrowsAsync<BusinessException>(() => SubmitCheckService(Document(), draft, unpriced: [], unconfirmed: ["BG-000002"]).SubmitCheck(Owner, "PL-1", default));
+        Assert.Equal("MISSING", error.Code);
+    }
+
+    private static AppendixService SubmitCheckService(AppendixDocument current, AppendixDraft draft, string[] unpriced, string[] unconfirmed)
+    {
+        var document = current.Document with
+        {
+            Content = System.Text.Json.JsonSerializer.Serialize(draft, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)),
+            Attachments = [new ContractAttachmentRecord(Guid.NewGuid(), "phu-luc.pdf", 10)]
+        };
+        var repo = Proxy<IAppendixRepository>((method, _) => method.Name switch
+        {
+            "GetAsync" => Task.FromResult<AppendixDocument?>(current with { Document = document }),
+            "CheckResubmissionAsync" => Task.CompletedTask,
+            "UnpricedAdditionsAsync" => Task.FromResult<IReadOnlyList<string>>(unpriced),
+            _ => throw new InvalidOperationException(method.Name)
+        });
+        var contracts = Proxy<IContractRepository>((method, _) => method.Name switch
+        {
+            "HasPendingCancellationAsync" => Task.FromResult(false),
+            "UnconfirmedPriceListsAsync" => Task.FromResult<IReadOnlyList<string>>(unconfirmed),
+            "FindSalesReviewerAsync" => Task.FromResult<SalesReviewer?>(new SalesReviewer(Guid.NewGuid(), "Reviewer")),
+            _ => throw new InvalidOperationException(method.Name)
+        });
+        var effectivity = Proxy<IAppendixEffectivity>((method, _) => method.Name switch
+        {
+            "RequireLiveParentAsync" => Task.CompletedTask,
+            "ValidateDraftAsync" => Task.FromResult(new DateOnly(2027, 12, 31)),
+            _ => throw new InvalidOperationException(method.Name)
+        });
+        return new(repo, contracts, effectivity, null!, null!, TimeProvider.System);
+    }
+
     private static UpdateAppendix Request() => new() { Version = 1, Draft = new() { Title = "Terms", AdjustmentTypes = ["terms"], EffectiveFrom = "2026-11-15", Reason = "Change", TermsBefore = "Before", TermsAfter = "After" } };
     private static AppendixDocument Document(Guid? owner = null, string status = "Draft")
     {

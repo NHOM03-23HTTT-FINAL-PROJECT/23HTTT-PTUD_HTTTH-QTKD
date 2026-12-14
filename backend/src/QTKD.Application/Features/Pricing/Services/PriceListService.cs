@@ -9,11 +9,10 @@ namespace QTKD.Application.Features.Pricing;
 public sealed class PriceListService(IPriceListRepository repository, IAppendixEffectivity effectivity, TimeProvider time,
     IDocumentDraftRepository? drafts = null)
 {
-    public static readonly string[] Units = ["container", "tấn", "chuyến", "ngày lưu kho"];
     private static readonly PriceListStatus[] Unapproved = [PriceListStatus.Draft, PriceListStatus.Submitted, PriceListStatus.UnderReview,
         PriceListStatus.RevisionRequested, PriceListStatus.Rejected];
     private static readonly PriceListStatus[] Decided = [PriceListStatus.Approved, PriceListStatus.Effective];
-    private static readonly string[] AllowedContract = ["Draft", "Approved", "Signed", "Active"];
+    private static readonly string[] AllowedContract = ["Draft", "RevisionRequested", "Approved", "Signed", "Active"];
 
     private static void Require(Actor actor) { if (!actor.IsSalesStaff) throw new BusinessException("FORBIDDEN", 403); }
 
@@ -23,7 +22,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         // E1: checked at step 2 and again when saving.
         if (contract.CustomerSuspended) throw new BusinessException("CUSTOMER_SUSPENDED", 409, new { message = "Khách hàng đang bị tạm ngưng." });
         if (!AllowedContract.Contains(contract.Status))
-            throw new BusinessException("CONTRACT_STATUS", 409, new { message = "Chỉ lập bảng giá khi hợp đồng là Nháp, Đã duyệt, Đã ký hoặc Có hiệu lực.", status = contract.Status });
+            throw new BusinessException("CONTRACT_STATUS", 409, new { message = "Chỉ lập bảng giá khi hợp đồng là Nháp, Yêu cầu chỉnh sửa, Đã duyệt, Đã ký hoặc Có hiệu lực.", status = contract.Status });
         return contract;
     }
 
@@ -38,7 +37,6 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         return new
         {
             contract = new { contract.Code, contract.Title, contract.CustomerCode, contract.CustomerName, contract.Status, contract.StartDate, endDate = end },
-            units = Units,
             items = items.Where(i => !i.RequiresArea || i.AreaActive),
             existingPriceLists = lists.Select(l => new { l.Code, status = l.Status.ToString(), l.VersionNo, l.EffectiveFrom, l.EffectiveTo, lineCount = l.Lines.Count })
         };
@@ -76,6 +74,87 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         return Detail(await repository.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404));
     }
 
+    private async Task<(PriceAppendix Appendix, PriceContract Contract)> EligibleAppendix(Actor actor, string code, CancellationToken ct)
+    {
+        Require(actor);
+        var appendix = await repository.FindAppendixAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        if (appendix.OwnerId != actor.Id) throw new BusinessException("FORBIDDEN", 403);
+        if (appendix.Status is not ("Draft" or "RevisionRequested"))
+            throw new BusinessException("APPENDIX_STATUS", 409, new { message = "Chỉ lập bảng giá khi phụ lục là Nháp hoặc Yêu cầu chỉnh sửa.", status = appendix.Status });
+        return (appendix, await Eligible(actor, appendix.ParentCode, ct));
+    }
+
+    private static IEnumerable<PriceListView> LatestDecided(IReadOnlyList<PriceListView> live) =>
+        live.Where(l => Decided.Contains(l.Status) && !live.Any(child => child.ParentId == l.Id));
+
+    private static HashSet<(Guid, Guid?)> PricedScope(PriceListView source, PriceAppendix appendix)
+    {
+        var removed = appendix.Changes.Where(c => c.Operation == "remove").Select(c => (c.ServiceId, c.AreaId)).ToHashSet();
+        return source.Lines.Select(l => (l.ServiceId, l.AreaId)).Where(key => !removed.Contains(key))
+            .Concat(appendix.Changes.Where(c => c.Operation == "add").Select(c => (c.ServiceId, c.AreaId))).ToHashSet();
+    }
+
+    /// <summary>What a price list drafted with the appendix starts from: the latest approved lists, and the services the appendix adds or removes.</summary>
+    public async Task<object> AppendixOptions(Actor actor, string appendixCode, CancellationToken ct)
+    {
+        var (appendix, contract) = await EligibleAppendix(actor, appendixCode, ct);
+        var end = await effectivity.ResolveAppendixEndAsync(contract.Id, appendix.Status, appendix.EffectiveFrom, appendix.ApplicableUntil, ct);
+        var sources = LatestDecided(await repository.LiveListsAsync(contract.Id, ct)).OrderBy(l => l.Code).ToList();
+        return new
+        {
+            appendix = new { appendix.Code, appendix.Title, appendix.Status, effectiveFrom = appendix.EffectiveFrom, endDate = end },
+            contract = new { contract.Code, contract.Title, contract.CustomerCode, contract.CustomerName, contract.Status, contract.StartDate, endDate = end },
+            sources = sources.Select(l => new
+            {
+                l.Code, status = l.Status.ToString(), l.VersionNo, l.EffectiveFrom, l.EffectiveTo,
+                lines = l.Lines.Select(x => new { x.ServiceId, x.ServiceName, x.AreaId, x.AreaName, x.Unit, x.UnitPrice, x.TaxRate })
+            }),
+            additions = appendix.Changes.Where(c => c.Operation == "add").Select(c => new { c.ServiceId, c.ServiceName, c.AreaId, c.AreaName, c.Unit }),
+            removals = appendix.Changes.Where(c => c.Operation == "remove").Select(c => new { c.ServiceId, c.AreaId })
+        };
+    }
+
+    /// <summary>Drafts the next version of an approved list for the appendix: the existing lines (repriced as needed) plus the services it adds.</summary>
+    public async Task<object> CreateForAppendix(Actor actor, string appendixCode, CreateAppendixPriceList request, CancellationToken ct)
+    {
+        var (appendix, contract) = await EligibleAppendix(actor, appendixCode, ct);
+        var live = await repository.LiveListsAsync(contract.Id, ct);
+        var source = LatestDecided(live).FirstOrDefault(l => l.Code == request.SourceCode)
+            ?? throw new BusinessException("PRICE_SOURCE_INELIGIBLE", 409, new { message = "Chọn bảng giá đã duyệt hoặc đang áp dụng mới nhất làm căn cứ." });
+        var items = (await repository.ContractItemsAsync(contract.Id, ct)).Concat(await repository.AppendixItemsAsync(contract.Id, ct)).ToList();
+        var errors = new Dictionary<string, string>();
+        var (from, to, lines) = Validate(request.EffectiveFrom, request.EffectiveTo, request.Lines, items, errors);
+        if (lines.Count == request.Lines.Count && !lines.Select(l => (l.Item.ServiceId, l.Item.AreaId)).ToHashSet().SetEquals(PricedScope(source, appendix)))
+            errors["lines"] = "Bảng giá phải gồm các dòng giá hiện có (trừ dịch vụ bị gỡ) và dòng giá của dịch vụ phụ lục bổ sung.";
+        if (from is DateOnly f && to is DateOnly t && f <= t)
+            await CheckAppendixPeriod(contract, appendix, source.Id, f, t, errors, ct);
+        if (errors.Count > 0) throw new BusinessException("VALIDATION", 422, new { fieldErrors = errors });
+
+        var start = from!.Value;
+        var finish = to!.Value;
+        var byId = live.ToDictionary(l => l.Id);
+        var exclude = new HashSet<Guid> { source.Id };
+        for (var id = source.ParentId; id is Guid next && byId.TryGetValue(next, out var ancestor) && exclude.Add(next); id = ancestor.ParentId) { }
+        var code = await repository.CreateAppendixDraftAsync(actor, appendix, source, start, finish, lines, async () =>
+        {
+            await EligibleAppendix(actor, appendixCode, ct);
+            await CheckExisting(contract.Id, start, finish, lines, exclude, ct);
+        }, ct);
+        return Detail(await repository.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404));
+    }
+
+    private async Task CheckAppendixPeriod(PriceContract contract, PriceAppendix appendix, Guid sourceId, DateOnly from, DateOnly to,
+        Dictionary<string, string> errors, CancellationToken ct)
+    {
+        var end = await effectivity.ResolveAppendixEndAsync(contract.Id, appendix.Status, appendix.EffectiveFrom, appendix.ApplicableUntil, ct);
+        if (from < appendix.EffectiveFrom || to > end)
+            errors["effectiveTo"] = $"Thời gian hiệu lực phải nằm trong thời gian áp dụng của phụ lục ({appendix.EffectiveFrom:yyyy-MM-dd} – {end:yyyy-MM-dd}).";
+        else if (await repository.VersionDateRangeAsync(sourceId, from, null, ct) is not { } range)
+            errors["effectiveTo"] = "Không xác định được thời gian hiệu lực hợp lệ cho phiên bản này.";
+        else if (from < range.Earliest)
+            errors["effectiveFrom"] = $"Ngày bắt đầu không được trước {range.Earliest:yyyy-MM-dd} (sau kỳ đã lập bảng thanh toán và hiệu lực của bảng giá gốc).";
+    }
+
     /// <summary>Version of a price list the actor may edit, for keeping a draft of its edit form.</summary>
     public async Task<int> EditDraftVersion(Actor actor, string code, CancellationToken ct)
     {
@@ -97,6 +176,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
 
         var contract = await Eligible(actor, p.ContractCode, ct);
         var items = await repository.ContractItemsAsync(contract.Id, ct);
+        if (p.AppendixId != null) items = items.Concat(await repository.AppendixItemsAsync(contract.Id, ct)).ToList();
         var errors = new Dictionary<string, string>();
         var (from, to, lines) = Validate(request.EffectiveFrom, request.EffectiveTo, request.Lines, items, errors);
         var reason = (request.Reason ?? "").Trim();
@@ -105,7 +185,10 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
 
         if (from is DateOnly f && to is DateOnly t && f <= t)
         {
-            if (p.ParentId is Guid parent)
+            if (p.ParentId is Guid origin && p.AppendixId is Guid appendixId && await repository.FindAppendixAsync(actor, appendixId, ct)
+                is { Status: not ("Signed" or "Active" or "Expired") } drafted)
+                await CheckAppendixPeriod(contract, drafted, origin, f, t, errors, ct);
+            else if (p.ParentId is Guid parent)
             {
                 var range = await repository.VersionDateRangeAsync(parent, f, p.AppendixId, ct);
                 if (range is not { } r) errors["effectiveTo"] = "Không xác định được thời gian hiệu lực hợp lệ cho phiên bản này.";
@@ -198,12 +281,10 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
                 if (item == null) { errors[key] = "Khu vực không thuộc khu vực thực hiện của hợp đồng."; continue; }
                 if (item.RequiresArea && !item.AreaActive) { errors[key] = "Khu vực thực hiện không còn Hoạt động."; continue; }
                 if (!seen.Add((line.ServiceId, line.AreaId))) { errors[key] = $"{item.ServiceCode} trùng dòng giá: mỗi loại dịch vụ chỉ có một đơn giá."; continue; }
-                var unit = Units.FirstOrDefault(u => u.Equals(line.Unit?.Trim(), StringComparison.OrdinalIgnoreCase));
-                if (unit == null) { errors[key] = $"Đơn vị tính phải là một trong: {string.Join(", ", Units)}."; continue; }
                 if (line.UnitPrice <= 0 || line.UnitPrice >= 1_000_000_000_000_000m || decimal.Round(line.UnitPrice, 2) != line.UnitPrice)
                 { errors[key] = "Chưa nhập đơn giá hợp lệ (lớn hơn 0)."; continue; }
                 if (line.TaxRate is < 0 or > 100 || decimal.Round(line.TaxRate, 2) != line.TaxRate) { errors[key] = "Thuế suất phải từ 0 đến 100."; continue; }
-                lines.Add(new NewPriceLine(item, unit, line.UnitPrice, line.TaxRate));
+                lines.Add(new NewPriceLine(item, item.DefaultUnit, line.UnitPrice, line.TaxRate));
             }
         }
         return (from, to, lines);

@@ -39,19 +39,21 @@ internal static class PaymentsOpenApi
 
             operation.Responses ??= new OpenApiResponses();
             operation.Responses.TryAdd("401", Response("Authentication required."));
-            operation.Responses.TryAdd("403", Response(write ? "FORBIDDEN, NOT_STATEMENT_CREATOR, NOT_ASSIGNEE, NOT_RESPONSIBLE_ACCOUNTANT or CSRF_REJECTED." : "FORBIDDEN."));
+            operation.Responses.TryAdd("403", Response(write || path.EndsWith("/submit-preview", StringComparison.Ordinal)
+                ? "FORBIDDEN, NOT_STATEMENT_CREATOR, NOT_ASSIGNEE, NOT_RESPONSIBLE_ACCOUNTANT or CSRF_REJECTED."
+                : "FORBIDDEN."));
             if (api.ParameterDescriptions.Any(parameter => parameter.Source == Microsoft.AspNetCore.Mvc.ModelBinding.BindingSource.Path))
                 operation.Responses.TryAdd("404", Response("NOT_FOUND."));
             if (path.EndsWith("/submit", StringComparison.Ordinal))
             {
                 operation.Responses.TryAdd("400", Response("IDEMPOTENCY_KEY_REQUIRED."));
-                operation.Responses.TryAdd("409", Response("PAYMENT_REJECTED_FINAL, PAYMENT_ALREADY_SUBMITTED, PAYMENT_INVALID_STATUS, VERSION_MISMATCH, CHANGE_REQUEST_PENDING, PERIOD_UNLOCKED, PAYMENT_SOURCE_CHANGED, RECONCILIATION_INCOMPLETE or NO_ACCOUNTING_MANAGER."));
+                operation.Responses.TryAdd("409", Response("PAYMENT_REJECTED_FINAL, PAYMENT_ALREADY_SUBMITTED, PAYMENT_INVALID_STATUS, VERSION_MISMATCH, ROUTE_CHANGED, CHANGE_REQUEST_PENDING, PERIOD_UNLOCKED, PAYMENT_SOURCE_CHANGED, RECONCILIATION_INCOMPLETE, NO_ACCOUNTING_MANAGER, NO_ACCOUNTING_REVIEWER or NO_BOARD_APPROVER."));
                 operation.Responses.TryAdd("422", Response("VALIDATION."));
             }
             else if (path.EndsWith("/decisions", StringComparison.Ordinal))
             {
                 operation.Responses.TryAdd("400", Response("IDEMPOTENCY_KEY_REQUIRED."));
-                operation.Responses.TryAdd("409", Response("PAYMENT_NOT_SUBMITTED, STEP_ALREADY_PROCESSED, STEP_OUT_OF_ORDER, VERSION_MISMATCH, CHANGE_REQUEST_PENDING, PERIOD_UNLOCKED, PAYMENT_SOURCE_CHANGED or RECONCILIATION_INVALID."));
+                operation.Responses.TryAdd("409", Response("PAYMENT_NOT_SUBMITTED, STEP_ALREADY_PROCESSED, STEP_OUT_OF_ORDER, VERSION_MISMATCH, CHANGE_REQUEST_PENDING, PERIOD_UNLOCKED, PAYMENT_SOURCE_CHANGED, RECONCILIATION_INVALID, INVALID_WORKFLOW_SNAPSHOT or NO_BOARD_APPROVER."));
                 operation.Responses.TryAdd("422", Response("COMMENT_REQUIRED, REVISION_DETAIL_REQUIRED or VALIDATION."));
             }
             else if (path.EndsWith("/issue", StringComparison.Ordinal) || path.EndsWith("/issue-delivery/retry", StringComparison.Ordinal))

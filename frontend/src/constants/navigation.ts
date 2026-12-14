@@ -98,9 +98,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
     {
       title: 'BẢNG GIÁ',
       items: [
-        { label: 'Bảng giá', path: '/bang-gia', icon: 'file', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
         PRICE_LOOKUP,
-        { label: 'Lập bảng giá', path: '/bang-gia/lap-moi', icon: 'file-plus', permission: 'contracts.create', module: 'Bảng giá (PRC)' },
       ],
     },
     { title: 'THANH TOÁN', items: [PAYMENT_LOOKUP] },

@@ -192,7 +192,14 @@ function CustomerProfile({ customer }: { customer: Customer }) {
       )}
       {tab === 'hop-dong' && <ContractsTab state={records.state.contracts} onRetry={() => records.retry('contracts')} />}
       {tab === 'bang-gia' && (
-        <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />
+        <>
+          <div className="page-header__actions">
+            <ButtonLink to={ROUTES.priceLookup + '?' + new URLSearchParams({ customer: customer.code })} variant="secondary">
+              Tra cứu bảng giá
+            </ButtonLink>
+          </div>
+          <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />
+        </>
       )}
       {tab === 'bang-thanh-toan' && <div className="sprint-page"><PaymentLookupPanel customerCode={customer.code} /></div>}
       {tab === 'lich-su' && (

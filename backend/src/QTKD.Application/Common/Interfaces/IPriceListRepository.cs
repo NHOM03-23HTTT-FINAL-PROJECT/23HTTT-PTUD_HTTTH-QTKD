@@ -22,6 +22,14 @@ public interface IPriceListRepository
     /// <summary>The contract with its customer state; null when it is outside the actor's scope.</summary>
     Task<PriceContract?> FindContractAsync(Actor actor, string contractCode, CancellationToken ct);
     Task<IReadOnlyList<PriceContractItem>> ContractItemsAsync(Guid contractId, CancellationToken ct);
+    /// <summary>Items of the appendices of the contract; their services are priced by the price lists drafted with those appendices.</summary>
+    Task<IReadOnlyList<PriceContractItem>> AppendixItemsAsync(Guid contractId, CancellationToken ct);
+    /// <summary>The appendix in the actor's contract scope; null when it is outside that scope or has no adjustment data.</summary>
+    Task<PriceAppendix?> FindAppendixAsync(Actor actor, string appendixCode, CancellationToken ct);
+    Task<PriceAppendix?> FindAppendixAsync(Actor actor, Guid appendixId, CancellationToken ct);
+    /// <summary>Like <see cref="CreateDraftAsync"/> for the next version of <paramref name="source"/>, drafted with <paramref name="appendix"/>.</summary>
+    Task<string> CreateAppendixDraftAsync(Actor actor, PriceAppendix appendix, PriceListView source, DateOnly from, DateOnly to,
+        IReadOnlyList<NewPriceLine> lines, Func<Task> validate, CancellationToken ct);
     /// <summary>Price lists of the contract that are not Cancelled, Superseded or Expired, with their lines.</summary>
     Task<IReadOnlyList<PriceListView>> LiveListsAsync(Guid contractId, CancellationToken ct);
     Task<PriceListView?> GetAsync(Actor actor, string code, CancellationToken ct);

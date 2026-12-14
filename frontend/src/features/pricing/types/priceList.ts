@@ -24,7 +24,6 @@ export type ExistingPriceList = {
 
 export type PriceListOptions = {
   contract: { code: string; title: string; customerCode: string; customerName: string; status: string; startDate: string; endDate: string };
-  units: string[];
   items: PriceContractItem[];
   existingPriceLists: ExistingPriceList[];
 };
@@ -82,6 +81,8 @@ export type PriceListFull = {
     canSend: boolean;
     canRecord: boolean;
     canSubmit: boolean;
+    /** The list goes to approval together with its contract, which is not approved yet. */
+    withContract?: boolean;
     canCancel: boolean;
     isOwner: boolean;
   };
@@ -111,6 +112,8 @@ export type RecordResponseInput = { result: 'Agreed' | 'Disagreed'; responseDate
 
 export type PriceListSummary = {
   canCancel?: boolean;
+  appendixId?: string | null;
+  appendixCode?: string | null;
   code: string;
   contractCode: string;
   customerCode: string;
@@ -123,4 +126,15 @@ export type PriceListSummary = {
   createdBy: string;
   createdAt: string;
   confirmation: ConfirmationState;
+};
+
+type AppendixPriceLine = { serviceId: string; serviceName: string; areaId: string | null; areaName: string | null; unit: string; unitPrice: number; taxRate: number };
+
+/** Bảng giá lập cùng phụ lục (khớp PriceListService.AppendixOptions). */
+export type AppendixPriceOptions = {
+  appendix: { code: string; title: string; status: string; effectiveFrom: string; endDate: string };
+  contract: { code: string; title: string; customerCode: string; customerName: string };
+  sources: { code: string; status: string; versionNo: number; effectiveFrom: string; effectiveTo: string; lines: AppendixPriceLine[] }[];
+  additions: { serviceId: string; serviceName: string; areaId: string | null; areaName: string | null; unit: string }[];
+  removals: { serviceId: string; areaId: string | null }[];
 };

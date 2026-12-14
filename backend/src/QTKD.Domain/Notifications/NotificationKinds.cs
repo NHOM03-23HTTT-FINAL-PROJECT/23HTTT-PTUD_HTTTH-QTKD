@@ -137,6 +137,7 @@ public static partial class NotificationKinds
         ["under-review"] = "đang chờ rà soát",
         ["revision-requested"] = "đã bị yêu cầu chỉnh sửa",
         ["rejected"] = "đã bị từ chối",
+        ["step-approved"] = "đã hoàn tất bước duyệt",
         ["approved"] = "đã được phê duyệt",
         ["cancelled"] = "đã bị hủy",
         ["signing"] = "đang trong quá trình ký",
@@ -161,7 +162,7 @@ public static partial class NotificationKinds
         return reason.Length == 0 ? text : $"{text} Lý do: {reason}";
     }
 
-    [GeneratedRegex(@"^Hồ sơ .*?: (under-review|approved|rejected|revision-requested)\. ", RegexOptions.Singleline)]
+    [GeneratedRegex(@"^Hồ sơ .*?: (under-review|step-approved|approved|rejected|revision-requested)\. ", RegexOptions.Singleline)]
     private static partial Regex DecisionPattern();
 
     [GeneratedRegex(@"^(Hồ sơ|Bảng giá) (.+?): ([A-Za-z-]+)\.(?: (.*))?$", RegexOptions.Singleline)]

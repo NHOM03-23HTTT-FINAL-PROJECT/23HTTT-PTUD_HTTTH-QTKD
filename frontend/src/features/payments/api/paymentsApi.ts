@@ -82,11 +82,22 @@ export const paymentsApi = {
 
   submitPreview: (code: string) =>
     api<PaymentSubmitPreview>(`${base}/${encodeURIComponent(code)}/submit-preview`),
-  submit: (code: string, baseVersion: number, note: string | null, idempotencyKey: string) =>
+  submit: (
+    code: string,
+    baseVersion: number,
+    note: string | null,
+    idempotencyKey: string,
+    options?: { expectedRouteKey?: string | null; expectedTargetBoardRole?: string | null },
+  ) =>
     api<PaymentSubmitOutcome>(`${base}/${encodeURIComponent(code)}/submit`, {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
-      body: json({ baseVersion, note }),
+      body: json({
+        baseVersion,
+        note,
+        ...(options?.expectedRouteKey ? { expectedRouteKey: options.expectedRouteKey } : {}),
+        ...(options?.expectedTargetBoardRole ? { expectedTargetBoardRole: options.expectedTargetBoardRole } : {}),
+      }),
     }),
 
   approvalInbox: (done = false, signal?: AbortSignal) =>

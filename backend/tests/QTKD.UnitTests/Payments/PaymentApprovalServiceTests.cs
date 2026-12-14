@@ -9,6 +9,8 @@ using QTKD.Application.Features.Workflows;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using QTKD.Domain.Identity;
+using QTKD.Domain.Notifications;
 using Xunit;
 
 namespace QTKD.UnitTests.Payments;
@@ -40,10 +42,11 @@ public sealed class PaymentApprovalServiceTests
         repository = new FakeApprovalRepository(creator, otherAccountant, accountingManager, boardReviewer, boardManager);
     }
 
-    private PaymentApprovalService Service()
+    private PaymentApprovalService Service(FakeApprovalRepository? repo = null)
     {
+        var target = repo ?? repository;
         var clock = new FixedClock();
-        return new PaymentApprovalService(repository, new PaymentService(repository, clock), new WorkflowEngine(), clock);
+        return new PaymentApprovalService(target, new PaymentService(target, clock), new WorkflowEngine(), clock);
     }
 
     [Fact]
@@ -62,7 +65,7 @@ public sealed class PaymentApprovalServiceTests
             Assert.Equal(ApprovalStepStatus.NotStarted, st.StepStatus);
             Assert.Null(st.AssigneeId);
         });
-        Assert.Equal(["Duyệt kế toán", "Phê duyệt"], repository.Steps.OrderBy(s => s.StepOrder).Select(s => s.StepName));
+        Assert.Equal(["Duyệt kế toán", PaymentApprovalRoute.DeputySignStepName], repository.Steps.OrderBy(s => s.StepOrder).Select(s => s.StepName));
         Assert.Contains(repository.Notifications, n => n.RecipientId == accountingManager.Id && n.Content.Contains("Duyệt kế toán"));
         Assert.Equal(("PAYMENT_SUBMITTED", PaymentStatus.Reconciled, PaymentStatus.Submitted), repository.History[^1]);
     }
@@ -85,9 +88,10 @@ public sealed class PaymentApprovalServiceTests
     [Fact]
     public async Task Submit_blocks_non_creator_accountant_E3_1()
     {
-        var preview = await Service().SubmitPreview(otherAccountant, Code, CancellationToken.None);
-        Assert.False(preview.CanSubmit);
-        Assert.Contains(preview.Blockers, b => b.Code == "NOT_STATEMENT_CREATOR");
+        var previewEx = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().SubmitPreview(otherAccountant, Code, CancellationToken.None));
+        Assert.Equal("NOT_STATEMENT_CREATOR", previewEx.Code);
+        Assert.Equal(403, previewEx.Status);
 
         var ex = await Assert.ThrowsAsync<BusinessException>(() =>
             Service().Submit(otherAccountant, Code, new PaymentSubmitRequest(1, null), "idem-e31", CancellationToken.None));
@@ -172,21 +176,22 @@ public sealed class PaymentApprovalServiceTests
         Assert.Equal(1, inboxBefore.PendingCount);
         Assert.Single(inboxBefore.Items);
 
-        // Step 1 approve (A10)
+        // Step 1 approve -> v3 routes Step 2 straight to BoardMember (contractValue < 2B)
         var d1 = await Service().Decide(otherAccountant, Code,
             new PaymentDecisionRequest(submit.RoundId, step1.StepId, 1, "approve", "Đã kiểm tra khớp sản lượng và đơn giá", null),
             "idem-d1", CancellationToken.None);
 
-        Assert.Equal("step1-approved", d1.Result);
+        Assert.Equal("step-approved", d1.Result);
         Assert.Equal("Submitted", d1.Statement.Status);
         Assert.Equal(ApprovalStepStatus.Completed, step1.StepStatus);
         Assert.Equal(ApprovalDecision.Approve, step1.Decision);
-        Assert.Equal(ApprovalStepStatus.NotStarted, step2.StepStatus);
-        Assert.Contains(repository.Notifications, n => n.RecipientId == boardManager.Id && n.Content.Contains("Phê duyệt"));
-        Assert.Contains(repository.Notifications, n => n.RecipientId == creator.Id && n.Content.Contains("Duyệt kế toán"));
-
-        // Simulate SYS-PAY-16 assignment of Step 2 to boardReviewer
-        repository.AssignStep(step2, boardReviewer.Id, boardManager.Id);
+        Assert.Equal(ApprovalStepStatus.Pending, step2.StepStatus);
+        Assert.Equal(boardReviewer.Id, step2.AssigneeId);
+        Assert.Null(step2.AssignedBy);
+        Assert.Contains(repository.Notifications, n => n.RecipientId == boardReviewer.Id && n.Content.Contains("Ký duyệt (Phó Giám đốc)"));
+        var submitterNotif = Assert.Single(repository.Notifications, n => n.RecipientId == creator.Id && n.Content.Contains("Duyệt kế toán"));
+        Assert.Equal(NotificationKinds.ApprovalResult, NotificationKinds.Of(submitterNotif.Content));
+        Assert.Contains("đã hoàn tất bước duyệt", NotificationKinds.Display(submitterNotif.Content));
 
         // Step 2 approve -> Approved, internal notification ONLY to submitting accountant (no customer outbox)
         var notifCountBeforeStep2 = repository.Notifications.Count;
@@ -223,7 +228,7 @@ public sealed class PaymentApprovalServiceTests
         var decided = await Service().Decide(accountingManager, Code,
             new PaymentDecisionRequest(submitted.RoundId, step.StepId, 1, "approve", "Đồng ý số liệu", null),
             "idem-manager-assigned", CancellationToken.None);
-        Assert.Equal("step1-approved", decided.Result);
+        Assert.Equal("step-approved", decided.Result);
     }
 
     [Fact]
@@ -355,6 +360,583 @@ public sealed class PaymentApprovalServiceTests
         Assert.Equal(ApprovalStepStatus.Skipped, step2.StepStatus);
     }
 
+    [Theory]
+    [InlineData(0, 1, UserRole.BoardMember)]
+    [InlineData(1_999_999_999, 1, UserRole.BoardMember)]
+    [InlineData(2_000_000_000, 2, UserRole.BoardChair)]
+    [InlineData(2_000_000_001, 2, UserRole.BoardChair)]
+    public void BoardApprovalPolicy_resolves_stages_by_two_billion_threshold(decimal value, int expectedCount, UserRole expectedFinalSigner)
+    {
+        var stages = BoardApprovalPolicy.ResolveStages(value);
+        Assert.Equal(expectedCount, stages.Count);
+        Assert.Equal(UserRole.BoardMember, stages[0].Role);
+        Assert.Equal(expectedCount == 1, stages[0].RequiresSignature);
+        Assert.Equal(expectedFinalSigner, stages[^1].Role);
+        Assert.True(stages[^1].RequiresSignature);
+    }
+
+    [Fact]
+    public async Task Chief_accountant_under_2B_uses_one_step_deputy_sign_route_and_ignores_missing_chair()
+    {
+        var kttRepo = new FakeApprovalRepository(accountingManager, otherAccountant, accountingManager, boardReviewer, boardManager,
+            createdByRole: UserRole.AccountingManager, contractValue: 1_999_999_999m);
+        kttRepo.BoardChairApprover = null; // Missing TGD must NOT affect < 2B route!
+        var svc = Service(kttRepo);
+
+        var preview = await svc.SubmitPreview(accountingManager, Code, CancellationToken.None);
+        Assert.True(preview.CanSubmit);
+        Assert.Equal(PaymentApprovalRoute.RouteKeyDeputySign, preview.RouteKey);
+        Assert.Equal("one-step", preview.RouteType);
+        Assert.Equal(1_999_999_999m, preview.ContractValue);
+        Assert.Equal("BoardMember", preview.TargetBoardRole);
+        Assert.Equal(boardReviewer.Name, preview.TargetBoardName);
+        var previewStep = Assert.Single(preview.Steps!);
+        Assert.Equal(1, previewStep.Order);
+        Assert.Equal(PaymentApprovalRoute.DeputySignStepName, previewStep.Name);
+        Assert.Equal("BGD", previewStep.Department);
+        Assert.Equal("DirectByValue", previewStep.Mode);
+        Assert.True(previewStep.RequiresSignature);
+
+        var submit = await svc.Submit(accountingManager, Code,
+            new PaymentSubmitRequest(1, "KTT trình hợp đồng < 2 tỷ", preview.RouteKey), "idem-ktt-low", CancellationToken.None);
+        Assert.Equal("Submitted", submit.Statement.Status);
+        var step = Assert.Single(kttRepo.Steps);
+        Assert.Equal(1, step.StepOrder);
+        Assert.Equal(PaymentApprovalRoute.DeputySignStepName, step.StepName);
+        Assert.Equal(ApprovalStepStatus.Pending, step.StepStatus);
+        Assert.Equal(boardReviewer.Id, step.AssigneeId);
+        Assert.Null(step.AssignedBy);
+
+        var detailForDeputy = await new PaymentService(kttRepo, new FixedClock()).Get(boardReviewer, Code, CancellationToken.None);
+        Assert.True(detailForDeputy.Approval!.CanDecide);
+        Assert.True(detailForDeputy.Approval.CurrentStepRequiresSignature);
+
+        // First notification goes straight to Deputy Director, never to KTT
+        Assert.Contains(kttRepo.Notifications, n => n.RecipientId == boardReviewer.Id && n.Content.Contains(PaymentApprovalRoute.DeputySignStepName));
+        Assert.DoesNotContain(kttRepo.Notifications, n => n.RecipientId == accountingManager.Id);
+
+        // Inbox reports StepDepartment = BGD even though StepOrder == 1
+        var inbox = await svc.Inbox(boardReviewer, done: false, CancellationToken.None);
+        var inboxItem = Assert.Single(inbox.Items);
+        Assert.Equal(1, inboxItem.StepOrder);
+        Assert.Equal("BGD", inboxItem.StepDepartment);
+
+        // Non-assignee Chair and KTT cannot decide
+        Assert.Equal("NOT_ASSIGNEE", (await Assert.ThrowsAsync<BusinessException>(() =>
+            svc.Decide(boardManager, Code, new PaymentDecisionRequest(submit.RoundId, step.StepId, 1, "approve", "Duyệt nhầm", null), "idem-wb", CancellationToken.None))).Code);
+        Assert.Equal("NOT_ASSIGNEE", (await Assert.ThrowsAsync<BusinessException>(() =>
+            svc.Decide(accountingManager, Code, new PaymentDecisionRequest(submit.RoundId, step.StepId, 1, "approve", "Tự duyệt", null), "idem-self-ktt", CancellationToken.None))).Code);
+
+        // Deputy Director signs -> Approved directly in 1 step
+        var decision = await svc.Decide(boardReviewer, Code,
+            new PaymentDecisionRequest(submit.RoundId, step.StepId, 1, "approve", "Phó GĐ ký duyệt", null), "idem-ktt-ok", CancellationToken.None);
+        Assert.Equal("approved", decision.Result);
+        Assert.Equal("Approved", decision.Statement.Status);
+    }
+
+    [Theory]
+    [InlineData(2_000_000_000)]
+    [InlineData(2_000_000_001)]
+    public async Task Chief_accountant_at_or_above_2B_uses_two_step_deputy_review_then_chair_sign_route(decimal contractValue)
+    {
+        var kttRepo = new FakeApprovalRepository(accountingManager, otherAccountant, accountingManager, boardReviewer, boardManager,
+            createdByRole: UserRole.AccountingManager, contractValue: contractValue);
+        var svc = Service(kttRepo);
+
+        var preview = await svc.SubmitPreview(accountingManager, Code, CancellationToken.None);
+        Assert.True(preview.CanSubmit);
+        Assert.Equal(PaymentApprovalRoute.RouteKeyDeputyChairSign, preview.RouteKey);
+        Assert.Equal("two-step", preview.RouteType);
+        Assert.Equal("BoardChair", preview.TargetBoardRole);
+        Assert.Equal(2, preview.Steps!.Count);
+        Assert.Equal(PaymentApprovalRoute.DeputyReviewStepName, preview.Steps[0].Name);
+        Assert.False(preview.Steps[0].RequiresSignature);
+        Assert.Equal(PaymentApprovalRoute.ChairSignStepName, preview.Steps[1].Name);
+        Assert.True(preview.Steps[1].RequiresSignature);
+
+        var submit = await svc.Submit(accountingManager, Code,
+            new PaymentSubmitRequest(1, "KTT trình >= 2 tỷ", preview.RouteKey), "idem-ktt-high", CancellationToken.None);
+        var s1 = kttRepo.Steps.Single(s => s.StepOrder == 1);
+        var s2 = kttRepo.Steps.Single(s => s.StepOrder == 2);
+        Assert.Equal(PaymentApprovalRoute.DeputyReviewStepName, s1.StepName);
+        Assert.Equal(ApprovalStepStatus.Pending, s1.StepStatus);
+        Assert.Equal(boardReviewer.Id, s1.AssigneeId);
+        Assert.Equal(PaymentApprovalRoute.ChairSignStepName, s2.StepName);
+        Assert.Equal(ApprovalStepStatus.NotStarted, s2.StepStatus);
+        Assert.Null(s2.AssigneeId);
+
+        // Chair cannot approve Step 2 before Deputy finishes Step 1, nor hijack Step 1
+        Assert.Equal("STEP_OUT_OF_ORDER", (await Assert.ThrowsAsync<BusinessException>(() =>
+            svc.Decide(boardManager, Code, new PaymentDecisionRequest(submit.RoundId, s2.StepId, 1, "approve", "Duyệt vượt", null), "idem-ch-ooo", CancellationToken.None))).Code);
+        Assert.Equal("NOT_ASSIGNEE", (await Assert.ThrowsAsync<BusinessException>(() =>
+            svc.Decide(boardManager, Code, new PaymentDecisionRequest(submit.RoundId, s1.StepId, 1, "approve", "Duyệt thay PGĐ", null), "idem-ch-s1", CancellationToken.None))).Code);
+
+        // Deputy intermediate step does NOT require signature
+        var detailDeputy = await new PaymentService(kttRepo, new FixedClock()).Get(boardReviewer, Code, CancellationToken.None);
+        Assert.True(detailDeputy.Approval!.CanDecide);
+        Assert.False(detailDeputy.Approval.CurrentStepRequiresSignature);
+
+        // If Chair is missing when Deputy approves -> 409 NO_BOARD_APPROVER and FULL rollback!
+        kttRepo.BoardChairApprover = null;
+        var notifsBeforeFail = kttRepo.Notifications.Count;
+        var noChair = await Assert.ThrowsAsync<BusinessException>(() =>
+            svc.Decide(boardReviewer, Code, new PaymentDecisionRequest(submit.RoundId, s1.StepId, 1, "approve", "PGĐ duyệt", null), "idem-no-chair", CancellationToken.None));
+        Assert.Equal(409, noChair.Status);
+        Assert.Equal("NO_BOARD_APPROVER", noChair.Code);
+        Assert.Equal(ApprovalStepStatus.Pending, s1.StepStatus);
+        Assert.Null(s1.Decision);
+        Assert.Equal(ApprovalStepStatus.NotStarted, s2.StepStatus);
+        Assert.Null(s2.AssigneeId);
+        Assert.Equal(notifsBeforeFail, kttRepo.Notifications.Count);
+
+        // Restore Chair -> Deputy approves -> stays Submitted, moves straight to Chair
+        kttRepo.BoardChairApprover = new(boardManager.Id, boardManager.Name, UserRole.BoardChair);
+        var d1 = await svc.Decide(boardReviewer, Code,
+            new PaymentDecisionRequest(submit.RoundId, s1.StepId, 1, "approve", "PGĐ đồng ý chuyển TGĐ", null), "idem-pgd-ok", CancellationToken.None);
+        Assert.Equal("step-approved", d1.Result);
+        Assert.Equal("Submitted", d1.Statement.Status);
+        Assert.Equal(ApprovalStepStatus.Pending, s2.StepStatus);
+        Assert.Equal(boardManager.Id, s2.AssigneeId);
+        Assert.Null(s2.AssignedBy);
+
+        // Deputy CANNOT sign Step 2 (>= 2B)
+        Assert.Equal("NOT_ASSIGNEE", (await Assert.ThrowsAsync<BusinessException>(() =>
+            svc.Decide(boardReviewer, Code, new PaymentDecisionRequest(submit.RoundId, s2.StepId, 1, "approve", "PGĐ cố ký bước TGĐ", null), "idem-pgd-s2", CancellationToken.None))).Code);
+
+        // Chair sees CurrentStepRequiresSignature = true and completes to Approved
+        var detailChair = await new PaymentService(kttRepo, new FixedClock()).Get(boardManager, Code, CancellationToken.None);
+        Assert.True(detailChair.Approval!.CanDecide);
+        Assert.True(detailChair.Approval.CurrentStepRequiresSignature);
+
+        var d2 = await svc.Decide(boardManager, Code,
+            new PaymentDecisionRequest(submit.RoundId, s2.StepId, 1, "approve", "TGĐ ký duyệt", null), "idem-tgd-ok", CancellationToken.None);
+        Assert.Equal("approved", d2.Result);
+        Assert.Equal("Approved", d2.Statement.Status);
+    }
+
+    [Fact]
+    public async Task Accountant_at_2B_uses_three_step_route_and_chair_revision_returns_to_creator_notifying_all_prior_approvers()
+    {
+        repository.ContractValue = 2_000_000_000m;
+        var preview = await Service().SubmitPreview(creator, Code, CancellationToken.None);
+        Assert.Equal(PaymentApprovalRoute.RouteKeyAccountingDeputyChairSign, preview.RouteKey);
+        Assert.Equal("three-step", preview.RouteType);
+        Assert.Equal(3, preview.Steps!.Count);
+        Assert.Equal([
+            PaymentApprovalRoute.AccountingReviewStepName,
+            PaymentApprovalRoute.DeputyReviewStepName,
+            PaymentApprovalRoute.ChairSignStepName
+        ], preview.Steps.Select(s => s.Name));
+        Assert.Equal([false, false, true], preview.Steps.Select(s => s.RequiresSignature));
+
+        var submit = await Service().Submit(creator, Code, new PaymentSubmitRequest(1, "NVKT trình 2 tỷ", preview.RouteKey), "idem-3s-sub", CancellationToken.None);
+        var s1 = repository.Steps.Single(s => s.StepOrder == 1);
+        var s2 = repository.Steps.Single(s => s.StepOrder == 2);
+        var s3 = repository.Steps.Single(s => s.StepOrder == 3);
+        repository.AssignStep(s1, otherAccountant.Id, accountingManager.Id);
+
+        // Step 1 (Accounting) approve -> Step 2 (Deputy) Pending
+        var d1 = await Service().Decide(otherAccountant, Code,
+            new PaymentDecisionRequest(submit.RoundId, s1.StepId, 1, "approve", "Kế toán đồng ý", null), "idem-3s-d1", CancellationToken.None);
+        Assert.Equal("step-approved", d1.Result);
+        Assert.Equal("Submitted", d1.Statement.Status);
+        Assert.Equal(boardReviewer.Id, s2.AssigneeId);
+        Assert.Equal(ApprovalStepStatus.NotStarted, s3.StepStatus);
+
+        // Step 2 (Deputy) approve -> Step 3 (Chair) Pending, STILL Submitted
+        var d2 = await Service().Decide(boardReviewer, Code,
+            new PaymentDecisionRequest(submit.RoundId, s2.StepId, 1, "approve", "PGĐ đồng ý", null), "idem-3s-d2", CancellationToken.None);
+        Assert.Equal("step-approved", d2.Result);
+        Assert.Equal("Submitted", d2.Statement.Status);
+        Assert.Equal(boardManager.Id, s3.AssigneeId);
+
+        // Step 3 (Chair) requests revision -> Revision, notifies creator + NVKT reviewer + Deputy Director
+        var rev = await Service().Decide(boardManager, Code,
+            new PaymentDecisionRequest(submit.RoundId, s3.StepId, 1, "revision", "Thiếu bảng kê phụ lục", "Đính kèm bảng kê chi tiết"),
+            "idem-3s-rev", CancellationToken.None);
+        Assert.Equal("revision", rev.Result);
+        Assert.Equal("Revision", rev.Statement.Status);
+        Assert.Contains(repository.Notifications, n => n.RecipientId == creator.Id && n.Content.Contains("revision-requested"));
+        Assert.Contains(repository.Notifications, n => n.RecipientId == otherAccountant.Id && n.Content.Contains("revision-requested"));
+        Assert.Contains(repository.Notifications, n => n.RecipientId == boardReviewer.Id && n.Content.Contains("revision-requested"));
+
+        // Resubmit starts from Step 1 again (3-step route preserved)
+        repository.Statement.Version = 2;
+        repository.Statement.Status = PaymentStatus.Reconciled;
+        var r2 = await Service().Submit(creator, Code, new PaymentSubmitRequest(2, "Trình lại đủ phụ lục"), "idem-3s-r2", CancellationToken.None);
+        var r2Steps = repository.Steps.Where(st => st.RoundId == r2.RoundId).OrderBy(st => st.StepOrder).ToList();
+        Assert.Equal(3, r2Steps.Count);
+        Assert.Equal(ApprovalStepStatus.NotStarted, r2Steps[0].StepStatus);
+    }
+
+    [Fact]
+    public async Task Contract_value_change_after_submit_preserves_snapshot_route_AC08()
+    {
+        repository.ContractValue = 1_999_999_999m; // < 2B -> 2-step (Accounting -> Deputy Sign)
+        var submit = await Service().Submit(creator, Code, new PaymentSubmitRequest(1, null), "idem-snap-1", CancellationToken.None);
+        var step1 = repository.Steps.Single(s => s.StepOrder == 1);
+        var step2 = repository.Steps.Single(s => s.StepOrder == 2);
+        repository.AssignStep(step1, otherAccountant.Id, accountingManager.Id);
+
+        // Contract value changes to >= 2B AFTER submit while round is in progress
+        repository.ContractValue = 2_500_000_000m;
+
+        var d1 = await Service().Decide(otherAccountant, Code,
+            new PaymentDecisionRequest(submit.RoundId, step1.StepId, 1, "approve", "Duyệt bước 1", null),
+            "idem-snap-d1", CancellationToken.None);
+
+        Assert.Equal("step-approved", d1.Result);
+        Assert.Equal(ApprovalStepStatus.Pending, step2.StepStatus);
+        Assert.Equal(boardReviewer.Id, step2.AssigneeId); // Still Deputy Sign from snapshot!
+        Assert.Contains(repository.Notifications, n => n.RecipientId == boardReviewer.Id);
+
+        // Deputy approves Step 2 -> finishes directly to Approved (does NOT add Chair step!)
+        var d2 = await Service().Decide(boardReviewer, Code,
+            new PaymentDecisionRequest(submit.RoundId, step2.StepId, 1, "approve", "PGĐ ký duyệt", null),
+            "idem-snap-d2", CancellationToken.None);
+        Assert.Equal("approved", d2.Result);
+        Assert.Equal("Approved", d2.Statement.Status);
+    }
+
+    [Fact]
+    public async Task Legacy_v1_and_v2_rounds_keep_their_existing_routing_behavior_AC08()
+    {
+        // 1. Legacy v1 round: unassigned Step 2 stays WaitingAssignment and notifies Board manager
+        var v1RoundId = Guid.NewGuid();
+        var v1Step1 = new ApprovalStep
+        {
+            StepId = Guid.NewGuid(),
+            RoundId = v1RoundId,
+            StepOrder = 1,
+            StepName = "Duyệt kế toán",
+            StepStatus = ApprovalStepStatus.Pending,
+            AssigneeId = otherAccountant.Id,
+            AssignedBy = accountingManager.Id,
+            AssignedAt = new DateTime(2026, 12, 9, 7, 0, 0, DateTimeKind.Utc),
+        };
+        var v1Step2 = new ApprovalStep
+        {
+            StepId = Guid.NewGuid(),
+            RoundId = v1RoundId,
+            StepOrder = 2,
+            StepName = "Phê duyệt",
+            StepStatus = ApprovalStepStatus.NotStarted,
+        };
+        repository.Statement.Status = PaymentStatus.Submitted;
+        repository.Rounds.Add(new ApprovalRound
+        {
+            RoundId = v1RoundId,
+            RecordType = DocumentRecordType.PaymentStatement,
+            StatementId = repository.Statement.StatementId,
+            RecordVersion = 1,
+            RoundNo = 1,
+            SubmittedBy = creator.Id,
+            SubmittedAt = new DateTime(2026, 12, 9, 6, 0, 0, DateTimeKind.Utc),
+            Result = ApprovalResult.Running,
+            RecordSnapshot = """{"workflow":{"version":1,"stages":["Duyệt kế toán","Phê duyệt"]}}""",
+        });
+        repository.Steps.AddRange([v1Step1, v1Step2]);
+
+        var d1V1 = await Service().Decide(otherAccountant, Code,
+            new PaymentDecisionRequest(v1RoundId, v1Step1.StepId, 1, "approve", "Duyệt bước 1 lượt v1", null),
+            "idem-v1-d1", CancellationToken.None);
+
+        Assert.Equal("step-approved", d1V1.Result);
+        Assert.Equal(ApprovalStepStatus.NotStarted, v1Step2.StepStatus);
+        Assert.Null(v1Step2.AssigneeId);
+        Assert.Contains(repository.Notifications, n => n.RecipientId == boardManager.Id && n.Content.Contains("Phê duyệt"));
+
+        // 2. Legacy v2 round: MUST stay direct Board routing (NOT demoted to v1!) and route straight to snapshot targetBoardRole = BoardChair
+        var v2Repo = new FakeApprovalRepository(creator, otherAccountant, accountingManager, boardReviewer, boardManager, contractValue: 1_000_000_000m);
+        var v2RoundId = Guid.NewGuid();
+        var v2Step1 = new ApprovalStep
+        {
+            StepId = Guid.NewGuid(),
+            RoundId = v2RoundId,
+            StepOrder = 1,
+            StepName = "Duyệt kế toán",
+            StepStatus = ApprovalStepStatus.Pending,
+            AssigneeId = otherAccountant.Id,
+            AssignedBy = accountingManager.Id,
+            AssignedAt = new DateTime(2026, 12, 9, 7, 0, 0, DateTimeKind.Utc),
+        };
+        var v2Step2 = new ApprovalStep
+        {
+            StepId = Guid.NewGuid(),
+            RoundId = v2RoundId,
+            StepOrder = 2,
+            StepName = "Ký duyệt",
+            StepStatus = ApprovalStepStatus.NotStarted,
+        };
+        v2Repo.Statement.Status = PaymentStatus.Submitted;
+        v2Repo.Rounds.Add(new ApprovalRound
+        {
+            RoundId = v2RoundId,
+            RecordType = DocumentRecordType.PaymentStatement,
+            StatementId = v2Repo.Statement.StatementId,
+            RecordVersion = 1,
+            RoundNo = 1,
+            SubmittedBy = creator.Id,
+            SubmittedAt = new DateTime(2026, 12, 9, 6, 0, 0, DateTimeKind.Utc),
+            Result = ApprovalResult.Running,
+            RecordSnapshot = """{"workflow":{"version":2,"routeType":"two-step","targetBoardRole":"BoardChair","stages":["Duyệt kế toán","Ký duyệt"]}}""",
+        });
+        v2Repo.Steps.AddRange([v2Step1, v2Step2]);
+
+        var d1V2 = await Service(v2Repo).Decide(otherAccountant, Code,
+            new PaymentDecisionRequest(v2RoundId, v2Step1.StepId, 1, "approve", "Duyệt bước 1 lượt v2", null),
+            "idem-v2-d1", CancellationToken.None);
+
+        Assert.Equal("step-approved", d1V2.Result);
+        Assert.Equal(ApprovalStepStatus.Pending, v2Step2.StepStatus);
+        Assert.Equal(boardManager.Id, v2Step2.AssigneeId);
+        Assert.Null(v2Step2.AssignedBy);
+    }
+
+    [Fact]
+    public async Task Submit_blocks_when_no_eligible_accounting_reviewer_or_no_deputy_approver_AC09()
+    {
+        // NVKT statement: KTT exists but no eligible accounting reviewer
+        repository.HasAccountingReviewer = false;
+        var preview2 = await Service().SubmitPreview(creator, Code, CancellationToken.None);
+        Assert.False(preview2.CanSubmit);
+        Assert.Contains(preview2.Blockers, b => b.Code == "NO_ACCOUNTING_REVIEWER");
+
+        var ex2 = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().Submit(creator, Code, new PaymentSubmitRequest(1, null), "idem-no-rev", CancellationToken.None));
+        Assert.Equal("NO_ACCOUNTING_REVIEWER", ex2.Code);
+        Assert.Equal(409, ex2.Status);
+        Assert.Equal(PaymentStatus.Reconciled, repository.Statement.Status);
+        Assert.Empty(repository.Rounds);
+
+        // KTT statement (>= 2B) with active Chair but NO active Deputy -> MUST block (never skip Deputy!)
+        var kttRepo = new FakeApprovalRepository(accountingManager, otherAccountant, accountingManager, boardReviewer, boardManager,
+            createdByRole: UserRole.AccountingManager, contractValue: 2_500_000_000m);
+        kttRepo.BoardMemberApprover = null;
+        var kttSvc = Service(kttRepo);
+
+        var preview1 = await kttSvc.SubmitPreview(accountingManager, Code, CancellationToken.None);
+        Assert.False(preview1.CanSubmit);
+        Assert.Contains(preview1.Blockers, b => b.Code == "NO_BOARD_APPROVER");
+
+        var ex1 = await Assert.ThrowsAsync<BusinessException>(() =>
+            kttSvc.Submit(accountingManager, Code, new PaymentSubmitRequest(1, null), "idem-no-bgd", CancellationToken.None));
+        Assert.Equal("NO_BOARD_APPROVER", ex1.Code);
+        Assert.Equal(409, ex1.Status);
+        Assert.Equal(PaymentStatus.Reconciled, kttRepo.Statement.Status);
+        Assert.Empty(kttRepo.Rounds);
+    }
+
+    [Fact]
+    public async Task Step1_approve_rolls_back_when_no_board_approver_available()
+    {
+        var submit = await Service().Submit(creator, Code, new PaymentSubmitRequest(1, null), "idem-rb-s", CancellationToken.None);
+        var step1 = repository.Steps.Single(s => s.StepOrder == 1);
+        var step2 = repository.Steps.Single(s => s.StepOrder == 2);
+        repository.AssignStep(step1, otherAccountant.Id, accountingManager.Id);
+        repository.BoardMemberApprover = null;
+
+        var notifsBefore = repository.Notifications.Count;
+        var historyBefore = repository.History.Count;
+
+        var ex = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().Decide(otherAccountant, Code,
+                new PaymentDecisionRequest(submit.RoundId, step1.StepId, 1, "approve", "Duyệt bước 1", null),
+                "idem-rb-d1", CancellationToken.None));
+
+        Assert.Equal("NO_BOARD_APPROVER", ex.Code);
+        Assert.Equal(409, ex.Status);
+        Assert.Equal(ApprovalStepStatus.Pending, step1.StepStatus);
+        Assert.Null(step1.Decision);
+        Assert.Equal(ApprovalStepStatus.NotStarted, step2.StepStatus);
+        Assert.Null(step2.AssigneeId);
+        Assert.Equal(notifsBefore, repository.Notifications.Count);
+        Assert.Equal(historyBefore, repository.History.Count);
+    }
+
+    [Fact]
+    public async Task Decide_rejects_assigned_board_user_whose_role_changed_away_from_snapshot_target_and_blocks_accounting_role_on_step1_board()
+    {
+        var kttRepo = new FakeApprovalRepository(accountingManager, otherAccountant, accountingManager, boardReviewer, boardManager,
+            createdByRole: UserRole.AccountingManager, contractValue: 1_500_000_000m);
+        var svc = Service(kttRepo);
+
+        var submit = await svc.Submit(accountingManager, Code, new PaymentSubmitRequest(1, null), "idem-role-1", CancellationToken.None);
+        var step = Assert.Single(kttRepo.Steps);
+        Assert.Equal(boardReviewer.Id, step.AssigneeId);
+
+        // Assigned BoardMember promoted to BoardChair -> cannot decide Deputy-only step
+        var promotedDeputy = new Actor(boardReviewer.Id, "BoardChair", boardReviewer.DepartmentId, boardReviewer.Name);
+        var exPromoted = await Assert.ThrowsAsync<BusinessException>(() =>
+            svc.Decide(promotedDeputy, Code, new PaymentDecisionRequest(submit.RoundId, step.StepId, 1, "approve", "Duyệt sau khi đổi vai trò", null),
+                "idem-promoted", CancellationToken.None));
+        Assert.Equal("NOT_ASSIGNEE", exPromoted.Code);
+        Assert.Equal(403, exPromoted.Status);
+
+        // Even if assigned user had an Accounting role on StepOrder = 1 (Board step), step-type check rejects
+        var fakeAccountant = new Actor(boardReviewer.Id, "Accountant", boardReviewer.DepartmentId, boardReviewer.Name);
+        var exWrongType = await Assert.ThrowsAsync<BusinessException>(() =>
+            svc.Decide(fakeAccountant, Code, new PaymentDecisionRequest(submit.RoundId, step.StepId, 1, "approve", "Sai loại bước", null),
+                "idem-wrongtype", CancellationToken.None));
+        Assert.Equal("NOT_ASSIGNEE", exWrongType.Code);
+        Assert.Equal(403, exWrongType.Status);
+    }
+
+    [Fact]
+    public async Task Board_revision_returns_to_creator_and_resubmit_preserves_saved_creator_route_even_after_role_change_AC07_AC08()
+    {
+        // 1. KTT statement (< 2B) returned by Deputy -> KTT demoted to Accountant -> resubmits -> STILL 1-step Deputy Sign route
+        var kttRepo = new FakeApprovalRepository(accountingManager, otherAccountant, accountingManager, boardReviewer, boardManager,
+            createdByRole: UserRole.AccountingManager, contractValue: 1_500_000_000m);
+        var kttSvc = Service(kttRepo);
+
+        var r1 = await kttSvc.Submit(accountingManager, Code, new PaymentSubmitRequest(1, "Lượt 1"), "idem-k1", CancellationToken.None);
+        var s1 = Assert.Single(kttRepo.Steps);
+        var rev = await kttSvc.Decide(boardReviewer, Code,
+            new PaymentDecisionRequest(r1.RoundId, s1.StepId, 1, "revision", "Thiếu diễn giải thuế", "Bổ sung diễn giải dòng thuế"),
+            "idem-k1-rev", CancellationToken.None);
+        Assert.Equal("Revision", rev.Statement.Status);
+        Assert.Contains(kttRepo.Notifications, n => n.RecipientId == accountingManager.Id && n.Content.Contains("revision-requested"));
+
+        kttRepo.Statement.Version = 2;
+        kttRepo.Statement.Status = PaymentStatus.Reconciled;
+        var demotedKtt = new Actor(accountingManager.Id, "Accountant", accountingManager.DepartmentId, accountingManager.Name);
+        var r2 = await kttSvc.Submit(demotedKtt, Code, new PaymentSubmitRequest(2, "Lượt 2 sau khi chỉnh sửa"), "idem-k2", CancellationToken.None);
+        Assert.Equal(2, r2.RoundNo);
+        var r2Steps = kttRepo.Steps.Where(st => st.RoundId == r2.RoundId).ToList();
+        Assert.Single(r2Steps);
+        Assert.Equal(PaymentApprovalRoute.DeputySignStepName, r2Steps[0].StepName);
+
+        // 2. Accountant statement (< 2B) -> creator promoted to KTT before submit -> STILL 2-step route (with Accounting step)
+        var promotedCreator = new Actor(creator.Id, "AccountingManager", creator.DepartmentId, creator.Name);
+        var promotedSubmit = await Service().Submit(promotedCreator, Code, new PaymentSubmitRequest(1, "NVKT lên KTT trình"), "idem-prom-1", CancellationToken.None);
+        var promotedSteps = repository.Steps.Where(st => st.RoundId == promotedSubmit.RoundId).OrderBy(st => st.StepOrder).ToList();
+        Assert.Equal(2, promotedSteps.Count);
+        Assert.Equal([PaymentApprovalRoute.AccountingReviewStepName, PaymentApprovalRoute.DeputySignStepName], promotedSteps.Select(st => st.StepName));
+    }
+
+    [Fact]
+    public async Task Get_redacts_contract_value_from_approval_snapshot_for_non_accounting_non_board_viewers()
+    {
+        repository.ContractValue = 1_800_000_000m;
+        await Service().Submit(creator, Code, new PaymentSubmitRequest(1, "Trình để kiểm tra snapshot"), "idem-redact-1", CancellationToken.None);
+
+        // Database snapshot retains full contractValue
+        var rawSnapshot = Assert.Single(repository.Rounds).RecordSnapshot;
+        Assert.Contains("\"contractValue\":1800000000", rawSnapshot, StringComparison.Ordinal);
+
+        var paymentService = new PaymentService(repository, new FixedClock());
+        var opsViewer = new Actor(Guid.NewGuid(), nameof(UserRole.OperationsStaff), Guid.NewGuid(), "NV Khai thác");
+        var salesViewer = new Actor(Guid.NewGuid(), nameof(UserRole.SalesStaff), Guid.NewGuid(), "NV Kinh doanh");
+
+        foreach (var viewer in new[] { opsViewer, salesViewer })
+        {
+            var detail = await paymentService.Get(viewer, Code, CancellationToken.None);
+            var round = Assert.Single(detail.Approval!.Rounds);
+            Assert.True(round.Snapshot.HasValue);
+            var snap = round.Snapshot.Value;
+            Assert.False(snap.TryGetProperty("contractValue", out _));
+            Assert.True(snap.TryGetProperty("workflow", out var wf));
+            Assert.False(wf.TryGetProperty("contractValue", out _));
+            Assert.Equal("BoardMember", wf.GetProperty("targetBoardRole").GetString());
+        }
+
+        // Accounting & Board viewers keep contractValue in snapshot
+        foreach (var viewer in new[] { creator, accountingManager, boardReviewer, boardManager })
+        {
+            var detail = await paymentService.Get(viewer, Code, CancellationToken.None);
+            var round = Assert.Single(detail.Approval!.Rounds);
+            var snap = round.Snapshot!.Value;
+            Assert.Equal(1_800_000_000m, snap.GetProperty("contractValue").GetDecimal());
+            Assert.Equal(1_800_000_000m, snap.GetProperty("workflow").GetProperty("contractValue").GetDecimal());
+        }
+    }
+
+    [Fact]
+    public async Task Submit_rejects_with_409_ROUTE_CHANGED_when_expected_route_key_differs_from_current_contract_value()
+    {
+        var kttRepo = new FakeApprovalRepository(accountingManager, otherAccountant, accountingManager, boardReviewer, boardManager, UserRole.AccountingManager, 1_999_999_999m);
+        var svc = Service(kttRepo);
+
+        var preview = await svc.SubmitPreview(accountingManager, Code, CancellationToken.None);
+        Assert.Equal(PaymentApprovalRoute.RouteKeyDeputySign, preview.RouteKey);
+
+        // Contract value crosses 2B boundary (1,999,999,999 -> 2,000,000,000) between preview and confirm
+        kttRepo.ContractValue = 2_000_000_000m;
+
+        var conflict = await Assert.ThrowsAsync<BusinessException>(() =>
+            svc.Submit(accountingManager, Code, new PaymentSubmitRequest(1, "Xác nhận theo preview cũ", ExpectedRouteKey: preview.RouteKey), "idem-drift-1", CancellationToken.None));
+        Assert.Equal(409, conflict.Status);
+        Assert.Equal("ROUTE_CHANGED", conflict.Code);
+        Assert.Empty(kttRepo.Rounds);
+
+        // Invalid expectedRouteKey fails 422 VALIDATION
+        var invalid = await Assert.ThrowsAsync<BusinessException>(() =>
+            svc.Submit(accountingManager, Code, new PaymentSubmitRequest(1, null, ExpectedRouteKey: "UNKNOWN_ROUTE"), "idem-drift-invalid", CancellationToken.None));
+        Assert.Equal(422, invalid.Status);
+        Assert.Equal("VALIDATION", invalid.Code);
+
+        // Reloading preview gives DEPUTY_CHAIR_SIGN -> submit with fresh expectedRouteKey succeeds
+        var refreshed = await svc.SubmitPreview(accountingManager, Code, CancellationToken.None);
+        Assert.Equal(PaymentApprovalRoute.RouteKeyDeputyChairSign, refreshed.RouteKey);
+        var ok = await svc.Submit(accountingManager, Code, new PaymentSubmitRequest(1, "Xác nhận theo preview mới", ExpectedRouteKey: refreshed.RouteKey), "idem-drift-2", CancellationToken.None);
+        Assert.Equal(1, ok.RoundNo);
+    }
+
+    [Fact]
+    public async Task V2_snapshot_missing_target_board_role_is_rejected_without_falling_back_to_live_contract_value()
+    {
+        // IsAllowedRole must reject BGD on v2 when snapshotTargetBoardRole is missing
+        Assert.False(PaymentApprovalRoute.IsAllowedRole("BGD", nameof(UserRole.BoardMember), workflowVersion: 2, snapshotTargetBoardRole: null));
+        Assert.False(PaymentApprovalRoute.IsAllowedRole("BGD", nameof(UserRole.BoardChair), workflowVersion: 2, snapshotTargetBoardRole: null));
+        // Legacy v1 continues to allow both BGD roles
+        Assert.True(PaymentApprovalRoute.IsAllowedRole("BGD", nameof(UserRole.BoardMember), workflowVersion: 1, snapshotTargetBoardRole: null));
+        Assert.True(PaymentApprovalRoute.IsAllowedRole("BGD", nameof(UserRole.BoardChair), workflowVersion: 1, snapshotTargetBoardRole: null));
+
+        // Corrupt v2 round (missing workflow.targetBoardRole) -> Step 1 approve must return 409 INVALID_WORKFLOW_SNAPSHOT
+        var roundId = Guid.NewGuid();
+        var step1 = new ApprovalStep
+        {
+            StepId = Guid.NewGuid(),
+            RoundId = roundId,
+            StepOrder = 1,
+            StepName = PaymentApprovalRoute.AccountingReviewStepName,
+            AssigneeId = otherAccountant.Id,
+            AssignedBy = accountingManager.Id,
+            AssignedAt = new DateTime(2026, 12, 9, 7, 30, 0, DateTimeKind.Utc),
+            StepStatus = ApprovalStepStatus.Pending,
+        };
+        var step2 = new ApprovalStep
+        {
+            StepId = Guid.NewGuid(),
+            RoundId = roundId,
+            StepOrder = 2,
+            StepName = PaymentApprovalRoute.BoardSignApprovalStepName,
+            StepStatus = ApprovalStepStatus.NotStarted,
+        };
+        repository.Statement.Status = PaymentStatus.Submitted;
+        repository.Rounds.Add(new ApprovalRound
+        {
+            RoundId = roundId,
+            RecordType = DocumentRecordType.PaymentStatement,
+            StatementId = repository.Statement.StatementId,
+            RecordVersion = 1,
+            RoundNo = 1,
+            SubmittedBy = creator.Id,
+            SubmittedAt = new DateTime(2026, 12, 9, 7, 0, 0, DateTimeKind.Utc),
+            Result = ApprovalResult.Running,
+            RecordSnapshot = """{"workflow":{"version":2,"routeType":"two-step","stages":["Duyệt kế toán","Ký duyệt"]}}""",
+        });
+        repository.Steps.AddRange([step1, step2]);
+
+        var ex = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().Decide(otherAccountant, Code, new PaymentDecisionRequest(roundId, step1.StepId, 1, "approve", "Đồng ý"), "idem-corrupt-v2", CancellationToken.None));
+        Assert.Equal(409, ex.Status);
+        Assert.Equal("INVALID_WORKFLOW_SNAPSHOT", ex.Code);
+        Assert.Equal(ApprovalStepStatus.Pending, step1.StepStatus);
+        Assert.Null(step2.AssigneeId);
+    }
+
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 9, 8, 0, 0, TimeSpan.Zero);
@@ -371,6 +953,10 @@ public sealed class PaymentApprovalServiceTests
         public ChangeRequest? PendingChangeRequest;
         public PaymentDepartmentManager? AccountingManager;
         public PaymentDepartmentManager? BoardManager;
+        public PaymentBoardApprover? BoardMemberApprover;
+        public PaymentBoardApprover? BoardChairApprover;
+        public bool HasAccountingReviewer = true;
+        public decimal ContractValue;
         public PaymentStatementRef? OriginalStatement;
         public readonly List<PaymentStatementRef> AdjustedByStatements = [];
         public PaymentSigningRecord? LatestSigning;
@@ -385,7 +971,14 @@ public sealed class PaymentApprovalServiceTests
         public readonly Dictionary<Guid, string> Users = [];
         private readonly Dictionary<(Guid ActorId, string Op, string Key), (string Fingerprint, JsonObject Response)> idempotency = [];
 
-        public FakeApprovalRepository(Actor creator, Actor otherAccountant, Actor accountingManager, Actor boardReviewer, Actor boardManager)
+        public FakeApprovalRepository(
+            Actor creator,
+            Actor otherAccountant,
+            Actor accountingManager,
+            Actor boardReviewer,
+            Actor boardManager,
+            UserRole createdByRole = UserRole.Accountant,
+            decimal contractValue = 1_500_000_000m)
         {
             Users[creator.Id] = creator.Name;
             Users[otherAccountant.Id] = otherAccountant.Name;
@@ -395,6 +988,9 @@ public sealed class PaymentApprovalServiceTests
 
             AccountingManager = new(accountingManager.Id, accountingManager.Name, "KTOAN");
             BoardManager = new(boardManager.Id, boardManager.Name, "BGD");
+            BoardMemberApprover = new(boardReviewer.Id, boardReviewer.Name, UserRole.BoardMember);
+            BoardChairApprover = new(boardManager.Id, boardManager.Name, UserRole.BoardChair);
+            ContractValue = contractValue;
 
             var priceListId = Guid.NewGuid();
             var price1 = new PaymentPrice(Guid.NewGuid(), priceListId, "BG-2026-001", 1, new DateOnly(2026, 1, 1), 650_000m, 8m);
@@ -424,6 +1020,7 @@ public sealed class PaymentApprovalServiceTests
                 TotalAmount = 70_200_000m,
                 Status = PaymentStatus.Reconciled,
                 CreatedBy = creator.Id,
+                CreatedByRole = createdByRole,
                 CreatedAt = new DateTime(2026, 12, 8, 4, 0, 0, DateTimeKind.Utc),
             };
 
@@ -471,7 +1068,7 @@ public sealed class PaymentApprovalServiceTests
         public Task<PaymentSource?> SourceAsync(Guid contractId, string period, bool lockPeriod, CancellationToken ct) =>
             Task.FromResult<PaymentSource?>(new PaymentSource(
                 new PaymentContract(ContractId, "HD-2026-061", ContractStatus.Active, new DateOnly(2026, 1, 1), new DateOnly(2027, 12, 31), Guid.NewGuid(),
-                    new PaymentCustomer(Guid.NewGuid(), Statement.CustomerNameSnapshot, Statement.TaxCodeSnapshot, Statement.AddressSnapshot, Statement.RepresentativeSnapshot, ActiveStatus.Active, null)),
+                    new PaymentCustomer(Guid.NewGuid(), Statement.CustomerNameSnapshot, Statement.TaxCodeSnapshot, Statement.AddressSnapshot, Statement.RepresentativeSnapshot, ActiveStatus.Active, null), ContractValue),
                 Period,
                 SourceLines.ToList(),
                 true,
@@ -581,6 +1178,22 @@ public sealed class PaymentApprovalServiceTests
                 _ => null,
             });
 
+        public Task<PaymentBoardApprover?> ActiveBoardApproverAsync(UserRole targetRole, Guid excludeCreatorId, Guid excludeSubmitterId, CancellationToken ct)
+        {
+            var candidate = targetRole switch
+            {
+                UserRole.BoardChair => BoardChairApprover,
+                UserRole.BoardMember => BoardMemberApprover,
+                _ => null,
+            };
+            if (candidate is not null && (candidate.Id == excludeCreatorId || candidate.Id == excludeSubmitterId))
+                return Task.FromResult<PaymentBoardApprover?>(null);
+            return Task.FromResult(candidate);
+        }
+
+        public Task<bool> HasEligibleAccountingReviewerAsync(Guid excludeCreatorId, Guid excludeSubmitterId, CancellationToken ct) =>
+            Task.FromResult(HasAccountingReviewer);
+
         public Task<PaymentApprovalInboxPage> ApprovalInboxAsync(Guid actorId, bool done, CancellationToken ct)
         {
             bool IsPending(ApprovalRound r, ApprovalStep st) =>
@@ -613,7 +1226,8 @@ public sealed class PaymentApprovalServiceTests
                         Statement.StatementId, Statement.Code, Statement.CustomerNameSnapshot, "HD-2026-061",
                         Statement.BillingPeriod, Statement.TotalAmount, Statement.Status.ToString(),
                         r.RoundId, r.RoundNo, st.StepId, st.StepOrder, st.StepName, st.StepStatus.ToString(),
-                        st.Decision?.ToString(), st.AssignedAt, st.DecidedAt, Users[r.SubmittedBy], r.SubmittedAt);
+                        st.Decision?.ToString(), st.AssignedAt, st.DecidedAt, Users[r.SubmittedBy], r.SubmittedAt,
+                        PaymentApprovalRoute.Department(r.RecordSnapshot, st.StepOrder, st.StepName));
                 })
                 .ToList();
 

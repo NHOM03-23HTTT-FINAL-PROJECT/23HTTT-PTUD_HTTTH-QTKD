@@ -37,7 +37,7 @@ public sealed class SalesManagerDashboardServiceTests
         public Task<ContractRecord?> LockAsync(Actor actor, string code, CancellationToken ct) => throw new NotSupportedException();
         public Task<JsonObject> TransactionAsync(Func<Task<JsonObject>> action, CancellationToken ct) => throw new NotSupportedException();
         public Task<ContractReferences> LockReferencesAsync(Actor actor, ContractDraft draft, CancellationToken ct) => throw new NotSupportedException();
-        public Task<string> SaveDraftAsync(Guid? id, Actor actor, ContractDraft draft, decimal value, string customerSnapshot, CancellationToken ct) => throw new NotSupportedException();
+        public Task<string> SaveDraftAsync(Guid? id, Actor actor, ContractDraft draft, string customerSnapshot, CancellationToken ct) => throw new NotSupportedException();
         public Task CancelAsync(Guid id, Guid actorId, string reason, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> HasSignedAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> HasRunningSigningAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
