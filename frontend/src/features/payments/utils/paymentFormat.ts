@@ -77,6 +77,7 @@ const messages: Record<string, string> = {
   NO_BOARD_APPROVER: 'Hệ thống chưa có lãnh đạo Ban Giám đốc đúng thẩm quyền đang hoạt động để tiếp nhận bước Ký duyệt (E7.1).',
   ROUTE_CHANGED: 'Giá trị hợp đồng đã thay đổi làm thay đổi thẩm quyền ký duyệt Ban Giám đốc. Vui lòng kiểm tra lại tuyến duyệt vừa tải lại trước khi xác nhận trình.',
   INVALID_WORKFLOW_SNAPSHOT: 'Dữ liệu snapshot tuyến duyệt của lượt hiện tại không hợp lệ. Vui lòng liên hệ quản trị viên.',
+  SIGNING_PUBLIC_URL_NOT_CONFIGURED: 'Hệ thống chưa cấu hình địa chỉ công khai để khách hàng mở liên kết số liệu.',
   PAYMENT_NOT_SUBMITTED: 'Bảng thanh toán không còn ở trạng thái Trình duyệt. Vui lòng tải lại.',
   NOT_ASSIGNEE: 'Bạn không phải người được phân công ở bước phê duyệt hiện tại (APR-01).',
   STEP_OUT_OF_ORDER: 'Còn bước phê duyệt đứng trước chưa hoàn tất nên không thể duyệt vượt bước (APR-02).',

@@ -9,6 +9,8 @@ using QTKD.Domain.Notifications;
 using QTKD.Infrastructure.Persistence;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using RolePermission = QTKD.Domain.Identity.RolePermission;
+using UserRole = QTKD.Domain.Identity.UserRole;
 using UserStatus = QTKD.Domain.Identity.UserStatus;
 using UserAccount = QTKD.Domain.Identity.UserAccount;
 
@@ -172,16 +174,44 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         var live = liveExtendedParents.Length == 0
             ? candidates.Where(row => row.ParentEnd >= today)
             : candidates.Where(row => row.ParentEnd >= today || liveExtendedParents.Contains(row.ParentId));
-        var total = await live.CountAsync(ct);
-        var rows = await live.OrderByDescending(row => row.SentAt).ThenBy(row => row.SigningSessionId)
+        var inbox = live.Select(row => new
+        {
+            row.SigningSessionId, row.SessionStatus, row.SentAt, row.CustomerSignedAt, row.ExpiresAt, Code = row.ContractCode,
+            row.Title, DocumentType = (ContractDocumentType?)row.DocumentType, row.CustomerName, row.RequestedByName, PaymentId = (Guid?)null
+        });
+        if (Enum.TryParse<UserRole>(actor.Role, out var role) && role is UserRole.BoardChair or UserRole.BoardMember)
+        {
+            var paymentInbox =
+                from session in db.Set<SigningSession>().AsNoTracking()
+                join evidence in db.Set<SigningEvidence>() on session.SigningSessionId equals evidence.SigningSessionId
+                join payment in db.Set<PaymentStatement>() on session.StatementId equals payment.StatementId
+                join requester in db.UserAccounts on session.SentBy equals requester.UserId
+                where session.RecordType == DocumentRecordType.PaymentStatement && session.CompanySignerId == actor.Id &&
+                      db.Set<RolePermission>().Any(grant => grant.Role == role && grant.PermissionCode == "payments.view") &&
+                      session.CompanySignedAt == null && session.Status == SigningStatus.Signing &&
+                      payment.Status == PaymentStatus.Signing && evidence.ExpiresAt > now && evidence.DocumentVersion == payment.Version &&
+                      !db.Set<ChangeRequest>().Any(request => request.StatementId == payment.StatementId && request.Status == ChangeRequestStatus.Pending) &&
+                      (keyword == "" || payment.Code.Contains(keyword) || payment.CustomerNameSnapshot.Contains(keyword))
+                select new
+                {
+                    session.SigningSessionId, SessionStatus = session.Status, session.SentAt, session.CustomerSignedAt,
+                    evidence.ExpiresAt, payment.Code, Title = "Bảng thanh toán " + payment.BillingPeriod,
+                    DocumentType = (ContractDocumentType?)null, CustomerName = payment.CustomerNameSnapshot,
+                    RequestedByName = requester.FullName, PaymentId = (Guid?)payment.StatementId
+                };
+            inbox = inbox.Concat(paymentInbox);
+        }
+        var total = await inbox.CountAsync(ct);
+        var rows = await inbox.OrderByDescending(row => row.SentAt).ThenBy(row => row.SigningSessionId)
             .Skip((query.Page - 1) * query.Size).Take(query.Size).ToListAsync(ct);
         var items = rows.Select(row => new SigningInboxItem(
-            row.SigningSessionId, row.ContractCode, row.Title,
-            row.DocumentType switch
+            row.SigningSessionId, row.Code, row.Title,
+            row.PaymentId.HasValue ? "payment" : row.DocumentType switch
             {
                 ContractDocumentType.Appendix => "appendix", ContractDocumentType.Contract => "contract", _ => "exit"
             }, "signing", row.SessionStatus.ToString(),
-            row.CustomerName, row.RequestedByName, row.SentAt, row.ExpiresAt, row.CustomerSignedAt, row.CustomerSignedAt is not null)).ToArray();
+            row.CustomerName, row.RequestedByName, row.SentAt, row.ExpiresAt, row.CustomerSignedAt,
+            row.PaymentId.HasValue || row.CustomerSignedAt is not null, row.PaymentId)).ToArray();
         return new(items, total, query.Page, query.Size);
     }
 

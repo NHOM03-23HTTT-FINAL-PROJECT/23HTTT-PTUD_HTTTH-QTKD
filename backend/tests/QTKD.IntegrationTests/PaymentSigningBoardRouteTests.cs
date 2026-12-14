@@ -24,11 +24,24 @@ public sealed class PaymentSigningBoardRouteTests
     {
         await using var fixture = await Fixture.Create();
         var round = await fixture.AddRound(version, contractValue);
-        var representative = await fixture.Repository.FindFinalBoardRepresentative(round, default);
+        var (representative, role) = await fixture.Repository.FindFinalBoardRepresentative(round, default);
+        Assert.Equal(expectedRole, role);
 
         Assert.NotNull(representative);
         Assert.Equal(expectedRole, representative.Role);
         Assert.Equal(expectedRole == UserRole.BoardChair ? fixture.Chair : fixture.Deputy, representative.Signer.Id);
+    }
+
+    [Fact]
+    public async Task Company_role_remains_available_to_show_after_the_signer_becomes_inactive()
+    {
+        await using var fixture = await Fixture.Create();
+        var round = await fixture.AddRound(3, 1_999_999_999L);
+        await fixture.DisableDeputy();
+
+        var (representative, role) = await fixture.Repository.FindFinalBoardRepresentative(round, default);
+        Assert.Null(representative);
+        Assert.Equal(UserRole.BoardMember, role);
     }
 
     [Theory]
@@ -39,7 +52,9 @@ public sealed class PaymentSigningBoardRouteTests
         await using var fixture = await Fixture.Create();
         var round = await fixture.AddRound(3, 2_000_000_000L, omitFinalStage, useDeputyForFinalStep: !omitFinalStage);
 
-        Assert.Null(await fixture.Repository.FindFinalBoardRepresentative(round, default));
+        var (representative, role) = await fixture.Repository.FindFinalBoardRepresentative(round, default);
+        Assert.Null(representative);
+        Assert.Null(role);
     }
 
     private sealed class Fixture(SqliteConnection connection, QtkdDbContext db) : IAsyncDisposable
@@ -47,6 +62,9 @@ public sealed class PaymentSigningBoardRouteTests
         public Guid Deputy { get; } = Guid.NewGuid();
         public Guid Chair { get; } = Guid.NewGuid();
         public PaymentWorkflowRepository Repository => new(db, TimeProvider.System);
+
+        public Task DisableDeputy() => db.UserAccounts.Where(user => user.UserId == Deputy)
+            .ExecuteUpdateAsync(update => update.SetProperty(user => user.Status, UserStatus.Disabled));
 
         public static async Task<Fixture> Create()
         {
