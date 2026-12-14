@@ -8,7 +8,7 @@ Duyệt yêu cầu hủy bảng thanh toán
 
 ## Tác nhân
 
-Giám đốc.
+Giám đốc (Phó Giám đốc hoặc Tổng Giám đốc).
 
 ## Mục tiêu
 
@@ -40,14 +40,14 @@ Giám đốc nhận thông báo hoặc mở danh sách "Yêu cầu hủy chờ d
 7. Hệ thống kiểm tra ý kiến bắt buộc, yêu cầu còn Chờ duyệt và bảng vẫn ở trạng thái được phép hủy.
 8. Hệ thống kết thúc lượt duyệt đang chạy (nếu có); nếu bảng Đang ký, gửi yêu cầu hủy phiên ký sang dịch vụ ký điện tử và cập nhật phiên ký sang Đã hủy.
 9. Hệ thống chuyển bảng sang Đã hủy, chuyển yêu cầu sang Đã duyệt, lưu lý do, người yêu cầu, người duyệt, ý kiến và thời điểm.
-10. Hệ thống thông báo cho Nhân viên Kế toán và người được giao duyệt (nếu có), hiển thị "Hủy bảng thanh toán thành công".
+10. Hệ thống thông báo cho người yêu cầu, người lập bảng và người được giao duyệt (nếu có), hiển thị "Hủy bảng thanh toán thành công".
 
 ## Dòng thay thế
 
 ### A6 — Giám đốc không đồng ý hủy (tại bước 6)
 
 - Giám đốc nhập ý kiến và chọn "Không đồng ý".
-- Hệ thống lưu ý kiến, chuyển yêu cầu sang Không duyệt, bỏ tạm dừng, giữ nguyên trạng thái bảng và thông báo cho Nhân viên Kế toán. Use Case kết thúc.
+- Hệ thống lưu ý kiến, chuyển yêu cầu sang Không duyệt, bỏ tạm dừng, giữ nguyên trạng thái bảng và thông báo cho người yêu cầu và người lập bảng. Use Case kết thúc.
 
 ### A10 — Khách hàng đã nhận số liệu (tại bước 10)
 
@@ -57,7 +57,7 @@ Giám đốc nhận thông báo hoặc mở danh sách "Yêu cầu hủy chờ d
 
 ### E4.1 – Người dùng không phải Giám đốc (tại bước 4)
 
-- Hệ thống từ chối thao tác; yêu cầu giữ tình trạng Chờ duyệt.
+- Hệ thống từ chối thao tác, kể cả với Kế toán trưởng; yêu cầu giữ tình trạng Chờ duyệt.
 
 ### E4.2 – Yêu cầu đã được xử lý hoặc bảng không còn được phép hủy (tại bước 4)
 

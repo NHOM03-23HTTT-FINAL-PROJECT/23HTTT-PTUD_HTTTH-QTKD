@@ -17,6 +17,8 @@ public sealed class PaymentCancellationServiceTests
         public bool PendingRevision;
         public bool Succeeds = true;
         public bool InScope = true;
+        public HashSet<string> Revoked = [];
+        public Guid? ScopedAccountant;
         public PaymentStatementFilter? Filter;
         public (string Code, string Reason)? Requested;
         public (Guid Request, bool Approve, string Comment)? Decided;
@@ -28,6 +30,7 @@ public sealed class PaymentCancellationServiceTests
         { Filter = filter; return Task.FromResult((new[] { Row }, 1)); }
         public Task<PaymentStatementRow?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult<PaymentStatementRow?>(id == Id ? Row : null);
         public Task<bool> InScopeAsync(Guid accountantId, Guid id, CancellationToken ct) => Task.FromResult(InScope);
+        public Task<bool> HasPermissionAsync(Guid user, string permission, CancellationToken ct) => Task.FromResult(!Revoked.Contains(permission));
         public Task<CancellationRequestRow[]> RequestsAsync(Guid id, CancellationToken ct) => Task.FromResult(Requests);
         public Task<PendingCancellationRow[]> PendingAsync(CancellationToken ct) =>
             Task.FromResult(Requests.Where(r => r.Status == ChangeRequestStatus.Pending)
@@ -37,8 +40,8 @@ public sealed class PaymentCancellationServiceTests
         public Task<RunningSigningRow?> RunningSigningAsync(Guid id, CancellationToken ct) =>
             Task.FromResult<RunningSigningRow?>(Status == PaymentStatus.Signing ? new(SigningStatus.Signing, DateTime.UnixEpoch, "Khách", null) : null);
         public Task<bool> HasPendingCancellationAsync(Guid id, CancellationToken ct) => Task.FromResult(Row.PendingCancellation);
-        public Task<Guid?> RequestAsync(Actor actor, Guid id, PaymentStatus[] from, string code, string reason, CancellationToken ct)
-        { Requested = (code, reason); return Task.FromResult<Guid?>(Succeeds ? Guid.NewGuid() : null); }
+        public Task<Guid?> RequestAsync(Actor actor, Guid id, PaymentStatus[] from, string code, string reason, CancellationToken ct, Guid? scopedAccountant = null)
+        { Requested = (code, reason); ScopedAccountant = scopedAccountant; return Task.FromResult<Guid?>(Succeeds ? Guid.NewGuid() : null); }
         public Task<bool> DecideAsync(Actor actor, Guid id, Guid request, PaymentStatus[] from, bool approve, string code, string comment, CancellationToken ct)
         { Decided = (request, approve, comment); return Task.FromResult(Succeeds); }
     }
@@ -183,6 +186,30 @@ public sealed class PaymentCancellationServiceTests
         Assert.True((await service.Get(Manager, Id, default)).CanRequestCancellation);
         await service.RequestCancellation(Manager, Id, new("Sai đơn giá"), default);
         Assert.Equal(("HD-001 kỳ 2026-10", "Sai đơn giá"), repository.Requested);
+    }
+
+    [Fact]
+    public async Task Request_checks_the_accountant_scope_again_under_the_lock()
+    {
+        var repository = new Repository();
+        var service = new PaymentCancellationService(repository);
+        await service.RequestCancellation(Accountant, Id, new("Lý do"), default);
+        Assert.Equal(Accountant.Id, repository.ScopedAccountant);
+        await service.RequestCancellation(Manager, Id, new("Lý do"), default);
+        Assert.Null(repository.ScopedAccountant);
+    }
+
+    [Fact]
+    public async Task Action_flags_follow_the_current_grants()
+    {
+        var pending = Request(ChangeRequestStatus.Pending);
+        var repository = new Repository { Status = PaymentStatus.Approved, Revoked = ["payments.cancel", "payments.cancel-approve"] };
+        var service = new PaymentCancellationService(repository);
+        Assert.False((await service.Get(Manager, Id, default)).CanRequestCancellation);
+        repository.Requests = [pending];
+        Assert.False((await service.Get(Member, Id, default)).CanDecide);
+        repository.Revoked = [];
+        Assert.True((await service.Get(Member, Id, default)).CanDecide);
     }
 
     [Fact]

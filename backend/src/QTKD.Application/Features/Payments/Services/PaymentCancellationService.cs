@@ -60,8 +60,9 @@ public sealed class PaymentCancellationService(IPaymentCancellationRepository re
             step is null ? null : new(step.StepName, step.Assignee, step.Status.ToString()),
             signing is null ? null : new(signing.Status.ToString(), signing.SentAt, signing.CustomerSignerName, signing.CompanySignedAt),
             row.SentToCustomerAt,
-            IsAccounting(actor) && cancellable && !row.PendingCancellation && !row.PendingRevision,
-            IsBoard(actor) && cancellable && row.PendingCancellation);
+            IsAccounting(actor) && cancellable && !row.PendingCancellation && !row.PendingRevision &&
+                await repository.HasPermissionAsync(actor.Id, "payments.cancel", ct),
+            IsBoard(actor) && cancellable && row.PendingCancellation && await repository.HasPermissionAsync(actor.Id, "payments.cancel-approve", ct));
     }
 
     public async Task<PendingCancellationItem[]> Pending(Actor actor, string? status, CancellationToken ct)
@@ -80,7 +81,8 @@ public sealed class PaymentCancellationService(IPaymentCancellationRepository re
         if (!Cancellable.Contains(row.Status)) throw new BusinessException("STATEMENT_NOT_CANCELLABLE");
         if (row.PendingCancellation) throw new BusinessException("CANCELLATION_PENDING");
         if (row.PendingRevision) throw new BusinessException("REVISION_PENDING");
-        var created = await repository.RequestAsync(actor, id, Cancellable, Code(row), reason, ct) ?? throw new BusinessException("STATE_CHANGED");
+        var created = await repository.RequestAsync(actor, id, Cancellable, Code(row), reason, ct, IsAccountant(actor) ? actor.Id : null)
+            ?? throw new BusinessException("STATE_CHANGED");
         return new(created);
     }
 

@@ -6,6 +6,7 @@ using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
+using RolePermission = QTKD.Domain.Identity.RolePermission;
 using QTKD.Domain.Notifications;
 using QTKD.Infrastructure.Payments;
 using QTKD.Infrastructure.Persistence;
@@ -115,6 +116,28 @@ public sealed partial class PaymentCancellationRepositoryTests : IDisposable
             RoundNo = 2, SubmittedBy = accountant, SubmittedAt = DateTime.UnixEpoch, Result = ApprovalResult.Running, RecordSnapshot = "{}" });
         await db.SaveChangesAsync();
         Assert.False(await repository.InScopeAsync(colleague, submitted, default));
+    }
+
+    [Fact]
+    public async Task Request_rechecks_the_accountant_scope_on_the_locked_statement()
+    {
+        var repository = Repository();
+        var error = await Assert.ThrowsAsync<BusinessException>(() =>
+            repository.RequestAsync(new Actor(colleague, "Accountant", Guid.NewGuid(), "Kế toán"), signing, Open, Code, "Lý do", default, colleague));
+        Assert.Equal(404, error.Status);
+        Assert.False(await repository.HasPendingCancellationAsync(signing, default));
+        Assert.NotNull(await repository.RequestAsync(Accountant, signing, Open, Code, "Lý do", default, accountant));
+    }
+
+    [Fact]
+    public async Task Permission_follows_the_role_grants_of_active_users()
+    {
+        var repository = Repository();
+        db.Add(new RolePermission { Role = UserRole.AccountingManager, PermissionCode = "payments.cancel" });
+        await db.SaveChangesAsync();
+        Assert.True(await repository.HasPermissionAsync(manager, "payments.cancel", default));
+        Assert.False(await repository.HasPermissionAsync(manager, "payments.cancel-approve", default));
+        Assert.False(await repository.HasPermissionAsync(colleague, "payments.cancel", default));
     }
 
     [Fact]

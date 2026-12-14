@@ -59,6 +59,12 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
         return (items, total);
     }
 
+    public Task<bool> HasPermissionAsync(Guid user, string permission, CancellationToken ct) =>
+        (from u in db.UserAccounts
+         join p in db.Set<RolePermission>() on u.Role equals p.Role
+         where u.UserId == user && u.Status == UserStatus.Active && p.PermissionCode == permission
+         select u.UserId).AnyAsync(ct);
+
     public Task<bool> InScopeAsync(Guid accountantId, Guid id, CancellationToken ct) =>
         AccountantScope(accountantId).AnyAsync(s => s.StatementId == id, ct);
 
@@ -117,10 +123,14 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
 
     private static readonly SigningStatus[] Active = [SigningStatus.Signing, SigningStatus.PendingSend];
 
-    public async Task<Guid?> RequestAsync(Actor actor, Guid id, PaymentStatus[] from, string code, string reason, CancellationToken ct)
+    public async Task<Guid?> RequestAsync(Actor actor, Guid id, PaymentStatus[] from, string code, string reason, CancellationToken ct,
+        Guid? scopedAccountant = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var statement = await Lock(id, from, ct);
+        // A new approval round may have been submitted since the service's check; decide the scope on the locked row.
+        if (statement is not null && scopedAccountant is { } accountant && !await InScopeAsync(accountant, id, ct))
+            throw new BusinessException("NOT_FOUND", 404);
         if (statement is null || await db.Set<ChangeRequest>().AnyAsync(r => r.StatementId == id && r.Status == ChangeRequestStatus.Pending
                 && (r.RequestType == ChangeRequestType.Cancellation || r.RequestType == ChangeRequestType.Revision), ct))
             return null;

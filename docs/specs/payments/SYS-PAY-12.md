@@ -8,11 +8,11 @@ Hủy bảng thanh toán
 
 ## Tác nhân
 
-Nhân viên Kế toán.
+Nhân viên Kế toán, Kế toán trưởng.
 
 ## Mục tiêu
 
-Lập yêu cầu hủy bảng thanh toán chưa phát hành không còn cần dùng, để Giám đốc xem xét. Bảng chỉ bị hủy sau khi Giám đốc duyệt yêu cầu (SYS-PAY-13).
+Lập yêu cầu hủy bảng thanh toán chưa phát hành không còn cần dùng, để Giám đốc xem xét. Bảng chỉ bị hủy sau khi Giám đốc duyệt yêu cầu (SYS-PAY-13). Nhân viên Kế toán chỉ yêu cầu hủy bảng do mình lập hoặc được giao duyệt ở lượt duyệt mới nhất; Kế toán trưởng yêu cầu hủy được mọi bảng của phòng. Kế toán trưởng không duyệt yêu cầu hủy.
 
 ## Kích hoạt
 
@@ -47,7 +47,7 @@ Người dùng chọn "Yêu cầu hủy" trên màn hình chi tiết bảng than
 
 ### E2.1 – Người dùng không có quyền (tại bước 2)
 
-- Hệ thống từ chối thao tác; bảng giữ nguyên trạng thái.
+- Hệ thống từ chối thao tác; bảng giữ nguyên trạng thái. Với Nhân viên Kế toán, bảng ngoài phạm vi được xử lý như không tồn tại.
 
 ### E2.2 – Bảng đã Phát hành (tại bước 2)
 
