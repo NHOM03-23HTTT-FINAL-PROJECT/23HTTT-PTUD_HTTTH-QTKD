@@ -14,11 +14,11 @@ namespace QTKD.UnitTests.Payments;
 public sealed class PaymentSigningAccountingAccessTests
 {
     [Theory]
-    [InlineData("AccountingManager", true)]
-    [InlineData("Accountant", false)]
-    public async Task Eligible_accounting_user_opens_starts_and_retries_signing(string role, bool ownsStatement)
+    [InlineData("AccountingManager")]
+    [InlineData("Accountant")]
+    public async Task Statement_creator_opens_starts_and_retries_signing(string role)
     {
-        var fixture = new Fixture(role, ownsStatement);
+        var fixture = new Fixture(role, ownsStatement: true);
         var id = fixture.Statement.StatementId;
 
         Assert.Equal(id, (await fixture.Service.Options(fixture.Actor, id, default)).StatementId);
@@ -36,7 +36,9 @@ public sealed class PaymentSigningAccountingAccessTests
 
     [Theory]
     [InlineData("AccountingManager", false, true)]
+    [InlineData("Accountant", false, true)]
     [InlineData("AccountingManager", true, false)]
+    [InlineData("Accountant", true, false)]
     [InlineData("BoardMember", true, true)]
     public async Task Unauthorized_users_cannot_open_start_or_retry_signing(string role, bool ownsStatement, bool grant)
     {
