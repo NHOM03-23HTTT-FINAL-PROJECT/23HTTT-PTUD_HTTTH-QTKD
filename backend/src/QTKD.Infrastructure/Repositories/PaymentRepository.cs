@@ -160,9 +160,9 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         return (start, start.AddMonths(1).AddDays(-1));
     }
 
-    public async Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct, Actor? actor = null)
+    public async Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(Actor actor, PaymentListQuery query, CancellationToken ct)
     {
-        var statements = actor?.Role == "Accountant"
+        var statements = actor.Role == "Accountant"
             ? PaymentWorkflowRepository.AccountantStatements(db, actor.Id)
             : Statements;
         var rows = from s in statements

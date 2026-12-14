@@ -43,10 +43,10 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         return new(contracts);
     }
 
-    public async Task<PaymentPage> List(PaymentListQuery request, CancellationToken ct, Actor? actor = null)
+    public async Task<PaymentPage> List(Actor actor, PaymentListQuery request, CancellationToken ct)
     {
         var query = PaymentValidator.List(request);
-        var (items, total, counts) = await repository.ListAsync(query, ct, actor);
+        var (items, total, counts) = await repository.ListAsync(actor, query, ct);
         return new PaymentPage(items, total, query.Page, query.PageSize, counts);
     }
 

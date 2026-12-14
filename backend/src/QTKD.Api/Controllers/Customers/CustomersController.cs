@@ -7,6 +7,7 @@ using QTKD.Api.Filters;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Customers;
 using QTKD.Application.Features.Identity;
+using QTKD.Application.Features.Payments;
 
 namespace QTKD.Api.Controllers.Customers;
 
@@ -130,15 +131,23 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
         await service.Suspend(await Actor(ct), Session, code, Key, Parse<SuspendCustomerRequest>(body,
             ["baseVersion", "reasonGroup", "reason", "evidence", "plan", "coordinationNote", "reviewToken"], []), ct);
 
+    [HttpGet("{code}/records/payments"), Authorize(Policy = "payments.view")]
+    public async Task<PaymentLookupPage<PaymentHeader>> PaymentRecords(string code, [FromQuery] PaymentFilter filter,
+        [FromServices] PaymentWorkflowService payments, CancellationToken ct)
+    {
+        var actor = await currentActor.Get(ct);
+        var customer = await service.Get(actor.Id, code, ct);
+        return await payments.List(actor, filter with { Customer = customer.Code }, ct);
+    }
+
     [HttpGet("{code}/records/{group}")]
     public async Task<object> Records(string code, string group, [FromServices] IContractRepository contracts, CancellationToken ct)
     {
         var actor = await Actor(ct);
         await service.Get(actor, code, ct);
         if (group == "priceLists") return await prices.List(actor, code, ct);
-        var permission = group switch { "contracts" => "contracts.view", "payments" => "payments.view", _ => throw new BusinessException("NOT_FOUND", 404) };
-        if (!await identity.HasPermission(actor, permission, ct)) throw new BusinessException("FORBIDDEN", 403);
-        if (group == "contracts") return await contracts.CustomerContractsAsync(await currentActor.Get(ct), code, ct);
-        throw new BusinessException("SOURCE_UNAVAILABLE", 503);
+        if (group != "contracts") throw new BusinessException("NOT_FOUND", 404);
+        if (!await identity.HasPermission(actor, "contracts.view", ct)) throw new BusinessException("FORBIDDEN", 403);
+        return await contracts.CustomerContractsAsync(await currentActor.Get(ct), code, ct);
     }
 }

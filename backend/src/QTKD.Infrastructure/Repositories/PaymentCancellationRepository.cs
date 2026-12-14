@@ -69,14 +69,8 @@ public sealed class PaymentCancellationRepository(QtkdDbContext db, IHttpContext
         AccountantScope(accountantId).AnyAsync(s => s.StatementId == id, ct);
 
     // An accountant works on the statements they created and those assigned to them in the latest approval round.
-    private IQueryable<PaymentStatement> AccountantScope(Guid accountantId)
-    {
-        var rounds = db.Set<ApprovalRound>();
-        var steps = db.Set<ApprovalStep>();
-        return db.Set<PaymentStatement>().AsNoTracking().Where(s => s.CreatedBy == accountantId || rounds.Any(r =>
-            r.StatementId == s.StatementId && !rounds.Any(later => later.StatementId == s.StatementId && later.RoundNo > r.RoundNo) &&
-            steps.Any(step => step.RoundId == r.RoundId && step.AssigneeId == accountantId)));
-    }
+    private IQueryable<PaymentStatement> AccountantScope(Guid accountantId) =>
+        PaymentWorkflowRepository.AccountantStatements(db, accountantId);
 
     public Task<PaymentStatementRow?> FindAsync(Guid id, CancellationToken ct) =>
         Rows(db.Set<PaymentStatement>().AsNoTracking().Where(s => s.StatementId == id)).SingleOrDefaultAsync(ct);

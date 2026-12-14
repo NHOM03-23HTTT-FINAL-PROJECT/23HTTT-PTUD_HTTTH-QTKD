@@ -64,7 +64,7 @@ public sealed class PaymentLookupAccountingScopeTests
         Assert.False(await byCode.CanReadAsAccountant(reassigned.Code, accountant.Id, default));
         Assert.False(await byCode.CanReadAsAccountant(hiddenDraft.Code, accountant.Id, default));
 
-        var main = await byCode.ListAsync(new PaymentListQuery(Tab: "approval"), default, accountant);
+        var main = await byCode.ListAsync(accountant, new PaymentListQuery(Tab: "approval"), default);
         Assert.Equal(2, main.Counts.All);
         Assert.Equal(1, main.Total);
 
@@ -77,6 +77,23 @@ public sealed class PaymentLookupAccountingScopeTests
         var unauthorizedFile = await Assert.ThrowsAsync<BusinessException>(
             () => scoped.File(accountant, reassigned.StatementId, Guid.NewGuid(), default));
         Assert.All(new[] { unauthorizedRound, unauthorizedDetail, unauthorizedFile }, error => Assert.Equal(404, error.Status));
+
+        var cancellationRepository = new PaymentCancellationRepository(db);
+        var cancellation = new PaymentCancellationService(cancellationRepository);
+        var legacyList = await cancellation.Search(accountant, new(null, null, null, null, null), default);
+        Assert.Equal(2, legacyList.Total);
+        Assert.Equal(new[] { own.StatementId, assigned.StatementId }.Order(), legacyList.Items.Select(item => item.Id).Order());
+        Assert.Equal(4, (await cancellation.Search(manager, new(null, null, null, null, null), default)).Total);
+        Assert.Equal(assigned.StatementId, (await cancellation.Get(accountant, assigned.StatementId, default)).Statement.Id);
+
+        var reads = new PaymentService(byCode, TimeProvider.System);
+        var issuance = new PaymentIssueService(byCode, reads, TimeProvider.System);
+        var revisions = new PaymentRevisionService(byCode, new PaymentRevisionRepository(db), cancellationRepository, null!, reads);
+        var unavailable = await Assert.ThrowsAsync<BusinessException>(() => cancellation.Get(accountant, reassigned.StatementId, default));
+        var issuePreview = await Assert.ThrowsAsync<BusinessException>(() => issuance.IssuePreview(accountant, reassigned.Code, default));
+        var revision = await Assert.ThrowsAsync<BusinessException>(() => revisions.View(accountant, reassigned.Code, default));
+        var attachment = await Assert.ThrowsAsync<BusinessException>(() => revisions.File(accountant, reassigned.Code, Guid.NewGuid(), default));
+        Assert.All(new[] { unavailable, issuePreview, revision, attachment }, error => Assert.Equal(404, error.Status));
 
         PaymentStatement Payment(string code, Guid creator, PaymentStatus status)
         {

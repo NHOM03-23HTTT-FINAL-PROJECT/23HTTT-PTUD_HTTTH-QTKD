@@ -17,7 +17,7 @@ public sealed class PaymentsController(
 {
     [HttpGet]
     public async Task<PaymentPage> List([FromQuery] PaymentListQuery query, CancellationToken ct) =>
-        await service.List(query, ct, await actor.Get(ct));
+        await service.List(await actor.Get(ct), query, ct);
 
     [HttpGet("options")]
     [Authorize(Policy = "payments.create")]

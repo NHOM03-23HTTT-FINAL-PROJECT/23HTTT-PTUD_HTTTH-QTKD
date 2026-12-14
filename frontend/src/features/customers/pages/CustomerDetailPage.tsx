@@ -201,7 +201,7 @@ function CustomerProfile({ customer }: { customer: Customer }) {
           <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />
         </>
       )}
-      {tab === 'bang-thanh-toan' && <div className="sprint-page"><PaymentLookupPanel customerCode={customer.code} /></div>}
+      {tab === 'bang-thanh-toan' && <div className="sprint-stack"><PaymentLookupPanel customerCode={customer.code} /></div>}
       {tab === 'lich-su' && (
         <CustomerHistoryPanel code={customer.code} catalogs={catalogs} />
       )}

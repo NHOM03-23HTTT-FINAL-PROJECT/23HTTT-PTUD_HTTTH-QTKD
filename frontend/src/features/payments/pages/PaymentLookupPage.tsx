@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import type { Column } from '@/components/data-table/DataTable';
@@ -34,7 +34,7 @@ export function PaymentLookupPage() {
   return <div className="sprint-page">
     <WorkflowHeader parent={ROUTES.payments} section="Thanh toán" title="Tra cứu bảng thanh toán"
       subtitle="Tìm theo hợp đồng và kỳ tính phí, xem tiến độ phê duyệt và ký."
-      actions={can('approvals.assign') && can('payments.view') && (user?.primaryRole.code === 'TP_KTOAN' || user?.primaryRole.code === 'TGD')
+      actions={can('approvals.assign') && can('payments.view') && user?.primaryRole.code === 'TP_KTOAN'
         ? <ButtonLink to={ROUTES.paymentAssignments} variant="secondary">Bảng chờ phân công</ButtonLink> : undefined} />
     <PaymentLookupPanel />
   </div>;
@@ -42,6 +42,7 @@ export function PaymentLookupPage() {
 
 export function PaymentLookupPanel({ customerCode }: { customerCode?: string }) {
   const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
   const query = new URLSearchParams();
   for (const field of filters) {
     const value = field === 'customer' && customerCode ? customerCode : params.get(field);
@@ -62,14 +63,14 @@ export function PaymentLookupPanel({ customerCode }: { customerCode?: string }) 
       const value = String(data.get(field) ?? '').trim();
       if (value) next.set(field, value);
     }
-    setParams(next);
+    setParams(next, { state });
   }
 
   return <>
     <WorkflowCard title="Bộ lọc">
       <form className="sprint-stack sprint-payment-filter" key={currentFilters} role="search" onSubmit={search}>
         <div className="sprint-fields">
-          <label>Từ khóa<input name="search" type="search" maxLength={100} defaultValue={params.get('search') ?? ''} placeholder="Mã hoặc tên khách hàng" /></label>
+          <label>Từ khóa<input name="search" type="search" maxLength={100} defaultValue={params.get('search') ?? ''} placeholder={customerCode ? "Mã bảng thanh toán hoặc hợp đồng" : "Mã bảng hoặc tên khách hàng"} /></label>
           {!customerCode && <label>Mã khách hàng<input name="customer" maxLength={100} defaultValue={params.get('customer') ?? ''} /></label>}
           <label>Mã hợp đồng<input name="contract" maxLength={100} defaultValue={params.get('contract') ?? ''} /></label>
           <label>Kỳ tính phí<input name="period" type="month" defaultValue={params.get('period') ?? ''} /></label>
@@ -79,14 +80,14 @@ export function PaymentLookupPanel({ customerCode }: { customerCode?: string }) 
           </select></label>
         </div>
         <div className="sprint-actions sprint-filter-actions"><Button type="submit">Tra cứu</Button>
-          <Button type="reset" variant="secondary" onClick={() => setParams(customerCode ? { tab: 'bang-thanh-toan' } : {})}>Xóa lọc</Button></div>
+          <Button type="reset" variant="secondary" onClick={() => setParams(customerCode ? { tab: 'bang-thanh-toan' } : {}, { state })}>Xóa lọc</Button></div>
       </form>
     </WorkflowCard>
     <RequestState {...request} />
     {request.result && <>
       <WorkflowTable label="Kết quả tra cứu" columns={paymentColumns} rows={request.result.items} rowKey={(row) => row.id} emptyText="Không có bảng thanh toán phù hợp." />
       {request.result.total > 0 && <Pagination size={request.result.pageSize} page={page} total={request.result.total} unit="bảng thanh toán"
-        arrows onPageChange={(next) => { const updated = new URLSearchParams(params); updated.set('page', String(next)); setParams(updated); }} />}
+        arrows onPageChange={(next) => { const updated = new URLSearchParams(params); updated.set('page', String(next)); setParams(updated, { state }); }} />}
     </>}
   </>;
 }
