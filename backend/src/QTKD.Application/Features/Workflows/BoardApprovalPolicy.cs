@@ -23,6 +23,10 @@ public static class BoardApprovalPolicy
     public static UserRole FinalSignerRole(decimal contractValue) =>
         ResolveStages(contractValue)[^1].Role;
 
+    /// <summary>Workflow stage names of a contract-side review: sales, legal, then the Board stages by value.</summary>
+    public static string[] ReviewStages(decimal contractValue) =>
+        ["SalesManager", "LegalStaff", .. ResolveStages(contractValue).Select(s => s.Role.ToString())];
+
     public static string RoleLabel(UserRole role) => role switch
     {
         UserRole.BoardChair => "Tổng Giám đốc (TGD)",

@@ -21,7 +21,7 @@ export type SigningFormOptions = {
   companySigners: { id: string; name: string; email: string }[]; companyIdentity: SigningCompany;
   defaultCompanySignerId?: string | null;
 };
-export type StartSigningRequest = { baseVersion: number; companySignerId: string; customerSignerName: string; customerSignerTitle: string; customerSignerEmail: string };
+export type StartSigningRequest = { baseVersion: number; customerSignerName: string; customerSignerTitle: string; customerSignerEmail: string };
 export type SigningInboxItem = {
   sessionId: string; code: string; title: string; documentType: 'contract' | 'appendix' | 'exit' | 'payment'; status: string; sessionStatus: SigningStatus; paymentId?: string | null;
   customerName: string; requestedByName: string; sentAt: string; expiresAt: string; customerSignedAt: string | null; canSign: boolean;

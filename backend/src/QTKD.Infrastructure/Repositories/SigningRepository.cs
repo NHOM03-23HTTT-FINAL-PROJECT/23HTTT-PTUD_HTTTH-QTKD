@@ -149,8 +149,8 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             from appendix in appendices.DefaultIfEmpty()
             where session.CompanySignerId == actor.Id && session.CompanySignedAt == null &&
                 (session.Status == SigningStatus.PendingSend || session.Status == SigningStatus.Signing) &&
-                (!query.Ready || (session.Status == SigningStatus.Signing && session.CustomerSignedAt != null)) &&
-                evidence.ExpiresAt > now && evidence.DocumentVersion == document.Version && document.Status == ContractStatus.Signing &&
+                evidence.ExpiresAt > now && evidence.DocumentVersion == document.Version &&
+                (document.Status == ContractStatus.Signing || document.Status == ContractStatus.UnderReview) &&
                 parent.DocumentType == ContractDocumentType.Contract && parent.Status != ContractStatus.Cancelled && parent.Status != ContractStatus.Expired && parent.Status != ContractStatus.Terminated &&
                 (document.DocumentType == ContractDocumentType.Contract || document.DocumentType == ContractDocumentType.CancellationAgreement ||
                  document.DocumentType == ContractDocumentType.TerminationRecord ||
@@ -211,7 +211,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
                 ContractDocumentType.Appendix => "appendix", ContractDocumentType.Contract => "contract", _ => "exit"
             }, "signing", row.SessionStatus.ToString(),
             row.CustomerName, row.RequestedByName, row.SentAt, row.ExpiresAt, row.CustomerSignedAt,
-            row.PaymentId.HasValue || row.CustomerSignedAt is not null, row.PaymentId)).ToArray();
+            true, row.PaymentId)).ToArray();
         return new(items, total, query.Page, query.Size);
     }
 
@@ -288,18 +288,19 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
     }
 
     public async Task CreateAsync(SigningDocument d, Actor actor, Guid id, StartSigningRequest request,
-        SigningCandidate company, SigningEvidence evidence, MailOutbox customerMail, MailOutbox companyMail, CancellationToken ct)
+        SigningCandidate company, SigningEvidence evidence, MailOutbox customerMail, MailOutbox companyMail, bool signApproval, CancellationToken ct)
     {
         await effectivity.ValidateSigningAsync(d.Id, ct);
         // Older sessions without evidence have no usable link and do not appear in the progress page.
-        // Replace them only as part of the owner's new request under the document lock.
+        // While the document is under review, an open session is an unsigned sign-approval attempt.
+        // Replace them only as part of a new request under the document lock.
         var obsolete = await db.Set<SigningSession>().Where(s => s.ContractId == d.Id &&
             (s.Status == SigningStatus.PendingSend || s.Status == SigningStatus.Signing) &&
-            !db.Set<SigningEvidence>().Any(e => e.SigningSessionId == s.SigningSessionId)).ToListAsync(ct);
+            (signApproval || !db.Set<SigningEvidence>().Any(e => e.SigningSessionId == s.SigningSessionId))).ToListAsync(ct);
         foreach (var session in obsolete)
         {
             session.Status = SigningStatus.Cancelled;
-            session.Reason = "Phiên ký cũ thiếu dữ liệu ký và đã được thay thế.";
+            session.Reason = signApproval ? "Phiên ký duyệt chưa ký đã được thay bằng lần mở mới." : "Phiên ký cũ thiếu dữ liệu ký và đã được thay thế.";
             session.ResultAt = evidence.CreatedAt;
             Audit(d.Id, actor.Id, "SIGNING_CANCELLED", new { sessionId = session.SigningSessionId, reason = session.Reason });
         }
@@ -322,10 +323,13 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         });
         db.Add(evidence);
         db.AddRange(customerMail, companyMail);
-        var document = await db.Contracts.SingleAsync(c => c.ContractId == d.Id, ct);
-        document.Status = ContractStatus.Signing;
-        document.UpdatedAt = evidence.CreatedAt;
-        await Notify(d.Id, id, company.Id, "assigned", NotificationKinds.SigningAssignedMessage(d.Code, d.Title), evidence.CreatedAt, ct);
+        if (!signApproval)
+        {
+            var document = await db.Contracts.SingleAsync(c => c.ContractId == d.Id, ct);
+            document.Status = ContractStatus.Signing;
+            document.UpdatedAt = evidence.CreatedAt;
+            await Notify(d.Id, id, company.Id, "assigned", NotificationKinds.SigningAssignedMessage(d.Code, d.Title), evidence.CreatedAt, ct);
+        }
         Audit(d.Id, actor.Id, "SIGNING_REQUESTED", new { sessionId = id, evidence.DocumentVersion });
         await db.SaveChangesAsync(ct);
     }
@@ -336,21 +340,24 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         await effectivity.ValidateSigningAsync(d.Id, ct);
         var session = await db.Set<SigningSession>().SingleAsync(x => x.SigningSessionId == s.Summary.Id, ct);
         var evidence = await db.Set<SigningEvidence>().SingleAsync(x => x.SigningSessionId == s.Summary.Id, ct);
-        if (party == "customer")
+        // The company signs first, which invites the customer; the customer's signature completes the document.
+        var contract = await db.Contracts.SingleAsync(c => c.ContractId == d.Id, ct);
+        if (party == "company")
         {
-            session.CustomerSignedAt = now;
-            evidence.CustomerCanvas = canvas;
-            var mail = await db.Set<MailOutbox>().SingleAsync(m => m.SigningSessionId == session.SigningSessionId && m.Party == "company", ct);
+            session.CompanySignedAt = now;
+            evidence.CompanyCanvas = canvas;
+            var mail = await db.Set<MailOutbox>().SingleAsync(m => m.SigningSessionId == session.SigningSessionId && m.Party == "customer", ct);
             mail.State = "Pending";
             mail.NextAttemptAt = now;
             session.Status = SigningStatus.Signing;
-            await Notify(d.Id, session.SigningSessionId, session.CompanySignerId, "ready", NotificationKinds.SigningReadyMessage(d.Code, d.Title), now, ct);
+            contract.Status = ContractStatus.Signing;
+            contract.UpdatedAt = now;
         }
         else
         {
-            if (artifact is null || session.CustomerSignedAt is null) throw new BusinessException("CUSTOMER_SIGNATURE_REQUIRED");
-            session.CompanySignedAt = now;
-            evidence.CompanyCanvas = canvas;
+            if (artifact is null || session.CompanySignedAt is null) throw new BusinessException("COMPANY_SIGNATURE_REQUIRED");
+            session.CustomerSignedAt = now;
+            evidence.CustomerCanvas = canvas;
             var fileId = Guid.NewGuid();
             db.Add(new Attachment
             {
@@ -362,11 +369,11 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             session.SignedFileId = fileId;
             session.Status = SigningStatus.Succeeded;
             session.ResultAt = now;
-            var contract = await db.Contracts.SingleAsync(c => c.ContractId == d.Id, ct);
             contract.Status = ContractStatus.Signed;
             contract.UpdatedAt = now;
             if (contract.DocumentType == ContractDocumentType.CancellationAgreement)
                 await lifecycle.CancelByAgreement(contract, session.CompanySignerId, now, ct);
+            await Notify(d.Id, session.SigningSessionId, d.OwnerId, "completed", NotificationKinds.SigningCompletedMessage(d.Code, d.Title), now, ct);
             Audit(d.Id, session.CompanySignerId, "SIGNING_COMPLETED", new { sessionId = session.SigningSessionId, signedFileId = fileId, artifact.Fingerprint });
         }
         // Customer signature is a bearer interaction: do not falsely attribute it to an internal user.
@@ -435,7 +442,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             if (mail.State is not ("Pending" or "Failed") || mail.Attempts >= 5 || mail.NextAttemptAt > now) return null;
             var session = await db.Set<SigningSession>().SingleAsync(s => s.SigningSessionId == mail.SigningSessionId, ct);
             var evidenceIsCurrent = session.Status is SigningStatus.PendingSend or SigningStatus.Signing &&
-                document.Status == "Signing" && await db.Set<SigningEvidence>().AnyAsync(e =>
+                document.Status is "Signing" or "UnderReview" && await db.Set<SigningEvidence>().AnyAsync(e =>
                     e.SigningSessionId == mail.SigningSessionId && e.ExpiresAt > now && e.DocumentVersion == document.Version, ct);
             if (!evidenceIsCurrent)
             {
@@ -443,7 +450,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
                 await db.SaveChangesAsync(ct);
                 return null;
             }
-            if (mail.Party == "company" && session.CustomerSignedAt is null) return null;
+            if (mail.Party == "customer" && session.CompanySignedAt is null) return null;
             try
             {
                 await RequireLive(await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.Id, ct), ct);
@@ -461,12 +468,16 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
                 mail.State = "Sent";
                 mail.SentAt = now;
                 session.Status = SigningStatus.Signing;
+                Audit(document.Id, null, "SIGNING_INVITATION_SENT", new { sessionId = session.SigningSessionId, party = mail.Party, channel = "email", mail.Attempts, sentAt = now });
+                if (mail.Party == "customer")
+                    await Notify(document.Id, session.SigningSessionId, document.OwnerId, "invited", NotificationKinds.SigningInvitedMessage(document.Code, document.Title), now, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch
             {
                 mail.State = "Failed";
                 mail.NextAttemptAt = now.AddMinutes(Math.Min(60, Math.Pow(2, mail.Attempts)));
+                Audit(document.Id, null, "SIGNING_INVITATION_FAILED", new { sessionId = session.SigningSessionId, party = mail.Party, channel = "email", mail.Attempts, nextAttemptAt = mail.NextAttemptAt });
             }
             await db.SaveChangesAsync(ct);
             return null;
@@ -478,21 +489,6 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         EntityType = "ContractSigning", EntityId = documentId, ActorId = actorId, Action = action,
         ActedAt = clock.GetUtcNow().UtcDateTime, ValueAfter = JsonSerializer.Serialize(value)
     });
-
-    public async Task NotifyOwnerAsync(string code, string content, CancellationToken ct)
-    {
-        db.ChangeTracker.Clear();
-        var contract = await db.Contracts.AsNoTracking().Where(c => c.ContractCode == code)
-            .Select(c => new { c.ContractId, c.OwnerId }).SingleOrDefaultAsync(ct);
-        if (contract is null) return;
-        db.Notifications.Add(new Notification
-        {
-            NotificationId = Guid.NewGuid(), RecipientId = contract.OwnerId, RecordType = RecordType.Contract,
-            RecordId = contract.ContractId, Content = content, IsRead = false, SendStatus = SendStatus.Pending,
-            CreatedAt = clock.GetUtcNow().UtcDateTime
-        });
-        await db.SaveChangesAsync(ct);
-    }
 
     private async Task Notify(Guid documentId, Guid sessionId, Guid recipient, string stage, string content, DateTime now, CancellationToken ct)
     {

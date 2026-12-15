@@ -29,7 +29,6 @@ public sealed record SigningAttachment(Guid Id, string Name);
 public sealed class StartSigningRequest
 {
     public int BaseVersion { get; set; }
-    public Guid CompanySignerId { get; set; }
     public string CustomerSignerName { get; set; } = "";
     public string CustomerSignerTitle { get; set; } = "";
     public string CustomerSignerEmail { get; set; } = "";
@@ -69,3 +68,12 @@ public sealed record SigningInboxPage(IReadOnlyList<SigningInboxItem> Items, int
 public sealed record SigningInboxLink(string Url);
 public sealed record PublicSigningView(Guid SessionId, string Code, string Title, string Party,
     string SignerName, string Status, bool AlreadySigned, bool CanSign, string Snapshot, DateTime ExpiresAt);
+
+/// <summary>The approval step a company-first session completes when the Board member signs.</summary>
+public sealed record SignApproval(Guid RoundId, Guid StepId, int Version);
+
+/// <summary>Records the Board's final approval when its company signature is placed.</summary>
+public interface IBoardSignApproval
+{
+    Task Approve(Guid documentId, Guid roundId, Guid stepId, int version, Guid signerId, string key, CancellationToken ct);
+}

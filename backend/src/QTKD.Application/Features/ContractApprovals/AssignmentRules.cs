@@ -2,7 +2,7 @@ namespace QTKD.Application.Features.ContractApprovals;
 
 public static class AssignmentRules
 {
-    public static readonly IReadOnlyList<string> StepKeys = ["legal", "board"];
+    public static readonly IReadOnlyList<string> StepKeys = ["legal"];
 
     public static IReadOnlyList<string> StepRoles(string step) => step switch
     {

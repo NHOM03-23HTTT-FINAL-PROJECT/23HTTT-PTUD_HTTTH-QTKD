@@ -42,10 +42,8 @@ public sealed class BoardDashboardService(IBoardDashboardRepository repository, 
         var waitingRows = await repository.WaitingAsync(actor.Id, chair, ct);
         var results = await repository.ResultsAsync(actor.Id, ct);
 
-        // Tổng Giám đốc phải phân công hồ sơ đến bước Phê duyệt mà chưa có người.
-        var unassigned = chair ? waitingRows.Where(r => r.Kind == "Step" && r.Person is null).OrderBy(r => r.Since).ToList() : [];
-        var tasks = WorkQueueItems.Order(assigned.Select(r => ToTask(r, chair, now)).Concat(unassigned.Select(r => ToUnassigned(r, now))));
-        var waiting = waitingRows.Except(unassigned).OrderBy(r => r.Since).Select(r => ToWaiting(r, chair, now)).ToList();
+        var tasks = WorkQueueItems.Order(assigned.Select(r => ToTask(r, chair, now)));
+        var waiting = waitingRows.OrderBy(r => r.Since).Select(r => ToWaiting(r, chair, now)).ToList();
         var overview = chair ? await repository.OverviewAsync(ct) : [];
         var contracts = assigned.Where(r => r.Kind == "Approval" && IsContractDocument(r.RecordType)).OrderBy(r => r.Since).ToList();
 
@@ -53,7 +51,6 @@ public sealed class BoardDashboardService(IBoardDashboardRepository repository, 
         var monthStart = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-7);
         var thisMonth = results.Where(r => r.At >= monthStart).ToList();
         var counts = new BoardCounts(
-            PendingAssign: unassigned.Count,
             ToSign: tasks.Count(t => t.Kind == "Sign"),
             PendingAccept: tasks.Count(t => t.Kind == "Accept"),
             Reviewing: tasks.Count(t => t.Kind == "Approve"),
@@ -65,7 +62,6 @@ public sealed class BoardDashboardService(IBoardDashboardRepository repository, 
             results.OrderByDescending(r => r.At).Take(ResultLimit)
                 .Select(r => new BoardResult(Code(r.Code, r.BillingPeriod), r.Customer, r.Decision, r.Comment, r.At)).ToList(),
             contracts.Count > 0 ? await Progress(contracts[0], ct) : null,
-            unassigned.Select(r => new BoardUnassigned(r.Id, r.Code, r.Customer, Record(r.RecordType).Type, Record(r.RecordType).Label, r.Value, r.Since)).ToList(),
             overview.Select(r => new BoardOverview(r.Group, r.Key, r.Count)).ToList());
     }
 
@@ -85,17 +81,6 @@ public sealed class BoardDashboardService(IBoardDashboardRepository repository, 
     // Bảng thanh toán chưa có mã riêng trong DB nên được định danh bằng kỳ và mã hợp đồng.
     private static string Code(string code, string? billingPeriod) =>
         billingPeriod is null ? code : $"T{billingPeriod[5..]}/{billingPeriod[..4]} · {code}";
-
-    private static WorkTaskItem ToUnassigned(BoardWaitingRow r, DateTime now)
-    {
-        var (type, label) = Record(r.RecordType);
-        var price = type == "PriceList";
-        return new WorkTaskItem(type, label, r.Code, r.Code, r.Customer, "Unassigned", price ? "Chờ duyệt" : "Phê duyệt", "info",
-            price ? "Bước Ban Giám đốc chưa có người được giao" : "Chờ phân công",
-            price ? "Phân công người xử lý hoặc tự nhận" : "Chọn thành viên Ban Giám đốc đang hoạt động hoặc tự nhận",
-            "board-assign", "board-self-assign",
-            r.Since, WorkQueueItems.Days(r.Since, now), null, 2, "Chờ phân công", r.Id.ToString());
-    }
 
     private static WorkTaskItem ToTask(BoardTaskRow r, bool chair, DateTime now)
     {

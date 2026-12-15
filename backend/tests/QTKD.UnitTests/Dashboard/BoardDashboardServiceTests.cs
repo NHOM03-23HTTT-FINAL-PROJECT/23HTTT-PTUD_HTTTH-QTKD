@@ -67,17 +67,14 @@ public sealed class BoardDashboardServiceTests
     }
 
     [Fact]
-    public async Task Chair_assigns_unassigned_documents_and_sees_overdue_ones_waiting()
+    public async Task Chair_has_no_assignment_work_and_sees_other_documents_waiting()
     {
         var result = await Get([Row("Approval", "Contract", "HD-1", "Reviewing", 9)],
             actor: new(Guid.NewGuid(), "BoardChair", Guid.NewGuid(), "TGD"));
 
-        Assert.Equal(["HD-9", "HD-1"], result.Tasks.Select(t => t.Code));
-        Assert.Equal(("board-assign", "board-self-assign"), (result.Tasks[0].PrimaryAction, result.Tasks[0].SecondaryAction));
-        Assert.Equal("Tự nhận", result.Tasks[1].Assignment);
-        Assert.Equal(1, result.Counts.PendingAssign);
-        Assert.Equal("HD-9", Assert.Single(result.Unassigned).Code);
-        Assert.Equal("Chờ tiếp nhận quá ngưỡng", Assert.Single(result.Waiting).Step);
+        Assert.Equal(["HD-1"], result.Tasks.Select(t => t.Code));
+        Assert.Equal(["HD-8", "HD-9"], result.Waiting.Select(w => w.Code));
+        Assert.Equal("Chờ tiếp nhận quá ngưỡng", result.Waiting[0].Step);
         Assert.Single(result.Overview);
     }
 

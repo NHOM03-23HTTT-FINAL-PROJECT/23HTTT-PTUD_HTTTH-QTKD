@@ -16,6 +16,8 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   SigningAssigned: 'Được giao ký',
   SigningReady: 'Hồ sơ sẵn sàng ký',
   SigningDeclined: 'Khách hàng từ chối ký',
+  SigningInvited: 'Đã gửi khách hàng ký',
+  SigningCompleted: 'Khách hàng đã ký',
   ReviewAssigned: 'Được phân công',
   ReviewAssignmentRequired: 'Hồ sơ chờ phân công',
   AssignmentRevoked: 'Thay đổi phân công',
@@ -133,7 +135,7 @@ export function notificationTarget(
   if (item.kind === 'ContractExit') return { path: ROUTES.contractExits };
   if (item.kind === 'SigningAssigned' || item.kind === 'SigningReady') return user.permissions.has('contracts.view') ? { path: ROUTES.signingInbox } : null;
   // Appendix codes are generated as PL-xxxxxx; everything else is a contract.
-  if (item.kind === 'SigningDeclined') return user.permissions.has('contracts.view') && item.recordCode
+  if (item.kind === 'SigningDeclined' || item.kind === 'SigningInvited' || item.kind === 'SigningCompleted') return user.permissions.has('contracts.view') && item.recordCode
     ? { path: ROUTES.signingProgress(item.recordCode, item.recordCode.startsWith('PL-') ? 'appendix' : item.recordCode.startsWith('HS-') ? 'exit' : 'contract') } : null;
   if (item.kind === 'CoordinationRequested') return { path: ROUTES.coordinationInbox };
   if (item.kind === 'CoordinationReplied') return { path: `${ROUTES.coordinationInbox}?hop=da-gui` };

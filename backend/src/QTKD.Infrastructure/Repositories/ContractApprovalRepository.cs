@@ -81,6 +81,15 @@ public sealed class ContractApprovalRepository(
             throw new ReviewFailure(403, "FORBIDDEN");
     }
 
+    /// <summary>The active Board member of the role who may approve; the deployment has one Deputy and one General Director.</summary>
+    internal static async Task<Guid?> BoardApproverAsync(QtkdDbContext db, UserRole role, CancellationToken ct) =>
+        await (from u in db.UserAccounts
+               join d in db.Set<Department>() on u.DepartmentId equals d.DepartmentId
+               where d.Code == "BGD" && u.Role == role && u.Status == UserStatus.Active && !u.MustChangePassword
+                   && db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.approve")
+               orderby u.UserId
+               select (Guid?)u.UserId).FirstOrDefaultAsync(ct);
+
     internal static async Task<AssignmentDocument?> LoadAsync(QtkdDbContext db, Guid id, CancellationToken ct) =>
         (await LoadManyAsync(db, [id], ct, requireWorkflow: true)).FirstOrDefault();
 
@@ -113,7 +122,7 @@ public sealed class ContractApprovalRepository(
             {
                 "SalesManager" or "sales" => "sales",
                 "LegalStaff" or "legal" => "legal",
-                "BoardMember" or "board" => "board",
+                "BoardMember" or "BoardChair" or "board" => "board",
                 _ => throw new ReviewFailure(409, "WORKFLOW_CONFIGURATION_INVALID")
             };
             var predecessorsApproved = steps.All(s => s.State == "done" && s.Decision == "approve" && s.ReviewedVersion == round.RecordVersion);
@@ -313,6 +322,8 @@ public sealed class ContractApprovalRepository(
 
         public Task AssertActor(ReviewActor actor, CancellationToken ct) => AssertActorAsync(db, actor, ct);
 
+        public Task<Guid?> BoardApprover(UserRole role, CancellationToken ct) => BoardApproverAsync(db, role, ct);
+
         public async Task<ApprovalReceipt?> Receipt(Guid actorId, string key, CancellationToken ct)
         {
             // Receipt keys live inside the existing jsonb audit payload.
@@ -358,8 +369,13 @@ public sealed class ContractApprovalRepository(
                 var conclusion = step.Key == "legal" ? step.Comment : null;
                 var assigned = status is ApprovalStepStatus.Pending or ApprovalStepStatus.Reviewing;
                 var accepted = status == ApprovalStepStatus.Reviewing;
+                // The history guard only lets an assignee be set on the move to Pending, so a Board step opened directly passes through it.
+                if (accepted && step.AssigneeId is not null && Document.Steps.Single(s => s.Id == step.Id).AssigneeId is null)
+                    await db.Set<ApprovalStep>().Where(s => s.StepId == step.Id)
+                        .ExecuteUpdateAsync(u => u.SetProperty(s => s.StepStatus, ApprovalStepStatus.Pending)
+                            .SetProperty(s => s.AssigneeId, step.AssigneeId).SetProperty(s => s.AssignedAt, DateTime.UtcNow), ct);
                 await db.Set<ApprovalStep>().Where(s => s.StepId == step.Id)
-                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.StepStatus, status)
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.StepStatus, status).SetProperty(s => s.AssigneeId, step.AssigneeId)
                         .SetProperty(s => s.Decision, decision).SetProperty(s => s.Comment, step.Comment)
                         .SetProperty(s => s.LegalConclusion, conclusion).SetProperty(s => s.DecidedBy, decidedBy)
                         .SetProperty(s => s.DecidedAt, step.DecidedAt)

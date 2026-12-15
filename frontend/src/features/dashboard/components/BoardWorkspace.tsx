@@ -6,11 +6,10 @@ import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBad
 import { ROUTES } from '@/constants/routes';
 import { approvalReviewPath } from '@/features/contracts/api/approvalApi';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
-import { boardDashboardApi, type BoardDashboard, type BoardDecision, type BoardPendingContract, type BoardUnassigned } from '../api/boardDashboardApi';
+import { boardDashboardApi, type BoardDashboard, type BoardDecision, type BoardPendingContract } from '../api/boardDashboardApi';
 import { OutputUnlockQueueCard } from '@/features/outputs/components/OutputUnlockQueueCard';
 import type { SalesProgressState } from '../api/salesDashboardApi';
 import type { ActivityItem, Badge, ContractProgress, StatItem } from '../types/dashboard';
-import { WorkloadCard } from './assignmentShared';
 import { ActivityCard, PanelCard, ProgressCard, TableCard } from './DashboardCards';
 import { DashboardRecordQueue, FirstTaskCard, WorkspaceNotices, useWorkspaceData } from './WorkQueue';
 import { CodeLink, documentBreakdown } from './workspaceShared';
@@ -67,17 +66,6 @@ function progressOf(data: NonNullable<BoardDashboard['progress']>): ContractProg
 
 const RESULT_TITLE = 'Kết quả phê duyệt gần nhất';
 
-function unassignedColumns(): Column<BoardUnassigned>[] {
-  const target = (row: BoardUnassigned) => `${ROUTES.approvalAssignments}?${new URLSearchParams({ 'ho-so': row.id })}`;
-  return [
-    { key: 'code', header: 'Mã', width: 125, render: (row) => <CodeLink code={row.code} to={target(row)} /> },
-    { key: 'customer', header: 'Khách hàng', render: (row) => row.customer },
-    { key: 'type', header: 'Loại', width: 120, render: (row) => row.recordLabel },
-    { key: 'value', header: 'Giá trị', width: 140, align: 'end', render: (row) => (row.value ? formatMoney(row.value) : '—') },
-    { key: 'since', header: 'Đến bước lúc', width: 120, render: (row) => formatDate(row.since) },
-  ];
-}
-
 type OverviewRow = { label: string; total: number; detail: string };
 
 const CONTRACT_OVERVIEW: [string, string[]][] = [
@@ -124,18 +112,14 @@ export function BoardWorkspace({ user, forbidden, chair = false }: { user: Curre
 
   const isDocument = (row: { recordType: string }) => row.recordType === 'Contract' || row.recordType === 'Appendix';
   const documents = (kind: string) => data?.tasks.filter((task) => task.kind === kind && isDocument(task)) ?? [];
-  const accepting = documents('Accept');
   const approving = documents('Approve');
   const signing = documents('Sign');
-  const unassignedDocuments = data?.unassigned.filter(isDocument) ?? [];
-  const unassignedPrices = data?.unassigned.filter((row) => row.recordType === 'PriceList').length ?? 0;
   const priceApprovals = data?.tasks.filter((task) => task.kind === 'Approve' && task.recordType === 'PriceList').length ?? 0;
   const monthLabel = `Tháng ${month.getMonth() + 1}/${month.getFullYear()}`;
   const thisMonth = `${ROUTES.approvalBoardDone}?period=month`;
 
   const workStats: StatItem[] = data
     ? [
-        { label: 'HĐ/PL chờ tiếp nhận', value: String(accepting.length), hint: documentBreakdown(accepting), icon: 'inbox', to: `${ROUTES.approvalBoard}?state=pending-accept` },
         { label: 'HĐ/PL đang phê duyệt', value: String(approving.length), hint: documentBreakdown(approving), icon: 'eye', to: `${ROUTES.approvalBoard}?state=reviewing` },
         { label: 'Bảng giá chờ duyệt', value: String(priceApprovals), hint: 'Chờ tôi duyệt', icon: 'list', to: `${ROUTES.priceLists}?trang-thai=cho-toi-xu-ly` },
         { label: 'HĐ/PL chờ tôi ký', value: String(signing.length), hint: documentBreakdown(signing), icon: 'edit', to: `${ROUTES.signingInbox}?ready=true`, alert: !chair && signing.length > 0 },
@@ -145,11 +129,7 @@ export function BoardWorkspace({ user, forbidden, chair = false }: { user: Curre
   const stats: StatItem[] = !data
     ? []
     : chair
-      ? [
-          { label: 'HĐ/PL chờ phân công', value: String(unassignedDocuments.length), hint: documentBreakdown(unassignedDocuments), icon: 'users', to: ROUTES.approvalAssignments, alert: unassignedDocuments.length > 0 },
-          { label: 'Bảng giá chờ phân công', value: String(unassignedPrices), hint: 'Chưa có người duyệt', icon: 'users', to: `${ROUTES.priceLists}?trang-thai=cho-phan-cong`, alert: unassignedPrices > 0 },
-          ...workStats,
-        ]
+      ? workStats
       : [...workStats, { label: 'Đang yêu cầu sửa hoặc bị từ chối', value: String(data.counts.negativeThisMonth), hint: monthLabel, icon: 'alert', to: `${thisMonth}&result=open` }];
 
   return (
@@ -180,10 +160,6 @@ export function BoardWorkspace({ user, forbidden, chair = false }: { user: Curre
         <>
           {chair ? (
             <>
-              <TableCard title="Hồ sơ chờ phân công" subtitle="Hồ sơ đến bước Phê duyệt, chưa có người được giao" viewAllTo={ROUTES.approvalAssignments}>
-                <DataTable openRowLink columns={unassignedColumns()} rows={data.unassigned} rowKey={(row) => row.id} emptyText="Không có hồ sơ chờ phân công." />
-              </TableCard>
-              <WorkloadCard user={user} stepKey="board" title="Khối lượng phê duyệt theo người" subtitle="Thành viên Ban Giám đốc đang hoạt động" doingLabel="Đang phê duyệt" />
               <TableCard title="Tổng quan toàn công ty" subtitle="Số hợp đồng theo trạng thái và hồ sơ cần quyết định" viewAllTo={ROUTES.contracts}>
                 <DataTable columns={OVERVIEW_COLUMNS} rows={overviewRows(data.overview)} rowKey={(row) => row.label} />
               </TableCard>

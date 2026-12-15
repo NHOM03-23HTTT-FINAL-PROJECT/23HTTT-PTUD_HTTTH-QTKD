@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using QTKD.Application.Features.Workflows;
+using QTKD.Domain.Identity;
 using QTKD.Domain.Notifications;
 
 namespace QTKD.Application.Features.ContractApprovals;
@@ -30,7 +31,12 @@ public sealed class ContractApprovalEngine(IApprovalStore store, WorkflowEngine 
             command.Action is "approve" or "revision" or "reject" ? command.Action : null);
         if (command.Action == "approve")
             foreach (var guard in guards ?? []) await guard.Check(document, ct);
-        var state = new WorkflowState(document.RoundResult, document.Steps.Select(s => new WorkflowTask(s.Id, s.Order, s.AssigneeId, s.State, s.Decision, s.RequiresHandoff, RequiresAcceptance: true)).ToArray());
+        var tasks = new List<WorkflowTask>();
+        foreach (var s in document.Steps)
+            tasks.Add(new WorkflowTask(s.Id, s.Order,
+                s.AssigneeId ?? (command.Action is "approve" or "handoff" ? await BoardApprover(tx, document, s, command.Expected.StepId, ct) : null),
+                s.State, s.Decision, s.RequiresHandoff, RequiresAcceptance: s.Key != "board"));
+        var state = new WorkflowState(document.RoundResult, tasks);
         WorkflowState result;
         try
         {
@@ -47,7 +53,7 @@ public sealed class ContractApprovalEngine(IApprovalStore store, WorkflowEngine 
         {
             var updated = result.Tasks.Single(t => t.Id == s.Id);
             var decided = s.State != "done" && updated.State == "done";
-            return s with { State = updated.State, Decision = updated.Decision,
+            return s with { AssigneeId = updated.AssigneeId, State = updated.State, Decision = updated.Decision,
                 ReviewedVersion = decided ? document.SubmittedVersion : s.ReviewedVersion,
                 Comment = decided ? command.Comment : s.Comment, DecidedAt = decided ? now : s.DecidedAt };
         }).ToArray();
@@ -71,6 +77,16 @@ public sealed class ContractApprovalEngine(IApprovalStore store, WorkflowEngine 
             NotificationKinds.Decision(document.Title, next.Status, command.Comment))).Concat(assignmentMessages).ToArray(), ct);
         return new ReviewOutcome(next, next.PendingTask);
     }, ct);
+    /// <summary>The Board stage right after the deciding step gets its approver now; without one the decision is refused.</summary>
+    private static async Task<Guid?> BoardApprover(IApprovalTransaction tx, ReviewDocument document, ReviewStep step, Guid decidingStepId, CancellationToken ct)
+    {
+        var deciding = document.Steps.Single(s => s.Id == decidingStepId);
+        if (step.Key != "board" || step.Order != document.Steps.Where(s => s.Order > deciding.Order).Min(s => (int?)s.Order)) return null;
+        var board = document.Steps.Where(s => s.Key == "board").OrderBy(s => s.Order).ToArray();
+        var role = board.Length == 2 ? board[0].Id == step.Id ? UserRole.BoardMember : UserRole.BoardChair
+            : BoardApprovalPolicy.FinalSignerRole(document.Value);
+        return await tx.BoardApprover(role, ct) ?? throw new ReviewFailure(409, "NO_BOARD_APPROVER");
+    }
     public async Task<ReviewOutcome> RetryPending(Guid id, ReviewActor actor, string key, CancellationToken ct)
     {
         await store.Locked(id, async tx => { await tx.AssertActor(actor, ct); if (!ContractApprovalService.InScope(actor, tx.Document)) throw new ReviewFailure(403, "FORBIDDEN"); return true; }, ct);

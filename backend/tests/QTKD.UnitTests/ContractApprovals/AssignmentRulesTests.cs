@@ -18,12 +18,12 @@ public sealed class AssignmentRulesTests
     }
 
     [Fact]
-    public void Each_department_head_manages_only_the_step_of_their_department_and_sales_is_never_managed()
+    public void Only_the_legal_step_is_managed_and_sales_and_board_steps_never_are()
     {
         var document = Document("KD", ("pending-accept", null, true), ("waiting", null, true), ("waiting", null, true));
         Assert.Empty(AssignmentRules.ManagedSteps(document, new HashSet<string> { "KD" }, RoleDepartments));
         Assert.Equal(["legal"], AssignmentRules.ManagedSteps(document, new HashSet<string> { "PC" }, RoleDepartments));
-        Assert.Equal(["board"], AssignmentRules.ManagedSteps(document, new HashSet<string> { "BGD" }, RoleDepartments));
+        Assert.Empty(AssignmentRules.ManagedSteps(document, new HashSet<string> { "BGD" }, RoleDepartments));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class AssignmentRulesTests
         Assert.False(AssignmentRules.CanAssign(ready with { RoundResult = "rejected" }, ready.Steps[1]));
         Assert.False(AssignmentRules.CanAssign(ready with { Version = 2 }, ready.Steps[1]));
         var board = Document("KD", ("done", "approve", true), ("done", "approve", true), ("unassigned", null, false));
-        Assert.True(AssignmentRules.ActivatesOnAssign(board, board.Steps[2]));
+        Assert.False(AssignmentRules.CanAssign(board, board.Steps[2]));
         Assert.Equal("Pending", AssignmentRules.StatusAfterAssign(true));
     }
 

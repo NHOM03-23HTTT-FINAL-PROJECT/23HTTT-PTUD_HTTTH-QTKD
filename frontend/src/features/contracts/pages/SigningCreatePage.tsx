@@ -8,7 +8,6 @@ import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { InputField } from '@/components/form/InputField';
-import { SelectField } from '@/components/form/SelectField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES, type SigningKind } from '@/constants/routes';
 import { SIGNING_NOUN } from '../utils/contractStatus';
@@ -24,7 +23,7 @@ import './Contracts.css';
 import './Signing.css';
 
 type Inputs = Omit<StartSigningRequest, 'baseVersion'>;
-const EMPTY: Inputs = { companySignerId: '', customerSignerName: '', customerSignerTitle: '', customerSignerEmail: '' };
+const EMPTY: Inputs = { customerSignerName: '', customerSignerTitle: '', customerSignerEmail: '' };
 const FORM_ID = 'create-signing-form';
 const activeSession = (sessions: SigningSummary[]) => sessions.find(session => ['PendingSend', 'Signing', 'Succeeded'].includes(session.status));
 
@@ -76,9 +75,7 @@ export function SigningCreatePage({ kind = 'contract' }: { kind?: SigningKind })
     setLoading(true); setLoadError(null); setOptions(null); setError(''); setErrors({}); setExisting(undefined); setConflict(false); setBlocked(false);
     void Promise.all([signingApi.formOptions(code, controller.signal), signingApi.list(code, controller.signal)]).then(([data, sessions]) => {
       if (controller.signal.aborted) return;
-      const preferredSigner = data.companySigners.find(signer => signer.id === data.defaultCompanySignerId);
       const initial: Inputs = {
-        companySignerId: preferredSigner?.id ?? (data.companySigners.length === 1 ? data.companySigners[0].id : ''),
         customerSignerName: data.customerSigner.name,
         customerSignerTitle: data.customerSigner.title,
         customerSignerEmail: data.customerSigner.email,
@@ -109,13 +106,12 @@ export function SigningCreatePage({ kind = 'contract' }: { kind?: SigningKind })
     event.preventDefault();
     if (!options || !allowed || inFlight.current) return;
     const nextErrors: Record<string, string> = {};
-    if (!values.companySignerId || !options.companySigners.some(signer => signer.id === values.companySignerId)) nextErrors.companySignerId = 'Chọn người có thẩm quyền ký phía doanh nghiệp.';
     if (!values.customerSignerName.trim()) nextErrors.customerSignerName = 'Nhập họ tên người đại diện.';
     if (!values.customerSignerTitle.trim()) nextErrors.customerSignerTitle = 'Nhập chức danh người đại diện.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.customerSignerEmail.trim())) nextErrors.customerSignerEmail = 'Nhập địa chỉ email hợp lệ.';
     setErrors(nextErrors); setError('');
     if (Object.keys(nextErrors).length) { setError('Vui lòng kiểm tra các thông tin người ký được đánh dấu.'); focusError(); return; }
-    const payload: StartSigningRequest = { baseVersion: options.version, companySignerId: values.companySignerId, customerSignerName: values.customerSignerName.trim(), customerSignerTitle: values.customerSignerTitle.trim(), customerSignerEmail: values.customerSignerEmail.trim() };
+    const payload: StartSigningRequest = { baseVersion: options.version, customerSignerName: values.customerSignerName.trim(), customerSignerTitle: values.customerSignerTitle.trim(), customerSignerEmail: values.customerSignerEmail.trim() };
     const serialized = JSON.stringify(payload);
     if (request.current.payload !== serialized) request.current = { payload: serialized, key: crypto.randomUUID() };
     inFlight.current = true; setSubmitting(true);
@@ -160,14 +156,16 @@ export function SigningCreatePage({ kind = 'contract' }: { kind?: SigningKind })
     <div className="contract-layout"><form id={FORM_ID} ref={formRef} className="contract-card contract-form" onSubmit={send} noValidate aria-busy={submitting}>
       <SigningDocumentSummary options={options} kind={appendix ? 'appendix' : 'contract'} />
       <hr className="contract-divider" />
-      <ContractSection title="5. Người ký phía doanh nghiệp" description="Chọn người có thẩm quyền ký phía doanh nghiệp."><SelectField label="Người ký phía doanh nghiệp" required options={options.companySigners.map(signer => ({ value: signer.id, label: `${signer.name}${signer.email ? ` · ${signer.email}` : ''}` }))} placeholder="Chọn người ký phía doanh nghiệp" value={values.companySignerId} onChange={value => change('companySignerId', value)} disabled={submitting || !allowed} error={errors.companySignerId} />{options.companySigners.length === 0 && <p className="signing-field-hint">Chưa có người ký đủ điều kiện. Vui lòng liên hệ quản trị hệ thống.</p>}</ContractSection>
+      <ContractSection title="5. Người ký phía doanh nghiệp" description="Người đã ký duyệt hồ sơ ký trước, sau đó khách hàng ký.">{options.companySigners.length > 0
+        ? <p>{options.companySigners.map(signer => `${signer.name}${signer.email ? ` · ${signer.email}` : ''}`).join(', ')}</p>
+        : <p className="signing-field-hint">Người ký duyệt không còn đủ điều kiện ký. Vui lòng liên hệ quản trị hệ thống.</p>}</ContractSection>
       <hr className="contract-divider" />
       <ContractSection title="6. Người ký phía khách hàng" description="Nhập thông tin người đại diện nhận yêu cầu ký."><div className="contract-grid"><InputField label="Họ tên người đại diện" required value={values.customerSignerName} onChange={event => change('customerSignerName', event.target.value)} disabled={submitting || !allowed} error={errors.customerSignerName} maxLength={200} /><InputField label="Chức danh" required value={values.customerSignerTitle} onChange={event => change('customerSignerTitle', event.target.value)} disabled={submitting || !allowed} error={errors.customerSignerTitle} maxLength={200} /><div className="contract-span-2"><InputField label="Email nhận yêu cầu ký" type="email" required value={values.customerSignerEmail} onChange={event => change('customerSignerEmail', event.target.value)} disabled={submitting || !allowed} error={errors.customerSignerEmail} maxLength={254} /></div></div><p className="signing-field-hint">Yêu cầu ký được gửi qua email này.</p></ContractSection>
     </form><ContractSidebar records={relatedCode ? { code: relatedCode } : undefined}><ContractManagementCard fields={[
       [appendix ? 'Mã phụ lục' : 'Mã hợp đồng', code],
       ['Trạng thái', <StatusBadge {...badge} />],
       ['Phiên bản hồ sơ', `v${options.version}`],
-    ]} /><section className="side-card"><h2 className="side-card__title">Kiểm tra khi gửi yêu cầu ký</h2><ul className="side-card__notes"><li>Quyền ký kết và người phụ trách hồ sơ.</li><li>{appendix ? 'Phụ lục đã được phê duyệt; hợp đồng gốc còn đủ điều kiện.' : 'Hồ sơ đang ở trạng thái đã phê duyệt.'}</li><li>Thông tin người ký đầy đủ, email hợp lệ.</li></ul></section><section className="side-card"><h2 className="side-card__title">Quy trình ký</h2><ul className="side-card__notes"><li>Yêu cầu được chuyển tới người ký phía khách hàng trước.</li><li>Phía doanh nghiệp ký sau khi khách hàng hoàn tất.</li><li>Theo dõi trạng thái gửi email và kết quả tại quá trình ký kết.</li></ul></section></ContractSidebar></div>
+    ]} /><section className="side-card"><h2 className="side-card__title">Kiểm tra khi gửi yêu cầu ký</h2><ul className="side-card__notes"><li>Quyền ký kết và người phụ trách hồ sơ.</li><li>{appendix ? 'Phụ lục đã được phê duyệt; hợp đồng gốc còn đủ điều kiện.' : 'Hồ sơ đang ở trạng thái đã phê duyệt.'}</li><li>Thông tin người ký đầy đủ, email hợp lệ.</li></ul></section><section className="side-card"><h2 className="side-card__title">Quy trình ký</h2><ul className="side-card__notes"><li>Người ký phía doanh nghiệp ký trước.</li><li>Yêu cầu được chuyển tới khách hàng sau khi doanh nghiệp đã ký.</li><li>Theo dõi trạng thái gửi email và kết quả tại quá trình ký kết.</li></ul></section></ContractSidebar></div>
     <div className="contract-form-actions"><Button variant="secondary" disabled={submitting} onClick={() => leave(detail)}>Hủy</Button>{existing ? <Button disabled={submitting} onClick={() => leave(ROUTES.signingProgress(code, kind))}>Theo dõi ký kết</Button> : <Button type="submit" form={FORM_ID} disabled={submitting || !allowed || options.companySigners.length === 0}>{submitting ? 'Đang gửi yêu cầu…' : 'Gửi yêu cầu ký'}</Button>}</div>
     {confirm && <Dialog title={confirm === 'leave' ? 'Rời biểu mẫu gửi ký?' : 'Tải lại hồ sơ mới nhất?'} initialFocus="first" onClose={() => setConfirm(null)} actions={<><Button variant="secondary" onClick={() => setConfirm(null)}>Tiếp tục nhập</Button><Button variant="danger" onClick={() => confirm === 'leave' ? navigate(leaveTarget || detail) : reloadData()}>{confirm === 'leave' ? 'Rời biểu mẫu' : 'Tải lại hồ sơ'}</Button></>}><p className="dialog__body">Thông tin người ký đã thay đổi sẽ không được giữ lại.</p></Dialog>}
   </>;

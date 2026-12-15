@@ -16,24 +16,13 @@ export type BoardPendingContract = {
 
 export type BoardDashboard = {
   generatedAt: string;
-  counts: { pendingAssign: number; toSign: number; pendingAccept: number; reviewing: number; approvedThisMonth: number; negativeThisMonth: number };
+  counts: { toSign: number; pendingAccept: number; reviewing: number; approvedThisMonth: number; negativeThisMonth: number };
   tasks: WorkTask[];
   waiting: WorkWaiting[];
   pendingContracts: BoardPendingContract[];
   results: { code: string; customer: string; decision: BoardDecision; comment: string | null; at: string }[];
   progress: SalesDashboard['progress'];
-  unassigned: BoardUnassigned[];
   overview: { group: 'Contract' | 'PriceList' | 'Payment'; key: string; count: number }[];
-};
-
-export type BoardUnassigned = {
-  id: string;
-  code: string;
-  customer: string;
-  recordType: string;
-  recordLabel: string;
-  value: number;
-  since: string;
 };
 
 export type BoardResultHistoryItem = {
