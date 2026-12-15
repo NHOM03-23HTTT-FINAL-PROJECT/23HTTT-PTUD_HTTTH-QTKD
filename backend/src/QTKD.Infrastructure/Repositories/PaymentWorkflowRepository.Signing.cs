@@ -34,7 +34,7 @@ public sealed partial class PaymentWorkflowRepository
                             join volume in db.Set<VolumePeriod>() on p.VolumePeriodId equals volume.VolumePeriodId
                             where p.StatementId == statement
                             select new { Payment = p, contract.ContractCode, contract.Status, customer.Email,
-                                volume.LockedAt, volume.ActiveUnlockId, VolumeStatus = volume.Status, PriceVersion = price.Version,
+                                volume.LockedAt, volume.ActiveUnlockId, VolumeStatus = volume.Status, PriceVersion = price.Version, price.PriceListCode,
                                 Revision = db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == volume.VolumePeriodId)
                                     .Max(v => (int?)v.Revision) ?? Math.Max(volume.Revision, 1),
                                 PriceStatus = price.Status }).SingleAsync(ct);
@@ -49,37 +49,46 @@ public sealed partial class PaymentWorkflowRepository
             source.ContractCode, payment.BillingPeriod, payment.CustomerNameSnapshot, payment.TaxCodeSnapshot, payment.AddressSnapshot,
             payment.RepresentativeSnapshot, payment.PriceListId, source.PriceVersion, payment.VolumePeriodId, source.Revision, payment.Subtotal, payment.TaxAmount,
             payment.TotalAmount, lines);
+        var (representative, finalRole) = await FindFinalBoardRepresentative(round, ct);
         return new(document, source.Email, matchesApproval && !approvedChange && source.VolumeStatus == VolumeStatus.Locked && source.ActiveUnlockId == null && source.Revision == payment.VolumeRevision &&
             (source.LockedAt == null || source.LockedAt <= round.SubmittedAt) &&
-            source.PriceStatus != PriceListStatus.Cancelled && source.Status != ContractStatus.Cancelled && lines.Count > 0, pending)
+            source.PriceStatus != PriceListStatus.Cancelled && source.Status != ContractStatus.Cancelled && lines.Count > 0,
+            pending, round.RecordSnapshot, source.PriceListCode)
         {
             WorkflowVersion = PaymentApprovalRoute.WorkflowVersion(round.RecordSnapshot),
-            FinalRepresentative = await FindFinalBoardRepresentative(round, ct)
+            FinalRepresentative = representative,
+            FinalBoardRole = finalRole
         };
     }
 
-    internal async Task<PaymentCompanyRepresentative?> FindFinalBoardRepresentative(ApprovalRound round, CancellationToken ct)
+    internal async Task<(PaymentCompanyRepresentative? Representative, UserRole? Role)> FindFinalBoardRepresentative(
+        ApprovalRound round, CancellationToken ct)
     {
         if (PaymentApprovalRoute.WorkflowVersion(round.RecordSnapshot) < PaymentApprovalRoute.DirectBoardRoutingMinVersion)
-            return null;
+            return (null, null);
 
         var finalStep = await ApprovalSteps.AsNoTracking().Where(step => step.RoundId == round.RoundId)
             .OrderByDescending(step => step.StepOrder).FirstOrDefaultAsync(ct);
         if (finalStep?.AssigneeId is not Guid assignee || finalStep.DecidedBy != assignee ||
             finalStep.StepStatus != ApprovalStepStatus.Completed || finalStep.Decision != ApprovalDecision.Approve)
-            return null;
+            return (null, null);
 
         var stage = PaymentApprovalRoute.ResolveStage(round.RecordSnapshot, finalStep.StepOrder, finalStep.StepName);
         if (stage is not { Department: "BGD", Type: PaymentApprovalRoute.BoardSignApprovalType,
                 RequiresSignature: true, Role: UserRole.BoardMember or UserRole.BoardChair })
-            return null;
+            return (null, null);
 
         var role = stage.Role.Value;
         var signers = await Share(from user in Eligible
                                   join department in db.Departments on user.DepartmentId equals department.DepartmentId
                                   where department.Code == "BGD" && user.UserId == assignee && user.Role == role
                                   select new PaymentSigner(user.UserId, user.FullName, user.CompanyEmail)).ToListAsync(ct);
-        return signers.SingleOrDefault() is { } signer ? new PaymentCompanyRepresentative(signer, role) : null;
+        if (signers.SingleOrDefault() is { } signer)
+            return (new PaymentCompanyRepresentative(signer, role), role);
+
+        // An inactive signer can still appear on the customer's copy if the account matches the recorded signing role.
+        var roleMatches = await db.UserAccounts.AsNoTracking().AnyAsync(user => user.UserId == assignee && user.Role == role, ct);
+        return (null, roleMatches ? role : null);
     }
 
     public async Task<PaymentSigningRun?> SigningRun(Guid statement, Guid? session, CancellationToken ct)

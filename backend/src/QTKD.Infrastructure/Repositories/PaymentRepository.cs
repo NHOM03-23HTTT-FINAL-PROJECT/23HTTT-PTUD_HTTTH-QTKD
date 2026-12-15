@@ -160,9 +160,12 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         return (start, start.AddMonths(1).AddDays(-1));
     }
 
-    public async Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct)
+    public async Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(Actor actor, PaymentListQuery query, CancellationToken ct)
     {
-        var rows = from s in Statements
+        var statements = actor.Role == "Accountant"
+            ? PaymentWorkflowRepository.AccountantStatements(db, actor.Id)
+            : Statements;
+        var rows = from s in statements
                    join c in db.Contracts.AsNoTracking() on s.ContractId equals c.ContractId
                    select new { S = s, c.ContractCode };
         if (!string.IsNullOrWhiteSpace(query.ContractCode))
@@ -231,6 +234,9 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         return (items.Select(r => new PaymentListRow(r.S.StatementId, r.S.Code, r.S.CustomerNameSnapshot, r.ContractCode, r.S.BillingPeriod,
             r.S.TotalAmount, r.S.VolumeRevision, r.Latest, r.S.Status.ToString(), r.Updated ?? r.S.CreatedAt)).ToList(), total, counts);
     }
+
+    public Task<bool> CanReadAsAccountant(string code, Guid accountantId, CancellationToken ct) =>
+        PaymentWorkflowRepository.AccountantStatements(db, accountantId).AnyAsync(p => p.Code == code, ct);
 
     public async Task<PaymentStatementRecord?> FindAsync(string code, bool forUpdate, CancellationToken ct)
     {

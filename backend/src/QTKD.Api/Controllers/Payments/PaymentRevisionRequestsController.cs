@@ -36,7 +36,7 @@ public sealed class PaymentRevisionRequestsController(PaymentRevisionService ser
     [HttpGet("{id:guid}/file")]
     public async Task<IActionResult> File(string code, Guid id, CancellationToken ct)
     {
-        var (name, content) = await service.File(code, id, ct);
+        var (name, content) = await service.File(await actor.Get(ct), code, id, ct);
         Response.Headers.XContentTypeOptions = "nosniff";
         return File(content, "application/octet-stream", name);
     }

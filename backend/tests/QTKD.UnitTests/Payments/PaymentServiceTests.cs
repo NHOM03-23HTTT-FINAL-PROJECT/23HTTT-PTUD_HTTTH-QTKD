@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
 using QTKD.Application.Features.Payments;
@@ -446,6 +447,27 @@ public sealed partial class PaymentServiceTests
     }
 
     [Fact]
+    public async Task Figures_email_and_word_show_the_statement_line_tax()
+    {
+        var statement = await SentToCustomer();
+        var view = await Service().PublicView(LinkToken(), CancellationToken.None);
+        Assert.Equal(statement.Lines.Select(line => (line.Amount, line.TaxRate, line.TaxAmount)),
+            view.Lines.Select(line => (line.Amount, line.TaxRate!.Value, line.TaxAmount!.Value)));
+        Assert.Contains($"https://qtkd.test/api/v1/payment-responses/public/{LinkToken()}", mail.LastHtml);
+        Assert.DoesNotContain("Thuế suất", mail.LastHtml);
+        Assert.Contains(">Tiền thuế</td>", mail.LastHtml);
+
+        var document = await Service().Export(accountant, statement.Code, CancellationToken.None);
+        using var zip = new ZipArchive(new MemoryStream(document.Content));
+        using var input = new StreamReader(zip.GetEntry("word/document.xml")!.Open());
+        var word = await input.ReadToEndAsync();
+        Assert.Contains("Sản lượng tính phí", word);
+        Assert.Contains("Thuế suất", word);
+        Assert.Contains("Tiền thuế (₫)", word);
+        Assert.Contains("Mã số thuế", word);
+    }
+
+    [Fact]
     public async Task Handover_send_needs_a_valid_recipient_format_and_date()
     {
         var statement = await ConfirmedVolume();
@@ -740,7 +762,9 @@ public sealed partial class PaymentServiceTests
             return sources;
         }
 
-        public Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(PaymentListQuery query, CancellationToken ct) =>
+        public Task<bool> CanReadAsAccountant(string code, Guid accountantId, CancellationToken ct) => Task.FromResult(true);
+
+        public Task<(IReadOnlyList<PaymentListRow> Items, int Total, PaymentTabCounts Counts)> ListAsync(Actor actor, PaymentListQuery query, CancellationToken ct) =>
             throw new NotSupportedException();
 
         public Task<PaymentStatementRecord?> FindAsync(string code, bool forUpdate, CancellationToken ct)

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Payments;
 
 namespace QTKD.Infrastructure.Signatures;
@@ -22,7 +23,7 @@ public sealed class PaymentSigningWorker(IServiceScopeFactory scopes, ISigningMa
                 var expired = await repository.ExpiredSessions(now, stoppingToken);
                 foreach (var id in expired)
                     await Process(id, expire: true, stoppingToken);
-                if (options.Value.Enabled)
+                if (options.Value.IsConfigured())
                 {
                     var due = await repository.DueInvitations(now, stoppingToken);
                     foreach (var id in due)
@@ -41,16 +42,21 @@ public sealed class PaymentSigningWorker(IServiceScopeFactory scopes, ISigningMa
             await using var scope = scopes.CreateAsyncScope();
             var service = scope.ServiceProvider.GetRequiredService<PaymentSigningService>();
             if (expire) await service.Expire(id, ct);
-            else await service.Deliver(id, Send, ct);
+            else
+            {
+                var mail = scope.ServiceProvider.GetRequiredService<IPriceMailSender>();
+                await service.Deliver(id, async (recipient, subject, text, html, token) =>
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(20));
+                    if (options.Value.PrintLinksToConsole)
+                        await sender.Send(recipient, text, timeout.Token, subject);
+                    else
+                        await mail.Send(recipient, subject, text, html, "", [], timeout.Token);
+                }, ct);
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception e) { log.LogWarning("PAYMENT_SIGNING_JOB_FAILED {SessionId} {ErrorType}", id, e.GetType().Name); }
-    }
-
-    private async Task Send(string recipient, string? subject, string body, CancellationToken ct)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        await sender.Send(recipient, body, timeout.Token, subject);
     }
 }

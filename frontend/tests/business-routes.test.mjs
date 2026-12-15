@@ -98,6 +98,7 @@ test('official price notification opens the price list for the Chief Accountant'
   const user = (code, ...permissions) => ({ primaryRole: { code }, permissions: new Set(permissions) });
   assert.equal(api.notificationTarget(item, user('TP_KTOAN', 'prices.view'), false)?.path, '/bang-gia/BG-000001');
   assert.equal(api.notificationTarget({ ...item, recordTitle: null }, user('TP_KTOAN', 'prices.view'), false), null);
+  assert.equal(api.notificationTarget(item, user('TP_KTOAN'), false), null);
 });
 
 test('signing notifications open assigned signing queue and still require contract view permission', () => {

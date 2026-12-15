@@ -48,10 +48,20 @@ public sealed record PaymentCompanyRepresentative(PaymentSigner Signer, UserRole
 public sealed record PaymentSigningDocument(Guid RoundId, int Version, Guid PaymentId, string Code, string Contract,
     string Period, string Customer, string TaxCode, string Address, string Representative, Guid PriceListId, int PriceVersion, Guid VolumePeriodId, int VolumeRevision,
     decimal Subtotal, decimal Tax, decimal Total, IReadOnlyList<PaymentLine> Lines);
-public sealed record PaymentSigningSource(PaymentSigningDocument Document, string? CustomerEmail, bool SourcesCurrent, bool HasPendingRequest)
+public sealed record PaymentSigningPreview(PaymentSigningDocument Document, string CompanySigner, string CustomerSigner,
+    DateTime? CompanySignedAt, DateTime ExpiresAt, string? PriceListCode = null, UserRole? CompanySignerRole = null)
+{
+    public IEnumerable<decimal?> LineTaxes => Document.Lines.Select(line =>
+        line.TaxRate is decimal rate ? (decimal?)PaymentService.LineTax(line.Amount, rate) : null);
+}
+public sealed record PaymentSigningSource(PaymentSigningDocument Document, string? CustomerEmail, bool SourcesCurrent, bool HasPendingRequest,
+    string? ApprovedSnapshot = null, string? PriceListCode = null)
 {
     public int WorkflowVersion { get; init; } = 1;
     public PaymentCompanyRepresentative? FinalRepresentative { get; init; }
+    public UserRole? FinalBoardRole { get; init; }
+    public UserRole? CompanySignerRole => WorkflowVersion < PaymentApprovalRoute.DirectBoardRoutingMinVersion
+        ? UserRole.BoardChair : FinalBoardRole ?? FinalRepresentative?.Role;
 }
 public sealed record PaymentSigningRun(SigningSession Session, SigningEvidence Evidence, MailOutbox? Invitation);
 

@@ -43,10 +43,10 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         return new(contracts);
     }
 
-    public async Task<PaymentPage> List(PaymentListQuery request, CancellationToken ct)
+    public async Task<PaymentPage> List(Actor actor, PaymentListQuery request, CancellationToken ct)
     {
         var query = PaymentValidator.List(request);
-        var (items, total, counts) = await repository.ListAsync(query, ct);
+        var (items, total, counts) = await repository.ListAsync(actor, query, ct);
         return new PaymentPage(items, total, query.Page, query.PageSize, counts);
     }
 
@@ -90,8 +90,17 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
     public Task<PaymentDetail> Get(string code, CancellationToken ct, Actor? actor = null) =>
         GetCoreAsync(code, actor, ct);
 
-    public Task<PaymentDetail> Get(Actor actor, string code, CancellationToken ct) =>
-        GetCoreAsync(code, actor, ct);
+    public async Task<PaymentDetail> Get(Actor actor, string code, CancellationToken ct)
+    {
+        await RequireReadable(actor, code, ct);
+        return await GetCoreAsync(code, actor, ct);
+    }
+
+    public async Task RequireReadable(Actor actor, string code, CancellationToken ct)
+    {
+        if (actor.Role == "Accountant" && !await repository.CanReadAsAccountant(code, actor.Id, ct))
+            throw new BusinessException("NOT_FOUND", 404);
+    }
 
     private async Task<PaymentDetail> GetCoreAsync(string code, Actor? actor, CancellationToken ct)
     {

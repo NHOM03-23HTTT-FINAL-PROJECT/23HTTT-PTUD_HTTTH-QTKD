@@ -23,7 +23,7 @@ export type SigningFormOptions = {
 };
 export type StartSigningRequest = { baseVersion: number; companySignerId: string; customerSignerName: string; customerSignerTitle: string; customerSignerEmail: string };
 export type SigningInboxItem = {
-  sessionId: string; code: string; title: string; documentType: 'contract' | 'appendix' | 'exit'; status: string; sessionStatus: SigningStatus;
+  sessionId: string; code: string; title: string; documentType: 'contract' | 'appendix' | 'exit' | 'payment'; status: string; sessionStatus: SigningStatus; paymentId?: string | null;
   customerName: string; requestedByName: string; sentAt: string; expiresAt: string; customerSignedAt: string | null; canSign: boolean;
 };
 export type SigningInboxPage = { items: SigningInboxItem[]; total: number; page: number; size: number };

@@ -64,7 +64,7 @@ public sealed class SigningInboxQuery
 }
 public sealed record SigningInboxItem(Guid SessionId, string Code, string Title, string DocumentType,
     string Status, string SessionStatus, string CustomerName, string RequestedByName, DateTime SentAt,
-    DateTime ExpiresAt, DateTime? CustomerSignedAt, bool CanSign);
+    DateTime ExpiresAt, DateTime? CustomerSignedAt, bool CanSign, Guid? PaymentId = null);
 public sealed record SigningInboxPage(IReadOnlyList<SigningInboxItem> Items, int Total, int Page, int Size);
 public sealed record SigningInboxLink(string Url);
 public sealed record PublicSigningView(Guid SessionId, string Code, string Title, string Party,

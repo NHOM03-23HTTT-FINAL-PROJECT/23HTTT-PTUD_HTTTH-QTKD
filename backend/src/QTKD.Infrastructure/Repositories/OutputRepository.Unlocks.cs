@@ -117,21 +117,11 @@ public sealed partial class OutputRepository
     public async Task<OutputPaymentReference[]> HistoryPaymentReferences(Actor actor, Guid period, Guid version, Guid? line, Guid? statement,
         CancellationToken ct)
     {
-        var query = db.Set<PaymentStatement>().AsNoTracking().Where(p => p.VolumePeriodId == period && p.VolumePeriodVersionId == version);
+        var query = PaymentWorkflowRepository.Visible(db, actor, DateTime.UtcNow)
+            .Where(p => p.VolumePeriodId == period && p.VolumePeriodVersionId == version);
         if (statement is { } statementId) query = query.Where(p => p.StatementId == statementId);
         if (line is { } lineId)
             query = query.Where(p => db.Set<PaymentStatementLine>().Any(row => row.StatementId == p.StatementId && row.VolumeLineId == lineId));
-
-        var managesAccounting = actor.ManagedDepartmentId == actor.DepartmentId &&
-            await db.Departments.AnyAsync(d => d.DepartmentId == actor.DepartmentId && d.Code == "KTOAN" && d.ManagerId == actor.Id, ct);
-        if (!managesAccounting)
-        {
-            var rounds = db.Set<ApprovalRound>().Where(r => r.RecordType == QTKD.Domain.Enums.DocumentRecordType.PaymentStatement);
-            var steps = db.Set<ApprovalStep>();
-            query = query.Where(p => p.CreatedBy == actor.Id || rounds.Any(r => r.StatementId == p.StatementId
-                && !rounds.Any(later => later.StatementId == p.StatementId && later.RoundNo > r.RoundNo)
-                && steps.Any(s => s.RoundId == r.RoundId && s.AssigneeId == actor.Id)));
-        }
         return await ReadPaymentReferences(query, line is { } selectedLine ? [selectedLine] : null, ct);
     }
 
@@ -175,7 +165,7 @@ public sealed partial class OutputRepository
                 && db.Grants.Any(g => g.Role == u.Role && g.PermissionCode == "outputs.unlock.decide")),
             "decide" => users.Where(u => u.UserId == request.SubmittedBy),
             "stale" => users.Where(u => u.UserId == request.SubmittedBy || u.UserId == request.DecidedBy),
-            "relock" => users.Where(u => u.Role == UserRole.Accountant
+            "relock" => users.Where(u => (u.Role == UserRole.Accountant || u.Role == UserRole.AccountingManager)
                 && db.Grants.Any(g => g.Role == u.Role && g.PermissionCode == "outputs.view")),
             _ => throw new ArgumentOutOfRangeException(nameof(action)),
         };
@@ -190,7 +180,7 @@ public sealed partial class OutputRepository
 
     public async Task<string> HistoryAccess(Actor actor, Guid period, Guid? line, DateTime now, CancellationToken ct)
     {
-        var accountant = actor.Role == nameof(UserRole.Accountant);
+        var accountant = IsAccountingViewer(actor);
         var periods = accountant
             ? AllPeriods.Where(p => p.Status == Domain.Enums.VolumeStatus.Locked)
             : line.HasValue ? AllPeriods : ScopedPeriods(actor, now);
@@ -202,7 +192,7 @@ public sealed partial class OutputRepository
 
     public Task<Guid[]> VisibleHistoryLines(Actor actor, Guid period, Guid? line, DateTime now, CancellationToken ct)
     {
-        var source = actor.Role == nameof(UserRole.Accountant) ? AllLines : ScopedLines(actor, now);
+        var source = IsAccountingViewer(actor) ? AllLines : ScopedLines(actor, now);
         return source.Where(l => l.VolumePeriodId == period && (!line.HasValue || l.VolumeLineId == line))
             .Select(l => l.VolumeLineId).ToArrayAsync(ct);
     }

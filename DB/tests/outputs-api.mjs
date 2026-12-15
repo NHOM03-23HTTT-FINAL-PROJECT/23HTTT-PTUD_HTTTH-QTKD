@@ -63,6 +63,69 @@ async function insertFixture(table, row) {
     SELECT ${columns} FROM jsonb_populate_record(NULL::qtkd."${table}", $1::jsonb)`, [JSON.stringify(row)]);
 }
 
+async function insertPaymentStatementFixture({
+  id = randomUUID(),
+  code,
+  billingPeriod,
+  volumePeriodId,
+  volumeLineId,
+  volumePeriodVersionId = null,
+  createdBy = ids.accountant,
+  status = 'Issued',
+  createdAt = new Date().toISOString(),
+}) {
+  const draft = {
+    ...tables.payment_statement[0],
+    payment_statement_id: id,
+    payment_statement_code: code,
+    billing_period: billingPeriod,
+    volume_period_id: volumePeriodId,
+    created_by: createdBy,
+    created_by_role: createdBy === ids.accountingReviewer ? 'AccountingManager' : 'Accountant',
+    created_at: createdAt,
+    status: 'Draft',
+    is_locked: false,
+    issued_at: null,
+    issued_by: null,
+    issued_file_id: null,
+    issued_file_sha256: null,
+  };
+  if (volumePeriodVersionId) draft.volume_period_version_id = volumePeriodVersionId;
+  else delete draft.volume_period_version_id;
+  await insertFixture('payment_statement', draft);
+  if (volumeLineId) {
+    await insertFixture('payment_statement_line', {
+      ...tables.payment_statement_line[0],
+      payment_statement_line_id: randomUUID(),
+      payment_statement_id: id,
+      volume_line_id: volumeLineId,
+    });
+  }
+  if (status === 'Issued') {
+    const fileId = randomUUID();
+    await insertFixture('attachment', {
+      attachment_id: fileId,
+      record_type: 'PaymentStatement',
+      payment_statement_id: id,
+      file_name: `${code}-signed.pdf`,
+      file_path: `payments/${code}-signed.pdf`,
+      file_size: 1024,
+      content_type: 'application/pdf',
+      uploaded_by: createdBy,
+      uploaded_at: createdAt,
+    });
+    await db.query(
+      `UPDATE qtkd.payment_statement
+       SET status = 'Issued', is_locked = true, issued_at = $1, issued_by = $2, issued_file_id = $3, issued_file_sha256 = $4
+       WHERE payment_statement_id = $5`,
+      [createdAt, createdBy, fileId, 'A'.repeat(64), id],
+    );
+  } else if (status !== 'Draft') {
+    await db.query('UPDATE qtkd.payment_statement SET status = $1 WHERE payment_statement_id = $2', [status, id]);
+  }
+  return id;
+}
+
 async function seed() {
   const passwordHash = await hash(password, 12);
   for (const table of ['department', 'user_account', 'service', 'area', 'customer', 'contract',
@@ -73,6 +136,8 @@ async function seed() {
       if (table === 'user_account') {
         row.password_hash = passwordHash;
         row.must_change_password = false;
+        // Seed before 20261212000300_AccountingManagerRole.sql runs; let 20261212000400_AccountingManagerPermissions.sql upgrade KTOAN manager.
+        if (row.role === 'AccountingManager') row.role = 'Accountant';
       }
       await insertFixture(table, row);
     }
@@ -261,12 +326,26 @@ async function browserFlow(port, apiPort, fixtures) {
     assert.equal(await manager.getByLabel('Ảnh hưởng dự kiến *').inputValue(), 'Chưa có bảng thanh toán');
     await captureOutputUi(manager, 'out-s3-02-restored-draft');
 
-    const paymentId = randomUUID();
-    await insertFixture('payment_statement', { ...tables.payment_statement[0], payment_statement_id: paymentId,
-      payment_statement_code: 'BTT-2027-101',
-      billing_period: '2027-01', volume_period_id: periodPage.split('/').at(-1), created_at: new Date().toISOString() });
-    await insertFixture('payment_statement_line', { ...tables.payment_statement_line[0],
-      payment_statement_line_id: randomUUID(), payment_statement_id: paymentId, volume_line_id: detailPath.split('/').at(-1) });
+    const paymentId = await insertPaymentStatementFixture({
+      code: 'BTT-2027-101',
+      billingPeriod: '2027-01',
+      volumePeriodId: periodPage.split('/').at(-1),
+      volumeLineId: detailPath.split('/').at(-1),
+      createdBy: ids.accountingReviewer,
+      status: 'Issued',
+    });
+    const round1Id = randomUUID();
+    const round1Date = new Date().toISOString();
+    await insertFixture('approval_round', {
+      approval_round_id: round1Id, record_type: 'PaymentStatement', payment_statement_id: paymentId,
+      record_version: 1, round_no: 1, submitted_by: ids.accountingReviewer, submitted_at: round1Date,
+      result: 'Completed', ended_at: round1Date, record_snapshot: {},
+    });
+    await insertFixture('approval_step', {
+      approval_step_id: randomUUID(), approval_round_id: round1Id, step_name: 'Duyệt kế toán', step_order: 1,
+      assignee_id: ids.accountant, assigned_at: round1Date, accepted_at: round1Date,
+      step_status: 'Completed', decision: 'Approve', comment: 'Đã đối chiếu', decided_by: ids.accountant, decided_at: round1Date,
+    });
     await manager.getByRole('checkbox').first().uncheck();
     await manager.getByRole('checkbox').first().check();
     const impactRow = manager.getByRole('row').filter({ hasText: paymentId });
@@ -430,7 +509,19 @@ async function browserFlow(port, apiPort, fixtures) {
     await paymentDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
     assert.equal(accounting.url(), selectedVersionUrl);
     assert(await openPayment.evaluate(element => document.activeElement === element));
-    await db.query('UPDATE qtkd.payment_statement SET created_by=$1 WHERE payment_statement_id=$2', [ids.accountingReviewer, paymentId]);
+    // Revoke Accountant's latest-round assignment via a newer round without mutating the immutable Issued statement.
+    const round2Id = randomUUID();
+    const round2Date = new Date().toISOString();
+    await insertFixture('approval_round', {
+      approval_round_id: round2Id, record_type: 'PaymentStatement', payment_statement_id: paymentId,
+      record_version: 1, round_no: 2, submitted_by: ids.accountingReviewer, submitted_at: round2Date,
+      result: 'Completed', ended_at: round2Date, record_snapshot: {},
+    });
+    await insertFixture('approval_step', {
+      approval_step_id: randomUUID(), approval_round_id: round2Id, step_name: 'Duyệt kế toán', step_order: 1,
+      assignee_id: ids.accountingReviewer, assigned_at: round2Date, accepted_at: round2Date,
+      step_status: 'Completed', decision: 'Approve', comment: 'Phân công lại', decided_by: ids.accountingReviewer, decided_at: round2Date,
+    });
     await openPayment.click();
     await paymentDialog.getByText('Bạn không còn quyền xem bảng này', { exact: true }).waitFor();
     assert.equal(await paymentDialog.getByText(paymentId, { exact: true }).count(), 0);
@@ -588,6 +679,12 @@ async function run() {
   await db.exec(await readFile(join(migrations, codesMigration), 'utf8'));
   for (const file of files.filter(name => name > codesMigration))
     await db.exec(await readFile(join(migrations, file), 'utf8'));
+  const upgradedRoles = Object.fromEntries(
+    (await db.query('SELECT user_account_id, role::text AS role FROM qtkd.user_account WHERE user_account_id = ANY($1::uuid[])',
+      [[ids.accountingReviewer, ids.accountant]])).rows.map(r => [r.user_account_id, r.role]),
+  );
+  assert.equal(upgradedRoles[ids.accountingReviewer], 'AccountingManager');
+  assert.equal(upgradedRoles[ids.accountant], 'Accountant');
   assert.deepEqual((await db.query('SELECT snapshot FROM qtkd.volume_period_version WHERE volume_period_version_id=$1', [legacySnapshotId])).rows[0].snapshot, oldSnapshot);
   const oldPublic = (await db.query('SELECT public_code, record_code FROM qtkd.volume_line WHERE volume_line_id=$1', [oldLine.id])).rows[0];
   assert.equal(oldPublic.record_code, oldLine.code);
@@ -889,7 +986,11 @@ async function run() {
   assert.equal(laterHandover.billingPeriod, '2027-06');
   assert.equal(laterHandover.reference, handedOver.reference);
   console.log('PASS ARE-05 signed handover, scope, receipt, source evidence, revision and period locking.');
-  assert.equal((await db.query("SELECT count(*)::int AS count FROM qtkd.notification WHERE record_type='VolumePeriod' AND record_id=$1", [line.periodId])).rows[0].count, 7);
+  const expectedAccountingLockRecipients = tables.user_account
+    .filter(u => (u.role === 'Accountant' || u.role === 'AccountingManager') && u.status === 'Active')
+    .map(u => u.user_account_id);
+  assert.equal((await db.query("SELECT count(*)::int AS count FROM qtkd.notification WHERE record_type='VolumePeriod' AND record_id=$1", [line.periodId])).rows[0].count,
+    5 + expectedAccountingLockRecipients.length);
 
   if (nativePort) {
     const concurrentData = { ...data, billingPeriod: '2026-12', lines: [entry('RACE-INITIAL', { performedAt: '2026-12-06T09:30:00+07:00' })] };
@@ -917,7 +1018,7 @@ async function run() {
   const filterFixtures = await verifyOutputFilters({ db, ids, tables, signing, insertFixture, request, payload, entry, staff, manager, accountant, sales, password });
   if (browserPort) await browserFlow(browserPort, apiPort, { preparationOnly: true });
   if (process.argv.includes('--preparation')) return;
-  await verifyOutputUnlocks({ db, request, payload, login, insertFixture, tables, ids, staff, manager, accountant, sales, nativePort,
+  await verifyOutputUnlocks({ db, request, payload, login, insertFixture, insertPaymentStatementFixture, tables, ids, staff, manager, accountant, sales, nativePort,
     period: legacyPeriod, manual: legacyIssue, areaLine: receipt.id, areaSource: handedOver.id, revisionPath, revision });
   // Exercise the actual accounting repository query with no payment masking the period.
   {
@@ -952,12 +1053,14 @@ async function run() {
     await request(historyPeriodPath + '/submit', staff, 200, { revision: draftPeriod.period.revision });
     await request(historyPeriodPath + '/lock', manager, 200, { revision: draftPeriod.period.revision });
     const { versions: [version] } = await request(historyPeriodPath + '/history', accountant, 200);
-    const paymentId = randomUUID();
-    await insertFixture('payment_statement', { ...tables.payment_statement[0], payment_statement_id: paymentId,
-      payment_statement_code: 'BTT-2027-102',
-      billing_period: billingPeriod, volume_period_id: initial.periodId, created_at: new Date().toISOString() });
-    await insertFixture('payment_statement_line', { ...tables.payment_statement_line[0], payment_statement_line_id: randomUUID(),
-      payment_statement_id: paymentId, volume_line_id: initial.id });
+    const paymentId = await insertPaymentStatementFixture({
+      code: 'BTT-2027-102',
+      billingPeriod,
+      volumePeriodId: initial.periodId,
+      volumeLineId: initial.id,
+      createdBy: ids.accountant,
+      status: 'Issued',
+    });
 
     const selection = { baseVersionId: version.id, lineIds: [initial.id] };
     const impact = await request(historyPeriodPath + '/unlock-impact', manager, 200, selection);

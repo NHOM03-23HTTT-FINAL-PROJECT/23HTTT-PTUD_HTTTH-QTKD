@@ -29,9 +29,12 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
             .Select(a => a.AreaId);
     }
 
+    private static bool IsAccountingViewer(Actor actor) =>
+        actor.Role is nameof(UserRole.Accountant) or nameof(UserRole.AccountingManager);
+
     private IQueryable<VolumeLine> ScopedLines(Actor actor, DateTime now)
     {
-        if (actor.Role == nameof(UserRole.Accountant))
+        if (IsAccountingViewer(actor))
             return AllLines.Where(l => AllPeriods.Any(p => p.VolumePeriodId == l.VolumePeriodId && p.Status == VolumeStatus.Locked && p.ActiveUnlockId == null));
         if (actor.Role is not (nameof(UserRole.OperationsStaff) or nameof(UserRole.OperationsManager)))
             return AllLines.Where(l => false);
@@ -44,7 +47,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
 
     private IQueryable<VolumePeriod> ScopedPeriods(Actor actor, DateTime now)
     {
-        if (actor.Role == nameof(UserRole.Accountant)) return AllPeriods.Where(p => p.Status == VolumeStatus.Locked);
+        if (IsAccountingViewer(actor)) return AllPeriods.Where(p => p.Status == VolumeStatus.Locked);
         var visible = ScopedLines(actor, now);
         return AllPeriods.Where(p => visible.Any(l => l.VolumePeriodId == p.VolumePeriodId)
             && !AllLines.Any(l => l.VolumePeriodId == p.VolumePeriodId && !visible.Any(v => v.VolumeLineId == l.VolumeLineId)));
@@ -388,7 +391,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
         var period = await PeriodViews(ScopedPeriods(actor, now).Where(p => p.VolumePeriodId == id)).SingleOrDefaultAsync(ct)
             ?? throw new BusinessException("NOT_FOUND", 404);
         var active = await ActiveUnlock(id, ct);
-        if (actor.Role == nameof(UserRole.Accountant) && active.HasValue)
+        if (IsAccountingViewer(actor) && active.HasValue)
         {
             var latest = (await LockedVersions(id, ct)).First();
             using var snapshot = JsonDocument.Parse(await LockedSnapshot(id, latest.Id, ct));
@@ -521,7 +524,8 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
             "submit" => users.Where(u => managers.Contains(u.UserId) && u.Role == UserRole.OperationsManager &&
                 db.Grants.Any(g => g.Role == u.Role && g.PermissionCode == "outputs.lock")),
             "return" => users.Where(u => u.UserId == submitter),
-            "lock" => users.Where(u => (u.Role == UserRole.Accountant && db.Grants.Any(g => g.Role == u.Role && g.PermissionCode == "outputs.view"))
+            "lock" => users.Where(u => ((u.Role == UserRole.Accountant || u.Role == UserRole.AccountingManager)
+                    && db.Grants.Any(g => g.Role == u.Role && g.PermissionCode == "outputs.view"))
                 || (missingPrice && owners.Contains(u.UserId))),
             _ => throw new ArgumentOutOfRangeException(nameof(action)),
         };

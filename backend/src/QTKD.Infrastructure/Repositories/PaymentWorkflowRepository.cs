@@ -30,6 +30,7 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
         switch (actor.Role)
         {
             case "Accountant":
+                return AccountantStatements(db, actor.Id);
             case "AccountingManager":
             case "BoardChair":
                 return all;
@@ -52,6 +53,17 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
             default:
                 return all.Where(p => false);
         }
+    }
+
+    internal static IQueryable<PaymentStatement> AccountantStatements(QtkdDbContext db, Guid accountantId)
+    {
+        var rounds = db.Set<ApprovalRound>();
+        var steps = db.Set<ApprovalStep>();
+        return db.Set<PaymentStatement>().AsNoTracking().Where(statement =>
+            statement.CreatedBy == accountantId || rounds.Any(round =>
+                round.StatementId == statement.StatementId &&
+                !rounds.Any(later => later.StatementId == statement.StatementId && later.RoundNo > round.RoundNo) &&
+                steps.Any(step => step.RoundId == round.RoundId && step.AssigneeId == accountantId)));
     }
 
     private IQueryable<PaymentStatement> Visible(Actor actor) => Visible(db, actor, clock.GetUtcNow().UtcDateTime);
@@ -207,6 +219,7 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
             ? await Files(id, p.Status).Select(a => new PaymentFile(a.AttachmentId, a.FileName)).ToListAsync(ct)
             : [];
         var canAssign = header.Status == PaymentStatus.Submitted && header.Progress?.AssigningDepartment is { } department &&
+            !requests.Any(r => r.Type == nameof(ChangeRequestType.Cancellation) && r.Status == nameof(ChangeRequestStatus.Pending)) &&
             await ManagedApprovalDepartment(actor.Id, ct) == department;
         return new(header, p.TaxCodeSnapshot, p.AddressSnapshot, p.RepresentativeSnapshot,
             p.Subtotal, p.TaxAmount, pricing.PriceListCode, pricing.VersionNo, p.VolumePeriodId, p.VolumeRevision, reconciliation,
@@ -303,7 +316,10 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
 
     public async Task<IReadOnlyList<PaymentHeader>> AssignmentQueue(string department, CancellationToken ct)
     {
+        var pendingCancellations = Requests.Where(r =>
+            r.RequestType == ChangeRequestType.Cancellation && r.Status == ChangeRequestStatus.Pending);
         var headers = await Headers(Statements.Where(p => p.Status == PaymentStatus.Submitted &&
+            !pendingCancellations.Any(request => request.StatementId == p.StatementId) &&
             Rounds.Any(r => r.StatementId == p.StatementId && r.Result == ApprovalResult.Running))).ToListAsync(ct);
         return (await Summaries(headers, ct)).Where(r => r.Progress?.AssigningDepartment == department)
             .OrderBy(r => r.Progress!.WaitingSince).ThenBy(r => r.Id).ToArray();

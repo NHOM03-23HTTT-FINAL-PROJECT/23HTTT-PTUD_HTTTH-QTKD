@@ -62,7 +62,8 @@ export function notificationTarget(
 ): { path: string; verify?: () => Promise<unknown> } | null {
   if (item.recordType === 'PriceList') {
     const code = item.recordCode ?? item.recordTitle;
-    if ((user.permissions.has('prices.manage') && user.permissions.has('contracts.view') || user.primaryRole.code === 'TP_KTOAN') && code) return { path: ROUTES.priceListDetail(code) };
+    if (user.permissions.has('prices.manage') && user.permissions.has('contracts.view') && code) return { path: ROUTES.priceListDetail(code) };
+    if (user.primaryRole.code === 'TP_KTOAN' && user.permissions.has('prices.view') && code) return { path: ROUTES.priceListDetail(code) };
     if (item.kind === 'ReviewAssignmentRequired') return user.permissions.has('approvals.assign') ? { path: ROUTES.approvalAssignments } : null;
     const step = approvalStep(user);
     return step ? { path: approvalReviewPath(item.recordId, step), verify: () => approvalApi.read(item.recordId, step) } : null;

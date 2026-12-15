@@ -15,7 +15,6 @@ namespace QTKD.Application.Features.Payments;
 public sealed partial class PaymentService
 {
     public const string FiguresPurpose = "PaymentFigures";
-    private const string LinkRoute = "api/v1/payment-responses/public";
     private static readonly string[] DocumentTypes = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png", ".eml", ".msg"];
 
     private IContractFileStorage Storage => files ?? throw new BusinessException("STORAGE_NOT_CONFIGURED", 503);
@@ -83,13 +82,15 @@ public sealed partial class PaymentService
             var now = Now;
             var sendId = handoverId ?? Guid.NewGuid();
             var fileName = $"{s.Code}_{s.BillingPeriod}.docx";
-            var link = channel == "Email" ? ResponseLinks.Create(links, LinkRoute, sendId, now) : null;
             var subject = $"Số liệu thanh toán {s.Code} · kỳ {PeriodLabel(s.BillingPeriod)}";
+            ResponseLink? link = null;
             if (channel == "Email")
             {
+                link = PaymentPublicLinks.Figures(links, sendId, now);
                 try
                 {
-                    await Mailer.Send(email, subject, CustomerText(record, name, link), CustomerHtml(record, name, link), fileName, BuildFigures(record), ct);
+                    var content = FiguresEmail(record, name, link);
+                    await Mailer.Send(email, subject, content.Text, content.Html, fileName, BuildFigures(record), ct);
                 }
                 catch (BusinessException) { throw; }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -309,75 +310,47 @@ public sealed partial class PaymentService
         var row = (await repository.ReconciliationAsync(s.StatementId, false, ct))?.Row;
         if (response is null && (s.Status != PaymentStatus.Calculated || !IsCurrent(send.At, row) || activity.Sends[^1].Id != sendId || expires < Now))
             throw new BusinessException("LINK_CLOSED", 410);
-        var lines = record.Lines.Select(l => new PublicPaymentLine(l.ServiceName, l.AreaCode, l.Unit, l.Line.Quantity, l.Line.UnitPrice, l.Line.Amount)).ToList();
+        var lines = record.Lines.Select(l => new PublicPaymentLine(l.ServiceName, l.AreaCode, l.Unit, l.Line.Quantity,
+            l.Line.UnitPrice, l.Line.Amount, l.TaxRate, LineTax(l.Line.Amount, l.TaxRate))).ToList();
         var view = new PublicPaymentView(s.Code, s.CustomerNameSnapshot, record.ContractCode, s.BillingPeriod, lines, s.Subtotal, s.TaxAmount, s.TotalAmount,
-            send.Recipient, expires, response?.Result.ToString(), response is null ? null : JsonField(response.Snapshot, "note"));
+            send.Recipient, expires, response?.Result.ToString(), response is null ? null : JsonField(response.Snapshot, "note"),
+            s.TaxCodeSnapshot, s.AddressSnapshot, s.RepresentativeSnapshot);
         return (view, sendId, link, record);
     }
 
     // ---- email --------------------------------------------------------------------------------------------------------
 
-    private static string CustomerText(PaymentStatementRecord record, string name, ResponseLink? link)
+    internal static string FigureNumber(decimal value) =>
+        decimal.Round(value, 4, MidpointRounding.AwayFromZero).ToString("#,##0.####", Vi);
+    internal static string FigureMoney(decimal value) =>
+        decimal.Round(value, 0, MidpointRounding.AwayFromZero).ToString("N0", Vi);
+
+    private static PaymentEmailContent FiguresEmail(PaymentStatementRecord record, string name, ResponseLink link)
     {
+        static string H(string? value) => WebUtility.HtmlEncode(value ?? "");
+        const string cell = "padding:8px 6px;border-bottom:1px solid #e2e8f0";
         var s = record.Statement;
         var lines = record.Lines.Select((l, i) =>
-            $"{i + 1}. {l.ServiceName}{(l.AreaCode is null ? "" : $" ({l.AreaCode})")}: {Money(l.Line.Quantity)} {l.Unit} × {Money(l.Line.UnitPrice)} = {Money(l.Line.Amount)} ₫");
-        return string.Join('\n', [
-            $"Kính gửi {name},", "",
-            $"Chúng tôi gửi số liệu thanh toán kỳ {PeriodLabel(s.BillingPeriod)} để Quý khách đối chiếu và xác nhận.", "",
-            $"Bảng thanh toán: {s.Code}", $"Khách hàng: {s.CustomerNameSnapshot}", $"Hợp đồng: {record.ContractCode}", $"Kỳ thanh toán: {PeriodLabel(s.BillingPeriod)}", "",
-            .. lines, "",
-            $"Cộng tiền dịch vụ: {Money(s.Subtotal)} ₫", $"Tiền thuế: {Money(s.TaxAmount)} ₫", $"Tổng tiền thanh toán: {Money(s.TotalAmount)} ₫", "",
-            link is null
-                ? "Vui lòng trả lời email này để xác nhận đồng ý số liệu hoặc nêu nội dung chênh lệch (nếu có)."
-                : $"Xem và trả lời Đồng ý hoặc Không đồng ý tại: {link.Url}\nLiên kết riêng, vui lòng không chia sẻ.",
-        ]);
-    }
-
-    /// <summary>HTML body: a summary, the statement lines and totals, and the private answer link.</summary>
-    private static string CustomerHtml(PaymentStatementRecord record, string name, ResponseLink? link)
-    {
-        static string H(string? v) => WebUtility.HtmlEncode(v ?? "");
-        const string label = "padding:4px 16px 4px 0;color:#475569";
-        const string cell = "padding:8px 10px;border-bottom:1px solid #e2e8f0";
-        const string head = "padding:8px 10px;border-bottom:1px solid #cbd5e1;color:#475569;font-weight:600";
-        var s = record.Statement;
+            $"{i + 1}. {l.ServiceName}: {FigureNumber(l.Line.Quantity)} {l.Unit} × {FigureMoney(l.Line.UnitPrice)} = {FigureMoney(l.Line.Amount)} ₫").ToArray();
         var rows = string.Concat(record.Lines.Select(l => $"""
             <tr><td style="{cell}">{H(l.ServiceName)}{(l.AreaCode is null ? "" : $"<br><span style=\"color:#64748b;font-size:12px\">{H(l.AreaCode)}</span>")}</td>
-            <td style="{cell};text-align:right;white-space:nowrap">{Money(l.Line.Quantity)} {H(l.Unit)}</td>
-            <td style="{cell};text-align:right;white-space:nowrap">{Money(l.Line.UnitPrice)}</td>
-            <td style="{cell};text-align:right;white-space:nowrap">{Money(l.Line.Amount)}</td></tr>
+            <td style="{cell};text-align:right">{FigureNumber(l.Line.Quantity)} {H(l.Unit)}</td>
+            <td style="{cell};text-align:right">{FigureMoney(l.Line.UnitPrice)}</td>
+            <td style="{cell};text-align:right">{FigureMoney(l.Line.Amount)}</td></tr>
             """));
-        var answer = link is null
-            ? "<p>Vui lòng trả lời email này để xác nhận đồng ý số liệu hoặc nêu nội dung chênh lệch (nếu có).</p>"
-            : $"""
-              <p>Vui lòng mở liên kết riêng dưới đây để xem số liệu và trả lời Đồng ý hoặc Không đồng ý.</p>
-              <p><a href="{H(link.Url)}" style="background:#1d4ed8;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">Xem và trả lời số liệu thanh toán</a></p>
-              <p style="color:#475569">Không chia sẻ liên kết này.</p>
-              """;
-        return $$"""
-            <div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#0f172a;max-width:640px">
-              <p>Kính gửi {{H(name)}},</p>
-              <p>Chúng tôi gửi số liệu thanh toán kỳ {{PeriodLabel(s.BillingPeriod)}} để Quý khách đối chiếu và xác nhận.</p>
-              <table style="border-collapse:collapse;margin:16px 0;font-size:13px">
-                <tr><td style="{{label}}">Bảng thanh toán</td><td><b>{{H(s.Code)}}</b></td></tr>
-                <tr><td style="{{label}}">Khách hàng</td><td>{{H(s.CustomerNameSnapshot)}}</td></tr>
-                <tr><td style="{{label}}">Hợp đồng</td><td>{{H(record.ContractCode)}}</td></tr>
-                <tr><td style="{{label}}">Kỳ thanh toán</td><td>{{PeriodLabel(s.BillingPeriod)}}</td></tr>
-              </table>
-              <table style="border-collapse:collapse;width:100%;font-size:13px">
-                <tr><th style="{{head}};text-align:left">Dịch vụ</th><th style="{{head}};text-align:right">Sản lượng</th>
-                <th style="{{head}};text-align:right">Đơn giá (₫)</th><th style="{{head}};text-align:right">Thành tiền (₫)</th></tr>
-                {{rows}}
-              </table>
-              <table style="border-collapse:collapse;margin:12px 0 16px auto;font-size:13px">
-                <tr><td style="{{label}}">Cộng tiền dịch vụ</td><td style="text-align:right">{{Money(s.Subtotal)}} ₫</td></tr>
-                <tr><td style="{{label}}">Tiền thuế</td><td style="text-align:right">{{Money(s.TaxAmount)}} ₫</td></tr>
-                <tr><td style="padding:8px 16px 4px 0;font-weight:600">Tổng tiền thanh toán</td>
-                <td style="padding-top:8px;text-align:right;font-size:15px"><b>{{Money(s.TotalAmount)}} ₫</b></td></tr>
-              </table>
-              {{answer}}
-            </div>
+        var details = $"""
+            <table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:13px">
+              <thead><tr><th style="text-align:left">Dịch vụ</th><th style="text-align:right">Sản lượng</th>
+              <th style="text-align:right">Đơn giá (₫)</th><th style="text-align:right">Thành tiền (₫)</th></tr></thead>
+              <tbody>{rows}</tbody>
+            </table>
+            <table style="border-collapse:collapse;margin:12px 0 16px auto;font-size:13px">
+              <tr><td style="padding-right:16px">Cộng tiền dịch vụ</td><td style="text-align:right">{FigureMoney(s.Subtotal)} ₫</td></tr>
+              <tr><td style="padding-right:16px">Tiền thuế</td><td style="text-align:right">{FigureMoney(s.TaxAmount)} ₫</td></tr>
+            </table>
             """;
+        return PaymentCustomerEmail.Render(name, "Chúng tôi gửi số liệu thanh toán để Quý khách đối chiếu và xác nhận.",
+            s.Code, s.CustomerNameSnapshot, record.ContractCode, s.BillingPeriod, s.TotalAmount, link.ExpiresAt, link.Url,
+            "Xem và trả lời số liệu thanh toán", lines, details);
     }
 }

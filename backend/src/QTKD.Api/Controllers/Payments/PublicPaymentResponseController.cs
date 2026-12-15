@@ -11,7 +11,7 @@ namespace QTKD.Api.Controllers.Payments;
 [ApiController]
 [AllowAnonymous]
 [EnableRateLimiting("auth")]
-[Route("api/v1/payment-responses/public/{token}")]
+[Route(PaymentPublicLinks.FiguresRoute + "/{token}")]
 public sealed class PublicPaymentResponseController(PaymentService service, SigningOptions options) : ControllerBase
 {
     private void Headers()
@@ -41,10 +41,7 @@ public sealed class PublicPaymentResponseController(PaymentService service, Sign
     {
         Headers();
         // A non-simple header and the public origin stop cross-site submission to a leaked link.
-        if (Request.Headers["X-QTKD-Payment"] != "1" ||
-            !Uri.TryCreate(options.PublicBaseUrl, UriKind.Absolute, out var expected) ||
-            !Uri.TryCreate(Request.Headers.Origin.ToString(), UriKind.Absolute, out var actual) ||
-            !string.Equals(expected.GetLeftPart(UriPartial.Authority), actual.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
+        if (Request.Headers["X-QTKD-Payment"] != "1" || !PaymentPublicLinks.MatchesOrigin(options, Request.Headers.Origin.ToString()))
             throw new BusinessException("CSRF_REJECTED", 403);
         var view = await service.PublicRespond(token, answer, ct);
         return Ok(new { view.Result });

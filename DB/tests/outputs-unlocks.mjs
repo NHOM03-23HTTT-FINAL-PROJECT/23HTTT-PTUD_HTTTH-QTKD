@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 export async function verifyOutputUnlocks({
-  db, request, payload, login, insertFixture, tables, ids, staff, manager, accountant, sales, nativePort,
+  db, request, payload, login, insertFixture, insertPaymentStatementFixture, tables, ids, staff, manager, accountant, sales, nativePort,
   period, manual, areaLine, areaSource, revisionPath, revision,
 }) {
   const periodPath = `/outputs/periods/${period}`;
@@ -50,24 +50,47 @@ export async function verifyOutputUnlocks({
   }
   let paymentSeq = 200;
   const nextPaymentCode = () => `BTT-2027-${++paymentSeq}`;
-  const paymentId = randomUUID();
-  const fixturePayment = { ...tables.payment_statement[0], payment_statement_id: paymentId,
-    payment_statement_code: nextPaymentCode(),
-    billing_period: '2027-03', volume_period_id: period, created_at: new Date().toISOString() };
-  await insertFixture('payment_statement', fixturePayment);
-  await insertFixture('payment_statement_line', { ...tables.payment_statement_line[0],
-    payment_statement_line_id: randomUUID(), payment_statement_id: paymentId, volume_line_id: manual });
+  const paymentId = await insertPaymentStatementFixture({
+    code: nextPaymentCode(),
+    billingPeriod: '2027-03',
+    volumePeriodId: period,
+    volumeLineId: manual,
+    createdBy: ids.accountant,
+    status: 'Issued',
+  });
   const payment = (await request(impactPath, manager, 200, originalSelection)).payments.find(p => p.id === paymentId);
   assert.equal(payment.versionId, original.id);
   assert.equal(payment.status, 'Issued');
   assert.deepEqual(payment.lineIds, [manual]);
 
+  // Verify Chief Accountant (headAccountant) receives initial :lock notification and can read locked period/line
+  const initialLockRecipients = (await db.query(
+    "SELECT recipient_id AS id FROM qtkd.notification WHERE record_type='VolumePeriod' AND record_id=$1 AND source_event_key LIKE '%:lock' ORDER BY recipient_id",
+    [period],
+  )).rows.map(row => row.id);
+  assert(initialLockRecipients.includes(ids.accountant));
+  assert(initialLockRecipients.includes(ids.accountingReviewer));
+  assert.equal((await request(`/outputs/${manual}`, headAccountant, 200)).quantity, originalQuantity);
+  assert.equal((await request(periodPath, headAccountant, 200)).period.status, 'Locked');
+  await request(periodPath + '/unlock-preview', headAccountant, 403);
+  await request(queue, headAccountant, 403);
+
   const importedPaymentId = randomUUID();
   await db.exec("BEGIN; SET LOCAL qtkd.history_import = 'on'");
   try {
     await insertFixture('payment_statement', {
-      ...fixturePayment, payment_statement_id: importedPaymentId,
-      payment_statement_code: nextPaymentCode(), status: 'Cancelled', is_locked: false, issued_at: null,
+      ...tables.payment_statement[0],
+      payment_statement_id: importedPaymentId,
+      payment_statement_code: nextPaymentCode(),
+      billing_period: '2027-03',
+      volume_period_id: period,
+      created_at: new Date().toISOString(),
+      status: 'Draft',
+      is_locked: false,
+      issued_at: null,
+      issued_by: null,
+      issued_file_id: null,
+      issued_file_sha256: null,
     });
     await db.exec('COMMIT');
   } catch (failure) {
@@ -81,6 +104,11 @@ export async function verifyOutputUnlocks({
     scope: 'Một dòng', impact: 'Còn tham chiếu chưa xác minh',
   }))).code, 'OUTPUT_UNLOCK_PAY_UNKNOWN');
   await db.query('UPDATE qtkd.payment_statement SET volume_period_version_id=$1 WHERE payment_statement_id=$2', [original.id, importedPaymentId]);
+  await assert.rejects(
+    db.query('UPDATE qtkd.payment_statement SET volume_period_version_id=$1 WHERE payment_statement_id=$2', [randomUUID(), importedPaymentId]),
+    /reference is immutable/,
+  );
+  await db.query("UPDATE qtkd.payment_statement SET status='Cancelled' WHERE payment_statement_id=$1", [importedPaymentId]);
   await verifyHistoryPaymentScope();
 
   const makeForm = async (lineId, base = original.id) => {
@@ -205,6 +233,15 @@ export async function verifyOutputUnlocks({
     await request(`/outputs/${manual}`, accountant, 404);
     const snapshotLine = await request(periodPath + '/history/detail?line=' + manual + '&version=' + accountingPeriod.snapshotVersionId, accountant, 200);
     assert.equal(snapshotLine.lines[0].quantity, originalQuantity);
+    // Chief Accountant also sees locked snapshot during Adjusting, cannot open live line or working data
+    const chiefAdjustingPeriod = await request(periodPath, headAccountant, 200);
+    assert.equal(chiefAdjustingPeriod.period.status, 'Adjusting');
+    assert.equal(chiefAdjustingPeriod.snapshotVersionId, base.id);
+    await request(`/outputs/${manual}`, headAccountant, 404);
+    await request(periodPath + '/history/detail?line=' + manual, headAccountant, 403);
+    const chiefBaseSnapshot = await request(periodPath + '/history/detail?line=' + manual + '&version=' + chiefAdjustingPeriod.snapshotVersionId, headAccountant, 200);
+    assert.equal(chiefBaseSnapshot.lines[0].quantity, originalQuantity);
+    const chiefBaseFiles = chiefBaseSnapshot.lines[0].files.map(file => file.id);
     assert.equal((await request(revisionPath, manager, 403, payload({ ...revision, revision: 2 }))).code, 'OUTPUT_UNLOCK_OUTSIDE_SCOPE');
     const oldPreview = await request(target + '/relock-preview', manager, 200);
     const current = await request(`/outputs/${manual}`, staff, 200);
@@ -218,6 +255,22 @@ export async function verifyOutputUnlocks({
     const adjusted = await request(`/outputs/${manual}/adjust`, staff, 200, payload({
       serviceId: current.serviceId, areaId: current.areaId, quantity: originalQuantity + 7, unit: current.unit,
       performedAt: current.performedAt, version: current.version, reason: 'Đối chiếu lại có biên bản',
+    }));
+    // Snapshot immutability: after working quantity & evidence changed, Chief Accountant still sees original locked snapshot & files
+    const chiefSnapshotAfterWorkingEdit = await request(periodPath + '/history/detail?line=' + manual + '&version=' + base.id, headAccountant, 200);
+    assert.equal(chiefSnapshotAfterWorkingEdit.lines[0].quantity, originalQuantity);
+    assert.deepEqual(chiefSnapshotAfterWorkingEdit.lines[0].files.map(file => file.id), chiefBaseFiles);
+    const chiefPeriodAfterWorkingEdit = await request(periodPath, headAccountant, 200);
+    assert.equal(chiefPeriodAfterWorkingEdit.lines.find(line => line.id === manual).quantity, originalQuantity);
+    await request(`${periodPath}/history/${base.id}/lines/${manual}/files/${adjusted.files.at(-1).id}`, headAccountant, 404);
+    await request(target + '/relock', headAccountant, 403, { revision: current.version });
+    await request(target + '/open', headAccountant, 403, {});
+    await request(target + '/decision', headAccountant, 403, { approve: true, note: 'KTT' });
+    await request(periodPath + '/submit', headAccountant, 403, { revision: 1 });
+    await request(periodPath + '/lock', headAccountant, 403, { revision: 1 });
+    await request(`/outputs/${manual}/adjust`, headAccountant, 403, payload({
+      serviceId: current.serviceId, areaId: current.areaId, quantity: originalQuantity + 8, unit: current.unit,
+      performedAt: current.performedAt, version: adjusted.version, reason: 'KTT sửa',
     }));
     await request(holdPath + '/close', manager, 200, { adjusted: true, conclusion: 'Đã sửa', basis: 'Biên bản' });
     const ready = await request(target + '/relock-preview', manager, 200);
@@ -242,6 +295,20 @@ export async function verifyOutputUnlocks({
     await assertSnapshot(locked);
     assert.notEqual(locked.id, base.id);
     assert.equal((await request(target + '/relock', manager, 200, { revision: ready.revision })).id, locked.id);
+    // Verify relock notifications: exact recipients include all active Accountant & Chief Accountant users with outputs.view, exact source_event_key, no duplicate on retry
+    const expectedAccountingRecipients = tables.user_account
+      .filter(u => (u.role === 'Accountant' || u.role === 'AccountingManager') && u.status === 'Active')
+      .map(u => u.user_account_id)
+      .sort();
+    const relockEventKey = 'outputs:unlock:' + target.split('/').at(-1).replaceAll('-', '') + ':relock';
+    const relockNotices = (await db.query(
+      'SELECT recipient_id AS id, count(*)::int AS count FROM qtkd.notification WHERE record_type=\'VolumePeriod\' AND record_id=$1 AND source_event_key=$2 GROUP BY recipient_id ORDER BY recipient_id',
+      [period, relockEventKey],
+    )).rows;
+    assert(expectedAccountingRecipients.includes(ids.accountant));
+    assert(expectedAccountingRecipients.includes(ids.accountingReviewer));
+    assert.deepEqual(relockNotices.map(row => row.id), expectedAccountingRecipients);
+    assert(relockNotices.every(row => row.count === 1));
     if (checkSecond) {
       const stale = (await request(second, manager, 200)).request;
       assert.equal(stale.status, 'Stale');
@@ -255,9 +322,17 @@ export async function verifyOutputUnlocks({
     assert.equal(accountingIndex.versions.find(item => item.id === locked.id).isRelock, true);
     assert.equal(accountingIndex.versions.find(item => item.id === locked.id).relockRequestCode, undefined);
     assert.equal(accountingIndex.versions.find(item => item.id === original.id).isRelock, false);
+    const chiefIndex = await request(periodPath + '/history?line=' + manual, headAccountant, 200);
+    assert.equal(chiefIndex.versions.find(item => item.id === locked.id).isRelock, true);
+    assert.equal(chiefIndex.versions.find(item => item.id === locked.id).relockRequestCode, undefined);
+    assert.equal(chiefIndex.versions.find(item => item.id === original.id).isRelock, false);
     const history = periodPath + '/history/detail?line=' + manual + '&version=';
     const historical = await request(history + base.id, accountant, 200);
     assert.equal(historical.lines[0].quantity, originalQuantity);
+    const chiefLatest = await request(history + locked.id, headAccountant, 200);
+    assert.equal(chiefLatest.lines[0].quantity, adjusted.quantity);
+    assert.equal(chiefLatest.requests.length, 0);
+    assert.equal(chiefLatest.paymentsRestricted, false);
     const latest = await request(history + locked.id, manager, 200);
     assert.equal(latest.lines[0].quantity, adjusted.quantity);
     assert(latest.changes.some(item => item.unlockId === target.split('/').at(-1)));
@@ -270,10 +345,12 @@ export async function verifyOutputUnlocks({
     assert.equal((await request(history + locked.id, accountant, 200)).payments.length, 0);
     assert.equal((await request(history + original.id, manager, 200)).paymentsRestricted, true);
     await assert.rejects(db.query('UPDATE qtkd.payment_statement SET volume_period_version_id=$1 WHERE payment_statement_id=$2',
-      [locked.id, paymentId]), /reference is immutable/);
+      [locked.id, paymentId]), /Issued payment statement is immutable/);
     const recentFile = latest.lines[0].files.at(-1).id;
     await request(`${periodPath}/history/${locked.id}/lines/${manual}/files/${recentFile}`, accountant, 200);
     await request(`${periodPath}/history/${original.id}/lines/${manual}/files/${recentFile}`, accountant, 404);
+    await request(`${periodPath}/history/${locked.id}/lines/${manual}/files/${recentFile}`, headAccountant, 200);
+    await request(`${periodPath}/history/${original.id}/lines/${manual}/files/${recentFile}`, headAccountant, 404);
     await request(periodPath + '/history?line=' + areaSource, manager, 404);
     await request(history + locked.id, sales, 403);
 
@@ -310,13 +387,15 @@ export async function verifyOutputUnlocks({
 
   async function verifyHistoryPaymentScope() {
     async function addPayment(lineId) {
-      const id = randomUUID();
-      await insertFixture('payment_statement', { ...fixturePayment, payment_statement_id: id,
-        payment_statement_code: nextPaymentCode(), created_by: ids.accountingReviewer,
-        status: 'Cancelled', is_locked: false, issued_at: null, volume_period_version_id: original.id });
-      await insertFixture('payment_statement_line', { ...tables.payment_statement_line[0],
-        payment_statement_line_id: randomUUID(), payment_statement_id: id, volume_line_id: lineId });
-      return id;
+      return insertPaymentStatementFixture({
+        code: nextPaymentCode(),
+        billingPeriod: '2027-03',
+        volumePeriodId: period,
+        volumeLineId: lineId,
+        volumePeriodVersionId: original.id,
+        createdBy: ids.accountingReviewer,
+        status: 'Cancelled',
+      });
     }
 
     async function assign(statement, round, assignee) {

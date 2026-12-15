@@ -30,6 +30,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public IPasswordRecoveryMailSender? RecoveryMail { get; init; }
     public TimeProvider? Clock { get; init; }
     public string EnvironmentName { get; init; } = "Testing";
+    public bool ForceSqlite { get; init; }
     private readonly SqliteConnection sqlite = new("Data Source=:memory:");
     public readonly string Key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
     public readonly string Password = "Identity.Test@2026";
@@ -90,7 +91,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<QtkdDbContext>();
             services.RemoveAll<DbContextOptions<QtkdDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<QtkdDbContext>>();
-            var connection = Environment.GetEnvironmentVariable("QTKD_TEST_DATABASE_CONNECTION");
+            var connection = ForceSqlite ? null : Environment.GetEnvironmentVariable("QTKD_TEST_DATABASE_CONNECTION");
             if (!string.IsNullOrWhiteSpace(connection))
             {
                 // No shared/production DB, automatic migration, schema deletion or fallback to app configuration.
