@@ -4,6 +4,7 @@ import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { Pagination } from '@/components/data-table/Pagination';
 import { Dialog } from '@/components/feedback/Dialog';
+import { useToast } from '@/components/feedback/Toast';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -12,6 +13,7 @@ import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { paymentsApi } from '@/features/payments/api/paymentsApi';
 import { priceListsApi } from '@/features/pricing/api/priceListsApi';
 import { CancelPriceListDialog } from '@/features/pricing/components/CancelPriceListDialog';
+import { SendPriceListDialog } from '@/features/pricing/components/SendPriceListDialog';
 import type { PriceListFull } from '@/features/pricing/types/priceList';
 import { PRICE_LIST_STATUS_BADGE } from '@/features/pricing/utils/priceListPresentation';
 import { Alert } from '@/components/feedback/Alert';
@@ -23,7 +25,7 @@ import { contractsApi } from '../api/contractsApi';
 import type { ContractOriginState } from './ContractOrigin';
 import './ContractRelatedRecords.css';
 
-type RecordRow = { id: string; label: string; description: string; note?: string; to?: string; status?: { label: string; tone: BadgeTone }; remove?: () => void };
+type RecordRow = { id: string; label: string; description: string; note?: string; to?: string; status?: { label: string; tone: BadgeTone }; send?: () => void; remove?: () => void };
 type RecordPage = { rows: RecordRow[]; total: number };
 type LoadRecords = (page: number, signal: AbortSignal) => Promise<RecordPage>;
 type Group = { title: string; addLabel: string; addTo?: string; add?: () => void; refresh?: number; load: LoadRecords };
@@ -60,6 +62,8 @@ function RelationshipCard({ code, group, onNavigate }: { code: string; group: Gr
     return <>
       {row.status ? <span className="contract-related__name">{name}<StatusBadge label={row.status.label} tone={row.status.tone} /></span> : name}
       {row.note && <span className="contract-related__note" title={row.note}>{row.note}</span>}
+      {row.send && <button type="button" className="contract-related__send" title={`Gửi bảng giá ${row.label} cho khách hàng`}
+        onClick={() => { close(); row.send?.(); }}>Gửi khách hàng</button>}
       {row.remove && <button type="button" className="contract-related__button"
         aria-label={`Hủy bảng giá ${row.label}`} title={`Hủy ${row.label}`} onClick={() => { close(); row.remove?.(); }}>
         <Icon name="x" size={16} />
@@ -152,8 +156,13 @@ export function ContractRelatedRecords({ code, contractId, canAddPrice = false, 
   const [appendixPriceOpen, setAppendixPriceOpen] = useState(false);
   const [priceRefresh, setPriceRefresh] = useState(0);
   const [cancelCode, setCancelCode] = useState('');
+  const [sendCode, setSendCode] = useState('');
+  const { showToast } = useToast();
   const cancellation = useOutputRequest<PriceListFull | undefined>(
     signal => cancelCode ? priceListsApi.get(cancelCode, signal) : Promise.resolve(undefined), cancelCode,
+  );
+  const sending = useOutputRequest<PriceListFull | undefined>(
+    signal => sendCode ? priceListsApi.get(sendCode, signal) : Promise.resolve(undefined), sendCode,
   );
   const canViewContract = can('contracts.view');
   const outputScope = can('outputs.view') && contractId ? contractId : undefined;
@@ -179,6 +188,8 @@ export function ContractRelatedRecords({ code, contractId, canAddPrice = false, 
         note: item.appendixCode ? `đi kèm phụ lục ${item.appendixCode}` : undefined,
         to: ROUTES.priceListDetail(item.code),
         status: PRICE_LIST_STATUS_BADGE[item.status] ?? { label: item.status, tone: 'neutral' },
+        send: (canAddPrice || canRemovePrice) && item.confirmation === 'NotSent' && ['Draft', 'RevisionRequested', 'Rejected'].includes(item.status)
+          ? () => setSendCode(item.code) : undefined,
         remove: canRemovePrice && (item.canCancel ?? ['Draft', 'RevisionRequested', 'Rejected'].includes(item.status))
           ? () => setCancelCode(item.code) : undefined,
       })), page);
@@ -226,6 +237,21 @@ export function ContractRelatedRecords({ code, contractId, canAddPrice = false, 
     {appendixPriceOpen && appendixPrice && <AppendixPriceListDialog appendixCode={appendixPrice.code}
       onClose={() => setAppendixPriceOpen(false)}
       onCreated={() => { setAppendixPriceOpen(false); setPriceRefresh(value => value + 1); }} />}
+    {sendCode && (sending.result?.confirmation.canSend ? (
+      <SendPriceListDialog data={sending.result} onClose={() => setSendCode('')}
+        onSent={(_, channel) => {
+          setSendCode(''); setPriceRefresh(value => value + 1);
+          showToast({ title: channel === 'Email' ? `Đã gửi bảng giá ${sendCode} cho khách hàng` : `Đã ghi nhận trao bảng giá ${sendCode}` });
+        }} />
+    ) : (
+      <Dialog title={`Gửi bảng giá ${sendCode}`} onClose={() => setSendCode('')}
+        actions={<Button variant="secondary" onClick={() => setSendCode('')}>Đóng</Button>}>
+        {sending.result ? <Alert tone="warning" title="Bảng giá này không thể gửi khách hàng lúc này." />
+          : sending.error ? <Alert tone="danger" title="Chưa tải được bảng giá">
+          <Button variant="ghost" onClick={sending.retry}>Thử lại</Button>
+        </Alert> : <p role="status">Đang tải bảng giá…</p>}
+      </Dialog>
+    ))}
     {cancelCode && (cancellation.result?.confirmation.canCancel ? (
       <CancelPriceListDialog data={cancellation.result} onClose={() => setCancelCode('')}
         onCancelled={() => { setCancelCode(''); setPriceRefresh(value => value + 1); }} />
