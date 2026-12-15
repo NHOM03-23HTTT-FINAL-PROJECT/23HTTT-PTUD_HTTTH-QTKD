@@ -16,6 +16,9 @@ internal static class PriceResponsePage
         .ok{background:#15803d;border-color:#15803d;color:#fff}.no{background:#dc2626;border-color:#dc2626;color:#fff}
         textarea{box-sizing:border-box;width:100%;min-height:96px;font:inherit;padding:8px;border:1px solid #cbd5e1;border-radius:8px}
         [hidden]{display:none}@media(max-width:600px){main{margin:0;padding:16px;border-radius:0}}
+        dialog{box-sizing:border-box;width:min(440px,calc(100% - 32px));padding:24px;border:0;border-radius:12px;box-shadow:0 20px 48px rgba(15,23,42,.25)}
+        dialog::backdrop{background:rgba(15,23,42,.45)}dialog h2{font-size:18px;margin:0 0 8px}dialog p{margin:0}
+        .actions{display:flex;justify-content:flex-end;flex-wrap:wrap}
         </style></head><body><main>{{{body}}}</main></body></html>
         """;
 
@@ -26,6 +29,8 @@ internal static class PriceResponsePage
         <div id="why" hidden><label for="reason">Lý do không đồng ý (bắt buộc)</label><textarea id="reason" maxlength="2000"></textarea>
         <button class="no" id="confirm">Gửi phản hồi không đồng ý</button><button id="back">Quay lại</button></div>
         <p id="message" role="status"></p>
+        <dialog id="ask" aria-labelledby="ask-title"><h2 id="ask-title">Xác nhận đồng ý</h2><p>@@CONFIRM@@</p>
+        <div class="actions"><button id="cancel">Quay lại</button><button class="ok" id="yes">Xác nhận đồng ý</button></div></dialog>
         <script>
         const $=id=>document.getElementById(id);
         async function send(result,reason){
@@ -39,7 +44,9 @@ internal static class PriceResponsePage
             document.querySelectorAll('button').forEach(b=>b.disabled=false);
           }
         }
-        $('agree').onclick=()=>{if(confirm('@@CONFIRM@@'))send('Agreed',null)};
+        $('agree').onclick=()=>$('ask').showModal();
+        $('cancel').onclick=()=>$('ask').close();
+        $('yes').onclick=()=>{$('ask').close();send('Agreed',null)};
         $('disagree').onclick=()=>{$('why').hidden=false;$('choice').hidden=true;$('reason').focus()};
         $('back').onclick=()=>{$('why').hidden=true;$('choice').hidden=false};
         $('confirm').onclick=()=>{const v=$('reason').value.trim();if(!v){$('message').textContent='Vui lòng nhập lý do.';return}send('Disagreed',v)};

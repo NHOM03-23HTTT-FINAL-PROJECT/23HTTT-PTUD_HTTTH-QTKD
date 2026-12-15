@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
+using QTKD.Application.Features.Workflows;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
@@ -82,16 +83,17 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
                 RecordVersion = d.List.Version, RoundNo = roundNo,
                 SubmittedBy = actor.Id, SubmittedAt = Now, Result = ApprovalResult.Running,
                 RecordSnapshot = JsonSerializer.Serialize(new { priceList = view, confirmation = new { agreed.Id, agreed.Version, agreed.DocumentName, agreed.RecordedAt, agreed.By },
-                    basis = await repository.BasisAsync(d, ct), workflow = new { version = 1, stages = new[] { "SalesManager", "LegalStaff", "BoardMember" } },
+                    basis = await repository.BasisAsync(d, ct), workflow = new { version = 1, stages = BoardApprovalPolicy.ReviewStages(d.Contract.ContractValue) },
                     priceLists = new[] { new { code = view.Code, version = view.Version, effectiveFrom = view.EffectiveFrom, effectiveTo = view.EffectiveTo,
                         lines = view.Lines.Select(l => new { service = l.ServiceName, area = l.AreaName, unit = l.Unit, unitPrice = l.UnitPrice, taxRate = l.TaxRate }) } } }, Json)
             };
-            var steps = new[]
-            {
+            ApprovalStep[] steps =
+            [
                 new ApprovalStep { StepId = Guid.NewGuid(), RoundId = round.RoundId, StepOrder = 1, StepName = "Rà soát kinh doanh", AssigneeId = sales, AssignedAt = Now, StepStatus = ApprovalStepStatus.Pending },
                 new ApprovalStep { StepId = Guid.NewGuid(), RoundId = round.RoundId, StepOrder = 2, StepName = "Rà soát pháp lý", StepStatus = ApprovalStepStatus.NotStarted },
-                new ApprovalStep { StepId = Guid.NewGuid(), RoundId = round.RoundId, StepOrder = 3, StepName = "Phê duyệt", StepStatus = ApprovalStepStatus.NotStarted }
-            };
+                .. BoardApprovalPolicy.ResolveStages(d.Contract.ContractValue).Select((_, i) => new ApprovalStep { StepId = Guid.NewGuid(), RoundId = round.RoundId,
+                    StepOrder = 3 + i, StepName = "Phê duyệt", StepStatus = ApprovalStepStatus.NotStarted })
+            ];
             repository.AddRound(round, steps);
             // Make the newly created round visible to the response assembled below.
             d.Rounds.Add(round); d.Steps.AddRange(steps);

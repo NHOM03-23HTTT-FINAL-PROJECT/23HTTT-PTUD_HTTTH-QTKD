@@ -93,6 +93,14 @@ test('signing decline notification opens the contract or appendix signing progre
   assert.equal(api.notificationTarget({ ...item, recordCode: null }, viewer, false), null);
 });
 
+test('customer invitation and completed signing notifications open the signing progress', () => {
+  const viewer = { permissions: new Set(['contracts.view']) };
+  for (const kind of ['SigningInvited', 'SigningCompleted']) {
+    const item = { kind, recordType: 'Contract', recordId: 'document-uuid', recordTitle: 'Title', recordCode: 'PL-000002' };
+    assert.equal(api.notificationTarget(item, viewer, false)?.path, '/phu-luc/PL-000002/ky-ket');
+  }
+});
+
 test('official price notification opens the price list for the Chief Accountant', () => {
   const item = { kind: 'Generic', recordType: 'PriceList', recordId: 'price-uuid', recordTitle: 'BG-000001' };
   const user = (code, ...permissions) => ({ primaryRole: { code }, permissions: new Set(permissions) });
@@ -428,7 +436,7 @@ test('detail review exposes sales acceptance only for the assigned reviewer on t
   assert.equal(api.approvalView(contract, { ...actor, id: 'different-manager' }, doc).kind, 'info');
 });
 
-test('legal approval has no separate handoff and assigned board reviewers must accept first', () => {
+test('legal approval has no separate handoff and the board step opens directly for its approver', () => {
   const f = reviewFixture('NV_PC');
   assert.equal(api.approvalView(f.contract, f.actor, f.doc).kind, 'info');
   f.doc.status = 'under-review'; f.doc.steps[0] = { ...f.doc.steps[0], state: 'done', decision: 'approve', reviewedVersion: 3 };
@@ -438,12 +446,35 @@ test('legal approval has no separate handoff and assigned board reviewers must a
   assert.equal(api.approvalView(f.contract, f.actor, f.doc).kind, 'info');
   const board = { ...f.actor, id: 'GD', roles: ['GD'] };
   assert.equal(api.approvalView(f.contract, board, f.doc).kind, 'info');
-  f.doc.steps[2].state = 'pending-accept';
-  assert.equal(api.approvalView(f.contract, board, f.doc).kind, 'accept');
   f.doc.steps[2].state = 'reviewing';
   assert.equal(api.approvalView(f.contract, board, f.doc).kind, 'decide');
+  assert.ok(api.signsToApprove(f.doc, 'board'));
+  assert.ok(!api.signsToApprove({ ...f.doc, documentType: 'price' }, 'board'));
   f.doc.steps[0].reviewedVersion = 2;
   assert.equal(api.approvalView(f.contract, board, f.doc).kind, 'info');
+});
+
+test('high value documents go to the deputy director first and the general director signs last', () => {
+  const f = reviewFixture('GD');
+  const done = { state: 'done', decision: 'approve', reviewedVersion: 3 };
+  f.doc.status = 'under-review';
+  f.doc.steps = [{ ...f.doc.steps[0], ...done }, { ...f.doc.steps[1], ...done },
+    { ...f.doc.steps[2], id: 'deputy', state: 'reviewing' },
+    { id: 'chair', key: 'board', order: 4, assigneeId: null, assigneeName: null, state: 'waiting', decision: null, reviewedVersion: null }];
+  f.contract.rounds[0].steps = structuredClone(f.doc.steps);
+  const deputy = { ...f.actor, id: 'GD', roles: ['GD'] };
+  const chair = { ...f.actor, id: 'TGD', roles: ['TGD'] };
+  assert.equal(api.approvalView(f.contract, deputy, f.doc).kind, 'decide');
+  assert.ok(!api.signsToApprove(f.doc, 'deputy'));
+  assert.match(api.approvalView(f.contract, chair, f.doc).message, /Chưa đến lượt Tổng Giám đốc ký duyệt/);
+  assert.deepEqual(f.doc.steps.map(step => api.stepLabel(step, f.doc.steps)).slice(2), ['Phó Giám đốc duyệt', 'Tổng Giám đốc ký duyệt']);
+
+  f.doc.steps[2] = { ...f.doc.steps[2], ...done };
+  f.doc.steps[3] = { ...f.doc.steps[3], assigneeId: 'TGD', assigneeName: 'TGD', state: 'reviewing' };
+  f.contract.rounds[0].steps = structuredClone(f.doc.steps);
+  assert.equal(api.approvalView(f.contract, chair, f.doc).kind, 'decide');
+  assert.ok(api.signsToApprove(f.doc, 'chair'));
+  assert.match(api.approvalView(f.contract, deputy, f.doc).message, /Bước Tổng Giám đốc ký duyệt sẽ tiếp tục/);
 });
 
 test('unassigned, concluded and new manager roles produce explicit read-only states', () => {

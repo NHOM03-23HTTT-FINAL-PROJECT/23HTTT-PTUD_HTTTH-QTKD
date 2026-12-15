@@ -82,6 +82,8 @@ export type ApprovalStep = {
   label: string;
   assigneeId?: string;
   assigneeName?: string;
+  /** Mã vai trò (chức vụ) của người được giao, ví dụ GD, TGD. */
+  assigneeRole?: string;
   assignedAt?: string;
   acceptedAt?: string;
   state: ApprovalStepState;

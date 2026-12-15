@@ -15,7 +15,8 @@ public sealed class SigningServiceTests
     private readonly Actor actor = new(Guid.NewGuid(), "SalesStaff", Guid.NewGuid(), "Owner");
     private readonly FakeRepository repository = new();
     private readonly FakeStorage storage = new();
-    private SigningService Service() => new(repository, storage, new SigningOptions { PublicBaseUrl = "https://sign.example.test" }, TimeProvider.System);
+    private readonly FakeApprovals approvals = new();
+    private SigningService Service() => new(repository, storage, new SigningOptions { PublicBaseUrl = "https://sign.example.test" }, TimeProvider.System, approvals);
     private static string Token(char c) => new(c, 64);
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     private static SignCanvasRequest Canvas() => new() { Canvas = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB" };
@@ -89,6 +90,7 @@ public sealed class SigningServiceTests
     [Fact]
     public async Task Form_options_return_customer_defaults_and_remove_storage_keys()
     {
+        repository.DefaultSigner = repository.Company.Id;
         repository.Document = repository.Document with { Snapshot = "{\"customerContact\":{\"Name\":\"Customer representative\",\"Title\":\"Director\",\"Email\":\"customer@example.test\"},\"attachments\":[{\"FileName\":\"approved.pdf\",\"FilePath\":\"private-storage-key\"}]}" };
         var form = await Service().FormOptions(actor, "HD-1", default);
         Assert.Equal("Customer representative", form.CustomerSigner.Name);
@@ -104,22 +106,24 @@ public sealed class SigningServiceTests
     {
         var error = Assert.Throws<BusinessException>(() => SigningValidator.Start(new StartSigningRequest
         {
-            BaseVersion = 1, CompanySignerId = repository.Company.Id, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test"
+            BaseVersion = 1, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test"
         }));
         Assert.Equal("VALIDATION", error.Code);
     }
 
     [Fact]
-    public async Task Start_pins_snapshot_and_only_customer_mail_is_ready()
+    public async Task Start_signs_with_the_approving_director_who_signs_first()
     {
         repository.Session = null;
+        repository.DefaultSigner = repository.Company.Id;
         repository.Document = repository.Document with { Status = "Approved" };
         await Service().Start(actor, "HD-1", new StartSigningRequest
         {
-            BaseVersion = 1, CompanySignerId = repository.Company.Id, CustomerSignerName = "Đại diện KH", CustomerSignerTitle = "Giám đốc", CustomerSignerEmail = "customer@example.test"
+            BaseVersion = 1, CustomerSignerName = "Đại diện KH", CustomerSignerTitle = "Giám đốc", CustomerSignerEmail = "customer@example.test"
         }, "send-1", default);
-        Assert.Equal("Pending", repository.CustomerMail!.State);
-        Assert.Equal("Blocked", repository.CompanyMail!.State);
+        Assert.Equal("Blocked", repository.CustomerMail!.State);
+        Assert.Equal("Pending", repository.CompanyMail!.State);
+        Assert.Equal(repository.Company.Id, repository.Session!.Summary.CompanySignerId);
         Assert.NotEqual(repository.Session!.Evidence.CompanyTokenHash, repository.Session.Evidence.CustomerTokenHash);
         Assert.Contains("approved", repository.Session.Evidence.Snapshot);
         Assert.Contains("signingParties", repository.Session.Evidence.Snapshot);
@@ -131,8 +135,9 @@ public sealed class SigningServiceTests
     public async Task Start_is_idempotent_but_rejects_same_key_changed_payload()
     {
         repository.Session = null;
+        repository.DefaultSigner = repository.Company.Id;
         repository.Document = repository.Document with { Status = "Approved" };
-        var request = new StartSigningRequest { BaseVersion = 1, CompanySignerId = repository.Company.Id, CustomerSignerName = "KH", CustomerSignerTitle = "Giám đốc", CustomerSignerEmail = "c@example.test" };
+        var request = new StartSigningRequest { BaseVersion = 1, CustomerSignerName = "KH", CustomerSignerTitle = "Giám đốc", CustomerSignerEmail = "c@example.test" };
         var first = await Service().Start(actor, "HD-1", request, "same-key", default);
         var repeat = await Service().Start(actor, "HD-1", request, "same-key", default);
         Assert.Equal(first.Id, repeat.Id);
@@ -142,47 +147,77 @@ public sealed class SigningServiceTests
         Assert.Equal("IDEMPOTENCY_CONFLICT", conflict.Code);
     }
 
-    private void ApprovedWithCustomer(string email) => repository.Document = repository.Document with
+    private void UnderReviewWithCustomer(string email) => repository.Document = repository.Document with
     {
-        Status = "Approved",
+        Status = "UnderReview",
         Snapshot = $"{{\"customerContact\":{{\"Name\":\"Đại diện KH\",\"Title\":\"Giám đốc\",\"Email\":\"{email}\"}}}}"
     };
 
     [Fact]
-    public async Task Auto_start_signs_with_the_approving_director_and_customer_contact_once_per_round()
+    public async Task Sign_approval_opens_a_company_first_session_without_changing_the_document()
     {
         repository.Session = null;
-        repository.DefaultSigner = repository.Company.Id;
-        ApprovedWithCustomer("customer@example.test");
+        UnderReviewWithCustomer("customer@example.test");
         var round = Guid.NewGuid();
 
-        var first = await Service().AutoStart("HD-1", round, default);
-        var repeat = await Service().AutoStart("HD-1", round, default);
+        var link = await Service().OpenSignApproval("HD-1", round, Guid.NewGuid(), repository.Company.Id, "k1", default);
 
-        Assert.Equal((repository.Company.Id, "customer@example.test"), (first!.CompanySignerId, first.CustomerSignerEmail));
-        Assert.Equal(first.Id, repeat!.Id);
-        Assert.Equal(1, repository.Creates);
-        Assert.Equal(repository.Document.OwnerId, repository.CustomerMail!.CreatedBy);
+        Assert.StartsWith("https://sign.example.test/api/v1/signing/public/", link);
+        Assert.Equal(("UnderReview", 1, true), (repository.Document.Status, repository.Creates, repository.SignApproval));
+        Assert.Equal(("Blocked", "Blocked"), (repository.CustomerMail!.State, repository.CompanyMail!.State));
+        Assert.Contains("signApproval", repository.Session!.Evidence.Snapshot);
+        Assert.Contains(round.ToString(), repository.Session.Evidence.Snapshot);
         Assert.True(repository.RequireLive);
-        Assert.Empty(repository.OwnerNotices);
+        repository.Document = repository.Document with { Status = "Approved" };
+        Assert.Equal("STEP_NOT_READY", (await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().OpenSignApproval("HD-1", round, Guid.NewGuid(), repository.Company.Id, "k2", default))).Code);
     }
 
     [Fact]
-    public async Task Auto_start_without_customer_email_or_director_keeps_the_contract_approved_and_tells_the_owner()
+    public async Task Sign_approval_opens_even_when_the_customer_contact_has_no_title()
     {
         repository.Session = null;
-        repository.DefaultSigner = repository.Company.Id;
-        ApprovedWithCustomer("");
-        Assert.Null(await Service().AutoStart("HD-1", Guid.NewGuid(), default));
+        repository.Document = repository.Document with
+        {
+            Status = "UnderReview",
+            Snapshot = "{\"customerContact\":{\"Name\":\"Đại diện KH\",\"Title\":null,\"Email\":\"customer@example.test\"}}"
+        };
 
-        ApprovedWithCustomer("customer@example.test");
-        repository.DefaultSigner = null;
-        Assert.Null(await Service().AutoStart("HD-1", Guid.NewGuid(), default));
+        await Service().OpenSignApproval("HD-1", Guid.NewGuid(), Guid.NewGuid(), repository.Company.Id, "k1", default);
 
-        Assert.Equal(("Approved", 0), (repository.Document.Status, repository.Creates));
-        Assert.Collection(repository.OwnerNotices,
-            notice => Assert.Contains("email hợp lệ của người ký phía khách hàng", notice),
-            notice => Assert.Contains("không có quyền ký", notice));
+        var parties = System.Text.Json.Nodes.JsonNode.Parse(repository.Session!.Evidence.Snapshot)!["signingParties"]!["customer"]!;
+        Assert.Equal("Người đại diện", (string?)parties["title"]);
+    }
+
+    [Fact]
+    public async Task Board_signature_records_the_approval_before_inviting_the_customer()
+    {
+        repository.Session = null;
+        UnderReviewWithCustomer("customer@example.test");
+        var (round, step) = (Guid.NewGuid(), Guid.NewGuid());
+        var link = await Service().OpenSignApproval("HD-1", round, step, repository.Company.Id, "k1", default);
+        repository.CompanyToken = link[^64..];
+        Assert.True((await Service().PublicView(repository.CompanyToken, default)).CanSign);
+
+        await Service().Sign(repository.CompanyToken, Canvas(), default);
+
+        Assert.Equal((round, step, repository.Company.Id), Assert.Single(approvals.Calls));
+        Assert.Equal(("Signing", 1), (repository.Document.Status, repository.Signs));
+        Assert.Null(storage.Artifact);
+    }
+
+    [Fact]
+    public async Task Refused_approval_leaves_the_board_signature_unrecorded()
+    {
+        repository.Session = null;
+        UnderReviewWithCustomer("customer@example.test");
+        var link = await Service().OpenSignApproval("HD-1", Guid.NewGuid(), Guid.NewGuid(), repository.Company.Id, "k1", default);
+        repository.CompanyToken = link[^64..];
+        approvals.Fail = true;
+
+        await Assert.ThrowsAsync<BusinessException>(() => Service().Sign(repository.CompanyToken, Canvas(), default));
+
+        Assert.Equal(("UnderReview", 0), (repository.Document.Status, repository.Signs));
     }
 
     [Fact]
@@ -205,16 +240,17 @@ public sealed class SigningServiceTests
     [Fact]
     public async Task Customer_cannot_decline_after_signing()
     {
+        CompanySigned();
         await Service().Sign(Token('A'), Canvas(), default);
         Assert.Equal("SIGNING_CLOSED", (await Assert.ThrowsAsync<BusinessException>(() => Service().Decline(Token('A'), new() { Reason = "Đổi ý" }, default))).Code);
         Assert.Equal(0, repository.Declines);
     }
 
     [Fact]
-    public async Task Company_cannot_sign_before_customer()
+    public async Task Customer_cannot_sign_before_company()
     {
-        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().Sign(Token('B'), Canvas(), default));
-        Assert.Equal("CUSTOMER_SIGNATURE_REQUIRED", error.Code);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => Service().Sign(Token('A'), Canvas(), default));
+        Assert.Equal("COMPANY_SIGNATURE_REQUIRED", error.Code);
         Assert.Equal(0, repository.Signs);
         Assert.Null(storage.Artifact);
     }
@@ -233,27 +269,32 @@ public sealed class SigningServiceTests
     }
 
     [Fact]
-    public async Task Company_completion_stages_artifact_before_changing_status_and_replay_does_not_sign_twice()
+    public async Task Customer_completion_stages_artifact_before_changing_status_and_replay_does_not_sign_twice()
     {
-        repository.Session = repository.Session! with { Summary = repository.Session!.Summary with { CustomerSignedAt = DateTime.UtcNow } };
-        repository.Session.Evidence.CustomerCanvas = Canvas().Canvas;
-        await Service().Sign(Token('B'), Canvas(), default);
-        Assert.Equal("Succeeded", repository.Session.Summary.Status);
+        CompanySigned();
+        await Service().Sign(Token('A'), Canvas(), default);
+        Assert.Equal("Succeeded", repository.Session!.Summary.Status);
         Assert.Contains("Bằng chứng ký mô phỏng", storage.Artifact);
         Assert.Contains(repository.Document.Code, storage.Artifact);
         repository.Document = repository.Document with { Status = "Signed" };
-        await Service().Sign(Token('B'), Canvas(), default);
+        await Service().Sign(Token('A'), Canvas(), default);
         Assert.Equal(1, repository.Signs);
     }
 
-    [Fact]
-    public async Task Artifact_failure_does_not_mark_company_signed()
+    private void CompanySigned()
     {
-        repository.Session = repository.Session! with { Summary = repository.Session!.Summary with { CustomerSignedAt = DateTime.UtcNow } };
+        repository.Session = repository.Session! with { Summary = repository.Session!.Summary with { CompanySignedAt = DateTime.UtcNow } };
+        repository.Session.Evidence.CompanyCanvas = Canvas().Canvas;
+    }
+
+    [Fact]
+    public async Task Artifact_failure_does_not_mark_customer_signed()
+    {
+        CompanySigned();
         storage.Fail = true;
-        await Assert.ThrowsAsync<IOException>(() => Service().Sign(Token('B'), Canvas(), default));
+        await Assert.ThrowsAsync<IOException>(() => Service().Sign(Token('A'), Canvas(), default));
         Assert.Equal(0, repository.Signs);
-        Assert.Null(repository.Session.Summary.CompanySignedAt);
+        Assert.Null(repository.Session!.Summary.CustomerSignedAt);
     }
 
     [Fact]
@@ -262,7 +303,7 @@ public sealed class SigningServiceTests
         repository.Document = repository.Document with { OwnerId = Guid.NewGuid() };
         var forbidden = await Assert.ThrowsAsync<BusinessException>(() => Service().Start(actor, "HD-1", new StartSigningRequest
         {
-            BaseVersion = 1, CompanySignerId = repository.Company.Id, CustomerSignerName = "KH", CustomerSignerTitle = "Giám đốc", CustomerSignerEmail = "c@example.test"
+            BaseVersion = 1, CustomerSignerName = "KH", CustomerSignerTitle = "Giám đốc", CustomerSignerEmail = "c@example.test"
         }, "key", default));
         Assert.Equal("NOT_OWNER", forbidden.Code);
         repository.Document = repository.Document with { Version = 2 };
@@ -279,19 +320,15 @@ public sealed class SigningServiceTests
         var forbidden = await Assert.ThrowsAsync<BusinessException>(() => Service().Inbox(actor, new(), default));
         Assert.Equal("FORBIDDEN", forbidden.Code);
         var page = await Service().Inbox(signer, new(), default);
-        Assert.Single(page.Items);
-        Assert.False(page.Items[0].CanSign);
+        Assert.True(Assert.Single(page.Items).CanSign);
     }
 
     [Fact]
-    public async Task Inbox_link_is_exact_assignee_only_and_waits_for_customer()
+    public async Task Inbox_link_is_exact_assignee_only_and_does_not_wait_for_the_customer()
     {
         var signer = new Actor(repository.Company.Id, "BoardMember", Guid.NewGuid(), "Signer");
-        var pending = await Assert.ThrowsAsync<BusinessException>(() => Service().InboxLink(signer, repository.Session!.Summary.Id, default));
-        Assert.Equal("CUSTOMER_SIGNATURE_REQUIRED", pending.Code);
-        repository.Session = repository.Session! with { Summary = repository.Session!.Summary with { CustomerSignedAt = DateTime.UtcNow } };
         repository.CompanyMail = new() { Body = $"Invitation\nhttps://sign.example.test/api/v1/signing/public/{Token('B')}\nDo not share" };
-        var link = await Service().InboxLink(signer, repository.Session.Summary.Id, default);
+        var link = await Service().InboxLink(signer, repository.Session!.Summary.Id, default);
         Assert.Equal($"https://sign.example.test/api/v1/signing/public/{Token('B')}", link.Url);
         // Another currently eligible signer still cannot retrieve a session assigned to someone else.
         repository.OtherEligible = Guid.NewGuid();
@@ -357,13 +394,26 @@ public sealed class SigningServiceTests
         public Stream Open(FileMetadata file) => new MemoryStream();
     }
 
+    private sealed class FakeApprovals : IBoardSignApproval
+    {
+        public bool Fail;
+        public List<(Guid Round, Guid Step, Guid Signer)> Calls { get; } = [];
+        public Task Approve(Guid documentId, Guid roundId, Guid stepId, int version, Guid signerId, string key, CancellationToken ct)
+        {
+            if (Fail) throw new BusinessException("STEP_NOT_READY");
+            Calls.Add((roundId, stepId, signerId));
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class FakeRepository : ISigningRepository
     {
         public SigningDocument Document = new(Guid.NewGuid(), "HD-1", "Hợp đồng", "Signing", 1, Guid.NewGuid(), null, "{\"approved\":true}");
         public SigningCandidate Company = new(Guid.NewGuid(), "Giám đốc", "director@example.test");
         public SigningSessionRecord? Session;
         public MailOutbox? CustomerMail, CompanyMail;
-        public bool RequireLive, ParentEnded;
+        public bool RequireLive, ParentEnded, SignApproval;
+        public string? CompanyToken;
         public bool Eligible = true;
         public Guid? OtherEligible;
         public Guid? DefaultSigner;
@@ -392,15 +442,15 @@ public sealed class SigningServiceTests
         public Task<IReadOnlyList<SigningSessionData>> SessionsAsync(Guid id, CancellationToken ct) => Task.FromResult<IReadOnlyList<SigningSessionData>>(Session is null ? [] : [Session.Summary]);
         public Task<SigningCandidate?> SignerAsync(Guid id, CancellationToken ct) => Task.FromResult<SigningCandidate?>(Eligible && (id == Company.Id || id == OtherEligible) ? Company : null);
         public Task<SigningInboxPage> InboxAsync(Actor a, SigningInboxQuery q, DateTime n, CancellationToken ct) => Task.FromResult(new SigningInboxPage(
-            [new(Session!.Summary.Id, Document.Code, Document.Title, "contract", "signing", Session.Summary.Status, "Customer", "Owner", Session.Summary.SentAt, Session.Evidence.ExpiresAt, Session.Summary.CustomerSignedAt, Session.Summary.CustomerSignedAt is not null)], 1, q.Page, q.Size));
+            [new(Session!.Summary.Id, Document.Code, Document.Title, "contract", "signing", Session.Summary.Status, "Customer", "Owner", Session.Summary.SentAt, Session.Evidence.ExpiresAt, Session.Summary.CustomerSignedAt, true)], 1, q.Page, q.Size));
         public Task<string?> AssignedCodeAsync(Guid signer, Guid id, CancellationToken ct) => Task.FromResult(Session?.Summary.Id == id && Session.Summary.CompanySignerId == signer ? Document.Code : null);
         public Task<string?> CompanyMailBodyAsync(Guid id, CancellationToken ct) => Task.FromResult(CompanyMail?.Body);
         public Task<SigningSessionRecord?> SessionAsync(Guid d, Guid id, CancellationToken ct) => Task.FromResult(Session?.Summary.Id == id ? Session : null);
         public Task<(string Code, Guid SessionId)?> ResolveTokenAsync(string hash, CancellationToken ct) => Task.FromResult<(string, Guid)?>((Document.Code, Session!.Summary.Id));
-        public Task CreateAsync(SigningDocument d, Actor a, Guid id, StartSigningRequest r, SigningCandidate c, SigningEvidence e, MailOutbox cm, MailOutbox bm, CancellationToken ct)
+        public Task CreateAsync(SigningDocument d, Actor a, Guid id, StartSigningRequest r, SigningCandidate c, SigningEvidence e, MailOutbox cm, MailOutbox bm, bool signApproval, CancellationToken ct)
         {
-            Creates++; CustomerMail = cm; CompanyMail = bm;
-            Document = Document with { Status = "Signing" };
+            Creates++; CustomerMail = cm; CompanyMail = bm; SignApproval = signApproval;
+            if (!signApproval) Document = Document with { Status = "Signing" };
             Session = new(new(id, "PendingSend", c.Id, c.Name, r.CustomerSignerName, r.CustomerSignerEmail, DateTime.UtcNow,
                 null, null, null, e.ExpiresAt, null, null, []), e);
             return Task.CompletedTask;
@@ -408,7 +458,8 @@ public sealed class SigningServiceTests
         public Task SignAsync(SigningDocument d, SigningSessionRecord s, string party, string canvas, StagedContractFile? artifact, DateTime now, CancellationToken ct)
         {
             Signs++;
-            Session = s with { Summary = party == "company" ? s.Summary with { Status = "Succeeded", CompanySignedAt = now } : s.Summary with { CustomerSignedAt = now } };
+            Session = s with { Summary = party == "company" ? s.Summary with { Status = "Signing", CompanySignedAt = now } : s.Summary with { Status = "Succeeded", CustomerSignedAt = now } };
+            if (party == "company") Document = Document with { Status = "Signing" };
             return Task.CompletedTask;
         }
         public Task DeclineAsync(SigningDocument d, SigningSessionRecord s, string r, DateTime n, CancellationToken ct)
@@ -427,11 +478,5 @@ public sealed class SigningServiceTests
         public Task RetryAsync(SigningSessionRecord session, CancellationToken ct) => Task.CompletedTask;
         public Task<IReadOnlyList<Guid>> DueMailAsync(DateTime now, CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>([]);
         public Task DeliverAsync(Guid id, Func<string, string, CancellationToken, Task> send, DateTime now, CancellationToken ct) => Task.CompletedTask;
-        public List<string> OwnerNotices { get; } = [];
-        public Task NotifyOwnerAsync(string code, string content, CancellationToken ct)
-        {
-            OwnerNotices.Add(content);
-            return Task.CompletedTask;
-        }
     }
 }

@@ -44,7 +44,7 @@ test('appendix options, detail and replayed writes keep one parent date model; w
 test('both document kinds use real signing endpoint and never submit a client actor', async () => {
   const { signingApi } = await load('api/signingApi', { './contractHttp': http, './documentApi': document });
   globalThis.__documentCalls = []; globalThis.__documentReply = {};
-  const request = { baseVersion: 3, companySignerId: 'board-user', customerSignerName: 'Nguyễn A', customerSignerTitle: 'Giám đốc', customerSignerEmail: 'a@example.test' };
+  const request = { baseVersion: 3, customerSignerName: 'Nguyễn A', customerSignerTitle: 'Giám đốc', customerSignerEmail: 'a@example.test' };
   for (const code of ['HD/1', 'PL/1']) await signingApi.start(code, request, 'stable-key');
   for (const [index, code] of ['HD%2F1', 'PL%2F1'].entries()) {
     const call = globalThis.__documentCalls[index];

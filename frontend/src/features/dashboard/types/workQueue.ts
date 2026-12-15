@@ -7,7 +7,7 @@ export type WorkTaskAction =
   | 'price-send' | 'price-submit' | 'price-official' | 'price-next' | 'price-create' | 'price-edit' | 'price-cancel'
   | 'pay-create' | 'pay-confirm' | 'pay-reconcile' | 'pay-submit' | 'pay-approve' | 'pay-sign' | 'pay-issue' | 'pay-edit' | 'pay-new' | 'pay-adjust'
   | 'legal-accept' | 'legal-review' | 'legal-assign' | 'legal-self-assign'
-  | 'board-accept' | 'board-approve' | 'board-sign' | 'pay-company-sign' | 'board-assign' | 'board-self-assign';
+  | 'board-accept' | 'board-approve' | 'board-sign' | 'pay-company-sign';
 
 export type WorkTask = {
   recordType: WorkRecordType;

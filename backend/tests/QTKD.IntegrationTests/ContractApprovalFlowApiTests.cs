@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using QTKD.Application.Features.ContractApprovals;
+using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Persistence;
 using Xunit;
@@ -20,7 +21,8 @@ public sealed class ContractApprovalFlowApiTests
         using var factory = new ApiFactory { ApprovalStore = store };
         using var sales = await factory.Client(); using var legal = await factory.Client(); using var board = await factory.Client();
         var ids = new[] { factory.StaffId, factory.AccountantId, factory.AdminId };
-        store.Document = store.Document with { Steps = store.Document.Steps.Select((s, i) => s with { AssigneeId = ids[i] }).ToArray() };
+        store.Document = store.Document with { Steps = store.Document.Steps.Select((s, i) => s with { AssigneeId = i < 2 ? ids[i] : null }).ToArray() };
+        store.Approvers[UserRole.BoardMember] = factory.AdminId;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
@@ -48,18 +50,23 @@ public sealed class ContractApprovalFlowApiTests
             object body = action is "accept" or "handoff" ? command.Expected : new DecisionRequest(command.Expected.RoundId, command.Expected.StepId, command.Expected.ViewedVersion, step, action, command.Comment!);
             return await c.PostAsJsonAsync($"/api/v1/approvals/contracts/{store.Document.Id}/{(action is "accept" or "handoff" ? action : "decisions")}", body);
         }
-        Assert.Equal(HttpStatusCode.Conflict, (await Act(board, "board", "approve")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Act(board, "board", "approve")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Act(sales, "sales", "accept")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Act(sales, "sales", "approve")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Act(sales, "legal", "approve")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Act(legal, "legal", "accept")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Act(legal, "legal", "approve")).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await Act(board, "board", "approve")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Act(board, "board", "accept")).StatusCode);
-        var final = await Act(board, "board", "approve"); final.EnsureSuccessStatusCode();
-        var result = await final.Content.ReadFromJsonAsync<ReviewOutcome>();
-        Assert.Equal("approved", result!.Document.Status); Assert.Equal("completed", result.Document.RoundResult);
-        Assert.Equal(6, store.Audit.Count);
-        Assert.Equal(HttpStatusCode.Conflict, (await Act(board, "board", "approve")).StatusCode);
+        Assert.Equal(factory.AdminId, store.Document.Steps[2].AssigneeId);
+        var unsigned = await Act(board, "board", "approve");
+        Assert.Equal(HttpStatusCode.Conflict, unsigned.StatusCode);
+        Assert.Equal("SIGN_APPROVAL_REQUIRED", (await unsigned.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        // The public signing page records the approval once the Board signs for the company.
+        var step = store.Document.Steps[2];
+        await using (var scope = factory.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<IBoardSignApproval>()
+                .Approve(store.Document.Id, store.Document.RoundId, step.Id, store.Document.Version, factory.AdminId, "sign:session", default);
+        Assert.Equal("approved", store.Document.Status); Assert.Equal("completed", store.Document.RoundResult);
+        Assert.Equal(5, store.Audit.Count);
+        Assert.Equal(HttpStatusCode.Conflict, (await Act(board, "board", "reject")).StatusCode);
     }
 }

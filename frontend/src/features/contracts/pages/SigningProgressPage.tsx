@@ -152,8 +152,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
     && !sessions.some(session => open(session) || session.status === 'Succeeded');
   const canCancel = latest && mayManage && open(latest) && ['approved', 'signing'].includes(documentStatus);
   const linkExpired = latest && open(latest) && Date.parse(latest.expiresAt) <= Date.now();
-  const canSign = latest?.status === 'Signing' && latest.companySignerId === user.id
-    && Boolean(latest.customerSignedAt) && !latest.companySignedAt && !linkExpired;
+  const canSign = latest && open(latest) && latest.companySignerId === user.id && !latest.companySignedAt && !linkExpired;
   const canRetry = canCancel && documentStatus === 'signing' && !linkExpired
     && latest.deliveries.some(delivery => delivery.state === 'Failed');
   const signedFile = latest?.status === 'Succeeded' && latest.signedFileId ? {
@@ -172,7 +171,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
   const hint = linkExpired ? 'Liên kết ký đã hết hạn.'
     : canRetry ? 'Có email gửi ký thất bại. Bạn có thể gửi lại.'
     : !latest && documentStatus !== 'approved' ? 'Hồ sơ cần được duyệt trước khi tạo phiên ký.'
-    : latest?.status === 'Signing' ? latest.customerSignedAt ? 'Đang chờ bên công ty ký.' : 'Đang chờ khách hàng ký.'
+    : latest?.status === 'Signing' ? latest.companySignedAt ? 'Đang chờ khách hàng ký.' : 'Đang chờ bên công ty ký.'
     : null;
 
   function viewFile(file: SigningFile) {
@@ -299,7 +298,7 @@ function partyBadge(session: SigningSummary | undefined, party: 'customer' | 'co
   if (session.status === 'Cancelled') return { label: 'Đã hủy', tone: 'neutral' };
   if (session.status === 'Failed') return { label: 'Chưa hoàn tất', tone: 'danger' };
   if (Date.parse(session.expiresAt) <= Date.now()) return { label: 'Hết hạn', tone: 'warning' };
-  if (party === 'company' && !session.customerSignedAt) return { label: 'Chưa đến lượt', tone: 'neutral' };
+  if (party === 'customer' && !session.companySignedAt) return { label: 'Chưa đến lượt', tone: 'neutral' };
   return { label: 'Chờ ký', tone: 'info' };
 }
 

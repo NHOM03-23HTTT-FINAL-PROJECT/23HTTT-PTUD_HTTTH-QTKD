@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.ContractExits;
+using QTKD.Application.Features.Workflows;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
@@ -166,13 +167,12 @@ public sealed class ContractExitRepository(QtkdDbContext db, AppendixEffectivity
                 workflow = new { version = 1, stages = new[] { "BoardMember" } }
             })
         });
-        db.Add(new ApprovalStep { RoundId = roundId, StepName = "Phê duyệt", StepOrder = 1, StepStatus = ApprovalStepStatus.NotStarted });
-        var managers = await (from department in db.Departments
-                              join user in db.UserAccounts on department.ManagerId equals (Guid?)user.UserId
-                              where user.Status == UserStatus.Active && user.Role == UserRole.BoardChair
-                              select user.UserId).Distinct().ToListAsync(ct);
-        foreach (var manager in managers)
-            Notify(request, manager, $"Cần phân công Ban Giám đốc phê duyệt văn bản {request.Code} tại mục Phân công phê duyệt.");
+        var role = BoardApprovalPolicy.FinalSignerRole(value);
+        var approver = await ContractApprovalRepository.BoardApproverAsync(db, role, ct)
+            ?? throw new BusinessException("NO_BOARD_APPROVER", 409);
+        db.Add(new ApprovalStep { RoundId = roundId, StepName = "Phê duyệt", StepOrder = 1,
+            AssigneeId = approver, AssignedAt = now, AcceptedAt = now, StepStatus = ApprovalStepStatus.Reviewing });
+        Notify(request, approver, $"Văn bản {request.Code} chờ Ban Giám đốc phê duyệt.");
     }
 
     public void Notify(ContractExitCase request, Guid recipient, string content) => db.Notifications.Add(new()
