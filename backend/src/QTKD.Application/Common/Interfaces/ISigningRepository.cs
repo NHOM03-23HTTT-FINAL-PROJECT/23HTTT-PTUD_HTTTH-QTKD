@@ -12,6 +12,7 @@ public interface ISigningRepository
     Task<IReadOnlyList<SigningCandidate>> CandidatesAsync(CancellationToken ct);
     Task<Guid?> DefaultSignerAsync(Guid documentId, CancellationToken ct);
     Task<IReadOnlyList<SigningSessionData>> SessionsAsync(Guid documentId, CancellationToken ct);
+    Task<(string Code, Guid SessionId)?> SignedWithPriceAsync(string priceCode, CancellationToken ct);
     Task<FileMetadata?> SignedFileAsync(Guid documentId, Guid fileId, CancellationToken ct);
     Task<SigningCandidate?> SignerAsync(Guid id, CancellationToken ct);
     Task<SigningInboxPage> InboxAsync(Actor actor, SigningInboxQuery query, DateTime now, CancellationToken ct);

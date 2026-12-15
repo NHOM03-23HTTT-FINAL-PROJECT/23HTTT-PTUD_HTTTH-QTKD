@@ -166,11 +166,12 @@ public sealed class DatabaseToolingTests
         string[] Codes(string role) => grants.Where(g => g["role"]!.GetValue<string>() == role)
             .Select(g => g["permission_code"]!.GetValue<string>()).Order().ToArray();
         var accountant = Codes("Accountant");
-        Assert.Equal(11, accountant.Length);
+        Assert.Equal(10, accountant.Length);
+        Assert.DoesNotContain("prices.view", accountant);
         Assert.DoesNotContain("approvals.assign", accountant);
         Assert.DoesNotContain("payments.cancel-approve", accountant);
         Assert.DoesNotContain("payments.approve-revision", accountant);
-        Assert.Equal(accountant.Append("approvals.assign").Order(), Codes("AccountingManager"));
+        Assert.Equal(accountant.Append("prices.view").Append("approvals.assign").Order(), Codes("AccountingManager"));
         foreach (var code in new[] { "users.manage", "roles.manage", "departments.manage" })
             Assert.Contains(grants, g => g["role"]!.GetValue<string>() == "SystemAdmin" && g["permission_code"]!.GetValue<string>() == code);
     }

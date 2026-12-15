@@ -193,6 +193,10 @@ export function PriceListDetailPage() {
         </div>
         <div className="page-header__actions">
           {user?.permissions.has("prices.view") && <Link className="btn btn--secondary" to={ROUTES.priceListHistory(p.code)}>Lịch sử phiên bản</Link>}
+          {user?.primaryRole.code === 'TP_KTOAN' && <Button variant="secondary" onClick={() => {
+            setExportError(null);
+            priceListsApi.downloadSignedContract(p.code, p.contractCode).catch(setExportError);
+          }}>Hợp đồng đã ký</Button>}
           {readOnly ? null : editing ? <StatusBadge label="Đang chỉnh sửa" tone="warning" /> : <>
 
           {ov && <div id="price-version-actions"><PriceVersionsPanel versions={[ov]} customerCode={p.customerCode} detail onReload={refresh} /></div>}

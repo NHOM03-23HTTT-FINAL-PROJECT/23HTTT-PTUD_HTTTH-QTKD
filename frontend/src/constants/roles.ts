@@ -73,7 +73,7 @@ export const LEGAL_ROLES: RoleCode[] = ['NV_PC', 'TP_PC'];
 export const BOARD_ROLES: RoleCode[] = ['GD', 'TGD'];
 
 const accountantPermissions: Permission[] = [
-  'areas.view', 'outputs.view', 'payments.view', 'prices.view', 'customers.billing-dossier',
+  'areas.view', 'outputs.view', 'payments.view', 'customers.billing-dossier',
   'payments.create', 'payments.reconcile', 'payments.cancel', 'payments.request-revision',
   'approvals.track', 'approvals.approve',
 ];
@@ -136,7 +136,7 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'TP_KTOAN',
     name: 'Kế toán trưởng',
     department: 'KTOAN',
-    permissions: [...accountantPermissions, 'approvals.assign'],
+    permissions: [...accountantPermissions, 'prices.view', 'approvals.assign'],
   },
   NV_PC: {
     code: 'NV_PC',

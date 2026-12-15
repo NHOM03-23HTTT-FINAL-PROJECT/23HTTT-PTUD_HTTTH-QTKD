@@ -67,8 +67,9 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         }
         var exit = document.DocumentType is ContractDocumentType.CancellationAgreement or ContractDocumentType.TerminationRecord
             ? document.DocumentType.ToString() : null;
+        var priceLists = exit is null ? await ContractPriceBundle.SignedContentAsync(db, document.ContractId, ct) : [];
         var snapshot = JsonSerializer.Serialize(new { document, parentCode, appendix = evidence, resolvedApplicableUntil,
-            services = items, adjustmentServices, attachments, customerContact, exit });
+            services = items, adjustmentServices, attachments, customerContact, exit, priceLists });
         var result = await action(new SigningDocument(document.ContractId, document.ContractCode, document.Title,
             document.Status.ToString(), document.Version, document.OwnerId, document.ParentContractId, snapshot, mayViewDocument));
         await tx.CommitAsync(ct);
@@ -123,6 +124,17 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
                           (user.Role == QTKD.Domain.Identity.UserRole.BoardMember || user.Role == QTKD.Domain.Identity.UserRole.BoardChair)
                       orderby step.StepOrder descending
                       select step.DecidedBy).FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<(string Code, Guid SessionId)?> SignedWithPriceAsync(string priceCode, CancellationToken ct)
+    {
+        var signed = await (from p in db.Set<PriceList>().AsNoTracking()
+                            join s in db.Set<SigningSession>().AsNoTracking() on (p.AppendixContractId ?? p.ContractId) equals s.ContractId
+                            join c in db.Contracts.AsNoTracking() on s.ContractId equals c.ContractId
+                            where p.PriceListCode == priceCode && s.Status == SigningStatus.Succeeded
+                            orderby s.ResultAt descending
+                            select new { c.ContractCode, s.SigningSessionId }).FirstOrDefaultAsync(ct);
+        return signed is null ? null : (signed.ContractCode, signed.SigningSessionId);
     }
 
     public Task<FileMetadata?> SignedFileAsync(Guid documentId, Guid fileId, CancellationToken ct) =>
@@ -373,7 +385,9 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             contract.UpdatedAt = now;
             if (contract.DocumentType == ContractDocumentType.CancellationAgreement)
                 await lifecycle.CancelByAgreement(contract, session.CompanySignerId, now, ct);
-            await Notify(d.Id, session.SigningSessionId, d.OwnerId, "completed", NotificationKinds.SigningCompletedMessage(d.Code, d.Title), now, ct);
+            var priced = contract.DocumentType is ContractDocumentType.Contract or ContractDocumentType.Appendix &&
+                await ContractPriceBundle.DeliverSignedAsync(db, d.Id, d.Code, session.SigningSessionId, session.CustomerSignerEmail, session.CompanySignerId, now, ct);
+            await Notify(d.Id, session.SigningSessionId, d.OwnerId, "completed", NotificationKinds.SigningCompletedMessage(d.Code, d.Title, priced), now, ct);
             Audit(d.Id, session.CompanySignerId, "SIGNING_COMPLETED", new { sessionId = session.SigningSessionId, signedFileId = fileId, artifact.Fingerprint });
         }
         // Customer signature is a bearer interaction: do not falsely attribute it to an internal user.

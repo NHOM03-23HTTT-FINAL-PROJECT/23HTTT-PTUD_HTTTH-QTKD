@@ -45,4 +45,29 @@ public sealed class SigningDocumentHtmlTests
         Assert.DoesNotContain("<img src=x>", html);
         Assert.Contains("&lt;script&gt;", html);
     }
+
+    [Fact]
+    public void Price_lists_signed_with_the_document_are_rendered_with_their_lines()
+    {
+        var html = SigningDocumentHtml.RenderSnapshot("""
+        {"document":{"ContractCode":"HD-2026-001"},
+         "priceLists":[{"Code":"BG-000001","VersionNo":2,"EffectiveFrom":"2026-01-01","EffectiveTo":"2026-12-31",
+           "Lines":[{"Service":"Lau kính","Area":null,"Unit":"m2","UnitPrice":1250000,"TaxRate":8}]}]}
+        """);
+        Assert.Contains(System.Net.WebUtility.HtmlEncode("Bảng giá áp dụng"), html);
+        Assert.Contains("BG-000001", html);
+        Assert.Contains("01/01/2026", html);
+        Assert.Contains("1.250.000", html);
+        Assert.Contains("8%", html);
+        Assert.Contains(System.Net.WebUtility.HtmlEncode("Toàn hợp đồng"), html);
+    }
+
+    [Fact]
+    public void Exit_documents_do_not_show_price_lists()
+    {
+        var html = SigningDocumentHtml.RenderSnapshot("""
+        {"document":{"Content":"Kết thúc"},"exit":"TerminationRecord","priceLists":[{"Code":"BG-000001","Lines":[]}]}
+        """);
+        Assert.DoesNotContain("BG-000001", html);
+    }
 }

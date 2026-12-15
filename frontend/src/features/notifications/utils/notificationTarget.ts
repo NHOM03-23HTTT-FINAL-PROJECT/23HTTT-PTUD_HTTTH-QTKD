@@ -18,6 +18,7 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   SigningDeclined: 'Khách hàng từ chối ký',
   SigningInvited: 'Đã gửi khách hàng ký',
   SigningCompleted: 'Khách hàng đã ký',
+  PriceListOfficial: 'Bảng giá chính thức',
   ReviewAssigned: 'Được phân công',
   ReviewAssignmentRequired: 'Hồ sơ chờ phân công',
   AssignmentRevoked: 'Thay đổi phân công',

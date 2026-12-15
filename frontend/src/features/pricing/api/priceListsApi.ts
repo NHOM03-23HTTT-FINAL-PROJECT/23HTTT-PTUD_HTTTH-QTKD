@@ -1,4 +1,4 @@
-import { documentRequest } from '@/features/contracts/api/documentApi';
+import { documentRequest, downloadFile } from '@/features/contracts/api/documentApi';
 import { ApiError, getContractAccessToken, json } from '@/features/contracts/api/contractHttp';
 import type { AppendixPriceOptions, PriceListDetail, PriceListDraft, PriceListFull, PriceListCancelResult, PriceListOptions, PriceListSummary, PriceListUpdateResult, RecordResponseInput, SendPriceListInput } from '../types/priceList';
 
@@ -26,6 +26,9 @@ const lineInputs = (draft: PriceListDraft) => draft.lines.map((line) => ({
 }));
 
 export const priceListsApi = {
+  downloadSignedContract: (code: string, contractCode: string) =>
+    downloadFile(`/price-lists/${encodeURIComponent(code)}/signed-contract`, `${contractCode}-da-ky.html`),
+
   options: (contractCode: string, signal?: AbortSignal) =>
     documentRequest<PriceListOptions>(`/contracts/${encodeURIComponent(contractCode)}/price-list-options`, { signal }),
 

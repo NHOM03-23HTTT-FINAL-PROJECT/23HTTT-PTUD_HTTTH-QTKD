@@ -385,10 +385,6 @@
       },
       {
         "role": "Accountant",
-        "permission_code": "prices.view"
-      },
-      {
-        "role": "Accountant",
         "permission_code": "customers.billing-dossier"
       },
       {

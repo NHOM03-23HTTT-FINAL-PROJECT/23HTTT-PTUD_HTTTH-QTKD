@@ -28,11 +28,11 @@ test('seed grants, FE role display and BE role codes match the accepted matrix',
     assert.deepEqual(frontend.permissions.toSorted(), expected, role.role);
   }
   const accountant = [
-    'areas.view', 'outputs.view', 'prices.view', 'customers.billing-dossier', 'payments.view', 'payments.create',
+    'areas.view', 'outputs.view', 'customers.billing-dossier', 'payments.view', 'payments.create',
     'payments.reconcile', 'payments.cancel', 'payments.request-revision', 'approvals.track', 'approvals.approve',
   ];
   assert.deepEqual(permissionsOf('Accountant'), accountant.toSorted());
-  assert.deepEqual(permissionsOf('AccountingManager'), [...accountant, 'approvals.assign'].toSorted());
+  assert.deepEqual(permissionsOf('AccountingManager'), [...accountant, 'prices.view', 'approvals.assign'].toSorted());
   assert.equal(mapping.AccountingManager, 'TP_KTOAN');
   assert.equal(ROLES.TP_KTOAN.name, 'Kế toán trưởng');
   assert.equal(ROLES.TP_KTOAN.department, 'KTOAN');
