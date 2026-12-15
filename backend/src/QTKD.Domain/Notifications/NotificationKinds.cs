@@ -19,9 +19,15 @@ public static partial class NotificationKinds
     public const string SigningAssigned = "SigningAssigned";
     public const string SigningReady = "SigningReady";
     public const string SigningDeclined = "SigningDeclined";
+    public const string SigningInvited = "SigningInvited";
+    public const string SigningCompleted = "SigningCompleted";
 
     public static string SigningAssignedMessage(string code, string title) => $"Bạn được chọn ký hồ sơ {code}: {title}. Hồ sơ đã vào hàng chờ ký của bạn; khách hàng ký trước.";
     public static string SigningDeclinedMessage(string code, string title, string reason) => $"Khách hàng từ chối ký hồ sơ {code}: {title}. Lý do: {reason}";
+    public static string SigningInvitedMessage(string code, string title) =>
+        $"Đã gửi khách hàng ký hồ sơ {code}: {title}. Ban Giám đốc đã ký; khách hàng xem văn bản và ký trên trang ký.";
+    public static string SigningCompletedMessage(string code, string title) =>
+        $"Khách hàng đã ký hồ sơ {code}: {title}. Hồ sơ đã hoàn tất ký.";
     public static string SigningReadyMessage(string code, string title) => $"Hồ sơ sẵn sàng để bạn ký: {code}: {title}. Khách hàng đã ký; vui lòng mở hàng chờ ký để hoàn tất.";
     public const string CoordinationRequested = "CoordinationRequested";
     public const string CoordinationReplied = "CoordinationReplied";
@@ -110,6 +116,8 @@ public static partial class NotificationKinds
         if (content.StartsWith("Bạn được chọn ký hồ sơ ", StringComparison.Ordinal)) return SigningAssigned;
         if (content.StartsWith("Hồ sơ sẵn sàng để bạn ký: ", StringComparison.Ordinal)) return SigningReady;
         if (content.StartsWith("Khách hàng từ chối ký hồ sơ ", StringComparison.Ordinal)) return SigningDeclined;
+        if (content.StartsWith("Đã gửi khách hàng ký hồ sơ ", StringComparison.Ordinal)) return SigningInvited;
+        if (content.StartsWith("Khách hàng đã ký hồ sơ ", StringComparison.Ordinal)) return SigningCompleted;
         if (content.StartsWith("Cần phân công ", StringComparison.Ordinal)) return ReviewAssignmentRequired;
         if (content.StartsWith("Bạn không còn được phân công ", StringComparison.Ordinal)) return AssignmentRevoked;
         if (content.StartsWith("Bạn được phân công ", StringComparison.Ordinal)) return ReviewAssigned;

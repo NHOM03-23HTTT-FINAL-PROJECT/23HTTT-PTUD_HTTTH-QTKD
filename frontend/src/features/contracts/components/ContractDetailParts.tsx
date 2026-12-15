@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ApprovalProgressCard } from '@/components/feedback/ApprovalProgressCard';
 import { ApprovalTimeline } from '@/components/feedback/ApprovalTimeline';
 import { ROUTES } from '@/constants/routes';
+import { roleName } from '@/features/users/utils/userPresentation';
 import { formatDate, formatDateTime, formatMoney } from '@/utils/format';
 import { contractsApi } from '../api/contractsApi';
 import type { ApprovalRound, ApprovalStep, Contract } from '../types/contract';
@@ -22,6 +23,7 @@ import { Alert } from '@/components/feedback/Alert';
 import { appendicesApi } from '../api/appendicesApi';
 import type { EffectiveContract } from '../types/appendix';
 import { documentErrorMessage } from '../utils/documentPresentation';
+import { stepLabel } from '../utils/approvalReview';
 
 type EffectiveLoad = { key: string; data: EffectiveContract } | { key: string; error: unknown };
 
@@ -220,9 +222,10 @@ function stepMeta(step: ApprovalStep): { meta?: string; time?: { value: string; 
   const decided = step.state === 'done' || step.state === 'stopped';
   const date = decided ? step.decidedAt : step.state === 'reviewing' ? step.acceptedAt
     : step.state === 'pending-accept' ? step.assignedAt : undefined;
-  const meta = decided ? step.decidedByName
+  const person = (name?: string) => name && step.assigneeRole ? `${name} · ${roleName(step.assigneeRole)}` : name;
+  const meta = decided ? person(step.decidedByName)
     : step.state === 'unassigned' ? 'Chưa có người được giao'
-    : step.state === 'reviewing' || step.state === 'pending-accept' ? step.assigneeName
+    : step.state === 'reviewing' || step.state === 'pending-accept' ? person(step.assigneeName)
     : step.state === 'skipped' ? 'Không thực hiện' : 'Chưa đến lượt';
   return { meta: meta ?? undefined, time: date ? { value: date, label: formatDateTime(date) } : undefined };
 }
@@ -252,7 +255,7 @@ function contractTimelineSteps(round: ApprovalRound) {
           : STEP_STATE_BADGE[step.state];
       const comment = step.comment && (step.state === 'done' || step.state === 'stopped')
         ? `“${step.comment}”${step.reviewedVersion ? ` · phiên bản ${step.reviewedVersion}` : ''}` : undefined;
-      return { id: step.key, label: step.label, state: step.state, badge, ...stepMeta(step), comment };
+      return { id: step.id ?? step.key, label: stepLabel(step, round.steps), state: step.state, badge, ...stepMeta(step), comment };
     });
 }
 

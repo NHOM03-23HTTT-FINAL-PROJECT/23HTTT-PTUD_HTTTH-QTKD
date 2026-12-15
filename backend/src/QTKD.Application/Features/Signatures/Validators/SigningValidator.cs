@@ -7,7 +7,7 @@ public static class SigningValidator
 {
     public static void Start(StartSigningRequest request)
     {
-        if (request.BaseVersion < 1 || request.CompanySignerId == Guid.Empty ||
+        if (request.BaseVersion < 1 ||
             string.IsNullOrWhiteSpace(request.CustomerSignerName) || request.CustomerSignerName.Length > 200 ||
             string.IsNullOrWhiteSpace(request.CustomerSignerTitle) || request.CustomerSignerTitle.Length > 200 ||
             request.CustomerSignerEmail.Length > 254 || !MailAddress.TryCreate(request.CustomerSignerEmail, out var address) ||

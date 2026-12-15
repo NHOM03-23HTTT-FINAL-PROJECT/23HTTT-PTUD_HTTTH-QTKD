@@ -16,7 +16,8 @@ public sealed class ContractApprovalService(IContractApprovalEngine engine, IIde
         "sales" => ["TP_KD"], "legal" => ["NV_PC", "TP_PC"], "board" => ["GD", "TGD"],
         _ => throw new ReviewFailure(400, "VALIDATION")
     };
-    private async Task<ReviewActor> Actor(Guid id, string step, CancellationToken ct)
+    private Task<ReviewActor> Actor(Guid id, string step, CancellationToken ct) => ResolveActor(identity, id, step, ct);
+    internal static async Task<ReviewActor> ResolveActor(IIdentityService identity, Guid id, string step, CancellationToken ct)
     {
         var permission = Permission(step);
         var user = await identity.User(id, ct);
@@ -54,12 +55,14 @@ public sealed class ContractApprovalService(IContractApprovalEngine engine, IIde
         if (request.RoundId != d.RoundId || d.RoundResult != "in-progress") throw new ReviewFailure(409, "STEP_DONE");
         if (request.ViewedVersion != d.Version || d.Version != d.SubmittedVersion) throw new ReviewFailure(409, "VERSION_MISMATCH");
         // Exit documents were already reviewed by every department, so only the board approves them.
+        // Board stages (Deputy, then General Director for high values) always close the route.
         var exit = d.DocumentType == "exit";
+        var board = d.Steps.Where(s => s.Key == "board").Select(s => s.Order).ToArray();
         if (exit ? d.Steps.Count != 1 || d.Steps[0].Key != "board"
-            : new[] { "sales", "legal", "board" }.Any(key => d.Steps.Count(s => s.Key == key) != 1)
+            : new[] { "sales", "legal" }.Any(key => d.Steps.Count(s => s.Key == key) != 1) || board.Length is < 1 or > 2
             || d.Steps.Single(s => s.Key == "sales").Order >= d.Steps.Single(s => s.Key == "legal").Order
-            || d.Steps.Single(s => s.Key == "legal").Order >= d.Steps.Single(s => s.Key == "board").Order
-            || d.Steps.Max(s => s.Order) != d.Steps.Single(s => s.Key == "board").Order)
+            || d.Steps.Single(s => s.Key == "legal").Order >= board.Min()
+            || d.Steps.Where(s => s.Key != "board").Any(s => s.Order > board.Min()))
             throw new ReviewFailure(409, "STEP_NOT_READY");
         var step = d.Steps.SingleOrDefault(s => s.Id == request.StepId && s.Key == request.Step)
             ?? throw new ReviewFailure(409, "STEP_NOT_READY");
@@ -86,7 +89,6 @@ public sealed class ContractApprovalService(IContractApprovalEngine engine, IIde
                 throw new ReviewFailure(409, "STEP_NOT_READY");
         }
         else if (d.Status != "under-review" || step.State != "reviewing") throw new ReviewFailure(409, "STEP_NOT_READY");
-        if (step.Key == "board" && d.Steps.Any(s => s.Order > step.Order)) throw new ReviewFailure(409, "STEP_NOT_READY");
     }
     private static void Key(string key)
     {
@@ -98,19 +100,39 @@ public sealed class ContractApprovalService(IContractApprovalEngine engine, IIde
     {
         if (request.Decision is not ("approve" or "revision" or "reject") || string.IsNullOrWhiteSpace(request.Comment) || request.Comment.Length > 4000)
             throw new ReviewFailure(400, "VALIDATION");
-        return await Execute(actorId, id, new(request.RoundId, request.StepId, request.ViewedVersion, request.Step), request.Decision, request.Comment.Trim(), key, ct);
+        var review = new ReviewRequest(request.RoundId, request.StepId, request.ViewedVersion, request.Step);
+        if (request.Decision == "approve" && request.Step == "board")
+        {
+            var actor = await Actor(actorId, request.Step, ct);
+            var document = await ReadScoped(actor, id, ct);
+            Validate(actor, document, review, accept: false, decision: "approve");
+            if (SignsToApprove(document, request.StepId)) throw new ReviewFailure(409, "SIGN_APPROVAL_REQUIRED");
+        }
+        return await Execute(actorId, id, review, request.Decision, request.Comment.Trim(), key, ct);
+    }
+
+    /// <summary>The last Board step of a contract or appendix is approved by signing it for the company.</summary>
+    public static bool SignsToApprove(ReviewDocument d, Guid stepId) =>
+        d.DocumentType is "contract" or "appendix" && d.Steps.MaxBy(s => s.Order)?.Id == stepId && d.Steps.Single(s => s.Id == stepId).Key == "board";
+
+    /// <summary>Opens the company signing page of the Board's last step; the approval is recorded when it is signed.</summary>
+    public async Task<SignApprovalLink> SignApproval(Guid actorId, Guid id, ReviewRequest request, string key, CancellationToken ct)
+    {
+        Key(key);
+        if (request.Step != "board") throw new ReviewFailure(400, "VALIDATION");
+        var actor = await Actor(actorId, request.Step, ct);
+        var document = await ReadScoped(actor, id, ct);
+        Validate(actor, document, request, accept: false, decision: "approve");
+        if (!SignsToApprove(document, request.StepId)) throw new ReviewFailure(409, "STEP_NOT_READY");
+        if (signing is null) throw new ReviewFailure(503, "SIGNING_NOT_CONFIGURED");
+        return new(await signing.OpenSignApproval(document.Code, document.RoundId, request.StepId, actorId, key, ct));
     }
     private async Task<ReviewOutcome> Execute(Guid actorId, Guid id, ReviewRequest request, string action, string? comment, string key, CancellationToken ct)
     {
         Key(key);
         var actor = await Actor(actorId, request.Step, ct);
         // Validation and idempotent replay happen under the engine's transaction lock.
-        var outcome = await engine.Execute(new(id, actor, request, action, comment, key), ct);
-        // Signing opens after the approval is committed, so a signing failure never undoes the approval.
-        var d = outcome.Document;
-        if (signing is not null && action == "approve" && request.Step == "board" && d.Status == "approved" && d.DocumentType == "contract")
-            await signing.AutoStart(d.Code, d.RoundId, ct);
-        return outcome;
+        return await engine.Execute(new(id, actor, request, action, comment, key), ct);
     }
     public Task<ReviewOutcome> Handoff(Guid actorId, Guid id, ReviewRequest request, string key, CancellationToken ct)
         => Execute(actorId, id, request, "handoff", null, key, ct);

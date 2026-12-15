@@ -20,7 +20,7 @@ public interface ISigningRepository
     Task<SigningSessionRecord?> SessionAsync(Guid documentId, Guid sessionId, CancellationToken ct);
     Task<(string Code, Guid SessionId)?> ResolveTokenAsync(string hash, CancellationToken ct);
     Task CreateAsync(SigningDocument document, Actor actor, Guid sessionId, StartSigningRequest request,
-        SigningCandidate company, SigningEvidence evidence, MailOutbox customerMail, MailOutbox companyMail, CancellationToken ct);
+        SigningCandidate company, SigningEvidence evidence, MailOutbox customerMail, MailOutbox companyMail, bool signApproval, CancellationToken ct);
     Task SignAsync(SigningDocument document, SigningSessionRecord session, string party, string canvas,
         StagedContractFile? artifact, DateTime now, CancellationToken ct);
     Task DeclineAsync(SigningDocument document, SigningSessionRecord session, string reason, DateTime now, CancellationToken ct);
@@ -29,7 +29,6 @@ public interface ISigningRepository
     Task<IReadOnlyList<Guid>> DueMailAsync(DateTime now, CancellationToken ct);
     Task DeliverAsync(Guid mailId, Func<string, string, CancellationToken, Task> send, DateTime now, CancellationToken ct);
     /// <summary>Notifies the contract's owner, discarding any unsaved changes of a failed signing attempt.</summary>
-    Task NotifyOwnerAsync(string code, string content, CancellationToken ct);
 }
 
 public sealed record SigningDocument(Guid Id, string Code, string Title, string Status, int Version,

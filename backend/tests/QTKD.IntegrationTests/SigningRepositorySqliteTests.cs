@@ -70,13 +70,15 @@ public sealed class SigningRepositorySqliteTests : IDisposable
     };
 
     private async Task<(Contract Document, SigningSession Session, SigningEvidence Evidence)> Add(string code, Guid? assignee = null,
-        SigningStatus status = SigningStatus.Signing, bool customerSigned = false, bool expired = false, bool ended = false, int version = 4)
+        SigningStatus status = SigningStatus.Signing, bool customerSigned = false, bool expired = false, bool ended = false, int version = 4,
+        bool companySigned = false)
     {
         var document = Document(code);
         if (ended) document.EndDate = new(2026, 1, 2);
         var session = new SigningSession { SigningSessionId = Guid.NewGuid(), ContractId = document.ContractId, RecordType = DocumentRecordType.Contract,
             ProviderSessionId = Guid.NewGuid().ToString(), CompanySignerId = assignee ?? signer, SentBy = owner, SentAt = now, Status = status,
-            CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test", CustomerSignedAt = customerSigned ? now : null };
+            CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test", CustomerSignedAt = customerSigned ? now : null,
+            CompanySignedAt = companySigned ? now : null };
         var evidence = new SigningEvidence { SigningSessionId = session.SigningSessionId, DocumentVersion = version, Snapshot = "{}",
             ExpiresAt = expired ? now.AddMinutes(-1) : now.AddDays(1), CreatedAt = now, CompanySignerName = "Signer", CompanySignerEmail = "s@example.test",
             CustomerTokenHash = Guid.NewGuid().ToString("N"), CompanyTokenHash = Guid.NewGuid().ToString("N") };
@@ -159,8 +161,8 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         Assert.Equal(2, page.Total);
         Assert.Single(page.Items);
         var all = await Repository.InboxAsync(Signer, new(), now, default);
-        Assert.False(all.Items.Single(i => i.Code == "HD-WAIT").CanSign);
-        Assert.True(all.Items.Single(i => i.Code == "HD-READY").CanSign);
+        // The company signs first, so every listed session is ready for its Board signer.
+        Assert.All(all.Items, i => Assert.True(i.CanSign));
         Assert.All(all.Items, i => Assert.Equal("signing", i.Status));
         var filtered = await Repository.InboxAsync(Signer, new() { Keyword = "READY" }, now, default);
         Assert.Equal("HD-READY", Assert.Single(filtered.Items).Code);
@@ -250,10 +252,10 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         var evidence = new SigningEvidence { SigningSessionId = id, DocumentVersion = 4, Snapshot = "{}", ExpiresAt = now.AddDays(1), CreatedAt = now };
         await using var tx = await db.Database.BeginTransactionAsync();
         await Repository.CreateAsync(descriptor, new(owner, "SalesStaff", department, "Owner"), id,
-            new() { BaseVersion = 4, CompanySignerId = signer, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test", CustomerSignerTitle = "Director" },
+            new() { BaseVersion = 4, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test", CustomerSignerTitle = "Director" },
             new(signer, "Selected signer", "s@example.test"), evidence,
-            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "customer", State = "Pending", NextAttemptAt = now },
-            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "company", State = "Blocked", NextAttemptAt = now }, default);
+            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "customer", State = "Blocked", NextAttemptAt = now },
+            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "company", State = "Pending", NextAttemptAt = now }, false, default);
         var persisted = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ContractId);
         Assert.Equal(ContractStatus.Signing, persisted.Status);
         Assert.Equal(4, persisted.Version);
@@ -269,10 +271,9 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         Assert.Equal((signer, SendStatus.Pending, NotificationKinds.SigningAssigned), (notification.RecipientId, notification.SendStatus, NotificationKinds.Of(notification.Content)));
         Assert.DoesNotContain(await db.Notifications.ToListAsync(), n => n.RecipientId == other || n.RecipientId == owner);
         var session = (await Repository.SessionAsync(document.ContractId, id, default))!;
-        await Repository.SignAsync(descriptor with { Status = "Signing" }, session, "customer", "canvas", null, now, default);
-        Assert.Equal("Pending", (await db.Set<MailOutbox>().SingleAsync(m => m.Party == "company")).State);
-        Assert.Equal(2, await db.Notifications.CountAsync());
-        Assert.Contains(await db.Notifications.ToListAsync(), n => n.RecipientId == signer && NotificationKinds.Of(n.Content) == NotificationKinds.SigningReady);
+        await Repository.SignAsync(descriptor with { Status = "Signing" }, session, "company", "canvas", null, now, default);
+        Assert.Equal("Pending", (await db.Set<MailOutbox>().SingleAsync(m => m.Party == "customer")).State);
+        Assert.Equal(1, await db.Notifications.CountAsync());
         await Repository.CancelAsync(descriptor with { Status = "Signing" }, session, new(owner, "SalesStaff", department, "Owner"), "Cancelled", now, default);
         Assert.Equal(ContractStatus.Approved, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ContractId)).Status);
         Assert.Equal(4, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ContractId)).Version);
@@ -280,10 +281,33 @@ public sealed class SigningRepositorySqliteTests : IDisposable
     }
 
     [Fact]
-    public async Task Company_signature_of_a_cancellation_agreement_cancels_the_contract_and_ends_its_price_list()
+    public async Task Sign_approval_session_keeps_the_document_under_review_and_replaces_an_unsigned_attempt()
+    {
+        var (document, earlier, _) = await Add("HD-SIGN-APPROVAL", status: SigningStatus.PendingSend);
+        var stored = await db.Contracts.SingleAsync(c => c.ContractId == document.ContractId);
+        stored.Status = ContractStatus.UnderReview;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var id = Guid.NewGuid();
+        var descriptor = new SigningDocument(document.ContractId, document.ContractCode, document.Title, "UnderReview", 4, owner, null, "{}");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await Repository.CreateAsync(descriptor, new(signer, "", Guid.Empty, ""), id,
+            new() { BaseVersion = 4, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test", CustomerSignerTitle = "Director" },
+            new(signer, "Selected signer", "s@example.test"),
+            new SigningEvidence { SigningSessionId = id, DocumentVersion = 4, Snapshot = "{}", ExpiresAt = now.AddDays(1), CreatedAt = now },
+            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "customer", State = "Blocked", NextAttemptAt = now },
+            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "company", State = "Blocked", NextAttemptAt = now }, true, default);
+        Assert.Equal(ContractStatus.UnderReview, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ContractId)).Status);
+        Assert.Equal(SigningStatus.Cancelled, (await db.Set<SigningSession>().AsNoTracking().SingleAsync(s => s.SigningSessionId == earlier.SigningSessionId)).Status);
+        Assert.Empty(await db.Notifications.ToListAsync());
+        await tx.CommitAsync();
+    }
+
+    [Fact]
+    public async Task Customer_signature_of_a_cancellation_agreement_cancels_the_contract_and_ends_its_price_list()
     {
         var parent = Document("HD-PARENT", ContractStatus.Active);
-        var (agreement, session, _) = await Add("HS-CANCEL", customerSigned: true);
+        var (agreement, session, _) = await Add("HS-CANCEL", companySigned: true);
         var stored = await db.Contracts.SingleAsync(c => c.ContractId == agreement.ContractId);
         stored.DocumentType = ContractDocumentType.CancellationAgreement;
         stored.ParentContractId = parent.ContractId;
@@ -295,7 +319,7 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         db.ChangeTracker.Clear();
         var descriptor = new SigningDocument(agreement.ContractId, agreement.ContractCode, agreement.Title, "Signing", 4, owner, parent.ContractId, "{}");
         var record = (await Repository.SessionAsync(agreement.ContractId, session.SigningSessionId, default))!;
-        await Repository.SignAsync(descriptor, record, "company", "canvas",
+        await Repository.SignAsync(descriptor, record, "customer", "canvas",
             new StagedContractFile { Name = "signed.html", StorageKey = "k", Size = 1, Fingerprint = "f" }, now, default);
         var cancelled = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == parent.ContractId);
         Assert.Equal(ContractStatus.Cancelled, cancelled.Status);
@@ -312,7 +336,7 @@ public sealed class SigningRepositorySqliteTests : IDisposable
     {
         var parent = Document("HD-FUTURE-CANCEL", ContractStatus.Signed);
         parent.StartDate = DateOnly.FromDateTime(now).AddDays(10);
-        var (agreement, session, _) = await Add("HS-FUTURE-CANCEL", customerSigned: true);
+        var (agreement, session, _) = await Add("HS-FUTURE-CANCEL", companySigned: true);
         var stored = await db.Contracts.SingleAsync(c => c.ContractId == agreement.ContractId);
         stored.DocumentType = ContractDocumentType.CancellationAgreement;
         stored.ParentContractId = parent.ContractId;
@@ -323,7 +347,7 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         await db.SaveChangesAsync();
         var descriptor = new SigningDocument(agreement.ContractId, agreement.ContractCode, agreement.Title, "Signing", 4, owner, parent.ContractId, "{}");
         var record = (await Repository.SessionAsync(agreement.ContractId, session.SigningSessionId, default))!;
-        await Repository.SignAsync(descriptor, record, "company", "canvas",
+        await Repository.SignAsync(descriptor, record, "customer", "canvas",
             new StagedContractFile { Name = "signed.html", StorageKey = "future-k", Size = 1, Fingerprint = "future-f" }, now, default);
         Assert.Equal(ContractStatus.Signed, (await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == parent.ContractId)).Status);
         var dueClock = new FixedClock(now.AddDays(2));
@@ -342,11 +366,11 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         var descriptor = new SigningDocument(document.ContractId, document.ContractCode, document.Title, "Approved", 4, owner, null, "{}");
         await using var tx = await db.Database.BeginTransactionAsync();
         await Repository.CreateAsync(descriptor, new(owner, "SalesStaff", department, "Owner"), id,
-            new() { BaseVersion = 4, CompanySignerId = signer, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test", CustomerSignerTitle = "Director" },
+            new() { BaseVersion = 4, CustomerSignerName = "Customer", CustomerSignerEmail = "c@example.test", CustomerSignerTitle = "Director" },
             new(signer, "Selected signer", "s@example.test"),
             new SigningEvidence { SigningSessionId = id, DocumentVersion = 4, Snapshot = "{}", ExpiresAt = now.AddDays(1), CreatedAt = now },
-            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "customer", State = "Sent", NextAttemptAt = now },
-            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "company", State = "Blocked", NextAttemptAt = now }, default);
+            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "customer", State = "Pending", NextAttemptAt = now },
+            new() { Id = Guid.NewGuid(), SigningSessionId = id, Party = "company", State = "Sent", NextAttemptAt = now }, false, default);
         var session = (await Repository.SessionAsync(document.ContractId, id, default))!;
         await Repository.DeclineAsync(descriptor with { Status = "Signing" }, session, "Sai giá", now, default);
 
@@ -354,8 +378,8 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         Assert.Equal((SigningStatus.Declined, "Sai giá", (DateTime?)now), (stored.Status, stored.Reason, stored.ResultAt));
         var contract = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == document.ContractId);
         Assert.Equal((ContractStatus.Approved, 4), (contract.Status, contract.Version));
-        Assert.Equal("Sent", (await db.Set<MailOutbox>().SingleAsync(m => m.Party == "customer")).State);
-        Assert.Equal("Cancelled", (await db.Set<MailOutbox>().SingleAsync(m => m.Party == "company")).State);
+        Assert.Equal("Sent", (await db.Set<MailOutbox>().SingleAsync(m => m.Party == "company")).State);
+        Assert.Equal("Cancelled", (await db.Set<MailOutbox>().SingleAsync(m => m.Party == "customer")).State);
         var notice = await db.Notifications.SingleAsync(n => n.RecipientId == owner);
         Assert.Equal(NotificationKinds.SigningDeclined, NotificationKinds.Of(notice.Content));
         Assert.Contains("Sai giá", notice.Content);

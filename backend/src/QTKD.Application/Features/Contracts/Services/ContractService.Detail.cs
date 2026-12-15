@@ -183,6 +183,8 @@ public partial class ContractService
                     ["label"] = s.Label,
                     ["assigneeId"] = s.AssigneeId?.ToString(),
                     ["assigneeName"] = s.AssigneeName,
+                    ["assigneeRole"] = Enum.TryParse<QTKD.Domain.Identity.UserRole>(s.AssigneeRole, out var role)
+                        && QTKD.Application.Features.Identity.IdentityCodes.RoleCodes.TryGetValue(role, out var roleCode) ? roleCode : null,
                     ["assignedAt"] = Time(s.AssignedAt),
                     ["acceptedAt"] = Time(s.AcceptedAt),
                     ["state"] = state,

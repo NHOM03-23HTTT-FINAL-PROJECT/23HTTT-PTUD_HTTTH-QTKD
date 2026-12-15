@@ -42,6 +42,7 @@ public sealed record ReviewRequest(Guid RoundId, Guid StepId, int ViewedVersion,
 public sealed record DecisionRequest(Guid RoundId, Guid StepId, int ViewedVersion, string Step,
     string Decision, string Comment);
 public sealed record ReviewOutcome(ReviewDocument Document, string? PendingTask = null);
+public sealed record SignApprovalLink(string Url);
 public sealed record ReviewCommand(Guid DocumentId, ReviewActor Actor, ReviewRequest Expected,
     string Action, string? Comment, string IdempotencyKey);
 
@@ -82,6 +83,8 @@ public interface IApprovalTransaction
     Guid OwnerId { get; }
     Task AssertActor(ReviewActor actor, CancellationToken ct);
     Task<IReadOnlyList<Guid>> AssignmentManagers(string step, CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>([]);
+    /// <summary>The active Board member of the role who receives a Board stage; null when there is none.</summary>
+    Task<Guid?> BoardApprover(QTKD.Domain.Identity.UserRole role, CancellationToken ct) => Task.FromResult<Guid?>(null);
     Task<ApprovalReceipt?> Receipt(Guid actorId, string key, CancellationToken ct);
     Task Save(ReviewCommand command, ReviewDocument next, string fingerprint, IReadOnlyList<ApprovalMessage> messages, CancellationToken ct);
 }

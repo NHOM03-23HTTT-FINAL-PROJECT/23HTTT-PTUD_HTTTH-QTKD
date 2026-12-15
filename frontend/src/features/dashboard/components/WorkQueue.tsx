@@ -72,8 +72,6 @@ const ACTION_LABEL: Record<WorkTaskAction, string> = {
   'board-approve': 'Phê duyệt',
   'board-sign': 'Ký',
   'pay-company-sign': 'Ký',
-  'board-assign': 'Phân công',
-  'board-self-assign': 'Tự nhận',
 };
 
 type RecordRef = Pick<WorkTask, 'recordType' | 'code' | 'ref'>;
@@ -105,8 +103,7 @@ export function actionPath(action: WorkTaskAction, task: RecordRef): string | nu
     case 'price-create': return ROUTES.priceListCreate;
     case 'area-update': return ROUTES.areaEdit(task.code);
     case 'assign': return ROUTES.areaAssignStaff;
-    case 'legal-assign':
-    case 'board-assign': return ROUTES.approvalAssignments;
+    case 'legal-assign': return ROUTES.approvalAssignments;
     case 'board-accept':
     case 'board-approve': return approvalReviewPath(task.ref ?? '', 'board');
     case 'board-sign': return ROUTES.signingInbox;

@@ -29,6 +29,11 @@ public sealed class ContractApprovalsController(ContractApprovalService approval
     public async Task<ReviewOutcome> Decide(Guid id, DecisionRequest request, CancellationToken ct) =>
         await approvals.Decide((await actor.Get(ct)).Id, id, request, IdempotencyKey, ct);
 
+    [HttpPost("contracts/{id:guid}/sign-approval")]
+    [RequireCsrf]
+    public async Task<SignApprovalLink> SignApproval(Guid id, ReviewRequest request, CancellationToken ct) =>
+        await approvals.SignApproval((await actor.Get(ct)).Id, id, request, IdempotencyKey, ct);
+
     [HttpPost("contracts/{id:guid}/handoff")]
     [RequireCsrf]
     public async Task<ReviewOutcome> Handoff(Guid id, ReviewRequest request, CancellationToken ct) =>

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Pricing;
+using QTKD.Application.Features.Workflows;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Notifications;
 using QTKD.Domain.Identity;
@@ -145,7 +146,7 @@ public partial class ContractRepository
             ["workflow"] = new JsonObject
             {
                 ["version"] = 1,
-                ["stages"] = new JsonArray("SalesManager", "LegalStaff", "BoardMember")
+                ["stages"] = new JsonArray(BoardApprovalPolicy.ReviewStages(contract.ContractValue).Select(s => (JsonNode)s).ToArray())
             }
         };
         if (contract.DocumentType is ContractDocumentType.Contract or ContractDocumentType.Appendix)
@@ -163,11 +164,12 @@ public partial class ContractRepository
             RecordSnapshot = snapshot.ToJsonString()
         });
 
-        // The approval module requires all three steps; legal and board wait for assignment.
+        // Legal waits for assignment; each Board stage gets its approver when the step before it is approved.
         db.AddRange(
             new ApprovalStep { RoundId = roundId, StepName = "Rà soát kinh doanh", StepOrder = 1, AssigneeId = reviewerId, AssignedAt = DateTime.UtcNow, StepStatus = ApprovalStepStatus.Pending },
-            new ApprovalStep { RoundId = roundId, StepName = "Rà soát pháp lý", StepOrder = 2, StepStatus = ApprovalStepStatus.NotStarted },
-            new ApprovalStep { RoundId = roundId, StepName = "Phê duyệt", StepOrder = 3, StepStatus = ApprovalStepStatus.NotStarted });
+            new ApprovalStep { RoundId = roundId, StepName = "Rà soát pháp lý", StepOrder = 2, StepStatus = ApprovalStepStatus.NotStarted });
+        db.AddRange(BoardApprovalPolicy.ResolveStages(contract.ContractValue).Select((_, i) => new ApprovalStep
+            { RoundId = roundId, StepName = "Phê duyệt", StepOrder = 3 + i, StepStatus = ApprovalStepStatus.NotStarted }));
         await db.SaveChangesAsync(ct);
         return no;
     }

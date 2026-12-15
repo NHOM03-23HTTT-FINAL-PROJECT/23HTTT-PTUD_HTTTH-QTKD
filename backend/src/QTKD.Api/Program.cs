@@ -169,6 +169,7 @@ builder.Services.AddScoped<EffectiveContractService>();
 builder.Services.AddScoped<BillingDossierService>();
 builder.Services.AddScoped<ContractVolumeService>();
 builder.Services.AddScoped<SigningService>();
+builder.Services.AddScoped<IBoardSignApproval, BoardSignApproval>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentWorkflowService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentSigningService>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Signing").Get<SigningOptions>() ?? new SigningOptions());

@@ -62,7 +62,6 @@ public sealed class ContractApprovalApiTests : IDisposable
     [InlineData("legal", "approve")]
     [InlineData("legal", "revision")]
     [InlineData("legal", "reject")]
-    [InlineData("board", "approve")]
     [InlineData("board", "revision")]
     [InlineData("board", "reject")]
     public async Task Valid_decision_delegates_to_engine_with_server_actor_and_exact_snapshot(string step, string action)
@@ -133,6 +132,13 @@ public sealed class ContractApprovalApiTests : IDisposable
         Assert.Empty(engine.Commands);
     }
     [Fact]
+    public async Task Last_board_step_of_a_contract_is_approved_only_by_signing()
+    {
+        using var client = await Setup("board");
+        await AssertError(await client.PostAsJsonAsync($"/api/v1/approvals/contracts/{document.Id}/decisions", Decision("board")), 409, "SIGN_APPROVAL_REQUIRED");
+        Assert.Empty(engine.Commands);
+    }
+    [Fact]
     public async Task Only_sales_can_accept_a_submitted_current_step()
     {
         using var client = await Setup();
@@ -172,7 +178,7 @@ public sealed class ContractApprovalApiTests : IDisposable
     {
         using var client = await Setup("board");
         engine.Failure = new ReviewFailure(409, "STEP_DONE");
-        await AssertError(await client.PostAsJsonAsync($"/api/v1/approvals/contracts/{document.Id}/decisions", Decision("board")), 409, "STEP_DONE");
+        await AssertError(await client.PostAsJsonAsync($"/api/v1/approvals/contracts/{document.Id}/decisions", Decision("board", "reject")), 409, "STEP_DONE");
         engine.Document = document with { Status = "approved", RoundResult = "completed", PendingTask = "Notification pending" };
         var response = await client.PostAsJsonAsync($"/api/v1/approvals/contracts/{document.Id}/pending-task/retry?step=board", new { });
         response.EnsureSuccessStatusCode();

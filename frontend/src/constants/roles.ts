@@ -153,7 +153,7 @@ export const ROLES: Record<RoleCode, Role> = {
   },
   GD: {
     code: 'GD',
-    name: 'Giám đốc',
+    name: 'Phó Giám đốc',
     department: 'BGD',
     permissions: ['contracts.view', 'payments.view', 'payments.cancel-approve', 'approvals.track', 'approvals.approve', 'areas.view'],
   },
@@ -161,7 +161,7 @@ export const ROLES: Record<RoleCode, Role> = {
     code: 'TGD',
     name: 'Tổng Giám đốc',
     department: 'BGD',
-    // Giao diện như thành viên Ban Giám đốc, thêm tab "Phân công người duyệt" (SYS-CTR-10).
+    // approvals.assign is kept for assigning payment approvers.
     permissions: ['contracts.view', 'payments.view', 'payments.cancel-approve', 'approvals.track', 'approvals.approve', 'approvals.assign', 'areas.view'],
   },
   QTHT: {

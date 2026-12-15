@@ -1,23 +1,26 @@
 using QTKD.Application.Features.ContractApprovals;
 using QTKD.Application.Features.Workflows;
+using QTKD.Domain.Identity;
 using Xunit;
 
 namespace QTKD.IntegrationTests;
 
 public sealed class WorkflowEngineTests
 {
-    internal static ReviewDocument Submitted()
+    /// <summary>Board stages get their approver when the step before them is approved.</summary>
+    internal static ReviewDocument Submitted(decimal value = 1500)
     {
-        var keys = new[] { "sales", "legal", "board" };
-        return new(Guid.NewGuid(), "Workflow contract", "Customer", "Owner", "KD", 1500, "submitted", 3,
+        string[] keys = ["sales", "legal", .. BoardApprovalPolicy.ResolveStages(value).Select(_ => "board")];
+        return new(Guid.NewGuid(), "Workflow contract", "Customer", "Owner", "KD", value, "submitted", 3,
             Guid.NewGuid(), 1, 3, "in-progress", DateTime.UtcNow,
-            keys.Select((key, i) => new ReviewStep(Guid.NewGuid(), key, i + 1, Guid.NewGuid(), key,
+            keys.Select((key, i) => new ReviewStep(Guid.NewGuid(), key, i + 1, key == "board" ? null : Guid.NewGuid(), key,
                 i == 0 ? "pending-accept" : "waiting", null, null, null, null, key == "legal")).ToArray(), "Terms", "Payment", []);
     }
     internal static ReviewCommand Command(ReviewDocument d, string step, string action, string? key = null)
     {
-        var task = d.Steps.Single(s => s.Key == step);
-        return new(d.Id, new(task.AssigneeId!.Value, step switch { "sales" => "TP_KD", "legal" => "NV_PC", _ => "GD" }, step switch { "legal" => "PC", "board" => "BGD", _ => "KD" }, ContractApprovalService.Permission(step)),
+        var steps = d.Steps.Where(s => s.Key == step).OrderBy(s => s.Order).ToArray();
+        var task = steps.FirstOrDefault(s => s.State != "done") ?? steps[^1];
+        return new(d.Id, new(task.AssigneeId ?? Guid.Empty, step switch { "sales" => "TP_KD", "legal" => "NV_PC", _ => "GD" }, step switch { "legal" => "PC", "board" => "BGD", _ => "KD" }, ContractApprovalService.Permission(step)),
             new(d.RoundId, task.Id, d.Version, step), action, action is "accept" or "handoff" ? null : "Mandatory review conclusion", key ?? Guid.NewGuid().ToString());
     }
     private static ContractApprovalEngine Engine(MemoryApprovalStore store) => new(store, new(), TimeProvider.System);
@@ -32,14 +35,33 @@ public sealed class WorkflowEngineTests
         Assert.Equal("under-review", store.Document.Status);
         await engine.Execute(Command(store.Document, "legal", "accept"), default);
         await engine.Execute(Command(store.Document, "legal", "approve"), default);
-        Assert.Equal("pending-accept", store.Document.Steps[2].State);
-        var error = await Assert.ThrowsAsync<ReviewFailure>(() => engine.Execute(Command(store.Document, "board", "approve"), default));
-        Assert.Equal("STEP_NOT_READY", error.Code);
-        await engine.Execute(Command(store.Document, "board", "accept"), default);
+        // The Board stage is given straight to the Deputy Director and needs no separate acceptance.
+        Assert.Equal(("reviewing", store.Approvers[UserRole.BoardMember]), (store.Document.Steps[2].State, store.Document.Steps[2].AssigneeId));
         await engine.Execute(Command(store.Document, "board", "approve"), default);
         Assert.Equal("approved", store.Document.Status); Assert.Equal("completed", store.Document.RoundResult);
         Assert.All(store.Document.Steps, s => { Assert.Equal("approve", s.Decision); Assert.Equal(3, s.ReviewedVersion); Assert.NotNull(s.DecidedAt); });
-        Assert.Equal(6, store.Audit.Count); Assert.NotEmpty(store.Messages);
+        Assert.Equal(5, store.Audit.Count); Assert.NotEmpty(store.Messages);
+    }
+
+    [Theory]
+    [InlineData(1_999_999_999, 1)]
+    [InlineData(2_000_000_000, 2)]
+    [InlineData(5_000_000_000, 2)]
+    public async Task High_value_documents_go_to_the_deputy_then_the_general_director(long value, int boardSteps)
+    {
+        var store = new MemoryApprovalStore(Submitted(value)); var engine = Engine(store);
+        Assert.Equal(boardSteps, store.Document.Steps.Count(s => s.Key == "board"));
+        foreach (var (step, action) in new[] { ("sales", "accept"), ("sales", "approve"), ("legal", "accept"), ("legal", "approve") })
+            await engine.Execute(Command(store.Document, step, action), default);
+        Assert.Equal(store.Approvers[UserRole.BoardMember], store.Document.Steps[2].AssigneeId);
+        await engine.Execute(Command(store.Document, "board", "approve"), default);
+        if (boardSteps == 2)
+        {
+            Assert.Equal(("under-review", "reviewing"), (store.Document.Status, store.Document.Steps[3].State));
+            Assert.Equal(store.Approvers[UserRole.BoardChair], store.Document.Steps[3].AssigneeId);
+            await engine.Execute(Command(store.Document, "board", "approve"), default);
+        }
+        Assert.Equal(("approved", "completed"), (store.Document.Status, store.Document.RoundResult));
     }
     [Theory]
     [InlineData("sales", "revision", "revision-requested")]
@@ -56,8 +78,7 @@ public sealed class WorkflowEngineTests
         if (step == "board")
         {
             await engine.Execute(Command(store.Document, "legal", "accept"), default);
-        await engine.Execute(Command(store.Document, "legal", "approve"), default);
-            await engine.Execute(Command(store.Document, "board", "accept"), default);
+            await engine.Execute(Command(store.Document, "legal", "approve"), default);
         }
         if (step == "legal") await engine.Execute(Command(store.Document, "legal", "accept"), default);
         await engine.Execute(Command(store.Document, step, action), default);
@@ -95,30 +116,31 @@ public sealed class WorkflowEngineTests
         Assert.Equal(before, store.Document); Assert.Single(store.Audit); Assert.Empty(store.Messages);
     }
     [Fact]
-    public async Task Missing_board_assignee_retains_legal_conclusion_and_never_skips_to_approved()
+    public async Task No_active_board_member_refuses_the_legal_approval_and_changes_nothing()
     {
-        var initial = Submitted(); initial = initial with { Steps = [initial.Steps[0], initial.Steps[1], initial.Steps[2] with { AssigneeId = null, AssigneeName = null }] };
-        var store = new MemoryApprovalStore(initial); var engine = Engine(store);
+        var store = new MemoryApprovalStore(Submitted()); var engine = Engine(store);
         await engine.Execute(Command(store.Document, "sales", "accept"), default);
         await engine.Execute(Command(store.Document, "sales", "approve"), default);
         await engine.Execute(Command(store.Document, "legal", "accept"), default);
-        await engine.Execute(Command(store.Document, "legal", "approve"), default);
-        Assert.Equal("approve", store.Document.Steps[1].Decision); Assert.Equal("unassigned", store.Document.Steps[2].State);
-        Assert.Equal("under-review", store.Document.Status); Assert.Equal("in-progress", store.Document.RoundResult);
+        store.Approvers.Remove(UserRole.BoardMember);
+        var before = store.Document;
+        var error = await Assert.ThrowsAsync<ReviewFailure>(() => engine.Execute(Command(store.Document, "legal", "approve"), default));
+        Assert.Equal(("NO_BOARD_APPROVER", 409), (error.Code, error.Status));
+        Assert.Equal(before, store.Document); Assert.Equal(3, store.Audit.Count);
     }
     [Fact]
     public async Task Notification_retry_failure_does_not_undo_approved_contract_or_repeat_decisions()
     {
         var store = new MemoryApprovalStore(Submitted()); var engine = Engine(store);
-        foreach (var (step, action) in new[] { ("sales", "accept"), ("sales", "approve"), ("legal", "accept"), ("legal", "approve"), ("board", "accept"), ("board", "approve") })
+        foreach (var (step, action) in new[] { ("sales", "accept"), ("sales", "approve"), ("legal", "accept"), ("legal", "approve"), ("board", "approve") })
             await engine.Execute(Command(store.Document, step, action), default);
         var actor = Command(store.Document, "board", "approve").Actor;
         store.FailDelivery = true;
         await Assert.ThrowsAsync<IOException>(() => engine.RetryPending(store.Document.Id, actor, "retry", default));
-        Assert.Equal("approved", store.Document.Status); Assert.Equal(6, store.Audit.Count); Assert.NotEmpty(store.Messages);
+        Assert.Equal("approved", store.Document.Status); Assert.Equal(5, store.Audit.Count); Assert.NotEmpty(store.Messages);
         store.FailDelivery = false;
         await engine.RetryPending(store.Document.Id, actor, "retry", default);
-        Assert.Equal("approved", store.Document.Status); Assert.Equal(6, store.Audit.Count); Assert.Empty(store.Messages);
+        Assert.Equal("approved", store.Document.Status); Assert.Equal(5, store.Audit.Count); Assert.Empty(store.Messages);
     }
     [Fact]
     public async Task Combined_legal_approval_failure_leaves_conclusion_next_step_and_messages_unchanged()
@@ -132,7 +154,7 @@ public sealed class WorkflowEngineTests
         store.FailSave = false;
         var command = Command(store.Document, "legal", "approve", "combined");
         await engine.Execute(command, default); await engine.Execute(command, default);
-        Assert.Equal("pending-accept", store.Document.Steps[2].State); Assert.Equal(4, store.Audit.Count);
+        Assert.Equal("reviewing", store.Document.Steps[2].State); Assert.Equal(4, store.Audit.Count);
     }
 
     [Theory]
@@ -182,6 +204,7 @@ internal sealed class MemoryApprovalStore(ReviewDocument initial) : IApprovalSto
     public List<ApprovalMessage> Messages = [];
     public Dictionary<(Guid, string), ApprovalReceipt> Receipts = [];
     public bool FailSave, FailDelivery;
+    public Dictionary<UserRole, Guid> Approvers = new() { [UserRole.BoardMember] = Guid.NewGuid(), [UserRole.BoardChair] = Guid.NewGuid() };
     public Task<IReadOnlyList<ReviewDocument>> Inbox(ReviewActor actor, string step, bool done, CancellationToken ct) => Task.FromResult<IReadOnlyList<ReviewDocument>>([Document]);
     public Task<ReviewDocument?> Read(Guid id, CancellationToken ct) => Task.FromResult<ReviewDocument?>(Document.Id == id ? Document : null);
     public async Task<T> Locked<T>(Guid id, Func<IApprovalTransaction, Task<T>> action, CancellationToken ct)
@@ -213,6 +236,8 @@ internal sealed class MemoryApprovalStore(ReviewDocument initial) : IApprovalSto
         public ReviewDocument? Saved; public ReviewCommand? Command; public string? Fingerprint;
         public IReadOnlyList<ApprovalMessage> Messages = [];
         public Task AssertActor(ReviewActor actor, CancellationToken ct) => Task.CompletedTask;
+        public Task<Guid?> BoardApprover(UserRole role, CancellationToken ct) =>
+            Task.FromResult(store.Approvers.TryGetValue(role, out var id) ? id : (Guid?)null);
         public Task<ApprovalReceipt?> Receipt(Guid actorId, string key, CancellationToken ct) => Task.FromResult(store.Receipts.GetValueOrDefault((actorId, key)));
         public Task Save(ReviewCommand command, ReviewDocument next, string fingerprint, IReadOnlyList<ApprovalMessage> messages, CancellationToken ct)
         { Saved = next; Command = command; Fingerprint = fingerprint; Messages = messages; return Task.CompletedTask; }

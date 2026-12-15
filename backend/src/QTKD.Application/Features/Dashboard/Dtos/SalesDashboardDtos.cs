@@ -62,7 +62,7 @@ public sealed record LegalConclusionHistoryItem(string Code, string DocumentType
 public sealed record LegalDashboard(DateTime GeneratedAt, LegalCounts Counts, IReadOnlyList<WorkTaskItem> Tasks, IReadOnlyList<WorkWaitingItem> Waiting,
     IReadOnlyList<LegalPendingDocument> PendingDocuments, IReadOnlyList<LegalConclusion> Conclusions);
 
-public sealed record BoardCounts(int PendingAssign, int ToSign, int PendingAccept, int Reviewing, int ApprovedThisMonth, int NegativeThisMonth);
+public sealed record BoardCounts(int ToSign, int PendingAccept, int Reviewing, int ApprovedThisMonth, int NegativeThisMonth);
 
 public sealed record BoardPendingContract(Guid Id, string Code, string Customer, decimal Value, string? LegalDecision, string? LegalNote, bool Reviewing);
 
@@ -74,8 +74,6 @@ public sealed record BoardResultHistoryItem(string RecordType, string RecordLabe
 
 public sealed record BoardDashboard(DateTime GeneratedAt, BoardCounts Counts, IReadOnlyList<WorkTaskItem> Tasks, IReadOnlyList<WorkWaitingItem> Waiting,
     IReadOnlyList<BoardPendingContract> PendingContracts, IReadOnlyList<BoardResult> Results, SalesProgress? Progress,
-    IReadOnlyList<BoardUnassigned> Unassigned, IReadOnlyList<BoardOverview> Overview);
-
-public sealed record BoardUnassigned(Guid Id, string Code, string Customer, string RecordType, string RecordLabel, decimal Value, DateTime Since);
+    IReadOnlyList<BoardOverview> Overview);
 
 public sealed record BoardOverview(string Group, string Key, int Count);

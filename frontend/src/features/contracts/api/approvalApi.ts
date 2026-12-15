@@ -74,6 +74,10 @@ export const approvalApi = {
   handoff: (id: string, request: ReviewRequest, key: string) => write<ReviewOutcome>(`${path(id)}/handoff`, request, key),
   decide: (id: string, request: ReviewRequest & { decision: ApprovalDecision; comment: string }, key: string) =>
     write<ReviewOutcome>(`${path(id)}/decisions`, request, key),
+  /** Opens the company signing page; the approval is recorded when the Board signs there. */
+  signApproval: (id: string, request: ReviewRequest, key: string) => apiRequest<{ url: string }>(`${path(id)}/sign-approval`, {
+    method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(request),
+  }),
   retry: (id: string, step: ApprovalStepKey, key: string) => write<ReviewOutcome>(`${path(id)}/pending-task/retry?step=${step}`, {}, key),
   coordinations: (id: string, signal?: AbortSignal) => apiRequest<ReviewCoordination[]>(`${path(id)}/coordination`, { signal, cache: 'no-store' }),
   coordinationInbox: (signal?: AbortSignal) => apiRequest<ReviewCoordination[]>('/approvals/coordination-inbox', { signal, cache: 'no-store' }),

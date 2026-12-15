@@ -375,6 +375,12 @@ public sealed class PaymentApprovalServiceTests
         Assert.True(stages[^1].RequiresSignature);
     }
 
+    [Theory]
+    [InlineData(1_999_999_999, new[] { "SalesManager", "LegalStaff", "BoardMember" })]
+    [InlineData(2_000_000_000, new[] { "SalesManager", "LegalStaff", "BoardMember", "BoardChair" })]
+    public void Contract_review_goes_to_the_deputy_then_the_general_director_from_two_billion(decimal value, string[] expected)
+        => Assert.Equal(expected, BoardApprovalPolicy.ReviewStages(value));
+
     [Fact]
     public async Task Chief_accountant_under_2B_uses_one_step_deputy_sign_route_and_ignores_missing_chair()
     {

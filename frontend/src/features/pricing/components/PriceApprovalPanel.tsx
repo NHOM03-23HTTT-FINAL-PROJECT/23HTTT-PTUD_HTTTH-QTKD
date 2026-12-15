@@ -85,7 +85,7 @@ function approvalRecord(price: { id: string; code: string }, data: Progress): Ap
       id: round.id, no: round.no, submittedById: '', submittedByName: round.submittedByName, submittedAt: round.submittedAt,
       contractVersion: round.version, result: ROUND_RESULT[round.result] ?? 'withdrawn', endReason: round.endReason, log: [], coordinations: [],
       steps: round.steps.map(step => ({
-        id: step.id, key: STEP_KEYS[step.order - 1] ?? 'sales', label: step.name, assigneeId: step.assigneeId ?? undefined,
+        id: step.id, key: STEP_KEYS[Math.min(step.order, STEP_KEYS.length) - 1], label: step.name, assigneeId: step.assigneeId ?? undefined,
         assigneeName: step.assigneeName ?? undefined, state: priceStep(step, round).state as ApprovalStepState,
         decision: step.decision ? DECISION[step.decision] : undefined, decidedAt: step.decidedAt ?? undefined, comment: step.comment ?? undefined,
         reviewedVersion: step.status === 'Completed' ? round.version : undefined,
@@ -323,7 +323,7 @@ function RoundSteps({ round, history }: { round: Round; history?: boolean }) {
     const item = priceStep(step, round);
     return {
       ...item,
-      meta: item.meta || (!step.assigneeId && round.result === 'Running' ? 'Chờ phân công' : undefined),
+      meta: item.meta || (!step.assigneeId && round.result === 'Running' && step.order < 3 ? 'Chờ phân công' : undefined),
       comment: history ? step.comment || undefined : undefined,
     };
   })} />;

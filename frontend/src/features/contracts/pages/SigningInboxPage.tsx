@@ -25,7 +25,8 @@ const REFRESH_INTERVAL_MS = 20000;
 const SESSION_REASONS: SignOutReason[] = ['expired', 'password-changed', 'locked', 'disabled', 'permissions-changed'];
 
 function readyToSign(row: SigningInboxItem) {
-  return row.canSign && (row.documentType === 'payment' || !!row.customerSignedAt) && row.sessionStatus === 'Signing' && Date.parse(row.expiresAt) > Date.now();
+  return row.canSign && (row.documentType === 'payment' ? row.sessionStatus === 'Signing' : ['PendingSend', 'Signing'].includes(row.sessionStatus))
+    && Date.parse(row.expiresAt) > Date.now();
 }
 
 function inboxPath(row: SigningInboxItem) {
@@ -37,7 +38,6 @@ function inboxPath(row: SigningInboxItem) {
 function waitingBadge(row: SigningInboxItem) {
   if (!['PendingSend', 'Signing'].includes(row.sessionStatus)) return SIGNING_BADGES[row.sessionStatus];
   if (Date.parse(row.expiresAt) <= Date.now()) return { label: 'Hết hạn ký', tone: 'danger' as const };
-  if (row.documentType !== 'payment' && !row.customerSignedAt) return { label: 'Chờ khách hàng', tone: 'warning' as const };
   return { label: readyToSign(row) ? 'Chờ bạn ký' : 'Chưa thể ký', tone: 'info' as const };
 }
 
