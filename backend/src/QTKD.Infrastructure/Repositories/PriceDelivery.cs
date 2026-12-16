@@ -35,12 +35,9 @@ public sealed partial class PriceRepository
         if (party == "accounting")
         {
             var eventKey = $"price:official:{row.Id}:{document.Version}";
-            body += "\n" + string.Join("\n", document.Lines.Select(l =>
-                $"{l.ServiceName} · {l.AreaName ?? "Toàn hợp đồng"} · {l.UnitPrice:#,##0.##} / {l.Unit} · VAT {l.TaxRate:0.##}%"));
-            entry.Body = body;
             var count = await db.Database.SqlQuery<int>($"SELECT qtkd.price_accounting_notice({row.Id},{eventKey},{body}) AS \"Value\"").SingleAsync(ct);
             entry.Recipient = "KTOAN"; entry.Channel = "Internal";
-            entry.Payload = JsonSerializer.Serialize(new { document.Code, document.Version, document.Lines });
+            entry.Payload = JsonSerializer.Serialize(new { document.Code, document.Version });
             if (count == 0)
             {
                 entry.State = "Failed";
