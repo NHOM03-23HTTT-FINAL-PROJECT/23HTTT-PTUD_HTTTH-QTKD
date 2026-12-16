@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using QTKD.Application.Features.Workflows;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Identity;
@@ -42,6 +43,33 @@ public static class PaymentSigningHtml
             {CompanySignature(preview.CompanySignatureCanvas)}
             <p>Đại diện khách hàng: {Text(preview.CustomerSigner)} · Chờ ký</p>
             """);
+    }
+
+    public static string RenderApprovalDocument(PaymentDetail payment, PaymentApprovalRoundView round)
+    {
+        static JsonElement Field(JsonElement input, string key) =>
+            input.ValueKind == JsonValueKind.Object && input.TryGetProperty(key, out var value) ? value : default;
+        static string StringField(JsonElement input, string key)
+        {
+            var field = Field(input, key);
+            return field.ValueKind == JsonValueKind.String ? field.GetString() ?? "" : "";
+        }
+        static Guid IdField(JsonElement input, string key) =>
+            Guid.TryParse(StringField(input, key), out var id) ? id : Guid.Empty;
+
+        var snapshot = round.Snapshot ?? default;
+        var customer = Field(snapshot, "customer");
+        var price = Field(snapshot, "priceList");
+        var version = Field(price, "versionNo");
+        var lines = payment.Lines.Select(line => new PaymentLine(line.LineId, line.ServiceName, line.AreaCode,
+            line.Unit, line.Quantity, line.UnitPrice, line.Amount, line.TaxRate)).ToArray();
+        var document = new PaymentSigningDocument(round.Id, round.RecordVersion, payment.Id, payment.Code,
+            payment.ContractCode, payment.BillingPeriod, payment.CustomerName, payment.Source.TaxCode,
+            StringField(customer, "address"), StringField(customer, "representative"), IdField(price, "priceListId"),
+            version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var priceVersion) ? priceVersion : 0,
+            IdField(Field(snapshot, "volume"), "volumePeriodId"), payment.Source.VolumeRevision,
+            payment.Subtotal, payment.TaxAmount, payment.TotalAmount, lines);
+        return DocumentContent(document, payment.Source.PriceList, "");
     }
 
     public static string Message(string title, string message) =>

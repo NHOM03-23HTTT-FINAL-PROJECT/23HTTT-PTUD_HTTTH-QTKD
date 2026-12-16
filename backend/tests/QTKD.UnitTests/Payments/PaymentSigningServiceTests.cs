@@ -38,7 +38,7 @@ public sealed class PaymentSigningServiceTests
         var token = repository.Invitation!.Body;
         repository.Invitation.Body = $"Vui lòng mở liên kết:\n{PaymentPublicLinks.Invitation(options, session, token)}\n";
         options.PublicBaseUrl = "https://new.example.test/gateway";
-        var expectedUrl = $"https://new.example.test/gateway/api/v1/payment-signing/public/{session:D}/{token}";
+        var expectedUrl = $"https://new.example.test/gateway/{PaymentPublicLinks.CustomerPath(session, token)}";
         (string Recipient, string Subject, string Plain, string Html)? email = null;
         await service.Deliver(session, (recipient, subject, plain, html, _) =>
         {
@@ -52,7 +52,7 @@ public sealed class PaymentSigningServiceTests
         Assert.Contains(repository.Document.Code, sent.Subject);
         Assert.Contains(expectedUrl, sent.Plain.Split('\n'));
         Assert.Contains($"href=\"{expectedUrl}\"", sent.Html);
-        Assert.Contains(expectedUrl + "</p>", sent.Html);
+        Assert.DoesNotContain(expectedUrl + "</p>", sent.Html);
         Assert.Contains(repository.Document.Contract, sent.Html);
         Assert.Contains("Hạn mở liên kết", System.Net.WebUtility.HtmlDecode(sent.Html));
         Assert.Contains("Tổng tiền thanh toán", System.Net.WebUtility.HtmlDecode(sent.Html));

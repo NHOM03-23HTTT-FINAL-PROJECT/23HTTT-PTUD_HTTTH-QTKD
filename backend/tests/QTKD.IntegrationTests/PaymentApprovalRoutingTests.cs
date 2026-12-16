@@ -478,11 +478,26 @@ public sealed class PaymentApprovalRoutingTests : IDisposable
             Assert.Equal(boardMemberLowId, onlyR2.AssigneeId);
         }
 
-        using var allowedForm = await pgd.GetAsync($"/api/v1/payments/{codeLow}/approval-whiteboard");
+        HttpRequestMessage OpenSigning()
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/{codeLow}/sign-approval")
+            {
+                Content = JsonContent.Create(new { roundId = round2Id, stepId = r2StepId, baseVersion = 2, comment = "PGĐ ký duyệt" })
+            };
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            return request;
+        }
+        using var allowedForm = await pgd.SendAsync(OpenSigning());
         Assert.Equal(HttpStatusCode.OK, allowedForm.StatusCode);
-        var form = await allowedForm.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Contains("<canvas", form.GetProperty("html").GetString());
-        using var wrongForm = await tgd.GetAsync($"/api/v1/payments/{codeLow}/approval-whiteboard");
+        var signPath = (await allowedForm.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!;
+        using var signingPage = await init.GetAsync(signPath);
+        Assert.Equal(HttpStatusCode.OK, signingPage.StatusCode);
+        var signingHtml = await signingPage.Content.ReadAsStringAsync();
+        Assert.Contains("<canvas", signingHtml);
+        Assert.Contains(codeLow, signingHtml);
+        Assert.Contains("Tổng tiền thanh toán", signingHtml);
+        Assert.DoesNotContain("postMessage", signingHtml);
+        using var wrongForm = await tgd.SendAsync(OpenSigning());
         Assert.Equal(HttpStatusCode.Conflict, wrongForm.StatusCode);
 
         using var unsignedDecision = await pgd.SendAsync(DecideMessage(codeLow, round2Id, r2StepId, 2,
@@ -491,7 +506,12 @@ public sealed class PaymentApprovalRoutingTests : IDisposable
         Assert.Equal("PAYMENT_BOARD_SIGNATURE_REQUIRED",
             (await unsignedDecision.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
 
-        using var approveLowRes = await pgd.SendAsync(DecideMessage(codeLow, round2Id, r2StepId, 2, "approve", "PGĐ ký duyệt", null, Guid.NewGuid().ToString(), Canvas));
+        using var companySign = new HttpRequestMessage(HttpMethod.Post, signPath + "/sign")
+        {
+            Content = JsonContent.Create(new { canvas = Canvas })
+        };
+        companySign.Headers.Add("X-QTKD-Signing", "1");
+        using var approveLowRes = await init.SendAsync(companySign);
         Assert.Equal(HttpStatusCode.OK, approveLowRes.StatusCode);
         Assert.Equal("Approved", (await approveLowRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statement").GetProperty("status").GetString());
 
@@ -513,7 +533,7 @@ public sealed class PaymentApprovalRoutingTests : IDisposable
             var invite = await db.Set<MailOutbox>().SingleAsync(m => m.SigningSessionId == signing.Id);
             Assert.Equal("Pending", invite.State);
             Assert.Equal("board-approval@example.invalid", invite.Recipient);
-            invitationPath = $"/{PaymentPublicLinks.SigningRoute}/public/{signing.Id:D}/{invite.Body}";
+            invitationPath = "/" + PaymentPublicLinks.CustomerPath(signing.Id, invite.Body);
             var service = scope.ServiceProvider.GetRequiredService<PaymentSigningService>();
             var hasSigningLink = false;
             await service.Deliver(signing.Id, (_, subject, _, html, _) =>

@@ -1,18 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/button/Button';
-import { Alert } from '@/components/feedback/Alert';
+import { PaymentAlert as Alert } from '@/features/payments/components/PaymentFeedback';
 import { Dialog } from '@/components/feedback/Dialog';
-import { useToast } from '@/components/feedback/Toast';
+import { usePaymentToast as useToast } from '@/features/payments/components/PaymentFeedback';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { ApprovalProgressCard } from '@/components/feedback/ApprovalProgressCard';
 import { ApiError } from '@/features/contracts/api/contractHttp';
-import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatDateTime } from '@/utils/format';
 import { newPaymentIdempotencyKey, paymentsApi } from '../api/paymentsApi';
 import type { PaymentApprovalRoundView, PaymentApprovalStepView, PaymentDetail } from '../types/payment';
 import { PAYMENT_DECISION_LABEL, PAYMENT_STEP_BADGE, paymentError, paymentStepDepartment, SUBMIT_ROUTE_BLOCKER_CODES } from '../utils/paymentFormat';
 import { PaymentCard } from './PaymentParts';
-import { RequestState } from './WorkflowUi';
 
 type PaymentApprovalAlertsProps = {
   statement: PaymentDetail;
@@ -255,45 +253,6 @@ type PaymentDecisionCardProps = {
  * SYS-PAY-05 · Thẻ ra quyết định bước hiện tại & 2 hộp thoại Yêu cầu chỉnh sửa (05.4 / A7.1) và Từ chối (05.8 / A7.2, E8.1).
  * Chỉ hiển thị cho đúng người được phân công ở bước hiện tại (APR-01).
  */
-function PaymentBoardSignatureDialog({ code, busy, error, onClose, onConfirm }: {
-  code: string;
-  busy: boolean;
-  error: string;
-  onClose: () => void;
-  onConfirm: (canvas: string) => Promise<boolean>;
-}) {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const saving = useRef(false);
-  const request = useOutputRequest((signal) => paymentsApi.approvalWhiteboard(code, signal), code, paymentError);
-
-  useEffect(() => {
-    async function receive(event: MessageEvent) {
-      const target = frame.current?.contentWindow;
-      if (!target || event.source !== target || event.data?.type !== 'payment-board-sign' ||
-        typeof event.data.canvas !== 'string' || saving.current) return;
-
-      saving.current = true;
-      try {
-        const ok = await onConfirm(event.data.canvas);
-        target.postMessage({ type: 'payment-board-sign-result', ok }, '*');
-      } finally {
-        saving.current = false;
-      }
-    }
-
-    window.addEventListener('message', receive);
-    return () => window.removeEventListener('message', receive);
-  }, [onConfirm]);
-
-  return <Dialog title={`Ký duyệt bảng thanh toán ${code}`} width={760} onClose={() => { if (!busy) onClose(); }}
-    actions={<Button variant="secondary" disabled={busy} onClick={onClose}>Đóng</Button>}>
-    <RequestState {...request} />
-    {request.result && <iframe ref={frame} srcDoc={request.result.html} sandbox="allow-scripts"
-      title="Bảng trắng ký duyệt" style={{ width: '100%', height: 'min(480px, 62vh)', border: 0 }} />}
-    {error && <Alert title="Không thể ký duyệt" tone="danger">{error}</Alert>}
-  </Dialog>;
-}
-
 export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentDecisionCardProps) {
   const { showToast } = useToast();
   const approval = statement.approval;
@@ -304,7 +263,8 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
   const [stepChanged, setStepChanged] = useState(false);
 
   // Dialog mode: 'revision' (05.4) | 'reject' (05.8) | null
-  const [dialogMode, setDialogMode] = useState<'revision' | 'reject' | 'sign' | null>(null);
+  const [dialogMode, setDialogMode] = useState<'revision' | 'reject' | null>(null);
+  const [signingUrl, setSigningUrl] = useState('');
   const [revisionDetail, setRevisionDetail] = useState('');
   const [revisionDetailError, setRevisionDetailError] = useState('');
   const [modalReason, setModalReason] = useState('');
@@ -325,8 +285,8 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
       ? `Quyết định bước ${stepOrder} · ${stepName} (Phòng Kế toán)`
       : `Quyết định bước ${stepOrder} · ${stepName} (Ban Giám đốc)`;
 
-  async function submitDecision(action: 'approve' | 'revision' | 'reject', text: string, detail?: string, signatureCanvas?: string) {
-    if (busy || stepChanged || !approval?.currentRoundId || !approval.currentStepId) return false;
+  async function submitDecision(action: 'approve' | 'revision' | 'reject', text: string, detail?: string) {
+    if (busy || stepChanged || !approval?.currentRoundId || !approval.currentStepId) return;
     setBusy(true);
     setApiError('');
     try {
@@ -339,7 +299,6 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
           action,
           comment: text,
           revisionDetail: detail ?? null,
-          signatureCanvas,
         },
         idemKey,
       );
@@ -372,7 +331,6 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
           description: `${statement.code} chuyển sang Bị từ chối và kết thúc luồng duyệt.`,
         });
       }
-      return true;
     } catch (failure) {
       setApiError(paymentError(failure));
       if (failure instanceof ApiError && [
@@ -381,8 +339,32 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
         setStepChanged(true);
         setDialogMode(null);
       }
-      if (!signatureCanvas) setIdemKey(newPaymentIdempotencyKey());
-      return false;
+      setIdemKey(newPaymentIdempotencyKey());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openSigningPage(text: string) {
+    if (busy || !approval?.currentRoundId || !approval.currentStepId) return;
+    const page = window.open('', '_blank');
+    setBusy(true);
+    setSigningUrl('');
+    try {
+      const { url } = await paymentsApi.signApproval(statement.code, {
+        roundId: approval.currentRoundId,
+        stepId: approval.currentStepId,
+        baseVersion: statement.version ?? 1,
+        comment: text,
+      }, newPaymentIdempotencyKey());
+      if (page && !page.closed) {
+        page.opener = null;
+        page.location.href = url;
+      }
+      setSigningUrl(url);
+    } catch (failure) {
+      page?.close();
+      setApiError(paymentError(failure));
     } finally {
       setBusy(false);
     }
@@ -398,7 +380,7 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
     setCommentError('');
     setApiError('');
     if (isFinalSignStep) {
-      setDialogMode('sign');
+      void openSigningPage(trimmed);
       return;
     }
     void submitDecision('approve', trimmed);
@@ -467,6 +449,14 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
           </Alert>
         )}
 
+        {signingUrl && (
+          <Alert tone="info" title="Trang ký duyệt bảng thanh toán"
+            action={<Button variant="secondary" onClick={onReload}>Tải lại bảng</Button>}>
+            <a href={signingUrl} target="_blank" rel="noreferrer">Mở trang ký duyệt</a>
+            {' · Sau khi xác nhận ký, quay lại đây và tải lại bảng.'}
+          </Alert>
+        )}
+
         <TextAreaField
           label="Nhận xét"
           required
@@ -503,12 +493,6 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
           </Button>
         </div>
       </PaymentCard>
-
-      {dialogMode === 'sign' && (
-        <PaymentBoardSignatureDialog code={statement.code} busy={busy} error={apiError}
-          onClose={() => setDialogMode(null)}
-          onConfirm={(canvas) => submitDecision('approve', comment.trim(), undefined, canvas)} />
-      )}
 
       {dialogMode === 'revision' && (
         <Dialog

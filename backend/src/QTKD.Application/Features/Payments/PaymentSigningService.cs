@@ -315,6 +315,12 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
                 // Older pending emails stored the complete message with a link on its final line.
                 var lastLine = mail.Body.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
                 var token = Uri.TryCreate(lastLine, UriKind.Absolute, out var previousUrl) ? previousUrl.Segments[^1] : lastLine;
+                if (previousUrl?.AbsolutePath.Contains("/ky/bang-thanh-toan/") == true)
+                {
+                    var link = PaymentPublicLinks.ReadCustomerPath(token!);
+                    if (link.SessionId != sessionId) throw new BusinessException("NOT_FOUND", 404);
+                    token = link.Token;
+                }
                 RequireToken(run, token);
                 var url = PaymentPublicLinks.Invitation(options, sessionId, token!);
                 var subject = $"QTKD – Mời ký bảng thanh toán {statement.Code}";

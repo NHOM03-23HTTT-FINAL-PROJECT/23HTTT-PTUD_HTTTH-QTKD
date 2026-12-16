@@ -77,7 +77,7 @@ export const paymentsApi = {
     api<PaymentCheckResult>(`${base}/check`, { method: 'POST', body: json({ contractId, billingPeriod }) }),
   create: (contractId: string, billingPeriod: string, sourceToken: string) =>
     api<PaymentDetail>(base, { method: 'POST', body: json({ contractId, billingPeriod, sourceToken }) }),
-  get: (code: string) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}`),
+  get: (code: string, signal?: AbortSignal) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}`, { signal }),
   confirm: (code: string) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/calculate`, { method: 'POST' }),
 
   submitPreview: (code: string) =>
@@ -102,8 +102,12 @@ export const paymentsApi = {
 
   approvalInbox: (done = false, signal?: AbortSignal) =>
     api<PaymentApprovalInboxPage>(`${base}/approvals/inbox?done=${done ? 'true' : 'false'}`, { signal }),
-  approvalWhiteboard: (code: string, signal?: AbortSignal) =>
-    api<{ html: string }>(`${base}/${encodeURIComponent(code)}/approval-whiteboard`, { signal }),
+  signApproval: (code: string, payload: Pick<PaymentDecisionPayload, 'roundId' | 'stepId' | 'baseVersion' | 'comment'>, idempotencyKey: string) =>
+    api<{ url: string }>(`${base}/${encodeURIComponent(code)}/sign-approval`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: json(payload),
+    }),
   decide: (code: string, payload: PaymentDecisionPayload, idempotencyKey: string) =>
     api<PaymentDecisionOutcome>(`${base}/${encodeURIComponent(code)}/decisions`, {
       method: 'POST',

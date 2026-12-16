@@ -15,7 +15,7 @@ body{margin:0;background:#f8fafc;color:#0f172a;font:16px/1.5 Inter,system-ui,'Se
         "<p>Vui lòng liên hệ người phụ trách hợp đồng để kiểm tra hoặc nhận liên kết phù hợp.</p></main></body></html>";
     // A single standalone signing surface; no app shell or login is available to external customers.
     public static string Render(PublicSigningView view, string? customDocumentHtml = null,
-        int maxReasonLength = 1000, string? signingNote = null, bool embeddedApproval = false)
+        int maxReasonLength = 1000, string? signingNote = null)
     {
         static string E(string value) => WebUtility.HtmlEncode(value);
         var content = customDocumentHtml ?? SigningDocumentHtml.RenderSnapshot(view.Snapshot);
@@ -28,23 +28,6 @@ body{margin:0;background:#f8fafc;color:#0f172a;font:16px/1.5 Inter,system-ui,'Se
               <div class="actions"><button type="button" id="decline-confirm" class="decline-confirm">Xác nhận từ chối</button><button type="button" id="decline-cancel">Quay lại</button></div>
             </div>
             """ : "";
-        var submitCanvas = embeddedApproval ? """
-            signature => new Promise((resolve, reject) => {
-              function receive(event) {
-                if(event.source!==parent || event.data?.type!=='payment-board-sign-result') return;
-                window.removeEventListener('message', receive);
-                event.data.ok ? resolve() : reject(new Error('PAYMENT_SIGNING_FAILED'));
-              }
-              window.addEventListener('message', receive);
-              parent.postMessage({type:'payment-board-sign', canvas:signature}, '*');
-            })
-            """ : """
-            async signature => {
-              const response=await fetch(location.pathname.replace(/\/$/,'')+'/sign',{method:'POST',headers:{'Content-Type':'application/json','X-QTKD-Signing':'1'},body:JSON.stringify({canvas:signature})});
-              const data=await response.json();
-              if(!response.ok)throw new Error(data.code||'SYSTEM_ERROR');
-            }
-            """;
         return $$$$"""
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -67,7 +50,7 @@ button[type=submit][data-state=done]{background:var(--status-ok);border-color:va
 @media(max-width:600px){main{margin:16px auto;padding:0 8px}.panel{padding:16px}}
 </style></head><body>
 <header class="bar"><div class="bar-in"><div><h1>Ký hồ sơ {{{{E(view.Code)}}}}</h1><p>{{{{E(view.Title)}}}}</p></div>
-<div><span class="chip">{{{{(view.Party == "customer" ? "Bên B – Khách hàng" : "Bên A – Doanh nghiệp")}}}}</span><p>Người ký: <strong>{{{{E(view.SignerName)}}}}</strong>{{{{(embeddedApproval ? "" : $" · Hạn ký: {view.ExpiresAt.AddHours(7):dd/MM/yyyy HH:mm} (giờ Việt Nam)")}}}}</p></div></div></header>
+<div><span class="chip">{{{{(view.Party == "customer" ? "Bên B – Khách hàng" : "Bên A – Doanh nghiệp")}}}}</span><p>Người ký: <strong>{{{{E(view.SignerName)}}}}</strong> · Hạn ký: {{{{view.ExpiresAt.AddHours(7):dd/MM/yyyy HH:mm}}}} (giờ Việt Nam)</p></div></div></header>
 <main>
 <p class="note">{{{{E(signingNote ?? "Vui lòng đọc kỹ toàn bộ văn bản trước khi ký. Đây là ký mô phỏng trên bảng trắng; khách hàng ký trước, doanh nghiệp ký sau.")}}}}</p>
 {{{{content}}}}
@@ -92,8 +75,7 @@ canvas.addEventListener('pointerdown',event=>{if(!enabled||sending||completed)re
 canvas.addEventListener('pointermove',event=>{if(down&&!sending&&!completed){const p=point(event);mark(p[0],p[1])}});
 canvas.addEventListener('pointerup',()=>{down=false});canvas.addEventListener('pointercancel',()=>{down=false});
 canvas.addEventListener('keydown',event=>{if(!enabled||sending||completed)return;const directions={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10],Space:[1,1]};const d=directions[event.code];if(!d)return;event.preventDefault();ctx.beginPath();ctx.moveTo(x,y);x=Math.max(4,Math.min(canvas.width-4,x+d[0]));y=Math.max(4,Math.min(canvas.height-4,y+d[1]));mark(x,y)});
-const submitCanvas={{{{submitCanvas}}}};
-async function save(){if(!enabled||sending||completed||!marked)return;sending=true;down=false;submit.disabled=true;submit.textContent='Đang ký…';message.textContent='Đang lưu chữ ký…';message.dataset.error='false';try{await submitCanvas(canvas.toDataURL('image/png'));completed=true;submit.textContent='✓ Đã ký';submit.dataset.state='done';message.textContent='Đã ghi nhận chữ ký. Bạn có thể đóng trang này.';canvas.style.pointerEvents='none';canvas.setAttribute('aria-disabled','true');toast('Ký thành công. Chữ ký của bạn đã được ghi nhận.','ok')}catch(error){message.dataset.error='true';message.textContent='Không thể lưu chữ ký. Phiên có thể đã đóng hoặc hết hạn. Chọn Xác nhận ký để thử lại hoặc liên hệ người phụ trách.';submit.textContent='Xác nhận ký';sending=false;submit.disabled=false;toast('Ký chưa thành công. Vui lòng thử lại.','error')}}
+async function save(){if(!enabled||sending||completed||!marked)return;sending=true;down=false;submit.disabled=true;submit.textContent='Đang ký…';message.textContent='Đang lưu chữ ký…';message.dataset.error='false';try{const response=await fetch(location.pathname.replace(/\/$/,'')+'/sign',{method:'POST',headers:{'Content-Type':'application/json','X-QTKD-Signing':'1'},body:JSON.stringify({canvas:canvas.toDataURL('image/png')})});const data=await response.json();if(!response.ok)throw new Error(data.code||'SYSTEM_ERROR');completed=true;submit.textContent='✓ Đã ký';submit.dataset.state='done';message.textContent='Đã ghi nhận chữ ký. Bạn có thể đóng trang này.';canvas.style.pointerEvents='none';canvas.setAttribute('aria-disabled','true');toast('Ký thành công. Chữ ký của bạn đã được ghi nhận.','ok')}catch(error){message.dataset.error='true';message.textContent='Không thể lưu chữ ký. Phiên có thể đã đóng hoặc hết hạn. Chọn Xác nhận ký để thử lại hoặc liên hệ người phụ trách.';submit.textContent='Xác nhận ký';sending=false;submit.disabled=false;toast('Ký chưa thành công. Vui lòng thử lại.','error')}}
 document.getElementById('sign-form').addEventListener('submit',event=>{event.preventDefault();save()});
 const declineBtn=document.getElementById('decline'),declinePanel=document.getElementById('decline-panel'),declineReason=document.getElementById('decline-reason'),declineConfirm=document.getElementById('decline-confirm');
 if(declineBtn&&declinePanel&&declineReason&&declineConfirm){

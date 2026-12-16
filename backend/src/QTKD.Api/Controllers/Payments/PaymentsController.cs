@@ -1,11 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using QTKD.Api.Controllers.Signatures;
 using QTKD.Api.Filters;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Payments;
-using QTKD.Application.Features.Signatures;
-using QTKD.Domain.Contracts;
 
 namespace QTKD.Api.Controllers.Payments;
 
@@ -65,22 +62,6 @@ public sealed class PaymentsController(
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
         CancellationToken ct) =>
         await approvals.Submit(await actor.Get(ct), code, request, idempotencyKey, ct);
-
-    [HttpGet("{code}/approval-whiteboard")]
-    [Authorize(Policy = "approvals.approve")]
-    public async Task<ActionResult> ApprovalWhiteboard(string code, CancellationToken ct)
-    {
-        var reviewer = await actor.Get(ct);
-        var payment = await service.Get(reviewer, code, ct);
-        if (payment.Approval is not { CanApprove: true, CurrentStepRequiresSignature: true, CurrentStepId: { } stepId })
-            throw new BusinessException("PAYMENT_BOARD_SIGNATURE_UNAVAILABLE", 409);
-
-        Response.Headers.CacheControl = "no-store";
-        var view = new PublicSigningView(stepId, payment.Code, "Ký duyệt bảng thanh toán", "company",
-            reviewer.Name, "Signing", false, true, "{}", DateTime.UtcNow);
-        return Ok(new { Html = SigningWhiteboard.Render(view, customDocumentHtml: "",
-            signingNote: "Chỉ xác nhận sau khi đã đối chiếu đầy đủ số liệu bảng thanh toán.", embeddedApproval: true) });
-    }
 
     [HttpPost("{code}/decisions")]
     [RequestSizeLimit(450000)]

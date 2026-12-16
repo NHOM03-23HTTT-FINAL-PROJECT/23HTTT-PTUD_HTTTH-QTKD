@@ -65,7 +65,10 @@ public sealed class PaymentSigningHtmlTests
         var figures = PaymentPublicLinks.Figures(options, id, DateTime.UtcNow);
 
         const string prefix = "https://qa.example.test:8443/gateway/api/v1/";
-        Assert.Equal($"{prefix}payment-signing/public/{id:D}/{token}", signing);
+        Assert.StartsWith("https://qa.example.test:8443/gateway/ky/bang-thanh-toan/", signing);
+        var key = signing.Split('/')[^1];
+        Assert.Equal(64, key.Length);
+        Assert.Equal((id, token), PaymentPublicLinks.ReadCustomerPath(key));
         Assert.StartsWith(prefix + "payment-responses/public/", figures.Url);
         Assert.True(ResponseLinks.Matches(figures.Url.Split('/')[^1], figures.TokenHash));
         Assert.True(PaymentPublicLinks.MatchesOrigin(options, "https://qa.example.test:8443"));

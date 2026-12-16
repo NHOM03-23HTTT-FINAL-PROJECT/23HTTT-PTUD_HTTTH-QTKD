@@ -1,10 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
-import { Alert } from '@/components/feedback/Alert';
+import { PaymentAlert as Alert } from '@/features/payments/components/PaymentFeedback';
 import { Dialog } from '@/components/feedback/Dialog';
-import { useToast } from '@/components/feedback/Toast';
+import { usePaymentToast as useToast } from '@/features/payments/components/PaymentFeedback';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { PAYMENT_ASSIGNMENT_QUERY, ROUTES } from '@/constants/routes';
 import { contractOrigin } from '@/features/contracts/components/ContractOrigin';
@@ -81,6 +81,33 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
   const routeSectionRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (data.status !== 'Submitted' && data.status !== 'Signing') return;
+    const controller = new AbortController();
+    let refreshing = false;
+
+    async function refreshOnReturn() {
+      if (document.visibilityState !== 'visible' || refreshing) return;
+      refreshing = true;
+      try {
+        const updated = await paymentsApi.get(data.code, controller.signal);
+        if (!controller.signal.aborted) setData(updated);
+      } catch (failure) {
+        if (!controller.signal.aborted) setError(paymentError(failure));
+      } finally {
+        refreshing = false;
+      }
+    }
+
+    window.addEventListener('focus', refreshOnReturn);
+    document.addEventListener('visibilitychange', refreshOnReturn);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', refreshOnReturn);
+      document.removeEventListener('visibilitychange', refreshOnReturn);
+    };
+  }, [data.code, data.status]);
 
   const { sourceChange } = data;
   const draft = data.status === 'Draft';

@@ -12,6 +12,18 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: { '/api': { target: process.env.QTKD_API_PROXY ?? 'https://localhost:7156', secure: false } },
+    proxy: {
+      '/api': { target: process.env.QTKD_API_PROXY ?? 'https://localhost:7156', secure: false },
+      '/ky/bang-thanh-toan/': {
+        target: process.env.QTKD_API_PROXY ?? 'https://localhost:7156',
+        secure: false,
+        rewrite: (path) => path.replace(/^\/ky\/bang-thanh-toan\/([A-Za-z0-9_-]{64})(?=\/|$)/, (_, key: string) => {
+          const bytes = Buffer.from(key, 'base64url');
+          const id = bytes.subarray(0, 16).toString('hex');
+          const session = [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join('-');
+          return `/api/v1/payment-signing/public/${session}/${bytes.subarray(16).toString('hex').toUpperCase()}`;
+        }),
+      },
+    },
   },
 });
