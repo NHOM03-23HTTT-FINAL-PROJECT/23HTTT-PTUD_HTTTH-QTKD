@@ -11,7 +11,7 @@ export const draftKeys = {
   newArea: 'area-new',
   editArea: (code: string) => `area-edit:${code}`,
   newCustomer: 'customer-new',
-  editCustomer: (code: string, form: string) => `customer-edit:${code}/${form}`,
+  editCustomer: (code: string, form: string) => `customer-edit:${code}.${form}`,
   newPriceList: 'price-list-new',
   editPriceList: (code: string) => `price-list-edit:${code}`,
   revisePriceList: (code: string) => `price-revision:${code}`,

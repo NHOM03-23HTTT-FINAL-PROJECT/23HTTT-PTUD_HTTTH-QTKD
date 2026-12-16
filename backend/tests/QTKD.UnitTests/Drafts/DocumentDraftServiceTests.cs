@@ -112,7 +112,7 @@ public sealed class DocumentDraftServiceTests
     [InlineData("output-new", "output-new", "", "")]
     [InlineData("output-edit:0f8fad5b-d9cb-469f-a165-70867728950e", "output-edit", "0f8fad5b-d9cb-469f-a165-70867728950e", "")]
     [InlineData("price-revision:BG-000001", "price-revision", "BG-000001", "")]
-    [InlineData("customer-edit:KH-000001/edit-person:0f8fad5b-d9cb-469f-a165-70867728950e", "customer-edit", "KH-000001", "edit-person:0f8fad5b-d9cb-469f-a165-70867728950e")]
+    [InlineData("customer-edit:KH-000001.edit-person:0f8fad5b-d9cb-469f-a165-70867728950e", "customer-edit", "KH-000001", "edit-person:0f8fad5b-d9cb-469f-a165-70867728950e")]
     public void FormKeysNameTheKindTheRecordAndTheEditForm(string formKey, string kind, string code, string form)
     {
         Assert.Equal(new DraftKey(kind, code, form), DraftKeys.Parse(formKey));

@@ -31,7 +31,8 @@ public static partial class DraftKeys
     public static string EditPriceList(string code) => $"{PriceListEdit}:{code}";
     public static string EditOutput(Guid lineId) => $"{OutputEdit}:{lineId}";
     public static string UnlockOutput(Guid periodId) => $"{OutputUnlock}:{periodId}";
-    public static string EditCustomer(string code, string form) => $"{CustomerEdit}:{code}/{form}";
+    // "." separates the form, never "/": an encoded "/" is not decoded in a route segment.
+    public static string EditCustomer(string code, string form) => $"{CustomerEdit}:{code}.{form}";
     public static string ReviseFrom(string priceListCode) => $"{PriceRevision}:{priceListCode}";
 
     public static DraftKey Parse(string formKey)
@@ -49,7 +50,7 @@ public static partial class DraftKeys
     [GeneratedRegex(@"^(contract-edit|appendix-new|appendix-edit|area-edit|price-list-edit|price-revision|output-edit|output-unlock):([^\s:/]{1,80})$")]
     private static partial Regex EditForm();
 
-    [GeneratedRegex(@"^customer-edit:([^\s:/]{1,80})/(edit|tax|add-person|edit-person:[0-9a-f-]{36})$")]
+    [GeneratedRegex(@"^customer-edit:([^\s:/.]{1,80})\.(edit|tax|add-person|edit-person:[0-9a-f-]{36})$")]
     private static partial Regex CustomerForm();
 }
 
