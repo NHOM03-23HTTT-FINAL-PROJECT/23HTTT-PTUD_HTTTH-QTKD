@@ -168,7 +168,7 @@ public sealed class ContractExitRepository(QtkdDbContext db, AppendixEffectivity
             })
         });
         var role = BoardApprovalPolicy.FinalSignerRole(value);
-        var approver = await ContractApprovalRepository.BoardApproverAsync(db, role, ct)
+        var approver = await ContractApprovalRepository.BoardApproverAsync(db, role, true, ct)
             ?? throw new BusinessException("NO_BOARD_APPROVER", 409);
         db.Add(new ApprovalStep { RoundId = roundId, StepName = "Phê duyệt", StepOrder = 1,
             AssigneeId = approver, AssignedAt = now, AcceptedAt = now, StepStatus = ApprovalStepStatus.Reviewing });
