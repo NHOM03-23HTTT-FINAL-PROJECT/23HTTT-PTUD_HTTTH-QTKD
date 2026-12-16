@@ -49,7 +49,7 @@ public sealed partial class PaymentWorkflowRepository
             source.ContractCode, payment.BillingPeriod, payment.CustomerNameSnapshot, payment.TaxCodeSnapshot, payment.AddressSnapshot,
             payment.RepresentativeSnapshot, payment.PriceListId, source.PriceVersion, payment.VolumePeriodId, source.Revision, payment.Subtotal, payment.TaxAmount,
             payment.TotalAmount, lines);
-        var (representative, finalRole) = await FindFinalBoardRepresentative(round, ct);
+        var (representative, finalRole, signature) = await FindFinalBoardRepresentative(round, ct);
         return new(document, source.Email, matchesApproval && !approvedChange && source.VolumeStatus == VolumeStatus.Locked && source.ActiveUnlockId == null && source.Revision == payment.VolumeRevision &&
             (source.LockedAt == null || source.LockedAt <= round.SubmittedAt) &&
             source.PriceStatus != PriceListStatus.Cancelled && source.Status != ContractStatus.Cancelled && lines.Count > 0,
@@ -57,38 +57,46 @@ public sealed partial class PaymentWorkflowRepository
         {
             WorkflowVersion = PaymentApprovalRoute.WorkflowVersion(round.RecordSnapshot),
             FinalRepresentative = representative,
-            FinalBoardRole = finalRole
+            FinalBoardRole = finalRole,
+            BoardSignature = signature
         };
     }
 
-    internal async Task<(PaymentCompanyRepresentative? Representative, UserRole? Role)> FindFinalBoardRepresentative(
+    internal async Task<(PaymentCompanyRepresentative? Representative, UserRole? Role, PaymentBoardSignature? Signature)> FindFinalBoardRepresentative(
         ApprovalRound round, CancellationToken ct)
     {
         if (PaymentApprovalRoute.WorkflowVersion(round.RecordSnapshot) < PaymentApprovalRoute.DirectBoardRoutingMinVersion)
-            return (null, null);
+            return (null, null, null);
 
         var finalStep = await ApprovalSteps.AsNoTracking().Where(step => step.RoundId == round.RoundId)
             .OrderByDescending(step => step.StepOrder).FirstOrDefaultAsync(ct);
         if (finalStep?.AssigneeId is not Guid assignee || finalStep.DecidedBy != assignee ||
             finalStep.StepStatus != ApprovalStepStatus.Completed || finalStep.Decision != ApprovalDecision.Approve)
-            return (null, null);
+            return (null, null, null);
 
         var stage = PaymentApprovalRoute.ResolveStage(round.RecordSnapshot, finalStep.StepOrder, finalStep.StepName);
         if (stage is not { Department: "BGD", Type: PaymentApprovalRoute.BoardSignApprovalType,
                 RequiresSignature: true, Role: UserRole.BoardMember or UserRole.BoardChair })
-            return (null, null);
+            return (null, null, null);
 
         var role = stage.Role.Value;
         var signers = await Share(from user in Eligible
                                   join department in db.Departments on user.DepartmentId equals department.DepartmentId
                                   where department.Code == "BGD" && user.UserId == assignee && user.Role == role
                                   select new PaymentSigner(user.UserId, user.FullName, user.CompanyEmail)).ToListAsync(ct);
-        if (signers.SingleOrDefault() is { } signer)
-            return (new PaymentCompanyRepresentative(signer, role), role);
+        var signer = signers.SingleOrDefault();
+        if (finalStep is { CompanySignatureCanvas: { Length: > 0 } canvas, DecidedAt: { } signedAt })
+        {
+            var signedBy = signer ?? await db.UserAccounts.AsNoTracking().Where(user => user.UserId == assignee)
+                .Select(user => new PaymentSigner(user.UserId, user.FullName, user.CompanyEmail)).SingleAsync(ct);
+            return (signer is null ? null : new PaymentCompanyRepresentative(signer, role), role, new(signedBy, signedAt, canvas));
+        }
+        if (signer is not null)
+            return (new PaymentCompanyRepresentative(signer, role), role, null);
 
         // An inactive signer can still appear on the customer's copy if the account matches the recorded signing role.
         var roleMatches = await db.UserAccounts.AsNoTracking().AnyAsync(user => user.UserId == assignee && user.Role == role, ct);
-        return (null, roleMatches ? role : null);
+        return (null, roleMatches ? role : null, null);
     }
 
     public async Task<PaymentSigningRun?> SigningRun(Guid statement, Guid? session, CancellationToken ct)

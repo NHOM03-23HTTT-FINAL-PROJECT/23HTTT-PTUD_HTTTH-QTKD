@@ -251,6 +251,7 @@ export type PaymentDecisionPayload = {
   action: 'approve' | 'revision' | 'reject';
   comment: string;
   revisionDetail?: string | null;
+  signatureCanvas?: string;
 };
 
 export type PaymentDecisionOutcome = {

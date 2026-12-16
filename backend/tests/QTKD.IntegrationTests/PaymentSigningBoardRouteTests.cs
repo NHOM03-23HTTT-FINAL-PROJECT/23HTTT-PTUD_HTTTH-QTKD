@@ -24,7 +24,7 @@ public sealed class PaymentSigningBoardRouteTests
     {
         await using var fixture = await Fixture.Create();
         var round = await fixture.AddRound(version, contractValue);
-        var (representative, role) = await fixture.Repository.FindFinalBoardRepresentative(round, default);
+        var (representative, role, _) = await fixture.Repository.FindFinalBoardRepresentative(round, default);
         Assert.Equal(expectedRole, role);
 
         Assert.NotNull(representative);
@@ -39,7 +39,7 @@ public sealed class PaymentSigningBoardRouteTests
         var round = await fixture.AddRound(3, 1_999_999_999L);
         await fixture.DisableDeputy();
 
-        var (representative, role) = await fixture.Repository.FindFinalBoardRepresentative(round, default);
+        var (representative, role, _) = await fixture.Repository.FindFinalBoardRepresentative(round, default);
         Assert.Null(representative);
         Assert.Equal(UserRole.BoardMember, role);
     }
@@ -52,7 +52,7 @@ public sealed class PaymentSigningBoardRouteTests
         await using var fixture = await Fixture.Create();
         var round = await fixture.AddRound(3, 2_000_000_000L, omitFinalStage, useDeputyForFinalStep: !omitFinalStage);
 
-        var (representative, role) = await fixture.Repository.FindFinalBoardRepresentative(round, default);
+        var (representative, role, _) = await fixture.Repository.FindFinalBoardRepresentative(round, default);
         Assert.Null(representative);
         Assert.Null(role);
     }

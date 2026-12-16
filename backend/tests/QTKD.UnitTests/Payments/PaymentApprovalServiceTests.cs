@@ -28,6 +28,7 @@ public sealed class PaymentApprovalServiceTests
         Assert.Equal(department, PaymentApprovalRoute.Department(snapshot, order, "Unknown"));
     }
 
+    private const string Canvas = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
     private const string Code = "BTT-2026-001";
     private const string Period = "2026-11";
     private readonly Actor creator = new(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Bùi Thu Hà");
@@ -193,11 +194,20 @@ public sealed class PaymentApprovalServiceTests
         Assert.Equal(NotificationKinds.ApprovalResult, NotificationKinds.Of(submitterNotif.Content));
         Assert.Contains("đã hoàn tất bước duyệt", NotificationKinds.Display(submitterNotif.Content));
 
-        // Step 2 approve -> Approved, internal notification ONLY to submitting accountant (no customer outbox)
+        var finalDecision = new PaymentDecisionRequest(submit.RoundId, step2.StepId, 1, "approve", "Đồng ý phê duyệt bảng thanh toán");
+        var unsigned = await Assert.ThrowsAsync<BusinessException>(() =>
+            Service().Decide(boardReviewer, Code, finalDecision, "idem-d2", CancellationToken.None));
+        Assert.Equal("PAYMENT_BOARD_SIGNATURE_REQUIRED", unsigned.Code);
+        Assert.Equal(PaymentStatus.Submitted, repository.Statement.Status);
+        Assert.Null(step2.Decision);
+        Assert.Null(step2.CompanySignatureCanvas);
+
         var notifCountBeforeStep2 = repository.Notifications.Count;
-        var d2 = await Service().Decide(boardReviewer, Code,
-            new PaymentDecisionRequest(submit.RoundId, step2.StepId, 1, "approve", "Đồng ý phê duyệt bảng thanh toán", null),
-            "idem-d2", CancellationToken.None);
+        var valid = finalDecision with { SignatureCanvas = Canvas };
+        var d2 = await Service().Decide(boardReviewer, Code, valid, "idem-d2", CancellationToken.None);
+        var replay = await Service().Decide(boardReviewer, Code, valid, "idem-d2", CancellationToken.None);
+        Assert.True(replay.Replayed);
+        Assert.Equal(Canvas, step2.CompanySignatureCanvas);
 
         Assert.Equal("approved", d2.Result);
         Assert.Equal("Approved", d2.Statement.Status);
@@ -435,7 +445,7 @@ public sealed class PaymentApprovalServiceTests
 
         // Deputy Director signs -> Approved directly in 1 step
         var decision = await svc.Decide(boardReviewer, Code,
-            new PaymentDecisionRequest(submit.RoundId, step.StepId, 1, "approve", "Phó GĐ ký duyệt", null), "idem-ktt-ok", CancellationToken.None);
+            new PaymentDecisionRequest(submit.RoundId, step.StepId, 1, "approve", "Phó GĐ ký duyệt", SignatureCanvas: Canvas), "idem-ktt-ok", CancellationToken.None);
         Assert.Equal("approved", decision.Result);
         Assert.Equal("Approved", decision.Statement.Status);
     }
@@ -515,7 +525,7 @@ public sealed class PaymentApprovalServiceTests
         Assert.True(detailChair.Approval.CurrentStepRequiresSignature);
 
         var d2 = await svc.Decide(boardManager, Code,
-            new PaymentDecisionRequest(submit.RoundId, s2.StepId, 1, "approve", "TGĐ ký duyệt", null), "idem-tgd-ok", CancellationToken.None);
+            new PaymentDecisionRequest(submit.RoundId, s2.StepId, 1, "approve", "TGĐ ký duyệt", SignatureCanvas: Canvas), "idem-tgd-ok", CancellationToken.None);
         Assert.Equal("approved", d2.Result);
         Assert.Equal("Approved", d2.Statement.Status);
     }
@@ -598,7 +608,7 @@ public sealed class PaymentApprovalServiceTests
 
         // Deputy approves Step 2 -> finishes directly to Approved (does NOT add Chair step!)
         var d2 = await Service().Decide(boardReviewer, Code,
-            new PaymentDecisionRequest(submit.RoundId, step2.StepId, 1, "approve", "PGĐ ký duyệt", null),
+            new PaymentDecisionRequest(submit.RoundId, step2.StepId, 1, "approve", "PGĐ ký duyệt", SignatureCanvas: Canvas),
             "idem-snap-d2", CancellationToken.None);
         Assert.Equal("approved", d2.Result);
         Assert.Equal("Approved", d2.Statement.Status);
@@ -607,7 +617,7 @@ public sealed class PaymentApprovalServiceTests
     [Fact]
     public async Task Legacy_v1_and_v2_rounds_keep_their_existing_routing_behavior_AC08()
     {
-        // 1. Legacy v1 round: unassigned Step 2 stays WaitingAssignment and notifies Board manager
+        // An in-flight legacy round with a Board assignee can still finish without a canvas.
         var v1RoundId = Guid.NewGuid();
         var v1Step1 = new ApprovalStep
         {
@@ -615,7 +625,9 @@ public sealed class PaymentApprovalServiceTests
             RoundId = v1RoundId,
             StepOrder = 1,
             StepName = "Duyệt kế toán",
-            StepStatus = ApprovalStepStatus.Pending,
+            StepStatus = ApprovalStepStatus.Completed,
+            Decision = ApprovalDecision.Approve,
+            DecidedBy = otherAccountant.Id,
             AssigneeId = otherAccountant.Id,
             AssignedBy = accountingManager.Id,
             AssignedAt = new DateTime(2026, 12, 9, 7, 0, 0, DateTimeKind.Utc),
@@ -626,7 +638,9 @@ public sealed class PaymentApprovalServiceTests
             RoundId = v1RoundId,
             StepOrder = 2,
             StepName = "Phê duyệt",
-            StepStatus = ApprovalStepStatus.NotStarted,
+            StepStatus = ApprovalStepStatus.Pending,
+            AssigneeId = boardReviewer.Id,
+            AssignedBy = boardManager.Id,
         };
         repository.Statement.Status = PaymentStatus.Submitted;
         repository.Rounds.Add(new ApprovalRound
@@ -643,14 +657,13 @@ public sealed class PaymentApprovalServiceTests
         });
         repository.Steps.AddRange([v1Step1, v1Step2]);
 
-        var d1V1 = await Service().Decide(otherAccountant, Code,
-            new PaymentDecisionRequest(v1RoundId, v1Step1.StepId, 1, "approve", "Duyệt bước 1 lượt v1", null),
-            "idem-v1-d1", CancellationToken.None);
+        var approvedV1 = await Service().Decide(boardReviewer, Code,
+            new PaymentDecisionRequest(v1RoundId, v1Step2.StepId, 1, "approve", "Duyệt lượt v1"),
+            "idem-v1-final", CancellationToken.None);
 
-        Assert.Equal("step-approved", d1V1.Result);
-        Assert.Equal(ApprovalStepStatus.NotStarted, v1Step2.StepStatus);
-        Assert.Null(v1Step2.AssigneeId);
-        Assert.Contains(repository.Notifications, n => n.RecipientId == boardManager.Id && n.Content.Contains("Phê duyệt"));
+        Assert.Equal("approved", approvedV1.Result);
+        Assert.Equal(boardReviewer.Id, v1Step2.AssigneeId);
+        Assert.Null(v1Step2.CompanySignatureCanvas);
 
         // 2. Legacy v2 round: MUST stay direct Board routing (NOT demoted to v1!) and route straight to snapshot targetBoardRole = BoardChair
         var v2Repo = new FakeApprovalRepository(creator, otherAccountant, accountingManager, boardReviewer, boardManager, contractValue: 1_000_000_000m);

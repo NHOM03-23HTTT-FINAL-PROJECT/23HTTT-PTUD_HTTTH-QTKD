@@ -134,7 +134,7 @@ function SendSigningForm({ paymentId, onClose, onSent, options }: SendProps & { 
     }
   }
 
-  return <Dialog title="Gửi ký bảng thanh toán" description="Đại diện công ty ký trước, sau đó hệ thống gửi lời mời cho khách hàng."
+  return <Dialog title="Gửi ký bảng thanh toán" description={options.companySignedAt ? "Đại diện công ty đã ký duyệt. Hệ thống sẽ gửi lời mời ký cho khách hàng." : "Đại diện công ty ký trước, sau đó hệ thống gửi lời mời cho khách hàng."}
     width={540} icon="mail" tone="info" initialFocus="first" onClose={() => { if (!busy) onClose(); }}
     actions={<><Button variant="secondary" disabled={busy} onClick={onClose}>Đóng</Button>
       <Button disabled={busy} onClick={() => form.current?.requestSubmit()}>{busy ? 'Đang gửi…' : 'Xác nhận gửi ký'}</Button></>}>

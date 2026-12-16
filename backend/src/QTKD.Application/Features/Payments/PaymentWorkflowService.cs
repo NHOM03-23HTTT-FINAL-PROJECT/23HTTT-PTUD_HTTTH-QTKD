@@ -96,6 +96,10 @@ public sealed class PaymentWorkflowService(IPaymentWorkflowRepository repository
             throw new BusinessException("CANCELLATION_PENDING");
     }
 
-    private async Task<string> RequireManager(Actor actor, CancellationToken ct) =>
-        await repository.ManagedApprovalDepartment(actor.Id, ct) ?? throw new BusinessException("FORBIDDEN", 403);
+    private async Task<string> RequireManager(Actor actor, CancellationToken ct)
+    {
+        if (actor.Role != "AccountingManager" || await repository.ManagedApprovalDepartment(actor.Id, ct) != "KTOAN")
+            throw new BusinessException("FORBIDDEN", 403);
+        return "KTOAN";
+    }
 }

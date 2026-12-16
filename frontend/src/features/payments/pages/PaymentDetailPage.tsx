@@ -366,7 +366,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
         </Alert>
       )}
 
-      <PaymentApprovalAlerts statement={data} readOnlyApproverView={isReadOnlyApproverView} />
+      <PaymentApprovalAlerts statement={data} readOnlyApproverView={isReadOnlyApproverView} viewerId={user?.id} />
 
       <PaymentIssueAlerts
         statement={data}

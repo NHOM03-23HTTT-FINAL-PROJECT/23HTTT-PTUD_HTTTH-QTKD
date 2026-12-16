@@ -1,7 +1,9 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Workflows;
+using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
@@ -474,8 +476,11 @@ public sealed class PaymentApprovalService(
                 throw new BusinessException("VALIDATION", 422, new { field = "revisionDetail", message = "Nội dung cần chỉnh sửa không được vượt quá 2000 ký tự." });
         }
 
-        var receipt = await repository.IdempotentAsync(actor, $"payments:{code}:decision", key,
-            new { request.RoundId, request.StepId, request.BaseVersion, Action = action, Comment = comment, RevisionDetail = action == "revision" ? revisionDetail : null },
+        var canvas = request.SignatureCanvas is null ? null : SigningValidator.Canvas(request.SignatureCanvas);
+        object fingerprint = canvas is null
+            ? new { request.RoundId, request.StepId, request.BaseVersion, Action = action, Comment = comment, RevisionDetail = action == "revision" ? revisionDetail : null }
+            : new { request.RoundId, request.StepId, request.BaseVersion, Action = action, Comment = comment, Canvas = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(canvas))) };
+        var receipt = await repository.IdempotentAsync(actor, $"payments:{code}:decision", key, fingerprint,
             async () =>
             {
                 var record = await repository.FindAsync(code, true, ct) ?? throw new BusinessException("NOT_FOUND", 404);
@@ -585,6 +590,15 @@ public sealed class PaymentApprovalService(
                         });
                 }
 
+                var requiresSignature = action == "approve" && wfVersion >= PaymentApprovalRoute.CurrentWorkflowVersion &&
+                    currentStage is { Type: PaymentApprovalRoute.BoardSignApprovalType, RequiresSignature: true };
+                if (requiresSignature && canvas is null)
+                    throw new BusinessException("PAYMENT_BOARD_SIGNATURE_REQUIRED", 409,
+                        new { message = "Hãy ký đại diện công ty để hoàn tất bước duyệt này." });
+                if (!requiresSignature && canvas is not null)
+                    throw new BusinessException("PAYMENT_BOARD_SIGNATURE_UNEXPECTED", 422,
+                        new { message = "Bước này không nhận chữ ký đại diện công ty." });
+
                 // Run transition through shared WorkflowEngine
                 var wfState = new WorkflowState(
                     "in-progress",
@@ -677,6 +691,7 @@ public sealed class PaymentApprovalService(
                     _ => ApprovalDecision.Reject,
                 };
                 step.Comment = storedComment;
+                step.CompanySignatureCanvas = canvas;
                 step.DecidedBy = actor.Id;
                 step.DecidedAt = now;
                 step.AcceptedAt ??= now;
@@ -730,24 +745,11 @@ public sealed class PaymentApprovalService(
                     }
                     else
                     {
-                        // Legacy v1 route: preserve existing assignment-required behavior until #799 migrates legacy rounds
-                        var nextStepName = steps.FirstOrDefault(st => st.StepOrder > step.StepOrder && st.Decision is null)?.StepName ?? BoardSignApprovalStepName;
-                        var boardManager = await repository.ActiveDepartmentManagerAsync("BGD", ct);
-                        if (boardManager is not null)
-                        {
-                            repository.NotifyStatement(
-                                boardManager.Id,
-                                s.StatementId,
-                                NotificationKinds.AssignmentRequired(nextStepName, s.Code),
-                                now,
-                                $"payments:decide:{step.StepId:N}:step-assign");
-                        }
-                        repository.NotifyStatement(
-                            round.SubmittedBy,
-                            s.StatementId,
-                            NotificationKinds.Decision(s.Code, "step-approved", $"Bước {step.StepName} đã được duyệt. Bảng chuyển sang chờ Giám đốc phân công bước {nextStepName} (SYS-PAY-05, A10)."),
-                            now,
-                            $"payments:decide:{step.StepId:N}:step-approved-submitter");
+                        var next = steps.FirstOrDefault(st => st.StepOrder > step.StepOrder && st.Decision is null);
+                        if (next?.AssigneeId is Guid recipient)
+                            repository.NotifyStatement(recipient, s.StatementId,
+                                NotificationKinds.Decision(s.Code, "under-review", $"Bảng chuyển tới bước {next.StepName} để bạn xử lý."),
+                                now, $"payments:decide:{step.StepId:N}:next-assignee");
                     }
                     repository.AddHistory(
                         s.StatementId,
@@ -1034,7 +1036,8 @@ public sealed class PaymentApprovalService(
             ? PaymentApprovalRoute.ResolveStage(runningRawRound?.RecordSnapshot, activeStep.Order, activeStep.Name)
             : null;
         var activeDept = activeStage?.Department ?? activeStep?.Department;
-        var activeRequiresSignature = activeStage?.RequiresSignature ?? activeStep?.RequiresSignature ?? false;
+        var activeRequiresSignature = runningVersion >= PaymentApprovalRoute.CurrentWorkflowVersion &&
+            activeStage is { Type: PaymentApprovalRoute.BoardSignApprovalType, RequiresSignature: true };
 
         var isCurrentAssignee = actor is not null
             && s.Status == PaymentStatus.Submitted
@@ -1049,12 +1052,8 @@ public sealed class PaymentApprovalService(
         var canApprove = canDecide && sourceChange is null;
         var canAssign = actor is not null && s.Status == PaymentStatus.Submitted
             && activeStep is { State: "WaitingAssignment" }
-            && (activeDept switch
-            {
-                "KTOAN" => actor.Role == nameof(UserRole.AccountingManager) && accountingManager?.Id == actor.Id,
-                "BGD" when runningVersion < PaymentApprovalRoute.DirectBoardRoutingMinVersion => actor.Role == nameof(UserRole.BoardChair) && boardManager?.Id == actor.Id,
-                _ => false
-            });
+            && activeDept == "KTOAN"
+            && actor.Role == nameof(UserRole.AccountingManager) && accountingManager?.Id == actor.Id;
 
         return new PaymentApprovalProgress(
             canSubmit,

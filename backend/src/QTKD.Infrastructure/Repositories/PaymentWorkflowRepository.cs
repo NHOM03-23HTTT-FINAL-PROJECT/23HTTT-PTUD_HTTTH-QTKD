@@ -218,9 +218,9 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
         var files = privateData && p.Status is PaymentStatus.Signed or PaymentStatus.Issued
             ? await Files(id, p.Status).Select(a => new PaymentFile(a.AttachmentId, a.FileName)).ToListAsync(ct)
             : [];
-        var canAssign = header.Status == PaymentStatus.Submitted && header.Progress?.AssigningDepartment is { } department &&
+        var canAssign = header.Status == PaymentStatus.Submitted && header.Progress?.AssigningDepartment == "KTOAN" &&
             !requests.Any(r => r.Type == nameof(ChangeRequestType.Cancellation) && r.Status == nameof(ChangeRequestStatus.Pending)) &&
-            await ManagedApprovalDepartment(actor.Id, ct) == department;
+            await ManagedApprovalDepartment(actor.Id, ct) == "KTOAN";
         return new(header, p.TaxCodeSnapshot, p.AddressSnapshot, p.RepresentativeSnapshot,
             p.Subtotal, p.TaxAmount, pricing.PriceListCode, pricing.VersionNo, p.VolumePeriodId, p.VolumeRevision, reconciliation,
             await ReadLines(id, privateData, ct), rounds.Select(r => r.Round).ToArray(), sessions, requests, history,

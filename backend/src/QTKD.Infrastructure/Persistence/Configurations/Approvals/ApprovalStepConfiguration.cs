@@ -29,6 +29,7 @@ public sealed class ApprovalStepConfiguration : IEntityTypeConfiguration<Approva
         b.Property(x => x.StepStatus).HasColumnName("step_status").HasDefaultValue(ApprovalStepStatus.NotStarted);
         b.Property(x => x.Decision).HasColumnName("decision");
         b.Property(x => x.Comment).HasColumnName("comment").HasColumnType("text");
+        b.Property(x => x.CompanySignatureCanvas).HasColumnName("company_signature_canvas").HasColumnType("text");
         b.Property(x => x.LegalConclusion).HasColumnName("legal_conclusion").HasColumnType("text");
         b.Property(x => x.DecidedBy).HasColumnName("decided_by").HasColumnType("uuid");
         b.Property(x => x.DecidedAt).HasColumnName("decided_at").HasColumnType("timestamp(6) with time zone");

@@ -18,7 +18,7 @@ public sealed class SigningWhiteboardTests
         var view = new PublicSigningView(Guid.NewGuid(), "BTT-001", "Bảng thanh toán", "customer", "Khách hàng",
             "Signing", false, true, "{}", DateTime.UtcNow.AddDays(1));
         const string document = "<article id=\"payment-document\">Approved payment</article>";
-        var html = (string)render.Invoke(null, [view, document, 400, "Công ty ký trước"])!;
+        var html = (string)render.Invoke(null, [view, document, 400, "Công ty ký trước", false])!;
 
         Assert.Contains(document, html);
         Assert.Contains("Công ty ký trước", System.Net.WebUtility.HtmlDecode(html));
@@ -34,7 +34,7 @@ public sealed class SigningWhiteboardTests
             .GetMethod("Render", BindingFlags.Public | BindingFlags.Static)!;
         string Html(bool canSign, bool alreadySigned) => (string)render.Invoke(null,
             [new PublicSigningView(Guid.NewGuid(), "HD-2026-001", "Hồ sơ", "customer", "Khách hàng",
-                "Signing", alreadySigned, canSign, "{}", DateTime.UtcNow.AddDays(1)), null, 1000, null])!;
+                "Signing", alreadySigned, canSign, "{}", DateTime.UtcNow.AddDays(1)), null, 1000, null, false])!;
         var active = Html(true, false);
         Assert.Contains("Xác nhận ký", active);
         Assert.Contains("maxlength=\"1000\"", active);

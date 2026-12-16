@@ -102,6 +102,8 @@ export const paymentsApi = {
 
   approvalInbox: (done = false, signal?: AbortSignal) =>
     api<PaymentApprovalInboxPage>(`${base}/approvals/inbox?done=${done ? 'true' : 'false'}`, { signal }),
+  approvalWhiteboard: (code: string, signal?: AbortSignal) =>
+    api<{ html: string }>(`${base}/${encodeURIComponent(code)}/approval-whiteboard`, { signal }),
   decide: (code: string, payload: PaymentDecisionPayload, idempotencyKey: string) =>
     api<PaymentDecisionOutcome>(`${base}/${encodeURIComponent(code)}/decisions`, {
       method: 'POST',

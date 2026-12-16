@@ -14,7 +14,6 @@ public sealed class PaymentWorkflowAssignmentTests
     [InlineData("KTOAN", 1, true, 1)]
     [InlineData("KTOAN", 1, false, 3)]
     [InlineData("KTOAN", 1, true, 3)]
-    [InlineData("BGD", 2, false, 1)]
     public async Task Department_head_assigns_the_current_step_and_records_the_handoff(
         string department, int order, bool takeOwnership, int workflowVersion)
     {
@@ -37,7 +36,7 @@ public sealed class PaymentWorkflowAssignmentTests
 
     [Theory]
     [InlineData("KTOAN", 2, "FORBIDDEN")]
-    [InlineData("BGD", 2, "PAYMENT_STEP_NOT_READY")]
+    [InlineData("BGD", 2, "FORBIDDEN")]
     [InlineData("KTOAN", 1, "PAYMENT_ASSIGNEE_INELIGIBLE")]
     public async Task Rejected_assignment_leaves_steps_and_notifications_unchanged(
         string department, int order, string expectedCode)
@@ -107,46 +106,39 @@ public sealed class PaymentWorkflowAssignmentTests
         Assert.Equal(0, fixture.NotificationCount);
     }
 
-    [Theory]
-    [InlineData("KTOAN", 3, false)]
-    [InlineData("BGD", 1, true)]
-    public async Task Assignment_options_include_only_previous_steps_and_eligible_candidates(
-        string department, int workflowVersion, bool accountingComplete)
+    [Fact]
+    public async Task Accounting_assignment_options_return_eligible_candidates()
     {
-        var fixture = new Fixture(department, accountingComplete, workflowVersion);
-
+        var fixture = new Fixture("KTOAN", workflowVersion: 3);
         var options = await fixture.Service.AssignmentOptions(fixture.Manager, fixture.Statement.StatementId, default);
 
         Assert.Equal(fixture.Statement.StatementId, options.Payment.Id);
         Assert.Equal(new[] { fixture.EligibleReviewer, fixture.Manager.Id }.Order(), options.Candidates.Select(c => c.Id).Order());
-        if (accountingComplete)
-        {
-            var previous = Assert.Single(options.PreviousSteps);
-            Assert.Equal(fixture.Steps[0].StepId, previous.Id);
-            Assert.Equal("Đã kiểm tra số liệu", previous.Comment);
-        }
-        else
-        {
-            Assert.Empty(options.PreviousSteps);
-        }
+        Assert.Empty(options.PreviousSteps);
     }
 
-    [Theory]
-    [InlineData("KTOAN", true)]
-    [InlineData("BGD", false)]
-    public async Task Assignment_options_hide_assigned_steps_and_other_departments(string department, bool alreadyAssigned)
+    [Fact]
+    public async Task Accounting_assignment_options_hide_already_assigned_steps()
     {
-        var fixture = new Fixture(department, workflowVersion: 3);
-        if (alreadyAssigned)
-        {
-            fixture.Steps[0].AssigneeId = fixture.EligibleReviewer;
-            fixture.Steps[0].StepStatus = ApprovalStepStatus.Pending;
-        }
+        var fixture = new Fixture("KTOAN", workflowVersion: 3);
+        fixture.Steps[0].AssigneeId = fixture.EligibleReviewer;
+        fixture.Steps[0].StepStatus = ApprovalStepStatus.Pending;
 
         var error = await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.AssignmentOptions(
             fixture.Manager, fixture.Statement.StatementId, default));
         Assert.Equal(404, error.Status);
         Assert.Equal("NOT_FOUND", error.Code);
+    }
+
+    [Fact]
+    public async Task Board_chair_cannot_open_a_manual_assignment_even_on_a_legacy_round()
+    {
+        var fixture = new Fixture("BGD", accountingComplete: true);
+
+        var error = await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.AssignmentOptions(
+            fixture.Manager, fixture.Statement.StatementId, default));
+        Assert.Equal(403, error.Status);
+        Assert.Equal("FORBIDDEN", error.Code);
     }
 
     [Fact]

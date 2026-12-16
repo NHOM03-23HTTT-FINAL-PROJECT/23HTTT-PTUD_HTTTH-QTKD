@@ -432,6 +432,10 @@ namespace QTKD.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("comment");
 
+                    b.Property<string>("CompanySignatureCanvas")
+                        .HasColumnType("text")
+                        .HasColumnName("company_signature_canvas");
+
                     b.Property<DateTime?>("DecidedAt")
                         .HasColumnType("timestamp(6) with time zone")
                         .HasColumnName("decided_at");

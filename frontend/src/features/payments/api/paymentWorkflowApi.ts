@@ -60,6 +60,7 @@ export type AssignmentOptions = {
 };
 export type SigningOptions = {
   companySignerId: string; companySigner: string; customerName: string | null; customerEmail: string | null;
+  companySignedAt?: string | null;
 };
 
 const base = '/payments';
