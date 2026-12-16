@@ -1,6 +1,6 @@
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { ContractRelatedRecords } from '../components/ContractRelatedRecords';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
@@ -19,6 +19,7 @@ import { SigningMilestones } from '../components/SigningMilestones';
 import { Summary } from '../components/ContractFormParts';
 import type { SigningDelivery, SigningFormOptions, SigningProgress, SigningSummary } from '../types/signing';
 import { documentBadge, documentErrorMessage, documentFieldErrors, SIGNING_BADGES } from '../utils/documentPresentation';
+import { canResendCustomerInvitation } from '../utils/signingResend';
 import { readSigningSnapshot } from '../utils/signingSnapshot';
 import './Contracts.css';
 import './SigningProgress.css';
@@ -153,6 +154,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
   const canCancel = latest && mayManage && open(latest) && ['approved', 'signing'].includes(documentStatus);
   const linkExpired = latest && open(latest) && Date.parse(latest.expiresAt) <= Date.now();
   const canSign = latest && open(latest) && latest.companySignerId === user.id && !latest.companySignedAt && !linkExpired;
+  const canResendCustomer = !!latest && canResendCustomerInvitation(latest, documentStatus, user.id, mayManage);
   const canRetry = canCancel && documentStatus === 'signing' && !linkExpired
     && latest.deliveries.some(delivery => delivery.state === 'Failed');
   const signedFile = latest?.status === 'Succeeded' && latest.signedFileId ? {
@@ -224,7 +226,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
           <Icon name="refresh" size={16} />{latest && open(latest) && 'Cập nhật kết quả'}
         </Button>
         {canCancel && <Button variant="danger-outline" disabled={busy} onClick={() => setCancelSession(latest)}>Hủy phiên</Button>}
-        {canRetry && <Button disabled={busy} onClick={() => void mutate('retry', latest).catch(() => undefined)}>Gửi lại email ký</Button>}
+        {canRetry && !canResendCustomer && <Button disabled={busy} onClick={() => void mutate('retry', latest).catch(() => undefined)}>Gửi lại email ký</Button>}
         {canStart && <ButtonLink to={ROUTES.signing(code, kind)}>{latest ? 'Tạo lại phiên ký' : 'Tạo phiên ký'}</ButtonLink>}
         {signedFile && <Button variant="secondary" disabled={downloading} onClick={() => void download(() => downloadFile(signedFile.path, signedFile.name))}>
           Tải tài liệu đã ký
@@ -243,7 +245,8 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
       <div className="signing-workspace__column">
         <section className="signing-workspace__section">
           <div className="signing-workspace__heading"><h2>Kết quả ký kết</h2><span>{signedCount}/2 bên đã ký</span></div>
-          <PartyResults session={latest} />
+          <PartyResults session={latest} customerAction={canResendCustomer && <Button variant="secondary" disabled={busy}
+            onClick={() => void mutate('retry', latest).catch(() => undefined)}><Icon name="mail" size={16} />Gửi ký khách hàng</Button>} />
         </section>
         <section className="signing-workspace__section">
           <div className="signing-workspace__heading"><h2>Phiên ký</h2></div>
@@ -302,7 +305,7 @@ function partyBadge(session: SigningSummary | undefined, party: 'customer' | 'co
   return { label: 'Chờ ký', tone: 'info' };
 }
 
-function PartyResults({ session }: { session?: SigningSummary }) {
+function PartyResults({ session, customerAction }: { session?: SigningSummary; customerAction?: ReactNode }) {
   return <div className="signing-workspace__parties">{(['company', 'customer'] as const).map(party => {
     const company = party === 'company';
     const delivery = session?.deliveries.find(item => item.party === party);
@@ -317,6 +320,7 @@ function PartyResults({ session }: { session?: SigningSummary }) {
         {!company && session?.customerSignerEmail && <Summary label="Email" value={session.customerSignerEmail} />}
         {delivery && <Summary label="Email ký" value={DELIVERY_LABELS[delivery.state]} />}
       </dl>
+      {!company && customerAction}
     </div>;
   })}</div>;
 }

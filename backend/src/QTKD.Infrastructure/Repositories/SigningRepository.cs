@@ -430,7 +430,10 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
 
     public async Task RetryAsync(SigningSessionRecord session, CancellationToken ct)
     {
-        foreach (var mail in await db.Set<MailOutbox>().Where(m => m.SigningSessionId == session.Summary.Id && m.State == "Failed").ToListAsync(ct))
+        // Once the company has signed, the customer's invitation may be sent again until the customer signs.
+        var resendCustomer = session.Summary.CompanySignedAt is not null && session.Summary.CustomerSignedAt is null;
+        foreach (var mail in await db.Set<MailOutbox>().Where(m => m.SigningSessionId == session.Summary.Id &&
+            (m.State == "Failed" || resendCustomer && m.Party == "customer" && m.State == "Sent")).ToListAsync(ct))
         {
             mail.State = "Pending";
             mail.Attempts = 0;

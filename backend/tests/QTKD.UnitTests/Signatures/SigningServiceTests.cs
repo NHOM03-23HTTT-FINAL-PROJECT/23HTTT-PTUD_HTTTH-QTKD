@@ -315,6 +315,35 @@ public sealed class SigningServiceTests
         Assert.Null(repository.Session!.Summary.CustomerSignedAt);
     }
 
+    [Theory]
+    [InlineData("Succeeded", 1, "SIGNING_CLOSED")]
+    [InlineData("Cancelled", 1, "SIGNING_CLOSED")]
+    [InlineData("Declined", 1, "SIGNING_CLOSED")]
+    [InlineData("Signing", -1, "SIGNING_LINK_EXPIRED")]
+    public async Task Ended_or_expired_session_cannot_resend_its_invitation(string status, int daysLeft, string code)
+    {
+        repository.Document = repository.Document with { Status = "Signing", OwnerId = actor.Id };
+        repository.Session = repository.Session! with { Summary = repository.Session.Summary with { Status = status },
+            Evidence = new SigningEvidence { ExpiresAt = DateTime.UtcNow.AddDays(daysLeft), Snapshot = repository.Document.Snapshot } };
+        var refused = await Assert.ThrowsAsync<BusinessException>(() => Service().Retry(actor, repository.Document.Code, repository.Session.Summary.Id, default));
+        Assert.Equal(code, refused.Code);
+    }
+
+    [Fact]
+    public async Task Company_signer_resends_the_customer_invitation_only_after_signing()
+    {
+        repository.Document = repository.Document with { Status = "Signing" };
+        var session = repository.Session!.Summary;
+        var companySigner = new Actor(session.CompanySignerId, "BoardChair", Guid.NewGuid(), "Signer");
+        Task<SigningSummary> Retry(Actor by) => Service().Retry(by, repository.Document.Code, session.Id, default);
+
+        Assert.Equal("NOT_OWNER", (await Assert.ThrowsAsync<BusinessException>(() => Retry(companySigner))).Code);
+        repository.Session = repository.Session with { Summary = session with { CompanySignedAt = DateTime.UtcNow } };
+        await Retry(companySigner);
+        Assert.Equal("NOT_OWNER", (await Assert.ThrowsAsync<BusinessException>(() => Retry(companySigner with { Id = Guid.NewGuid() }))).Code);
+        Assert.Equal(1, repository.Retries);
+    }
+
     [Fact]
     public async Task Non_owner_cannot_send_and_changed_version_cannot_be_signed()
     {
@@ -495,7 +524,8 @@ public sealed class SigningServiceTests
             Session = s with { Summary = s.Summary with { Status = "Cancelled", Reason = r, ResultAt = n } };
             return Task.CompletedTask;
         }
-        public Task RetryAsync(SigningSessionRecord session, CancellationToken ct) => Task.CompletedTask;
+        public int Retries;
+        public Task RetryAsync(SigningSessionRecord session, CancellationToken ct) { Retries++; return Task.CompletedTask; }
         public Task<IReadOnlyList<Guid>> DueMailAsync(DateTime now, CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>([]);
         public Task DeliverAsync(Guid id, Func<string, string, CancellationToken, Task> send, DateTime now, CancellationToken ct) => Task.CompletedTask;
     }

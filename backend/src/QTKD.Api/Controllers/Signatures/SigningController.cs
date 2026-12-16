@@ -48,7 +48,6 @@ public sealed class SigningController(SigningService service, ICurrentActor acto
     }
 
     [HttpPost("{id:guid}/retry")]
-    [Authorize(Policy = "contracts.create")]
     [RequireCsrf]
     public async Task<SigningSummary> Retry(string code, Guid id, CancellationToken ct) => await service.Retry(await actor.Get(ct), code, id, ct);
 
