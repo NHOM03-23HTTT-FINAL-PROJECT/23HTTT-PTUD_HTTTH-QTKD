@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using QTKD.Api.Filters;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Pricing;
+using QTKD.Application.Features.Signatures;
 
 namespace QTKD.Api.Controllers.Pricing;
 
@@ -41,6 +42,16 @@ public sealed class PriceListsController(PriceListService service, PriceConfirma
 
     [HttpGet("price-lists/{code}")]
     public async Task<object> Get(string code, CancellationToken ct) => await confirmation.Get(await actor.Get(ct), code, ct);
+
+    [HttpGet("price-lists/{code}/signed-contract")]
+    [Authorize(Policy = "prices.view")]
+    public async Task<IActionResult> SignedContract(string code, [FromServices] SigningService signing, CancellationToken ct)
+    {
+        var (file, content) = await signing.DownloadSignedWithPrice(await actor.Get(ct), code, ct);
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(content, "application/octet-stream", file.Name);
+    }
 
     [HttpPut("price-lists/{code}")]
     [Authorize(Policy = "contracts.create")]

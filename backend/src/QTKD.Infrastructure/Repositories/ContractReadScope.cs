@@ -25,6 +25,10 @@ internal static class ContractReadScope
                 c.DocumentType == ContractDocumentType.Contract &&
                 db.Set<ContractCancellationRequest>().Any(r => r.ContractId == c.ContractId &&
                     (r.SalesAssigneeId == id || r.BoardAssigneeId == id))),
+            // The chief accountant reads the documents signed with a price list sent to accounting.
+            "AccountingManager" => documents.Where(c => db.Set<PriceList>().Any(p =>
+                (p.AppendixContractId == c.ContractId || p.ContractId == c.ContractId && p.AppendixContractId == null) &&
+                db.Set<MailOutbox>().Any(m => m.PriceListId == p.PriceListId && m.Purpose == "PriceListOfficial" && m.Party == "accounting" && m.State == "Sent"))),
             _ => documents.Where(c => false)
         };
     }

@@ -50,7 +50,7 @@ public sealed class IdentityApiTests : IDisposable
         Assert.Contains("httponly", cookie.ToLowerInvariant()); Assert.Contains("secure", cookie.ToLowerInvariant()); Assert.Contains("samesite=strict", cookie.ToLowerInvariant()); Assert.Contains("expires=", cookie.ToLowerInvariant());
     }
     [Theory]
-    [InlineData(UserRole.Accountant, "NV_KTOAN", 11)]
+    [InlineData(UserRole.Accountant, "NV_KTOAN", 10)]
     [InlineData(UserRole.AccountingManager, "TP_KTOAN", 12)]
     public async Task Accounting_login_session_and_access_use_the_current_role(UserRole role, string code, int count)
     {

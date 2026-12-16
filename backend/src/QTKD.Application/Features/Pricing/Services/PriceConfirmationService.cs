@@ -23,7 +23,7 @@ public sealed partial class PriceConfirmationService(IPriceListRepository reposi
     private static void Require(Actor actor) { if (!actor.IsSalesStaff) throw new BusinessException("FORBIDDEN", 403); }
     private static void View(Actor actor) { if (!actor.CanViewContracts) throw new BusinessException("FORBIDDEN", 403); }
 
-    private static bool IsAccounting(Actor actor) => actor.Role == "Accountant";
+    private static bool IsAccounting(Actor actor) => actor.IsAccounting;
 
     private async Task<PriceListView> Find(Actor actor, string code, CancellationToken ct) =>
         await repository.GetAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
@@ -64,7 +64,8 @@ public sealed partial class PriceConfirmationService(IPriceListRepository reposi
             View(actor);
             return await Detail(actor, await Find(actor, code, ct), ct);
         }
-        var list = (await viewable!.ViewableAsync(actor, ct)).FirstOrDefault(l => l.Code == code) ?? throw new BusinessException("NOT_FOUND", 404);
+        var list = (await viewable!.ViewableAsync(actor, ct)).FirstOrDefault(l => l.Code == code)
+            ?? await viewable.NotifiedAsync(actor, code, ct) ?? throw new BusinessException("NOT_FOUND", 404);
         return await Detail(actor, list, ct);
     }
 

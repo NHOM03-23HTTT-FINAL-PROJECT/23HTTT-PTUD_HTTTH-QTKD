@@ -101,6 +101,14 @@ test('customer invitation and completed signing notifications open the signing p
   }
 });
 
+test('official price notification opens the price list for the Chief Accountant', () => {
+  const item = { kind: 'Generic', recordType: 'PriceList', recordId: 'price-uuid', recordTitle: 'BG-000001' };
+  const user = (code, ...permissions) => ({ primaryRole: { code }, permissions: new Set(permissions) });
+  assert.equal(api.notificationTarget(item, user('TP_KTOAN', 'prices.view'), false)?.path, '/bang-gia/BG-000001');
+  assert.equal(api.notificationTarget({ ...item, recordTitle: null }, user('TP_KTOAN', 'prices.view'), false), null);
+  assert.equal(api.notificationTarget(item, user('TP_KTOAN'), false), null);
+});
+
 test('signing notifications open assigned signing queue and still require contract view permission', () => {
   for (const kind of ['SigningAssigned', 'SigningReady']) {
     const item = { kind, recordType: 'Contract', recordId: 'document-uuid', recordTitle: 'Title' };

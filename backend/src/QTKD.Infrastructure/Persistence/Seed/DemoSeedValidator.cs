@@ -97,10 +97,10 @@ public static partial class DemoSeedValidator
         HashSet<string?> Permissions(string role) => grants.Where(g => S(g, "role") == role)
             .Select(g => S(g, "permission_code")).ToHashSet();
         var accountant = Permissions("Accountant");
-        Check(accountant.SetEquals(["areas.view", "outputs.view", "prices.view", "customers.billing-dossier",
+        Check(accountant.SetEquals(["areas.view", "outputs.view", "customers.billing-dossier",
             "payments.view", "payments.create", "payments.reconcile", "payments.cancel", "payments.request-revision",
             "approvals.track", "approvals.approve"]), "Invalid Accountant permissions");
-        Check(Permissions("AccountingManager").SetEquals(accountant.Append("approvals.assign")),
+        Check(Permissions("AccountingManager").SetEquals(accountant.Append("prices.view").Append("approvals.assign")),
             "Invalid AccountingManager permissions");
 
         var areaCodes = data.Rows("area").Select(a => S(a, "area_code")!.Trim().ToLowerInvariant()).ToList();

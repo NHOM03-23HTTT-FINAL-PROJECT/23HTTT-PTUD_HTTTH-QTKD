@@ -112,6 +112,14 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
         return (file, files.Open(file));
     }
 
+    /// <summary>The signed contract or appendix that carries the price list, for the chief accountant who received it.</summary>
+    public async Task<(FileMetadata File, Stream Content)> DownloadSignedWithPrice(Actor actor, string priceCode, CancellationToken ct)
+    {
+        if (actor.Role != "AccountingManager") throw new BusinessException("FORBIDDEN", 403);
+        var signed = await repository.SignedWithPriceAsync(priceCode, ct) ?? throw new BusinessException("NOT_FOUND", 404);
+        return await DownloadSigned(actor, signed.Code, signed.SessionId, ct);
+    }
+
     public Task<SigningFormOptions> FormOptions(Actor actor, string code, CancellationToken ct) =>
         repository.LockedAsync(actor, code, async document =>
         {

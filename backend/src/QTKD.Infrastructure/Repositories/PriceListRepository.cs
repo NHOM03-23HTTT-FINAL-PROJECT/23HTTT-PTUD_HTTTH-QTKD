@@ -158,10 +158,29 @@ public sealed class PriceListRepository(QtkdDbContext db, TimeProvider clock) : 
     }
 
     // Accounting has no contract scope; a list becomes Effective only after it has been sent to them.
-    public async Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct) =>
-        actor.Role == "Accountant"
-            ? await Load(db.Set<PriceList>().AsNoTracking().Where(p => p.Status == PriceListStatus.Effective), ct)
-            : await ListAsync(actor, ct);
+    public async Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct)
+    {
+        if (!actor.IsAccounting) return await ListAsync(actor, ct);
+        await RequirePricesView(actor, ct);
+        return await Load(db.Set<PriceList>().AsNoTracking().Where(p => p.Status == PriceListStatus.Effective), ct);
+    }
+
+    // The version sent officially to accounting stays readable from its notice, before and after it is in effect.
+    public async Task<PriceListView?> NotifiedAsync(Actor actor, string code, CancellationToken ct)
+    {
+        if (!actor.IsAccounting) return null;
+        await RequirePricesView(actor, ct);
+        var lists = db.Set<PriceList>().AsNoTracking().Where(p => p.PriceListCode == code &&
+            db.Set<MailOutbox>().Any(m => m.PriceListId == p.PriceListId && m.Purpose == "PriceListOfficial" && m.Party == "accounting" && m.State == "Sent"));
+        return (await Load(lists, ct)).SingleOrDefault();
+    }
+
+    private async Task RequirePricesView(Actor actor, CancellationToken ct)
+    {
+        var role = Enum.Parse<QTKD.Domain.Identity.UserRole>(actor.Role);
+        if (!await db.Set<QTKD.Domain.Identity.RolePermission>().AnyAsync(r => r.Role == role && r.PermissionCode == "prices.view", ct))
+            throw new BusinessException("FORBIDDEN", 403);
+    }
 
     public async Task<CustomerContact> CustomerContactAsync(string customerCode, CancellationToken ct)
     {

@@ -332,6 +332,74 @@ public sealed class SigningRepositorySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task Customer_signature_delivers_the_approved_price_lists_and_notifies_only_the_chief_accountant()
+    {
+        var (contract, session, _) = await Add("HD-PRICED", companySigned: true);
+        var chief = Guid.NewGuid();
+        var staff = Guid.NewGuid();
+        foreach (var (id, role) in new[] { (chief, UserRole.AccountingManager), (staff, UserRole.Accountant) })
+            db.Add(new UserAccount { UserId = id, Username = id.ToString(), FullName = role.ToString(), CompanyEmail = $"{id:N}@example.test", PasswordHash = "test-only",
+                DepartmentId = department, Role = role, Status = UserStatus.Active, MustChangePassword = false });
+        var service = new Service { ServiceId = Guid.NewGuid(), ServiceCode = "DV-1", ServiceName = "Storage", Unit = "day" };
+        var list = new PriceList { PriceListId = Guid.NewGuid(), PriceListCode = "BG-PRICED", ContractId = contract.ContractId, Version = 3,
+            Status = PriceListStatus.Approved, EffectiveFrom = new(2026, 1, 1), EffectiveTo = new(2027, 12, 31) };
+        db.AddRange(service, list, new PriceListLine { LineId = Guid.NewGuid(), PriceListId = list.PriceListId, ContractId = contract.ContractId,
+            ContractItemId = Guid.NewGuid(), ServiceId = service.ServiceId, Unit = "day", UnitPrice = 1000, TaxRate = 8 });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var snapshot = await Repository.LockedAsync(null, contract.ContractCode, d => Task.FromResult(d.Snapshot), default);
+        Assert.Contains("\"priceLists\":[{\"Code\":\"BG-PRICED\"", snapshot);
+        Assert.Contains("\"Service\":\"Storage\"", snapshot);
+        var chiefActor = new Actor(chief, "AccountingManager", department, "Chief");
+        Assert.Equal("NOT_FOUND", (await Assert.ThrowsAsync<BusinessException>(() =>
+            Repository.LockedAsync(chiefActor, contract.ContractCode, d => Task.FromResult(d.MayViewDocument), default))).Code);
+
+        var descriptor = new SigningDocument(contract.ContractId, contract.ContractCode, contract.Title, "Signing", 4, owner, null, "{}");
+        var record = (await Repository.SessionAsync(contract.ContractId, session.SigningSessionId, default))!;
+        await Repository.SignAsync(descriptor, record, "customer", "canvas",
+            new StagedContractFile { Name = "signed.html", StorageKey = "priced", Size = 1, Fingerprint = "priced" }, now, default);
+
+        var receipts = await db.Set<MailOutbox>().AsNoTracking().Where(m => m.PriceListId == list.PriceListId).ToListAsync();
+        Assert.All(receipts, m => Assert.True(m is { Purpose: "PriceListOfficial", State: "Sent", ContentVersion: 3 }));
+        Assert.Equal("c@example.test", Assert.Single(receipts, m => m.Party == "customer").Recipient);
+        Assert.Single(receipts, m => m.Party == "accounting");
+        var notice = Assert.Single(await db.Notifications.AsNoTracking().Where(n => n.RecordId == list.PriceListId).ToListAsync());
+        Assert.Equal(chief, notice.RecipientId);
+        Assert.Equal(NotificationKinds.PriceListOfficial, NotificationKinds.Of(notice.Content));
+        var completed = Assert.Single(await db.Notifications.AsNoTracking().Where(n => n.RecordId == contract.ContractId).ToListAsync());
+        Assert.Equal(owner, completed.RecipientId);
+        Assert.Equal(NotificationKinds.SigningCompletedMessage(contract.ContractCode, contract.Title, true), completed.Content);
+        var logs = await db.Set<AuditLog>().AsNoTracking().Where(a => a.EntityId == list.PriceListId && a.Action == "PRICE_OFFICIAL_SENT").ToListAsync();
+        Assert.Equal(2, logs.Count);
+        Assert.All(logs, a => Assert.Null(a.ActorId));
+        Assert.True(await Repository.LockedAsync(chiefActor, contract.ContractCode, d => Task.FromResult(d.MayViewDocument), default));
+        Assert.Equal((contract.ContractCode, session.SigningSessionId), await Repository.SignedWithPriceAsync("BG-PRICED", default));
+    }
+
+    [Fact]
+    public async Task Customer_invitation_is_logged_and_the_owner_is_notified_once_it_is_sent()
+    {
+        var (contract, session, _) = await Add("HD-INVITE", companySigned: true);
+        var sent = new MailOutbox { Id = Guid.NewGuid(), RecordType = DocumentRecordType.Contract, ContractId = contract.ContractId,
+            SigningSessionId = session.SigningSessionId, Party = "customer", Recipient = "c@example.test", Body = "link", State = "Pending", NextAttemptAt = now, CreatedAt = now };
+        db.Add(sent);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await Repository.DeliverAsync(sent.Id, (_, _, _) => throw new InvalidOperationException("smtp down"), now, default);
+        Assert.Single(await db.Set<AuditLog>().AsNoTracking().Where(a => a.Action == "SIGNING_INVITATION_FAILED").ToListAsync());
+        Assert.Empty(await db.Notifications.AsNoTracking().ToListAsync());
+
+        var retryAt = (await db.Set<MailOutbox>().AsNoTracking().SingleAsync(m => m.Id == sent.Id)).NextAttemptAt;
+        await Repository.DeliverAsync(sent.Id, (_, _, _) => Task.CompletedTask, retryAt, default);
+        var log = Assert.Single(await db.Set<AuditLog>().AsNoTracking().Where(a => a.Action == "SIGNING_INVITATION_SENT").ToListAsync());
+        Assert.Equal(contract.ContractId, log.EntityId);
+        var notice = Assert.Single(await db.Notifications.AsNoTracking().ToListAsync());
+        Assert.Equal(owner, notice.RecipientId);
+        Assert.Equal(NotificationKinds.SigningInvited, NotificationKinds.Of(notice.Content));
+    }
+
+    [Fact]
     public async Task Future_cancellation_waits_for_its_effective_day()
     {
         var parent = Document("HD-FUTURE-CANCEL", ContractStatus.Signed);

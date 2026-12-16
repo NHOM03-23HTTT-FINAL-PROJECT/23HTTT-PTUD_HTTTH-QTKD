@@ -91,6 +91,7 @@ public static class SigningDocumentHtml
         if (isExit) RenderExit(html, Text(document, "Content"), Article);
         else if (isAppendix) RenderAppendix(html, root, appendix!.Value, Article);
         else RenderContract(html, root, document, Article);
+        if (!isExit) RenderPriceLists(html, root, Article);
 
         if (root.TryGetProperty("attachments", out var attachments) && attachments.ValueKind == JsonValueKind.Array && attachments.GetArrayLength() > 0)
         {
@@ -211,6 +212,28 @@ public static class SigningDocumentHtml
         html.Append($"<p>Phụ lục có hiệu lực từ ngày <strong>{E(Or(Date(from), "—"))}</strong>")
             .Append(until == "" ? "." : $" đến ngày <strong>{E(Date(until))}</strong>.").Append("</p>");
     }
+
+    private static void RenderPriceLists(StringBuilder html, JsonElement root, Func<string, string> article)
+    {
+        if (!root.TryGetProperty("priceLists", out var lists) || lists.ValueKind != JsonValueKind.Array || lists.GetArrayLength() == 0) return;
+        html.Append(article("Bảng giá áp dụng"));
+        foreach (var list in lists.EnumerateArray())
+        {
+            html.Append($"<h4>Bảng giá {E(Text(list, "Code"))} · phiên bản {E(Text(list, "VersionNo"))}</h4>");
+            html.Append($"<p>Áp dụng từ ngày <strong>{E(Date(Text(list, "EffectiveFrom")))}</strong> đến ngày <strong>{E(Date(Text(list, "EffectiveTo")))}</strong>.</p>");
+            html.Append("<table><thead><tr><th>STT</th><th>Dịch vụ</th><th>Khu vực</th><th>Đơn vị tính</th><th>Đơn giá (đồng)</th><th>Thuế GTGT</th></tr></thead><tbody>");
+            var no = 0;
+            if (list.TryGetProperty("Lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
+                foreach (var line in lines.EnumerateArray())
+                    html.Append($"<tr><td class=\"c\">{++no}</td><td>{E(Text(line, "Service"))}</td><td>{E(Or(Text(line, "Area"), "Toàn hợp đồng"))}</td>" +
+                        $"<td class=\"c\">{E(Text(line, "Unit"))}</td><td class=\"c\">{E(Number(line, "UnitPrice", "N0"))}</td><td class=\"c\">{E(Number(line, "TaxRate", "0.##"))}%</td></tr>");
+            html.Append("</tbody></table>");
+        }
+    }
+
+    private static string Number(JsonElement element, string property, string format) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number)
+            ? number.ToString(format, Vi) : "";
 
     private static void SignBlock(StringBuilder html, string role, string name, string? signature) =>
         html.Append($"<div><p class=\"role\">{E(role)}</p><p class=\"hint\">(Ký và ghi rõ họ tên)</p><div class=\"sign-slot\">{signature ?? ""}</div><p class=\"signer\">{E(name)}</p></div>");

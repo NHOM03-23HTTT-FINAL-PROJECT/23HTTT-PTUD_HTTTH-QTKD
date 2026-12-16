@@ -18,6 +18,7 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   SigningDeclined: 'Khách hàng từ chối ký',
   SigningInvited: 'Đã gửi khách hàng ký',
   SigningCompleted: 'Khách hàng đã ký',
+  PriceListOfficial: 'Bảng giá chính thức',
   ReviewAssigned: 'Được phân công',
   ReviewAssignmentRequired: 'Hồ sơ chờ phân công',
   AssignmentRevoked: 'Thay đổi phân công',
@@ -65,6 +66,7 @@ export function notificationTarget(
   if (item.recordType === 'PriceList') {
     const code = item.recordCode ?? item.recordTitle;
     if (user.permissions.has('prices.manage') && user.permissions.has('contracts.view') && code) return { path: ROUTES.priceListDetail(code) };
+    if (user.primaryRole.code === 'TP_KTOAN' && user.permissions.has('prices.view') && code) return { path: ROUTES.priceListDetail(code) };
     if (item.kind === 'ReviewAssignmentRequired') return user.permissions.has('approvals.assign') ? { path: ROUTES.approvalAssignments } : null;
     const step = approvalStep(user);
     return step ? { path: approvalReviewPath(item.recordId, step), verify: () => approvalApi.read(item.recordId, step) } : null;

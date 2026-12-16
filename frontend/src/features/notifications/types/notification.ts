@@ -6,6 +6,7 @@ export type NotificationKind =
   | 'SigningDeclined'
   | 'SigningInvited'
   | 'SigningCompleted'
+  | 'PriceListOfficial'
   | 'ReviewAssigned'
   | 'ReviewAssignmentRequired'
   | 'AssignmentRevoked'

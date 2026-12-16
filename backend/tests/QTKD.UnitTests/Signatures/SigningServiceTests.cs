@@ -68,6 +68,24 @@ public sealed class SigningServiceTests
     }
 
     [Fact]
+    public async Task Only_the_chief_accountant_downloads_the_signed_document_of_a_price_list()
+    {
+        var session = repository.Session!;
+        var file = new FileMetadata(Guid.NewGuid(), "signed.html", 6, "text/html", "private-key");
+        repository.Session = session with { Summary = session.Summary with { Status = "Succeeded", SignedFileId = file.Id } };
+        repository.SignedFile = file;
+        var chief = new Actor(Guid.NewGuid(), "AccountingManager", Guid.NewGuid(), "Chief");
+        var staff = new Actor(Guid.NewGuid(), "Accountant", Guid.NewGuid(), "Staff");
+        Assert.Equal(403, (await Assert.ThrowsAsync<BusinessException>(
+            () => Service().DownloadSignedWithPrice(staff, "BG-1", default))).Status);
+        Assert.Equal(404, (await Assert.ThrowsAsync<BusinessException>(
+            () => Service().DownloadSignedWithPrice(chief, "BG-2", default))).Status);
+        var downloaded = await Service().DownloadSignedWithPrice(chief, "BG-1", default);
+        using var content = downloaded.Content;
+        Assert.Equal(file.Id, downloaded.File.Id);
+    }
+
+    [Fact]
     public async Task Progress_returns_document_attachment_metadata_without_storage_paths()
     {
         var attachmentId = Guid.NewGuid();
@@ -437,6 +455,8 @@ public sealed class SigningServiceTests
         }
         public Task<IReadOnlyList<SigningCandidate>> CandidatesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<SigningCandidate>>([Company]);
         public Task<Guid?> DefaultSignerAsync(Guid documentId, CancellationToken ct) => Task.FromResult(DefaultSigner);
+        public Task<(string Code, Guid SessionId)?> SignedWithPriceAsync(string priceCode, CancellationToken ct) =>
+            Task.FromResult<(string, Guid)?>(priceCode == "BG-1" && Session is not null ? (Document.Code, Session.Summary.Id) : null);
         public Task<FileMetadata?> SignedFileAsync(Guid documentId, Guid fileId, CancellationToken ct) =>
             Task.FromResult(SignedFile?.Id == fileId && Document.Id == documentId ? SignedFile : null);
         public Task<IReadOnlyList<SigningSessionData>> SessionsAsync(Guid id, CancellationToken ct) => Task.FromResult<IReadOnlyList<SigningSessionData>>(Session is null ? [] : [Session.Summary]);

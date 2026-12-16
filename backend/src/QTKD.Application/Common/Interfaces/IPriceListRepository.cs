@@ -15,6 +15,8 @@ public interface IAreaPriceListSource
 {
     /// <summary>Price lists, with their lines, that the actor may view.</summary>
     Task<IReadOnlyList<PriceListView>> ViewableAsync(Actor actor, CancellationToken ct);
+    /// <summary>The price list whose official notice was sent to accounting, whatever its status now; null for other actors or lists.</summary>
+    Task<PriceListView?> NotifiedAsync(Actor actor, string code, CancellationToken ct);
 }
 
 public interface IPriceListRepository
