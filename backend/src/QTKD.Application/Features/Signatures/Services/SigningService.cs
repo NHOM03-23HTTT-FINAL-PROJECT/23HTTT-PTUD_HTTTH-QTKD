@@ -266,9 +266,11 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
     public Task<SigningSummary> Retry(Actor actor, string code, Guid id, CancellationToken ct) =>
         repository.LockedAsync(actor, code, async document =>
         {
-            ContractRules.RequireOwner(actor, document.OwnerId);
-            RequireSigning(document);
             var session = await Session(document, id, ct);
+            // Besides the owner, whoever signed for the company may invite the customer again.
+            if (actor.Id != session.Summary.CompanySignerId || session.Summary.CompanySignedAt is null)
+                ContractRules.RequireOwner(actor, document.OwnerId);
+            RequireSigning(document);
             RequireOpen(session);
             await repository.RetryAsync(session, ct);
             return ToSummary((await Session(document, id, ct)).Summary);
