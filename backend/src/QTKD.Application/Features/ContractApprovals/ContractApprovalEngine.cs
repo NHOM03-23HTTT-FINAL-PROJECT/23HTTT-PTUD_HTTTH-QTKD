@@ -85,9 +85,7 @@ public sealed class ContractApprovalEngine(IApprovalStore store, WorkflowEngine 
         var board = document.Steps.Where(s => s.Key == "board").OrderBy(s => s.Order).ToArray();
         var role = board.Length == 2 ? board[0].Id == step.Id ? UserRole.BoardMember : UserRole.BoardChair
             : BoardApprovalPolicy.FinalSignerRole(document.Value);
-        // The last stage of a contract-side document is the signing one; price lists are not signed by this route.
-        var mustSign = document.DocumentType != "price" && step.Order == document.Steps.Max(s => s.Order);
-        return await tx.BoardApprover(role, mustSign, ct) ?? throw new ReviewFailure(409, "NO_BOARD_APPROVER");
+        return await tx.BoardApprover(role, ct) ?? throw new ReviewFailure(409, "NO_BOARD_APPROVER");
     }
     public async Task<ReviewOutcome> RetryPending(Guid id, ReviewActor actor, string key, CancellationToken ct)
     {

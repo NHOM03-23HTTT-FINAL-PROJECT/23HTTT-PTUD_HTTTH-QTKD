@@ -115,26 +115,6 @@ public sealed class WorkflowEngineTests
         await Assert.ThrowsAsync<IOException>(() => engine.Execute(Command(store.Document, "sales", "approve"), default));
         Assert.Equal(before, store.Document); Assert.Single(store.Audit); Assert.Empty(store.Messages);
     }
-    [Theory]
-    [InlineData(1_500_000_000, false, true)]
-    [InlineData(5_000_000_000, false, false)]
-    [InlineData(5_000_000_000, true, true)]
-    public async Task Only_the_last_board_stage_of_a_contract_needs_signing_authority(long value, bool finalStage, bool mustSign)
-    {
-        var store = new MemoryApprovalStore(Submitted(value)); var engine = Engine(store);
-        var steps = new List<(string, string)> { ("sales", "accept"), ("sales", "approve"), ("legal", "accept"), ("legal", "approve") };
-        if (finalStage) steps.Add(("board", "approve"));
-        foreach (var (step, action) in steps) await engine.Execute(Command(store.Document, step, action), default);
-        Assert.Equal(mustSign, store.ApproverRequests[^1].MustSign);
-    }
-    [Fact]
-    public async Task Price_list_board_stage_never_needs_signing_authority()
-    {
-        var store = new MemoryApprovalStore(Submitted() with { DocumentType = "price" }); var engine = Engine(store);
-        foreach (var (step, action) in new[] { ("sales", "accept"), ("sales", "approve"), ("legal", "accept"), ("legal", "approve") })
-            await engine.Execute(Command(store.Document, step, action), default);
-        Assert.False(store.ApproverRequests[^1].MustSign);
-    }
     [Fact]
     public async Task No_active_board_member_refuses_the_legal_approval_and_changes_nothing()
     {
@@ -224,7 +204,6 @@ internal sealed class MemoryApprovalStore(ReviewDocument initial) : IApprovalSto
     public List<ApprovalMessage> Messages = [];
     public Dictionary<(Guid, string), ApprovalReceipt> Receipts = [];
     public bool FailSave, FailDelivery;
-    public List<(UserRole Role, bool MustSign)> ApproverRequests = [];
     public Dictionary<UserRole, Guid> Approvers = new() { [UserRole.BoardMember] = Guid.NewGuid(), [UserRole.BoardChair] = Guid.NewGuid() };
     public Task<IReadOnlyList<ReviewDocument>> Inbox(ReviewActor actor, string step, bool done, CancellationToken ct) => Task.FromResult<IReadOnlyList<ReviewDocument>>([Document]);
     public Task<ReviewDocument?> Read(Guid id, CancellationToken ct) => Task.FromResult<ReviewDocument?>(Document.Id == id ? Document : null);
@@ -257,11 +236,8 @@ internal sealed class MemoryApprovalStore(ReviewDocument initial) : IApprovalSto
         public ReviewDocument? Saved; public ReviewCommand? Command; public string? Fingerprint;
         public IReadOnlyList<ApprovalMessage> Messages = [];
         public Task AssertActor(ReviewActor actor, CancellationToken ct) => Task.CompletedTask;
-        public Task<Guid?> BoardApprover(UserRole role, bool mustSign, CancellationToken ct)
-        {
-            store.ApproverRequests.Add((role, mustSign));
-            return Task.FromResult(store.Approvers.TryGetValue(role, out var id) ? id : (Guid?)null);
-        }
+        public Task<Guid?> BoardApprover(UserRole role, CancellationToken ct) =>
+            Task.FromResult(store.Approvers.TryGetValue(role, out var id) ? id : (Guid?)null);
         public Task<ApprovalReceipt?> Receipt(Guid actorId, string key, CancellationToken ct) => Task.FromResult(store.Receipts.GetValueOrDefault((actorId, key)));
         public Task Save(ReviewCommand command, ReviewDocument next, string fingerprint, IReadOnlyList<ApprovalMessage> messages, CancellationToken ct)
         { Saved = next; Command = command; Fingerprint = fingerprint; Messages = messages; return Task.CompletedTask; }
