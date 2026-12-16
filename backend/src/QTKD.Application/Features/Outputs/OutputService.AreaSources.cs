@@ -10,17 +10,38 @@ namespace QTKD.Application.Features.Outputs;
 
 public sealed partial class OutputService
 {
-    public Task<AreaHandoverOptions> AreaHandoverOptions(Actor actor, Guid areaId, CancellationToken ct)
+    public async Task<AreaHandoverOptions> AreaHandoverOptions(Actor actor, Guid areaId, CancellationToken ct)
     {
         RequireAreaManager(actor);
-        return repository.AreaHandoverOptions(actor, areaId, Now, ct);
+        var options = await repository.AreaHandoverOptions(actor, areaId, Now, ct);
+        var (estimates, sources) = await repository.AreaHandoverBasis(areaId, ct);
+        var offered = options.Contracts.Select(c => c.Id).ToHashSet();
+        return options with { Progress = HandoverProgress(estimates, sources).Where(p => offered.Contains(p.ContractId)).ToList() };
     }
 
-    public Task<IReadOnlyList<AreaSourceItem>> AreaSources(Actor actor, Guid? areaId, CancellationToken ct)
+    public async Task<IReadOnlyList<AreaSourceItem>> AreaSources(Actor actor, Guid? areaId, CancellationToken ct)
     {
         if (areaId.HasValue) RequireHandoverViewer(actor);
         else Staff(actor);
-        return repository.AreaSources(actor, areaId, Now, ct);
+        var items = await repository.AreaSources(actor, areaId, Now, ct);
+        if (areaId is not { } area) return items;
+        var (estimates, sources) = await repository.AreaHandoverBasis(area, ct);
+        var progress = HandoverProgress(estimates, sources).ToDictionary(p => (p.ContractId, p.ServiceId));
+        return items.Select(i => progress.TryGetValue((i.ContractId, i.ServiceId), out var p)
+            ? i with { ExpectedQuantity = p.Expected, HandedOverQuantity = p.HandedOver } : i).ToList();
+    }
+
+    /// <summary>Expected and handed over quantity per contract and service; only the latest revision of each document counts.</summary>
+    public static IReadOnlyList<AreaHandoverProgress> HandoverProgress(IEnumerable<AreaHandoverEstimate> estimates,
+        IEnumerable<AreaOutputSource> sources)
+    {
+        var handed = sources.GroupBy(s => s.SourceId).Select(g => g.MaxBy(s => s.Revision)!)
+            .GroupBy(s => (s.ContractId, s.ServiceId)).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity));
+        var expected = estimates.GroupBy(e => (e.ContractId, e.ServiceId))
+            .ToDictionary(g => g.Key, g => g.Any(e => e.Quantity.HasValue) ? g.Sum(e => e.Quantity ?? 0m) : (decimal?)null);
+        return expected.Keys.Union(handed.Keys)
+            .Select(k => new AreaHandoverProgress(k.ContractId, k.ServiceId, expected.GetValueOrDefault(k), handed.GetValueOrDefault(k)))
+            .ToList();
     }
 
     public async Task<(string Name, Stream Content)> AreaSourceFile(Actor actor, Guid id, int revision, Guid? areaId, CancellationToken ct)

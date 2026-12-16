@@ -13,9 +13,14 @@ public sealed record AreaSourceReceipt(int Revision, int? OutputVersion);
 public sealed record AreaSourceItem(Guid Id, int Revision, string Reference, Guid ContractId, string ContractCode,
     string Customer, string BillingPeriod, Guid AreaId, string AreaCode, string AreaName, Guid ServiceId, string Service,
     decimal Quantity, string Unit, DateTime PerformedAt, string ConfirmedBy, DateTime ConfirmedAt, string EvidenceName,
-    Guid? OutputId, int? OutputVersion, int? ReceivedRevision, bool Locked);
+    Guid? OutputId, int? OutputVersion, int? ReceivedRevision, bool Locked,
+    decimal? ExpectedQuantity = null, decimal? HandedOverQuantity = null);
 public sealed record AreaHandoverService(Guid Id, string Label, string Unit, IReadOnlyList<Guid> ContractIds);
-public sealed record AreaHandoverOptions(IReadOnlyList<OutputContract> Contracts, IReadOnlyList<AreaHandoverService> Services);
+public sealed record AreaHandoverOptions(IReadOnlyList<OutputContract> Contracts, IReadOnlyList<AreaHandoverService> Services,
+    IReadOnlyList<AreaHandoverProgress>? Progress = null);
+/// <summary>Expected quantity of a contract line at the area; null when the contract does not state one.</summary>
+public sealed record AreaHandoverEstimate(Guid ContractId, Guid ServiceId, decimal? Quantity);
+public sealed record AreaHandoverProgress(Guid ContractId, Guid ServiceId, decimal? Expected, decimal HandedOver);
 public sealed record OutputFilter(Guid? CustomerId, Guid? ContractId, Guid? ServiceId, Guid? AreaId, DateOnly? From, DateOnly? To, string? Status, int Page = 1, string? Code = null, Guid[]? CustomerIds = null, Guid[]? ContractIds = null, Guid[]? ServiceIds = null, Guid[]? AreaIds = null, string[]? Statuses = null, string? Sort = null, bool Descending = false);
 public sealed record OutputUpload(Stream Content, string Name, long Length);
 public sealed record OutputChoice(Guid Id, string Label, string? Unit = null, bool RequiresArea = false);

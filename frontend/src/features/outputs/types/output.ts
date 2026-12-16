@@ -5,9 +5,11 @@ export type OutputOptions = {
   areas: Choice[];
 };
 
+export type AreaHandoverProgress = { contractId: string; serviceId: string; expected: number | null; handedOver: number };
 export type AreaHandoverOptions = {
   contracts: OutputOptions['contracts'];
   services: (Choice & { contractIds: string[] })[];
+  progress?: AreaHandoverProgress[];
 };
 
 export type OutputFilters = { customerId: string; contractId: string; serviceId: string; areaId: string; from: string; to: string; status: string; code: string };
@@ -31,6 +33,7 @@ export type AreaSource = OutputDraft & {
   customer: string; billingPeriod: string; areaId: string; areaCode: string; areaName: string;
   service: string; confirmedBy: string; confirmedAt: string; evidenceName: string;
   outputId: string | null; outputVersion: number | null; receivedRevision: number | null; locked: boolean;
+  expectedQuantity?: number | null; handedOverQuantity?: number | null;
 };
 export type AreaHandover = Omit<OutputDraft, 'areaId'> & {
   contractId: string; reference: string; areaCode: string; areaName: string;

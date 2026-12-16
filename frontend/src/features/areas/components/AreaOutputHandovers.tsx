@@ -16,6 +16,7 @@ import type { AreaHandoverOptions, AreaSource } from '@/features/outputs/types/o
 import { outputMessage } from '@/features/outputs/utils/outputErrors';
 import { formatPeriod, outputDate, outputQuantity } from '@/features/outputs/utils/outputFormat';
 import type { Area } from '../types/area';
+import { handoverOutlook } from '../utils/handoverProgress';
 
 const RECEIPT: Record<'pending' | 'received' | 'revised', { label: string; tone: BadgeTone }> = {
   pending: { label: 'Chờ tiếp nhận', tone: 'info' },
@@ -147,6 +148,7 @@ export function AreaOutputHandovers({ area, canHandOver: isManager }: { area: Ar
                   <th scope="col">Hợp đồng · khách hàng</th>
                   <th scope="col">Dịch vụ</th>
                   <th scope="col" className="area-output-qty">Số lượng</th>
+                  <th scope="col" className="area-output-qty">Đã bàn giao / dự kiến</th>
                   <th scope="col">Kỳ</th>
                   <th scope="col">PB</th>
                   <th scope="col">Xác nhận</th>
@@ -165,6 +167,11 @@ export function AreaOutputHandovers({ area, canHandOver: isManager }: { area: Ar
                     <td>{source.contractCode} · {source.customer}</td>
                     <td>{source.service}</td>
                     <td className="area-output-qty">{outputQuantity(source.quantity, source.unit)}</td>
+                    <td className="area-output-qty">
+                      {source.expectedQuantity == null
+                        ? `${outputQuantity(source.handedOverQuantity ?? source.quantity, source.unit)} / Chưa có`
+                        : `${outputQuantity(source.handedOverQuantity ?? source.quantity, null)} / ${outputQuantity(source.expectedQuantity, source.unit)}`}
+                    </td>
                     <td>{formatPeriod(source.billingPeriod)}</td>
                     <td>
                       <span className="lookup-table__stack">
@@ -252,6 +259,8 @@ function HandoverForm({ area, previous, rows, onCancel, onOpenExisting, onReload
   };
   const services = options?.services.filter((s) => s.contractIds.includes(contractId)) ?? [];
   const units = [...new Set([services.find((s) => s.id === serviceId)?.unit, unit].filter((value): value is string => !!value))];
+  const progress = options?.progress?.find((p) => p.contractId === contractId && p.serviceId === serviceId);
+  const outlook = handoverOutlook(progress, previous?.quantity ?? null, quantity === '' ? null : Number(quantity));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -357,6 +366,21 @@ function HandoverForm({ area, previous, rows, onCancel, onOpenExisting, onReload
               setUnit(services.find((s) => s.id === id)?.unit ?? '');
             }}
             options={services.map((s) => ({ value: s.id, label: s.label }))} />
+          {contractId && serviceId && options && (
+            <div className="area-handover-progress area-handover-form__wide" aria-live="polite">
+              <span><small>Dự kiến theo hợp đồng</small><strong>{outlook.expected == null ? 'Chưa có' : outputQuantity(outlook.expected, unit)}</strong></span>
+              <span><small>Đã bàn giao{previous ? ' (không tính chứng từ này)' : ''}</small><strong>{outputQuantity(outlook.handedOver, unit)}</strong></span>
+              <span><small>Còn lại</small><strong>{outlook.remaining == null ? '—' : outputQuantity(outlook.remaining, unit)}</strong></span>
+            </div>
+          )}
+          {outlook.exceeds && outlook.expected != null && (
+            <div className="area-handover-form__wide">
+              <Alert tone="warning" title="Vượt số lượng dự kiến của hợp đồng">
+                Sau lần bàn giao này, tổng đã bàn giao là {outputQuantity(outlook.after, unit)}, vượt dự kiến {outputQuantity(outlook.expected, unit)}
+                {' '}({outputQuantity(outlook.after - outlook.expected, unit)}). Kiểm tra lại chứng từ trước khi xác nhận; vẫn có thể bàn giao nếu số liệu đúng.
+              </Alert>
+            </div>
+          )}
           <InputField label="Số lượng" required type="number" min="0" step="0.0001" value={quantity} error={fieldErrors.quantity}
             onChange={(e) => setQuantity(e.target.value)} />
           <SelectField label="Đơn vị tính" required placeholder="Chọn đơn vị tính" value={unit} onChange={setUnit} error={fieldErrors.unit}
