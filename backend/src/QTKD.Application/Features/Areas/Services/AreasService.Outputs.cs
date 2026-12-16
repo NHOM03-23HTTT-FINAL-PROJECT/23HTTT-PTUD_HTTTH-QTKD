@@ -25,7 +25,7 @@ public sealed partial class AreasService
     private static void RequireOutputViewer(Actor actor)
     {
         if (actor.Role is not (nameof(UserRole.OperationsStaff) or nameof(UserRole.OperationsManager) or nameof(UserRole.Accountant)
-            or nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair)))
+            or nameof(UserRole.AccountingManager) or nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair)))
             throw new BusinessException("FORBIDDEN", 403, new { message = "Bạn không có quyền xem sản lượng." });
     }
 
@@ -38,7 +38,8 @@ public sealed partial class AreasService
         {
             From = view.From,
             To = view.To,
-            CanOpenOutputs = actor.Role is nameof(UserRole.OperationsStaff) or nameof(UserRole.OperationsManager) or nameof(UserRole.Accountant),
+            CanOpenOutputs = actor.Role is nameof(UserRole.OperationsStaff) or nameof(UserRole.OperationsManager) or nameof(UserRole.Accountant)
+                or nameof(UserRole.AccountingManager),
             Totals = view.Totals,
             Customers = view.Customers,
             Services = view.Services,

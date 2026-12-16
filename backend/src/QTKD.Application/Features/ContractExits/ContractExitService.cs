@@ -15,7 +15,7 @@ public sealed class ContractExitService(IContractExitRepository repository, ICon
 
     public static string? ManagedStage(Actor actor) => actor.ManagedDepartmentId is null ? null : actor.Role switch
     {
-        "LegalManager" => "legal", "OperationsManager" => "operations", "Accountant" => "accounting", _ => null
+        "LegalManager" => "legal", "OperationsManager" => "operations", "AccountingManager" => "accounting", _ => null
     };
 
     public static string? StaffStage(Actor actor) => actor.Role switch

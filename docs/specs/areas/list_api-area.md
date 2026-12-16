@@ -41,7 +41,7 @@ Nhóm `priceLists` phụ thuộc module Bảng giá. Nên giữ endpoint nhưng 
 
 ## Bàn giao sản lượng khu vực cho OUT (UC-ARE-05)
 
-Các endpoint dưới đây nằm dưới `/api/v1/areas/{areaId}/output-sources`. Bàn giao và `/options` cần quyền `areas.manage`, là Trưởng phòng Khai thác quản lý phòng ban được phân công tại khu vực. Danh sách và tải chứng từ cần `areas.view`: Trưởng phòng Khai thác, Kế toán, Ban Giám đốc xem mọi khu vực, Nhân viên Khai thác chỉ khu vực được phân công (ngoài phạm vi 404); vai trò khác nhận 403 `FORBIDDEN`.
+Các endpoint dưới đây nằm dưới `/api/v1/areas/{areaId}/output-sources`. Bàn giao và `/options` cần quyền `areas.manage`, là Trưởng phòng Khai thác quản lý phòng ban được phân công tại khu vực. Danh sách và tải chứng từ cần `areas.view`: Trưởng phòng Khai thác, Nhân viên Kế toán, Kế toán trưởng, Ban Giám đốc xem mọi khu vực, Nhân viên Khai thác chỉ khu vực được phân công (ngoài phạm vi 404); vai trò khác nhận 403 `FORBIDDEN`.
 
 | Method | Đường dẫn | Hành vi |
 |---|---|---|
@@ -68,7 +68,7 @@ Tiếp nhận và cập nhật dòng OUT theo [API Sản lượng](../outputs/li
 
 ## Sản lượng theo khu vực (SYS-ARE-14)
 
-Nhân viên Khai thác chỉ xem khu vực được phân công và phân khu con (ngoài phạm vi trả 404); Trưởng phòng Khai thác, Kế toán và Ban Giám đốc xem mọi khu vực; vai trò khác nhận 403 `FORBIDDEN`.
+Nhân viên Khai thác chỉ xem khu vực được phân công và phân khu con (ngoài phạm vi trả 404); Trưởng phòng Khai thác, Nhân viên Kế toán, Kế toán trưởng và Ban Giám đốc xem mọi khu vực; Kế toán trưởng chỉ xem, không ghi nhận, đối soát hay bàn giao; vai trò khác nhận 403 `FORBIDDEN`.
 
 | Method | Endpoint | Ghi chú |
 |---|---|---|
