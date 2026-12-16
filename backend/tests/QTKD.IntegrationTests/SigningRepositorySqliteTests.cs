@@ -377,6 +377,24 @@ public sealed class SigningRepositorySqliteTests : IDisposable
         Assert.Equal((contract.ContractCode, session.SigningSessionId), await Repository.SignedWithPriceAsync("BG-PRICED", default));
     }
 
+    [Theory]
+    [InlineData(false, "Pending", 0)]
+    [InlineData(true, "Sent", 1)]
+    public async Task Retry_resends_a_delivered_customer_invitation_only_until_the_customer_signs(bool customerSigned, string state, int attempts)
+    {
+        var (contract, session, _) = await Add("HD-RESEND", companySigned: true, customerSigned: customerSigned);
+        var sent = new MailOutbox { Id = Guid.NewGuid(), RecordType = DocumentRecordType.Contract, ContractId = contract.ContractId,
+            SigningSessionId = session.SigningSessionId, Party = "customer", Recipient = "c@example.test", Body = "link", State = "Sent",
+            Attempts = 1, SentAt = now, NextAttemptAt = now, CreatedAt = now };
+        db.Add(sent);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var record = (await Repository.SessionAsync(contract.ContractId, session.SigningSessionId, default))!;
+        await Repository.RetryAsync(record, default);
+        var mail = await db.Set<MailOutbox>().AsNoTracking().SingleAsync(m => m.Id == sent.Id);
+        Assert.Equal((state, attempts, "link"), (mail.State, mail.Attempts, mail.Body));
+    }
+
     [Fact]
     public async Task Customer_invitation_is_logged_and_the_owner_is_notified_once_it_is_sent()
     {
