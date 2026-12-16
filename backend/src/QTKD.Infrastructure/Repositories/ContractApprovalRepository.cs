@@ -82,10 +82,11 @@ public sealed class ContractApprovalRepository(
     }
 
     /// <summary>The active Board member of the role who may approve; the deployment has one Deputy and one General Director.</summary>
-    internal static async Task<Guid?> BoardApproverAsync(QtkdDbContext db, UserRole role, CancellationToken ct) =>
+    internal static async Task<Guid?> BoardApproverAsync(QtkdDbContext db, UserRole role, bool mustSign, CancellationToken ct) =>
         await (from u in db.UserAccounts
                join d in db.Set<Department>() on u.DepartmentId equals d.DepartmentId
                where d.Code == "BGD" && u.Role == role && u.Status == UserStatus.Active && !u.MustChangePassword
+                   && (!mustSign || u.CanSign)
                    && db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.approve")
                orderby u.UserId
                select (Guid?)u.UserId).FirstOrDefaultAsync(ct);
@@ -322,7 +323,7 @@ public sealed class ContractApprovalRepository(
 
         public Task AssertActor(ReviewActor actor, CancellationToken ct) => AssertActorAsync(db, actor, ct);
 
-        public Task<Guid?> BoardApprover(UserRole role, CancellationToken ct) => BoardApproverAsync(db, role, ct);
+        public Task<Guid?> BoardApprover(UserRole role, bool mustSign, CancellationToken ct) => BoardApproverAsync(db, role, mustSign, ct);
 
         public async Task<ApprovalReceipt?> Receipt(Guid actorId, string key, CancellationToken ct)
         {

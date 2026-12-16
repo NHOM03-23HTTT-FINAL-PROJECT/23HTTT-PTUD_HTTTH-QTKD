@@ -83,8 +83,8 @@ public interface IApprovalTransaction
     Guid OwnerId { get; }
     Task AssertActor(ReviewActor actor, CancellationToken ct);
     Task<IReadOnlyList<Guid>> AssignmentManagers(string step, CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>([]);
-    /// <summary>The active Board member of the role who receives a Board stage; null when there is none.</summary>
-    Task<Guid?> BoardApprover(QTKD.Domain.Identity.UserRole role, CancellationToken ct) => Task.FromResult<Guid?>(null);
+    /// <summary>The active Board member of the role who receives a Board stage, with signing authority when the stage signs; null when there is none.</summary>
+    Task<Guid?> BoardApprover(QTKD.Domain.Identity.UserRole role, bool mustSign, CancellationToken ct) => Task.FromResult<Guid?>(null);
     Task<ApprovalReceipt?> Receipt(Guid actorId, string key, CancellationToken ct);
     Task Save(ReviewCommand command, ReviewDocument next, string fingerprint, IReadOnlyList<ApprovalMessage> messages, CancellationToken ct);
 }
