@@ -17,6 +17,8 @@
 
 .customer-workspace .customer-layout__side { width: 28%; }
 .customer-workspace .customer-layout__main { min-width: 0; }
+/* Thẻ chính đặt trực tiếp cạnh cột phải (biểu mẫu tạo, sửa, tạm ngưng) vẫn chiếm phần rộng còn lại. */
+.customer-workspace .customer-layout > .customer-card { flex-grow: 1; }
 .customer-workspace .profile-tabs__tab { margin-bottom: 0; }
 .customer-workspace .status-badge__dot { display: none; }
 .customer-workspace .customer-card > :is(.customer-card__heading, .record-card__title-row) {

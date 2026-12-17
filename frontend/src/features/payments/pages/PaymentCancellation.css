@@ -1,1 +1,5 @@
 .payment-dialog__facts { margin: 0 0 12px; }
+
+/* Thông tin bảng nằm ở cột chính: chia lưới để không bỏ trống nửa phải. */
+.price-meta.payment-cancel__facts { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 24px; row-gap: 12px; }
+.price-meta.payment-cancel__facts dt { margin-top: 0; }

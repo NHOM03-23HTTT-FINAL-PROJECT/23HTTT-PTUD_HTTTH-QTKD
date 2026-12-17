@@ -565,6 +565,7 @@ public sealed class ChiefAccountantOutputsAndIssueTests
         public Task<VolumePeriod> LockPeriod(Guid id, CancellationToken ct) => Task.FromResult(period);
         public Task<T> Write<T>(Func<Task<T>> operation, CancellationToken ct) => operation();
         public Task<OutputOptions> Options(Actor actor, DateTime now, CancellationToken ct) => inner.Options(actor, now, ct);
+        public Task<(IReadOnlyList<AreaHandoverEstimate> Estimates, IReadOnlyList<AreaOutputSource> Sources)> AreaHandoverBasis(Guid areaId, CancellationToken ct) => inner.AreaHandoverBasis(areaId, ct);
         public Task<OutputFilterOptions> FilterOptions(Actor actor, OutputFilter filter, DateTime now, CancellationToken ct) => inner.FilterOptions(actor, filter, now, ct);
         public Task<OutputInputOptions> InputOptions(Actor actor, OutputInputQuery query, Guid? lineId, DateTime now, CancellationToken ct) => inner.InputOptions(actor, query, lineId, now, ct);
         public Task<(IReadOnlyList<OutputListItem> Items, int Total)> List(Actor actor, OutputFilter filters, DateTime now, CancellationToken ct) => inner.List(actor, filters, now, ct);

@@ -129,7 +129,7 @@ export function PaymentCancellationDetailPage() {
       )}
       <section className="price-card">
         <h2>Thông tin bảng</h2>
-        <dl className="price-meta">
+        <dl className="price-meta payment-cancel__facts">
           <div><dt>Hợp đồng</dt><dd>{s.contractCode}</dd></div>
           <div><dt>Kỳ tính phí</dt><dd>{s.billingPeriod}</dd></div>
           <div><dt>Tổng tiền</dt><dd>{formatMoney(s.totalAmount)}</dd></div>
