@@ -2,9 +2,9 @@ import { useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '@/features/contracts/api/contractHttp';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
-import { Alert } from '@/components/feedback/Alert';
+import { PaymentAlert as Alert } from '@/features/payments/components/PaymentFeedback';
 import { Dialog } from '@/components/feedback/Dialog';
-import { useToast } from '@/components/feedback/Toast';
+import { usePaymentToast as useToast } from '@/features/payments/components/PaymentFeedback';
 import { SelectField } from '@/components/form/SelectField';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
@@ -108,9 +108,10 @@ function SendSigningForm({ paymentId, onClose, onSent, options }: SendProps & { 
   const { showToast } = useToast();
   const [name, setName] = useState(options.customerName ?? '');
   const [email, setEmail] = useState(options.customerEmail ?? '');
+  const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const request = useRef<{ name: string; email: string; key: string }>();
+  const request = useRef<{ name: string; email: string; title: string; key: string }>();
   const form = useRef<HTMLFormElement>(null);
 
   async function send(event: FormEvent<HTMLFormElement>) {
@@ -118,13 +119,13 @@ function SendSigningForm({ paymentId, onClose, onSent, options }: SendProps & { 
     if (busy || !name.trim()) return;
     const normalizedName = name.trim();
     const normalizedEmail = email.trim();
-    if (!request.current || request.current.name !== normalizedName || request.current.email !== normalizedEmail) {
-      request.current = { name: normalizedName, email: normalizedEmail, key: crypto.randomUUID() };
+    if (!request.current || request.current.name !== normalizedName || request.current.email !== normalizedEmail || request.current.title !== title.trim()) {
+      request.current = { name: normalizedName, email: normalizedEmail, title: title.trim(), key: crypto.randomUUID() };
     }
     setBusy(true);
     setError('');
     try {
-      await paymentWorkflowApi.startSigning(paymentId, request.current.key, normalizedName, normalizedEmail);
+      await paymentWorkflowApi.startSigning(paymentId, request.current.key, normalizedName, normalizedEmail, title.trim() || null);
       showToast({ title: 'Đã gửi yêu cầu ký bảng thanh toán' });
       onSent();
     } catch (failure) {
@@ -134,7 +135,7 @@ function SendSigningForm({ paymentId, onClose, onSent, options }: SendProps & { 
     }
   }
 
-  return <Dialog title="Gửi ký bảng thanh toán" description="Đại diện công ty ký trước, sau đó hệ thống gửi lời mời cho khách hàng."
+  return <Dialog title="Gửi ký bảng thanh toán" description={options.companySignedAt ? "Đại diện công ty đã ký duyệt. Hệ thống sẽ gửi lời mời ký cho khách hàng." : "Đại diện công ty ký trước, sau đó hệ thống gửi lời mời cho khách hàng."}
     width={540} icon="mail" tone="info" initialFocus="first" onClose={() => { if (!busy) onClose(); }}
     actions={<><Button variant="secondary" disabled={busy} onClick={onClose}>Đóng</Button>
       <Button disabled={busy} onClick={() => form.current?.requestSubmit()}>{busy ? 'Đang gửi…' : 'Xác nhận gửi ký'}</Button></>}>
@@ -142,6 +143,7 @@ function SendSigningForm({ paymentId, onClose, onSent, options }: SendProps & { 
       <PaymentFacts values={[[ 'Đại diện công ty', options.companySigner ]]} />
       <form ref={form} className="sprint-fields sprint-dialog-form" onSubmit={send}>
         <label>Họ tên đại diện khách hàng<input value={name} onChange={(event) => setName(event.target.value)} required maxLength={200} disabled={busy} /></label>
+        <label>Chức danh đại diện khách hàng (nếu có)<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} disabled={busy} /></label>
         <label>Email nhận lời mời ký<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} disabled={busy} /></label>
       </form>
       {error && <Alert tone="danger" title="Chưa gửi ký được">{error}</Alert>}

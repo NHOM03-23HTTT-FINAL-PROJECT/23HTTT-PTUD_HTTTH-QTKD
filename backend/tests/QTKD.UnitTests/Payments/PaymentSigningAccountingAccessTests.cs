@@ -85,7 +85,9 @@ public sealed class PaymentSigningAccountingAccessTests
         }
         Assert.Null(fixture.Session.CompanySignedAt);
 
-        var signed = await fixture.Service.CompanySign(signer, id, started.Id, default);
+        var canvas = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
+        var signed = await fixture.Service.CompanySign(signer, id, started.Id, default, canvas);
+        Assert.Equal(canvas, fixture.Evidence!.CompanyCanvas);
         Assert.NotNull(signed.CompanySignedAt);
         Assert.Equal("Pending", fixture.Invitation?.State);
     }
@@ -99,6 +101,27 @@ public sealed class PaymentSigningAccountingAccessTests
         Assert.Equal("PAYMENT_COMPANY_REPRESENTATIVE_REQUIRED", error.Code);
     }
 
+    [Fact]
+    public async Task Creator_reuses_the_board_signature_and_queues_only_the_customer_invitation()
+    {
+        var signedAt = new DateTime(2026, 12, 16, 1, 0, 0, DateTimeKind.Utc);
+        var fixture = new Fixture("AccountingManager", true, workflowVersion: 3, boardSignedAt: signedAt);
+        var id = fixture.Statement.StatementId;
+        var options = await fixture.Service.Options(fixture.Actor, id, default);
+        Assert.Equal(signedAt, options.CompanySignedAt);
+
+        var key = Guid.NewGuid();
+        var started = await fixture.Service.Start(fixture.Actor, id, key, new(null, null), default);
+        Assert.Equal(signedAt, started.CompanySignedAt);
+        Assert.Equal(fixture.FinalSigner.Id, fixture.Session!.CompanySignerId);
+        Assert.Equal("Pending", fixture.Invitation?.State);
+        Assert.Equal("customer@example.invalid", fixture.Invitation?.Recipient);
+        Assert.NotNull(fixture.Evidence?.CompanyCanvas);
+        var invitation = fixture.Invitation;
+        Assert.Equal(started, await fixture.Service.Start(fixture.Actor, id, key, new(null, null), default));
+        Assert.Same(invitation, fixture.Invitation);
+    }
+
     private sealed class Fixture
     {
         public readonly Actor Actor;
@@ -107,9 +130,9 @@ public sealed class PaymentSigningAccountingAccessTests
         public readonly PaymentSigner FinalSigner;
         public SigningSession? Session { get; private set; }
         public MailOutbox? Invitation { get; set; }
-        private SigningEvidence? evidence;
+        public SigningEvidence? Evidence { get; private set; }
 
-        public Fixture(string role, bool ownsStatement, bool grant = true, int workflowVersion = 1, UserRole? finalRole = null)
+        public Fixture(string role, bool ownsStatement, bool grant = true, int workflowVersion = 1, UserRole? finalRole = null, DateTime? boardSignedAt = null)
         {
             Actor = new(Guid.NewGuid(), role, Guid.NewGuid(), "Accounting tester");
             Statement = new()
@@ -123,7 +146,9 @@ public sealed class PaymentSigningAccountingAccessTests
             var source = new PaymentSigningSource(doc, "customer@example.invalid", true, false)
             {
                 WorkflowVersion = workflowVersion,
-                FinalRepresentative = finalRole is { } boardRole ? new(FinalSigner, boardRole) : null
+                FinalRepresentative = finalRole is { } boardRole ? new(FinalSigner, boardRole) : null,
+                BoardSignature = boardSignedAt is { } signedAt
+                    ? new(FinalSigner, signedAt, "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB") : null
             };
             var repository = DispatchProxy.Create<IPaymentWorkflowRepository, RepositoryDouble>();
             ((RepositoryDouble)(object)repository).Handler = (method, args) => method.Name switch
@@ -137,7 +162,7 @@ public sealed class PaymentSigningAccountingAccessTests
                 nameof(IPaymentWorkflowRepository.Director) when workflowVersion == 1 => Task.FromResult<PaymentSigner?>(FinalSigner),
                 nameof(IPaymentWorkflowRepository.SigningSource) => Task.FromResult(source),
                 nameof(IPaymentWorkflowRepository.SigningRun) => Task.FromResult<PaymentSigningRun?>(
-                    Session is { } session && evidence is { } saved ? new(session, saved, Invitation) : null),
+                    Session is { } session && Evidence is { } saved ? new(session, saved, Invitation) : null),
                 nameof(IPaymentWorkflowRepository.Add) => args[0] is MailOutbox mail
                     ? SaveInvitation(mail)
                     : Save((SigningSession)args[0]!, (SigningEvidence)args[1]!),
@@ -156,7 +181,7 @@ public sealed class PaymentSigningAccountingAccessTests
         private object? Save(SigningSession session, SigningEvidence signingEvidence)
         {
             Session = session;
-            evidence = signingEvidence;
+            Evidence = signingEvidence;
             return null;
         }
     }

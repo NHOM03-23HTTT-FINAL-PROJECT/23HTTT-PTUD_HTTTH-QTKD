@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import type { Column } from '@/components/data-table/DataTable';
-import { Alert } from '@/components/feedback/Alert';
+import { PaymentAlert as Alert } from '@/features/payments/components/PaymentFeedback';
 import { Dialog } from '@/components/feedback/Dialog';
-import { useToast } from '@/components/feedback/Toast';
+import { usePaymentToast as useToast } from '@/features/payments/components/PaymentFeedback';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
@@ -48,6 +48,17 @@ const lines: Column<WorkflowPayment['lines'][number]>[] = [
 export function PaymentWorkflowPage() {
   const id = useParams().id ?? '';
   const request = useOutputRequest((signal) => paymentWorkflowApi.detail(id, signal), id);
+  useEffect(() => {
+    const refreshOnReturn = () => {
+      if (document.visibilityState === 'visible' && !request.pending) request.retry();
+    };
+    window.addEventListener('focus', refreshOnReturn);
+    document.addEventListener('visibilitychange', refreshOnReturn);
+    return () => {
+      window.removeEventListener('focus', refreshOnReturn);
+      document.removeEventListener('visibilitychange', refreshOnReturn);
+    };
+  }, [request.pending, request.retry]);
   return <div className="sprint-page">
     <WorkflowHeader parent={ROUTES.paymentLookup} section="Tra cứu bảng thanh toán" title={request.result?.header.code ?? 'Chi tiết bảng thanh toán'}
       subtitle={request.result && `${request.result.header.customerName} · ${request.result.header.contractCode} · Kỳ ${formatPeriod(request.result.header.billingPeriod)}`}

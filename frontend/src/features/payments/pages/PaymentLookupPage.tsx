@@ -34,7 +34,7 @@ export function PaymentLookupPage() {
   return <div className="sprint-page">
     <WorkflowHeader parent={ROUTES.payments} section="Thanh toán" title="Tra cứu bảng thanh toán"
       subtitle="Tìm theo hợp đồng và kỳ tính phí, xem tiến độ phê duyệt và ký."
-      actions={can('approvals.assign') && can('payments.view') && user?.primaryRole.code === 'TP_KTOAN'
+      actions={can('approvals.assign') && can('payments.view') && (user?.primaryRole.code === 'TP_KTOAN' || user?.primaryRole.code === 'TGD')
         ? <ButtonLink to={ROUTES.paymentAssignments} variant="secondary">Bảng chờ phân công</ButtonLink> : undefined} />
     <PaymentLookupPanel />
   </div>;

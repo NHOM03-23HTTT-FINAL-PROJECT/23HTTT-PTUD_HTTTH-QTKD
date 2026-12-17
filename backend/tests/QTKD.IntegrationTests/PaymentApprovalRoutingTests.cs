@@ -7,6 +7,7 @@ using QTKD.Application.Features.Payments;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
 using QTKD.Domain.Identity;
+using QTKD.Domain.Signatures;
 using QTKD.Infrastructure.Persistence;
 using Xunit;
 using DomainUser = QTKD.Domain.Identity.UserAccount;
@@ -22,7 +23,7 @@ public sealed class PaymentWorkflowDbCollection;
 [Collection("PaymentWorkflowDb")]
 public sealed class PaymentApprovalRoutingTests : IDisposable
 {
-    private readonly ApiFactory factory = new();
+    private readonly ApiFactory factory = new() { SigningPublicBaseUrl = "https://localhost:7156" };
     private readonly Guid nvktCreatorId = Guid.NewGuid();
     private readonly Guid nvktReviewerId = Guid.NewGuid();
     private readonly Guid kttManagerId = Guid.NewGuid();
@@ -74,7 +75,7 @@ public sealed class PaymentApprovalRoutingTests : IDisposable
                     db.Set<ApprovalRound>()
                         .Where(r => r.StatementId.HasValue && createdStatements.Contains(r.StatementId.Value) && r.Result == ApprovalResult.Running)
                         .ExecuteUpdate(s => s.SetProperty(r => r.Result, ApprovalResult.Rejected).SetProperty(r => r.EndedAt, endedAt));
-                    db.Set<PaymentStatement>().Where(p => createdStatements.Contains(p.StatementId))
+                    db.Set<PaymentStatement>().Where(p => createdStatements.Contains(p.StatementId) && p.Status != PaymentStatus.Issued)
                         .ExecuteUpdate(s => s.SetProperty(p => p.Status, PaymentStatus.Rejected));
                     tx?.Commit();
                 }
@@ -379,11 +380,14 @@ public sealed class PaymentApprovalRoutingTests : IDisposable
         return req;
     }
 
-    private static HttpRequestMessage DecideMessage(string code, Guid roundId, Guid stepId, int baseVersion, string action, string comment, string? revisionDetail, string idempotencyKey)
+    private const string Canvas = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4u8AAAAASUVORK5CYII=";
+
+    private static HttpRequestMessage DecideMessage(string code, Guid roundId, Guid stepId, int baseVersion, string action,
+        string comment, string? revisionDetail, string idempotencyKey, string? signatureCanvas = null)
     {
         var req = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/{code}/decisions")
         {
-            Content = JsonContent.Create(new { roundId, stepId, baseVersion, action, comment, revisionDetail })
+            Content = JsonContent.Create(new { roundId, stepId, baseVersion, action, comment, revisionDetail, signatureCanvas })
         };
         req.Headers.Add("Idempotency-Key", idempotencyKey);
         return req;
@@ -474,9 +478,146 @@ public sealed class PaymentApprovalRoutingTests : IDisposable
             Assert.Equal(boardMemberLowId, onlyR2.AssigneeId);
         }
 
-        using var approveLowRes = await pgd.SendAsync(DecideMessage(codeLow, round2Id, r2StepId, 2, "approve", "PGĐ ký duyệt", null, Guid.NewGuid().ToString()));
+        HttpRequestMessage OpenSigning()
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/{codeLow}/sign-approval")
+            {
+                Content = JsonContent.Create(new { roundId = round2Id, stepId = r2StepId, baseVersion = 2, comment = "PGĐ ký duyệt" })
+            };
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            return request;
+        }
+        using var allowedForm = await pgd.SendAsync(OpenSigning());
+        Assert.Equal(HttpStatusCode.OK, allowedForm.StatusCode);
+        var signPath = (await allowedForm.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!;
+        using var leakedPage = await init.GetAsync(signPath);
+        Assert.Equal(HttpStatusCode.Unauthorized, leakedPage.StatusCode);
+        using var otherSessionPage = await tgd.GetAsync(signPath);
+        Assert.Equal(HttpStatusCode.Unauthorized, otherSessionPage.StatusCode);
+        using var signingPage = await pgd.GetAsync(signPath);
+        Assert.Equal(HttpStatusCode.OK, signingPage.StatusCode);
+        var signingHtml = await signingPage.Content.ReadAsStringAsync();
+        Assert.Contains("<canvas", signingHtml);
+        Assert.Contains(codeLow, signingHtml);
+        Assert.Contains("Tổng tiền thanh toán", signingHtml);
+        Assert.DoesNotContain("postMessage", signingHtml);
+        using var wrongForm = await tgd.SendAsync(OpenSigning());
+        Assert.Equal(HttpStatusCode.Conflict, wrongForm.StatusCode);
+
+        using var unsignedDecision = await pgd.SendAsync(DecideMessage(codeLow, round2Id, r2StepId, 2,
+            "approve", "PGĐ duyệt chưa ký", null, Guid.NewGuid().ToString()));
+        Assert.Equal(HttpStatusCode.Conflict, unsignedDecision.StatusCode);
+        Assert.Equal("PAYMENT_BOARD_SIGNATURE_REQUIRED",
+            (await unsignedDecision.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        HttpRequestMessage CompanySign(string canvas)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, signPath + "/sign")
+            {
+                Content = JsonContent.Create(new { canvas })
+            };
+            request.Headers.Add("X-QTKD-Signing", "1");
+            return request;
+        }
+        using var leakedSign = await init.SendAsync(CompanySign(Canvas));
+        Assert.Equal(HttpStatusCode.Unauthorized, leakedSign.StatusCode);
+        using var otherSessionSign = await tgd.SendAsync(CompanySign(Canvas));
+        Assert.Equal(HttpStatusCode.Unauthorized, otherSessionSign.StatusCode);
+        using var invalidCanvas = await pgd.SendAsync(CompanySign("invalid"));
+        Assert.Equal(HttpStatusCode.BadRequest, invalidCanvas.StatusCode);
+        using var approveLowRes = await pgd.SendAsync(CompanySign(Canvas));
         Assert.Equal(HttpStatusCode.OK, approveLowRes.StatusCode);
         Assert.Equal("Approved", (await approveLowRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statement").GetProperty("status").GetString());
+
+        Guid approvalSessionId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
+            var companySession = await db.Set<SigningSession>().SingleAsync(session => session.StatementId == stmtLowId);
+            approvalSessionId = companySession.SigningSessionId;
+            Assert.Equal(SigningStatus.PendingSend, companySession.Status);
+            Assert.NotNull(companySession.CompanySignedAt);
+            var evidence = await db.Set<SigningEvidence>().SingleAsync(e => e.SigningSessionId == approvalSessionId);
+            Assert.Equal(Canvas, evidence.CompanyCanvas);
+            Assert.Null(evidence.CustomerCanvas);
+        }
+
+        using var send = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/{stmtLowId}/signing")
+        {
+            Content = JsonContent.Create(new { customerName = "Đại diện khách hàng", customerEmail = "board-approval@example.invalid" })
+        };
+        send.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var sent = await ktt.SendAsync(send);
+        Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+        var signing = (await sent.Content.ReadFromJsonAsync<PaymentSigningStatus>())!;
+        Assert.NotNull(signing.CompanySignedAt);
+        Assert.Equal(approvalSessionId, signing.Id);
+        string invitationPath;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
+            var evidence = await db.Set<SigningEvidence>().SingleAsync(e => e.SigningSessionId == signing.Id);
+            Assert.Equal(Canvas, evidence.CompanyCanvas);
+            var invite = await db.Set<MailOutbox>().SingleAsync(m => m.SigningSessionId == signing.Id);
+            Assert.Equal("Pending", invite.State);
+            Assert.Equal("board-approval@example.invalid", invite.Recipient);
+            invitationPath = "/" + PaymentPublicLinks.CustomerPath(signing.Id, invite.Body);
+            var service = scope.ServiceProvider.GetRequiredService<PaymentSigningService>();
+            var hasSigningLink = false;
+            await service.Deliver(signing.Id, (_, subject, _, html, _) =>
+            {
+                hasSigningLink = subject.Contains(codeLow) && html.Contains("https://localhost:7156" + invitationPath);
+                return Task.CompletedTask;
+            }, default);
+            Assert.True(hasSigningLink);
+            Assert.Equal("Sent", invite.State);
+        }
+
+        using var customerReview = await init.GetAsync(invitationPath);
+        Assert.Equal(HttpStatusCode.OK, customerReview.StatusCode);
+        Assert.Contains(Canvas, await customerReview.Content.ReadAsStringAsync());
+        using var customerSign = new HttpRequestMessage(HttpMethod.Post, invitationPath + "/sign")
+        {
+            Content = JsonContent.Create(new { canvas = Canvas })
+        };
+        customerSign.Headers.Add("X-QTKD-Signing", "1");
+        using var customerSigned = await init.SendAsync(customerSign);
+        Assert.Equal(HttpStatusCode.OK, customerSigned.StatusCode);
+        Assert.Equal("Succeeded", (await customerSigned.Content.ReadFromJsonAsync<PaymentSigningStatus>())!.Status);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
+            var evidence = await db.Set<SigningEvidence>().AsNoTracking().SingleAsync(e => e.SigningSessionId == signing.Id);
+            Assert.Equal(Canvas, evidence.CustomerCanvas);
+            Assert.Equal(Canvas, evidence.CompanyCanvas);
+        }
+        using var signedDownload = await ktt.GetAsync($"/api/v1/payments/{codeLow}/signed-file?download=true");
+        Assert.Equal(HttpStatusCode.OK, signedDownload.StatusCode);
+        Assert.Equal("application/pdf", signedDownload.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("attachment", signedDownload.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.EndsWith(".pdf", signedDownload.Content.Headers.ContentDisposition.FileNameStar ?? signedDownload.Content.Headers.ContentDisposition.FileName!.Trim('"'));
+        var signedPdf = await signedDownload.Content.ReadAsByteArrayAsync();
+        Assert.True(signedPdf.AsSpan().StartsWith("%PDF-"u8));
+
+
+
+        var issuePreview = (await ktt.GetFromJsonAsync<PaymentIssuePreview>($"/api/v1/payments/{codeLow}/issue-preview"))!;
+        Assert.True(issuePreview.CanIssue, string.Join(", ", issuePreview.Blockers.Select(blocker => blocker.Code)));
+        Assert.True(issuePreview.MatchesApprovedVersion);
+        using var issue = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/{codeLow}/issue")
+        {
+            Content = JsonContent.Create(new PaymentIssueRequest(issuePreview.Version, signing.Id, issuePreview.SignedFileId, issuePreview.SignedFileSha256))
+        };
+        issue.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var issued = await ktt.SendAsync(issue);
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        Assert.Equal("Issued", (await issued.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statement").GetProperty("status").GetString());
+
+        using var issuedDownload = await ktt.GetAsync($"/api/v1/payments/{codeLow}/signed-file?download=true");
+        Assert.Equal(HttpStatusCode.OK, issuedDownload.StatusCode);
+        Assert.Equal("application/pdf", issuedDownload.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(signedPdf, await issuedDownload.Content.ReadAsByteArrayAsync());
 
         // 2. Exact 2,000,000,000 VND (>= 2B) -> 2-step DEPUTY_CHAIR_SIGN (Deputy reviews -> Chair signs)
         var previewAt2B = await ktt.GetFromJsonAsync<JsonElement>($"/api/v1/payments/{codeAt2B}/submit-preview");
@@ -561,10 +702,145 @@ public sealed class PaymentApprovalRoutingTests : IDisposable
         using var depTrySign = await pgd.SendAsync(DecideMessage(codeAt2B, highRoundId, highStep2Id, 1, "approve", "PGĐ ký thay TGĐ", null, Guid.NewGuid().ToString()));
         Assert.Equal(HttpStatusCode.Forbidden, depTrySign.StatusCode);
 
-        // Chair signs Step 2 -> Approved
-        using var chairSignRes = await tgd.SendAsync(DecideMessage(codeAt2B, highRoundId, highStep2Id, 1, "approve", "TGĐ ký duyệt", null, Guid.NewGuid().ToString()));
+        // A failed evidence write rolls back the final decision and its receipt, so a redrawn retry can succeed.
+        var chairKey = Guid.NewGuid().ToString();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
+            await db.Database.ExecuteSqlRawAsync($$"""
+                CREATE FUNCTION qtkd.test_payment_signing_failure() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF NEW.snapshot ->> 'PaymentId' = '{{stmtAt2BId:D}}' THEN
+                        RAISE EXCEPTION 'Simulated signing evidence storage failure';
+                    END IF;
+                    RETURN NEW;
+                END $$;
+                CREATE TRIGGER test_payment_signing_failure BEFORE INSERT ON qtkd.signing_evidence
+                FOR EACH ROW EXECUTE FUNCTION qtkd.test_payment_signing_failure();
+                """);
+        }
+        try
+        {
+            using var failedSign = await tgd.SendAsync(DecideMessage(codeAt2B, highRoundId, highStep2Id, 1,
+                "approve", "TGĐ ký duyệt", null, chairKey, Canvas[..^4] + "AAAA"));
+            Assert.Equal(HttpStatusCode.InternalServerError, failedSign.StatusCode);
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
+            Assert.Equal(PaymentStatus.Submitted, (await db.Set<PaymentStatement>().SingleAsync(p => p.StatementId == stmtAt2BId)).Status);
+            Assert.Null((await db.Set<ApprovalStep>().SingleAsync(step => step.StepId == highStep2Id)).Decision);
+            Assert.False(await db.Set<SigningSession>().AnyAsync(session => session.StatementId == stmtAt2BId));
+        }
+        finally
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
+            await db.Database.ExecuteSqlRawAsync("""
+                DROP TRIGGER test_payment_signing_failure ON qtkd.signing_evidence;
+                DROP FUNCTION qtkd.test_payment_signing_failure();
+                """);
+        }
+
+        // The same request key with a redrawn signature succeeds after rollback.
+        using var chairSignRes = await tgd.SendAsync(DecideMessage(codeAt2B, highRoundId, highStep2Id, 1, "approve", "TGĐ ký duyệt", null, chairKey, Canvas));
         Assert.Equal(HttpStatusCode.OK, chairSignRes.StatusCode);
         Assert.Equal("Approved", (await chairSignRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statement").GetProperty("status").GetString());
+        await CompleteCustomerSigningAndIssue(ktt, init, stmtAt2BId, codeAt2B, boardChairManagerId);
+    }
+
+    private async Task CompleteCustomerSigningAndIssue(HttpClient accountant, HttpClient customer,
+        Guid statementId, string code, Guid companySignerId)
+    {
+        Guid sessionId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
+            var companySession = await db.Set<SigningSession>().SingleAsync(session => session.StatementId == statementId);
+            sessionId = companySession.SigningSessionId;
+            Assert.Equal(companySignerId, companySession.CompanySignerId);
+            Assert.Equal(SigningStatus.PendingSend, companySession.Status);
+            Assert.NotNull(companySession.CompanySignedAt);
+            Assert.Null(companySession.CustomerSignedAt);
+            Assert.False(await db.Database.SqlQueryRaw<bool>(
+                "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='qtkd' AND table_name='approval_step' AND column_name='company_signature_canvas') AS \"Value\"")
+                .SingleAsync());
+        }
+
+        var invitationKey = Guid.NewGuid().ToString();
+        HttpRequestMessage Invitation(string name = "Người ký khách hàng")
+        {
+            var message = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/{statementId}/signing")
+            {
+                Content = JsonContent.Create(new { customerName = name, customerEmail = "customer@example.invalid", customerTitle = "Giám đốc" })
+            };
+            message.Headers.Add("Idempotency-Key", invitationKey);
+            return message;
+        }
+        using var sent = await accountant.SendAsync(Invitation());
+        Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+        Assert.Equal(sessionId, (await sent.Content.ReadFromJsonAsync<PaymentSigningStatus>())!.Id);
+        using var replayed = await accountant.SendAsync(Invitation());
+        Assert.Equal(HttpStatusCode.OK, replayed.StatusCode);
+        Assert.Equal(sessionId, (await replayed.Content.ReadFromJsonAsync<PaymentSigningStatus>())!.Id);
+        using var mismatched = await accountant.SendAsync(Invitation("Người khác"));
+        Assert.Equal(HttpStatusCode.Conflict, mismatched.StatusCode);
+
+        string path;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
+            Assert.Single(await db.Set<SigningSession>().Where(session => session.StatementId == statementId).ToListAsync());
+            var mail = await db.Set<MailOutbox>().SingleAsync(m => m.SigningSessionId == sessionId);
+            path = "/" + PaymentPublicLinks.CustomerPath(sessionId, mail.Body);
+            await scope.ServiceProvider.GetRequiredService<PaymentSigningService>()
+                .Deliver(sessionId, (_, _, _, _, _) => Task.CompletedTask, default);
+        }
+        using var review = await customer.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, review.StatusCode);
+        Assert.Contains(Canvas, await review.Content.ReadAsStringAsync());
+        HttpRequestMessage CustomerSign()
+        {
+            var message = new HttpRequestMessage(HttpMethod.Post, path + "/sign")
+            {
+                Content = JsonContent.Create(new { canvas = Canvas })
+            };
+            message.Headers.Add("X-QTKD-Signing", "1");
+            return message;
+        }
+        using var signed = await customer.SendAsync(CustomerSign());
+        Assert.Equal(HttpStatusCode.OK, signed.StatusCode);
+        Assert.Equal("Succeeded", (await signed.Content.ReadFromJsonAsync<PaymentSigningStatus>())!.Status);
+        using var signedAgain = await customer.SendAsync(CustomerSign());
+        Assert.Equal(HttpStatusCode.OK, signedAgain.StatusCode);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QtkdDbContext>();
+            var evidence = await db.Set<SigningEvidence>().SingleAsync(e => e.SigningSessionId == sessionId);
+            Assert.Equal(Canvas, evidence.CompanyCanvas);
+            Assert.Equal(Canvas, evidence.CustomerCanvas);
+            Assert.Equal(PaymentStatus.Signed, (await db.Set<PaymentStatement>().SingleAsync(p => p.StatementId == statementId)).Status);
+        }
+        using var download = await accountant.GetAsync($"/api/v1/payments/{code}/signed-file?download=true");
+        Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        Assert.Equal("application/pdf", download.Content.Headers.ContentType!.MediaType);
+        var pdf = await download.Content.ReadAsByteArrayAsync();
+        Assert.True(pdf.AsSpan().StartsWith("%PDF-"u8));
+
+
+        var preview = (await accountant.GetFromJsonAsync<PaymentIssuePreview>($"/api/v1/payments/{code}/issue-preview"))!;
+        Assert.True(preview.CanIssue, string.Join(", ", preview.Blockers.Select(b => b.Code)));
+        using var issue = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/payments/{code}/issue")
+        {
+            Content = JsonContent.Create(new PaymentIssueRequest(preview.Version, sessionId, preview.SignedFileId, preview.SignedFileSha256))
+        };
+        issue.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var issued = await accountant.SendAsync(issue);
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        Assert.Equal("Issued", (await issued.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statement").GetProperty("status").GetString());
+        using var finalDownload = await accountant.GetAsync($"/api/v1/payments/{code}/signed-file?download=true");
+        Assert.Equal(HttpStatusCode.OK, finalDownload.StatusCode);
+        Assert.Equal(pdf, await finalDownload.Content.ReadAsByteArrayAsync());
+        Assert.EndsWith(".pdf", finalDownload.Content.Headers.ContentDisposition!.FileNameStar);
     }
 
     [PostgreSqlFact]
@@ -672,7 +948,7 @@ public sealed class PaymentApprovalRoutingTests : IDisposable
         }
 
         // PGD signs Step 2 -> Approved directly (2-step snapshot preserved)
-        using var d2Res = await pgd.SendAsync(DecideMessage(code, roundId, step2Id, 1, "approve", "PGĐ ký duyệt hoàn tất", null, Guid.NewGuid().ToString()));
+        using var d2Res = await pgd.SendAsync(DecideMessage(code, roundId, step2Id, 1, "approve", "PGĐ ký duyệt hoàn tất", null, Guid.NewGuid().ToString(), Canvas));
         Assert.Equal(HttpStatusCode.OK, d2Res.StatusCode);
         Assert.Equal("Approved", (await d2Res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("statement").GetProperty("status").GetString());
 
@@ -850,19 +1126,19 @@ public sealed class PaymentApprovalRoutingTests : IDisposable
         var dKey1 = Guid.NewGuid().ToString();
         var dKey2 = Guid.NewGuid().ToString();
         var decTasks = await Task.WhenAll(
-            pgd1.SendAsync(DecideMessage(code, roundId, stepId, 1, "approve", "Duyệt đồng thời 1", null, dKey1)),
-            pgd2.SendAsync(DecideMessage(code, roundId, stepId, 1, "approve", "Duyệt đồng thời 2", null, dKey2)));
+            pgd1.SendAsync(DecideMessage(code, roundId, stepId, 1, "approve", "Ký duyệt đồng thời 1", null, dKey1, Canvas)),
+            pgd2.SendAsync(DecideMessage(code, roundId, stepId, 1, "approve", "Ký duyệt đồng thời 2", null, dKey2, Canvas)));
 
         var decStatuses = decTasks.Select(r => r.StatusCode).ToArray();
         Assert.Single(decStatuses, s => s == HttpStatusCode.OK);
         Assert.Single(decStatuses, s => s == HttpStatusCode.Conflict);
 
         var winDecKey = decTasks[0].StatusCode == HttpStatusCode.OK ? dKey1 : dKey2;
-        var winDecComment = decTasks[0].StatusCode == HttpStatusCode.OK ? "Duyệt đồng thời 1" : "Duyệt đồng thời 2";
+        var winDecComment = decTasks[0].StatusCode == HttpStatusCode.OK ? "Ký duyệt đồng thời 1" : "Ký duyệt đồng thời 2";
         foreach (var r in decTasks) r.Dispose();
 
         // Retry with SAME Idempotency-Key -> replayed = true, no extra notification or audit log
-        using var replayDec = await pgd1.SendAsync(DecideMessage(code, roundId, stepId, 1, "approve", winDecComment, null, winDecKey));
+        using var replayDec = await pgd1.SendAsync(DecideMessage(code, roundId, stepId, 1, "approve", winDecComment, null, winDecKey, Canvas));
         Assert.Equal(HttpStatusCode.OK, replayDec.StatusCode);
         Assert.True((await replayDec.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("replayed").GetBoolean());
 

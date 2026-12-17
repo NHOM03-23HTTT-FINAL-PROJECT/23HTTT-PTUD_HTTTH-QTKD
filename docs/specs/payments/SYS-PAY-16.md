@@ -8,21 +8,21 @@ Phân công phê duyệt bảng thanh toán
 
 ## Tác nhân
 
-- Kế toán trưởng (bước Duyệt kế toán).
-- Giám đốc (bước Phê duyệt).
+- Kế toán trưởng phân công hoặc tự nhận bước Duyệt kế toán.
+- Phó Giám đốc và Tổng Giám đốc nhận trực tiếp bước duyệt hoặc ký duyệt theo tuyến đã lưu.
 
 ## Mục tiêu
 
-Chỉ định đúng một người duyệt cho bước thuộc bộ phận mình khi bảng thanh toán tới bước đó, để chỉ người được giao mới xử lý bước (APR-01). Khác với hợp đồng, cả hai bước duyệt của bảng thanh toán đều được phân công qua Use Case này.
+Kế toán trưởng chỉ định đúng một người duyệt cho bước Duyệt kế toán của bảng do Nhân viên Kế toán lập. Hệ thống giao thẳng các bước Ban Giám đốc theo tuyến lưu khi trình duyệt. Chỉ người được giao mới được xử lý bước (APR-01).
 
 ## Kích hoạt
 
-Trưởng bộ phận nhận thông báo có bảng chờ phân công hoặc mở danh sách "Bảng thanh toán chờ phân công".
+Kế toán trưởng nhận thông báo có bảng chờ phân công hoặc mở danh sách "Bảng thanh toán chờ phân công".
 
 ## Tiền điều kiện
 
-- Người dùng đã đăng nhập (UC-CHUNG-01) và là trưởng bộ phận của bước: Kế toán trưởng với bước Duyệt kế toán, Giám đốc với bước Phê duyệt.
-- Bước của bảng đang ở tình trạng Chờ phân công trong lượt duyệt hiện tại.
+- Kế toán trưởng đã đăng nhập (UC-CHUNG-01) và có quyền phân công.
+- Bước Duyệt kế toán của bảng đang chờ phân công trong lượt duyệt hiện tại. Bảng không có đề nghị hủy đang chờ duyệt.
 
 ## Hậu điều kiện
 
@@ -32,30 +32,39 @@ Trưởng bộ phận nhận thông báo có bảng chờ phân công hoặc m�
 
 ## Dòng cơ bản
 
-1. Trưởng bộ phận mở danh sách "Bảng thanh toán chờ phân công".
-2. Hệ thống hiển thị các bảng có bước thuộc bộ phận đang chờ phân công, gồm mã bảng, khách hàng, hợp đồng, kỳ tính phí, tổng tiền, bước và thời điểm bảng tới bước.
-3. Trưởng bộ phận chọn một bảng.
-4. Hệ thống hiển thị tóm tắt bảng, kết quả các bước trước và danh sách người có thể giao: bước Duyệt kế toán gồm Nhân viên Kế toán đang hoạt động và Kế toán trưởng, trừ người lập và người trình bảng; bước Phê duyệt gồm thành viên Ban Giám đốc đang hoạt động, kể cả Giám đốc.
-5. Trưởng bộ phận chọn một người và chọn "Phân công".
+1. Kế toán trưởng mở danh sách "Bảng thanh toán chờ phân công".
+2. Hệ thống hiển thị các bảng có bước Duyệt kế toán đang chờ phân công, gồm mã bảng, khách hàng, hợp đồng, kỳ tính phí, tổng tiền, bước và thời điểm bảng tới bước.
+3. Kế toán trưởng chọn một bảng.
+4. Hệ thống hiển thị tóm tắt bảng, kết quả các bước trước và danh sách Nhân viên Kế toán đang hoạt động và Kế toán trưởng đủ điều kiện, loại người lập và người trình bảng.
+5. Kế toán trưởng chọn một người và chọn "Phân công".
 6. Hệ thống kiểm tra quyền phân công, bước còn ở tình trạng Chờ phân công, lượt duyệt còn hiệu lực và người được chọn hợp lệ.
 7. Hệ thống lưu người được giao và thời điểm phân công, chuyển bước sang Chờ duyệt và ghi nhật ký.
 8. Hệ thống thông báo cho người được giao và hiển thị "Phân công thành công".
+
+## Duyệt và ký duyệt ở Ban Giám đốc
+
+Bảng do Kế toán trưởng lập đi thẳng đến Ban Giám đốc khi trình duyệt. Bảng do Nhân viên Kế toán lập chuyển tiếp sau khi hoàn tất bước Duyệt kế toán.
+
+- Hợp đồng dưới 2 tỷ đồng. Phó Giám đốc ký duyệt.
+- Hợp đồng từ 2 tỷ đồng trở lên. Phó Giám đốc duyệt trung gian, sau đó Tổng Giám đốc ký duyệt. Bảng giữ trạng thái Trình duyệt sau bước trung gian.
+- Bước cuối hiển thị **Ký duyệt**, **Yêu cầu bổ sung** và **Từ chối**. Hai thao tác trả về cần lý do. **Ký duyệt** mở bảng trắng để ký đại diện công ty. Bảng chỉ chuyển sang Đã duyệt khi lưu chữ ký thành công.
+- Người lập gửi bảng đã duyệt cho khách hàng ký. Phiên ký dùng lại chữ ký đại diện công ty đã lưu ở bước Ký duyệt.
 
 ## Dòng thay thế
 
 ### A5.1 — Tự nhận (tại bước 5)
 
-- Trưởng bộ phận chọn "Tự nhận"; hệ thống giao bước cho chính người này.
+- Kế toán trưởng chọn "Tự nhận"; hệ thống giao bước cho chính người này.
 - Tiếp tục bước 6.
 
 ### A5.2 — Không phân công (tại bước 5)
 
-- Trưởng bộ phận đóng màn hình mà không phân công.
+- Kế toán trưởng đóng màn hình mà không phân công.
 - Bước giữ tình trạng Chờ phân công và không bị bỏ qua. Use Case kết thúc.
 
 ## Dòng ngoại lệ
 
-### E6.1 – Người dùng không phải trưởng bộ phận của bước (tại bước 6)
+### E6.1 – Người dùng không có quyền phân công bước Duyệt kế toán (tại bước 6)
 
 - Hệ thống từ chối thao tác và thông báo không đủ quyền; bước giữ nguyên.
 

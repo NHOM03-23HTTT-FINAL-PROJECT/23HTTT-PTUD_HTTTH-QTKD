@@ -30,6 +30,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public IPasswordRecoveryMailSender? RecoveryMail { get; init; }
     public TimeProvider? Clock { get; init; }
     public string EnvironmentName { get; init; } = "Testing";
+    public string? SigningPublicBaseUrl { get; init; }
     public bool ForceSqlite { get; init; }
     private readonly SqliteConnection sqlite = new("Data Source=:memory:");
     public readonly string Key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
@@ -50,6 +51,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         { ["Jwt:SigningKey"] = Key, ["Jwt:Issuer"] = "qtkd-api", ["Jwt:Audience"] = "qtkd-web", ["ConnectionStrings:Identity"] = "Host=127.0.0.1;Port=1;Database=fixture;Username=fixture;Timeout=1" }));
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         { ["Notifications:Delivery:Enabled"] = "false" }));
+        if (SigningPublicBaseUrl is not null)
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            { ["Signing:PublicBaseUrl"] = SigningPublicBaseUrl, ["SigningMail:Enabled"] = "false" }));
         builder.ConfigureTestServices(services =>
         {
             if (Clock is not null)

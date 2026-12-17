@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Button } from '@/components/button/Button';
-import { Alert } from '@/components/feedback/Alert';
+import { PaymentAlert as Alert } from '@/features/payments/components/PaymentFeedback';
 import { Dialog } from '@/components/feedback/Dialog';
-import { useToast } from '@/components/feedback/Toast';
+import { usePaymentToast as useToast } from '@/features/payments/components/PaymentFeedback';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { ApprovalProgressCard } from '@/components/feedback/ApprovalProgressCard';
 import { ApiError } from '@/features/contracts/api/contractHttp';
@@ -15,12 +15,13 @@ import { PaymentCard } from './PaymentParts';
 type PaymentApprovalAlertsProps = {
   statement: PaymentDetail;
   readOnlyApproverView: boolean;
+  viewerId?: string;
 };
 
 /**
  * Các banner thông báo ngữ cảnh phê duyệt trên trang chi tiết (Frames 04.3, 04.5, 04.6, 05.5, 05.6, 05.7, 05.9).
  */
-export function PaymentApprovalAlerts({ statement, readOnlyApproverView }: PaymentApprovalAlertsProps) {
+export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerId }: PaymentApprovalAlertsProps) {
   const approval = statement.approval;
   const latestRound = approval?.rounds[0];
 
@@ -78,12 +79,17 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView }: Payme
     const approvedSteps = latestRound.steps.filter((s) => s.state === 'Approved');
     const lastApprovedStep = approvedSteps.length > 0 ? approvedSteps[approvedSteps.length - 1] : undefined;
 
-    if (readOnlyApproverView) {
+    const viewerHandedOffReview = !!viewerId &&
+      lastApprovedStep?.assigneeId === viewerId &&
+      activeStep?.state === 'InProgress' && !!activeStep.assigneeId &&
+      activeStep.order === lastApprovedStep.order + 1;
+
+    if (readOnlyApproverView && !viewerHandedOffReview) {
       const priorIncomplete = activeStep
         ? latestRound.steps.find((s) => s.order < activeStep.order && s.state !== 'Approved')
         : latestRound.steps.find((s) => s.state !== 'Approved');
       return (
-        <Alert tone="danger" title="Không thể xử lý bước duyệt này (E4.1 / E4.2 / E4.3 / E9.1)">
+        <Alert tone="info" title="Theo dõi tiến độ phê duyệt">
           {priorIncomplete && activeStep && priorIncomplete.order < activeStep.order
             ? `Bước ${priorIncomplete.order} (${priorIncomplete.name}${priorIncomplete.assigneeName ? ` – ${priorIncomplete.assigneeName}` : ''}) chưa hoàn tất. Chỉ người được phân công ở bước hiện tại mới có quyền xử lý (APR-01 / APR-02).`
             : 'Bạn không phải người được giao ở bước phê duyệt hiện tại (APR-01) nên chỉ xem ở chế độ chỉ đọc.'}
@@ -102,8 +108,11 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView }: Payme
 
     // Direct transition to next Board step (v2/v3, supports 2-step & 3-step routes)
     if (lastApprovedStep && activeStep?.state === 'InProgress') {
+      const title = viewerHandedOffReview
+        ? `Đã chuyển sang bước ${activeStep.name}`
+        : `Đã duyệt bước ${lastApprovedStep.name} · Chuyển thẳng bước ${activeStep.name}`;
       return (
-        <Alert tone="info" title={`Đã duyệt bước ${lastApprovedStep.name} · Chuyển thẳng bước ${activeStep.name}`}>
+        <Alert tone="info" title={title}>
           {lastApprovedStep.assigneeName ?? `Người duyệt bước ${lastApprovedStep.order}`} đã duyệt bước {lastApprovedStep.order}
           {lastApprovedStep.decidedAt ? ` lúc ${formatDateTime(lastApprovedStep.decidedAt)}` : ''}. Bước {activeStep.name} đã chuyển thẳng tới {activeStep.assigneeName ?? 'Ban Giám đốc'}; bảng giữ trạng thái Trình duyệt.
         </Alert>
@@ -253,6 +262,7 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
 
   // Dialog mode: 'revision' (05.4) | 'reject' (05.8) | null
   const [dialogMode, setDialogMode] = useState<'revision' | 'reject' | null>(null);
+  const [signingUrl, setSigningUrl] = useState('');
   const [revisionDetail, setRevisionDetail] = useState('');
   const [revisionDetailError, setRevisionDetailError] = useState('');
   const [modalReason, setModalReason] = useState('');
@@ -333,6 +343,31 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
     }
   }
 
+  async function openSigningPage(text: string) {
+    if (busy || !approval?.currentRoundId || !approval.currentStepId) return;
+    const page = window.open('', '_blank');
+    setBusy(true);
+    setSigningUrl('');
+    try {
+      const { url } = await paymentsApi.signApproval(statement.code, {
+        roundId: approval.currentRoundId,
+        stepId: approval.currentStepId,
+        baseVersion: statement.version ?? 1,
+        comment: text,
+      }, newPaymentIdempotencyKey());
+      if (page && !page.closed) {
+        page.opener = null;
+        page.location.href = url;
+      }
+      setSigningUrl(url);
+    } catch (failure) {
+      page?.close();
+      setApiError(paymentError(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function handleApproveClick() {
     if (!approval?.canApprove) return;
     const trimmed = comment.trim();
@@ -341,6 +376,11 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
       return;
     }
     setCommentError('');
+    setApiError('');
+    if (isFinalSignStep) {
+      void openSigningPage(trimmed);
+      return;
+    }
     void submitDecision('approve', trimmed);
   }
 
@@ -404,6 +444,14 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
         {apiError && !dialogMode && (
           <Alert tone="danger" title="Không thể ghi nhận quyết định phê duyệt">
             {apiError}
+          </Alert>
+        )}
+
+        {signingUrl && (
+          <Alert tone="info" title="Trang ký duyệt bảng thanh toán"
+            action={<Button variant="secondary" onClick={onReload}>Tải lại bảng</Button>}>
+            <a href={signingUrl} target="_blank" rel="noreferrer">Mở trang ký duyệt</a>
+            {' · Sau khi xác nhận ký, quay lại đây và tải lại bảng.'}
           </Alert>
         )}
 

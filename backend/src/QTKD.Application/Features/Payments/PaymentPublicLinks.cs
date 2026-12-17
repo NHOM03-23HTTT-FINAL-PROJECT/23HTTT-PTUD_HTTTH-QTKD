@@ -12,7 +12,26 @@ public static class PaymentPublicLinks
         PublicBase(options) ?? throw new BusinessException("SIGNING_PUBLIC_URL_NOT_CONFIGURED", 503);
 
     public static string Invitation(SigningOptions options, Guid sessionId, string token) =>
-        new Uri(RequireBase(options), $"{SigningRoute}/public/{sessionId:D}/{token}").AbsoluteUri;
+        new Uri(RequireBase(options), CustomerPath(sessionId, token)).AbsoluteUri;
+
+    public static string CustomerPath(Guid sessionId, string token)
+    {
+        var bytes = Convert.FromHexString(sessionId.ToString("N")).Concat(Convert.FromHexString(token)).ToArray();
+        var key = Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return $"ky/bang-thanh-toan/{key}";
+    }
+
+    public static (Guid SessionId, string Token) ReadCustomerPath(string key)
+    {
+        if (key.Length != 64) throw new BusinessException("NOT_FOUND", 404);
+        try
+        {
+            var bytes = Convert.FromBase64String(key.Replace('-', '+').Replace('_', '/'));
+            if (bytes.Length != 48) throw new FormatException();
+            return (Guid.ParseExact(Convert.ToHexString(bytes.AsSpan(0, 16)), "N"), Convert.ToHexString(bytes.AsSpan(16)));
+        }
+        catch (FormatException) { throw new BusinessException("NOT_FOUND", 404); }
+    }
 
     public static string Company(SigningOptions options, Guid sessionId, string token) =>
         new Uri(RequireBase(options), $"{SigningRoute}/company/{sessionId:D}/{token}").AbsoluteUri;

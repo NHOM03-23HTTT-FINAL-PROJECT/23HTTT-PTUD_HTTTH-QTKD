@@ -17,7 +17,7 @@ using QTKD.Domain.Signatures;
 namespace QTKD.Application.Features.Payments;
 
 public sealed class PaymentSigningService(IPaymentWorkflowRepository repository, IContractFileStorage storage,
-    SigningOptions options, TimeProvider clock, ILogger<PaymentSigningService> log)
+    SigningOptions options, TimeProvider clock, ILogger<PaymentSigningService> log, IPaymentPdfRenderer? pdf = null)
 {
     public const int MaxDeclineReasonLength = 400;
 
@@ -29,9 +29,9 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
         PaymentPublicLinks.RequireBase(options);
         var source = await repository.SigningSource(id, ct);
         RequireCurrent(source);
-        var companySigner = (await RequireCompanyRepresentative(source, ct)).Signer;
+        var companySigner = source.BoardSignature?.Signer ?? (await RequireCompanyRepresentative(source, ct)).Signer;
         return new(id, header.Code, header.Status.ToString(), companySigner.Id, companySigner.Name,
-            source.Document.Representative, source.CustomerEmail);
+            source.Document.Representative, source.CustomerEmail, source.BoardSignature?.SignedAt);
     }
 
     public Task<PaymentSigningStatus> Start(Actor actor, Guid id, Guid requestId, StartPaymentSigning request, CancellationToken ct)
@@ -43,12 +43,17 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
         return repository.WithLock(id, async statement =>
         {
             await RequireCreator(actor, statement.CreatedBy, ct);
+            var latest = await repository.SigningRun(id, null, ct);
             var prior = await repository.SigningRun(id, sessionId, ct);
+            if (prior is null && latest is not null &&
+                JsonNode.Parse(latest.Evidence.Snapshot)?["invitationRequestId"]?.GetValue<string>() == requestId.ToString("D"))
+                prior = latest;
             if (prior is not null)
             {
                 if (prior.Session.SentBy != actor.Id ||
                     request.CustomerName is not null && prior.Session.CustomerSignerName != request.CustomerName.Trim() ||
-                    request.CustomerEmail is not null && !string.Equals(prior.Session.CustomerSignerEmail, request.CustomerEmail.Trim(), StringComparison.OrdinalIgnoreCase))
+                    request.CustomerEmail is not null && !string.Equals(prior.Session.CustomerSignerEmail, request.CustomerEmail.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                    SnapshotTitle(prior.Evidence) != request.CustomerTitle?.Trim())
                     throw new BusinessException("IDEMPOTENCY_KEY_REUSED");
                 return Status(prior.Session);
             }
@@ -62,46 +67,76 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
             PaymentPublicLinks.RequireBase(options);
             var source = await repository.SigningSource(id, ct);
             RequireCurrent(source);
-            var last = await repository.SigningRun(id, null, ct);
+            var last = latest;
             if (last?.Session.Status == SigningStatus.Declined && last.Evidence.DocumentVersion == source.Document.Version &&
                 last.Evidence.RequestFingerprint == Hash(JsonSerializer.Serialize(source.Document)))
                 throw new BusinessException("PAYMENT_SIGNING_NEEDS_REVISION");
-            var companySigner = (await RequireCompanyRepresentative(source, ct)).Signer;
+            var boardSignature = source.BoardSignature;
+            var companySigner = boardSignature?.Signer ?? (await RequireCompanyRepresentative(source, ct)).Signer;
             var name = (request.CustomerName ?? source.Document.Representative).Trim();
             var email = (request.CustomerEmail ?? source.CustomerEmail)?.Trim();
             if (name.Length is 0 or > 200 || name.Any(char.IsControl) || email is null || email.Length > 254 ||
                 !MailAddress.TryCreate(email, out var parsed) || !string.Equals(parsed.Address, email, StringComparison.OrdinalIgnoreCase))
                 throw new BusinessException("PAYMENT_CUSTOMER_SIGNER_REQUIRED", 422);
+            var title = request.CustomerTitle?.Trim();
+            if (title?.Length > 200 || title?.Any(char.IsControl) == true)
+                throw new BusinessException("VALIDATION", 422);
             var now = Now();
-            var session = new SigningSession
-            {
-                SigningSessionId = sessionId, RecordType = DocumentRecordType.PaymentStatement, StatementId = id,
-                ProviderSessionId = sessionId.ToString("D"), CompanySignerId = companySigner.Id, CustomerSignerName = name,
-                CustomerSignerEmail = email, Status = SigningStatus.Signing, SentBy = actor.Id, SentAt = now
-            };
+            var customerToken = NewToken();
+            SigningSession session;
             var snapshot = JsonSerializer.Serialize(source.Document);
-            repository.Add(session, new SigningEvidence
+            if (last is not null && last.Session.Status == SigningStatus.PendingSend &&
+                last.Session.CompanySignedAt is not null &&
+                JsonNode.Parse(last.Evidence.Snapshot)?["signApproval"]?.Deserialize<SignApproval>() is { } approval &&
+                approval.RoundId == source.Document.RoundId && approval.Version == source.Document.Version)
             {
-                SigningSessionId = sessionId, DocumentVersion = source.Document.Version, Snapshot = snapshot,
-                RequestFingerprint = Hash(snapshot), CompanySignerName = companySigner.Name, CompanySignerEmail = companySigner.Email,
-                CustomerTokenHash = Hash(NewToken()), CompanyTokenHash = Hash(NewToken()), CreatedAt = now,
-                ExpiresAt = now.AddHours(Math.Clamp(options.LinkLifetimeHours, 1, 720))
-            });
+                RequireSnapshot(source, last);
+                session = last.Session;
+                sessionId = session.SigningSessionId;
+                if (session.CompanySignerId != companySigner.Id || string.IsNullOrEmpty(last.Evidence.CompanyCanvas))
+                    throw new BusinessException("PAYMENT_COMPANY_SIGNATURE_REQUIRED");
+                session.CustomerSignerName = name;
+                session.CustomerSignerEmail = email;
+                session.SentBy = actor.Id;
+                var pinned = JsonNode.Parse(last.Evidence.Snapshot)!.AsObject();
+                pinned["customerSignerTitle"] = title;
+                pinned["invitationRequestId"] = requestId.ToString("D");
+                last.Evidence.Snapshot = pinned.ToJsonString();
+                last.Evidence.CustomerTokenHash = Hash(customerToken);
+                last.Evidence.ExpiresAt = now.AddHours(Math.Clamp(options.LinkLifetimeHours, 1, 720));
+            }
+            else
+            {
+                // Existing approved rounds without sign-approval evidence retain their original invitation path.
+                session = CompanyFirstSigning.CreateSession(sessionId, DocumentRecordType.PaymentStatement, id,
+                    companySigner.Id, name, email, actor.Id, now);
+                var (evidence, _, _) = CompanyFirstSigning.CreateEvidence(sessionId, source.Document.Version,
+                    WithSignerMetadata(snapshot, title, source.CompanySignerRole), Hash(snapshot), companySigner.Name,
+                    companySigner.Email, now, now.AddHours(Math.Clamp(options.LinkLifetimeHours, 1, 720)));
+                evidence.CustomerTokenHash = Hash(customerToken);
+                if (boardSignature is not null)
+                    CompanyFirstSigning.SignCompany(session, evidence, boardSignature.Canvas, boardSignature.SignedAt);
+                repository.Add(session, evidence);
+            }
+            session.Status = SigningStatus.Signing;
             statement.Status = PaymentStatus.Signing;
             repository.Audit(id, actor.Id, "PAYMENT_SIGNING_STARTED", now, "Approved", "Signing",
                 details: new { SessionId = sessionId, source.Document.RoundId, source.Document.Version });
-            repository.Notify(id, companySigner.Id, $"payment:signing:{sessionId:D}:director", "Bạn có bảng thanh toán chờ ký đại diện công ty.", now);
+            if (boardSignature is null)
+                repository.Notify(id, companySigner.Id, $"payment:signing:{sessionId:D}:director", "Bạn có bảng thanh toán chờ ký đại diện công ty.", now);
+            else
+                QueueCustomerInvitation(session, customerToken, actor.Id, now);
             return Status(session);
         }, ct);
     }
 
-    public Task<PaymentSigningStatus> CompanySign(Actor actor, Guid id, Guid sessionId, CancellationToken ct) =>
-        CompleteCompanySign(id, sessionId, run => RequireCompanySigner(actor, run, ct), ct);
+    public Task<PaymentSigningStatus> CompanySign(Actor actor, Guid id, Guid sessionId, CancellationToken ct, string? canvas = null) =>
+        CompleteCompanySign(id, sessionId, run => RequireCompanySigner(actor, run, ct), ct, canvas);
 
-    public async Task<PaymentSigningStatus> CompanySignWithLink(Guid sessionId, string token, CancellationToken ct) =>
-        await CompleteCompanySign(await FindStatement(sessionId, ct), sessionId, run => RequireCompanyLink(run, token, ct), ct);
+    public async Task<PaymentSigningStatus> CompanySignWithLink(Guid sessionId, string token, CancellationToken ct, string? canvas = null) =>
+        await CompleteCompanySign(await FindStatement(sessionId, ct), sessionId, run => RequireCompanyLink(run, token, ct), ct, canvas);
 
-    private Task<PaymentSigningStatus> CompleteCompanySign(Guid id, Guid sessionId, Func<PaymentSigningRun, Task<PaymentSigningSource>> authorize, CancellationToken ct) =>
+    private Task<PaymentSigningStatus> CompleteCompanySign(Guid id, Guid sessionId, Func<PaymentSigningRun, Task<PaymentSigningSource>> authorize, CancellationToken ct, string? canvas = null) =>
         repository.WithLock(id, async statement =>
         {
             var run = await RequireRun(id, sessionId, ct);
@@ -110,22 +145,28 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
                 return Status(run.Session);
             RequireRunning(statement, run);
             RequireSnapshot(source, run);
+            if (canvas is null && JsonNode.Parse(run.Evidence.Snapshot)!.AsObject().ContainsKey("customerSignerTitle"))
+                throw new BusinessException("INVALID_SIGNATURE_CANVAS", 400);
             PaymentPublicLinks.RequireBase(options);
             var now = Now();
             var token = NewToken();
             run.Evidence.CustomerTokenHash = Hash(token);
-            run.Session.CompanySignedAt = now;
-            repository.Add(new MailOutbox
-            {
-                Id = Guid.NewGuid(), RecordType = DocumentRecordType.PaymentStatement, PaymentStatementId = id,
-                SigningSessionId = sessionId, Recipient = run.Session.CustomerSignerEmail, State = "Pending",
-                Subject = "QTKD – Mời ký bảng thanh toán (mô phỏng)", CreatedBy = run.Session.CompanySignerId, CreatedAt = now, NextAttemptAt = now,
-                Body = token
-            });
+            if (canvas is not null) CompanyFirstSigning.SignCompany(run.Session, run.Evidence, canvas, now);
+            else run.Session.CompanySignedAt = now; // Compatibility with legacy provider callbacks.
+            QueueCustomerInvitation(run.Session, token, run.Session.CompanySignerId, now);
             repository.Audit(id, run.Session.CompanySignerId, "PAYMENT_COMPANY_SIGNED", now, "WaitingCompany", "WaitingCustomer",
                 details: new { SessionId = sessionId });
             return Status(run.Session);
         }, ct);
+
+    private void QueueCustomerInvitation(SigningSession session, string token, Guid actor, DateTime now) =>
+        repository.Add(new MailOutbox
+        {
+            Id = Guid.NewGuid(), RecordType = DocumentRecordType.PaymentStatement, PaymentStatementId = session.StatementId,
+            SigningSessionId = session.SigningSessionId, Recipient = session.CustomerSignerEmail, State = "Pending",
+            Subject = "QTKD – Mời ký bảng thanh toán (mô phỏng)", CreatedBy = actor, CreatedAt = now, NextAttemptAt = now,
+            Body = token
+        });
 
     public Task<PaymentSigningPreview> CompanyPreview(Actor actor, Guid id, Guid sessionId, CancellationToken ct) =>
         ReviewCompany(id, sessionId, run => RequireCompanySigner(actor, run, ct), ct);
@@ -233,27 +274,29 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
                     return Status(run.Session);
                 }
 
+                // Keep legacy callbacks working; newly created sessions must persist a drawn signature.
+                if (result.Canvas is null && JsonNode.Parse(run.Evidence.Snapshot)!.AsObject().ContainsKey("customerSignerTitle"))
+                    throw new BusinessException("INVALID_SIGNATURE_CANVAS", 400);
+                var customerCanvas = result.Canvas is null ? null : SigningValidator.Canvas(result.Canvas);
                 var document = JsonSerializer.Deserialize<PaymentSigningDocument>(run.Evidence.Snapshot)!;
                 // Keep the signed presentation and pin the exact approved data read by issuance.
                 var signedSnapshot = JsonNode.Parse(run.Evidence.Snapshot)!.AsObject();
                 if (string.IsNullOrWhiteSpace(source.ApprovedSnapshot)) throw new BusinessException("PAYMENT_APPROVAL_REQUIRED");
                 signedSnapshot["statement"] = JsonNode.Parse(source.ApprovedSnapshot);
-                var content = Encoding.UTF8.GetBytes(PaymentSigningHtml.Render(document, run.Session,
-                    run.Evidence.CompanySignerName, now, source.PriceListCode, source.CompanySignerRole));
+                var content = (pdf ?? throw new BusinessException("PDF_RENDERER_UNAVAILABLE", 503)).Render(PaymentSigningHtml.Render(document, run.Session,
+                    run.Evidence.CompanySignerName, now, source.PriceListCode, SnapshotRole(run.Evidence) ?? source.CompanySignerRole, run.Evidence.CompanyCanvas,
+                    customerCanvas, SnapshotTitle(run.Evidence)));
                 await using var stream = new MemoryStream(content);
-                staged = await storage.StageAsync(stream, $"{document.Code}-da-ky.html", content.Length, ct);
+                staged = await storage.StageAsync(stream, $"{document.Code}-da-ky.pdf", content.Length, ct);
                 var file = new Attachment
                 {
                     AttachmentId = Guid.NewGuid(), RecordType = DocumentRecordType.PaymentStatement, StatementId = id,
-                    FilePath = staged.StorageKey, FileName = staged.Name, FileSize = staged.Size, ContentType = "text/html",
+                    FilePath = staged.StorageKey, FileName = staged.Name, FileSize = staged.Size, ContentType = "application/pdf",
                     UploadedBy = run.Session.SentBy, UploadedAt = now
                 };
                 repository.Add(file);
                 run.Evidence.Snapshot = signedSnapshot.ToJsonString();
-                run.Session.SignedFileId = file.AttachmentId;
-                run.Session.CustomerSignedAt = now;
-                run.Session.ResultAt = now;
-                run.Session.Status = SigningStatus.Succeeded;
+                CompanyFirstSigning.SignCustomer(run.Session, run.Evidence, customerCanvas, file.AttachmentId, now);
                 statement.Status = PaymentStatus.Signed;
                 repository.Audit(id, null, "PAYMENT_SIGNING_COMPLETED", now, "Signing", "Signed",
                     details: new { SessionId = sessionId, FileId = file.AttachmentId });
@@ -305,6 +348,12 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
                 // Older pending emails stored the complete message with a link on its final line.
                 var lastLine = mail.Body.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
                 var token = Uri.TryCreate(lastLine, UriKind.Absolute, out var previousUrl) ? previousUrl.Segments[^1] : lastLine;
+                if (previousUrl?.AbsolutePath.Contains("/ky/bang-thanh-toan/") == true)
+                {
+                    var link = PaymentPublicLinks.ReadCustomerPath(token!);
+                    if (link.SessionId != sessionId) throw new BusinessException("NOT_FOUND", 404);
+                    token = link.Token;
+                }
                 RequireToken(run, token);
                 var url = PaymentPublicLinks.Invitation(options, sessionId, token!);
                 var subject = $"QTKD – Mời ký bảng thanh toán {statement.Code}";
@@ -431,7 +480,22 @@ public sealed class PaymentSigningService(IPaymentWorkflowRepository repository,
 
     private static PaymentSigningPreview Preview(PaymentSigningRun run, PaymentSigningSource source) =>
         new(JsonSerializer.Deserialize<PaymentSigningDocument>(run.Evidence.Snapshot)!, run.Evidence.CompanySignerName,
-            run.Session.CustomerSignerName, run.Session.CompanySignedAt, run.Evidence.ExpiresAt, source.PriceListCode, source.CompanySignerRole);
+            run.Session.CustomerSignerName, run.Session.CompanySignedAt, run.Evidence.ExpiresAt, source.PriceListCode, SnapshotRole(run.Evidence) ?? source.CompanySignerRole,
+            run.Evidence.CompanyCanvas, SnapshotTitle(run.Evidence));
+
+    private static string WithSignerMetadata(string snapshot, string? title, UserRole? companyRole)
+    {
+        var value = JsonNode.Parse(snapshot)!.AsObject();
+        value["customerSignerTitle"] = title;
+        value["companySignerRole"] = companyRole?.ToString();
+        return value.ToJsonString();
+    }
+
+    private static string? SnapshotTitle(SigningEvidence evidence) =>
+        JsonNode.Parse(evidence.Snapshot)?["customerSignerTitle"]?.GetValue<string>();
+
+    private static UserRole? SnapshotRole(SigningEvidence evidence) =>
+        Enum.TryParse<UserRole>(JsonNode.Parse(evidence.Snapshot)?["companySignerRole"]?.GetValue<string>(), out var role) ? role : null;
 
     private async Task<Guid> FindStatement(Guid session, CancellationToken ct) =>
         await repository.StatementForSession(session, ct) ?? throw new BusinessException("NOT_FOUND", 404);

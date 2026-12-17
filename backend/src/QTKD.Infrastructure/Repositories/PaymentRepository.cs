@@ -7,6 +7,7 @@ using Npgsql;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Contracts;
 using QTKD.Application.Features.Payments;
+using QTKD.Application.Features.Signatures;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Enums;
@@ -20,6 +21,29 @@ namespace QTKD.Infrastructure.Repositories;
 
 public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity appendices) : IPaymentRepository
 {
+    public async Task CaptureBoardSigningAsync(PaymentStatement statement, ApprovalRound round, ApprovalStep step,
+        Actor signer, string canvas, DateTime now, CancellationToken ct)
+    {
+        // Save the completed round so the signing source is the exact approved version.
+        // The outer IdempotentAsync transaction commits approval and signature together.
+        await db.SaveChangesAsync(ct);
+        var source = await new PaymentWorkflowRepository(db, TimeProvider.System).SigningSource(statement.StatementId, ct);
+        var account = await db.UserAccounts.AsNoTracking().SingleAsync(user => user.UserId == signer.Id, ct);
+        var id = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"payment-approval:{round.RoundId:D}:{step.StepId:D}"))[..16]);
+        var snapshot = JsonSerializer.Serialize(source.Document);
+        var pinned = JsonNode.Parse(snapshot)!.AsObject();
+        pinned["signApproval"] = JsonSerializer.SerializeToNode(new SignApproval(round.RoundId, step.StepId, statement.Version));
+        pinned["companySignerRole"] = source.CompanySignerRole?.ToString();
+        var (evidence, _, _) = CompanyFirstSigning.CreateEvidence(id, statement.Version, pinned.ToJsonString(),
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot))), account.FullName, account.CompanyEmail,
+            now, now.AddHours(168));
+        var session = CompanyFirstSigning.CreateSession(id, DocumentRecordType.PaymentStatement, statement.StatementId,
+            signer.Id, source.Document.Representative, source.CustomerEmail ?? "", statement.CreatedBy, now);
+        CompanyFirstSigning.SignCompany(session, evidence, canvas, now);
+        db.AddRange(session, evidence);
+        await db.SaveChangesAsync(ct);
+    }
+
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 
     private static readonly PaymentStatus[] Processing =
@@ -415,9 +439,11 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
                join u in db.UserAccounts.AsNoTracking() on d.ManagerId equals u.UserId
                where d.Code == departmentCode && u.DepartmentId == d.DepartmentId
                      && u.Status == UserStatus.Active && !u.MustChangePassword
-                     && (departmentCode != "KTOAN" || (u.Role == UserRole.AccountingManager
-                         && db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.assign")
-                         && db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "payments.view")))
+                     && ((departmentCode != "KTOAN" && departmentCode != "BGD") ||
+                         (((departmentCode == "KTOAN" && u.Role == UserRole.AccountingManager) ||
+                           (departmentCode == "BGD" && u.Role == UserRole.BoardChair))
+                          && db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "approvals.assign")
+                          && db.Set<RolePermission>().Any(p => p.Role == u.Role && p.PermissionCode == "payments.view")))
                select new PaymentDepartmentManager(u.UserId, u.FullName, d.Code))
             .SingleOrDefaultAsync(ct);
 

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import './Alert.css';
@@ -12,15 +12,16 @@ const TONE_ICON: Record<AlertTone, IconName> = {
   danger: 'x-circle',
 };
 
-type AlertProps = {
+export type AlertProps = {
   tone: AlertTone;
   title: string;
   children?: ReactNode;
   /** Liên kết/nút hành động dưới nội dung, ví dụ "Mở hồ sơ hiện có" (01.4). */
   action?: ReactNode;
+  autoDismissMs?: number;
 };
 
-export function Alert({ tone, title, children, action }: AlertProps) {
+export function Alert({ tone, title, children, action, autoDismissMs }: AlertProps) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
@@ -31,12 +32,17 @@ export function Alert({ tone, title, children, action }: AlertProps) {
   return <>
     <span ref={anchor} hidden />
     {host && createPortal(<AlertToast key={JSON.stringify([tone, title, typeof children === 'string' ? children : null])}
-      tone={tone} title={title} action={action}>{children}</AlertToast>, host)}
+      tone={tone} title={title} action={action} autoDismissMs={autoDismissMs}>{children}</AlertToast>, host)}
   </>;
 }
 
 function AlertToast(props: AlertProps) {
   const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
+    if (!props.autoDismissMs) return;
+    const timer = window.setTimeout(() => setDismissed(true), props.autoDismissMs);
+    return () => window.clearTimeout(timer);
+  }, [props.autoDismissMs]);
   return dismissed ? null : <NotificationToast {...props} onDismiss={() => setDismissed(true)} />;
 }
 

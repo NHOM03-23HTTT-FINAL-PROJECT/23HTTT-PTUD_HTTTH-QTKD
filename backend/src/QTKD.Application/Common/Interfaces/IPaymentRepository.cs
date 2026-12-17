@@ -97,6 +97,9 @@ public interface IPaymentRepository
     Task<PaymentApprovalInboxPage> ApprovalInboxAsync(Guid actorId, bool done, CancellationToken ct) =>
         Task.FromResult(new PaymentApprovalInboxPage([], 0, 0));
 
+    Task CaptureBoardSigningAsync(PaymentStatement statement, ApprovalRound round, ApprovalStep step,
+        Actor signer, string canvas, DateTime now, CancellationToken ct) => throw new NotSupportedException();
+
     void AddApprovalRound(ApprovalRound round, IReadOnlyList<ApprovalStep> steps) => throw new NotSupportedException();
 
     void NotifyStatement(Guid recipientId, Guid statementId, string content, DateTime now, string? sourceEventKey = null) { }

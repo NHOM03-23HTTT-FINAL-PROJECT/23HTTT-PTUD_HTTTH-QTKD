@@ -37,7 +37,8 @@ public sealed class PaymentWorkflowService(IPaymentWorkflowRepository repository
             var round = await repository.RunningRound(id, ct) ?? throw new BusinessException("NOT_FOUND", 404);
             var step = PaymentApprovalRoute.Current(await repository.Steps(round.RoundId, ct));
             if (statement.Status != PaymentStatus.Submitted || step is null || step.StepStatus != ApprovalStepStatus.NotStarted ||
-                step.AssigneeId.HasValue || PaymentApprovalRoute.Department(round.RecordSnapshot, step.StepOrder, step.StepName) != department)
+                step.AssigneeId.HasValue || !PaymentApprovalRoute.AllowsManualAssignment(department, PaymentApprovalRoute.WorkflowVersion(round.RecordSnapshot)) ||
+                PaymentApprovalRoute.Department(round.RecordSnapshot, step.StepOrder, step.StepName) != department)
                 throw new BusinessException("NOT_FOUND", 404);
             await RequireNoPendingCancellation(id, ct);
             var payment = await repository.Header(id, ct);
@@ -62,7 +63,8 @@ public sealed class PaymentWorkflowService(IPaymentWorkflowRepository repository
                 throw new BusinessException("PAYMENT_ROUND_CLOSED");
             var steps = await repository.Steps(round.RoundId, ct);
             var step = steps.SingleOrDefault(s => s.StepId == request.StepId);
-            if (step is null || PaymentApprovalRoute.Department(round.RecordSnapshot, step.StepOrder, step.StepName) != department)
+            if (step is null || !PaymentApprovalRoute.AllowsManualAssignment(department, PaymentApprovalRoute.WorkflowVersion(round.RecordSnapshot)) ||
+                PaymentApprovalRoute.Department(round.RecordSnapshot, step.StepOrder, step.StepName) != department)
                 throw new BusinessException("FORBIDDEN", 403);
             await RequireNoPendingCancellation(id, ct);
             if (step.AssigneeId.HasValue)
@@ -96,6 +98,16 @@ public sealed class PaymentWorkflowService(IPaymentWorkflowRepository repository
             throw new BusinessException("CANCELLATION_PENDING");
     }
 
-    private async Task<string> RequireManager(Actor actor, CancellationToken ct) =>
-        await repository.ManagedApprovalDepartment(actor.Id, ct) ?? throw new BusinessException("FORBIDDEN", 403);
+    private async Task<string> RequireManager(Actor actor, CancellationToken ct)
+    {
+        var department = actor.Role switch
+        {
+            "AccountingManager" => "KTOAN",
+            "BoardChair" => "BGD",
+            _ => null
+        };
+        if (department is null || await repository.ManagedApprovalDepartment(actor.Id, ct) != department)
+            throw new BusinessException("FORBIDDEN", 403);
+        return department;
+    }
 }

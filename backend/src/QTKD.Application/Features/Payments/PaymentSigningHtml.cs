@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using QTKD.Application.Features.Workflows;
 using QTKD.Domain.Entities;
 using QTKD.Domain.Identity;
@@ -17,14 +18,23 @@ public static class PaymentSigningHtml
     private static string CompanyLabel(UserRole? role) => role is { } signerRole
         ? $"Đại diện công ty · {BoardApprovalPolicy.RoleLabel(signerRole)}" : "Đại diện công ty";
 
+    private static string Signature(string? canvas, string party) => string.IsNullOrEmpty(canvas) ? "" :
+        $"""<img alt="Chữ ký đại diện {party}" src="{Text(canvas)}" width="240" />""";
+
+    private static string CustomerLabel(string? title) => "Đại diện khách hàng" +
+        (string.IsNullOrWhiteSpace(title) ? "" : $" · {title}");
+
     public static string Render(PaymentSigningDocument document, SigningSession? signing = null,
-        string? companySigner = null, DateTime? signedAt = null, string? priceListCode = null, UserRole? companySignerRole = null)
+        string? companySigner = null, DateTime? signedAt = null, string? priceListCode = null, UserRole? companySignerRole = null,
+        string? companySignatureCanvas = null, string? customerSignatureCanvas = null, string? customerSignerTitle = null)
     {
         var verification = signing is null ? "" : $"""
             <h2>Ký điện tử mô phỏng</h2>
             <p>Mã phiên: {signing.SigningSessionId:D}</p>
             <p>{Text(CompanyLabel(companySignerRole))}: {Text(companySigner)} · Ký lúc {LocalTime(signing.CompanySignedAt)} (giờ Việt Nam)</p>
-            <p>Đại diện khách hàng: {Text(signing.CustomerSignerName)} · Ký lúc {LocalTime(signedAt)} (giờ Việt Nam)</p>
+            {Signature(companySignatureCanvas, "công ty")}
+            <p>{Text(CustomerLabel(customerSignerTitle))}: {Text(signing.CustomerSignerName)} · Ký lúc {LocalTime(signedAt)} (giờ Việt Nam)</p>
+            {Signature(customerSignatureCanvas, "khách hàng")}
             """;
         return RenderDocument(document, priceListCode, verification);
     }
@@ -34,8 +44,36 @@ public static class PaymentSigningHtml
         var companyStatus = preview.CompanySignedAt.HasValue ? $"Đã ký lúc {LocalTime(preview.CompanySignedAt)}" : "Chờ ký";
         return DocumentContent(preview.Document, preview.PriceListCode, $"""
             <p>{Text(CompanyLabel(preview.CompanySignerRole))}: {Text(preview.CompanySigner)} · {companyStatus}</p>
-            <p>Đại diện khách hàng: {Text(preview.CustomerSigner)} · Chờ ký</p>
+            {Signature(preview.CompanySignatureCanvas, "công ty")}
+            <p>{Text(CustomerLabel(preview.CustomerSignerTitle))}: {Text(preview.CustomerSigner)} · Chờ ký</p>
             """);
+    }
+
+    public static string RenderApprovalDocument(PaymentDetail payment, PaymentApprovalRoundView round)
+    {
+        static JsonElement Field(JsonElement input, string key) =>
+            input.ValueKind == JsonValueKind.Object && input.TryGetProperty(key, out var value) ? value : default;
+        static string StringField(JsonElement input, string key)
+        {
+            var field = Field(input, key);
+            return field.ValueKind == JsonValueKind.String ? field.GetString() ?? "" : "";
+        }
+        static Guid IdField(JsonElement input, string key) =>
+            Guid.TryParse(StringField(input, key), out var id) ? id : Guid.Empty;
+
+        var snapshot = round.Snapshot ?? default;
+        var customer = Field(snapshot, "customer");
+        var price = Field(snapshot, "priceList");
+        var version = Field(price, "versionNo");
+        var lines = payment.Lines.Select(line => new PaymentLine(line.LineId, line.ServiceName, line.AreaCode,
+            line.Unit, line.Quantity, line.UnitPrice, line.Amount, line.TaxRate)).ToArray();
+        var document = new PaymentSigningDocument(round.Id, round.RecordVersion, payment.Id, payment.Code,
+            payment.ContractCode, payment.BillingPeriod, payment.CustomerName, payment.Source.TaxCode,
+            StringField(customer, "address"), StringField(customer, "representative"), IdField(price, "priceListId"),
+            version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var priceVersion) ? priceVersion : 0,
+            IdField(Field(snapshot, "volume"), "volumePeriodId"), payment.Source.VolumeRevision,
+            payment.Subtotal, payment.TaxAmount, payment.TotalAmount, lines);
+        return DocumentContent(document, payment.Source.PriceList, "");
     }
 
     public static string Message(string title, string message) =>

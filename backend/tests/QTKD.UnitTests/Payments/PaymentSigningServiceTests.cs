@@ -22,7 +22,7 @@ public sealed class PaymentSigningServiceTests
     {
         var repository = new SigningStore();
         var options = new SigningOptions { PublicBaseUrl = "https://old.example.test" };
-        var service = new PaymentSigningService(repository, null!, options, TimeProvider.System, NullLogger<PaymentSigningService>.Instance);
+        var service = new PaymentSigningService(repository, null!, options, TimeProvider.System, NullLogger<PaymentSigningService>.Instance, new TestPdfRenderer());
         var director = new Actor(repository.Signer.Id, "BoardChair", Guid.NewGuid(), repository.Signer.Name);
         var other = new Actor(Guid.NewGuid(), "BoardChair", director.DepartmentId, "Người khác");
         var id = repository.Statement.StatementId;
@@ -38,7 +38,7 @@ public sealed class PaymentSigningServiceTests
         var token = repository.Invitation!.Body;
         repository.Invitation.Body = $"Vui lòng mở liên kết:\n{PaymentPublicLinks.Invitation(options, session, token)}\n";
         options.PublicBaseUrl = "https://new.example.test/gateway";
-        var expectedUrl = $"https://new.example.test/gateway/api/v1/payment-signing/public/{session:D}/{token}";
+        var expectedUrl = $"https://new.example.test/gateway/{PaymentPublicLinks.CustomerPath(session, token)}";
         (string Recipient, string Subject, string Plain, string Html)? email = null;
         await service.Deliver(session, (recipient, subject, plain, html, _) =>
         {
@@ -52,7 +52,7 @@ public sealed class PaymentSigningServiceTests
         Assert.Contains(repository.Document.Code, sent.Subject);
         Assert.Contains(expectedUrl, sent.Plain.Split('\n'));
         Assert.Contains($"href=\"{expectedUrl}\"", sent.Html);
-        Assert.Contains(expectedUrl + "</p>", sent.Html);
+        Assert.DoesNotContain(expectedUrl + "</p>", sent.Html);
         Assert.Contains(repository.Document.Contract, sent.Html);
         Assert.Contains("Hạn mở liên kết", System.Net.WebUtility.HtmlDecode(sent.Html));
         Assert.Contains("Tổng tiền thanh toán", System.Net.WebUtility.HtmlDecode(sent.Html));
@@ -83,7 +83,7 @@ public sealed class PaymentSigningServiceTests
     {
         var repository = new SigningStore();
         var options = new SigningOptions { PublicBaseUrl = "https://sign.example.test" };
-        var service = new PaymentSigningService(repository, new SigningStorage(), options, TimeProvider.System, NullLogger<PaymentSigningService>.Instance);
+        var service = new PaymentSigningService(repository, new SigningStorage(), options, TimeProvider.System, NullLogger<PaymentSigningService>.Instance, new TestPdfRenderer());
         var director = new Actor(repository.Signer.Id, "BoardChair", Guid.NewGuid(), repository.Signer.Name);
         var id = repository.Statement.StatementId;
         var session = repository.Session.SigningSessionId;
@@ -118,7 +118,7 @@ public sealed class PaymentSigningServiceTests
         repository.WorkflowVersion = 3;
         repository.FinalRepresentative = new(repository.Signer, role);
         var options = new SigningOptions { PublicBaseUrl = "https://sign.example.test" };
-        var service = new PaymentSigningService(repository, null!, options, TimeProvider.System, NullLogger<PaymentSigningService>.Instance);
+        var service = new PaymentSigningService(repository, null!, options, TimeProvider.System, NullLogger<PaymentSigningService>.Instance, new TestPdfRenderer());
         var assigned = new Actor(repository.Signer.Id, role.ToString(), Guid.NewGuid(), repository.Signer.Name);
         var oppositeRole = role == UserRole.BoardMember ? UserRole.BoardChair : UserRole.BoardMember;
         var intermediate = new Actor(Guid.NewGuid(), oppositeRole.ToString(), assigned.DepartmentId, "Intermediate reviewer");
@@ -150,10 +150,81 @@ public sealed class PaymentSigningServiceTests
         Assert.Equal(repository.Signer.Id, repository.Invitation!.CreatedBy);
     }
 
+    [Fact]
+    public async Task New_company_signing_requires_canvas_while_legacy_sessions_remain_supported()
+    {
+        var repository = new SigningStore();
+        var service = new PaymentSigningService(repository, null!, new SigningOptions { PublicBaseUrl = "https://sign.example.test" },
+            TimeProvider.System, NullLogger<PaymentSigningService>.Instance, new TestPdfRenderer());
+        var director = new Actor(repository.Signer.Id, "BoardChair", Guid.NewGuid(), repository.Signer.Name);
+        repository.Evidence.Snapshot = repository.Evidence.Snapshot[..^1] + ",\"customerSignerTitle\":null}";
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.CompanySign(director,
+            repository.Statement.StatementId, repository.Session.SigningSessionId, default));
+        Assert.Equal("INVALID_SIGNATURE_CANVAS", error.Code);
+        Assert.Null(repository.Session.CompanySignedAt);
+        Assert.Null(repository.Invitation);
+        var link = await service.OpenCompanyWhiteboard(director, repository.Statement.StatementId, repository.Session.SigningSessionId, default);
+        var canvas = "data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAA";
+        await service.CompanySignWithLink(repository.Session.SigningSessionId, new Uri(link.Url).Segments[^1], default, canvas);
+        Assert.Equal(canvas, repository.Evidence.CompanyCanvas);
+        Assert.NotNull(repository.Session.CompanySignedAt);
+    }
+
+    [Fact]
+    public async Task Customer_canvas_is_saved_with_both_images_and_replay_keeps_the_original_file()
+    {
+        var repository = new SigningStore();
+        var storage = new SigningStorage();
+        var service = new PaymentSigningService(repository, storage, new SigningOptions { PublicBaseUrl = "https://sign.example.test" },
+            TimeProvider.System, NullLogger<PaymentSigningService>.Instance, new TestPdfRenderer());
+        var director = new Actor(repository.Signer.Id, "BoardChair", Guid.NewGuid(), repository.Signer.Name);
+        var session = repository.Session.SigningSessionId;
+        var company = "data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAA";
+        var customer = "data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAB";
+        await service.CompanySign(director, repository.Statement.StatementId, session, default);
+        repository.Evidence.CompanyCanvas = company;
+        var token = repository.Invitation!.Body;
+        await service.Deliver(session, (_, _, _, _, _) => Task.CompletedTask, default);
+        var original = repository.Evidence.Snapshot;
+        repository.Evidence.Snapshot = original[..^1] + ",\"customerSignerTitle\":\"Giám đốc khách hàng\"}";
+
+        var missing = await Assert.ThrowsAsync<BusinessException>(() => service.Callback(session, new(token, "Signed", null), default));
+        Assert.Equal("INVALID_SIGNATURE_CANVAS", missing.Code);
+        storage.Fail = true;
+        await Assert.ThrowsAsync<IOException>(() => service.Callback(session, new(token, "Signed", null, customer), default));
+        Assert.Equal(PaymentStatus.Signing, repository.Statement.Status);
+        Assert.Null(repository.Evidence.CustomerCanvas);
+        Assert.Null(repository.Session.SignedFileId);
+        Assert.Empty(repository.Attachments);
+        storage.Fail = false;
+        var completed = await service.Callback(session, new(token, "Signed", null, customer), default);
+        var replay = await service.Callback(session, new(token, "Signed", null, company), default);
+        Assert.Equal(completed, replay);
+        Assert.Single(repository.Attachments);
+        Assert.Equal(customer, repository.Evidence.CustomerCanvas);
+        Assert.Contains($"src=\"{company}\"", storage.Html);
+        Assert.Contains($"src=\"{customer}\"", storage.Html);
+        Assert.Contains("Giám đốc khách hàng", System.Net.WebUtility.HtmlDecode(storage.Html));
+        Assert.Equal("BTT-DEMO-da-ky.pdf", repository.Attachments[0].FileName);
+        Assert.Equal("application/pdf", repository.Attachments[0].ContentType);
+    }
+
+    private sealed class TestPdfRenderer : IPaymentPdfRenderer
+    {
+        public byte[] Render(string html) => Encoding.UTF8.GetBytes("%PDF-test\n" + html);
+    }
+
     private sealed class SigningStorage : IContractFileStorage
     {
-        public Task<StagedContractFile> StageAsync(Stream content, string filename, long length, CancellationToken ct) =>
-            Task.FromResult(new StagedContractFile { Name = filename, Size = length, StorageKey = "test-signed-file" });
+        public bool Fail { get; set; }
+        public string Html { get; private set; } = "";
+        public async Task<StagedContractFile> StageAsync(Stream content, string filename, long length, CancellationToken ct)
+        {
+            if (Fail) throw new IOException("Storage unavailable");
+            using var reader = new StreamReader(content, leaveOpen: true);
+            Html = await reader.ReadToEndAsync(ct);
+            return new StagedContractFile { Name = filename, Size = length, StorageKey = "test-signed-file" };
+        }
 
         public void Discard(StagedContractFile file) => throw new NotSupportedException();
         public Stream Open(FileMetadata file) => throw new NotSupportedException();

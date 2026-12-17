@@ -14,6 +14,29 @@ namespace QTKD.Api.Controllers.Payments;
 [Route(PaymentPublicLinks.SigningRoute)]
 public sealed class PublicPaymentSigningController(PaymentSigningService signing, SigningOptions options) : ControllerBase
 {
+    [HttpGet("~/ky/bang-thanh-toan/{key}")]
+    public Task<IActionResult> CustomerPage(string key, CancellationToken ct)
+    {
+        var (session, token) = PaymentPublicLinks.ReadCustomerPath(key);
+        return Review(session, token, ct);
+    }
+
+    [HttpPost("~/ky/bang-thanh-toan/{key}/sign")]
+    [RequestSizeLimit(450000)]
+    public Task<PaymentSigningStatus> SignCustomerPage(string key, SignCanvasRequest request, CancellationToken ct)
+    {
+        var (session, token) = PaymentPublicLinks.ReadCustomerPath(key);
+        return CustomerSign(session, token, request, ct);
+    }
+
+    [HttpPost("~/ky/bang-thanh-toan/{key}/decline")]
+    [RequestSizeLimit(4096)]
+    public Task<PaymentSigningStatus> DeclineCustomerPage(string key, SigningReasonRequest request, CancellationToken ct)
+    {
+        var (session, token) = PaymentPublicLinks.ReadCustomerPath(key);
+        return CustomerDecline(session, token, request, ct);
+    }
+
     [HttpGet("public/{session:guid}/{token}")]
     public Task<IActionResult> Review(Guid session, string token, CancellationToken ct) =>
         Whiteboard(session, "customer", () => signing.Review(session, token, ct));
@@ -28,7 +51,7 @@ public sealed class PublicPaymentSigningController(PaymentSigningService signing
     {
         RequireWhiteboardRequest();
         SigningValidator.Canvas(request.Canvas);
-        return signing.CompanySignWithLink(session, token, ct);
+        return signing.CompanySignWithLink(session, token, ct, request.Canvas);
     }
 
     [HttpPost("public/{session:guid}/{token}/sign")]
@@ -37,7 +60,7 @@ public sealed class PublicPaymentSigningController(PaymentSigningService signing
     {
         RequireWhiteboardRequest();
         SigningValidator.Canvas(request.Canvas);
-        return RecordCustomer(session, new(token, "Signed", null), "Succeeded", ct);
+        return RecordCustomer(session, new(token, "Signed", null, request.Canvas), "Succeeded", ct);
     }
 
     [HttpPost("public/{session:guid}/{token}/decline")]
@@ -121,7 +144,7 @@ public sealed class PublicPaymentSigningController(PaymentSigningService signing
     }
 
     [HttpPost("{session:guid}/callback")]
-    [RequestSizeLimit(4096)]
+    [RequestSizeLimit(450000)]
     public Task<PaymentSigningStatus> Callback(Guid session, PaymentSigningCallback result, CancellationToken ct)
     {
         Protect();

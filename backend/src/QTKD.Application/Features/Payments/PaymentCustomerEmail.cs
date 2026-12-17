@@ -38,7 +38,6 @@ internal static class PaymentCustomerEmail
               <table style="border-collapse:collapse;font-size:13px">{{summary}}</table>
               {{detailHtml}}
               <p style="margin-top:20px"><a href="{{Encode(url)}}" style="background:#1d4ed8;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block">{{Encode(button)}}</a></p>
-              <p style="font-size:12px;color:#475569;overflow-wrap:anywhere;word-break:break-word">{{Encode(url)}}</p>
               <p style="color:#475569">Vui lòng không chia sẻ liên kết này.</p>
             </div>
             """;

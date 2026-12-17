@@ -60,6 +60,7 @@ export type AssignmentOptions = {
 };
 export type SigningOptions = {
   companySignerId: string; companySigner: string; customerName: string | null; customerEmail: string | null;
+  companySignedAt?: string | null;
 };
 
 const base = '/payments';
@@ -75,8 +76,8 @@ export const paymentWorkflowApi = {
   assign: (id: string, progress: PaymentProgress, assigneeId: string | null, takeOwnership: boolean) =>
     api(`${statement(id)}/assignments`, { method: 'POST', body: json({ roundId: progress.roundId, stepId: progress.stepId, assigneeId, takeOwnership }) }),
   signingOptions: (id: string, signal?: AbortSignal) => api<SigningOptions>(`${statement(id)}/signing/options`, { signal }),
-  startSigning: (id: string, key: string, customerName: string, customerEmail: string) =>
-    api(`${statement(id)}/signing`, { method: 'POST', headers: { 'Idempotency-Key': key }, body: json({ customerName, customerEmail }) }),
+  startSigning: (id: string, key: string, customerName: string, customerEmail: string, customerTitle?: string | null) =>
+    api(`${statement(id)}/signing`, { method: 'POST', headers: { 'Idempotency-Key': key }, body: json({ customerName, customerEmail, customerTitle }) }),
   companyLink: (id: string, session: string) =>
     api<{ url: string }>(`${statement(id)}/signing/${encodeURIComponent(session)}/company-link`, { method: 'POST' }),
   retryInvitation: (id: string, session: string) =>

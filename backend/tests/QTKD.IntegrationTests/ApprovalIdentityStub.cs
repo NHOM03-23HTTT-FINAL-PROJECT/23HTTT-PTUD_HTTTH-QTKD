@@ -13,6 +13,7 @@ internal sealed class ApprovalIdentityStub(IReadOnlyDictionary<Guid, AuthUser> u
     public Task<AuthResult> Refresh(string token, CancellationToken ct) => throw new NotSupportedException();
     public Task Logout(string? token, string? ip, bool audit, CancellationToken ct) => throw new NotSupportedException();
     public Task<SessionView> Session(Guid user, Guid session, bool activity, CancellationToken ct) => throw new NotSupportedException();
+    public Task<SessionView> SessionFromRefreshCookie(Guid user, Guid session, string? cookie, CancellationToken ct) => throw new NotSupportedException();
     public Task<AuthResult> ChangePassword(Guid user, Guid session, PasswordRequest request, string? token, string? ip, CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<AuthUser>> Users(CancellationToken ct) => throw new NotSupportedException();
     public Task<AuthUser> CreateUser(Guid actor, CreateUserRequest request, string? key, string? ip, CancellationToken ct) => throw new NotSupportedException();

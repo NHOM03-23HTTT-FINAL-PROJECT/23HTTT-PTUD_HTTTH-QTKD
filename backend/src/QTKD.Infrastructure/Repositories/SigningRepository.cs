@@ -326,13 +326,8 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         if (await db.Set<SigningSession>().AnyAsync(s => s.ContractId == d.Id &&
             (s.Status == SigningStatus.PendingSend || s.Status == SigningStatus.Signing || s.Status == SigningStatus.Succeeded), ct))
             throw new BusinessException("SIGNING_ALREADY_EXISTS");
-        db.Add(new SigningSession
-        {
-            SigningSessionId = id, ContractId = d.Id, RecordType = DocumentRecordType.Contract,
-            ProviderSessionId = $"whiteboard:{id:N}", Status = SigningStatus.PendingSend,
-            CompanySignerId = company.Id, CustomerSignerName = request.CustomerSignerName.Trim(),
-            CustomerSignerEmail = request.CustomerSignerEmail.Trim(), SentBy = actor.Id, SentAt = evidence.CreatedAt
-        });
+        db.Add(CompanyFirstSigning.CreateSession(id, DocumentRecordType.Contract, d.Id, company.Id,
+            request.CustomerSignerName, request.CustomerSignerEmail, actor.Id, evidence.CreatedAt));
         db.Add(evidence);
         db.AddRange(customerMail, companyMail);
         if (!signApproval)
@@ -356,8 +351,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         var contract = await db.Contracts.SingleAsync(c => c.ContractId == d.Id, ct);
         if (party == "company")
         {
-            session.CompanySignedAt = now;
-            evidence.CompanyCanvas = canvas;
+            CompanyFirstSigning.SignCompany(session, evidence, canvas, now);
             var mail = await db.Set<MailOutbox>().SingleAsync(m => m.SigningSessionId == session.SigningSessionId && m.Party == "customer", ct);
             mail.State = "Pending";
             mail.NextAttemptAt = now;
@@ -368,8 +362,6 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
         else
         {
             if (artifact is null || session.CompanySignedAt is null) throw new BusinessException("COMPANY_SIGNATURE_REQUIRED");
-            session.CustomerSignedAt = now;
-            evidence.CustomerCanvas = canvas;
             var fileId = Guid.NewGuid();
             db.Add(new Attachment
             {
@@ -378,9 +370,7 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
                 ContentType = "text/html; charset=utf-8", UploadedBy = session.CompanySignerId, UploadedAt = now
             });
             // The success CHECK needs the attachment to exist; EF knows the foreign key dependency.
-            session.SignedFileId = fileId;
-            session.Status = SigningStatus.Succeeded;
-            session.ResultAt = now;
+            CompanyFirstSigning.SignCustomer(session, evidence, canvas, fileId, now);
             contract.Status = ContractStatus.Signed;
             contract.UpdatedAt = now;
             if (contract.DocumentType == ContractDocumentType.CancellationAgreement)

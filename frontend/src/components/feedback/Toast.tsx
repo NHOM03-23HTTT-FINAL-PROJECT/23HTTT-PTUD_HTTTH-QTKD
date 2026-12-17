@@ -8,6 +8,7 @@ type ToastMessage = {
   description?: string;
   appearance?: 'output-decision';
   tone?: AlertTone;
+  autoDismissMs?: number | null;
 };
 
 type ToastContextValue = {
@@ -46,9 +47,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 function ToastItem({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: number) => void }) {
   useEffect(() => {
-    const timer = window.setTimeout(() => onDismiss(toast.id), AUTO_DISMISS_MS);
+    const duration = toast.autoDismissMs === undefined ? AUTO_DISMISS_MS : toast.autoDismissMs;
+    if (duration === null) return;
+    const timer = window.setTimeout(() => onDismiss(toast.id), duration);
     return () => window.clearTimeout(timer);
-  }, [toast.id, onDismiss]);
+  }, [toast.id, toast.autoDismissMs, onDismiss]);
 
   return <NotificationToast tone={toast.tone ?? 'success'} title={toast.title} onDismiss={() => onDismiss(toast.id)}>
     {toast.description}

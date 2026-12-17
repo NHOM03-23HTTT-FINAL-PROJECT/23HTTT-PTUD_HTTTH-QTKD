@@ -67,7 +67,19 @@ async function openPaymentSignedBlob(code: string, download: boolean, fileId?: s
     const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
     throw new ApiError(String(body.code ?? 'SIGNED_FILE_UNAVAILABLE'), response.status, body);
   }
-  return await response.blob();
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  const plain = /filename="([^"]+)"|filename=([^;]+)/i.exec(disposition);
+  let name = plain?.[1] ?? plain?.[2]?.trim() ?? '';
+  if (encoded) {
+    try { name = decodeURIComponent(encoded); } catch { /* Use the ordinary filename. */ }
+  }
+  name = name.split(/[\\/]/).pop() || `${code}-da-ky`;
+  const type = blob.type.split(';')[0].toLowerCase();
+  const extension = type === 'text/html' ? '.html' : type === 'application/pdf' ? '.pdf' : '';
+  if (extension && !name.toLowerCase().endsWith(extension)) name = name.replace(/\.[^.]+$/, '') + extension;
+  return { blob, name };
 }
 
 export const paymentsApi = {
@@ -77,7 +89,7 @@ export const paymentsApi = {
     api<PaymentCheckResult>(`${base}/check`, { method: 'POST', body: json({ contractId, billingPeriod }) }),
   create: (contractId: string, billingPeriod: string, sourceToken: string) =>
     api<PaymentDetail>(base, { method: 'POST', body: json({ contractId, billingPeriod, sourceToken }) }),
-  get: (code: string) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}`),
+  get: (code: string, signal?: AbortSignal) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}`, { signal }),
   confirm: (code: string) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/calculate`, { method: 'POST' }),
 
   submitPreview: (code: string) =>
@@ -102,6 +114,12 @@ export const paymentsApi = {
 
   approvalInbox: (done = false, signal?: AbortSignal) =>
     api<PaymentApprovalInboxPage>(`${base}/approvals/inbox?done=${done ? 'true' : 'false'}`, { signal }),
+  signApproval: (code: string, payload: Pick<PaymentDecisionPayload, 'roundId' | 'stepId' | 'baseVersion' | 'comment'>, idempotencyKey: string) =>
+    api<{ url: string }>(`${base}/${encodeURIComponent(code)}/sign-approval`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: json(payload),
+    }),
   decide: (code: string, payload: PaymentDecisionPayload, idempotencyKey: string) =>
     api<PaymentDecisionOutcome>(`${base}/${encodeURIComponent(code)}/decisions`, {
       method: 'POST',

@@ -147,7 +147,8 @@ public sealed record PaymentDecisionRequest(
     int BaseVersion,
     string Action,
     string Comment,
-    string? RevisionDetail = null);
+    string? RevisionDetail = null,
+    string? SignatureCanvas = null);
 
 public sealed record PaymentDecisionOutcome(PaymentDetail Statement, Guid RoundId, Guid StepId, string Result, bool Replayed = false);
 
