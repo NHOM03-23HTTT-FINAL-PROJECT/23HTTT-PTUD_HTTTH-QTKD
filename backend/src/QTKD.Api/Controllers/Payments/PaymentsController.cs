@@ -109,7 +109,9 @@ public sealed class PaymentsController(
         if (download)
             return File(content, file.ContentType, file.Name);
 
-        Response.Headers.ContentDisposition = $"inline; filename=\"{Uri.EscapeDataString(file.Name)}\"";
+        var disposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("inline");
+        disposition.SetHttpFileName(file.Name);
+        Response.Headers.ContentDisposition = disposition.ToString();
         return File(content, file.ContentType);
     }
     [HttpGet("{code}/edit")]

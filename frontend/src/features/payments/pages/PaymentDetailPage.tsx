@@ -83,7 +83,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const routeSectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (data.status !== 'Submitted' && data.status !== 'Signing') return;
+    if (!['Submitted', 'Approved', 'Signing', 'Signed'].includes(data.status)) return;
     const controller = new AbortController();
     let refreshing = false;
 
@@ -174,11 +174,11 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
     setDownloading(true);
     setError('');
     try {
-      const blob = await paymentsApi.openSignedFile(data.code, true, data.issueCheck?.signedFileId);
+      const { blob, name } = await paymentsApi.openSignedFile(data.code, true, data.issueCheck?.signedFileId);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = data.issueCheck?.signedFileName ?? `${data.code}-issued.pdf`;
+      anchor.download = name;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -437,6 +437,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
       {data.status === 'Signed' ? (
         <PaymentSignedInspectionSection
           statement={data}
+          canManage={canCreatePayments && isCreator}
           onReload={reload}
           onIssued={(updated) => setData(updated)}
         />

@@ -18,19 +18,23 @@ public static class PaymentSigningHtml
     private static string CompanyLabel(UserRole? role) => role is { } signerRole
         ? $"Đại diện công ty · {BoardApprovalPolicy.RoleLabel(signerRole)}" : "Đại diện công ty";
 
-    private static string CompanySignature(string? canvas) => string.IsNullOrEmpty(canvas) ? "" :
-        $"""<img alt="Chữ ký đại diện công ty" src="{Text(canvas)}" width="240" />""";
+    private static string Signature(string? canvas, string party) => string.IsNullOrEmpty(canvas) ? "" :
+        $"""<img alt="Chữ ký đại diện {party}" src="{Text(canvas)}" width="240" />""";
+
+    private static string CustomerLabel(string? title) => "Đại diện khách hàng" +
+        (string.IsNullOrWhiteSpace(title) ? "" : $" · {title}");
 
     public static string Render(PaymentSigningDocument document, SigningSession? signing = null,
         string? companySigner = null, DateTime? signedAt = null, string? priceListCode = null, UserRole? companySignerRole = null,
-        string? companySignatureCanvas = null)
+        string? companySignatureCanvas = null, string? customerSignatureCanvas = null, string? customerSignerTitle = null)
     {
         var verification = signing is null ? "" : $"""
             <h2>Ký điện tử mô phỏng</h2>
             <p>Mã phiên: {signing.SigningSessionId:D}</p>
             <p>{Text(CompanyLabel(companySignerRole))}: {Text(companySigner)} · Ký lúc {LocalTime(signing.CompanySignedAt)} (giờ Việt Nam)</p>
-            {CompanySignature(companySignatureCanvas)}
-            <p>Đại diện khách hàng: {Text(signing.CustomerSignerName)} · Ký lúc {LocalTime(signedAt)} (giờ Việt Nam)</p>
+            {Signature(companySignatureCanvas, "công ty")}
+            <p>{Text(CustomerLabel(customerSignerTitle))}: {Text(signing.CustomerSignerName)} · Ký lúc {LocalTime(signedAt)} (giờ Việt Nam)</p>
+            {Signature(customerSignatureCanvas, "khách hàng")}
             """;
         return RenderDocument(document, priceListCode, verification);
     }
@@ -40,8 +44,8 @@ public static class PaymentSigningHtml
         var companyStatus = preview.CompanySignedAt.HasValue ? $"Đã ký lúc {LocalTime(preview.CompanySignedAt)}" : "Chờ ký";
         return DocumentContent(preview.Document, preview.PriceListCode, $"""
             <p>{Text(CompanyLabel(preview.CompanySignerRole))}: {Text(preview.CompanySigner)} · {companyStatus}</p>
-            {CompanySignature(preview.CompanySignatureCanvas)}
-            <p>Đại diện khách hàng: {Text(preview.CustomerSigner)} · Chờ ký</p>
+            {Signature(preview.CompanySignatureCanvas, "công ty")}
+            <p>{Text(CustomerLabel(preview.CustomerSignerTitle))}: {Text(preview.CustomerSigner)} · Chờ ký</p>
             """);
     }
 

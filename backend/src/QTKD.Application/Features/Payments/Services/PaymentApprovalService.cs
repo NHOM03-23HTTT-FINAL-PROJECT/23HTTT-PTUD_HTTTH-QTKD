@@ -691,7 +691,6 @@ public sealed class PaymentApprovalService(
                     _ => ApprovalDecision.Reject,
                 };
                 step.Comment = storedComment;
-                step.CompanySignatureCanvas = canvas;
                 step.DecidedBy = actor.Id;
                 step.DecidedAt = now;
                 step.AcceptedAt ??= now;
@@ -750,6 +749,12 @@ public sealed class PaymentApprovalService(
                             repository.NotifyStatement(recipient, s.StatementId,
                                 NotificationKinds.Decision(s.Code, "under-review", $"Bảng chuyển tới bước {next.StepName} để bạn xử lý."),
                                 now, $"payments:decide:{step.StepId:N}:next-assignee");
+                        else if (next is not null && wfVersion < PaymentApprovalRoute.DirectBoardRoutingMinVersion &&
+                            PaymentApprovalRoute.Department(round.RecordSnapshot, next.StepOrder, next.StepName) == "BGD" &&
+                            await repository.ActiveDepartmentManagerAsync("BGD", ct) is { } manager)
+                            repository.NotifyStatement(manager.Id, s.StatementId,
+                                NotificationKinds.Decision(s.Code, "under-review", $"Bảng chuyển tới bước {next.StepName} và chờ Ban Giám đốc phân công."),
+                                now, $"payments:decide:{step.StepId:N}:assign-board");
                     }
                     repository.AddHistory(
                         s.StatementId,
@@ -779,6 +784,8 @@ public sealed class PaymentApprovalService(
                     round.Result = ApprovalResult.Completed;
                     round.EndedAt = now;
                     s.Status = PaymentStatus.Approved;
+                    if (canvas is not null)
+                        await repository.CaptureBoardSigningAsync(s, round, step, actor, canvas, now, ct);
 
                     repository.NotifyStatement(
                         round.SubmittedBy,
@@ -1052,8 +1059,9 @@ public sealed class PaymentApprovalService(
         var canApprove = canDecide && sourceChange is null;
         var canAssign = actor is not null && s.Status == PaymentStatus.Submitted
             && activeStep is { State: "WaitingAssignment" }
-            && activeDept == "KTOAN"
-            && actor.Role == nameof(UserRole.AccountingManager) && accountingManager?.Id == actor.Id;
+            && PaymentApprovalRoute.AllowsManualAssignment(activeDept, runningVersion)
+            && ((activeDept == "KTOAN" && actor.Role == nameof(UserRole.AccountingManager) && accountingManager?.Id == actor.Id)
+                || (activeDept == "BGD" && actor.Role == nameof(UserRole.BoardChair) && boardManager?.Id == actor.Id));
 
         return new PaymentApprovalProgress(
             canSubmit,

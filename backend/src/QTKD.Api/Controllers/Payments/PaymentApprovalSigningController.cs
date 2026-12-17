@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
+using QTKD.Api.Authentication;
 using QTKD.Api.Controllers.Signatures;
 using QTKD.Api.Filters;
 using QTKD.Application.Common.Interfaces;
@@ -38,6 +39,9 @@ public sealed class PaymentApprovalSigningController(
     public async Task<SigningInboxLink> Open(string code, PaymentApprovalSignRequest request,
         [FromHeader(Name = "Idempotency-Key")] string? key, CancellationToken ct)
     {
+        var origin = Request.Headers.Origin.ToString();
+        if (string.IsNullOrWhiteSpace(origin))
+            throw new BusinessException("CSRF_REJECTED", 403);
         var reviewer = await currentActor.Get(ct);
         var comment = request.Comment?.Trim();
         if (string.IsNullOrEmpty(comment) || comment.Length > 2000)
@@ -45,10 +49,11 @@ public sealed class PaymentApprovalSigningController(
         if (!Guid.TryParse(User.FindFirstValue("sid"), out var sessionId))
             throw new BusinessException("UNAUTHORIZED", 401);
 
+        await RequireBrowserSession(reviewer.Id, sessionId, ct);
         var payment = await payments.Get(reviewer, code, ct);
         RequireSignStep(payment, request.RoundId, request.StepId, request.BaseVersion);
         var ticket = new SignTicket(payment.Code, reviewer.Id, sessionId, request.RoundId, request.StepId,
-            request.BaseVersion, PaymentApprovalService.RequireIdempotencyKey(key), Request.Headers.Origin.ToString());
+            request.BaseVersion, PaymentApprovalService.RequireIdempotencyKey(key), origin);
         var expiresAt = clock.GetUtcNow().AddMinutes(10);
         // UTF-16 keeps the protected URL within HTTP request-line limits for a 2,000-character comment.
         var payload = Encoding.Unicode.GetBytes(JsonSerializer.Serialize(ticket) + "\n" + comment);
@@ -128,15 +133,20 @@ public sealed class PaymentApprovalSigningController(
 
     private async Task<Actor> Reviewer(SignTicket ticket, CancellationToken ct)
     {
-        SessionView session;
-        try { session = await identity.Session(ticket.SignerId, ticket.SessionId, false, ct); }
-        catch (IdentityFailure error) when (error.Status == 401) { throw new BusinessException("SESSION_ENDED", 401); }
+        var session = await RequireBrowserSession(ticket.SignerId, ticket.SessionId, ct);
 
         if (session.User.MustChangePassword || session.User.Department != "BGD" ||
             !session.User.Permissions.Contains("approvals.approve") || !session.User.Permissions.Contains("payments.view") ||
             await accounts.FindUser(ticket.SignerId, ct) is not { Status: UserStatus.Active, Role: UserRole.BoardMember or UserRole.BoardChair } account)
             throw new BusinessException("FORBIDDEN", 403);
         return new(account.UserId, account.Role.ToString(), account.DepartmentId, account.FullName);
+    }
+
+    private async Task<SessionView> RequireBrowserSession(Guid signerId, Guid sessionId, CancellationToken ct)
+    {
+        // The shared whiteboard uses same-origin requests. The ticket alone does not authenticate its holder.
+        try { return await identity.SessionFromRefreshCookie(signerId, sessionId, RefreshCookie.Get(Request), ct); }
+        catch (IdentityFailure error) when (error.Status == 401) { throw new BusinessException("SESSION_ENDED", 401); }
     }
 
     private void ProtectPage()

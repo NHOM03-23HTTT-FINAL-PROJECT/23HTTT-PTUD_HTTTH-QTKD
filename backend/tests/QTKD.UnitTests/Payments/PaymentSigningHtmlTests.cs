@@ -55,6 +55,22 @@ public sealed class PaymentSigningHtmlTests
         Assert.DoesNotContain("<khách hàng>", review);
     }
 
+    [Theory]
+    [InlineData("legacy", "text/plain", "<!doctype html><html>đã ký</html>", "legacy.html", "text/html; charset=utf-8")]
+    [InlineData("BTT-901.pdf", "application/pdf", "\uFEFF \n<!DOCTYPE HTML><html></html>", "BTT-901.html", "text/html; charset=utf-8")]
+    [InlineData("BTT-902.html", "text/html", "%PDF-1.7", "BTT-902.pdf", "application/pdf")]
+    public void Download_metadata_matches_content_without_changing_the_original(string name, string type, string content, string expectedName, string expectedType)
+    {
+        var file = new QTKD.Application.Features.Contracts.FileMetadata(Guid.NewGuid(), name, content.Length, type, "storage-key");
+        var normalized = PaymentSignedFileMetadata.Normalize(file, System.Text.Encoding.UTF8.GetBytes(content));
+        Assert.Equal(expectedName, normalized.Name);
+        Assert.Equal(expectedType, normalized.ContentType);
+        Assert.Equal(file.StorageKey, normalized.StorageKey);
+        Assert.Equal(file.Id, normalized.Id);
+        Assert.Equal(name, file.Name);
+        Assert.Equal(type, file.ContentType);
+    }
+
     [Fact]
     public void Signing_and_figures_links_keep_the_same_public_origin_and_proxy_prefix()
     {

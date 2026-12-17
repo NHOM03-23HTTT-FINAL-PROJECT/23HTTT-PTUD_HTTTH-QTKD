@@ -85,7 +85,9 @@ public sealed class PaymentSigningAccountingAccessTests
         }
         Assert.Null(fixture.Session.CompanySignedAt);
 
-        var signed = await fixture.Service.CompanySign(signer, id, started.Id, default);
+        var canvas = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
+        var signed = await fixture.Service.CompanySign(signer, id, started.Id, default, canvas);
+        Assert.Equal(canvas, fixture.Evidence!.CompanyCanvas);
         Assert.NotNull(signed.CompanySignedAt);
         Assert.Equal("Pending", fixture.Invitation?.State);
     }

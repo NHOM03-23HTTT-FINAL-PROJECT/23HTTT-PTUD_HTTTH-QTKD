@@ -79,19 +79,17 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
     const approvedSteps = latestRound.steps.filter((s) => s.state === 'Approved');
     const lastApprovedStep = approvedSteps.length > 0 ? approvedSteps[approvedSteps.length - 1] : undefined;
 
-    const viewerHandedOffAccountingReview = !!viewerId &&
+    const viewerHandedOffReview = !!viewerId &&
       lastApprovedStep?.assigneeId === viewerId &&
-      paymentStepDepartment(lastApprovedStep) === 'KTOAN' &&
       activeStep?.state === 'InProgress' && !!activeStep.assigneeId &&
-      activeStep.order === lastApprovedStep.order + 1 &&
-      paymentStepDepartment(activeStep) === 'BGD';
+      activeStep.order === lastApprovedStep.order + 1;
 
-    if (readOnlyApproverView && !viewerHandedOffAccountingReview) {
+    if (readOnlyApproverView && !viewerHandedOffReview) {
       const priorIncomplete = activeStep
         ? latestRound.steps.find((s) => s.order < activeStep.order && s.state !== 'Approved')
         : latestRound.steps.find((s) => s.state !== 'Approved');
       return (
-        <Alert tone="danger" title="Không thể xử lý bước duyệt này (E4.1 / E4.2 / E4.3 / E9.1)">
+        <Alert tone="info" title="Theo dõi tiến độ phê duyệt">
           {priorIncomplete && activeStep && priorIncomplete.order < activeStep.order
             ? `Bước ${priorIncomplete.order} (${priorIncomplete.name}${priorIncomplete.assigneeName ? ` – ${priorIncomplete.assigneeName}` : ''}) chưa hoàn tất. Chỉ người được phân công ở bước hiện tại mới có quyền xử lý (APR-01 / APR-02).`
             : 'Bạn không phải người được giao ở bước phê duyệt hiện tại (APR-01) nên chỉ xem ở chế độ chỉ đọc.'}
@@ -110,7 +108,7 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
 
     // Direct transition to next Board step (v2/v3, supports 2-step & 3-step routes)
     if (lastApprovedStep && activeStep?.state === 'InProgress') {
-      const title = viewerHandedOffAccountingReview
+      const title = viewerHandedOffReview
         ? `Đã chuyển sang bước ${activeStep.name}`
         : `Đã duyệt bước ${lastApprovedStep.name} · Chuyển thẳng bước ${activeStep.name}`;
       return (

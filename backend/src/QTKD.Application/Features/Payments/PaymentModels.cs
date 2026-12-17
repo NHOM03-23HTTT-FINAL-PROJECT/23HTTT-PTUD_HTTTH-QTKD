@@ -37,12 +37,12 @@ public sealed record Assignee(Guid Id, string Name, string Role);
 public sealed record AssignPayment(Guid RoundId, Guid StepId, Guid? AssigneeId, bool TakeOwnership = false);
 public sealed record PaymentAssignment(Guid PaymentId, Guid RoundId, Guid StepId, string Step, Guid AssigneeId, string Assignee, DateTime? AssignedAt);
 public sealed record PaymentAssignmentOptions(PaymentHeader Payment, IReadOnlyList<PaymentStep> PreviousSteps, IReadOnlyList<Assignee> Candidates);
-public sealed record StartPaymentSigning(string? CustomerName, string? CustomerEmail);
+public sealed record StartPaymentSigning(string? CustomerName, string? CustomerEmail, string? CustomerTitle = null);
 public sealed record PaymentSigningOptions(Guid StatementId, string Code, string Status, Guid CompanySignerId,
     string CompanySigner, string? CustomerName, string? CustomerEmail, DateTime? CompanySignedAt = null);
 public sealed record PaymentSigningStatus(Guid Id, string Status, DateTime? CompanySignedAt, DateTime? CustomerSignedAt,
     DateTime? ResultAt, Guid? SignedFileId);
-public sealed record PaymentSigningCallback(string? Token, string? Result, string? Reason);
+public sealed record PaymentSigningCallback(string? Token, string? Result, string? Reason, string? Canvas = null);
 public sealed record PaymentSigner(Guid Id, string Name, string Email);
 public sealed record PaymentCompanyRepresentative(PaymentSigner Signer, UserRole Role);
 public sealed record PaymentBoardSignature(PaymentSigner Signer, DateTime SignedAt, string Canvas);
@@ -51,7 +51,7 @@ public sealed record PaymentSigningDocument(Guid RoundId, int Version, Guid Paym
     decimal Subtotal, decimal Tax, decimal Total, IReadOnlyList<PaymentLine> Lines);
 public sealed record PaymentSigningPreview(PaymentSigningDocument Document, string CompanySigner, string CustomerSigner,
     DateTime? CompanySignedAt, DateTime ExpiresAt, string? PriceListCode = null, UserRole? CompanySignerRole = null,
-    string? CompanySignatureCanvas = null)
+    string? CompanySignatureCanvas = null, string? CustomerSignerTitle = null)
 {
     public IEnumerable<decimal?> LineTaxes => Document.Lines.Select(line =>
         line.TaxRate is decimal rate ? (decimal?)PaymentService.LineTax(line.Amount, rate) : null);
@@ -291,6 +291,9 @@ public static class PaymentApprovalRoute
             "BGD" => actorRole is nameof(UserRole.BoardMember) or nameof(UserRole.BoardChair),
             _ => false,
         };
+
+    public static bool AllowsManualAssignment(string? department, int workflowVersion) =>
+        department == "KTOAN" || department == "BGD" && workflowVersion < DirectBoardRoutingMinVersion;
 
     public static bool RequiresSignature(string? snapshot, int order, string? stepName) =>
         ResolveStage(snapshot, order, stepName)?.RequiresSignature ?? false;

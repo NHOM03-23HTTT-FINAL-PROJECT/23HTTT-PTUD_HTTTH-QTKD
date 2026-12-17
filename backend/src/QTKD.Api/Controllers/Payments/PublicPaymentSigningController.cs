@@ -51,7 +51,7 @@ public sealed class PublicPaymentSigningController(PaymentSigningService signing
     {
         RequireWhiteboardRequest();
         SigningValidator.Canvas(request.Canvas);
-        return signing.CompanySignWithLink(session, token, ct);
+        return signing.CompanySignWithLink(session, token, ct, request.Canvas);
     }
 
     [HttpPost("public/{session:guid}/{token}/sign")]
@@ -60,7 +60,7 @@ public sealed class PublicPaymentSigningController(PaymentSigningService signing
     {
         RequireWhiteboardRequest();
         SigningValidator.Canvas(request.Canvas);
-        return RecordCustomer(session, new(token, "Signed", null), "Succeeded", ct);
+        return RecordCustomer(session, new(token, "Signed", null, request.Canvas), "Succeeded", ct);
     }
 
     [HttpPost("public/{session:guid}/{token}/decline")]
@@ -144,7 +144,7 @@ public sealed class PublicPaymentSigningController(PaymentSigningService signing
     }
 
     [HttpPost("{session:guid}/callback")]
-    [RequestSizeLimit(4096)]
+    [RequestSizeLimit(450000)]
     public Task<PaymentSigningStatus> Callback(Guid session, PaymentSigningCallback result, CancellationToken ct)
     {
         Protect();

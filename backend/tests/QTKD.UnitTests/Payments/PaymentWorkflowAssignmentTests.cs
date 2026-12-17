@@ -12,6 +12,7 @@ public sealed class PaymentWorkflowAssignmentTests
 {
     [Theory]
     [InlineData("KTOAN", 1, true, 1)]
+    [InlineData("BGD", 2, false, 1)]
     [InlineData("KTOAN", 1, false, 3)]
     [InlineData("KTOAN", 1, true, 3)]
     public async Task Department_head_assigns_the_current_step_and_records_the_handoff(
@@ -36,7 +37,7 @@ public sealed class PaymentWorkflowAssignmentTests
 
     [Theory]
     [InlineData("KTOAN", 2, "FORBIDDEN")]
-    [InlineData("BGD", 2, "FORBIDDEN")]
+    [InlineData("BGD", 2, "PAYMENT_STEP_NOT_READY")]
     [InlineData("KTOAN", 1, "PAYMENT_ASSIGNEE_INELIGIBLE")]
     public async Task Rejected_assignment_leaves_steps_and_notifications_unchanged(
         string department, int order, string expectedCode)
@@ -131,13 +132,16 @@ public sealed class PaymentWorkflowAssignmentTests
     }
 
     [Fact]
-    public async Task Board_chair_cannot_open_a_manual_assignment_even_on_a_legacy_round()
+    public async Task Board_chair_can_assign_a_legacy_round_but_cannot_assign_a_modern_round()
     {
-        var fixture = new Fixture("BGD", accountingComplete: true);
+        var legacy = new Fixture("BGD", accountingComplete: true);
+        var options = await legacy.Service.AssignmentOptions(legacy.Manager, legacy.Statement.StatementId, default);
+        Assert.NotEmpty(options.Candidates);
 
-        var error = await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.AssignmentOptions(
-            fixture.Manager, fixture.Statement.StatementId, default));
-        Assert.Equal(403, error.Status);
+        var modern = new Fixture("BGD", accountingComplete: true, workflowVersion: 3);
+        var error = await Assert.ThrowsAsync<BusinessException>(() => modern.Service.Assign(
+            modern.Manager, modern.Statement.StatementId,
+            new(modern.Round.RoundId, modern.Steps[1].StepId, modern.EligibleReviewer), default));
         Assert.Equal("FORBIDDEN", error.Code);
     }
 

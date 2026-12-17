@@ -4,7 +4,7 @@ import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import type { Column } from '@/components/data-table/DataTable';
 import { Pagination } from '@/components/data-table/Pagination';
-import { PaymentAlert as Alert } from '@/features/payments/components/PaymentFeedback';
+import { Alert } from '@/components/feedback/Alert';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';

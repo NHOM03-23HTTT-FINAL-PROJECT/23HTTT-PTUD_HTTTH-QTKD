@@ -16,7 +16,6 @@ public sealed class ApprovalStep
     public ApprovalDecision? Decision { get; set; }
     public string? Comment { get; set; }
     public string? LegalConclusion { get; set; }
-    public string? CompanySignatureCanvas { get; set; }
     public Guid? DecidedBy { get; set; }
     public DateTime? DecidedAt { get; set; }
 }

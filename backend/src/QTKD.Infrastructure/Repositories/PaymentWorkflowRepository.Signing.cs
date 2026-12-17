@@ -1,4 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using QTKD.Application.Features.Signatures;
 using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Entities;
@@ -85,7 +88,18 @@ public sealed partial class PaymentWorkflowRepository
                                   where department.Code == "BGD" && user.UserId == assignee && user.Role == role
                                   select new PaymentSigner(user.UserId, user.FullName, user.CompanyEmail)).ToListAsync(ct);
         var signer = signers.SingleOrDefault();
-        if (finalStep is { CompanySignatureCanvas: { Length: > 0 } canvas, DecidedAt: { } signedAt })
+        var signedRuns = await (from session in Sessions.AsNoTracking()
+                                join evidence in db.Set<SigningEvidence>().AsNoTracking() on session.SigningSessionId equals evidence.SigningSessionId
+                                where session.StatementId == round.StatementId && session.CompanySignerId == assignee &&
+                                    session.CompanySignedAt != null && evidence.DocumentVersion == round.RecordVersion
+                                orderby session.SentAt descending
+                                select new { session.CompanySignedAt, evidence.CompanyCanvas, evidence.Snapshot }).ToListAsync(ct);
+        var signedRun = signedRuns.FirstOrDefault(run =>
+        {
+            var approval = JsonNode.Parse(run.Snapshot)?["signApproval"]?.Deserialize<SignApproval>();
+            return approval?.RoundId == round.RoundId && approval.StepId == finalStep.StepId;
+        });
+        if (signedRun is { CompanyCanvas: { Length: > 0 } canvas, CompanySignedAt: { } signedAt })
         {
             var signedBy = signer ?? await db.UserAccounts.AsNoTracking().Where(user => user.UserId == assignee)
                 .Select(user => new PaymentSigner(user.UserId, user.FullName, user.CompanyEmail)).SingleAsync(ct);

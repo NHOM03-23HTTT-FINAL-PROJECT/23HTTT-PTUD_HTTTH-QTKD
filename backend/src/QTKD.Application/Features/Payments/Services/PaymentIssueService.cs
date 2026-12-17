@@ -18,7 +18,8 @@ public sealed class PaymentIssueService(
     PaymentService payments,
     TimeProvider clock,
     IContractFileStorage? files = null,
-    IPriceMailSender? mailSender = null)
+    IPriceMailSender? mailSender = null,
+    IPaymentPdfRenderer? pdf = null)
 {
     private const string CompanyOrganization = "Công ty · ABC Logistics";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -342,7 +343,7 @@ public sealed class PaymentIssueService(
                     message = "Tham chiếu tệp yêu cầu không khớp với bản đã phát hành.",
                 });
             }
-            return (pinnedFile, new MemoryStream(pinnedBytes, writable: false));
+            return PdfDownload(pinnedFile, pinnedBytes);
         }
 
         // Status == Signed: verify current session's file (and optional expectedFileId pinned by the UI preview)
@@ -365,7 +366,21 @@ public sealed class PaymentIssueService(
             {
                 message = "Không tải được tệp bản đã ký từ kho lưu trữ (E3). Bảng giữ trạng thái hiện tại; vui lòng thử lại.",
             });
-        return (signedFile, new MemoryStream(bytes, writable: false));
+        return PdfDownload(signedFile, bytes);
+    }
+
+    private (FileMetadata File, Stream Content) PdfDownload(FileMetadata original, byte[] bytes)
+    {
+        var file = PaymentSignedFileMetadata.Normalize(original, bytes);
+        if (file.ContentType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase))
+        {
+            // Export a derivative only. Do not replace immutable issued bytes, attachment IDs or hashes.
+            bytes = (pdf ?? throw new BusinessException("PDF_RENDERER_UNAVAILABLE", 503)).Render(Encoding.UTF8.GetString(bytes));
+        }
+        else if (!bytes.AsSpan().StartsWith("%PDF-"u8))
+            throw new BusinessException("SIGNED_FILE_FORMAT_UNSUPPORTED", 422);
+        file = new(file.Id, Path.ChangeExtension(file.Name, ".pdf"), bytes.LongLength, "application/pdf", file.StorageKey);
+        return (file, new MemoryStream(bytes, writable: false));
     }
 
     private (FileMetadata File, byte[] Bytes) ResolvePinnedIssuedFile(PaymentStatement s, PaymentLifecycleData lifecycle, MailOutbox? outbox)

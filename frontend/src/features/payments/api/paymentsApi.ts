@@ -67,7 +67,19 @@ async function openPaymentSignedBlob(code: string, download: boolean, fileId?: s
     const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
     throw new ApiError(String(body.code ?? 'SIGNED_FILE_UNAVAILABLE'), response.status, body);
   }
-  return await response.blob();
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  const plain = /filename="([^"]+)"|filename=([^;]+)/i.exec(disposition);
+  let name = plain?.[1] ?? plain?.[2]?.trim() ?? '';
+  if (encoded) {
+    try { name = decodeURIComponent(encoded); } catch { /* Use the ordinary filename. */ }
+  }
+  name = name.split(/[\\/]/).pop() || `${code}-da-ky`;
+  const type = blob.type.split(';')[0].toLowerCase();
+  const extension = type === 'text/html' ? '.html' : type === 'application/pdf' ? '.pdf' : '';
+  if (extension && !name.toLowerCase().endsWith(extension)) name = name.replace(/\.[^.]+$/, '') + extension;
+  return { blob, name };
 }
 
 export const paymentsApi = {

@@ -137,6 +137,49 @@ public sealed class PaymentIssueServiceTests
 
     private string CurrentFileSha => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(storage.Files[signedFile.StorageKey]));
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Legacy_html_download_exports_pdf_without_replacing_original_file_or_issued_hash(bool issued)
+    {
+        var html = Encoding.UTF8.GetBytes("<!doctype html><html><body><h1>Bảng thanh toán cũ</h1></body></html>");
+        storage.Files[signedFile.StorageKey] = html;
+        if (issued)
+        {
+            repository.Statement.Status = PaymentStatus.Issued;
+            repository.Statement.IssuedFileId = signedFile.Id;
+            repository.Statement.IssuedFileSha256 = CurrentFileSha;
+        }
+        var hash = repository.Statement.IssuedFileSha256;
+        var renderer = new LegacyPdfRenderer();
+        var clock = new FixedClock();
+        var service = new PaymentIssueService(repository, new PaymentService(repository, clock), clock, storage, mail, renderer);
+        var (file, content) = await service.DownloadSignedOrIssuedFile(Code, default, signedFile.Id);
+        await using (content)
+        {
+            using var output = new MemoryStream();
+            await content.CopyToAsync(output);
+            Assert.True(output.ToArray().AsSpan().StartsWith("%PDF-"u8));
+            Assert.Equal(file.Size, output.Length);
+        }
+        Assert.Equal(Encoding.UTF8.GetString(html), renderer.Html);
+        Assert.EndsWith(".pdf", file.Name);
+        Assert.Equal("application/pdf", file.ContentType);
+        Assert.Equal(html, storage.Files[signedFile.StorageKey]);
+        Assert.Equal(hash, repository.Statement.IssuedFileSha256);
+        Assert.Equal(signedFile.Id, file.Id);
+    }
+
+    private sealed class LegacyPdfRenderer : IPaymentPdfRenderer
+    {
+        public string? Html { get; private set; }
+        public byte[] Render(string html)
+        {
+            Html = html;
+            return Encoding.UTF8.GetBytes("%PDF-test legacy export");
+        }
+    }
+
     private PaymentIssueService Service()
     {
         var clock = new FixedClock();

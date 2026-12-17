@@ -200,14 +200,14 @@ public sealed class PaymentApprovalServiceTests
         Assert.Equal("PAYMENT_BOARD_SIGNATURE_REQUIRED", unsigned.Code);
         Assert.Equal(PaymentStatus.Submitted, repository.Statement.Status);
         Assert.Null(step2.Decision);
-        Assert.Null(step2.CompanySignatureCanvas);
+        Assert.Null(repository.CapturedCompanyCanvas);
 
         var notifCountBeforeStep2 = repository.Notifications.Count;
         var valid = finalDecision with { SignatureCanvas = Canvas };
         var d2 = await Service().Decide(boardReviewer, Code, valid, "idem-d2", CancellationToken.None);
         var replay = await Service().Decide(boardReviewer, Code, valid, "idem-d2", CancellationToken.None);
         Assert.True(replay.Replayed);
-        Assert.Equal(Canvas, step2.CompanySignatureCanvas);
+        Assert.Equal(Canvas, repository.CapturedCompanyCanvas);
 
         Assert.Equal("approved", d2.Result);
         Assert.Equal("Approved", d2.Statement.Status);
@@ -615,6 +615,36 @@ public sealed class PaymentApprovalServiceTests
     }
 
     [Fact]
+    public async Task Legacy_v1_waiting_board_step_notifies_manager_and_remains_assignable()
+    {
+        var roundId = Guid.NewGuid();
+        repository.Statement.Status = PaymentStatus.Submitted;
+        repository.Rounds.Add(new ApprovalRound
+        {
+            RoundId = roundId, RecordType = DocumentRecordType.PaymentStatement,
+            StatementId = repository.Statement.StatementId, RecordVersion = 1, RoundNo = 1,
+            SubmittedBy = creator.Id, SubmittedAt = DateTime.UtcNow, Result = ApprovalResult.Running,
+            RecordSnapshot = """{"workflow":{"version":1,"stages":["Duyệt kế toán","Phê duyệt"]}}"""
+        });
+        var accounting = new ApprovalStep
+        {
+            StepId = Guid.NewGuid(), RoundId = roundId, StepOrder = 1, StepName = "Duyệt kế toán",
+            StepStatus = ApprovalStepStatus.Pending, AssigneeId = otherAccountant.Id
+        };
+        repository.Steps.AddRange([accounting, new ApprovalStep
+        {
+            StepId = Guid.NewGuid(), RoundId = roundId, StepOrder = 2, StepName = "Phê duyệt",
+            StepStatus = ApprovalStepStatus.NotStarted
+        }]);
+        await Service().Decide(otherAccountant, Code,
+            new PaymentDecisionRequest(roundId, accounting.StepId, 1, "approve", "Đã kiểm tra"),
+            "legacy-board-wait", default);
+        Assert.Equal(PaymentStatus.Submitted, repository.Statement.Status);
+        Assert.True(PaymentApprovalRoute.AllowsManualAssignment("BGD", 1));
+        Assert.False(PaymentApprovalRoute.AllowsManualAssignment("BGD", 2));
+    }
+
+    [Fact]
     public async Task Legacy_v1_and_v2_rounds_keep_their_existing_routing_behavior_AC08()
     {
         // An in-flight legacy round with a Board assignee can still finish without a canvas.
@@ -663,7 +693,7 @@ public sealed class PaymentApprovalServiceTests
 
         Assert.Equal("approved", approvedV1.Result);
         Assert.Equal(boardReviewer.Id, v1Step2.AssigneeId);
-        Assert.Null(v1Step2.CompanySignatureCanvas);
+        Assert.Null(repository.CapturedCompanyCanvas);
 
         // 2. Legacy v2 round: MUST stay direct Board routing (NOT demoted to v1!) and route straight to snapshot targetBoardRole = BoardChair
         var v2Repo = new FakeApprovalRepository(creator, otherAccountant, accountingManager, boardReviewer, boardManager, contractValue: 1_000_000_000m);
@@ -980,6 +1010,13 @@ public sealed class PaymentApprovalServiceTests
         public readonly List<PaymentStatementRef> AdjustedByStatements = [];
         public PaymentSigningRecord? LatestSigning;
         public readonly Dictionary<Guid, FileMetadata> Attachments = [];
+        public string? CapturedCompanyCanvas { get; private set; }
+        public Task CaptureBoardSigningAsync(PaymentStatement statement, ApprovalRound round, ApprovalStep step,
+            Actor signer, string canvas, DateTime now, CancellationToken ct)
+        {
+            CapturedCompanyCanvas = canvas;
+            return Task.CompletedTask;
+        }
         public bool FailNextSave;
         public readonly List<MailOutbox> Outboxes = [];
         public string? CustomerEmail = "billing@saobien.example.vn";

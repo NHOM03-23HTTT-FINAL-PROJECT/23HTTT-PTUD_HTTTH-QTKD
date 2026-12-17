@@ -8,7 +8,7 @@ function dismissAfter(tone: AlertTone) {
 }
 
 export function PaymentAlert(props: AlertProps) {
-  return <Alert {...props} autoDismissMs={dismissAfter(props.tone) ?? undefined} />;
+  return <Alert {...props} />;
 }
 
 export function usePaymentToast() {

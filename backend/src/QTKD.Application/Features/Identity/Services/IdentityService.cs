@@ -120,6 +120,16 @@ public sealed class IdentityService(IIdentityRepository repository, UserManager<
         var account = await Valid(userId, current, ct);
         return new("active", await View(account, ct), current.CreatedAt, current.LastActivityAt + Idle, current.ExpiresAt);
     }
+    public async Task<SessionView> SessionFromRefreshCookie(Guid userId, Guid sessionId, string? cookie, CancellationToken ct)
+    {
+        var session = await FindRefresh(cookie, ct);
+        if (session is null || session.SessionId != sessionId)
+            throw new IdentityFailure(401, "expired");
+
+        var user = await Valid(userId, session, ct);
+        return new("active", await View(user, ct), session.CreatedAt, session.LastActivityAt + Idle, session.ExpiresAt);
+    }
+
     public async Task<AuthResult> ChangePassword(Guid userId, Guid sessionId, PasswordRequest request, string? refreshCookie, string? ip, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(request.CurrentPassword) || Encoding.UTF8.GetByteCount(request.CurrentPassword) > 72)

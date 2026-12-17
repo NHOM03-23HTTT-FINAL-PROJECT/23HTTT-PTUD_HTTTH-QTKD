@@ -62,7 +62,7 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
   }
 
   // Signed status alerts (09.2, 09.4, E3, E5)
-  if (statement.status === 'Signed' && issueCheck && !issueCheck.canIssue) {
+  if (canManage && statement.status === 'Signed' && issueCheck && !issueCheck.canIssue) {
     const hasPendingRequest = issueCheck.blockers.some((b) => b.code === 'CHANGE_REQUEST_PENDING');
     if (hasPendingRequest) {
       // Frame 09.4: Pending change/cancellation request pauses issuance (E2.3)
@@ -197,6 +197,7 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
 
 type PaymentSignedInspectionSectionProps = {
   statement: PaymentDetail;
+  canManage: boolean;
   onIssued: (updated: PaymentDetail) => void;
   onReload: () => void;
 };
@@ -206,6 +207,7 @@ type PaymentSignedInspectionSectionProps = {
  */
 export function PaymentSignedInspectionSection({
   statement,
+  canManage,
   onIssued,
   onReload,
 }: PaymentSignedInspectionSectionProps) {
@@ -228,13 +230,15 @@ export function PaymentSignedInspectionSection({
     setOpeningFile(true);
     setFileError('');
     try {
-      const blob = await paymentsApi.openSignedFile(statement.code, download, check?.signedFileId);
+      const { blob, name } = await paymentsApi.openSignedFile(statement.code, download, check?.signedFileId);
       const url = URL.createObjectURL(blob);
       if (download) {
         const link = document.createElement('a');
         link.href = url;
-        link.download = check?.signedFileName || statement.code;
+        link.download = name;
+        document.body.appendChild(link);
         link.click();
+        link.remove();
       } else window.open(url, '_blank', 'noopener,noreferrer');
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (failure) {
@@ -289,7 +293,7 @@ export function PaymentSignedInspectionSection({
   const fileSubtitle = check?.fileLoadError
     ? 'E3: Tạm thời không tải được tệp bản đã ký từ kho lưu trữ · Bảng giữ trạng thái Ký hoàn tất'
     : check?.matchesApprovedVersion
-      ? `Đúng bản số liệu đã duyệt${latestApprovedRound ? ` (lượt #${latestApprovedRound.no})` : ''} · ${check?.signedFileName ?? `${statement.code}-da-ky.pdf`}`
+      ? `Đúng bản số liệu đã duyệt${latestApprovedRound ? ` (lượt #${latestApprovedRound.no})` : ''} · ${check?.signedFileName ?? `${statement.code}-da-ky`}`
       : 'Cảnh báo: Bản đã ký chưa khớp bản số liệu đã duyệt (E5)';
 
   return (
@@ -322,7 +326,7 @@ export function PaymentSignedInspectionSection({
             <div className="pay-file-row__info">
               <Icon name="file" />
               <div>
-                <p className="pay-file-row__name">{check?.signedFileName ?? `${statement.code}-da-ky.pdf`}</p>
+                <p className="pay-file-row__name">{check?.signedFileName ?? `${statement.code}-da-ky`}</p>
                 <p className="pay-file-row__meta">
                   {fileError || (check?.fileLoadError
                     ? 'Không thể tải tệp · vui lòng bấm Thử lại'
@@ -382,14 +386,14 @@ export function PaymentSignedInspectionSection({
           {issueError}
         </Alert>
       )}
-      <div className="pay-page-footer">
+      {canManage && <div className="pay-page-footer">
         <Button
           disabled={!canIssue || openingFile || issuing}
           onClick={handleConfirmIssue}
         >
           {issuing ? 'Đang phát hành…' : 'Xác nhận phát hành'}
         </Button>
-      </div>
+      </div>}
     </>
   );
 }

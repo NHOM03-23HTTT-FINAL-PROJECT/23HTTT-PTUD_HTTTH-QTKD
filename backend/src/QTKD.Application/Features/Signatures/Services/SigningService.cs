@@ -214,8 +214,6 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
         var company = await repository.SignerAsync(companySignerId, ct)
             ?? throw new BusinessException("SIGNER_UNAVAILABLE", 409);
         var now = clock.GetUtcNow().UtcDateTime;
-        var customerToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var companyToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var pinned = JsonNode.Parse(document.Snapshot)!.AsObject();
         pinned["signingParties"] = JsonSerializer.SerializeToNode(new
         {
@@ -223,13 +221,8 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
             company = new { signerId = company.Id, name = company.Name, email = company.Email, identity = options.CompanyIdentity }
         });
         if (approval is not null) pinned["signApproval"] = JsonSerializer.SerializeToNode(approval);
-        var evidence = new SigningEvidence
-        {
-            SigningSessionId = sessionId, DocumentVersion = document.Version, Snapshot = pinned.ToJsonString(),
-            RequestFingerprint = fingerprint, CustomerTokenHash = Hash(customerToken), CompanyTokenHash = Hash(companyToken),
-            CompanySignerName = company.Name, CompanySignerEmail = company.Email,
-            CreatedAt = now, ExpiresAt = now.AddHours(options.LinkLifetimeHours)
-        };
+        var (evidence, customerToken, companyToken) = CompanyFirstSigning.CreateEvidence(sessionId, document.Version,
+            pinned.ToJsonString(), fingerprint, company.Name, company.Email, now, now.AddHours(options.LinkLifetimeHours));
         MailOutbox Mail(string party, string email, string token, string state) => new()
         {
             Id = Guid.NewGuid(), RecordType = DocumentRecordType.Contract, ContractId = document.Id, SigningSessionId = sessionId,

@@ -139,9 +139,14 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
                 Since = s.AssignedAt ?? ApprovalSteps.Where(prior => prior.RoundId == s.RoundId && prior.StepOrder < s.StepOrder)
                     .Max(prior => prior.DecidedAt) ?? r.SubmittedAt
             }).ToListAsync(ct);
-        var byId = progress.ToDictionary(x => x.Id, x => new PaymentProgress(x.RoundId, x.StepId, x.StepName, x.AssigneeId,
-            x.Assignee, x.AssigneeId.HasValue || x.StepStatus != ApprovalStepStatus.NotStarted ? null :
-                PaymentApprovalRoute.Department(x.RecordSnapshot, x.StepOrder, x.StepName), x.Since));
+        var byId = progress.ToDictionary(x => x.Id, x =>
+        {
+            var department = PaymentApprovalRoute.Department(x.RecordSnapshot, x.StepOrder, x.StepName);
+            var canAssign = x.AssigneeId is null && x.StepStatus == ApprovalStepStatus.NotStarted &&
+                PaymentApprovalRoute.AllowsManualAssignment(department, PaymentApprovalRoute.WorkflowVersion(x.RecordSnapshot));
+            return new PaymentProgress(x.RoundId, x.StepId, x.StepName, x.AssigneeId, x.Assignee,
+                canAssign ? department : null, x.Since);
+        });
         return rows.Select(row =>
         {
             var p = row.Statement;
@@ -218,9 +223,9 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
         var files = privateData && p.Status is PaymentStatus.Signed or PaymentStatus.Issued
             ? await Files(id, p.Status).Select(a => new PaymentFile(a.AttachmentId, a.FileName)).ToListAsync(ct)
             : [];
-        var canAssign = header.Status == PaymentStatus.Submitted && header.Progress?.AssigningDepartment == "KTOAN" &&
+        var canAssign = header.Status == PaymentStatus.Submitted && header.Progress?.AssigningDepartment is { } assigningDepartment &&
             !requests.Any(r => r.Type == nameof(ChangeRequestType.Cancellation) && r.Status == nameof(ChangeRequestStatus.Pending)) &&
-            await ManagedApprovalDepartment(actor.Id, ct) == "KTOAN";
+            await ManagedApprovalDepartment(actor.Id, ct) == assigningDepartment;
         return new(header, p.TaxCodeSnapshot, p.AddressSnapshot, p.RepresentativeSnapshot,
             p.Subtotal, p.TaxAmount, pricing.PriceListCode, pricing.VersionNo, p.VolumePeriodId, p.VolumeRevision, reconciliation,
             await ReadLines(id, privateData, ct), rounds.Select(r => r.Round).ToArray(), sessions, requests, history,
