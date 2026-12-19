@@ -5,6 +5,7 @@ import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { TextAreaField } from '@/components/form/TextAreaField';
+import { focusFirstError, leftField } from '@/hooks/useTouched';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { EvidenceList } from '@/features/outputs/components/OutputEvidence';
@@ -227,7 +228,7 @@ function MarkDialog({ customer, line, onClose, onDone }: {
   const noteMissing = mark === 'needs-clarification' && !note.trim();
 
   const save = async () => {
-    if (noteMissing) { setError('Nhập nội dung cần làm rõ.'); return; }
+    if (noteMissing) { setError('Nhập nội dung cần làm rõ.'); focusFirstError(); return; }
     setSaving(true); setError('');
     try { await billingDossierApi.mark(customer, line.id, mark, note.trim()); onDone(mark); }
     catch (e) { setError(message(e, 'Không lưu được đối chiếu. Vui lòng thử lại.')); }
@@ -251,7 +252,8 @@ function MarkDialog({ customer, line, onClose, onDone }: {
         ))}
       </fieldset>
       <TextAreaField label="Ghi chú" required={mark === 'needs-clarification'} rows={4} maxLength={MAX_NOTE} value={note}
-        error={error || undefined} onChange={(e) => { setNote(e.target.value); setError(''); }} />
+        error={error || undefined} onChange={(e) => { setNote(e.target.value); setError(''); }}
+        onBlur={(e) => { if (leftField(e) && noteMissing) setError('Nhập nội dung cần làm rõ.'); }} />
     </Dialog>
   );
 }

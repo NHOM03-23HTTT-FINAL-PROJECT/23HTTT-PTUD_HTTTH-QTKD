@@ -103,6 +103,35 @@ public sealed class UserAccountAdministrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Availability_reports_taken_names_and_emails_to_administrators_only()
+    {
+        using var admin = await SignIn();
+        (await admin.PostAsJsonAsync("/api/v1/users", NewUser("taken", "taken@example.invalid"))).EnsureSuccessStatusCode();
+
+        async Task<(bool Username, bool Email)> Check(string username, string email)
+        {
+            var response = await admin.PostAsJsonAsync("/api/v1/users/availability", new { username, email });
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            return (body.GetProperty("usernameTaken").GetBoolean(), body.GetProperty("emailTaken").GetBoolean());
+        }
+
+        Assert.Equal((true, true), await Check(" " + factory.Prefix.ToUpperInvariant() + ".TAKEN ", "Taken@example.invalid"));
+        Assert.Equal((false, false), await Check(factory.Prefix + ".free", "free@example.invalid"));
+        Assert.Equal((false, false), await Check("", ""));
+        using var staff = await SignIn("staff");
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.PostAsJsonAsync("/api/v1/users/availability", new { username = "x", email = "" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_rejects_an_email_that_cannot_be_delivered()
+    {
+        using var admin = await SignIn();
+        foreach (var email in new[] { "abc@congty..vn", "a@b.c" })
+            Assert.Equal("VALIDATION", await Code(await admin.PostAsJsonAsync("/api/v1/users", NewUser("bad", email))));
+    }
+
+    [Fact]
     public async Task Suspend_revokes_sessions_is_audited_and_guards_reason_self_and_repeat()
     {
         using var admin = await SignIn();

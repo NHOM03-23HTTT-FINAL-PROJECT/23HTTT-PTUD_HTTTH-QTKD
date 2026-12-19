@@ -4,6 +4,7 @@ import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { TextAreaField } from '@/components/form/TextAreaField';
+import { focusFirstError, leftField } from '@/hooks/useTouched';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -235,7 +236,7 @@ function SupplementDialog({ customerCode, target, onClose, onSent }: {
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     const text = content.trim();
-    if (!text) { setError('Vui lòng nhập nội dung cần làm rõ.'); return; }
+    if (!text) { setError('Vui lòng nhập nội dung cần làm rõ.'); focusFirstError(); return; }
     setBusy(true); setError('');
     try { onSent(await contractCustomersApi.requestSupplement(customerCode, { ...target, content: text })); }
     catch (e) { setError(String((e as { detail?: { message?: string } })?.detail?.message ?? 'Không gửi được đề nghị. Vui lòng thử lại.')); }
@@ -249,7 +250,8 @@ function SupplementDialog({ customerCode, target, onClose, onSent }: {
         <Button onClick={submit} disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi đề nghị'}</Button>
       </>}>
       <TextAreaField label="Nội dung cần làm rõ hoặc bổ sung" required rows={5} maxLength={MAX_CONTENT} value={content}
-        error={error || undefined} hint={`${content.length}/${MAX_CONTENT} ký tự`} onChange={(e) => setContent(e.target.value)} />
+        error={error || undefined} hint={`${content.length}/${MAX_CONTENT} ký tự`} onChange={(e) => { setContent(e.target.value); setError(''); }}
+        onBlur={(e) => { if (leftField(e) && !content.trim()) setError('Vui lòng nhập nội dung cần làm rõ.'); }} />
     </Dialog>
   );
 }

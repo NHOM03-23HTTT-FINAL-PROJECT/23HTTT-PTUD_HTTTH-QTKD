@@ -33,6 +33,7 @@ public interface ICustomerRepository
     Task RemovePerson(Guid customer, Guid id, CancellationToken ct);
     Task SetPrimary(Guid customer, Guid id, CancellationToken ct);
     Task TouchDirectory(Guid customer, CancellationToken ct);
+    Task<bool> TaxCodeExists(string taxCode, CancellationToken ct);
     Task ChangeTax(Guid customer, string taxCode, CancellationToken ct);
     Task SetStatus(Guid customer, string status, CancellationToken ct);
     Task<Guid> AddDecision(Guid customer, Guid actor, string action, string reason, string? basis, string? plan, string metadata, CancellationToken ct);

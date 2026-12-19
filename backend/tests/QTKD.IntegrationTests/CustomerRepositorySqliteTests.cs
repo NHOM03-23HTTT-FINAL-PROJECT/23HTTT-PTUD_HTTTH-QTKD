@@ -89,6 +89,22 @@ public sealed class CustomerRepositorySqliteTests : IDisposable
         Assert.Equal(2, (await Repository().Search(Manager, "", "all", "code-asc", 1, 8, default)).Total);
     }
     [Fact]
+    public async Task Duplicate_tax_codes_are_found_outside_the_viewer_scope_and_only_for_roles_that_set_tax_codes()
+    {
+        db.Add(new Department { DepartmentId = department, Code = "KD", DepartmentName = "Kinh doanh" });
+        Add(7, outside, "Khách của phòng khác", ActiveStatus.Suspended);
+        var service = new QTKD.Application.Features.Customers.CustomerService(Repository(), null!);
+
+        Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<QTKD.Domain.Contracts.BusinessException>(() => service.TaxCodeTaken(own, "0000000007", default))).Code);
+        db.Add(new RolePermission { Role = UserRole.SalesStaff, PermissionCode = "customers.create" });
+        await db.SaveChangesAsync();
+
+        Assert.True(await service.TaxCodeTaken(own, " 0000000007 ", default));
+        Assert.False(await service.TaxCodeTaken(own, "0000000007-001", default));
+        Assert.Equal("INVALID_TAX_CODE", (await Assert.ThrowsAsync<QTKD.Domain.Contracts.BusinessException>(() => service.TaxCodeTaken(own, "123", default))).Code);
+    }
+
+    [Fact]
     public async Task Profile_fields_are_read_from_customer_and_edit_keeps_creation_metadata_and_legacy_services()
     {
         var customer = Add(21, own, "Khách có thông tin tạo");

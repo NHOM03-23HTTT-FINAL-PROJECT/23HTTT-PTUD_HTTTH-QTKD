@@ -193,7 +193,7 @@ function StatusBlocked({ contract }: { contract: Contract }) {
   const latest = CONTRACT_STATUS_BADGE[contract.status].label;
   const hint =
     contract.status === 'submitted'
-      ? 'Hồ sơ đang Đã trình và chưa bắt đầu rà soát: có thể rút hồ sơ về Nháp theo US-CTR-17 trước khi sửa.'
+      ? 'Hồ sơ đang Đã trình và chưa bắt đầu rà soát: có thể rút hồ sơ về Nháp trước khi sửa.'
       : 'Hồ sơ đang rà soát, đã duyệt, bị từ chối hoặc đã hủy không được chỉnh sửa trực tiếp.';
   return (
     <EditBlocked

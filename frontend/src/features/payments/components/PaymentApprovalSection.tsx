@@ -28,8 +28,8 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
   // Frame 04.6: Rejected permanently (E3.2 · APR-04)
   if (statement.status === 'Rejected') {
     return (
-      <Alert tone="danger" title="Bảng đã Bị từ chối – Không thể trình duyệt lại (E3.2 · APR-04)">
-        {statement.code} đã bị từ chối ở Lượt duyệt #{latestRound?.no ?? 1} nên kết thúc xử lý vĩnh viễn. Nếu vẫn cần thu phí kỳ này, Nhân viên Kế toán lập bảng thanh toán mới (SYS-PAY-01).
+      <Alert tone="danger" title="Bảng đã Bị từ chối – Không thể trình duyệt lại" autoDismissMs={null}>
+        {statement.code} đã bị từ chối ở Lượt duyệt #{latestRound?.no ?? 1} nên kết thúc xử lý vĩnh viễn. Nếu vẫn cần thu phí kỳ này, Nhân viên Kế toán lập bảng thanh toán mới.
       </Alert>
     );
   }
@@ -38,7 +38,7 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
   const blockingChecks = approval?.submitBlockers.filter((blocker) => !SUBMIT_ROUTE_BLOCKER_CODES.has(blocker.code)) ?? [];
   if (statement.status === 'Reconciled' && blockingChecks.length > 0) {
     return (
-      <Alert tone="danger" title="Chưa đủ điều kiện trình duyệt bảng thanh toán (E4.1 / E4.2 / E4.3)">
+      <Alert tone="danger" title="Chưa đủ điều kiện trình duyệt bảng thanh toán" autoDismissMs={null}>
         {blockingChecks.map((blocker) => blocker.message).join(' ')}
       </Alert>
     );
@@ -56,7 +56,7 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
             {revStep.comment ? ` Lý do: ${revStep.comment}` : ''}
           </>
         ) : (
-          'Vui lòng cập nhật số liệu theo SYS-PAY-14 và đối soát lại (SYS-PAY-02/03) trước khi trình duyệt lượt mới.'
+          'Vui lòng cập nhật số liệu và đối soát lại trước khi trình duyệt lượt mới.'
         )}
       </Alert>
     );
@@ -68,7 +68,7 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
     return (
       <Alert tone="success" title={`Đã hoàn tất phê duyệt ${statement.code} (Approved)`}>
         {finalStep?.assigneeName ? `${finalStep.assigneeName} phê duyệt` : 'Ban Giám đốc đã phê duyệt'}
-        {finalStep?.decidedAt ? ` lúc ${formatDateTime(finalStep.decidedAt)}` : ''} · Lượt duyệt #{latestRound.no} hoàn tất. Hệ thống đã gửi thông báo nội bộ cho người lập bảng để chuyển sang Gửi ký điện tử (SYS-PAY-07).
+        {finalStep?.decidedAt ? ` lúc ${formatDateTime(finalStep.decidedAt)}` : ''} · Lượt duyệt #{latestRound.no} hoàn tất. Hệ thống đã gửi thông báo nội bộ cho người lập bảng để chuyển sang Gửi ký điện tử.
       </Alert>
     );
   }
@@ -91,8 +91,8 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
       return (
         <Alert tone="info" title="Theo dõi tiến độ phê duyệt">
           {priorIncomplete && activeStep && priorIncomplete.order < activeStep.order
-            ? `Bước ${priorIncomplete.order} (${priorIncomplete.name}${priorIncomplete.assigneeName ? ` – ${priorIncomplete.assigneeName}` : ''}) chưa hoàn tất. Chỉ người được phân công ở bước hiện tại mới có quyền xử lý (APR-01 / APR-02).`
-            : 'Bạn không phải người được giao ở bước phê duyệt hiện tại (APR-01) nên chỉ xem ở chế độ chỉ đọc.'}
+            ? `Bước ${priorIncomplete.order} (${priorIncomplete.name}${priorIncomplete.assigneeName ? ` – ${priorIncomplete.assigneeName}` : ''}) chưa hoàn tất. Chỉ người được phân công ở bước hiện tại mới có quyền xử lý.`
+            : 'Bạn không phải người được giao ở bước phê duyệt hiện tại nên chỉ xem ở chế độ chỉ đọc.'}
         </Alert>
       );
     }
@@ -100,7 +100,7 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
     // Frame 05.9: Source data changed or pending change/cancellation request pauses approval (A5, E8.3, E9.2)
     if (approval && approval.decisionWarnings.length > 0) {
       return (
-        <Alert tone="warning" title="Cảnh báo: Dữ liệu nguồn thay đổi / Có yêu cầu đang chờ duyệt (A5, E8.3, E9.2)">
+        <Alert tone="warning" title="Cảnh báo: Dữ liệu nguồn thay đổi / Có yêu cầu đang chờ duyệt" autoDismissMs={null}>
           {approval.decisionWarnings.map((w) => w.message).join(' ')}
         </Alert>
       );
@@ -122,9 +122,9 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
     // Legacy v1 fallback: prior step approved, next step waiting for Board assignment (A10)
     if (lastApprovedStep && activeStep?.state === 'WaitingAssignment') {
       return (
-        <Alert tone="info" title={`Đã duyệt bước ${lastApprovedStep.name} · Chờ phân công bước ${activeStep.name} (A10)`}>
+        <Alert tone="info" title={`Đã duyệt bước ${lastApprovedStep.name} · Chờ phân công bước ${activeStep.name}`}>
           {lastApprovedStep.assigneeName ?? `Người duyệt bước ${lastApprovedStep.order}`} đã duyệt bước {lastApprovedStep.order}
-          {lastApprovedStep.decidedAt ? ` lúc ${formatDateTime(lastApprovedStep.decidedAt)}` : ''}. Bước {activeStep.name} đã chuyển sang Chờ phân công và thông báo Giám đốc chỉ định người duyệt (SYS-PAY-16); bảng giữ trạng thái Trình duyệt.
+          {lastApprovedStep.decidedAt ? ` lúc ${formatDateTime(lastApprovedStep.decidedAt)}` : ''}. Bước {activeStep.name} đã chuyển sang Chờ phân công và thông báo Giám đốc chỉ định người duyệt; bảng giữ trạng thái Trình duyệt.
         </Alert>
       );
     }
@@ -142,7 +142,7 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
     if (step1?.state === 'WaitingAssignment') {
       return (
         <Alert tone="success" title={`Đã trình duyệt ${statement.code}`}>
-          Đã tạo Lượt duyệt #{latestRound.no} (tuyến {latestRound.steps.length} bước) · bước {step1.name} chuyển sang Chờ phân công và đã thông báo Kế toán trưởng (SYS-PAY-16). Số liệu bị khóa sửa trực tiếp.
+          Đã tạo Lượt duyệt #{latestRound.no} (tuyến {latestRound.steps.length} bước) · bước {step1.name} chuyển sang Chờ phân công và đã thông báo Kế toán trưởng. Số liệu bị khóa sửa trực tiếp.
         </Alert>
       );
     }
@@ -372,7 +372,7 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
     if (!approval?.canApprove) return;
     const trimmed = comment.trim();
     if (!trimmed) {
-      setCommentError('E8.1 (APR-03): Vui lòng nhập nhận xét phê duyệt bắt buộc trước khi xác nhận.');
+      setCommentError('Vui lòng nhập nhận xét phê duyệt bắt buộc trước khi xác nhận.');
       return;
     }
     setCommentError('');
@@ -399,13 +399,13 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
       const reason = modalReason.trim();
       let hasErr = false;
       if (!detail) {
-        setRevisionDetailError('E8.1 (A7.1): Vui lòng nhập rõ nội dung cần chỉnh sửa bắt buộc.');
+        setRevisionDetailError('Vui lòng nhập rõ nội dung cần chỉnh sửa bắt buộc.');
         hasErr = true;
       } else {
         setRevisionDetailError('');
       }
       if (!reason) {
-        setModalReasonError('E8.1 (APR-03): Vui lòng nhập lý do yêu cầu chỉnh sửa bắt buộc.');
+        setModalReasonError('Vui lòng nhập lý do yêu cầu chỉnh sửa bắt buộc.');
         hasErr = true;
       } else {
         setModalReasonError('');
@@ -418,7 +418,7 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
     if (dialogMode === 'reject') {
       const reason = modalReason.trim();
       if (!reason) {
-        setModalReasonError('E8.1 (APR-03): Vui lòng nhập lý do từ chối hoặc nhận xét bắt buộc trước khi xác nhận.');
+        setModalReasonError('Vui lòng nhập lý do từ chối hoặc nhận xét bắt buộc trước khi xác nhận.');
         return;
       }
       setModalReasonError('');
@@ -430,7 +430,7 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
     return (
       <Alert
         tone="danger"
-        title="Không thể xử lý bước duyệt này (E4.1 / E4.2 / E4.3 / E9.1)"
+        title="Không thể xử lý bước duyệt này"
         action={<Button variant="secondary" onClick={onReload}>Tải lại</Button>}
       >
         {apiError}
@@ -516,7 +516,7 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
         >
           <div className="pay-dialog-body">
             <p className="pay-dialog-summary">
-              Bảng chuyển sang Yêu cầu sửa (Revision), lượt duyệt #{statement.approval?.rounds[0]?.no ?? 1} dừng và thông báo người lập bảng chỉnh sửa (SYS-PAY-14).
+              Bảng chuyển sang Yêu cầu sửa (Revision), lượt duyệt #{statement.approval?.rounds[0]?.no ?? 1} dừng và thông báo người lập bảng chỉnh sửa.
             </p>
             {apiError && (
               <Alert tone="danger" title="Không gửi được yêu cầu chỉnh sửa">
@@ -579,7 +579,7 @@ export function PaymentDecisionCard({ statement, onDecided, onReload }: PaymentD
         >
           <div className="pay-dialog-body">
             <p className="pay-dialog-summary">
-              Cảnh báo (APR-04): Bảng chuyển sang Bị từ chối (Rejected) sẽ kết thúc xử lý và KHÔNG ĐƯỢC trình lại. Nếu vẫn cần thu phí, Kế toán phải lập bảng mới (SYS-PAY-01).
+              Cảnh báo: Bảng chuyển sang Bị từ chối (Rejected) sẽ kết thúc xử lý và KHÔNG ĐƯỢC trình lại. Nếu vẫn cần thu phí, Kế toán phải lập bảng mới.
             </p>
             {apiError && (
               <Alert tone="danger" title="Không thể từ chối bảng thanh toán">

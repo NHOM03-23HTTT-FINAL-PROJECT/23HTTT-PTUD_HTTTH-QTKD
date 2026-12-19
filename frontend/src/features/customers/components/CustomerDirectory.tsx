@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FocusEvent, type ReactNode } from 'react';
 import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Alert } from '@/components/feedback/Alert';
 import { InputField } from '@/components/form/InputField';
+import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { ApiError } from '@/lib/http/client';
 import { currentContacts, directoryReceipt, editContext, submitDirectory, type ContactPerson, type DirectoryOperation,
@@ -10,6 +11,10 @@ import { currentContacts, directoryReceipt, editContext, submitDirectory, type C
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { useFormDraft } from '@/hooks/useFormDraft';
 import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
+import { focusFirstError, leftField, useTouched } from '@/hooks/useTouched';
+import { normalizeTaxCode } from '@/utils/contactRules';
+import { useTaxCodeCheck } from '../hooks/useTaxCodeCheck';
+import { MISSING_CHANNEL_MESSAGE, PERSON_MAX_LENGTH, validatePerson } from '../utils/contactPersonValidation';
 import { FormSection } from './FormSection';
 
 type TaxDraft = { newTax: string; reason: string; basis: string; same: string };
@@ -18,6 +23,7 @@ const personKeys = Object.keys({ name: '', title: '', role: '', email: '', phone
 const pickPerson = (p: PersonFields): PersonFields =>
   Object.fromEntries(personKeys.map(k => [k, p[k] ?? ''])) as PersonFields;
 
+type FormField = keyof PersonFields | 'newTax' | 'reason' | 'basis' | 'same';
 type Mode = DirectoryOperation | 'new-primary' | null;
 const empty: PersonFields = { name: '', title: '', role: '', email: '', phone: '' };
 const labels: Record<keyof PersonFields, string> = { name: 'Họ và tên', title: 'Chức vụ', role: 'Vai trò công việc', email: 'Email liên hệ', phone: 'Số điện thoại liên hệ' };
@@ -26,7 +32,7 @@ const titles = { tax: 'Thay đổi mã số thuế', 'add-person': 'Thêm ngư�
 const errors: Record<string, string> = {
   FORBIDDEN: 'Quyền hoặc phạm vi hồ sơ đã thay đổi.', NOT_FOUND: 'Hồ sơ không còn khả dụng.',
   DUPLICATE_TAX_CODE: 'Mã số thuế đã thuộc một khách hàng khác, kể cả hồ sơ tạm ngưng.',
-  INVALID_TAX_CODE: 'Nhập 10 chữ số hoặc 13 chữ số. Có thể đặt một dấu gạch sau 10 số đầu.',
+  INVALID_TAX_CODE: 'Nhập 10 hoặc 13 chữ số. Có thể đặt một dấu gạch sau 10 số đầu.',
   LEGAL_ACCOUNTING_REVIEW: 'Chuyển thông tin cho Pháp chế và Kế toán để rà soát hợp đồng và chứng từ.',
   INVALID_EMAIL: 'Email chưa đúng định dạng.', INVALID_PHONE: 'Số điện thoại chỉ gồm chữ số và có thể bắt đầu bằng dấu +.',
   CONTACT_CHANNEL_REQUIRED: 'Nhập điện thoại hoặc email của người liên hệ.', INVALID_CONTACT_NAME_ROLE: 'Kiểm tra họ tên, chức vụ và vai trò.',
@@ -90,6 +96,9 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
   const [shared, setShared] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [attempted, setAttempted] = useState(false);
+  const { touched, touch, reset: resetTouched } = useTouched<FormField>();
+  const taxCheck = useTaxCodeCheck();
   const [success, setSuccess] = useState('');
   const [pending, setPending] = useState<DirectorySubmission>();
   const code = context.customer.code;
@@ -116,10 +125,33 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
       else { setValues(v => ({ ...v, ...d.values })); setMakePrimary(d.makePrimary); }
     },
     onReset: () => {
+      clearErrors();
       if (draftForm === 'tax') { setNewTax(''); setReason(''); setBasis(''); setSame(''); }
       else { setValues(v => ({ ...v, ...savedPerson })); setMakePrimary(false); }
     },
   });
+
+  const found: Partial<Record<FormField, string>> = mode === 'tax' ? taxErrors()
+    : mode === 'add-person' || mode === 'edit-person' ? validatePerson(values)
+    : mode === 'remove-person' && !reason.trim() ? { reason: 'Nhập lý do loại người liên hệ.' } : {};
+  const leftBothChannels = touched.has('email') && touched.has('phone');
+  const errorOf = (field: FormField) => {
+    const error = found[field];
+    const shown = attempted || touched.has(field) && (error !== MISSING_CHANNEL_MESSAGE || leftBothChannels);
+    return shown ? error : undefined;
+  };
+  const leave = (field: FormField) => (event: FocusEvent) => { if (leftField(event)) touch(field); };
+  const clearErrors = () => { setAttempted(false); resetTouched(); taxCheck.reset(); };
+  function taxErrors() {
+    const next = normalizeTaxCode(newTax);
+    return {
+      ...(!next ? { newTax: errors.INVALID_TAX_CODE } : next === review.customer.taxCode ? { newTax: 'Mã mới đang trùng mã số thuế hiện tại.' }
+        : taxCheck.isTaken(newTax) ? { newTax: errors.DUPLICATE_TAX_CODE } : {}),
+      ...(!reason.trim() && { reason: 'Nhập lý do thay đổi.' }),
+      ...(!basis.trim() && { basis: 'Nhập căn cứ đối chiếu.' }),
+      ...(!same && { same: 'Chọn kết quả đối chiếu bên đứng tên.' }),
+    };
+  }
 
   async function open(next: DirectoryOperation, target?: ContactPerson) {
     setBusy(true); setMessage(''); setSuccess('');
@@ -129,7 +161,7 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
       setReview(latest); onResult(latest);
       if (target && !current) { setMessage('Người được chọn đã rời danh sách hiện hành.'); return; }
       setSelected(current?.id ?? ''); setValues(current ?? empty); setReason(''); setBasis(''); setNewTax('');
-      setSame(''); setMakePrimary(false); resetMatch(); setPending(undefined); setMode(next);
+      setSame(''); setMakePrimary(false); resetMatch(); clearErrors(); setPending(undefined); setMode(next);
     } catch (e) { setMessage(e instanceof ApiError && e.status === 403 ? errors.FORBIDDEN : 'Chưa mở được biểu mẫu. Hãy thử lại.'); }
     finally { setBusy(false); }
   }
@@ -149,10 +181,9 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
     setMessage('');
     if (mode === 'new-primary') { setMakePrimary(true); setMode('add-person'); return; }
     if (mode === 'primary' && !selected) { setMessage('Chọn một người liên hệ hiện hành.'); return; }
-    if (mode === 'tax' && (!newTax.trim() || !reason.trim() || !basis.trim() || !same)) {
-      setMessage('Nhập mã mới, lý do, căn cứ và xác nhận bên đứng tên.'); return;
-    }
-    if (mode === 'remove-person' && !reason.trim()) { setMessage('Nhập lý do loại người liên hệ.'); return; }
+    // Cảnh báo trùng mã số thuế có thể đã cũ nên không chặn lưu; máy chủ kiểm tra lại.
+    const blocking = Object.values(found).filter(text => text !== errors.DUPLICATE_TAX_CODE);
+    if (!pending && blocking.length > 0) { setAttempted(true); focusFirstError(); return; }
     const expected = { baseVersion: review.customer.version, expectedPrimary: primary?.id ?? null };
     let path = '/contacts', method = 'POST', body: object;
     if (mode === 'tax') {
@@ -223,16 +254,21 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
             .filter(Boolean).join(' · '))} />}
         {mode === 'tax' && <>
           <p>Mã số thuế hiện tại <strong>{review.customer.taxCode}</strong></p>
-          <InputField label="Mã số thuế mới" required value={newTax} disabled={locked} onChange={e => setNewTax(e.target.value)} />
-          <TextAreaField label="Lý do thay đổi" required value={reason} disabled={locked} onChange={e => setReason(e.target.value)} />
-          <TextAreaField label="Căn cứ đối chiếu" required value={basis} disabled={locked} onChange={e => setBasis(e.target.value)} />
-          <label>Bên đứng tên<select value={same} disabled={locked} onChange={e => setSame(e.target.value)}>
-            <option value="">Chọn kết quả đối chiếu</option><option value="same">Cùng bên đứng tên</option><option value="different">Khác bên đứng tên</option></select></label>
+          <InputField label="Mã số thuế mới" required value={newTax} disabled={locked} maxLength={14} error={errorOf('newTax')}
+            onChange={e => setNewTax(e.target.value)} onBlur={e => { if (leftField(e)) { touch('newTax'); void taxCheck.check(e.target.value); } }} />
+          <TextAreaField label="Lý do thay đổi" required value={reason} disabled={locked} maxLength={5000} error={errorOf('reason')}
+            onChange={e => setReason(e.target.value)} onBlur={leave('reason')} />
+          <TextAreaField label="Căn cứ đối chiếu" required value={basis} disabled={locked} maxLength={5000} error={errorOf('basis')}
+            onChange={e => setBasis(e.target.value)} onBlur={leave('basis')} />
+          <SelectField label="Bên đứng tên" required placeholder="Chọn kết quả đối chiếu" value={same} disabled={locked} error={errorOf('same')}
+            options={[{ value: 'same', label: 'Cùng bên đứng tên' }, { value: 'different', label: 'Khác bên đứng tên' }]}
+            onChange={setSame} onBlur={leave('same')} />
           {same === 'different' && <Alert title={errors.LEGAL_ACCOUNTING_REVIEW} tone="warning" />}
         </>}
         {isForm && <>
           {message && mode === 'edit-person' && person && <p>Đang lưu trong hồ sơ · {[person.name,person.title,person.role,person.email,person.phone].filter(Boolean).join(' · ')}</p>}
           {(Object.keys(labels) as (keyof PersonFields)[]).map(k => <InputField label={labels[k]} key={k} value={values[k]} required={k === 'name'}
+            type={k === 'email' ? 'email' : k === 'phone' ? 'tel' : 'text'} maxLength={PERSON_MAX_LENGTH[k]} error={errorOf(k)} onBlur={leave(k)}
             disabled={locked} onChange={e => { setValues({ ...values, [k]: e.target.value }); resetMatch(); if (k === 'name') setMakePrimary(false); }} />)}
           {mode === 'add-person' && <Button variant="secondary" disabled={!values.name.trim() || locked}
             onClick={() => makePrimary ? setMakePrimary(false) : setMode('new-primary')}>{makePrimary ? 'Bỏ chọn làm liên hệ chính' : 'Đặt người mới làm liên hệ chính'}</Button>}
@@ -240,7 +276,8 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
             <label><input type="checkbox" checked={shared} onChange={e => setShared(e.target.checked)} /> Đã xác nhận đây là những người khác nhau</label></div>}
         </>}
         {mode === 'remove-person' && <><p>{[person?.name,person?.role,person?.isPrimary ? 'Liên hệ chính' : 'Liên hệ'].filter(Boolean).join(' · ')}</p>
-          <TextAreaField label="Lý do loại người liên hệ" required value={reason} disabled={locked} onChange={e => setReason(e.target.value)} /></>}
+          <TextAreaField label="Lý do loại người liên hệ" required value={reason} disabled={locked} maxLength={5000} error={errorOf('reason')}
+            onChange={e => setReason(e.target.value)} onBlur={leave('reason')} /></>}
         {(mode === 'primary' || mode === 'new-primary') && <>
           <p>Liên hệ chính hiện tại · <strong>{primary?.name ?? 'Chưa có liên hệ chính'}</strong></p>
           {mode === 'primary' && (review.contacts.length ? <label>Chọn người liên hệ<select value={selected} disabled={locked} onChange={e => setSelected(e.target.value)}>

@@ -1,4 +1,3 @@
-using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,6 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using QTKD.Application.Common;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Identity;
 
@@ -181,13 +181,19 @@ public sealed class IdentityService(IIdentityRepository repository, UserManager<
         var user = await repository.FindUser(userId, ct) ?? throw new IdentityFailure(404, "NOT_FOUND");
         return await View(user, ct);
     }
+    public async Task<UserAvailability> Availability(UserAvailabilityRequest request, CancellationToken ct)
+    {
+        var username = request.Username?.Trim().ToLowerInvariant() ?? "";
+        var email = request.Email?.Trim().ToLowerInvariant() ?? "";
+        return new(username != "" && await repository.UsernameExists(username, ct), email != "" && await repository.EmailExists(email, ct));
+    }
     public async Task<AuthUser> CreateUser(Guid actorId, CreateUserRequest request, string? idempotencyKey, string? ip, CancellationToken ct)
     {
         var role = IdentityCodes.ParseRole(request.Role); ValidatePassword(request.Password);
         var username = request.Username?.Trim().ToLowerInvariant() ?? "";
         var email = request.Email?.Trim().ToLowerInvariant() ?? "";
-        if (!Regex.IsMatch(username, "^[a-z0-9._-]{1,100}$") || !MailAddress.TryCreate(email, out var address)
-            || address.Address != email || email.Length > 254 || string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Length > 200
+        if (!Regex.IsMatch(username, "^[a-z0-9._-]{1,100}$") || !EmailRules.IsValid(email)
+            || string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Length > 200
             || idempotencyKey is { Length: 0 or > 128 }) throw new IdentityFailure(400, "VALIDATION");
         var fullName = request.FullName.Trim();
         // The password stays out of the fingerprint so it is never stored, even hashed.

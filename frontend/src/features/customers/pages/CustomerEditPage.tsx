@@ -10,6 +10,8 @@ import { MultiSelectField, SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { leftField } from '@/hooks/useTouched';
+import { CUSTOMER_MAX_LENGTH } from '../utils/customerValidation';
 import { CustomerConflictDialog, UnsavedChangesCard } from '../components/CustomerChangePanels';
 import { FormSection } from '../components/FormSection';
 import { CustomerNavigationGuard } from '../components/CustomerNavigationGuard';
@@ -49,8 +51,8 @@ const CONTACT_FIELDS: FieldConfig[] = [
 
 const LOCKED_NOTES = [
   'Đổi mã số thuế cần quyền riêng và căn cứ xác nhận bên đứng tên.',
-  'Trạng thái: qua UC-CUS-03 / UC-CUS-04 bởi người có thẩm quyền (A3.2).',
-  'Nhân viên phụ trách: theo quy trình phân công riêng (A3.3).',
+  'Trạng thái: tạm ngưng hoặc kích hoạt lại do người có thẩm quyền thực hiện.',
+  'Nhân viên phụ trách: theo quy trình phân công riêng.',
 ];
 
 /** UC-CUS-02 · Cập nhật thông tin khách hàng – frame 02.1 → 02.8; lưu thành công chuyển sang 02.9. */
@@ -158,11 +160,13 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
         type={config.type ?? 'text'}
         inputMode={config.inputMode}
         autoComplete="off"
+        maxLength={CUSTOMER_MAX_LENGTH[config.field]}
         value={values[config.field]}
         error={errors[config.field]}
         changed={changedFields.has(config.field)}
         disabled={submitting || readOnly}
         onChange={(e) => form.setField(config.field, e.target.value)}
+        onBlur={(e) => { if (leftField(e)) form.leaveField(config.field); }}
       />
     );
   }
@@ -270,9 +274,11 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
               required
               placeholder="Nhập lý do hoặc căn cứ thay đổi"
               value={form.reason}
+              maxLength={5000}
               error={errors.reason}
               disabled={submitting || readOnly}
               onChange={(e) => form.setReason(e.target.value)}
+              onBlur={(e) => { if (leftField(e)) form.leaveField('reason'); }}
             />
           </FormSection>
         </form>

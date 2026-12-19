@@ -140,8 +140,8 @@ export function PriceListDetailPage() {
 
   function onRecorded(next: PriceListFull, result: 'Agreed' | 'Disagreed') {
     reload(next, result === 'Agreed'
-      ? { tone: 'success', title: 'Đã ghi nhận khách hàng đồng ý', body: 'Phản hồi, tài liệu xác nhận và nội dung bảng giá tại thời điểm xác nhận đã được lưu. Có thể trình duyệt bảng giá (US-PRC-05).' }
-      : { tone: 'warning', title: 'Đã ghi nhận khách hàng không đồng ý', body: 'Phản hồi và tài liệu xác nhận đã được lưu vào lịch sử. Trao đổi lại với khách hàng, chỉnh sửa bảng giá (US-PRC-04) rồi gửi lại.' });
+      ? { tone: 'success', title: 'Đã ghi nhận khách hàng đồng ý', body: 'Phản hồi, tài liệu xác nhận và nội dung bảng giá tại thời điểm xác nhận đã được lưu. Có thể trình duyệt bảng giá.' }
+      : { tone: 'warning', title: 'Đã ghi nhận khách hàng không đồng ý', body: 'Phản hồi và tài liệu xác nhận đã được lưu vào lịch sử. Trao đổi lại với khách hàng, chỉnh sửa bảng giá rồi gửi lại.' });
   }
 
   async function exportAgain(format: string) {
@@ -235,7 +235,7 @@ export function PriceListDetailPage() {
       {!flash && !editing && c.state === 'Disagreed' && open && (
         <Alert tone="warning" title="Khách hàng không đồng ý bảng giá">
           {disagreeReason && <>Lý do: {disagreeReason}<br /></>}
-          Trao đổi lại với khách hàng, chỉnh sửa bảng giá (US-PRC-04) rồi gửi lại. Nếu hai bên không thống nhất được giá, hủy bảng giá dự thảo (US-PRC-03) và ghi lý do.
+          Trao đổi lại với khách hàng, chỉnh sửa bảng giá rồi gửi lại. Nếu hai bên không thống nhất được giá, hủy bảng giá dự thảo và ghi lý do.
         </Alert>
       )}
       {!flash && !editing && c.state === 'NeedsResend' && open && (

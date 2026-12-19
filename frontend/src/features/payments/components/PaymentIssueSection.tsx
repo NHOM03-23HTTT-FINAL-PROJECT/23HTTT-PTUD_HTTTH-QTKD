@@ -69,9 +69,9 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
       // Frame 09.4: Pending change/cancellation request pauses issuance (E2.3)
       const req = statement.pendingChangeRequest;
       return (
-        <Alert tone="warning" title="Tạm dừng phát hành bảng thanh toán (E2.3 / E2.1 / E6.1)">
+        <Alert tone="warning" title="Tạm dừng phát hành bảng thanh toán" autoDismissMs={null}>
           {req
-            ? `Bảng đang có yêu cầu ${req.requestType === 'Cancellation' ? 'hủy' : 'chỉnh sửa'} do ${req.requestedBy} gửi lúc ${formatDateTime(req.requestedAt)} chờ Giám đốc duyệt (E2.3). Thao tác Xác nhận phát hành bị khóa cho đến khi yêu cầu chờ duyệt được xử lý xong.`
+            ? `Bảng đang có yêu cầu ${req.requestType === 'Cancellation' ? 'hủy' : 'chỉnh sửa'} do ${req.requestedBy} gửi lúc ${formatDateTime(req.requestedAt)} chờ Giám đốc duyệt. Thao tác Xác nhận phát hành bị khóa cho đến khi yêu cầu chờ duyệt được xử lý xong.`
             : issueCheck.blockers.map((b) => b.message).join(' ')}
         </Alert>
       );
@@ -84,7 +84,8 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
     return (
       <Alert
         tone="danger"
-        title={needsChangeRequest ? 'Không thể phát hành – Bản đã ký chưa hợp lệ (E5)' : 'Không thể phát hành bảng thanh toán'}
+        title={needsChangeRequest ? 'Không thể phát hành – Bản đã ký chưa hợp lệ' : 'Không thể phát hành bảng thanh toán'}
+        autoDismissMs={null}
       >
         {issueCheck.blockers.map((b) => b.message).join(' ')}
       </Alert>
@@ -116,7 +117,7 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
             tone="warning"
             title={
               delivery.state === 'Failed'
-                ? `Đã phát hành ${statement.code} · Gửi email cho khách hàng thất bại (E7 · APR-07)`
+                ? `Đã phát hành ${statement.code} · Gửi email cho khách hàng thất bại`
                 : `Đã phát hành ${statement.code} · Chưa hoàn tất gửi email cho khách hàng`
             }
             action={canManage && !missingIssuedEvidence ? (
@@ -141,14 +142,14 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
           // Frame 09.6: Issued adjustment statement (A6)
           <Alert
             tone="success"
-            title={`Đã phát hành bảng điều chỉnh ${statement.code} (A6)`}
+            title={`Đã phát hành bảng điều chỉnh ${statement.code}`}
             action={
               <Link to={ROUTES.paymentDetail(statement.originalStatement.code)} className="alert__link">
                 Xem bảng gốc {statement.originalStatement.code}
               </Link>
             }
           >
-            Đã ghi chú trên bảng gốc {statement.originalStatement.code} là &lsquo;Đã được điều chỉnh bởi {statement.code}&rsquo;. Toàn bộ số liệu, bản đã ký và lịch sử của bảng gốc {statement.originalStatement.code} được giữ nguyên bất biến (PAY-05).
+            Đã ghi chú trên bảng gốc {statement.originalStatement.code} là &lsquo;Đã được điều chỉnh bởi {statement.code}&rsquo;. Toàn bộ số liệu, bản đã ký và lịch sử của bảng gốc {statement.originalStatement.code} được giữ nguyên bất biến.
           </Alert>
         ) : (
           // Frame 09.3: Standard Issued state
@@ -160,12 +161,12 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
               : delivery?.recipient
                 ? ` · Đang gửi bản phát hành tới ${delivery.recipient}.`
                 : '.'}{' '}
-            Số liệu và tệp ký bị khóa sửa trực tiếp (PAY-05).
+            Số liệu và tệp ký bị khóa sửa trực tiếp.
           </Alert>
         )}
 
         {adjustedRefs.length > 0 && (
-          <Alert tone="info" title="Bảng thanh toán gốc này đã có bảng điều chỉnh phát hành (A6)">
+          <Alert tone="info" title="Bảng thanh toán gốc này đã có bảng điều chỉnh phát hành">
             Bảng thanh toán này vẫn giữ nguyên số liệu và tệp đã ký gốc, và đã được điều chỉnh bởi:{' '}
             {adjustedRefs.map((adj, idx) => (
               <span key={adj.id}>
@@ -261,7 +262,7 @@ export function PaymentSignedInspectionSection({
       if (outcome.delivery?.state === 'Failed') {
         showToast({
           title: `Đã phát hành ${statement.code}`,
-          description: 'Bảng đã khóa sửa, nhưng gửi email cho khách hàng gặp lỗi (E7). Bạn có thể bấm Gửi lại.',
+          description: 'Bảng đã khóa sửa, nhưng gửi email cho khách hàng gặp lỗi. Bạn có thể bấm Gửi lại.',
         });
       } else {
         showToast({
@@ -285,10 +286,10 @@ export function PaymentSignedInspectionSection({
     check.blockers.some((blocker) => signatureBlockerCodes.includes(blocker.code));
 
   const fileSubtitle = check?.fileLoadError
-    ? 'E3: Tạm thời không tải được tệp bản đã ký từ kho lưu trữ · Bảng giữ trạng thái Ký hoàn tất'
+    ? 'Tạm thời không tải được tệp bản đã ký từ kho lưu trữ · Bảng giữ trạng thái Ký hoàn tất'
     : check?.matchesApprovedVersion
       ? `Đúng bản số liệu đã duyệt${latestApprovedRound ? ` (lượt #${latestApprovedRound.no})` : ''} · ${check?.signedFileName ?? `${statement.code}-da-ky`}`
-      : 'Cảnh báo: Bản đã ký chưa khớp bản số liệu đã duyệt (E5)';
+      : 'Cảnh báo: Bản đã ký chưa khớp bản số liệu đã duyệt';
 
   return (
     <>

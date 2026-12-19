@@ -9,6 +9,8 @@ import { currentContacts } from '@/features/customers/api/customerDirectoryApi';
 import { ApiError } from '@/features/contracts/api/contractHttp';
 import { SendToCustomerDialog } from '@/components/customer-confirmation/SendToCustomerDialog';
 import type { ErrorView } from '@/components/customer-confirmation/customerConfirmation';
+import { leftField } from '@/hooks/useTouched';
+import { EMAIL_MESSAGE, isEmail } from '@/utils/contactRules';
 import { formatDate } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import type { PriceListFull } from '../types/priceList';
@@ -31,6 +33,9 @@ export function SendPriceListDialog({ data, onClose, onSent }: Props) {
   const [contactId, setContactId] = useState(data.customerContact.id ?? '');
   const [choices, setChoices] = useState<Choice[] | null>(null);
   const [email, setEmail] = useState(data.customerContact.email ?? '');
+  const [emailLeft, setEmailLeft] = useState(false);
+  // Lỗi máy chủ chỉ đúng với địa chỉ của lần gửi đó.
+  const [sentTo, setSentTo] = useState('');
   const [subject, setSubject] = useState(`[ABC Logistics] Bảng giá ${p.code} – đề nghị xác nhận`);
   const [body, setBody] = useState(`Kính gửi ${data.customerContact.name ?? 'Quý khách'}, ABC Logistics gửi bảng giá dịch vụ áp dụng từ ${formatDate(p.effectiveFrom)} đến ${formatDate(p.effectiveTo)} theo hợp đồng ${p.contractCode}. Đề nghị Quý công ty xem xét và phản hồi xác nhận.`);
   const [loading, setLoading] = useState(false);
@@ -48,8 +53,9 @@ export function SendPriceListDialog({ data, onClose, onSent }: Props) {
 
   async function sendEmail() {
     const address = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 254) {
-      throw new ApiError('VALIDATION', 422, { fieldErrors: { recipient: 'Nhập địa chỉ email hợp lệ.' } });
+    setSentTo(address);
+    if (!isEmail(address)) {
+      throw new ApiError('VALIDATION', 422, { fieldErrors: { recipient: EMAIL_MESSAGE } });
     }
     const chosen = choices?.find(c => c.id === contactId) ?? (contactId && contactId === data.customerContact.id ? data.customerContact : undefined);
     const unchanged = chosen?.email?.toLowerCase() === address.toLowerCase();
@@ -85,7 +91,8 @@ export function SendPriceListDialog({ data, onClose, onSent }: Props) {
               if (choice?.email) setEmail(choice.email);
             }} />
           <InputField label="Email người nhận" type="email" required maxLength={254} value={email} disabled={busy}
-            onChange={e => setEmail(e.target.value)} error={fields.recipient} />
+            onChange={e => setEmail(e.target.value)} onBlur={e => { if (leftField(e)) setEmailLeft(true); }}
+            error={isEmail(email.trim()) ? (email.trim() === sentTo ? fields.recipient : undefined) : emailLeft || fields.recipient ? EMAIL_MESSAGE : undefined} />
         </div>
         <div className="price-line-actions">
           {contactsError && <p role="status">{contactsError}</p>}
