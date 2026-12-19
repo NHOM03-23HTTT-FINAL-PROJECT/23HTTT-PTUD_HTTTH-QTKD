@@ -2,7 +2,7 @@
 
 ## Cập nhật phạm vi được giao ngày 02/11/2026
 
-Người dùng đã chốt Phase 0 và giao triển khai TASK-022/023 theo plan. Xem [plan và trạng thái kiểm chứng](../docs/specs/identity/TASK-022-023-PLAN.md), [ADR Identity](../docs/decisions/0001-identity-single-role.md) và changelog cùng thư mục specs/identity.
+Người dùng đã chốt Phase 0 và giao triển khai TASK-022/023 theo plan. Xem [plan và trạng thái kiểm chứng](../docs/notes/TASK-022-023-PLAN.md), [ADR Identity](../docs/decisions/0001-identity-single-role.md) và changelog cùng thư mục specs/identity.
 
 Hiện FE đã có prototype, BE Identity được triển khai trong `backend/` .NET 10; Identity Core custom store, JWT và session DB; một role bắt buộc, grants có thể rỗng, thiếu quyền trả 403. Từ 04/11/2026 EF Core (`QtkdDbContext`, `backend/src/QTKD.Infrastructure/Persistence/Migrations`) là nguồn migration duy nhất; 9 migration Prisma cũ được giữ nguyên làm baseline, DB do Prisma dựng phải `adopt` qua `QTKD.DbTool` (xem DB/README.md). Không tự đổi schema DB dùng chung. Schema hiện có 32 bảng; trạng thái apply trên từng DB phải xem migrate:status. Người dùng đã đăng nhập thật theo bàn giao, chưa có suite integration BE/PostgreSQL PASS đầy đủ. Hướng dẫn team sau khi pull ở [README gốc](../README.md).
 

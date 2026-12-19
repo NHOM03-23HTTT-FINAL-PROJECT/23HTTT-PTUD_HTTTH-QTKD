@@ -8,7 +8,7 @@ Mỗi quyết định ghi một file `NNNN-ten-quyet-dinh.md` gồm: bối cản
 - [0002: Identity Core, nguồn schema và phân quyền](0002-identity-storage-and-permissions.md).
 - [0003: JWT, refresh và logout](0003-session-jwt-and-logout.md).
 
-Accepted là trạng thái quyết định. Trạng thái code/test nằm trong [plan](../specs/identity/TASK-022-023-PLAN.md). Với Identity: .NET 10, Identity Core/custom store, JWT và Prisma quản lý migration đã chốt; không nằm trong danh sách cần chọn lại. Application hiện dùng interface dịch vụ IIdentityService. Bản tổng hợp tác động kỹ thuật: [changelog](../specs/identity/CHANGELOG.md).
+Accepted là trạng thái quyết định. Trạng thái code/test nằm trong [plan](../notes/TASK-022-023-PLAN.md). Với Identity: .NET 10, Identity Core/custom store, JWT và Prisma quản lý migration đã chốt; không nằm trong danh sách cần chọn lại. Application hiện dùng interface dịch vụ IIdentityService. Bản tổng hợp tác động kỹ thuật: [changelog](../notes/CHANGELOG.md).
 
 ## Sản lượng (OUT)
 

@@ -1,0 +1,141 @@
+@startuml SYS-PRC-01-lap-bang-gia-du-thao
+' SYS-PRC-01 – Lập bảng giá dự thảo
+' Nguồn: docs/archive/specs-cu/prices/sys-spec-PRC.md (SYS-PRC-01)
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam TitleFontSize 16
+skinparam ArrowColor #32536C
+skinparam ActorBackgroundColor #E7F0F7
+skinparam ActorBorderColor #32536C
+skinparam BoundaryBackgroundColor #E7F0F7
+skinparam BoundaryBorderColor #32536C
+skinparam ControlBackgroundColor #E7F0F7
+skinparam ControlBorderColor #32536C
+skinparam DatabaseBackgroundColor #E7F0F7
+skinparam DatabaseBorderColor #32536C
+skinparam SequenceLifeLineBorderColor #32536C
+skinparam SequenceLifeLineBackgroundColor #D6E8F7
+skinparam SequenceGroupBorderColor #32536C
+skinparam SequenceGroupHeaderFontStyle bold
+
+title <b>SYS-PRC-01 · Lập bảng giá dự thảo</b>
+hide footbox
+autonumber "<b>[000]"
+
+actor "Nhân viên Kinh doanh" as User
+boundary "Giao diện lập bảng giá" as UI
+control "Dịch vụ quản lý bảng giá" as Svc
+database "Cơ sở dữ liệu" as Db
+
+== Bước 1–3: Chọn khách hàng, hợp đồng ==
+
+activate User
+User -> UI : Chọn chức năng lập bảng giá, chọn khách hàng và hợp đồng liên quan
+activate UI
+UI -> Svc : Yêu cầu dữ liệu lập bảng giá (khách hàng, hợp đồng)
+activate Svc
+Svc -> Db : Kiểm tra quyền lập bảng giá, trạng thái khách hàng và hợp đồng
+activate Db
+Db --> Svc : Người dùng, khách hàng, hợp đồng, dịch vụ thuộc hợp đồng
+deactivate Db
+alt E1 – Khách hàng bị tạm ngưng hoặc hợp đồng không ở trạng thái Đã duyệt / Có hiệu lực
+  Svc --> UI : Từ chối kèm lý do
+  UI --> User : Thông báo lý do, không tạo bảng giá; chọn lại khách hàng, hợp đồng hoặc kết thúc
+else Đủ điều kiện
+  Svc --> UI : Thông tin hợp đồng, thời hạn hợp đồng, dịch vụ thuộc hợp đồng
+  UI --> User : Hiển thị thông tin hợp đồng và các dịch vụ
+end
+deactivate Svc
+
+== Bước 4: Xác định phạm vi áp dụng ==
+
+User -> UI : Chọn nhóm / loại dịch vụ; với dịch vụ gắn mặt bằng thì chọn khu vực thực hiện
+UI -> Svc : Yêu cầu danh sách khu vực
+activate Svc
+Svc -> Db : Đọc khu vực Hoạt động thuộc khu vực thực hiện của hợp đồng
+activate Db
+Db --> Svc : Danh sách khu vực
+deactivate Db
+Svc --> UI : Khu vực hợp lệ
+deactivate Svc
+UI --> User : Hiển thị khu vực để chọn
+
+== Bước 5: Rà soát bảng giá cùng đối tượng ==
+
+UI -> Svc : Yêu cầu bảng giá cùng đối tượng (phạm vi đã chọn)
+activate Svc
+Svc -> Db : Đọc bảng giá Dự thảo, Chờ duyệt, Yêu cầu chỉnh sửa, Bị từ chối, Đã duyệt, Đang áp dụng
+activate Db
+Db --> Svc : Danh sách bảng giá
+deactivate Db
+alt A1 – Đã có bảng giá Dự thảo / Chờ duyệt / Yêu cầu chỉnh sửa / Bị từ chối
+  Svc --> UI : Bảng giá hiện có
+  UI --> User : Mở bảng giá đó để tiếp tục theo trạng thái hiện tại, không tạo mới
+  note over User, Db : Use case kết thúc
+else Chưa có bảng giá chưa duyệt
+  Svc --> UI : Các bảng giá Đã duyệt / Đang áp dụng (nếu có) để tham khảo
+  UI --> User : Hiển thị để rà soát trước khi tạo mới
+end
+deactivate Svc
+
+== Bước 6–7: Nhập thời gian hiệu lực, dòng giá ==
+
+User -> UI : Nhập thời gian hiệu lực (từ ngày – đến ngày)
+User -> UI : Nhập các dòng giá (dịch vụ, khu vực, đơn vị tính, đơn giá, thuế suất)
+
+== Bước 8: Lưu bảng giá dự thảo ==
+
+User -> UI : Chọn Lưu bảng giá dự thảo
+UI -> UI : Kiểm tra dữ liệu nhập, chặn bấm lưu lặp
+UI -> Svc : Gửi yêu cầu lưu (phạm vi, thời gian hiệu lực, dòng giá)
+activate Svc
+Svc -> Db : Đọc lại trạng thái khách hàng, hợp đồng, bảng giá cùng đối tượng
+activate Db
+Db --> Svc : Dữ liệu hiện hành
+deactivate Db
+
+alt E1 – Khách hàng hoặc hợp đồng không còn đủ điều kiện
+  Svc --> UI : Từ chối kèm lý do
+  UI --> User : Thông báo lý do, không tạo bảng giá
+else A1 – Phát sinh bảng giá chưa duyệt cùng đối tượng
+  Svc --> UI : Bảng giá hiện có
+  UI --> User : Mở bảng giá hiện có, không tạo mới
+else E2 – Phạm vi áp dụng chưa rõ
+  Svc --> UI : Thông tin cần bổ sung
+  UI --> User : Chỉ rõ nội dung cần làm rõ; cập nhật phạm vi ở bước 4 rồi lưu lại
+else E3 – Dòng giá không hợp lệ
+  note right of Svc
+    Thiếu thông tin dòng giá, dịch vụ không thuộc hợp đồng,
+    khu vực không hợp lệ, một loại dịch vụ có nhiều đơn giá
+  end note
+  Svc --> UI : Danh sách dòng giá chưa hợp lệ
+  UI --> User : Chỉ rõ nội dung lỗi; sửa ở bước 4 hoặc 6 rồi lưu lại
+else E4 – Thời gian hiệu lực không hợp lệ
+  note right of Svc
+    Ngày bắt đầu sau ngày kết thúc
+    hoặc vượt ngoài thời hạn hợp đồng
+  end note
+  Svc --> UI : Điều kiện chưa đạt
+  UI --> User : Thông báo điều kiện; điều chỉnh ở bước 6 rồi lưu lại
+else A2 – Trùng thời gian với bảng giá Đã duyệt / Đang áp dụng cùng đối tượng
+  alt (a) Cùng phạm vi áp dụng (thay đổi giá)
+    Svc --> UI : Không tạo mới
+    UI --> User : Hướng dẫn thực hiện SYS-PRC-13 – Tạo phiên bản mới bảng giá
+    note over User, Db : Use case kết thúc
+  else (b) Khác phạm vi áp dụng
+    Svc --> UI : Dịch vụ và khoảng thời gian bị trùng
+    UI --> User : Không lưu; điều chỉnh thời gian ở bước 6 hoặc bỏ dịch vụ trùng ở bước 4 rồi lưu lại
+  end
+else Hợp lệ
+  Svc -> Db : Lưu bảng giá trạng thái Dự thảo, người lập, thời điểm lập, phạm vi, dòng giá, thời gian hiệu lực
+  activate Db
+  Db --> Svc : Mã bảng giá
+  deactivate Db
+  Svc --> UI : Lập bảng giá thành công, chi tiết bảng giá dự thảo
+  UI --> User : Thông báo thành công và hiển thị chi tiết bảng giá dự thảo
+end
+deactivate Svc
+deactivate UI
+deactivate User
+
+@enduml

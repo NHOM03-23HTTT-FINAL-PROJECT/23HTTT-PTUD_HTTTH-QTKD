@@ -1,0 +1,41 @@
+@startuml SYS-XXX-00-ten-ngan
+' SYS-XXX-00 – Tên use case
+' Luồng web: /duong-dan (TenPage)
+' Nguồn: docs/specs/<module>/SYS-XXX-00.md
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam ArrowColor #32536C
+skinparam ActorBackgroundColor #E7F0F7
+skinparam BoundaryBackgroundColor #E7F0F7
+skinparam ControlBackgroundColor #E7F0F7
+skinparam DatabaseBackgroundColor #E7F0F7
+skinparam SequenceGroupHeaderFontStyle bold
+
+title <b>SYS-XXX-00 · Tên use case</b>
+hide footbox
+autonumber "<b>[000]"
+
+actor "Tác nhân" as User
+boundary "Giao diện" as UI
+control "Dịch vụ" as Svc
+database "Cơ sở dữ liệu" as Db
+
+User -> UI: Bước 1 của Dòng cơ bản
+UI -> Svc: Yêu cầu
+Svc -> Db: Đọc / ghi
+Db --> Svc: Kết quả
+
+break Một dòng ngoại lệ (E...)
+  Svc --> UI: Từ chối
+  UI --> User: Thông báo lỗi
+end
+
+alt Một dòng thay thế (A...)
+  User -> UI: Thao tác khác
+else Dòng cơ bản
+  User -> UI: Tiếp tục
+end
+
+Svc --> UI: Thành công
+UI --> User: Kết quả theo Hậu điều kiện
+@enduml

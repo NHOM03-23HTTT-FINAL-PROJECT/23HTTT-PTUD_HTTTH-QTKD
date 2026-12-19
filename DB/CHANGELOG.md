@@ -48,7 +48,7 @@ Migration [`20261208000200_OutputPublicCodes`](../backend/src/QTKD.Infrastructur
 
 - Mỗi bảng có unique index trên `public_code`. Trigger PostgreSQL cấp mã khi tạo và khóa mã sau khi cấp. Sequence chạy liên tục qua các năm. Phần số có tối thiểu 6 chữ số và có thể nhảy số khi giao dịch rollback.
 - Migration cấp mã cho cả dữ liệu cũ, kể cả dòng lịch sử chưa xác nhận. UUID, `volume_line.record_code` cũ và snapshot đã chốt được bảo toàn.
-- Tích hợp báo cáo dùng `public_code` làm nhãn hiển thị và dùng UUID để liên kết dữ liệu. API trả mã ngắn ở trường `code` và nhận cả mã cũ khi tra cứu. [Hướng dẫn API OUT](../docs/specs/outputs/list_api-output.md#tra-cứu-bằng-mã-nghiệp-vụ-out-sprint-3)
+- Tích hợp báo cáo dùng `public_code` làm nhãn hiển thị và dùng UUID để liên kết dữ liệu. API trả mã ngắn ở trường `code` và nhận cả mã cũ khi tra cứu. [Hướng dẫn API OUT](../docs/api/list_api-output.md#tra-cứu-bằng-mã-nghiệp-vụ-out-sprint-3)
 
 Đã kiểm tra build .NET và frontend, `npm run test:ef-parity --prefix DB`, DbTool migrate và seed lại trên DB tách biệt, cùng `npm run test:outputs --prefix DB` trên PostgreSQL local với Edge. Các ca backfill, giữ snapshot, tra cứu mã cũ và cấp mã đồng thời đều đạt.
 
@@ -180,4 +180,4 @@ npm run migrate:status
 
 Cả hai migration đều **không hỗ trợ `Down`** để bảo toàn lịch sử. Nếu cần sửa schema hoặc dữ liệu sau nâng cấp, dùng migration tiến đã được review; không rollback bằng cách drop bảng/cột lịch sử.
 
-Sau nâng cấp, kiểm tra bảng mới, hai cột liên kết, FK/index/trigger và trạng thái migration; kiểm tra dữ liệu cũ chưa xác nhận trước khi trình kỳ. Kiểm thử hồi quy ở môi trường riêng theo [đặc tả API OUT](../docs/specs/outputs/list_api-output.md), gồm `npm run test:outputs` sau khi build API. Xem thêm [hướng dẫn DB](README.md) và [ADR 0004](../docs/decisions/0004-output-recording-and-filtering.md).
+Sau nâng cấp, kiểm tra bảng mới, hai cột liên kết, FK/index/trigger và trạng thái migration; kiểm tra dữ liệu cũ chưa xác nhận trước khi trình kỳ. Kiểm thử hồi quy ở môi trường riêng theo [đặc tả API OUT](../docs/api/list_api-output.md), gồm `npm run test:outputs` sau khi build API. Xem thêm [hướng dẫn DB](README.md) và [ADR 0004](../docs/decisions/0004-output-recording-and-filtering.md).

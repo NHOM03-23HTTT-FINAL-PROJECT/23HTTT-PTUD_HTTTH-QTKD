@@ -2,7 +2,7 @@
 
 ## Hiện trạng ngày 04/11/2026
 
-Backend thực tế ở `backend/`, theo bốn tầng. Module đã có code chạy: Identity (TASK-022/023, trạng thái kiểm chứng ở [plan](../specs/identity/TASK-022-023-PLAN.md)), Contracts (quản lý hợp đồng), duyệt hợp đồng (`ContractApprovals` + `Workflows`) và Notifications (hộp thông báo in-app, UC-CHUNG-05). Các module khác mới có thư mục giữ chỗ (`.gitkeep`) hoặc chỉ có FE mock, chưa phải backend đã triển khai.
+Backend thực tế ở `backend/`, theo bốn tầng. Module đã có code chạy: Identity (TASK-022/023, trạng thái kiểm chứng ở [plan](../notes/TASK-022-023-PLAN.md)), Contracts (quản lý hợp đồng), duyệt hợp đồng (`ContractApprovals` + `Workflows`) và Notifications (hộp thông báo in-app, UC-CHUNG-05). Các module khác mới có thư mục giữ chỗ (`.gitkeep`) hoặc chỉ có FE mock, chưa phải backend đã triển khai.
 
 EF Core quản lý schema và migration (`QtkdDbContext`, `Infrastructure/Persistence/Migrations`); `QTKD.DbTool` áp migration và seed. Api không tự tạo hay migrate DB. Phần lớn module đọc/ghi bằng SQL qua Npgsql; notifications dùng EF Core LINQ. Tên file dự kiến cho module mới là gợi ý để thống nhất, người chủ trì task quyết định khi triển khai.
 
@@ -31,7 +31,7 @@ Xem [test case và giới hạn đã kiểm chứng](../testing/test-cases/custo
 | Module (BE) | FE feature | Sprint | US / PB | Chủ trì theo kế hoạch | Hiện trạng BE |
 | --- | --- | --- | --- | --- | --- |
 | `Identity` (Auth, Users, Departments, Roles, Permissions) | `auth`, `users`, `departments`, `roles`, `permissions` | 1 | PB-02 | Minh | Controller → service Application → `IdentityRepository` EF Core trên `QtkdDbContext`. Action ghi quản trị dùng `[RequireCsrf]`. |
-| `Audit` | `audit-logs` | 1 | PB-03 | Minh | Có code: API tra cứu UC-CHUNG-06 theo mẫu Controller → Service → Repository (EF Core); xem [list_api-audit.md](../specs/common/list_api-audit.md) |
+| `Audit` | `audit-logs` | 1 | PB-03 | Minh | Có code: API tra cứu UC-CHUNG-06 theo mẫu Controller → Service → Repository (EF Core); xem [list_api-audit.md](../api/list_api-audit.md) |
 | `Catalogs` (dịch vụ, nhóm dịch vụ, đơn vị tính, thuế suất) | `catalogs` | 1 | PB-04 | Đan Anh | Giữ chỗ |
 | `Customers` | `customers` | 1 (mở rộng S2, S3) | CUS-01, 02, 04, 05, 06, 07 | Hiếu | cus-flow: Controller → service Application → Repository EF Core; DTO/validator Application, records Domain, migration EF. SYS-CUS-03 đã bổ sung lại cùng ủy quyền cá nhân; công việc/dịch vụ chưa tính phí và xác nhận kích hoạt lại còn phụ thuộc nguồn thật. |
 | `Areas` | `areas` | 1 (mở rộng S2, S3) | ARE-01, 02, 04, 12, 13 | Tuấn | Giữ chỗ |
@@ -128,7 +128,7 @@ Khi đổi bảng phải sửa entity/configuration trong `Infrastructure/Persis
 | docs/decisions/, specs/, setup/, testing/ | Quyết định, use case/hợp đồng API, hướng dẫn team và bằng chứng kiểm thử |
 | context/ và AGENTS.md | Phạm vi, nghiệp vụ và hướng dẫn agent |
 
-Không tạo một backend độc lập trong `BE/` để tích hợp. [README gốc](../../README.md) là điểm bắt đầu cho setup; [changelog](../specs/identity/CHANGELOG.md) ghi các ràng buộc tích hợp.
+Không tạo một backend độc lập trong `BE/` để tích hợp. [README gốc](../../README.md) là điểm bắt đầu cho setup; [changelog](../notes/CHANGELOG.md) ghi các ràng buộc tích hợp.
 
 ## Thêm một module mới
 
