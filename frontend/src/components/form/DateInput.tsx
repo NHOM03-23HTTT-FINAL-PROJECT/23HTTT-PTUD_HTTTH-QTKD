@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type FocusEvent, type InputHTMLAttributes, type KeyboardEvent } from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { calendarDays, completeTyping, DATE_PLACEHOLDER, formatDateText, normalizeIso, parseDateText, shiftDate, vietnamNow, type DateKind } from './dateText';
 import './DateInput.css';
@@ -15,7 +15,7 @@ const numbers = (count: number) => Array.from({ length: count }, (_, index) => S
  * Ô gốc được giữ ẩn để nơi dùng vẫn nhận `value`, `onChange` và dữ liệu form dạng ISO như trước.
  */
 export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function DateInput(
-  { type, value, defaultValue, min, max, onChange, name, required, disabled, readOnly, step: _step, className, ...textProps }, ref,
+  { type, value, defaultValue, min, max, onChange, onBlur, name, required, disabled, readOnly, step: _step, className, ...textProps }, ref,
 ) {
   const [own, setOwn] = useState(defaultValue ?? '');
   const iso = normalizeIso(value ?? own);
@@ -127,7 +127,9 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(function D
   const title = open && (months ? `Năm ${cursor.slice(0, 4)}` : `Tháng ${Number(cursor.slice(5, 7))}, ${cursor.slice(0, 4)}`);
 
   return <span ref={root} className="date-input" onKeyDown={handleKey} onBlur={event => {
-    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    if (event.currentTarget.contains(event.relatedTarget)) return;
+    setOpen(false);
+    onBlur?.(event as FocusEvent<HTMLInputElement>);
   }}>
     <input {...textProps} ref={textInput} type="text" inputMode={type === 'datetime-local' ? 'text' : 'numeric'} autoComplete="off" maxLength={19}
       className={className ? `date-input__text ${className}` : 'date-input__text'} placeholder={DATE_PLACEHOLDER[type]}
