@@ -678,7 +678,7 @@ function AreaActionsMenu({ area, canManage, onChangeParent, onOperation }: AreaA
       icon: 'edit',
       onSelect: () => navigate(ROUTES.areaEdit(area.code)),
     },
-    { label: 'Điều chỉnh phân cấp', hint: 'Đổi khu vực cấp cha (UC-ARE-02)', icon: 'layers', onSelect: onChangeParent },
+    { label: 'Điều chỉnh phân cấp', hint: 'Đổi khu vực cấp cha', icon: 'layers', onSelect: onChangeParent },
   ];
   const otherItems: MenuItem[] = [
     { label: 'Phân công nhân sự', hint: 'Giao cán bộ phụ trách theo ca trực', icon: 'users', onSelect: () => onOperation('staff') },

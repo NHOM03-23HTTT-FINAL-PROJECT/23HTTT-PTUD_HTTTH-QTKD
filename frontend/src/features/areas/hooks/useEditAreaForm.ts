@@ -96,7 +96,7 @@ export function useEditAreaForm({ area, onUpdated, onSessionEnded }: Options) {
     errors.name = `Đổi tên khác – "${activeServerAlert.existing.name}" đã có ${where}.`;
   }
   if (activeServerAlert?.kind === 'code-locked') {
-    errors.code = `Mã đã khóa do có ${describeReferences(activeServerAlert.references)} tham chiếu (ARE-07).`;
+    errors.code = `Mã đã khóa do có ${describeReferences(activeServerAlert.references)} tham chiếu.`;
   }
   if (activeServerAlert?.kind === 'duplicate-code' && !errors.code) {
     errors.code = 'Mã khu vực đã tồn tại trên toàn hệ thống – nhập mã khác.';

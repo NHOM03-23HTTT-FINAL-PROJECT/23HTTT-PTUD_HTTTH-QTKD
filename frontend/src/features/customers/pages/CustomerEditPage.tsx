@@ -49,8 +49,8 @@ const CONTACT_FIELDS: FieldConfig[] = [
 
 const LOCKED_NOTES = [
   'Đổi mã số thuế cần quyền riêng và căn cứ xác nhận bên đứng tên.',
-  'Trạng thái: qua UC-CUS-03 / UC-CUS-04 bởi người có thẩm quyền (A3.2).',
-  'Nhân viên phụ trách: theo quy trình phân công riêng (A3.3).',
+  'Trạng thái: tạm ngưng hoặc kích hoạt lại do người có thẩm quyền thực hiện.',
+  'Nhân viên phụ trách: theo quy trình phân công riêng.',
 ];
 
 /** UC-CUS-02 · Cập nhật thông tin khách hàng – frame 02.1 → 02.8; lưu thành công chuyển sang 02.9. */

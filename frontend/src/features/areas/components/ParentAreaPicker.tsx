@@ -130,7 +130,7 @@ export function ParentAreaPicker({ areas, target, initialParentCode, onCancel, o
 
       <p className="area-picker__rule">
         <Icon name="info" size={16} />
-        Chỉ chọn được khu vực Cấp 1 hoặc Cấp 2 để khu vực con không vượt quá Cấp {MAX_AREA_LEVEL} (ARE-03).
+        Chỉ chọn được khu vực Cấp 1 hoặc Cấp 2 để khu vực con không vượt quá Cấp {MAX_AREA_LEVEL}.
       </p>
 
       {check && !check.ok && (

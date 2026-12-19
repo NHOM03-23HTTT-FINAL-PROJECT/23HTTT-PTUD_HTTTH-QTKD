@@ -91,12 +91,12 @@ public sealed class PaymentApprovalService(
             if (accountingManager is null)
             {
                 routeBlockers.Add(new("NO_ACCOUNTING_MANAGER",
-                    $"Hệ thống chưa có Kế toán trưởng đang hoạt động để nhận phân công bước {AccountingReviewStepName} (E7.1). Bảng giữ trạng thái Đã đối soát."));
+                    $"Hệ thống chưa có Kế toán trưởng đang hoạt động để nhận phân công bước {AccountingReviewStepName}. Bảng giữ trạng thái Đã đối soát."));
             }
             else if (!hasAccountingReviewer)
             {
                 routeBlockers.Add(new("NO_ACCOUNTING_REVIEWER",
-                    $"Hệ thống chưa có nhân sự Phòng Kế toán đủ điều kiện (khác người lập và có quyền duyệt) để xử lý bước {AccountingReviewStepName} (E7.1). Bảng giữ trạng thái Đã đối soát."));
+                    $"Hệ thống chưa có nhân sự Phòng Kế toán đủ điều kiện (khác người lập và có quyền duyệt) để xử lý bước {AccountingReviewStepName}. Bảng giữ trạng thái Đã đối soát."));
             }
 
             stages.Add(new ResolvedRouteStage(
@@ -128,7 +128,7 @@ public sealed class PaymentApprovalService(
             if (!hasAccounting && order == 1 && !ready)
             {
                 routeBlockers.Add(new("NO_BOARD_APPROVER",
-                    $"Hệ thống chưa có {roleLabel} đang hoạt động và đủ quyền để tiếp nhận bước {stepName} (E7.1). Bảng giữ trạng thái Đã đối soát."));
+                    $"Hệ thống chưa có {roleLabel} đang hoạt động và đủ quyền để tiếp nhận bước {stepName}. Bảng giữ trạng thái Đã đối soát."));
             }
 
             stages.Add(new ResolvedRouteStage(
@@ -287,7 +287,7 @@ public sealed class PaymentApprovalService(
             if (s.Status == PaymentStatus.Rejected)
                 throw new BusinessException("PAYMENT_REJECTED_FINAL", 409, new
                 {
-                    message = "Bảng thanh toán đã bị từ chối nên không được trình duyệt lại (APR-04). Vui lòng lập bảng thanh toán mới nếu vẫn cần thu phí.",
+                    message = "Bảng thanh toán đã bị từ chối nên không được trình duyệt lại. Vui lòng lập bảng thanh toán mới nếu vẫn cần thu phí.",
                 });
             if (s.Status == PaymentStatus.Submitted || lifecycle.Rounds.Any(r => r.Result == ApprovalResult.Running))
                 throw new BusinessException("PAYMENT_ALREADY_SUBMITTED", 409, new
@@ -456,9 +456,9 @@ public sealed class PaymentApprovalService(
         {
             var msg = action switch
             {
-                "approve" => "Vui lòng nhập nhận xét phê duyệt bắt buộc (APR-03).",
-                "revision" => "Vui lòng nhập lý do yêu cầu chỉnh sửa bắt buộc (APR-03).",
-                _ => "Vui lòng nhập lý do từ chối bắt buộc (APR-03).",
+                "approve" => "Vui lòng nhập nhận xét phê duyệt bắt buộc.",
+                "revision" => "Vui lòng nhập lý do yêu cầu chỉnh sửa bắt buộc.",
+                _ => "Vui lòng nhập lý do từ chối bắt buộc.",
             };
             throw new BusinessException("COMMENT_REQUIRED", 422, new { field = "comment", message = msg });
         }
@@ -470,7 +470,7 @@ public sealed class PaymentApprovalService(
                 throw new BusinessException("REVISION_DETAIL_REQUIRED", 422, new
                 {
                     field = "revisionDetail",
-                    message = "Vui lòng nhập rõ nội dung cần chỉnh sửa bắt buộc (SYS-PAY-05, A7.1).",
+                    message = "Vui lòng nhập rõ nội dung cần chỉnh sửa bắt buộc.",
                 });
             if (revisionDetail.Length > 2000)
                 throw new BusinessException("VALIDATION", 422, new { field = "revisionDetail", message = "Nội dung cần chỉnh sửa không được vượt quá 2000 ký tự." });
@@ -508,7 +508,7 @@ public sealed class PaymentApprovalService(
                 if (s.Version != request.BaseVersion || round.RecordVersion != s.Version)
                     throw new BusinessException("VERSION_MISMATCH", 409, new
                     {
-                        message = "Số liệu bảng thanh toán không còn khớp phiên bản đã trình (E8.2). Vui lòng tải lại trang.",
+                        message = "Số liệu bảng thanh toán không còn khớp phiên bản đã trình. Vui lòng tải lại trang.",
                     });
 
                 var steps = lifecycle.Steps.Where(st => st.RoundId == round.RoundId).OrderBy(st => st.StepOrder).ToArray();
@@ -533,7 +533,7 @@ public sealed class PaymentApprovalService(
                 if (priorIncomplete is not null)
                     throw new BusinessException("STEP_OUT_OF_ORDER", 409, new
                     {
-                        message = $"Bước {priorIncomplete.StepOrder} ({priorIncomplete.StepName}) chưa được duyệt nên không thể duyệt vượt bước (APR-02).",
+                        message = $"Bước {priorIncomplete.StepOrder} ({priorIncomplete.StepName}) chưa được duyệt nên không thể duyệt vượt bước.",
                     });
 
                 // E4.1 (APR-01) & AC-05/AC-08: Must be exact assigned user with valid role for the step type (and snapshot target Board role for v2/v3 rounds)
@@ -544,7 +544,7 @@ public sealed class PaymentApprovalService(
                 {
                     throw new BusinessException("NOT_ASSIGNEE", 403, new
                     {
-                        message = "Bạn không phải người được phân công ở bước phê duyệt hiện tại (APR-01).",
+                        message = "Bạn không phải người được phân công ở bước phê duyệt hiện tại.",
                     });
                 }
 
@@ -552,7 +552,7 @@ public sealed class PaymentApprovalService(
                 {
                     throw new BusinessException("NOT_ASSIGNEE", 403, new
                     {
-                        message = "Người lập hoặc trình bảng thanh toán không được phê duyệt chính bảng đó (SYS-PAY-16, E6.4).",
+                        message = "Người lập hoặc trình bảng thanh toán không được phê duyệt chính bảng đó.",
                     });
                 }
 
@@ -562,7 +562,7 @@ public sealed class PaymentApprovalService(
                     var reqLabel = pendingReq.RequestType == ChangeRequestType.Cancellation ? "yêu cầu hủy" : "yêu cầu chỉnh sửa";
                     throw new BusinessException("CHANGE_REQUEST_PENDING", 409, new
                     {
-                        message = $"Bảng thanh toán đang có {reqLabel} chờ Giám đốc duyệt (E8.3). Tạm dừng xử lý bước phê duyệt cho đến khi yêu cầu được giải quyết.",
+                        message = $"Bảng thanh toán đang có {reqLabel} chờ Giám đốc duyệt. Tạm dừng xử lý bước phê duyệt cho đến khi yêu cầu được giải quyết.",
                     });
                 }
 
@@ -574,7 +574,7 @@ public sealed class PaymentApprovalService(
                     if (sourceChange is not null)
                         throw new BusinessException(sourceChange.PeriodUnlocked ? "PERIOD_UNLOCKED" : "PAYMENT_SOURCE_CHANGED", 409, new
                         {
-                            message = $"{sourceChange.Message} Không thể chọn Duyệt khi dữ liệu nguồn đã thay đổi; vui lòng chọn Yêu cầu chỉnh sửa để Kế toán cập nhật và đối soát lại (A5, E9.2).",
+                            message = $"{sourceChange.Message} Không thể chọn Duyệt khi dữ liệu nguồn đã thay đổi; vui lòng chọn Yêu cầu chỉnh sửa để Kế toán cập nhật và đối soát lại.",
                         });
                     if (!reconciliationView.IsValid)
                         throw new BusinessException("RECONCILIATION_INVALID", 409, new
@@ -630,7 +630,7 @@ public sealed class PaymentApprovalService(
                 {
                     throw new BusinessException("NOT_ASSIGNEE", 403, new
                     {
-                        message = "Bạn không phải người được phân công ở bước phê duyệt hiện tại (APR-01).",
+                        message = "Bạn không phải người được phân công ở bước phê duyệt hiện tại.",
                     });
                 }
                 catch (InvalidOperationException ex)
@@ -639,7 +639,7 @@ public sealed class PaymentApprovalService(
                     {
                         message = ex.Message == "STEP_DONE"
                             ? "Bước duyệt này đã được xử lý trước đó."
-                            : "Bước duyệt chưa sẵn sàng hoặc chưa hoàn tất bước đứng trước (APR-02).",
+                            : "Bước duyệt chưa sẵn sàng hoặc chưa hoàn tất bước đứng trước.",
                     });
                 }
 
@@ -790,7 +790,7 @@ public sealed class PaymentApprovalService(
                     repository.NotifyStatement(
                         round.SubmittedBy,
                         s.StatementId,
-                        NotificationKinds.Decision(s.Code, "approved", $"Đã hoàn tất phê duyệt lượt #{round.RoundNo}. Vui lòng chuyển sang Gửi ký điện tử (SYS-PAY-07)."),
+                        NotificationKinds.Decision(s.Code, "approved", $"Đã hoàn tất phê duyệt lượt #{round.RoundNo}. Vui lòng chuyển sang Gửi ký điện tử."),
                         now,
                         $"payments:decide:{step.StepId:N}:approved");
                     repository.AddHistory(
@@ -900,12 +900,12 @@ public sealed class PaymentApprovalService(
         var blockers = new List<PaymentIssue>();
 
         if (actor is not null && !IsEligibleCreator(actor, s))
-            blockers.Add(new("NOT_STATEMENT_CREATOR", "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền trình duyệt (E3.1)."));
+            blockers.Add(new("NOT_STATEMENT_CREATOR", "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền trình duyệt."));
 
         if (s.Status == PaymentStatus.Rejected)
         {
             blockers.Add(new("PAYMENT_REJECTED_FINAL",
-                "Bảng thanh toán đã bị từ chối nên kết thúc xử lý vĩnh viễn và không được trình lại (APR-04). Vui lòng lập bảng thanh toán mới nếu vẫn cần thu phí."));
+                "Bảng thanh toán đã bị từ chối nên kết thúc xử lý vĩnh viễn và không được trình lại. Vui lòng lập bảng thanh toán mới nếu vẫn cần thu phí."));
             return blockers;
         }
 
@@ -918,13 +918,13 @@ public sealed class PaymentApprovalService(
         if (lifecycle.PendingChangeRequest is { } pending)
         {
             var reqName = pending.RequestType == ChangeRequestType.Cancellation ? "yêu cầu hủy" : "yêu cầu chỉnh sửa";
-            blockers.Add(new("CHANGE_REQUEST_PENDING", $"Bảng thanh toán đang có {reqName} chờ Ban Giám đốc duyệt (E4.1)."));
+            blockers.Add(new("CHANGE_REQUEST_PENDING", $"Bảng thanh toán đang có {reqName} chờ Ban Giám đốc duyệt."));
         }
 
         if (sourceChange is { PeriodUnlocked: true })
             blockers.Add(new("PERIOD_UNLOCKED", sourceChange.Message));
         else if (sourceChange is not null)
-            blockers.Add(new("PAYMENT_SOURCE_CHANGED", $"{sourceChange.Message} Vui lòng cập nhật và đối soát lại trước khi trình (E4.2)."));
+            blockers.Add(new("PAYMENT_SOURCE_CHANGED", $"{sourceChange.Message} Vui lòng cập nhật và đối soát lại trước khi trình."));
 
         foreach (var check in PaymentService.Checks(record, source).Where(c => !c.Passed))
             blockers.Add(new($"CHECK_{check.Code}_FAILED", check.Message));
@@ -932,7 +932,7 @@ public sealed class PaymentApprovalService(
         var reconciliation = PaymentService.BuildReconciliationSummary(lifecycle.Reconciliation, lifecycle.VolumeConfirmedByName, sourceChange);
         if (!reconciliation.IsValid)
             blockers.Add(new("RECONCILIATION_INCOMPLETE",
-                "Bảng thanh toán chưa hoàn tất đầy đủ 3 bước đối soát (sản lượng Phòng Khai thác, đơn giá bảng giá hiệu lực và xác nhận đồng ý của khách hàng) hoặc kết quả đối soát đã hết hiệu lực (E4.2)."));
+                "Bảng thanh toán chưa hoàn tất đầy đủ 3 bước đối soát (sản lượng Phòng Khai thác, đơn giá bảng giá hiệu lực và xác nhận đồng ý của khách hàng) hoặc kết quả đối soát đã hết hiệu lực."));
 
         blockers.AddRange(routePlan.RouteBlockers);
 
@@ -1029,12 +1029,12 @@ public sealed class PaymentApprovalService(
             {
                 var reqLabel = pending.RequestType == ChangeRequestType.Cancellation ? "yêu cầu hủy" : "yêu cầu chỉnh sửa";
                 decisionWarnings.Add(new("CHANGE_REQUEST_PENDING",
-                    $"Bảng thanh toán đang có {reqLabel} chờ Ban Giám đốc duyệt (E8.3). Đã tạm dừng xử lý bước phê duyệt."));
+                    $"Bảng thanh toán đang có {reqLabel} chờ Ban Giám đốc duyệt. Đã tạm dừng xử lý bước phê duyệt."));
             }
             if (sourceChange is not null)
             {
                 decisionWarnings.Add(new(sourceChange.PeriodUnlocked ? "PERIOD_UNLOCKED" : "PAYMENT_SOURCE_CHANGED",
-                    $"{sourceChange.Message} Đã khóa nút Duyệt; người duyệt có thể chọn Yêu cầu chỉnh sửa để trả về Kế toán đối soát lại (A5, E9.2)."));
+                    $"{sourceChange.Message} Đã khóa nút Duyệt; người duyệt có thể chọn Yêu cầu chỉnh sửa để trả về Kế toán đối soát lại."));
             }
         }
 

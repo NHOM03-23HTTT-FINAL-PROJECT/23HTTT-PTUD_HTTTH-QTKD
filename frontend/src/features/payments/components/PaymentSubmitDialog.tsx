@@ -146,7 +146,7 @@ export function PaymentSubmitDialog({ statement, onClose, onSubmitted }: Payment
       <div className="pay-dialog-body">
         <p className="pay-dialog-summary">
           {isResubmit
-            ? `Trình lại sau chỉnh sửa (SYS-PAY-14) & đối soát lại (SYS-PAY-02/03). Lượt duyệt #${nextRoundNo - 1} (Yêu cầu sửa) được giữ nguyên lịch sử.`
+            ? `Trình lại sau chỉnh sửa và đối soát lại. Lượt duyệt #${nextRoundNo - 1} (Yêu cầu sửa) được giữ nguyên lịch sử.`
             : `Bảng ${statement.code} · Khách hàng: ${statement.customerName} · Hợp đồng: ${statement.contractCode} · Kỳ ${formatPeriod(statement.billingPeriod)} · ${statement.lines.length} dòng dịch vụ · Tổng tiền: ${formatMoney(statement.totalAmount)} ₫. Số liệu bị khóa sửa sau khi trình.`}
         </p>
 
@@ -169,7 +169,7 @@ export function PaymentSubmitDialog({ statement, onClose, onSubmitted }: Payment
             tone="danger"
             title={
               missingFirstStepActor
-                ? 'Chưa có người xử lý hợp lệ cho bước đầu (E7.1)'
+                ? 'Chưa có người xử lý hợp lệ cho bước đầu'
                 : 'Chưa đủ điều kiện trình duyệt bảng thanh toán'
             }
           >
@@ -196,7 +196,7 @@ export function PaymentSubmitDialog({ statement, onClose, onSubmitted }: Payment
                 const stepDescription =
                   step.mode === 'AssignByManager'
                     ? step.ready
-                      ? `Chờ Kế toán trưởng${step.recipientName ? ` (${step.recipientName})` : ''} phân công hoặc tự nhận sau khi trình (SYS-PAY-16)`
+                      ? `Chờ Kế toán trưởng${step.recipientName ? ` (${step.recipientName})` : ''} phân công hoặc tự nhận sau khi trình`
                       : !preview?.accountingManagerName
                         ? 'Không tìm thấy Kế toán trưởng hoạt động'
                         : 'Chưa có nhân sự Phòng Kế toán đủ điều kiện duyệt'

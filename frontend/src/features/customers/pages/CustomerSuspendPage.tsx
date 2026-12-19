@@ -30,7 +30,7 @@ const STEPS = ['Lý do tạm ngưng', 'Rà soát ảnh hưởng & phương án',
 const SUSPEND_EFFECTS = [
   'Không tạo được hợp đồng, bảng giá cho giao dịch dịch vụ mới.',
   'Hợp đồng, bảng giá, hồ sơ đang duyệt không tự bị hủy hoặc đổi trạng thái.',
-  'Vẫn đối soát, tính phí và thu công nợ cho dịch vụ đã thực hiện (US-CUS-16).',
+  'Vẫn đối soát, tính phí và thu công nợ cho dịch vụ đã thực hiện.',
 ];
 
 const KIND_META: Record<ImpactKind, { label: string; stat: string; icon: IconName; source: string; department: string }> = {

@@ -100,7 +100,7 @@ export const PARENT_REJECTION_TEXT: Record<ParentRejection, { title: string; bod
   },
   SUBTREE_TOO_DEEP: {
     title: 'Phân khu con sẽ vượt quá giới hạn 3 cấp',
-    body: 'Khu vực đang sửa có phân khu con trực thuộc; chuyển sang khu vực cha này sẽ đẩy các phân khu con xuống quá Cấp 3 (ARE-03). Hãy chọn khu vực Cấp 1.',
+    body: 'Khu vực đang sửa có phân khu con trực thuộc; chuyển sang khu vực cha này sẽ đẩy các phân khu con xuống quá Cấp 3. Hãy chọn khu vực Cấp 1.',
     tag: 'Vượt quá Cấp 3',
   },
   SELF: {

@@ -31,11 +31,11 @@ import './Areas.css';
 const FORM_ID = 'create-area-form';
 
 const INPUT_RULES = [
-  'Mã khu vực duy nhất trên toàn hệ thống (ARE-01).',
-  'Tên khu vực không trùng trong cùng khu vực cấp cha trực tiếp (ARE-02).',
+  'Mã khu vực duy nhất trên toàn hệ thống.',
+  'Tên khu vực không trùng trong cùng khu vực cấp cha trực tiếp.',
   'Bắt buộc: Tên khu vực, Loại mặt bằng. Mã để trống sẽ được hệ thống tự cấp.',
   'Diện tích, sức chứa thiết kế là số dương lớn hơn 0.',
-  'Hệ thống ghi nhật ký người tạo, thời điểm và thông số ban đầu (ARE-11).',
+  'Hệ thống ghi nhật ký người tạo, thời điểm và thông số ban đầu.',
 ];
 
 /**
@@ -132,10 +132,10 @@ export function AreaCreatePage() {
   ];
 
   const parentHint = !parent
-    ? 'Không bắt buộc – để trống: Level = 1, ParentAreaId = NULL (A3). Chọn trên sơ đồ phân cấp (UC-ARE-02).'
+    ? 'Không bắt buộc – để trống để tạo ở Cấp 1 (khu vực gốc), hoặc chọn trên sơ đồ phân cấp.'
     : hierarchyTouched
       ? `Khu vực mới sẽ ở Cấp ${level} · ${path}`
-      : 'Không bắt buộc – chọn trên sơ đồ phân cấp (UC-ARE-02).';
+      : 'Không bắt buộc – chọn trên sơ đồ phân cấp.';
 
   return (
     <>
@@ -467,7 +467,7 @@ function CreateAreaAlertBanner({ alert, retrying, onOpenArea, onRetry }: AlertBa
             </button>
           }
         >
-          Mã {alert.code} đang được dùng (ARE-01). Nhập mã khác hoặc để trống để hệ thống tự cấp mã.
+          Mã {alert.code} đang được dùng. Nhập mã khác hoặc để trống để hệ thống tự cấp mã.
         </Alert>
       );
     case 'invalid-parent':
