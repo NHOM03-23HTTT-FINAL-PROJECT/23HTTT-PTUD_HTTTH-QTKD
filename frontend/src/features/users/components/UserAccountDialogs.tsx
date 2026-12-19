@@ -160,8 +160,8 @@ export function CreateUserDialog({ onClose, onCreated }: { onClose: () => void; 
       {failed ? <LoadError text="Không tải được danh sách phòng ban và vai trò." onRetry={retry} /> : (
       <form className="user-dialog__form" onSubmit={(event) => void submit(event)} noValidate>
         <InputField label="Họ tên" required value={form.fullName} error={errorOf('fullName')} maxLength={200} onBlur={leave('fullName')} onChange={(event) => set({ fullName: event.target.value })} />
-        <InputField label="Tên đăng nhập" required value={form.username} error={errorOf('username')} maxLength={100} onBlur={(event) => { leave('username')(event); void checkTaken('username'); }} autoComplete="off" onChange={(event) => set({ username: event.target.value })} />
-        <InputField label="Email công ty" required type="email" value={form.email} error={errorOf('email')} maxLength={254} onBlur={(event) => { leave('email')(event); void checkTaken('email'); }} autoComplete="off" onChange={(event) => set({ email: event.target.value })} />
+        <InputField label="Tên đăng nhập" required value={form.username} error={errorOf('username')} maxLength={100} onBlur={(event) => { if (leftField(event)) { touch('username'); void checkTaken('username'); } }} autoComplete="off" onChange={(event) => set({ username: event.target.value })} />
+        <InputField label="Email công ty" required type="email" value={form.email} error={errorOf('email')} maxLength={254} onBlur={(event) => { if (leftField(event)) { touch('email'); void checkTaken('email'); } }} autoComplete="off" onChange={(event) => set({ email: event.target.value })} />
         {departments && <DepartmentRoleFields departments={departments} departmentId={form.departmentId} role={form.role}
           errors={{ department: errorOf('departmentId'), role: errorOf('role') }} onChange={(departmentId, role) => set({ departmentId, role })} onLeave={touch} />}
         <InputField label="Mật khẩu tạm" required type="password" value={form.password} error={errorOf('password')} onBlur={leave('password')} autoComplete="new-password"
@@ -194,7 +194,7 @@ export function SuspendUserDialog({ user, onClose, onDone }: { user: AdminUser; 
   const [saving, setSaving] = useState(false);
 
   async function submit() {
-    if (!reason.trim()) { setError(ERRORS.REASON_REQUIRED); return; }
+    if (!reason.trim()) { setError(ERRORS.REASON_REQUIRED); focusFirstError(); return; }
     setSaving(true); setError('');
     try {
       await usersApi.suspend(user.id, reason.trim());
@@ -250,7 +250,7 @@ export function ReactivateUserDialog({ user, onClose, onDone }: { user: AdminUse
   async function submit() {
     const found = { department: departmentId ? undefined : 'Chọn phòng ban.', role: role ? undefined : 'Chọn vai trò.', reason: reason.trim() ? undefined : ERRORS.REASON_REQUIRED };
     setErrors(found);
-    if (found.department || found.role || found.reason) return;
+    if (found.department || found.role || found.reason) { focusFirstError(); return; }
     setSaving(true);
     try {
       await usersApi.reactivate(user.id, { reason: reason.trim(), departmentId, role });
