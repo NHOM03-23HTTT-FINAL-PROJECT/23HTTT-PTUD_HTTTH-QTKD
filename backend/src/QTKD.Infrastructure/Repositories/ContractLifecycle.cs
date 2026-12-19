@@ -21,6 +21,9 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
             .Select(c => c.ContractId).ToListAsync(ct);
         foreach (var id in ids)
         {
+            var changes = await Changes(id, ct);
+            db.ChangeTracker.Clear();
+            if (!changes) continue;
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var parent = await db.Contracts.Where(c => c.ContractId == id).ForUpdate().SingleAsync(ct);
             await db.Entry(parent).ReloadAsync(ct);
@@ -213,11 +216,38 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
             new { appendixCode = appendix.ContractCode });
     }
 
+    /// <summary>Unlocked dry run: whether the locked pass would change this contract or its appendices.</summary>
+    private async Task<bool> Changes(Guid id, CancellationToken ct)
+    {
+        var today = ContractCalendar.Today(clock);
+        if (await (from exit in db.Set<ContractExitCase>()
+                   join document in db.Contracts on exit.DocumentId equals (Guid?)document.ContractId
+                   where exit.ContractId == id && exit.Kind == "cancellation" &&
+                       document.DocumentType == ContractDocumentType.CancellationAgreement &&
+                       document.Status == ContractStatus.Signed && document.StartDate <= today
+                   select document.ContractId).AnyAsync(ct)) return true;
+        var parent = await db.Contracts.AsNoTracking().SingleAsync(c => c.ContractId == id, ct);
+        var effects = await effectivity.Effects(id, ct);
+        var terminated = await effectivity.TerminatedOn(id, ct) is not null;
+        var end = await effectivity.End(id, parent.EndDate, effects, today, ct);
+        var status = Next(parent.Status, parent.StartDate, end, today, terminated: terminated);
+        if (status != parent.Status) return true;
+        var children = await db.Contracts.AsNoTracking().Where(c => c.ParentContractId == id && c.DocumentType == ContractDocumentType.Appendix)
+            .Select(c => new { c.ContractId, c.Status }).ToListAsync(ct);
+        return children.Any(child => effects.SingleOrDefault(a => a.Id == child.ContractId) is { } effect &&
+            Next(child.Status, effect.From, effect.Until is DateOnly until && until < end ? until : end, today, canActivate: status == ContractStatus.Active) != child.Status);
+    }
+
+    private static ContractStatus Next(ContractStatus status, DateOnly from, DateOnly end, DateOnly today, bool canActivate = true, bool terminated = false)
+    {
+        if (status is not (ContractStatus.Approved or ContractStatus.Signing or ContractStatus.Signed or ContractStatus.Active)) return status;
+        return (terminated ? today >= end : today > end) ? terminated ? ContractStatus.Terminated : ContractStatus.Expired
+            : canActivate && status == ContractStatus.Signed && from <= today ? ContractStatus.Active : status;
+    }
+
     private void Transition(Contract document, DateOnly from, DateOnly end, DateOnly today, bool canActivate = true, bool terminated = false)
     {
-        if (document.Status is not (ContractStatus.Approved or ContractStatus.Signing or ContractStatus.Signed or ContractStatus.Active)) return;
-        var next = (terminated ? today >= end : today > end) ? terminated ? ContractStatus.Terminated : ContractStatus.Expired
-            : canActivate && document.Status == ContractStatus.Signed && from <= today ? ContractStatus.Active : document.Status;
+        var next = Next(document.Status, from, end, today, canActivate, terminated);
         if (next == document.Status) return;
         db.Add(new AuditLog
         {
@@ -244,7 +274,7 @@ public sealed class ContractLifecycleWorker(IServiceScopeFactory scopes, ILogger
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             catch (Exception error) { logger.LogWarning("CONTRACT_LIFECYCLE_FAILED {ExceptionType}", error.GetType().Name); }
-            await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
+            await Task.Delay(TimeSpan.FromSeconds(60), stoppingToken);
         }
     }
 }

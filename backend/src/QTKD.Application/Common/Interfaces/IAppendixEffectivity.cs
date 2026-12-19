@@ -12,6 +12,10 @@ public interface IAppendixEffectivity
         IReadOnlyCollection<(Guid ParentId, DateOnly At)> keys, CancellationToken ct);
 
     Task<DateOnly> ResolveAppendixEndAsync(Guid parentId, string status, DateOnly from, DateOnly? until, CancellationToken ct);
+
+    /// <summary>ResolveAppendixEndAsync for many appendices with a fixed number of queries; results keep the input order.</summary>
+    Task<IReadOnlyList<DateOnly>> ResolveAppendixEndsAsync(
+        IReadOnlyList<(Guid ParentId, string Status, DateOnly From, DateOnly? Until)> items, CancellationToken ct);
     Task RequireLiveParentAsync(Guid parentId, CancellationToken ct);
     Task ValidateRemovalAsync(Guid appendixId, CancellationToken ct);
     Task RequireLiveDocumentAsync(Guid documentId, CancellationToken ct);

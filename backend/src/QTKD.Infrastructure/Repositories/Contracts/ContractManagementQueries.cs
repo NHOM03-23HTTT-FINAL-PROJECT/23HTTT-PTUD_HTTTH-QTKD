@@ -141,7 +141,7 @@ public partial class ContractRepository
                                        where a.ParentContractId == (c.ParentContractId ?? c.ContractId) && a.StartDate <= today &&
                                            (a.Status == ContractStatus.Signed || a.Status == ContractStatus.Active ||
                                             a.Status == ContractStatus.Expired && (db.Set<SigningSession>().Any(s => s.ContractId == a.ContractId && s.Status == SigningStatus.Succeeded) ||
-                                                db.Set<AuditLog>().Any(l => l.EntityId == a.ContractId && l.Action == "CONTRACT_EXPIRED" && (l.StatusBefore == "Signed" || l.StatusBefore == "Active"))))
+                                                db.Set<AuditLog>().Any(l => l.EntityType == "Contract" && l.EntityId == a.ContractId && l.Action == "CONTRACT_EXPIRED" && (l.StatusBefore == "Signed" || l.StatusBefore == "Active"))))
                                        select d.NewContractEndDate).Max() ?? originalEnd
                     let plannedEnd = db.Set<AppendixDetails>().Where(d => d.ContractId == c.ContractId).Select(d => d.NewContractEndDate).SingleOrDefault()
                     select new { Contract = c, End = c.DocumentType == ContractDocumentType.Appendix ?

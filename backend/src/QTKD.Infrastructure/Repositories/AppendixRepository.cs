@@ -154,25 +154,39 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
         var dates = await (from c in source
                            join d in db.Set<AppendixDetails>().AsNoTracking() on c.ContractId equals d.ContractId
                            select new { c.ContractId, c.ParentContractId, c.Status, d.EffectiveFrom, d.ApplicableUntil }).ToListAsync(ct);
-        var ends = new Dictionary<(Guid ParentId, ContractStatus Status, DateOnly From, DateOnly? Until), DateOnly>();
-        var included = new List<Guid>();
-        foreach (var row in dates)
-        {
-            var key = (ParentId: row.ParentContractId!.Value, row.Status, From: row.EffectiveFrom, Until: row.ApplicableUntil);
-            if (!ends.TryGetValue(key, out var end))
-                ends[key] = end = await effectivity.ResolveAppendixEndAsync(key.ParentId, row.Status.ToString(), key.From, key.Until, ct);
-            if (end >= from) included.Add(row.ContractId);
-        }
+        var ends = await effectivity.ResolveAppendixEndsAsync(dates.Select(row =>
+            (row.ParentContractId!.Value, row.Status.ToString(), row.EffectiveFrom, row.ApplicableUntil)).ToList(), ct);
+        var included = dates.Where((row, i) => ends[i] >= from).Select(row => row.ContractId).ToList();
         return source.Where(c => included.Contains(c.ContractId));
     }
     public async Task<int> CountAsync(Actor actor, AppendixQuery query, CancellationToken ct) =>
         await (await DateFiltered(actor, query, ct)).CountAsync(ct);
     public async Task<IReadOnlyList<AppendixDocument>> ListAsync(Actor actor, AppendixQuery query, CancellationToken ct)
     {
-        var rows = await (await DateFiltered(actor, query, ct)).OrderByDescending(c => c.UpdatedAt).ThenBy(c => c.ContractId).Skip((query.Page - 1) * query.Size).Take(query.Size).ToListAsync(ct);
-        var result = new List<AppendixDocument>();
-        foreach (var row in rows) result.Add(await Read(row, ct));
-        return result;
+        // Summary rows only: rounds, attachments and history are loaded by Read() for the detail view.
+        var page = (await DateFiltered(actor, query, ct)).OrderByDescending(c => c.UpdatedAt).ThenBy(c => c.ContractId)
+            .Skip((query.Page - 1) * query.Size).Take(query.Size);
+        var rows = await (from row in page
+                          join parent in db.Contracts on row.ParentContractId equals parent.ContractId
+                          join customer in db.Set<Customer>() on row.CustomerId equals customer.CustomerId
+                          join owner in db.Set<UserAccount>() on row.OwnerId equals owner.UserId
+                          from detail in db.Set<AppendixDetails>().Where(d => d.ContractId == row.ContractId).DefaultIfEmpty()
+                          from creator in db.Set<UserAccount>().Where(u => detail != null && u.UserId == detail.CreatedBy).DefaultIfEmpty()
+                          orderby row.UpdatedAt descending, row.ContractId
+                          select new { row, parent, customer.CustomerCode, customer.CustomerName, OwnerName = owner.FullName, detail, CreatorName = creator == null ? null : creator.FullName })
+            .AsNoTracking().ToListAsync(ct);
+        return rows.Select(r =>
+        {
+            var detail = r.detail ?? throw new BusinessException("APPENDIX_DETAILS_UNAVAILABLE", 409,
+                new { message = "Phụ lục cũ chưa có dữ liệu điều chỉnh có cấu trúc; cần bổ sung từ nguồn gốc trước khi xử lý." });
+            var row = r.row;
+            var record = new ContractRecord(row.ContractId, row.ContractCode, row.Title, row.ContractType, row.SourceMode, row.TemplateCode,
+                row.StartDate, row.EndDate, row.ContractValue, row.PaymentTerms, row.Content, row.Status.ToString(), row.OwnerId, r.OwnerName,
+                row.OwningDepartmentId, r.CustomerCode, r.CustomerName, row.CustomerSnapshot, row.Version, row.CreatedAt, row.UpdatedAt,
+                [], [], [], [], null, null, []);
+            return new AppendixDocument(record, detail, new(r.parent.ContractId, r.parent.ContractCode, r.parent.Title, r.CustomerName,
+                r.parent.ContractType, r.parent.Status.ToString(), r.parent.StartDate, r.parent.EndDate, r.parent.Version), r.CreatorName ?? "");
+        }).ToList();
     }
 
     public async Task<string> SaveAsync(Actor actor, ContractRecord parent, AppendixDocument? current, AppendixDraft draft, DateOnly originalEnd, CancellationToken ct)

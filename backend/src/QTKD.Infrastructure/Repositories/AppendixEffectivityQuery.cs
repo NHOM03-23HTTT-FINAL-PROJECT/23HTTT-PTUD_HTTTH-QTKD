@@ -18,7 +18,7 @@ internal static class AppendixEffectivityQuery
             Details = details,
             Signed = contract.Status == ContractStatus.Signed || contract.Status == ContractStatus.Active ||
                 db.Set<SigningSession>().Any(s => s.ContractId == contract.ContractId && s.Status == SigningStatus.Succeeded) ||
-                db.Set<AuditLog>().Any(a => a.EntityId == contract.ContractId && a.Action == "CONTRACT_EXPIRED" &&
+                db.Set<AuditLog>().Any(a => a.EntityType == "Contract" && a.EntityId == contract.ContractId && a.Action == "CONTRACT_EXPIRED" &&
                     (a.StatusBefore == "Signed" || a.StatusBefore == "Active"))
         };
 

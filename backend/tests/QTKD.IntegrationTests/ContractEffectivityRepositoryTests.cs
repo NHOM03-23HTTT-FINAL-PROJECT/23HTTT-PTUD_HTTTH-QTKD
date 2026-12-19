@@ -193,6 +193,33 @@ public sealed class ContractEffectivityRepositoryTests : IDisposable
         Assert.Equal(PriceListStatus.Effective, (await db.Set<PriceList>().SingleAsync(p => p.PriceListId == effective.PriceListId)).Status);
     }
 
+    [Fact]
+    public async Task Appendix_list_matches_detail_and_batched_end_dates_match_single_resolution()
+    {
+        await Appendix("PL-signed", from: "2026-11-01", next: "2027-03-31");
+        await Appendix("PL-draft", ContractStatus.Draft, from: "2026-12-01", changes: [Change("TRANSPORT", "add")]);
+        await Appendix("PL-temporary", from: "2026-11-05", until: "2026-11-30");
+        var contracts = new ContractRepository(db);
+        var appendices = new AppendixRepository(db, contracts, contracts, Effectivity);
+
+        var listed = await appendices.ListAsync(Actor, new AppendixQuery { Size = 20 }, default);
+        Assert.Equal(3, listed.Count);
+        foreach (var row in listed)
+        {
+            var full = (await appendices.GetAsync(Actor, row.Document.Code, false, default))!;
+            Assert.Equal(full.Document with { Items = row.Document.Items, Attachments = row.Document.Attachments, Rounds = row.Document.Rounds,
+                CancellationRequests = row.Document.CancellationRequests, History = row.Document.History, Cancellation = null, LastDecision = null }, row.Document);
+            Assert.Equal(full.Details.ContractId, row.Details.ContractId);
+            Assert.Equal(full.Parent, row.Parent);
+            Assert.Equal(full.CreatorName, row.CreatorName);
+        }
+
+        var items = listed.Select(row => (row.Parent.Id, row.Document.Status, row.Details.EffectiveFrom, row.Details.ApplicableUntil)).ToList();
+        var batched = await Effectivity.ResolveAppendixEndsAsync(items, default);
+        for (var i = 0; i < items.Count; i++)
+            Assert.Equal(await Effectivity.ResolveAppendixEndAsync(items[i].Id, items[i].Status, items[i].EffectiveFrom, items[i].ApplicableUntil, default), batched[i]);
+    }
+
     private static AppendixDraft TermsDraft(string from, string? until = null) => new()
     {
         Title = "Terms", EffectiveFrom = from, ApplicableUntil = until, Reason = "Add terms",
