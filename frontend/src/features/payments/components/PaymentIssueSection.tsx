@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
@@ -84,16 +85,6 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
       <Alert
         tone="danger"
         title={needsChangeRequest ? 'Không thể phát hành – Bản đã ký chưa hợp lệ (E5)' : 'Không thể phát hành bảng thanh toán'}
-        action={
-          needsChangeRequest && canManage ? (
-            <Link
-              to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(statement.code)}`}
-              className="alert__link"
-            >
-              Lập yêu cầu chỉnh sửa
-            </Link>
-          ) : undefined
-        }
       >
         {issueCheck.blockers.map((b) => b.message).join(' ')}
       </Alert>
@@ -198,6 +189,8 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
 type PaymentSignedInspectionSectionProps = {
   statement: PaymentDetail;
   canManage: boolean;
+  /** Vùng nút trên đầu trang, nơi hiện nút phát hành. */
+  actionTarget: HTMLElement | null;
   onIssued: (updated: PaymentDetail) => void;
   onReload: () => void;
 };
@@ -208,6 +201,7 @@ type PaymentSignedInspectionSectionProps = {
 export function PaymentSignedInspectionSection({
   statement,
   canManage,
+  actionTarget,
   onIssued,
   onReload,
 }: PaymentSignedInspectionSectionProps) {
@@ -298,6 +292,19 @@ export function PaymentSignedInspectionSection({
 
   return (
     <>
+      {canManage && actionTarget && createPortal(
+        <Button disabled={!canIssue || openingFile || issuing} onClick={handleConfirmIssue}>
+          {issuing ? 'Đang phát hành…' : 'Xác nhận phát hành'}
+        </Button>, actionTarget)}
+      {issueError && (
+        <Alert
+          tone="danger"
+          title="Không thể phát hành bảng thanh toán"
+          action={<Button variant="secondary" onClick={onReload}>Tải lại</Button>}
+        >
+          {issueError}
+        </Alert>
+      )}
       <div className="signing-workspace__layout">
       <div className="signing-workspace__column">
       <section className="signing-workspace__section">
@@ -377,23 +384,6 @@ export function PaymentSignedInspectionSection({
         </section>
       </aside>
       </div>
-      {issueError && (
-        <Alert
-          tone="danger"
-          title="Không thể phát hành bảng thanh toán"
-          action={<Button variant="secondary" onClick={onReload}>Tải lại</Button>}
-        >
-          {issueError}
-        </Alert>
-      )}
-      {canManage && <div className="pay-page-footer">
-        <Button
-          disabled={!canIssue || openingFile || issuing}
-          onClick={handleConfirmIssue}
-        >
-          {issuing ? 'Đang phát hành…' : 'Xác nhận phát hành'}
-        </Button>
-      </div>}
     </>
   );
 }

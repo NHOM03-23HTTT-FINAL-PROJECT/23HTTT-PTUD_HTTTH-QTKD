@@ -87,7 +87,6 @@ export const ROUTES = {
   paymentWorkflow: (id: string) => `/bang-thanh-toan/theo-doi/${encodeURIComponent(id)}`,
   paymentCreate: '/bang-thanh-toan/lap-moi',
   paymentApprovals: '/bang-thanh-toan/cho-duyet',
-  paymentChangeRequests: '/bang-thanh-toan/yeu-cau-chinh-sua',
   paymentSigning: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/gui-ky`,
   paymentDetail: (code: string, assign = false) =>
     `/bang-thanh-toan/${encodeURIComponent(code)}${assign ? `?${PAYMENT_ASSIGNMENT_QUERY}=1` : ''}`,
