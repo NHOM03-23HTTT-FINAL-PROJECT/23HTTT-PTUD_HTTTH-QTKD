@@ -53,7 +53,6 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
                 {
                     var now = clock.GetUtcNow().UtcDateTime;
                     await CancelPending(id, null, $"Hợp đồng {parent.ContractCode} đã chấm dứt.", now, ct);
-                    await CancelDraftPriceLists(id, $"Hợp đồng {parent.ContractCode} đã chấm dứt.", now, ct);
                     await NotifyEnded(parent, "termination", $"Hợp đồng {parent.ContractCode} đã chấm dứt từ {end:dd/MM/yyyy}. " +
                         "Ngừng cung cấp dịch vụ, ngừng áp dụng bảng giá và không ghi nhận sản lượng phát sinh sau ngày này.", now, ct);
                 }
@@ -118,9 +117,11 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
             });
     }
 
-    /// <summary>Stops appendices and price lists still in review or signing when the parent contract ends early.</summary>
+    /// <summary>Stops appendices still in review or signing and any open renewal when the parent contract ends early;
+    /// the database closes its unfinished price lists.</summary>
     internal async Task CancelPending(Guid contractId, Guid? actorId, string reason, DateTime now, CancellationToken ct)
     {
+        await CloseRenewal(contractId, reason, ct);
         var appendices = await db.Contracts.Where(c => c.ParentContractId == contractId && c.DocumentType == ContractDocumentType.Appendix &&
             (c.Status == ContractStatus.Draft || c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview ||
              c.Status == ContractStatus.RevisionRequested || c.Status == ContractStatus.Approved || c.Status == ContractStatus.Signing)).ToListAsync(ct);
@@ -161,19 +162,6 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
         }
     }
 
-    /// <summary>Closes unsent price lists of a terminated contract; a cancelled contract's lists are closed by the database.</summary>
-    private async Task CancelDraftPriceLists(Guid contractId, string reason, DateTime now, CancellationToken ct)
-    {
-        foreach (var list in await db.Set<PriceList>().Where(p => p.ContractId == contractId &&
-            (p.Status == PriceListStatus.Draft || p.Status == PriceListStatus.RevisionRequested || p.Status == PriceListStatus.Rejected)).ToListAsync(ct))
-        {
-            list.Status = PriceListStatus.Cancelled;
-            list.CancelledBy = list.OwnerId;
-            list.CancelledAt = now;
-            list.CancellationReason = reason;
-            list.UpdatedAt = now;
-        }
-    }
 
     internal async Task ExpirePriceLists(Guid contractId, DateOnly end, CancellationToken ct)
     {
@@ -199,15 +187,18 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
             renewals.Notify(manager, parent.ContractId, message);
         if (!(await renewals.NoticesAsync(parent.ContractId, ct)).Any(n => n.Delivered))
             await renewals.AddEndNoticeAsync(contract, null, ct);
-        if (await renewals.OpenProposalAsync(parent.ContractId, ct) is { } open)
-        {
-            var status = open.Status;
-            open.Status = RenewalProposalStatus.Closed;
-            open.CloseReason = "Hợp đồng đã hết hiệu lực.";
-            open.UpdatedAt = clock.GetUtcNow().UtcDateTime;
-            open.Version++;
-            renewals.Audit(null, "RenewalProposal", open.ProposalId, "RENEWAL_CLOSED", status, open.Status, null, open.CloseReason);
-        }
+        await CloseRenewal(parent.ContractId, "Hợp đồng đã hết hiệu lực.", ct);
+    }
+
+    private async Task CloseRenewal(Guid contractId, string reason, CancellationToken ct)
+    {
+        if (await renewals.OpenProposalAsync(contractId, ct) is not { } open) return;
+        var status = open.Status;
+        open.Status = RenewalProposalStatus.Closed;
+        open.CloseReason = reason;
+        open.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        open.Version++;
+        renewals.Audit(null, "RenewalProposal", open.ProposalId, "RENEWAL_CLOSED", status, open.Status, null, open.CloseReason);
     }
 
     private async Task Renewed(Contract appendix, CancellationToken ct)
