@@ -189,7 +189,7 @@ public sealed class ContractEffectivityRepositoryTests : IDisposable
         Assert.Equal(SigningStatus.Cancelled, (await db.Set<SigningSession>().SingleAsync(s => s.SigningSessionId == session.SigningSessionId)).Status);
         Assert.Equal(ApprovalResult.Withdrawn, (await db.Set<ApprovalRound>().SingleAsync(r => r.RoundId == round.RoundId)).Result);
         Assert.Equal(ApprovalStepStatus.Skipped, (await db.Set<ApprovalStep>().SingleAsync(s => s.RoundId == round.RoundId)).StepStatus);
-        Assert.Equal(PriceListStatus.Cancelled, (await db.Set<PriceList>().SingleAsync(p => p.PriceListId == reviewing.PriceListId)).Status);
+        Assert.Equal(PriceListStatus.UnderReview, (await db.Set<PriceList>().SingleAsync(p => p.PriceListId == reviewing.PriceListId)).Status);
         Assert.Equal(PriceListStatus.Effective, (await db.Set<PriceList>().SingleAsync(p => p.PriceListId == effective.PriceListId)).Status);
     }
 

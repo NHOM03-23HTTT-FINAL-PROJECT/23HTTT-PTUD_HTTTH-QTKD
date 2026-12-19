@@ -53,6 +53,7 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
                 {
                     var now = clock.GetUtcNow().UtcDateTime;
                     await CancelPending(id, null, $"Hợp đồng {parent.ContractCode} đã chấm dứt.", now, ct);
+                    await CancelDraftPriceLists(id, $"Hợp đồng {parent.ContractCode} đã chấm dứt.", now, ct);
                     await NotifyEnded(parent, "termination", $"Hợp đồng {parent.ContractCode} đã chấm dứt từ {end:dd/MM/yyyy}. " +
                         "Ngừng cung cấp dịch vụ, ngừng áp dụng bảng giá và không ghi nhận sản lượng phát sinh sau ngày này.", now, ct);
                 }
@@ -158,12 +159,16 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
             round.EndedAt = now;
             round.EndReason = "DocumentCancelled";
         }
+    }
+
+    /// <summary>Closes unsent price lists of a terminated contract; a cancelled contract's lists are closed by the database.</summary>
+    private async Task CancelDraftPriceLists(Guid contractId, string reason, DateTime now, CancellationToken ct)
+    {
         foreach (var list in await db.Set<PriceList>().Where(p => p.ContractId == contractId &&
-            (p.Status == PriceListStatus.Draft || p.Status == PriceListStatus.Submitted || p.Status == PriceListStatus.UnderReview ||
-             p.Status == PriceListStatus.RevisionRequested)).ToListAsync(ct))
+            (p.Status == PriceListStatus.Draft || p.Status == PriceListStatus.RevisionRequested || p.Status == PriceListStatus.Rejected)).ToListAsync(ct))
         {
             list.Status = PriceListStatus.Cancelled;
-            list.CancelledBy = actorId;
+            list.CancelledBy = list.OwnerId;
             list.CancelledAt = now;
             list.CancellationReason = reason;
             list.UpdatedAt = now;
