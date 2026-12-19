@@ -109,8 +109,11 @@ public static class ContractExitDocumentText
             foreach (var price in priceLists)
             {
                 Section($"Bảng giá {S(price, "code")} v{S(price, "versionNo")} ({Status(S(price, "status"))}, {Date(S(price, "effectiveFrom"))} – {Date(S(price, "effectiveTo"))})");
-                Table(["Dịch vụ", "Khu vực", "Đơn vị", "Đơn giá", "Thuế"], Items(price, "lines").Select(line => new[]
-                    { S(line, "service"), S(line, "area"), S(line, "unit"), Money(line?["unitPrice"]), $"{S(line, "taxRate")}%" }));
+                // Only price lists made before prices became per service still name areas.
+                var byArea = Items(price, "lines").Any(line => line?["area"] is not null);
+                string[] Columns(string service, string area, params string[] rest) => byArea ? [service, area, .. rest] : [service, .. rest];
+                Table(Columns("Dịch vụ", "Khu vực", "Đơn vị", "Đơn giá", "Thuế"), Items(price, "lines").Select(line =>
+                    Columns(S(line, "service"), S(line, "area"), S(line, "unit"), Money(line?["unitPrice"]), $"{S(line, "taxRate")}%")));
             }
         var periods = reference?["volumePeriods"] as JsonArray;
         if (periods is not null)

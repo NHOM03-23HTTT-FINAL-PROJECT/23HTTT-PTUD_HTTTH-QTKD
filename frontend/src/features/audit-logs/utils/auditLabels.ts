@@ -2,6 +2,7 @@
 const ACTIONS: Record<string, string> = {
   CONTRACT_CREATED: 'Tạo hợp đồng',
   CONTRACT_UPDATED: 'Sửa hợp đồng',
+  CONTRACT_AREAS_ASSIGNED: 'Gán khu vực cho hợp đồng, phụ lục',
   CONTRACT_CANCELLED: 'Hủy hợp đồng',
   CONTRACT_SUBMITTED: 'Trình duyệt hợp đồng',
   CONTRACT_FILE_ADDED: 'Thêm tệp hợp đồng',

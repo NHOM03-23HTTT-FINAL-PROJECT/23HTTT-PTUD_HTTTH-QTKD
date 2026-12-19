@@ -35,7 +35,6 @@ const FORM_ID = 'create-contract-form';
 type ContractAlert =
   | { kind: 'invalid'; count: number }
   | { kind: 'customer-inactive' }
-  | { kind: 'area-inactive' }
   | { kind: 'save-failed' }
   | { kind: 'network' }
   | { kind: 'forbidden' }
@@ -70,7 +69,8 @@ export function ContractCreatePage() {
     value: values,
     dirty,
     enabled: !submitting && !savedContract,
-    onRestore: form.setValues,
+    // Bản nháp cũ có thể còn khu vực do nhân viên chọn; khu vực nay do Trưởng phòng Khai thác gán.
+    onRestore: (saved) => form.setValues({ ...saved, services: saved.services.map((item) => ({ ...item, areaCode: '' })) }),
     onReset: () => form.setValues(EMPTY_CONTRACT_DRAFT),
   });
   useUnsavedChanges(!savedContract && (dirty || attachments.length) ? `Tạo hợp đồng – ${values.title.trim() || 'chưa nhập tên'}` : null);
@@ -136,9 +136,6 @@ export function ContractCreatePage() {
             break;
           case 'CUSTOMER_INACTIVE':
             setAlert({ kind: 'customer-inactive' });
-            break;
-          case 'AREA_INACTIVE':
-            setAlert({ kind: 'area-inactive' });
             break;
           case 'SAVE_FAILED':
             setAlert({ kind: 'save-failed' });
@@ -240,7 +237,7 @@ export function ContractCreatePage() {
               <li>Khách hàng phải đang Hoạt động.</li>
               <li>Ngày kết thúc không trước ngày bắt đầu.</li>
               <li>Giá trị hợp đồng phải lớn hơn 0.</li>
-              <li>Hạng mục gắn mặt bằng phải chọn khu vực Hoạt động.</li>
+              <li>Trưởng phòng Khai thác gán khu vực cho hạng mục gắn mặt bằng.</li>
               <li>Lưu nháp không gửi hồ sơ phê duyệt.</li>
             </ul>
           </section>
@@ -330,12 +327,6 @@ function ContractAlertBanner({
       <Alert tone="danger" title="Khách hàng không thể dùng để lập hợp đồng">
         {customer ? `${customer.code} · ${customer.name}` : 'Khách hàng đã chọn'} không còn ở trạng thái Hoạt
         động. Chọn khách hàng khác để tiếp tục; hồ sơ chưa được lưu.
-      </Alert>
-    );
-  if (alert.kind === 'area-inactive')
-    return (
-      <Alert tone="danger" title="Khu vực thực hiện không còn hợp lệ">
-        Chọn lại khu vực đang Hoạt động cho các hạng mục được đánh dấu. Nội dung khác được giữ nguyên.
       </Alert>
     );
   if (alert.kind === 'forbidden')

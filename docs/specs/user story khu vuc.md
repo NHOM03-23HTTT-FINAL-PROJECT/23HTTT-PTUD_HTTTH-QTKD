@@ -422,5 +422,22 @@ Là một Trưởng phòng Khai thác, tôi muốn xem dòng thời gian nhật 
 
 **●  AC-06:** Khi dữ liệu khu vực hiện tại có sự thay đổi, toàn bộ các bản ghi nhật ký của các lần trước đó vẫn được giữ nguyên vẹn giá trị lịch sử.
 
- 
+**US-ARE-17:  Gán khu vực cho dịch vụ của hợp đồng và phụ lục**
 
+**User  Story**
+
+Là một Trưởng phòng Khai thác, tôi muốn gán khu vực thực hiện cho các dịch vụ của hợp đồng và phụ lục đang soạn, để việc bố trí mặt bằng do bộ phận nắm tình hình khai thác quyết định.
+
+**Acceptance  Criteria**
+
+**●  AC-01:** Khi Nhân viên Kinh doanh lưu hợp đồng hoặc phụ lục có dịch vụ gắn mặt bằng chưa có khu vực, hệ thống thông báo cho Trưởng phòng Khai thác và đưa hồ sơ vào danh sách chờ gán.
+
+**●  AC-02:** Danh sách chỉ hiển thị khách hàng, dịch vụ, sản lượng ước tính, thời hạn và người phụ trách; không hiển thị giá trị hợp đồng và đơn giá.
+
+**●  AC-03:** Trưởng phòng chỉ chọn được khu vực đang Hoạt động (kể cả các cấp cha) và có cung cấp dịch vụ đó. Có thể gán từng phần.
+
+**●  AC-04:** Chỉ gán cho dịch vụ chưa có khu vực, hoặc có khu vực đã tạm ngưng, của hồ sơ Nháp hoặc Yêu cầu chỉnh sửa. Khu vực đã gán và còn hoạt động được giữ nguyên.
+
+**●  AC-05:** Khi gán thành công, hệ thống ghi lịch sử hồ sơ và thông báo cho người phụ trách. Bảng giá và xác nhận của khách hàng không thay đổi.
+
+**●  AC-06:** Hồ sơ còn dịch vụ gắn mặt bằng chưa có khu vực thì chưa được trình duyệt.

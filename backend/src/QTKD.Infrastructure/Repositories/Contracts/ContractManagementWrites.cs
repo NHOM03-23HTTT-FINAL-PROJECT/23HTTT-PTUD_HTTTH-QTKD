@@ -58,6 +58,7 @@ public partial class ContractRepository
         var existingItems = await db.Set<ContractItem>().Where(i => i.ContractId == entity.ContractId).ToListAsync(ct);
         var remaining = existingItems.ToDictionary(i => (i.ServiceId, i.AreaId));
         var seen = new HashSet<(Guid ServiceId, Guid? AreaId)>();
+        var added = new List<ContractItem>();
         foreach (var item in draft.Services)
         {
             var serviceId = await Services.Where(s => s.ServiceCode == item.ServiceCode).Select(s => s.ServiceId).SingleAsync(ct);
@@ -69,6 +70,7 @@ public partial class ContractRepository
             {
                 saved = new ContractItem { ContractId = entity.ContractId, ServiceId = serviceId, AreaId = area?.AreaId };
                 db.Add(saved);
+                added.Add(saved);
             }
             saved.AreaNameSnapshot = area?.AreaName ?? "";
             saved.EstimatedQuantity = item.EstimatedQuantity;
@@ -80,6 +82,7 @@ public partial class ContractRepository
                 throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { services = "Hạng mục đang được sử dụng trong bảng giá." } });
             db.RemoveRange(remaining.Values);
         }
+        await ContractAreaRepository.NotifyPendingAsync(db, entity, added, ct);
         await SaveManagement(ct);
         return entity.ContractCode;
     }

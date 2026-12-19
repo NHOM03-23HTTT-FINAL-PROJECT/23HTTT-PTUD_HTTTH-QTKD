@@ -23,7 +23,7 @@ export function OutputAreaSourcePage() {
   const [error, setError] = useState('');
   const focus = params.get('source');
   const rows = source.result ?? [];
-  const detail = rows.find(row => row.id === focus);
+  const detail = source.pending || source.error ? undefined : rows.find(row => row.id === focus);
 
   async function receive(row: AreaSource) {
     setBusy(true);
@@ -45,13 +45,22 @@ export function OutputAreaSourcePage() {
 
   return <div className="out-page">
     <OutputHeader title={focus ? 'Chi tiết nguồn khu vực' : 'Tiếp nhận dữ liệu khu vực'} trail="Tiếp nhận dữ liệu khu vực"
-      actions={<ButtonLink to={ROUTES.outputs} variant="secondary">Về danh sách</ButtonLink>} />
+      subtitle={detail && `${detail.reference} · Phiên bản ${detail.revision}`}
+      actions={focus ? <>
+        <ButtonLink to={ROUTES.outputSources} variant="ghost">Quay lại nguồn dữ liệu</ButtonLink>
+        {detail && <>
+          <Button variant="secondary" disabled={busy} onClick={() => download(detail)}>Tải chứng từ</Button>
+          {detail.outputId && <ButtonLink to={ROUTES.outputDetail(detail.outputId)} variant="secondary">Xem sản lượng</ButtonLink>}
+          {(!detail.outputId || can('outputs.adjust')) && <Button disabled={busy}
+            onClick={() => { setError(''); setSelected(detail); }}>{detail.outputId ? 'Cập nhật phiên bản' : 'Tiếp nhận'}</Button>}
+        </>}
+      </> : <ButtonLink to={ROUTES.outputs} variant="secondary">Về danh sách</ButtonLink>} />
     {!focus && <EntryTabs sources />}
     <Panel title="Nguồn dữ liệu khu vực">
       <RequestState {...source} />
       {error && <Notice tone="danger">{error}</Notice>}
       {!source.pending && !source.error && (focus ? detail ? <>
-        <Facts values={[
+        <Facts wide values={[
           ['Mã dòng nguồn', detail.reference], ['Phiên bản', String(detail.revision)],
           ['Khách hàng', detail.customer], ['Hợp đồng', detail.contractCode],
           ['Dịch vụ', detail.service], ['Khu vực', detail.areaName],
@@ -60,13 +69,6 @@ export function OutputAreaSourcePage() {
           ['Thời điểm bàn giao', outputDate(detail.confirmedAt)],
         ]} />
         {detail.locked && <p>Kỳ đã khóa</p>}
-        <div className="out-actions">
-          <ButtonLink to={ROUTES.outputSources} variant="ghost">Quay lại nguồn dữ liệu</ButtonLink>
-          <Button variant="secondary" disabled={busy} onClick={() => download(detail)}>Tải chứng từ</Button>
-          {detail.outputId && <ButtonLink to={ROUTES.outputDetail(detail.outputId)} variant="secondary">Xem sản lượng</ButtonLink>}
-          {(!detail.outputId || can('outputs.adjust')) && <Button disabled={busy}
-            onClick={() => { setError(''); setSelected(detail); }}>{detail.outputId ? 'Cập nhật phiên bản' : 'Tiếp nhận'}</Button>}
-        </div>
       </> : <p>Dòng nguồn chưa có phiên bản mới để tiếp nhận.</p> : rows.length
         ? <AreaSourceTable rows={rows} />
         : <p>Chưa có dữ liệu đã bàn giao cần tiếp nhận trong phạm vi phụ trách.</p>)}

@@ -16,6 +16,7 @@ import type { PaymentVolumeRow, PaymentVolumeTab } from '../types/payment';
 import { VOLUME_STATUS } from '../utils/paymentFormat';
 import '../components/Payments.css';
 import '@/features/customers/pages/CustomerRecords.css';
+import '@/features/outputs/components/outputWorkspace.css';
 
 const TABS: [PaymentVolumeTab, string][] = [['pending', 'Chờ xác nhận'], ['done', 'Đã xử lý']];
 
@@ -51,12 +52,12 @@ export function VolumeQueuePage() {
     { key: 'period', header: 'Kỳ', width: 90, render: (row) => formatPeriod(row.billingPeriod) },
     { key: 'revision', header: 'Sản lượng', width: 110, render: (row) => `Phiên bản ${row.revision}` },
     {
-      key: 'requested', header: 'Kế toán gửi', width: 190,
+      key: 'requested', header: 'Kế toán gửi', width: 160,
       render: (row) => <><span>{row.requestedBy ?? '—'}</span><span className="pay-sub">{row.requestedAt ? formatDateTime(row.requestedAt) : ''}</span></>,
     },
     { key: 'status', header: 'Kết quả', width: 150, render: (row) => <StatusBadge {...VOLUME_STATUS[row.status]} /> },
     {
-      key: 'acted', header: 'Người xử lý', width: 190,
+      key: 'acted', header: 'Người xử lý', width: 160,
       render: (row) => row.actorName
         ? <><span>{row.actorName}</span><span className="pay-sub">{row.actedAt ? formatDateTime(row.actedAt) : ''}</span></>
         : '—',
@@ -73,7 +74,6 @@ export function VolumeQueuePage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Chờ xác nhận sản lượng</h1>
-          <p>Bảng thanh toán Kế toán gửi để đối chiếu sản lượng tính phí với dữ liệu vận hành.</p>
         </div>
       </div>
 
@@ -105,15 +105,16 @@ export function VolumeQueuePage() {
         </Alert>
       )}
 
-      <div className={request.pending ? 'is-busy' : undefined} aria-busy={request.pending}>
+      <section className={request.pending ? 'pay-card is-busy' : 'pay-card'} aria-busy={request.pending}>
+        {data && <div className="pay-card__header"><h2>{data.total} yêu cầu</h2></div>}
         <DataTable openRowLink paginate={false} columns={columns} rows={data?.items ?? []} rowKey={(row) => row.code}
           emptyText={request.pending ? 'Đang tải dữ liệu…' : tab === 'pending' ? 'Không có yêu cầu chờ xác nhận.' : 'Chưa có yêu cầu đã xử lý.'} />
-      </div>
       {data && data.total > 0 && (
         <Pagination page={page} total={data.total} size={pageSize} unit="yêu cầu" disabled={request.pending}
           onPageChange={(next) => update({ page: String(next) })}
           onSizeChange={(size) => update({ pageSize: String(size), page: '' })} />
       )}
+      </section>
     </div>
   );
 }

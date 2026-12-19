@@ -30,6 +30,8 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   CancellationRequest: 'Đề nghị hủy hồ sơ',
   ContractExit: 'Xử lý hủy ngang hoặc chấm dứt',
   AreaStatusChanged: 'Khu vực thay đổi trạng thái',
+  ContractAreaRequired: 'Cần gán khu vực',
+  ContractAreaAssigned: 'Đã gán khu vực',
   VolumeReconciliation: 'Xác nhận sản lượng',
   PaymentRevision: 'Yêu cầu chỉnh sửa bảng thanh toán',
 };
@@ -129,6 +131,12 @@ export function notificationTarget(
         }
       },
     };
+  }
+  if (item.recordType === 'Contract' && item.kind === 'ContractAreaRequired')
+    return user.permissions.has('areas.manage') ? { path: item.recordCode ? `${ROUTES.contractAreas}?ma=${encodeURIComponent(item.recordCode)}` : ROUTES.contractAreas } : null;
+  if (item.recordType === 'Contract' && item.kind === 'ContractAreaAssigned') {
+    if (!item.recordCode || !user.permissions.has('contracts.view')) return null;
+    return { path: item.recordCode.startsWith('PL-') ? ROUTES.appendixDetail(item.recordCode) : ROUTES.contractDetail(item.recordCode) };
   }
   if (item.recordType === 'Contract' && item.kind === 'AreaStatusChanged') {
     return user.permissions.has('contracts.view') && item.recordCode ? { path: ROUTES.contractDetail(item.recordCode) } : null;

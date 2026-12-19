@@ -1,3 +1,4 @@
+import { DateInput } from '@/components/form/DateInput';
 import { DataTable, type Column, type TableSort } from '@/components/data-table/DataTable';
 import { LIST_PAGE_SIZE, Pagination } from '@/components/data-table/Pagination';
 import { CheckboxFilter, ListFilters } from '@/components/data-table/ListFilters';
@@ -146,12 +147,12 @@ export function PriceListListPage() {
         ]} />
         <label className="price-list-date-filter">
           Ngày bắt đầu
-          <input className="price-input" type="date" value={startDate}
+          <DateInput className="price-input" type="date" value={startDate}
             onChange={event => updateFilter('ngay-bat-dau', event.target.value ? [event.target.value] : [])} />
         </label>
         <label className="price-list-date-filter">
           Ngày kết thúc
-          <input className="price-input" type="date" value={endDate}
+          <DateInput className="price-input" type="date" value={endDate}
             onChange={event => updateFilter('ngay-ket-thuc', event.target.value ? [event.target.value] : [])} />
         </label>
         <Button className="btn--icon" variant="ghost" disabled={state.kind === 'loading'} aria-label="Làm mới" title="Làm mới"

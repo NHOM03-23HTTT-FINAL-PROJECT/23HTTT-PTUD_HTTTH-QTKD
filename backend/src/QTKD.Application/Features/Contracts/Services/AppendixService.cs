@@ -82,6 +82,7 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
             RequireParentStatus(parent.Status);
             ContractRules.RequireVersion(parent.Version, request.BaseVersion);
             await NoCancellation(parent.Id, ct);
+            RequireAssignedAreas(request.Draft, []);
             var end = await effectivity.ValidateDraftAsync(parent.Id, null, request.Draft, ct);
             var code = await repository.SaveAsync(actor, parent, null, request.Draft, end, ct);
             if (drafts is not null) await drafts.DeleteAsync(actor.Id, DraftKeys.NewAppendix(parentCode), ct);
@@ -94,6 +95,7 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
         return await Write(actor, $"appendices:{code}:update", key, request, async () =>
         {
             var current = await Editable(actor, code, request.Version, ct);
+            RequireAssignedAreas(request.Draft, JsonSerializer.Deserialize<AppendixServiceChange[]>(current.Details.ServiceChanges, Web) ?? []);
             var parent = await repository.ParentAsync(actor, current.Parent.Code, false, ct) ?? throw new BusinessException("NOT_FOUND", 404);
             var end = await effectivity.ValidateDraftAsync(parent.Id, current.Document.Id, request.Draft, ct);
             await repository.SaveAsync(actor, parent, current, request.Draft, end, ct);
@@ -178,6 +180,14 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
             .Concat((await contracts.UnconfirmedPriceListsAsync(current.Document.Id, ct)).Select(c => $"Khách hàng đồng ý bảng giá {c}")).ToList();
         if (missing.Count > 0) throw new BusinessException("MISSING", 409, new { items = missing });
         return await contracts.FindSalesReviewerAsync(current.Document.Id, ct) ?? throw new BusinessException("NO_APPROVER");
+    }
+
+    /// <summary>The Operations manager assigns the area of an added service; a draft may only keep the ones already assigned.</summary>
+    private static void RequireAssignedAreas(AppendixDraft draft, IReadOnlyList<AppendixServiceChange> saved)
+    {
+        if (draft.ServiceChanges.Any(c => c.Operation == "add" && !string.IsNullOrEmpty(c.AreaCode) &&
+                !saved.Any(s => s.Operation == "add" && s.ServiceCode == c.ServiceCode && s.AreaCode == c.AreaCode)))
+            throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Khu vực của dịch vụ bổ sung do Trưởng phòng Khai thác gán." } });
     }
 
     private async Task NoCancellation(Guid id, CancellationToken ct)

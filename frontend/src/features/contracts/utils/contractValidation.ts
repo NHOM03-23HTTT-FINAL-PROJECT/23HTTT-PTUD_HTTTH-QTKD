@@ -32,12 +32,6 @@ export function validateContractDraft(draft: ContractDraft): ContractFieldErrors
   }
   if (!draft.paymentTerm.trim()) errors.paymentTerm = 'Nhập điều khoản thanh toán.';
   if (draft.services.length === 0) errors.services = 'Thêm ít nhất một hạng mục dịch vụ.';
-  const serviceAreas = Object.fromEntries(
-    draft.services
-      .filter((item) => item.requiresArea && !item.areaCode)
-      .map((item) => [item.id, 'Chọn khu vực đang Hoạt động.']),
-  );
-  if (Object.keys(serviceAreas).length > 0) errors.serviceAreas = serviceAreas;
   const serviceQuantities = Object.fromEntries(draft.services
     .filter(({ estimatedQuantity }) => estimatedQuantity != null && estimatedQuantity !== '' &&
       !/^\d{1,12}(?:[.,]\d{1,3})?$/.test(String(estimatedQuantity)))

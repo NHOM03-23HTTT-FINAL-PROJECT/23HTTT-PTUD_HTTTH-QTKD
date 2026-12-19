@@ -119,13 +119,18 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  align-items: start;
 }
 
-.pay-review-context {
+/* Cột thẻ cao bằng cột bên cạnh; thẻ cuối lấp phần còn lại. */
+.pay-stack {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+}
+
+.pay-stack > :last-child {
+  flex: 1;
 }
 .pay-facts {
   display: grid;

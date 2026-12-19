@@ -59,7 +59,19 @@ public sealed class SigningDocumentHtmlTests
         Assert.Contains("01/01/2026", html);
         Assert.Contains("1.250.000", html);
         Assert.Contains("8%", html);
-        Assert.Contains(System.Net.WebUtility.HtmlEncode("Toàn hợp đồng"), html);
+        Assert.DoesNotContain("<th>Khu vực</th>", html);
+        Assert.DoesNotContain(System.Net.WebUtility.HtmlEncode("Toàn hợp đồng"), html);
+    }
+
+    [Fact]
+    public void Older_price_lists_keep_the_area_of_their_lines()
+    {
+        var html = SigningDocumentHtml.RenderSnapshot("""
+        {"document":{"ContractCode":"HD-2026-001"},
+         "priceLists":[{"Code":"BG-000001","VersionNo":1,"Lines":[{"Service":"S","Area":"Kho A","Unit":"m2","UnitPrice":1,"TaxRate":8}]}]}
+        """);
+        Assert.Contains("<th>Khu vực</th>", html);
+        Assert.Contains("Kho A", html);
     }
 
     [Fact]

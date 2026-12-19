@@ -112,7 +112,7 @@ export function ContractInfoSections({ contract }: { contract: Contract }) {
               {item.requiresArea ? (
                 <span className="contract-detail-services__area">
                   <Icon name="map-pin" size={14} />
-                  {item.areaCode || 'Chưa chọn khu vực'}
+                  {item.areaCode || 'Chờ Trưởng phòng Khai thác gán khu vực'}
                   {item.areaCode &&
                     item.areaActive === false && (
                       <StatusBadge label="Tạm ngưng" tone="warning" />

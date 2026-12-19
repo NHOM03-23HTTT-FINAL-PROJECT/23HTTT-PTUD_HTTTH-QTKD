@@ -1,9 +1,14 @@
-import { ButtonLink } from '@/components/button/Button';
+import { Link } from 'react-router-dom';
 import { ROUTES } from '@/constants/routes';
+import '@/features/customers/pages/CustomerRecords.css';
 
 export function EntryTabs({ sources }: { sources: boolean }) {
-  return <nav className="out-actions" aria-label="Nguồn ghi nhận">
-    <ButtonLink to={ROUTES.outputCreate} variant={sources ? 'secondary' : 'primary'}>Chứng từ vận hành</ButtonLink>
-    <ButtonLink to={ROUTES.outputSources} variant={sources ? 'primary' : 'secondary'}>Dữ liệu khu vực đã xác nhận</ButtonLink>
+  const tab = (active: boolean) => ({
+    className: active ? 'profile-tabs__tab profile-tabs__tab--active' : 'profile-tabs__tab',
+    'aria-current': active ? 'page' as const : undefined,
+  });
+  return <nav className="profile-tabs" aria-label="Nguồn ghi nhận">
+    <Link to={ROUTES.outputCreate} {...tab(!sources)}>Chứng từ vận hành</Link>
+    <Link to={ROUTES.outputSources} {...tab(sources)}>Dữ liệu khu vực đã xác nhận</Link>
   </nav>;
 }

@@ -11,16 +11,12 @@ import { lineKey, PriceLineTable } from './PriceLineTable';
 
 type Load = { kind: 'loading' } | { kind: 'ok'; data: AppendixPriceOptions } | { kind: 'error'; error: unknown };
 
-const sameKey = (serviceId: string, areaId: string | null) => `${serviceId}|${areaId ?? ''}`;
-
 /** Bảng giá mới gồm các dòng giá hiện có (trừ dịch vụ bị gỡ) và dòng giá của dịch vụ phụ lục bổ sung. */
 function startingPoint(data: AppendixPriceOptions, sourceCode: string): { items: PriceContractItem[]; draft: PriceListDraft } {
   const source = data.sources.find(item => item.code === sourceCode);
-  const removed = new Set(data.removals.map(item => sameKey(item.serviceId, item.areaId)));
-  const carried = (source?.lines ?? []).filter(line => !removed.has(sameKey(line.serviceId, line.areaId)));
   const rows = [
-    ...carried.map(line => ({ ...line, price: String(line.unitPrice), tax: String(line.taxRate) })),
-    ...data.additions.map(line => ({ ...line, price: '', tax: '8' })),
+    ...(source?.lines ?? []).map(line => ({ ...line, price: String(line.unitPrice), tax: String(line.taxRate) })),
+    ...(source?.additions ?? []).map(line => ({ ...line, areaId: null, areaName: null, price: '', tax: '8' })),
   ];
   const items = rows.map(row => ({
     itemId: '', serviceId: row.serviceId, serviceCode: row.unit, serviceName: row.serviceName, defaultUnit: row.unit,

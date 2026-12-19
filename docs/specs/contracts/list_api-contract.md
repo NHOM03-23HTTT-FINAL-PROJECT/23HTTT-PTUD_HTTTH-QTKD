@@ -35,7 +35,7 @@ Trạng thái 03/11/2026:
 | Method | Endpoint | SYS UC | Hàm FE | Ghi chú |
 |---|---|---|---|---|
 | GET | `/contracts/form-options` | CTR-01/03 | `contractsApi.getFormOptions` | Khách hàng Active, khu vực Active, mẫu, dịch vụ, loại hợp đồng |
-| POST | `/contracts` | CTR-01 | `contractsApi.create` | Idempotency-Key; `{draft}`; chỉ lưu Nháp, chưa khởi tạo quy trình; lỗi `CUSTOMER_INACTIVE` / `AREA_INACTIVE` |
+| POST | `/contracts` | CTR-01 | `contractsApi.create` | Idempotency-Key; `{draft}`; chỉ lưu Nháp, chưa khởi tạo quy trình; `areaCode` để trống vì Trưởng phòng Khai thác gán khu vực, gửi khu vực trả 422 `VALIDATION` (`serviceAreas`); lỗi `CUSTOMER_INACTIVE` |
 | PUT | `/contracts/{code}/attachments` | CTR-01/03 | `contractsApi.setAttachments` | FE đang gửi cả danh sách. Upload thật cần `POST` multipart và `DELETE …/attachments/{id}`; chỗ lưu trữ chưa chốt |
 | GET | `/contracts?keyword&status&areaCode&contractType&page&size&view=all\|tracking` | CTR-02 (tracking → CTR-11 A10) | `contractsApi.list` | Trả kèm `scope` = `own \| department \| granted \| assigned` |
 | GET | `/contracts/filter-options` | CTR-02 | `contractsApi.getListFilterOptions` | Khu vực, loại hợp đồng, phòng ban phối hợp |
@@ -44,6 +44,15 @@ Trạng thái 03/11/2026:
 | GET | `/contracts/{code}/submit-check` | CTR-04 b3–5 | `contractsApi.checkSubmit` | → `{salesReviewer, resubmit}`; lỗi `NOT_OWNER` / `STATUS` / `MISSING` (kèm `items`) / `AREA_INACTIVE` (kèm `items`) / `NO_APPROVER` |
 | POST | `/contracts/{code}/submit` | CTR-04 | `contractsApi.submit` | Idempotency-Key → `{contract, replayed}`; tạo lượt duyệt 3 bước: Rà soát kinh doanh giao Trưởng phòng KD (`department.manager_id` của phòng sở hữu), Rà soát pháp lý và Phê duyệt chờ phân công; submit lặp không tạo lượt trùng; cần `X-QTKD-CSRF: 1` và `Origin` hợp lệ, sai trả 403 `CSRF_REJECTED` |
 | POST | `/contracts/{code}/cancel` | CTR-05 | `contractsApi.cancel` | `{reason}`; chỉ người phụ trách, chỉ hồ sơ Nháp |
+
+### Gán khu vực cho hợp đồng và phụ lục (US-ARE-17)
+
+Quyền `areas.manage`, là Trưởng phòng Khai thác quản lý phòng ban của mình.
+
+| Method | Endpoint | Ghi chú |
+|---|---|---|
+| GET | `/contract-areas` | `items`: hồ sơ Nháp hoặc Yêu cầu chỉnh sửa có dịch vụ gắn mặt bằng chưa có khu vực hoặc khu vực đã tạm ngưng; `areas`: khu vực Hoạt động có cung cấp từng dịch vụ. Không trả giá trị hợp đồng và đơn giá. |
+| PUT | `/contract-areas/{code}` | CSRF; `{baseVersion, assignments: [{itemId, areaCode}]}` → 204, tăng phiên bản hồ sơ, ghi `CONTRACT_AREAS_ASSIGNED` và báo người phụ trách. Lỗi `STATUS` / `CONFLICT` / `CANCELLATION_PENDING` / `AREA_ALREADY_ASSIGNED` / `AREA_INACTIVE` / `AREA_SERVICE_UNAVAILABLE` / `AREA_DUPLICATE` / `SERVICE_CHANGE_CONFLICT`. |
 
 SYS-CTR-11 (tiến độ, lịch sử phê duyệt) hiện dùng chung `GET /contracts/{code}`. Nếu muốn tách quyền xem lịch sử, có thể thêm `GET /contracts/{code}/approval-history`.
 

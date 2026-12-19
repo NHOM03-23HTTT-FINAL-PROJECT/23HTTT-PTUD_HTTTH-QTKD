@@ -61,15 +61,17 @@ internal static class PriceResponsePage
         static string E(string? v) => WebUtility.HtmlEncode(v ?? "");
         var vi = CultureInfo.GetCultureInfo("vi-VN");
         var p = view.List;
+        // Only price lists made before prices became per service still name areas.
+        var byArea = p.Lines.Any(l => l.AreaName != null);
         var rows = string.Concat(p.Lines.Select(l =>
-            $"<tr><td>{E(l.ServiceName)}</td><td>{E(l.AreaName ?? "Toàn hợp đồng")}</td><td>{E(l.Unit)}</td><td>{l.UnitPrice.ToString("#,##0.##", vi)} ₫</td><td>{l.TaxRate.ToString("0.##", vi)}%</td></tr>"));
+            $"<tr><td>{E(l.ServiceName)}</td>{(byArea ? $"<td>{E(l.AreaName ?? "Toàn hợp đồng")}</td>" : "")}<td>{E(l.Unit)}</td><td>{l.UnitPrice.ToString("#,##0.##", vi)} ₫</td><td>{l.TaxRate.ToString("0.##", vi)}%</td></tr>"));
         var answer = view.Result != null
             ? $"<h2>Đã ghi nhận: {(view.Result == "Agreed" ? "Đồng ý" : "Không đồng ý")}</h2>{(view.Reason == null ? "" : $"<p>Lý do: {E(view.Reason)}</p>")}"
             : Answer("X-QTKD-Price", "Xác nhận đồng ý bảng giá này?");
         return Shell($"Bảng giá {E(p.Code)}", $"""
             <h1>Bảng giá {E(p.Code)}</h1>
             <p>{E(p.CustomerName)} · Hợp đồng {E(p.ContractCode)} · Hiệu lực {p.EffectiveFrom:dd/MM/yyyy} – {p.EffectiveTo:dd/MM/yyyy}</p>
-            <div class="wrap"><table><thead><tr><th>Dịch vụ</th><th>Khu vực</th><th>Đơn vị</th><th>Đơn giá</th><th>Thuế</th></tr></thead><tbody>{rows}</tbody></table></div>
+            <div class="wrap"><table><thead><tr><th>Dịch vụ</th>{(byArea ? "<th>Khu vực</th>" : "")}<th>Đơn vị</th><th>Đơn giá</th><th>Thuế</th></tr></thead><tbody>{rows}</tbody></table></div>
             {answer}
             """);
     }

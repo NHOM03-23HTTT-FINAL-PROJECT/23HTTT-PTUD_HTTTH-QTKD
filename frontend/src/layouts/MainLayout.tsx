@@ -25,7 +25,8 @@ export function MainLayout() {
   const dashboard = pathname === ROUTES.dashboard;
   const financeWorkspace = /^\/bang-thanh-toan(\/|$)/.test(pathname)
     || (workspace === 'ke-toan' && /^\/san-luong(\/|$)/.test(pathname));
-  const neutralTheme = dashboard || financeWorkspace || areaWorkspace || customerWorkspace || /^\/(hop-dong|phu-luc|de-xuat-gia-han|phe-duyet|bang-gia)(\/|$)/.test(pathname);
+  const outputWorkspace = workspace !== 'ke-toan' && /^\/san-luong(\/|$)/.test(pathname);
+  const neutralTheme = dashboard || financeWorkspace || outputWorkspace || areaWorkspace || customerWorkspace || /^\/(hop-dong|phu-luc|de-xuat-gia-han|phe-duyet|bang-gia)(\/|$)/.test(pathname);
 
   return (
     <SessionProvider user={user}>
@@ -35,7 +36,7 @@ export function MainLayout() {
         <div className="app-shell__body">
           <Sidebar user={user} menuOpen={menuOpen} closeMenu={closeMenu} />
           {menuOpen && <button className="app-shell__nav-backdrop" type="button" onClick={closeMenu} aria-label="Đóng điều hướng" tabIndex={-1} />}
-          <main className={['app-shell__workspace', dashboard && 'dashboard-workspace', financeWorkspace && 'finance-workspace', areaWorkspace && 'area-workspace', customerWorkspace && 'customer-workspace'].filter(Boolean).join(' ')}>
+          <main className={['app-shell__workspace', dashboard && 'dashboard-workspace', financeWorkspace && 'finance-workspace', areaWorkspace && 'area-workspace', customerWorkspace && 'customer-workspace', outputWorkspace && 'output-workspace'].filter(Boolean).join(' ')}>
             <Outlet />
           </main>
         </div>
@@ -189,6 +190,7 @@ function SidebarLink({
   const outputHistory = pathname.endsWith('/lich-su');
   const outputEdit = pathname.endsWith('/dieu-chinh');
   const relatedOutputPath = !outputRecord ? undefined
+    : pathname === ROUTES.volumeQueue || pathname.startsWith(`${ROUTES.volumeQueue}/`) ? ROUTES.volumeQueue
     : outputRequest ? outputAccess === 'manager' ? ROUTES.outputReviewQueue : ROUTES.outputUnlocks
     : outputHistory ? ROUTES.outputs
     : outputAccess === 'staff' && outputEdit ? ROUTES.outputCreate
@@ -202,7 +204,7 @@ function SidebarLink({
   const isPaymentDetail = item.path === ROUTES.payments
     && pathname.startsWith(ROUTES.payments + '/')
     && ![ROUTES.paymentApprovals, ROUTES.paymentCancellations, ROUTES.paymentCancellationRequests,
-      ROUTES.paymentChangeRequests, ROUTES.paymentRevisionRequests].some(path => pathname === path || pathname.startsWith(path + '/'));
+      ROUTES.paymentRevisionRequests].some(path => pathname === path || pathname.startsWith(path + '/'));
   const isAccountingCancellation = item.path === ROUTES.payments && pathname.startsWith(ROUTES.paymentCancellations + '/');
 
   return (

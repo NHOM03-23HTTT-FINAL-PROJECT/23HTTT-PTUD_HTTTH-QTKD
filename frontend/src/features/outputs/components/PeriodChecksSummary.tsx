@@ -27,8 +27,8 @@ export function PeriodChecksSummary({ detail, canViewSources, canReconcileArea, 
           <tr>
             <th>Loại dịch vụ</th>
             <th>Khu vực</th>
-            <th>Số bản ghi</th>
-            <th>Số lượng</th>
+            <th className="out-number">Số bản ghi</th>
+            <th className="out-number">Số lượng</th>
             <th>Đơn vị tính</th>
             {hasMultipleGroups && <th>Thao tác</th>}
           </tr>
@@ -38,8 +38,8 @@ export function PeriodChecksSummary({ detail, canViewSources, canReconcileArea, 
             <tr key={`${item.serviceId}:${item.areaId}:${item.areaName}:${item.unit}`}>
               <td>{item.service}</td>
               <td>{item.areaName ?? '—'}</td>
-              <td>{item.count}</td>
-              <td>{outputQuantity(item.quantity, null)}</td>
+              <td className="out-number">{item.count}</td>
+              <td className="out-number">{outputQuantity(item.quantity, null)}</td>
               <td>{item.unit}</td>
               {hasMultipleGroups && (
                 <td>

@@ -20,11 +20,12 @@ const options = {
 const add = (serviceCode, areaCode) => ({ serviceCode, areaCode, operation: 'add' });
 const remove = (serviceCode, areaCode) => ({ serviceCode, areaCode, operation: 'remove' });
 
-test('add permits the same service at a different area and filters exact baseline/draft pairs', () => {
-  const rows = [add('S1', null), add('S2', 'A2')];
+test('add offers services without an area and keeps an area that was already assigned', () => {
+  const rows = [add('S1', null), add('S2', null)];
   const choices = getAppendixServiceChoices(0, rows, baseline, options);
-  assert(choices.services.some(item => item.value === 'S1'));
-  assert.deepEqual(choices.areas.map(item => item.value), ['A2']);
+  assert.deepEqual(choices.services.map(item => item.value), ['S1']);
+  assert.deepEqual(choices.areas, []);
+  assert.equal(validateAppendixServiceChanges([add('S1', null)], baseline, options), undefined);
   assert.equal(validateAppendixServiceChanges([add('S1', 'A2')], baseline, options), undefined);
   assert.match(validateAppendixServiceChanges([add('S1', 'A1')], baseline, options), /đã có/);
   assert.match(validateAppendixServiceChanges([add('S1', 'A2'), add('S1', 'A2')], baseline, options), /Không lặp/);
@@ -39,13 +40,9 @@ test('remove uses exact baseline pairs, including historical services absent fro
   assert.match(validateAppendixServiceChanges([remove('S1', 'A2')], baseline, options), /chỉ được loại bỏ/);
 });
 
-test('optional-area service supports both null and mapped areas', () => {
-  const choices = getAppendixServiceChoices(0, [add('S2', null)], baseline, options);
-  assert.equal(choices.allowNoArea, true);
-  assert.equal(choices.areas[0].value, 'A2');
+test('a service outside the catalogue cannot be added', () => {
   assert.equal(validateAppendixServiceChanges([add('S2', null)], baseline, options), undefined);
-  assert.equal(validateAppendixServiceChanges([add('S2', 'A2')], baseline, options), undefined);
-  assert.match(validateAppendixServiceChanges([add('S1', null)], baseline, options), /được phép bổ sung/);
+  assert.match(validateAppendixServiceChanges([add('OLD', null)], baseline, options), /được phép bổ sung/);
   assert.match(validateAppendixServiceChanges([], null, options), /Chưa tải được/);
 });
 

@@ -27,6 +27,8 @@ const ERRORS: Record<string, string> = {
   APPENDIX_DATES_OUTSIDE_CONTRACT: 'Thời gian áp dụng phụ lục nằm ngoài thời hạn hợp đồng và phần gia hạn.',
   SERVICE_CHANGE_CONFLICT: 'Thay đổi dịch vụ/khu vực không phù hợp với hợp đồng gốc hoặc phụ lục khác trong thời gian áp dụng.',
   APPENDIX_HAS_DEPENDENTS: 'Có phụ lục khác phụ thuộc vào nội dung này. Chưa thể chỉnh sửa hoặc hủy.', AREA_INACTIVE: 'Khu vực hoặc khu vực cha đã tạm ngưng. Hãy kiểm tra lại lựa chọn.',
+  AREA_ALREADY_ASSIGNED: 'Dịch vụ đã được gán khu vực. Hãy tải lại danh sách.', AREA_SERVICE_UNAVAILABLE: 'Khu vực đã chọn không còn cung cấp dịch vụ này.',
+  AREA_DUPLICATE: 'Hồ sơ đã có dịch vụ này tại khu vực đã chọn. Hãy chọn khu vực khác.',
   VALIDATION: 'Vui lòng kiểm tra các trường thông tin và bổ sung dữ liệu hợp lệ.', INVALID_FILE: 'Tệp không hợp lệ. Chọn định dạng được hỗ trợ và dung lượng không quá 20 MB.',
   FILE_UNAVAILABLE: 'Không thể tải tệp. Tệp có thể chưa sẵn sàng hoặc đã bị gỡ.', SIGNING_ALREADY_EXISTS: 'Hồ sơ đã có phiên ký. Hãy mở quá trình ký kết để tiếp tục theo dõi.',
   SIGNING_REQUIRES_APPROVED: 'Chỉ hồ sơ đã được phê duyệt mới có thể gửi ký.', SIGNING_CLOSED: 'Phiên ký đã kết thúc và không thể xử lý tiếp.',

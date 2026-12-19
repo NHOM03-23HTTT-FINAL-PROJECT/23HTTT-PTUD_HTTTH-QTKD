@@ -62,19 +62,21 @@ public static class PriceDocx
 
         // Lines
         body.Append(Text("I. BẢNG ĐƠN GIÁ", bold: true, size: 23, before: 280, after: 100));
-        int[] w = [560, 2700, 1700, 1000, 1500, 700, 1478];
+        // Only price lists made before prices became per service still name areas.
+        var byArea = p.Lines.Any(l => l.AreaName != null);
+        int[] w = byArea ? [560, 2700, 1700, 1000, 1500, 700, 1478] : [560, 4400, 0, 1000, 1500, 700, 1478];
         string Head(int i, string t, string align = "left") => Cell(w[i], Text(t, bold: true, size: 19, align: align, color: "FFFFFF", after: 0), "1E3A8A");
-        var rows = new List<string> { Row(Head(0, "STT", "center"), Head(1, "Loại dịch vụ"), Head(2, "Khu vực"), Head(3, "ĐVT"), Head(4, "Đơn giá (₫)", "right"), Head(5, "VAT", "right"), Head(6, "Sau thuế (₫)", "right")) };
+        var rows = new List<string> { Row(Head(0, "STT", "center"), Head(1, "Loại dịch vụ"), byArea ? Head(2, "Khu vực") : "", Head(3, "ĐVT"), Head(4, "Đơn giá (₫)", "right"), Head(5, "VAT", "right"), Head(6, "Sau thuế (₫)", "right")) };
         for (var i = 0; i < p.Lines.Count; i++)
         {
             var l = p.Lines[i];
             var fill = i % 2 == 1 ? "F8FAFC" : null;
             string C(int c, string t, string align = "left") => Cell(w[c], Text(t, size: 19, align: align, after: 0), fill);
-            rows.Add(Row(C(0, (i + 1).ToString(), "center"), C(1, l.ServiceName), C(2, l.AreaName ?? "—"), C(3, l.Unit),
+            rows.Add(Row(C(0, (i + 1).ToString(), "center"), C(1, l.ServiceName), byArea ? C(2, l.AreaName ?? "—") : "", C(3, l.Unit),
                 C(4, l.UnitPrice.ToString("#,##0.##", Vi), "right"), C(5, $"{l.TaxRate:0.##}%", "right"),
                 C(6, decimal.Round(l.UnitPrice * (1 + l.TaxRate / 100m), 2).ToString("#,##0.##", Vi), "right")));
         }
-        body.Append(Table(w, rows));
+        body.Append(Table(w.Where(width => width > 0).ToArray(), rows));
 
         // Terms
         body.Append(Text("II. ĐIỀU KHOẢN ÁP DỤNG", bold: true, size: 23, before: 280, after: 100));

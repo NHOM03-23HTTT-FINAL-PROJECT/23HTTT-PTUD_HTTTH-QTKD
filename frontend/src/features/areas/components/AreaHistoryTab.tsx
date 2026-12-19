@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
+import { DateInput } from '@/components/form/DateInput';
 import { Button } from '@/components/button/Button';
 import { Pagination } from '@/components/data-table/Pagination';
 import { Alert } from '@/components/feedback/Alert';
@@ -122,12 +123,12 @@ export function AreaHistoryTab({ area }: { area: Area }) {
       <div className="area-report-filter">
         <label className="area-field">
           <span>Từ ngày</span>
-          <input className="price-input" type="date" value={query.from} aria-invalid={!!dateError} onChange={(e) => apply({ hfrom: e.target.value })} />
+          <DateInput className="price-input" type="date" value={query.from} aria-invalid={!!dateError} onChange={(e) => apply({ hfrom: e.target.value })} />
           {dateError && <small className="area-inline-error" role="alert">{dateError}</small>}
         </label>
         <label className="area-field">
           <span>Đến ngày</span>
-          <input className="price-input" type="date" value={query.to} onChange={(e) => apply({ hto: e.target.value })} />
+          <DateInput className="price-input" type="date" value={query.to} onChange={(e) => apply({ hto: e.target.value })} />
         </label>
         <label className="area-field">
           <span>Người thực hiện</span>

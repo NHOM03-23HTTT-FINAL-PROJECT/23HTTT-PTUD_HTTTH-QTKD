@@ -148,6 +148,7 @@ builder.Services.AddScoped<ContractService>();
 builder.Services.AddScoped<QTKD.Application.Features.Contracts.Renewals.ContractRenewalService>();
 builder.Services.AddScoped<ContractWithdrawalService>();
 builder.Services.AddScoped<AppendixService>();
+builder.Services.AddScoped<ContractAreaService>();
 builder.Services.AddScoped<QTKD.Application.Features.ContractExits.ContractExitService>();
 builder.Services.AddScoped<QTKD.Application.Features.Drafts.DocumentDraftService>();
 builder.Services.AddScoped<QTKD.Application.Features.Drafts.IDraftScope, ContractDraftScope>();

@@ -56,11 +56,11 @@ public sealed class PriceLookupService(IPriceLookupRepository repo)
         var to = filter.To ?? from;
         if (to.DayNumber - from.DayNumber > 366) throw new BusinessException("PRICE_LOOKUP_PERIOD_TOO_LONG", 422);
         var data = await repo.Coverage(actor, filter, from, to, ct);
-        var byScope = data.Prices.ToLookup(p => p.Scope);
+        var byService = data.Prices.ToLookup(p => (p.Scope.ContractId, p.Scope.ServiceId));
         var result = new List<PriceCoverage>();
         foreach (var scope in data.Scopes)
         {
-            var candidates = byScope[scope].ToArray();
+            var candidates = byService[(scope.ContractId, scope.ServiceId)].Where(p => p.Scope.AreaId == null || p.Scope.AreaId == scope.AreaId).ToArray();
             var boundaries = candidates.SelectMany(p => new[]
                     { Math.Max(from.DayNumber, p.From.DayNumber), Math.Min(to.DayNumber, p.To.DayNumber) + 1 })
                 .Append(from.DayNumber).Append(to.DayNumber + 1).Distinct().Order().ToArray();
@@ -70,6 +70,7 @@ public sealed class PriceLookupService(IPriceLookupRepository repo)
                 var end = DateOnly.FromDayNumber(boundaries[i] - 1);
                 var prices = candidates.Where(p => p.From <= start && p.To >= end)
                     .OrderBy(p => p.Code, StringComparer.Ordinal).ThenBy(p => p.Version).ToArray();
+                if (prices.Any(p => p.Scope.AreaId == scope.AreaId)) prices = prices.Where(p => p.Scope.AreaId == scope.AreaId).ToArray();
                 result.Add(new(scope, start, end, prices.Length switch { 0 => "Gap", 1 => "Applied", _ => "Overlap" }, prices));
             }
         }

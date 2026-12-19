@@ -254,8 +254,9 @@ public sealed class ContractExitBasisRepository(QtkdDbContext db, AppendixEffect
         foreach (var line in allLines)
         {
             var date = BusinessDate(line.PerformedAt!.Value);
-            var matches = prices.Where(p => p.ServiceId == line.ServiceId && p.AreaId == line.AreaId && p.Unit == line.Unit &&
-                p.From <= date && date <= p.To).Take(2).ToArray();
+            // A line for the exact area wins over the line that prices the service everywhere.
+            var matches = prices.Where(p => p.ServiceId == line.ServiceId && (p.AreaId == null || p.AreaId == line.AreaId) && p.Unit == line.Unit &&
+                p.From <= date && date <= p.To).GroupBy(p => p.AreaId == line.AreaId).OrderByDescending(g => g.Key).FirstOrDefault()?.Take(2).ToArray() ?? [];
             var billedLines = billed.Where(b => b.VolumeLineId == line.Id).ToArray();
             var alreadyBilled = billedLines.Length > 0;
             if (billedLines.Length > 1 || billedLines.Any(b => b.Quantity != line.Quantity))

@@ -98,11 +98,11 @@ Acceptance Criteria
 
 * AC-01: Nhân viên có thể lựa chọn khách hàng đã tồn tại trong danh mục và sử dụng thông tin khách hàng để lập hợp đồng.  
 * AC-02: Nhân viên có thể nhập loại hợp đồng, phạm vi dịch vụ, thời gian hiệu lực, giá trị, điều khoản thanh toán và các thông tin cần thiết.  
-* **AC-02a**: Với mỗi hạng mục dịch vụ, nhân viên chọn khu vực thực hiện từ danh mục. Danh sách chỉ hiện khu vực Hoạt động. Hạng mục gắn mặt bằng bắt buộc phải có khu vực.   
+* **AC-02a**: Nhân viên không chọn khu vực thực hiện. Hạng mục gắn mặt bằng được lưu ở tình trạng chờ gán khu vực; Trưởng phòng Khai thác nhận thông báo và gán khu vực (US-ARE-17). Khu vực đã gán trước đó được giữ nguyên.   
 * AC-03: Nhân viên có thể lựa chọn mẫu hợp đồng phù hợp hoặc lập dự thảo mới.  
 * AC-04: Nhân viên có thể đính kèm các tài liệu liên quan.  
 * AC-05: Khi thông tin hợp lệ và nhân viên thực hiện lưu, hệ thống tạo hồ sơ ở trạng thái Draft và ghi nhận nhân viên tạo là người phụ trách.  
-* AC-06: Khi thiếu thông tin bắt buộc, hệ thống không cho phép hoàn tất thao tác lưu, báo rõ hạng mục nào còn thiếu khu vực và chỉ rõ các thông tin cần bổ sung.
+* AC-06: Khi thiếu thông tin bắt buộc, hệ thống không cho phép hoàn tất thao tác lưu và chỉ rõ các thông tin cần bổ sung. Hạng mục chưa được gán khu vực vẫn lưu được.
 
 ### **US-CTR-02 \- Xem danh sách và thông tin hợp đồng theo quyền hạn (sprint 1\)** {#us-ctr-02---xem-danh-sách-và-thông-tin-hợp-đồng-theo-quyền-hạn-(sprint-1)}
 
@@ -130,7 +130,7 @@ Acceptance Criteria
 * **AC-03:** Hồ sơ đang Đã trình không được chỉnh sửa trực tiếp.  
 * AC-04: Hồ sơ đã được chỉnh sửa theo yêu cầu của cấp duyệt phải được trình lại từ Trưởng phòng Kinh doanh theo quy trình phê duyệt.  
 * AC-05: Hệ thống ghi nhận người trình và thời điểm trình duyệt.  
-* **AC-06**: Hệ thống chặn trình duyệt nếu có hạng mục dùng khu vực đã chuyển Tạm ngưng sau khi lưu dự thảo, và chỉ rõ các hạng mục cần đổi khu vực.
+* **AC-06**: Hệ thống chặn trình duyệt nếu có hạng mục gắn mặt bằng chưa được gán khu vực, hoặc dùng khu vực đã chuyển Tạm ngưng, và chỉ rõ các hạng mục cần Trưởng phòng Khai thác gán khu vực.
 
 ### **US-CTR-04 \- Rà soát hợp đồng ở cấp Trưởng phòng Kinh doanh (sprint 1\)** {#us-ctr-04---rà-soát-hợp-đồng-ở-cấp-trưởng-phòng-kinh-doanh-(sprint-1)}
 
@@ -211,7 +211,7 @@ Acceptance Criteria
 * AC-04: Nhân viên có thể đính kèm tài liệu làm căn cứ lập phụ lục.  
 * AC-05: Hệ thống không tự động kiểm tra, cảnh báo hay ngăn tạo phụ lục vì trùng loại điều chỉnh, nội dung văn bản hoặc thời gian áp dụng chồng lấn với phụ lục khác; việc đánh giá xung đột thuộc trách nhiệm rà soát thủ công của Phòng Pháp chế.  
 * AC-06: Khi lưu thành công, phụ lục được tạo ở trạng thái draft, gắn với hợp đồng gốc và ghi nhận người phụ trách  
-* AC-07: Phụ lục có thể thay đổi hoặc bổ sung khu vực thực hiện. Khu vực mới phải đang Hoạt động.  
+* AC-07: Phụ lục có thể loại bỏ dịch vụ tại khu vực đang áp dụng hoặc bổ sung dịch vụ. Nhân viên không chọn khu vực cho dịch vụ bổ sung; Trưởng phòng Khai thác gán khu vực đang Hoạt động trước khi phụ lục được trình duyệt (US-ARE-17).  
 * Quy tắc nghiệp vụ \- Kiểm soát xung đột nội dung phụ lục  
 * \- Doanh nghiệp được lập nhiều phụ lục cho cùng một hợp đồng, kể cả khi trùng loại điều chỉnh hoặc chồng lấn thời gian áp dụng.  
 * \- Hệ thống chỉ kiểm tra dữ liệu bắt buộc, quyền và trạng thái hồ sơ; không tự xác định hoặc chặn xung đột nội dung giữa các phụ lục.  

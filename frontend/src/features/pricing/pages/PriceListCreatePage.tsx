@@ -132,8 +132,10 @@ export function PriceListCreatePage({ embedded }: { embedded?: EmbeddedPriceForm
     if (!ready || ready.contract.code !== contractCode) return;
     const restored = saved?.contractCode === contractCode ? saved.draft : EMPTY_PRICE_LIST_DRAFT;
     pendingRestore.current = null;
-    const lines = ready.items.map(item => restored.lines.find(line =>
-      line.serviceId === item.serviceId && line.areaId === (item.areaId ?? '')) ?? newLine(item));
+    const lines = ready.items.map(item => {
+      const line = restored.lines.find(saved => saved.serviceId === item.serviceId);
+      return line ? { ...line, areaId: '' } : newLine(item);
+    });
     setDraft({ ...restored, lines });
   }, [ready, contractCode, restoreVersion]);
   const fieldErrors = priceListFieldErrors(saveError);
@@ -228,7 +230,7 @@ export function PriceListCreatePage({ embedded }: { embedded?: EmbeddedPriceForm
                 </ContractSection>
 
                 <ContractSection step={3} title="Chi tiết bảng giá">
-                  <p className="price-section__hint">Dịch vụ và khu vực được lấy tự động từ hợp đồng.</p>
+                  <p className="price-section__hint">Dịch vụ được lấy tự động từ hợp đồng; mỗi dịch vụ có một đơn giá áp dụng tại mọi khu vực thực hiện.</p>
                   <PriceLineTable fixedScope items={ready.items} lines={draft.lines} errors={fieldErrors} onChange={(lines) => setDraft({ ...draft, lines })} />
                   <ExistingPriceLists lists={ready.existingPriceLists}
                     highlight={conflicts.length ? { codes: conflicts.map((c) => c.priceListCode), tone: 'danger' } : existing ? { codes: [existing], tone: 'warning' } : undefined} />

@@ -118,6 +118,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
     {
       title: 'QUẢN LÝ KHU VỰC',
       items: [
+        { label: 'Gán khu vực cho hợp đồng', path: ROUTES.contractAreas, icon: 'map-pin', permission: 'areas.manage', module: 'Khu vực (ARE)' },
         { label: 'Đổi khu vực cha', path: '/khu-vuc/doi-khu-vuc-cha', icon: 'edit', permission: 'areas.manage', module: 'Khu vực (ARE)' },
         { label: 'Phân công nhân sự', path: '/khu-vuc/phan-cong-nhan-su', icon: 'users', permission: 'areas.manage', module: 'Khu vực (ARE)' },
       ],
