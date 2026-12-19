@@ -54,6 +54,9 @@ public sealed partial class CustomerRepository
             .SetProperty(c => c.CustomerUpdatedAt, now).SetProperty(c => c.FlowRevision, c => c.FlowRevision + 1), ct);
     }
 
+    public Task<bool> TaxCodeExists(string taxCode, CancellationToken ct) =>
+        db.Set<Customer>().AnyAsync(c => c.TaxCode == taxCode, ct);
+
     public async Task ChangeTax(Guid customer, string taxCode, CancellationToken ct)
     {
         var now = await Now(ct);

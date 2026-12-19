@@ -1,7 +1,7 @@
 using System.Net;
-using System.Net.Mail;
 using System.Text;
 using System.Text.Json;
+using QTKD.Application.Common;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Application.Features.Signatures;
 using QTKD.Application.Features.Contracts;
@@ -168,7 +168,7 @@ public sealed partial class PriceConfirmationService(IPriceListRepository reposi
         {
             recipient = (request.Recipient ?? "").Trim();
             if (recipient.Length == 0) errors["recipient"] = "Nhập người nhận.";
-            else if (!IsEmail(recipient)) errors["recipient"] = "Địa chỉ email người nhận không hợp lệ.";
+            else if (!EmailRules.IsValid(recipient)) errors["recipient"] = "Địa chỉ email người nhận không hợp lệ.";
             subject = (request.Subject ?? "").Trim();
             if (subject.Length == 0) errors["subject"] = "Nhập tiêu đề email.";
             else if (subject.Length > 200) errors["subject"] = "Tiêu đề tối đa 200 ký tự.";
@@ -244,9 +244,6 @@ public sealed partial class PriceConfirmationService(IPriceListRepository reposi
             </div>
             """;
     }
-
-    private static bool IsEmail(string value) =>
-        value.Length <= 254 && MailAddress.TryCreate(value, out var a) && a.Address == value && value.Contains('@') && value.Split('@')[1].Contains('.');
 
     private static string FileName(PriceListView p, string format) => $"{p.Code}_v{p.Version}.{(format.Length == 0 ? "pdf" : format)}";
 

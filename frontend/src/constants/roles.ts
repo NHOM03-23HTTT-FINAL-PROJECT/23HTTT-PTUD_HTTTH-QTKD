@@ -103,6 +103,7 @@ export const ROLES: Record<RoleCode, Role> = {
     permissions: [
       'customers.view',
       'customers.update',
+      'customers.change-tax',
       'customers.change-status',
       'prices.view',
       'prices.manage',

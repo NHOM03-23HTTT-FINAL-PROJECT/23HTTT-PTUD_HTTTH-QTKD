@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { InputField } from '@/components/form/InputField';
 import { Icon } from '@/components/icon/Icon';
 import { ApiError } from '@/features/contracts/api/contractHttp';
+import { focusFirstError } from '@/hooks/useTouched';
 import { todayIso } from '@/utils/format';
 import '@/features/pricing/pages/PriceList.css';
 import type { ConfirmationChannel, ErrorView } from './customerConfirmation';
@@ -47,6 +48,8 @@ export function SendToCustomerDialog(props: Props) {
   const [date, setDate] = useState(handover?.date ?? todayIso());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // Các ô bị khóa trong lúc gửi nên chỉ đưa con trỏ về ô lỗi sau khi gửi xong.
+  useEffect(() => { if (!busy && error != null) focusFirstError(); }, [busy, error]);
   const view = error == null ? null : describeError(error);
   const fields = view?.fields ?? {};
   const unknown = view !== null && !Object.keys(fields).length;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type FormEvent } from 'react';
 import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
@@ -9,6 +9,8 @@ import { ROLES } from '@/constants/roles';
 import { PasswordPolicy } from '@/features/auth/components/PasswordRules';
 import { meetsPolicy } from '@/features/auth/utils/passwordPolicy';
 import { adminDashboardApi, type AdminDepartment, type AdminUser } from '@/features/dashboard/api/adminDashboardApi';
+import { focusFirstError, leftField, useTouched } from '@/hooks/useTouched';
+import { EMAIL_MESSAGE, isEmail } from '@/utils/contactRules';
 import { formatDateTime } from '@/utils/format';
 import { ApiError } from '@/lib/http/client';
 import { usersApi, type UserStatusChange } from '../api/usersApi';
@@ -53,9 +55,10 @@ function LoadError({ text, onRetry }: { text: string; onRetry: () => void }) {
   );
 }
 
-function DepartmentRoleFields({ departments, departmentId, role, errors, onChange }: {
+function DepartmentRoleFields({ departments, departmentId, role, errors, onChange, onLeave }: {
   departments: AdminDepartment[]; departmentId: string; role: string; errors: { department?: string; role?: string };
   onChange: (departmentId: string, role: string) => void;
+  onLeave: (field: 'departmentId' | 'role') => void;
 }) {
   const code = departments.find((item) => item.departmentId === departmentId)?.code;
   const roles = Object.values(ROLES).filter((item) => item.department === code);
@@ -64,10 +67,10 @@ function DepartmentRoleFields({ departments, departmentId, role, errors, onChang
     <>
       <SelectField label="Phòng ban" required placeholder="Chọn phòng ban" value={departmentId} error={errors.department}
         options={departments.map((item) => ({ value: item.departmentId, label: departmentName(item.code) }))}
-        onChange={(value) => onChange(value, '')} />
+        onChange={(value) => onChange(value, '')} onBlur={(event) => { if (leftField(event)) onLeave('departmentId'); }} />
       <SelectField label="Vai trò" required placeholder={code ? 'Chọn vai trò' : 'Chọn phòng ban trước'} value={role} error={errors.role ?? (noRoles ? 'Phòng ban này chưa có vai trò để gán. Chọn phòng ban khác.' : undefined)}
         disabled={!code || noRoles} options={roles.map((item) => ({ value: item.code, label: item.name }))}
-        onChange={(value) => onChange(departmentId, value)} />
+        onChange={(value) => onChange(departmentId, value)} onBlur={(event) => { if (leftField(event)) onLeave('role'); }} />
     </>
   );
 }
@@ -78,7 +81,7 @@ const EMPTY: Form = { username: '', email: '', fullName: '', departmentId: '', r
 function validate(form: Form): Partial<Record<keyof Form, string>> {
   const errors: Partial<Record<keyof Form, string>> = {};
   if (!/^[a-z0-9._-]{1,100}$/.test(form.username.trim().toLowerCase())) errors.username = 'Chỉ dùng chữ thường không dấu, số và . _ -';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errors.email = 'Nhập email công ty hợp lệ.';
+  if (!isEmail(form.email.trim())) errors.email = EMAIL_MESSAGE;
   if (!form.fullName.trim()) errors.fullName = 'Nhập họ tên.';
   if (!form.departmentId) errors.departmentId = 'Chọn phòng ban.';
   if (!form.role) errors.role = 'Chọn vai trò.';
@@ -90,20 +93,40 @@ export function CreateUserDialog({ onClose, onCreated }: { onClose: () => void; 
   const { departments, failed, retry } = useDepartments();
   const { showToast } = useToast();
   const [form, setForm] = useState<Form>(EMPTY);
-  const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
+  const [attempted, setAttempted] = useState(false);
+  const { touched, touch } = useTouched<keyof Form>();
+  // Lỗi do máy chủ trả về cho một ô, hết hiệu lực khi ô đó được sửa.
+  const [serverErrors, setServerErrors] = useState<Partial<Record<keyof Form, string>>>({});
+  const found = validate(form);
+  const errorOf = (field: keyof Form) => ((attempted || touched.has(field)) && found[field]) || serverErrors[field];
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const key = useMemo(newKey, []);
+  const latest = useRef(form);
+  latest.current = form;
   const dirty = Object.entries(form).some(([field, value]) => value !== EMPTY[field as keyof Form]);
-  const set = (patch: Partial<Form>) => setForm((current) => ({ ...current, ...patch }));
+  const set = (patch: Partial<Form>) => {
+    setForm((current) => ({ ...current, ...patch }));
+    setServerErrors((current) => Object.fromEntries(Object.entries(current).filter(([field]) => !(field in patch))));
+  };
+  const leave = (field: keyof Form) => (event: FocusEvent) => { if (leftField(event)) touch(field); };
+  // Cảnh báo trùng trước khi lưu; kiểm tra lỗi thì bỏ qua vì lúc lưu máy chủ vẫn kiểm tra lại.
+  async function checkTaken(field: 'username' | 'email') {
+    const value = form[field].trim();
+    if (!value || validate(form)[field]) return;
+    try {
+      const taken = await usersApi.availability({ [field]: value });
+      const error = field === 'username' ? taken.usernameTaken && ERRORS.DUPLICATE_USERNAME : taken.emailTaken && ERRORS.DUPLICATE_EMAIL;
+      if (error && latest.current[field].trim() === value) setServerErrors((current) => ({ ...current, [field]: error }));
+    } catch { /* Lúc lưu vẫn kiểm tra lại. */ }
+  }
   const close = () => (dirty && !saving ? setConfirmLeave(true) : onClose());
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
-    const found = validate(form);
-    setErrors(found); setFormError('');
-    if (Object.keys(found).length > 0) return;
+    setAttempted(true); setServerErrors({}); setFormError('');
+    if (Object.keys(found).length > 0) { focusFirstError(); return; }
     setSaving(true);
     try {
       const user = await usersApi.create({ ...form, username: form.username.trim().toLowerCase(), email: form.email.trim().toLowerCase(), fullName: form.fullName.trim() }, key);
@@ -111,10 +134,10 @@ export function CreateUserDialog({ onClose, onCreated }: { onClose: () => void; 
       onCreated();
     } catch (error) {
       const code = error instanceof ApiError ? error.code : '';
-      if (code === 'DUPLICATE_USERNAME') setErrors({ username: ERRORS.DUPLICATE_USERNAME });
-      else if (code === 'DUPLICATE_EMAIL') setErrors({ email: ERRORS.DUPLICATE_EMAIL });
-      else if (code === 'INVALID_ROLE_DEPARTMENT') setErrors({ role: ERRORS.INVALID_ROLE_DEPARTMENT });
-      else if (code === 'WEAK_PASSWORD') setErrors({ password: ERRORS.WEAK_PASSWORD });
+      if (code === 'DUPLICATE_USERNAME') setServerErrors({ username: ERRORS.DUPLICATE_USERNAME });
+      else if (code === 'DUPLICATE_EMAIL') setServerErrors({ email: ERRORS.DUPLICATE_EMAIL });
+      else if (code === 'INVALID_ROLE_DEPARTMENT') setServerErrors({ role: ERRORS.INVALID_ROLE_DEPARTMENT });
+      else if (code === 'WEAK_PASSWORD') setServerErrors({ password: ERRORS.WEAK_PASSWORD });
       else setFormError(message(error));
     } finally {
       setSaving(false);
@@ -136,12 +159,12 @@ export function CreateUserDialog({ onClose, onCreated }: { onClose: () => void; 
       actions={<><Button variant="secondary" onClick={close} disabled={saving}>Hủy</Button><Button onClick={() => void submit()} disabled={saving || !departments}>{saving ? 'Đang lưu…' : 'Tạo tài khoản'}</Button></>}>
       {failed ? <LoadError text="Không tải được danh sách phòng ban và vai trò." onRetry={retry} /> : (
       <form className="user-dialog__form" onSubmit={(event) => void submit(event)} noValidate>
-        <InputField label="Họ tên" required value={form.fullName} error={errors.fullName} maxLength={200} onChange={(event) => set({ fullName: event.target.value })} />
-        <InputField label="Tên đăng nhập" required value={form.username} error={errors.username} maxLength={100} autoComplete="off" onChange={(event) => set({ username: event.target.value })} />
-        <InputField label="Email công ty" required type="email" value={form.email} error={errors.email} maxLength={254} autoComplete="off" onChange={(event) => set({ email: event.target.value })} />
+        <InputField label="Họ tên" required value={form.fullName} error={errorOf('fullName')} maxLength={200} onBlur={leave('fullName')} onChange={(event) => set({ fullName: event.target.value })} />
+        <InputField label="Tên đăng nhập" required value={form.username} error={errorOf('username')} maxLength={100} onBlur={(event) => { leave('username')(event); void checkTaken('username'); }} autoComplete="off" onChange={(event) => set({ username: event.target.value })} />
+        <InputField label="Email công ty" required type="email" value={form.email} error={errorOf('email')} maxLength={254} onBlur={(event) => { leave('email')(event); void checkTaken('email'); }} autoComplete="off" onChange={(event) => set({ email: event.target.value })} />
         {departments && <DepartmentRoleFields departments={departments} departmentId={form.departmentId} role={form.role}
-          errors={{ department: errors.departmentId, role: errors.role }} onChange={(departmentId, role) => set({ departmentId, role })} />}
-        <InputField label="Mật khẩu tạm" required type="password" value={form.password} error={errors.password} autoComplete="new-password"
+          errors={{ department: errorOf('departmentId'), role: errorOf('role') }} onChange={(departmentId, role) => set({ departmentId, role })} onLeave={touch} />}
+        <InputField label="Mật khẩu tạm" required type="password" value={form.password} error={errorOf('password')} onBlur={leave('password')} autoComplete="new-password"
           hint="Người dùng phải đổi mật khẩu ở lần đăng nhập đầu." onChange={(event) => set({ password: event.target.value })} />
         <PasswordPolicy password={form.password} />
         {formError && <p className="field__error" role="alert">{formError}</p>}
@@ -192,7 +215,8 @@ export function SuspendUserDialog({ user, onClose, onDone }: { user: AdminUser; 
       actions={<><Button variant="secondary" onClick={onClose} disabled={saving}>Hủy</Button><Button variant="danger" onClick={() => void submit()} disabled={saving}>{saving ? 'Đang lưu…' : 'Vô hiệu hóa'}</Button></>}>
       <AccountSummary user={user} />
       <p className="user-dialog__warning">Người dùng bị đăng xuất ngay khỏi mọi thiết bị và không thể đăng nhập cho đến khi được kích hoạt lại. Lịch sử thao tác vẫn được giữ. Hồ sơ đang giao cho người dùng không tự chuyển cho người khác.</p>
-      <TextAreaField label="Lý do" required value={reason} error={error} maxLength={1000} onChange={(event) => setReason(event.target.value)} />
+      <TextAreaField label="Lý do" required value={reason} error={error} maxLength={1000} onChange={(event) => { setReason(event.target.value); setError(''); }}
+        onBlur={(event) => { if (leftField(event) && !reason.trim()) setError(ERRORS.REASON_REQUIRED); }} />
     </Dialog>
   );
 }
@@ -264,8 +288,12 @@ export function ReactivateUserDialog({ user, onClose, onDone }: { user: AdminUse
       )}
       {failed && <LoadError text="Không tải được danh sách phòng ban và vai trò." onRetry={retry} />}
       {departments && <DepartmentRoleFields departments={departments} departmentId={departmentId} role={role} errors={errors}
-        onChange={(nextDepartment, nextRole) => { setDepartmentId(nextDepartment); setRole(nextRole); }} />}
-      <TextAreaField label="Lý do kích hoạt lại" required value={reason} error={errors.reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} />
+        onChange={(nextDepartment, nextRole) => { setDepartmentId(nextDepartment); setRole(nextRole); setErrors((current) => ({ ...current, department: undefined, role: undefined })); }}
+        onLeave={(field) => setErrors((current) => (field === 'departmentId'
+          ? { ...current, department: departmentId ? undefined : 'Chọn phòng ban.' }
+          : { ...current, role: role ? current.role : 'Chọn vai trò.' }))} />}
+      <TextAreaField label="Lý do kích hoạt lại" required value={reason} error={errors.reason} maxLength={1000} onChange={(event) => { setReason(event.target.value); setErrors((current) => ({ ...current, reason: undefined })); }}
+        onBlur={(event) => { if (leftField(event) && !reason.trim()) setErrors((current) => ({ ...current, reason: ERRORS.REASON_REQUIRED })); }} />
       {errors.form && <p className="field__error" role="alert">{errors.form}</p>}
     </Dialog>
   );

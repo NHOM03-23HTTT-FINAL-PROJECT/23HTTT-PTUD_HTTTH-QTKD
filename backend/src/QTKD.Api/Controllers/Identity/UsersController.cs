@@ -26,6 +26,11 @@ public sealed class UsersController(IIdentityService identity) : ControllerBase
         return Created($"/api/v1/users/{user.Id}", user);
     }
 
+    // A POST keeps the email out of URLs and access logs.
+    [HttpPost("availability")]
+    [RequireCsrf]
+    public Task<UserAvailability> Availability(UserAvailabilityRequest request, CancellationToken ct) => identity.Availability(request, ct);
+
     [HttpPut("{id:guid}")]
     [RequireCsrf]
     public Task<AuthUser> Update(Guid id, UpdateUserRequest request, CancellationToken ct) =>
