@@ -220,7 +220,7 @@ export function ApplyConditionCard({ version }: { version: PriceVersion }) {
   return (
     <section className="price-card">
       <h2>Điều kiện đưa vào áp dụng</h2>
-      <p className="price-card__hint">Theo US-PRC-11; chưa đủ thì bảng giá giữ Đã duyệt.</p>
+      <p className="price-card__hint">Khi chưa đủ điều kiện gửi, bảng giá giữ trạng thái Đã duyệt.</p>
       <dl className="price-meta">
         <dt>Ngày bắt đầu áp dụng</dt><dd>{formatDate(version.from)}</dd>
         <dt>Gửi khách hàng (email)</dt><dd><StatusBadge {...badge(customer)} /></dd>

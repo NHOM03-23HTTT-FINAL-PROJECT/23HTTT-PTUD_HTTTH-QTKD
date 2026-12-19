@@ -507,7 +507,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
               title: roundNo > 1 ? `Đã trình lại ${data.code}` : `Đã trình duyệt ${data.code}`,
               description: isDirectBoardFirstStep
                 ? `Đã khởi tạo Lượt duyệt #${roundNo} (${latestSteps.length} bước) và chuyển thẳng bước ${firstStep?.name ?? 'Ký duyệt'} tới ${firstStep?.assigneeName ?? 'Ban Giám đốc'}.`
-                : `Đã khởi tạo Lượt duyệt #${roundNo} (${latestSteps.length} bước) và gửi thông báo Kế toán trưởng phân công bước đầu (SYS-PAY-16).`,
+                : `Đã khởi tạo Lượt duyệt #${roundNo} (${latestSteps.length} bước) và gửi thông báo Kế toán trưởng phân công bước đầu.`,
             });
           }}
         />

@@ -329,7 +329,7 @@ function CreateCustomerAlertBanner({ alert, canViewExisting, retrying, onOpenExi
         >
           {existing.code ? <>Mã số thuế {existing.taxCode} thuộc {existing.code} · {existing.name}
           {suspended
-            ? ' (đang Tạm ngưng). Hệ thống không tạo hồ sơ trùng và không tự kích hoạt lại. Hãy dùng hồ sơ hiện có và chuyển người có thẩm quyền xử lý theo UC-CUS-04.'
+            ? ' (đang Tạm ngưng). Hệ thống không tạo hồ sơ trùng và không tự kích hoạt lại. Hãy dùng hồ sơ hiện có và chuyển người có thẩm quyền xử lý kích hoạt lại.'
             : existing.status === 'active' ? ' (đang Hoạt động). Hệ thống không tạo hồ sơ trùng. Hãy dùng hồ sơ hiện có.'
               : '. Hệ thống không tạo hồ sơ trùng. Hãy kiểm tra hồ sơ hiện có.'}</> : `Mã số thuế ${existing.taxCode} đã tồn tại. Hệ thống không tạo hồ sơ trùng.`}
         </Alert>

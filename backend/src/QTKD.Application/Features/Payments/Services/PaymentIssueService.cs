@@ -64,14 +64,14 @@ public sealed class PaymentIssueService(
             if (!PaymentApprovalService.IsEligibleCreator(actor, s))
                 throw new BusinessException("NOT_RESPONSIBLE_ACCOUNTANT", 403, new
                 {
-                    message = "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền phát hành (E2.1).",
+                    message = "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền phát hành.",
                 });
 
             // E2.2 / E6.1: Already issued or not in Signed status
             if (s.Status == PaymentStatus.Issued)
                 throw new BusinessException("PAYMENT_ALREADY_ISSUED", 409, new
                 {
-                    message = $"Bảng thanh toán {s.Code} đã được phát hành trước đó. Không ghi nhận phát hành trùng (E2.2, E6.1).",
+                    message = $"Bảng thanh toán {s.Code} đã được phát hành trước đó. Không ghi nhận phát hành trùng.",
                 });
             if (s.Status != PaymentStatus.Signed)
                 throw new BusinessException("PAYMENT_NOT_SIGNED", 409, new
@@ -124,7 +124,7 @@ public sealed class PaymentIssueService(
             var fileBytes = ReadFileBytes(files, signedFile)
                 ?? throw new BusinessException("SIGNED_FILE_UNAVAILABLE", 409, new
                 {
-                    message = "Không tải được tệp bản đã ký từ kho lưu trữ (E3). Bảng giữ trạng thái Ký hoàn tất; vui lòng thử lại.",
+                    message = "Không tải được tệp bản đã ký từ kho lưu trữ. Bảng giữ trạng thái Ký hoàn tất; vui lòng thử lại.",
                 });
             var actualSha = Sha256Hex(fileBytes);
             if (!string.Equals(actualSha, expectedSha, StringComparison.OrdinalIgnoreCase))
@@ -328,7 +328,7 @@ public sealed class PaymentIssueService(
         if (files is null)
             throw new BusinessException("SIGNED_FILE_UNAVAILABLE", 409, new
             {
-                message = "Kho lưu trữ tệp chưa sẵn sàng (E3).",
+                message = "Kho lưu trữ tệp chưa sẵn sàng.",
             });
 
         var lifecycle = await repository.LifecycleAsync(s.StatementId, false, ct);
@@ -350,7 +350,7 @@ public sealed class PaymentIssueService(
         var signedFile = lifecycle.LatestSigning?.SignedFile
             ?? throw new BusinessException("SIGNED_FILE_UNAVAILABLE", 404, new
             {
-                message = "Không tìm thấy tệp bản đã ký của bảng thanh toán (E3).",
+                message = "Không tìm thấy tệp bản đã ký của bảng thanh toán.",
             });
 
         if (expectedFileId is { } expected && expected != Guid.Empty && signedFile.Id != expected)
@@ -364,7 +364,7 @@ public sealed class PaymentIssueService(
         var bytes = ReadFileBytes(files, signedFile)
             ?? throw new BusinessException("SIGNED_FILE_UNAVAILABLE", 409, new
             {
-                message = "Không tải được tệp bản đã ký từ kho lưu trữ (E3). Bảng giữ trạng thái hiện tại; vui lòng thử lại.",
+                message = "Không tải được tệp bản đã ký từ kho lưu trữ. Bảng giữ trạng thái hiện tại; vui lòng thử lại.",
             });
         return PdfDownload(signedFile, bytes);
     }
@@ -428,16 +428,16 @@ public sealed class PaymentIssueService(
         if (actor is not null && s.Status == PaymentStatus.Signed && !PaymentApprovalService.IsEligibleCreator(actor, s))
         {
             blockers.Add(new("NOT_RESPONSIBLE_ACCOUNTANT",
-                "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền phát hành (E2.1)."));
+                "Chỉ người lập bảng thanh toán (Phòng Kế toán) mới có quyền phát hành."));
         }
 
         if (s.Status == PaymentStatus.Issued)
         {
-            blockers.Add(new("PAYMENT_ALREADY_ISSUED", $"Bảng thanh toán {s.Code} đã được phát hành (E2.2)."));
+            blockers.Add(new("PAYMENT_ALREADY_ISSUED", $"Bảng thanh toán {s.Code} đã được phát hành."));
         }
         else if (s.Status != PaymentStatus.Signed)
         {
-            blockers.Add(new("PAYMENT_NOT_SIGNED", "Bảng thanh toán chưa ở trạng thái Ký hoàn tất (E2.2)."));
+            blockers.Add(new("PAYMENT_NOT_SIGNED", "Bảng thanh toán chưa ở trạng thái Ký hoàn tất."));
         }
 
         // E2.3: Pending change or cancellation request pauses issuance
@@ -445,7 +445,7 @@ public sealed class PaymentIssueService(
         {
             var reqName = pending.RequestType == ChangeRequestType.Cancellation ? "yêu cầu hủy" : "yêu cầu chỉnh sửa";
             blockers.Add(new("CHANGE_REQUEST_PENDING",
-                $"Bảng thanh toán đang có {reqName} chờ Giám đốc duyệt (E2.3). Thao tác Xác nhận phát hành tạm dừng cho đến khi yêu cầu được xử lý xong."));
+                $"Bảng thanh toán đang có {reqName} chờ Giám đốc duyệt. Thao tác Xác nhận phát hành tạm dừng cho đến khi yêu cầu được xử lý xong."));
         }
 
         var completedRound = lifecycle.Rounds
@@ -488,7 +488,7 @@ public sealed class PaymentIssueService(
                 }
 
             blockers.Add(new("SIGNING_SESSION_MISSING",
-                "Không tìm thấy phiên ký hoàn tất cho bảng thanh toán này (E5). Bảng giữ trạng thái Ký hoàn tất; vui lòng Lập yêu cầu chỉnh sửa (SYS-PAY-14, A2) trình Giám đốc duyệt."));
+                "Không tìm thấy phiên ký hoàn tất cho bảng thanh toán này. Bảng giữ trạng thái Ký hoàn tất; vui lòng Lập yêu cầu chỉnh sửa trình Giám đốc duyệt."));
             return new PaymentIssuePreview(
                 s.Version, false, false, null, null, null, null, null, null,
                 approvedVersion, null, false, signatures, blockers, null, false);
@@ -563,7 +563,7 @@ public sealed class PaymentIssueService(
         {
             fileLoadError = true;
             blockers.Add(new("SIGNED_FILE_UNAVAILABLE",
-                "Tạm thời không tìm thấy tệp bản đã ký gắn với phiên ký (E3). Bảng giữ trạng thái Ký hoàn tất; vui lòng bấm Thử lại."));
+                "Tạm thời không tìm thấy tệp bản đã ký gắn với phiên ký. Bảng giữ trạng thái Ký hoàn tất; vui lòng bấm Thử lại."));
         }
         else if (s.Status == PaymentStatus.Signed)
         {
@@ -572,7 +572,7 @@ public sealed class PaymentIssueService(
             {
                 fileLoadError = true;
                 blockers.Add(new("SIGNED_FILE_UNAVAILABLE",
-                    "Tạm thời không tải được tệp bản đã ký từ kho lưu trữ (E3). Bảng giữ trạng thái Ký hoàn tất; vui lòng bấm Thử lại."));
+                    "Tạm thời không tải được tệp bản đã ký từ kho lưu trữ. Bảng giữ trạng thái Ký hoàn tất; vui lòng bấm Thử lại."));
             }
             else
             {
@@ -584,7 +584,7 @@ public sealed class PaymentIssueService(
         if (!hasValidEvidence)
         {
             blockers.Add(new("SIGNING_EVIDENCE_MISSING",
-                "Phiên ký thiếu bằng chứng ký điện tử (SigningEvidence) hợp lệ để xác thực nội dung đã ký (E5). Bảng giữ trạng thái Ký hoàn tất; vui lòng Lập yêu cầu chỉnh sửa (SYS-PAY-14, A2) trình Giám đốc duyệt."));
+                "Phiên ký thiếu bằng chứng ký điện tử (SigningEvidence) hợp lệ để xác thực nội dung đã ký. Bảng giữ trạng thái Ký hoàn tất; vui lòng Lập yêu cầu chỉnh sửa trình Giám đốc duyệt."));
         }
         else
         {
@@ -593,13 +593,13 @@ public sealed class PaymentIssueService(
                 var invalidParty = session.CustomerSignedAt is null ? $"phía khách hàng ({s.CustomerNameSnapshot})" : "phía công ty";
                 var reasonSuffix = string.IsNullOrWhiteSpace(session.Reason) ? "" : $" ({session.Reason})";
                 blockers.Add(new("SIGNATURE_INVALID",
-                    $"Bản đã ký thiếu chữ ký bắt buộc hoặc chữ ký không hợp lệ ở {invalidParty}{reasonSuffix} (E5). Bảng giữ trạng thái Ký hoàn tất; vui lòng Lập yêu cầu chỉnh sửa (SYS-PAY-14, A2) trình Giám đốc duyệt để xử lý lại."));
+                    $"Bản đã ký thiếu chữ ký bắt buộc hoặc chữ ký không hợp lệ ở {invalidParty}{reasonSuffix}. Bảng giữ trạng thái Ký hoàn tất; vui lòng Lập yêu cầu chỉnh sửa trình Giám đốc duyệt để xử lý lại."));
             }
 
             if (!snapshotMatches)
             {
                 blockers.Add(new("SIGNED_VERSION_MISMATCH",
-                    "Bản đã ký hoặc bằng chứng ký không khớp với nội dung snapshot đã được phê duyệt gần nhất (E5). Bảng giữ trạng thái Ký hoàn tất; vui lòng Lập yêu cầu chỉnh sửa (SYS-PAY-14, A2) trình Giám đốc duyệt."));
+                    "Bản đã ký hoặc bằng chứng ký không khớp với nội dung snapshot đã được phê duyệt gần nhất. Bảng giữ trạng thái Ký hoàn tất; vui lòng Lập yêu cầu chỉnh sửa trình Giám đốc duyệt."));
             }
         }
 

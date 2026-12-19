@@ -80,7 +80,7 @@ public sealed partial class AreasService
             if (references.Any)
                 throw new BusinessException("CODE_LOCKED", 409, new
                 {
-                    message = $"Mã khu vực {area.AreaCode} đã có tham chiếu trong bảng giá, hợp đồng hoặc sản lượng nên không thể đổi (ARE-07).",
+                    message = $"Mã khu vực {area.AreaCode} đã có tham chiếu trong bảng giá, hợp đồng hoặc sản lượng nên không thể đổi.",
                     references = new { priceLists = references.PriceLists, contracts = references.Contracts, outputPeriods = references.OutputPeriods },
                 });
             if (await repository.FindAsync(code, ct) is { } sameCode && sameCode.AreaId != area.AreaId)

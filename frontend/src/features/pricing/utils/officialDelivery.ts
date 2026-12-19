@@ -41,7 +41,7 @@ export function officialBanner(v: PriceVersion): OfficialBanner | null {
   const dt = (log: PartyLog) => (log.at ? new Date(log.at).toLocaleString('vi-VN') : '');
   if (v.status === 'Effective' && customer.state === 'Sent' && accounting.state === 'Sent') {
     return { tone: 'success', title: 'Đã gửi đủ và đến ngày bắt đầu – bảng giá đang áp dụng',
-      body: 'Ngày bắt đầu đã đến nên khi đủ nhật ký gửi, hệ thống thực hiện ngay việc đưa bảng giá vào áp dụng theo US-PRC-11.' };
+      body: 'Ngày bắt đầu đã đến nên khi đủ nhật ký gửi, hệ thống thực hiện ngay việc đưa bảng giá vào áp dụng.' };
   }
   if (v.status !== 'Approved') return null;
   if (customer.state === 'Waiting' || accounting.state === 'Waiting') {
@@ -58,7 +58,7 @@ export function officialBanner(v: PriceVersion): OfficialBanner | null {
   }
   if (customer.state === 'Sent' && accounting.state === 'Sent') {
     return { tone: 'success', title: 'Đã gửi đủ cho cả hai bên – chờ đến ngày bắt đầu áp dụng',
-      body: `Hoàn tất điều kiện gửi lúc ${dt(accounting.at && customer.at && accounting.at > customer.at ? accounting : customer)} (không yêu cầu hai bên xác nhận đã nhận). Bảng giá được đưa vào áp dụng theo US-PRC-11 khi đến ngày bắt đầu ${formatDate(v.from)}.` };
+      body: `Hoàn tất điều kiện gửi lúc ${dt(accounting.at && customer.at && accounting.at > customer.at ? accounting : customer)} (không yêu cầu hai bên xác nhận đã nhận). Bảng giá được đưa vào áp dụng khi đến ngày bắt đầu ${formatDate(v.from)}.` };
   }
   if (customer.state === 'Sent') {
     return { tone: 'info', title: 'Đã gửi cho khách hàng – còn thiếu Phòng Kế toán',
@@ -69,7 +69,7 @@ export function officialBanner(v: PriceVersion): OfficialBanner | null {
       body: `Hệ thống giữ nguyên nhật ký đã có (${dt(accounting)}); chỉ cần gửi tiếp cho bên còn thiếu để hoàn tất điều kiện gửi.` };
   }
   return { tone: 'success', title: 'Đã được Ban Giám đốc phê duyệt – cần gửi chính thức',
-    body: `Nội dung bản trình đã bị khóa. Gửi cho khách hàng (email) và Phòng Kế toán (nội bộ); chỉ khi đủ nhật ký gửi của cả hai bên, bảng giá mới được đưa vào áp dụng từ ${formatDate(v.from)} (US-PRC-11).` };
+    body: `Nội dung bản trình đã bị khóa. Gửi cho khách hàng (email) và Phòng Kế toán (nội bộ); chỉ khi đủ nhật ký gửi của cả hai bên, bảng giá mới được đưa vào áp dụng từ ${formatDate(v.from)}.` };
 }
 
 export function defaultMessage(v: PriceVersion, party: Party, recipientName: string, customerName: string): string {
