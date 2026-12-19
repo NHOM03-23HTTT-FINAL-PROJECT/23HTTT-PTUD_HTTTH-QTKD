@@ -15,5 +15,6 @@ export function useTaxCodeCheck() {
       if (latest.current === code) setTaken(result.taken ? code : null);
     } catch { /* Lúc lưu vẫn kiểm tra lại. */ }
   }, []);
-  return { check, isTaken: (value: string) => taken !== null && normalizeTaxCode(value) === taken };
+  const reset = useCallback(() => { latest.current = ''; setTaken(null); }, []);
+  return { check, reset, isTaken: (value: string) => taken !== null && normalizeTaxCode(value) === taken };
 }

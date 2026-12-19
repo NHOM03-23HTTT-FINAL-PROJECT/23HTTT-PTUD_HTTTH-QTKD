@@ -5,7 +5,7 @@ import { useSession, useUnsavedChanges } from '@/app/providers/SessionProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { TextAreaField } from '@/components/form/TextAreaField';
-import { leftField, useTouched } from '@/hooks/useTouched';
+import { focusFirstError, leftField, useTouched } from '@/hooks/useTouched';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -150,7 +150,7 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
     if (inFlight.current || !user || !canConfirm) return;
     setAttempted(true);
     // A5: thiếu lý do hoặc căn cứ bắt buộc.
-    if (!reason.trim() || (!basis.trim() && !context?.verifiedBasis)) return;
+    if (!reason.trim() || (!basis.trim() && !context?.verifiedBasis)) { focusFirstError(); return; }
     inFlight.current = true;
     setSubmitting(true);
     setServerAlert(null);

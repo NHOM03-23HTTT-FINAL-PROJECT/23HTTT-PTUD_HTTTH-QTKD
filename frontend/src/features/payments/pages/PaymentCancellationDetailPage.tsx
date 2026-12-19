@@ -6,7 +6,7 @@ import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { TextAreaField } from '@/components/form/TextAreaField';
-import { leftField } from '@/hooks/useTouched';
+import { focusFirstError, leftField } from '@/hooks/useTouched';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import '@/features/pricing/pages/PriceList.css';
@@ -188,7 +188,7 @@ function ReasonDialog({ action, statement: s, sentToCustomer, requestId, onClose
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     const value = text.trim();
-    if (!value) { setError(required); return; }
+    if (!value) { setError(required); focusFirstError(); return; }
     setBusy(true); setError('');
     try {
       if (action === 'request') await paymentCancellationApi.requestCancellation(s.id, value);

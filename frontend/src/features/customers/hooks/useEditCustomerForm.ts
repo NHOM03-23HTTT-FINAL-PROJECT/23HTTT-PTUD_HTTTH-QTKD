@@ -194,7 +194,7 @@ export function useEditCustomerForm(initial: Customer, { onUpdated, onSessionEnd
     setField,
     setReason,
     leaveField: touch,
-    restore: (next: EditableCustomerDraft, nextReason: string) => { setValues(next); setReason(nextReason); resetTouched(filledFields(next)); },
+    restore: (next: EditableCustomerDraft, nextReason: string) => { setValues(next); setReason(nextReason); setAttempted(false); resetTouched(filledFields(next)); },
     submit,
     reloadLatest,
     acceptDirectory: (latest: Customer) => {

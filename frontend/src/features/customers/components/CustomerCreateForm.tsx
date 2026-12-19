@@ -31,12 +31,12 @@ type FieldConfig = {
   placeholder: string;
   required?: boolean;
   type?: 'text' | 'tel' | 'email';
-  inputMode?: 'numeric' | 'tel' | 'email';
+  inputMode?: 'tel' | 'email';
 };
 
 const BUSINESS_FIELDS: FieldConfig[] = [
   { field: 'name', label: 'Tên khách hàng', placeholder: 'Tên đầy đủ theo đăng ký kinh doanh', required: true },
-  { field: 'taxCode', label: 'Mã số thuế', placeholder: 'Nhập 10 hoặc 13 chữ số', required: true, inputMode: 'numeric' },
+  { field: 'taxCode', label: 'Mã số thuế', placeholder: 'Nhập 10 hoặc 13 chữ số', required: true },
   { field: 'address', label: 'Địa chỉ', placeholder: 'Số nhà, đường, phường/xã, tỉnh/thành phố', required: true },
   { field: 'representative', label: 'Người đại diện', placeholder: 'Họ và tên người đại diện', required: true },
 ];

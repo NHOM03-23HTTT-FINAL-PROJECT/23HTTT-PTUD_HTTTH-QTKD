@@ -4,7 +4,7 @@ import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { TextAreaField } from '@/components/form/TextAreaField';
-import { leftField } from '@/hooks/useTouched';
+import { focusFirstError, leftField } from '@/hooks/useTouched';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -236,7 +236,7 @@ function SupplementDialog({ customerCode, target, onClose, onSent }: {
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     const text = content.trim();
-    if (!text) { setError('Vui lòng nhập nội dung cần làm rõ.'); return; }
+    if (!text) { setError('Vui lòng nhập nội dung cần làm rõ.'); focusFirstError(); return; }
     setBusy(true); setError('');
     try { onSent(await contractCustomersApi.requestSupplement(customerCode, { ...target, content: text })); }
     catch (e) { setError(String((e as { detail?: { message?: string } })?.detail?.message ?? 'Không gửi được đề nghị. Vui lòng thử lại.')); }

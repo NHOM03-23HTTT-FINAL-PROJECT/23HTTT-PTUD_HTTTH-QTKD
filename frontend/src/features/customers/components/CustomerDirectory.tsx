@@ -125,6 +125,7 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
       else { setValues(v => ({ ...v, ...d.values })); setMakePrimary(d.makePrimary); }
     },
     onReset: () => {
+      clearErrors();
       if (draftForm === 'tax') { setNewTax(''); setReason(''); setBasis(''); setSame(''); }
       else { setValues(v => ({ ...v, ...savedPerson })); setMakePrimary(false); }
     },
@@ -140,7 +141,7 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
     return shown ? error : undefined;
   };
   const leave = (field: FormField) => (event: FocusEvent) => { if (leftField(event)) touch(field); };
-  const clearErrors = () => { setAttempted(false); resetTouched(); };
+  const clearErrors = () => { setAttempted(false); resetTouched(); taxCheck.reset(); };
   function taxErrors() {
     const next = normalizeTaxCode(newTax);
     return {
@@ -180,7 +181,9 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
     setMessage('');
     if (mode === 'new-primary') { setMakePrimary(true); setMode('add-person'); return; }
     if (mode === 'primary' && !selected) { setMessage('Chọn một người liên hệ hiện hành.'); return; }
-    if (!pending && Object.keys(found).length > 0) { setAttempted(true); focusFirstError(); return; }
+    // Cảnh báo trùng mã số thuế có thể đã cũ nên không chặn lưu; máy chủ kiểm tra lại.
+    const blocking = Object.values(found).filter(text => text !== errors.DUPLICATE_TAX_CODE);
+    if (!pending && blocking.length > 0) { setAttempted(true); focusFirstError(); return; }
     const expected = { baseVersion: review.customer.version, expectedPrimary: primary?.id ?? null };
     let path = '/contacts', method = 'POST', body: object;
     if (mode === 'tax') {
@@ -251,8 +254,8 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
             .filter(Boolean).join(' · '))} />}
         {mode === 'tax' && <>
           <p>Mã số thuế hiện tại <strong>{review.customer.taxCode}</strong></p>
-          <InputField label="Mã số thuế mới" required value={newTax} disabled={locked} maxLength={14} inputMode="numeric" error={errorOf('newTax')}
-            onChange={e => setNewTax(e.target.value)} onBlur={e => { leave('newTax')(e); void taxCheck.check(e.target.value); }} />
+          <InputField label="Mã số thuế mới" required value={newTax} disabled={locked} maxLength={14} error={errorOf('newTax')}
+            onChange={e => setNewTax(e.target.value)} onBlur={e => { if (leftField(e)) { touch('newTax'); void taxCheck.check(e.target.value); } }} />
           <TextAreaField label="Lý do thay đổi" required value={reason} disabled={locked} maxLength={5000} error={errorOf('reason')}
             onChange={e => setReason(e.target.value)} onBlur={leave('reason')} />
           <TextAreaField label="Căn cứ đối chiếu" required value={basis} disabled={locked} maxLength={5000} error={errorOf('basis')}

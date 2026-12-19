@@ -12,6 +12,6 @@ export function useTouched<F extends string>() {
   return { touched, touch, reset };
 }
 
-/** Đưa con trỏ tới ô lỗi đầu tiên trong hộp thoại đang mở, sau khi lỗi được hiển thị. */
+/** Đưa con trỏ tới ô lỗi đầu tiên sau khi lỗi được hiển thị; có hộp thoại đang mở thì chỉ tìm trong hộp thoại. */
 export const focusFirstError = () =>
-  window.requestAnimationFrame(() => document.querySelector<HTMLElement>('.dialog [aria-invalid="true"]')?.focus());
+  window.requestAnimationFrame(() => (document.querySelector('.dialog') ?? document).querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());

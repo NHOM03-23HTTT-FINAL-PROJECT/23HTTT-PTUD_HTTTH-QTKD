@@ -170,7 +170,7 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState('');
   const [attempted, setAttempted] = useState(false);
-  const { touched, touch } = useTouched<string>();
+  const { touched, touch, reset: resetTouched } = useTouched<string>();
   const [busy, setBusy] = useState(false);
   const [refer, setRefer] = useState(false);
   const [period, setPeriod] = useState(context.basis.lastPeriod ?? '');
@@ -188,7 +188,7 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
     dirty: changed,
     enabled: !busy,
     onRestore: (d) => apply(fromDraft(d)),
-    onReset: () => apply(defaults),
+    onReset: () => { apply(defaults); setAttempted(false); resetTouched(); },
   });
   useEffect(() => {
     if (referralFeedback) feedbackElement.current?.scrollIntoView({ block: 'nearest' });
@@ -203,7 +203,8 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
     return () => { active = false; clearTimeout(timer); };
   }, [current.id,from,appendix,refresh]);
   const found: Record<string, string | undefined> = {
-    from: !from ? 'Chọn ngày bắt đầu.' : basis && from < basis.earliest ? `Ngày bắt đầu phải từ ${formatDate(basis.earliest)}.` : undefined,
+    from: !from ? 'Chọn ngày bắt đầu.' : basis && from < basis.earliest ? `Ngày bắt đầu phải từ ${formatDate(basis.earliest)}.`
+      : basis && from > basis.contractEnd ? `Ngày bắt đầu không được sau ${formatDate(basis.contractEnd)}.` : undefined,
     to: !to ? 'Chọn ngày kết thúc.' : from && to < from ? 'Ngày kết thúc phải từ ngày bắt đầu trở đi.'
       : basis && to > basis.contractEnd ? `Ngày kết thúc không được sau ${formatDate(basis.contractEnd)}.` : undefined,
     reason: reason.trim() ? undefined : 'Nhập lý do điều chỉnh.',

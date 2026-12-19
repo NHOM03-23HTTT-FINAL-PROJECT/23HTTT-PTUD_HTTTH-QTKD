@@ -7,7 +7,7 @@ import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
-import { leftField, useTouched } from '@/hooks/useTouched';
+import { focusFirstError, leftField, useTouched } from '@/hooks/useTouched';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -145,7 +145,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
   // Bước 1 → 2: lý do bắt buộc (A3), sau đó hệ thống rà soát phạm vi ảnh hưởng.
   async function continueToReview() {
     setAttempted(true);
-    if (!reasonGroup || !reason.trim()) return;
+    if (!reasonGroup || !reason.trim()) { focusFirstError(); return; }
     await loadReview(false);
     setStep(1);
   }

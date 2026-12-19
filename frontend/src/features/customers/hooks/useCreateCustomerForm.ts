@@ -138,7 +138,7 @@ export function useCreateCustomerForm({ onCreated, onSessionEnded }: Options) {
     dirty: !isDraftEmpty(values),
     setField,
     leaveField,
-    replaceValues: (next: CustomerDraft) => { setValues(next); resetTouched(filledFields(next)); },
+    replaceValues: (next: CustomerDraft) => { setValues(next); setAttempted(false); resetTouched(filledFields(next)); },
     submit,
   };
 }
