@@ -89,7 +89,7 @@ public sealed partial class OutputRepository
         }
         var contracts = await (from c in EligibleContracts(actor, now)
                                join customer in db.Set<Customer>() on c.CustomerId equals customer.CustomerId
-                               where c.Status == ContractStatus.Signed || c.Status == ContractStatus.Active || c.Status == ContractStatus.Expired
+                               where c.Status == ContractStatus.Signed || c.Status == ContractStatus.Active || c.Status == ContractStatus.Expired || c.Status == ContractStatus.Terminated
                                let signedAt = db.Set<SigningSession>().Where(s => s.ContractId == c.ContractId && s.Status == SigningStatus.Succeeded &&
                                    s.CompanySignedAt != null && s.CustomerSignedAt != null &&
                                    Attachments.Any(f => f.AttachmentId == s.SignedFileId && f.ContractId == c.ContractId) &&
@@ -103,7 +103,7 @@ public sealed partial class OutputRepository
         if (contractId is not Guid selected) return Empty();
         var contract = await InputContract(actor, selected, now, ct);
         completedAt = await SigningCompletedAt(contract, ct);
-        if (contract.Status is not (ContractStatus.Signed or ContractStatus.Active or ContractStatus.Expired or ContractStatus.Cancelled))
+        if (contract.Status is not (ContractStatus.Signed or ContractStatus.Active or ContractStatus.Expired or ContractStatus.Terminated or ContractStatus.Cancelled))
             return Empty("OUTPUT_CONTRACT_NOT_SIGNED");
         if (completedAt is null) return Empty("OUTPUT_SIGNING_EVIDENCE_MISSING");
         if (line?.PeriodStatus == "Locked") return Empty("OUTPUT_LOCKED", true);

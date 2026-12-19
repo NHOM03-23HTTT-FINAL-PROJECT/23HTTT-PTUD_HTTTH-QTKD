@@ -144,6 +144,53 @@ public sealed class ContractEffectivityRepositoryTests : IDisposable
         Assert.Contains(agreement.ContractCode, cancelled.CancellationReason!);
         await Lifecycle.Run(default);
         Assert.Single(await db.Set<AuditLog>().Where(log => log.EntityId == parent && log.Action == "CONTRACT_CANCELLED").ToListAsync());
+        var notice = Assert.Single(await db.Notifications.Where(n => n.RecipientId == owner && n.RecordId == parent).ToListAsync());
+        Assert.Contains("HS-CANCEL", notice.Content);
+    }
+
+    [Fact]
+    public async Task Ending_a_contract_early_cancels_pending_appendices_signing_rounds_and_price_lists()
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var pending = Document(Guid.NewGuid(), "PL-PENDING", ContractStatus.UnderReview, parent);
+        var signing = Document(Guid.NewGuid(), "PL-SIGNING", ContractStatus.Signing, parent);
+        var signed = Document(Guid.NewGuid(), "PL-SIGNED", ContractStatus.Signed, parent);
+        db.AddRange(pending, signing, signed);
+        var round = new ApprovalRound { RoundId = Guid.NewGuid(), RecordType = DocumentRecordType.Contract, ContractId = pending.ContractId,
+            RecordVersion = 1, RoundNo = 1, SubmittedBy = owner, SubmittedAt = now, RecordSnapshot = "{}" };
+        db.Add(round);
+        db.Add(new ApprovalStep { RoundId = round.RoundId, StepName = "Legal", StepOrder = 1, AssigneeId = owner,
+            AssignedAt = now, StepStatus = ApprovalStepStatus.Reviewing });
+        var session = new SigningSession
+        {
+            SigningSessionId = Guid.NewGuid(), ContractId = signing.ContractId, RecordType = DocumentRecordType.Contract,
+            ProviderSessionId = "test-pending", Status = SigningStatus.Signing, CompanySignerId = owner, SentBy = owner, SentAt = now,
+            CustomerSignerName = "Customer", CustomerSignerEmail = "test@example.invalid"
+        };
+        db.Add(session);
+        PriceList Price(string code, PriceListStatus status) => new()
+        {
+            PriceListId = Guid.NewGuid(), PriceListCode = code, ContractId = parent, Status = status, CreatedBy = owner, OwnerId = owner,
+            EffectiveFrom = Day("2026-10-01"), EffectiveTo = Day("2026-12-31"), CreatedAt = now, UpdatedAt = now
+        };
+        var reviewing = Price("BG-REVIEW", PriceListStatus.UnderReview);
+        var effective = Price("BG-EFFECTIVE", PriceListStatus.Effective);
+        db.AddRange(reviewing, effective);
+        await db.SaveChangesAsync();
+
+        await Lifecycle.CancelPending(parent, owner, "Hợp đồng đã kết thúc sớm.", now, default);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var statuses = await db.Contracts.AsNoTracking().Where(c => c.ParentContractId == parent).ToDictionaryAsync(c => c.ContractCode, c => c.Status);
+        Assert.Equal(ContractStatus.Cancelled, statuses["PL-PENDING"]);
+        Assert.Equal(ContractStatus.Cancelled, statuses["PL-SIGNING"]);
+        Assert.Equal(ContractStatus.Signed, statuses["PL-SIGNED"]);
+        Assert.Equal(SigningStatus.Cancelled, (await db.Set<SigningSession>().SingleAsync(s => s.SigningSessionId == session.SigningSessionId)).Status);
+        Assert.Equal(ApprovalResult.Withdrawn, (await db.Set<ApprovalRound>().SingleAsync(r => r.RoundId == round.RoundId)).Result);
+        Assert.Equal(ApprovalStepStatus.Skipped, (await db.Set<ApprovalStep>().SingleAsync(s => s.RoundId == round.RoundId)).StepStatus);
+        Assert.Equal(PriceListStatus.Cancelled, (await db.Set<PriceList>().SingleAsync(p => p.PriceListId == reviewing.PriceListId)).Status);
+        Assert.Equal(PriceListStatus.Effective, (await db.Set<PriceList>().SingleAsync(p => p.PriceListId == effective.PriceListId)).Status);
     }
 
     private static AppendixDraft TermsDraft(string from, string? until = null) => new()

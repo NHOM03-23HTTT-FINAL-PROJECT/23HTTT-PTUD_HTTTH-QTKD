@@ -340,7 +340,7 @@ public sealed class SigningServiceTests
         Assert.Equal("NOT_OWNER", (await Assert.ThrowsAsync<BusinessException>(() => Retry(companySigner))).Code);
         repository.Session = repository.Session with { Summary = session with { CompanySignedAt = DateTime.UtcNow } };
         await Retry(companySigner);
-        Assert.Equal("NOT_OWNER", (await Assert.ThrowsAsync<BusinessException>(() => Retry(companySigner with { Id = Guid.NewGuid() }))).Code);
+        Assert.Equal("NOT_OWNER", (await Assert.ThrowsAsync<BusinessException>(() => Retry(new Actor(Guid.NewGuid(), companySigner.Role, companySigner.DepartmentId, companySigner.Name, companySigner.ManagedDepartmentId)))).Code);
         Assert.Equal(1, repository.Retries);
     }
 

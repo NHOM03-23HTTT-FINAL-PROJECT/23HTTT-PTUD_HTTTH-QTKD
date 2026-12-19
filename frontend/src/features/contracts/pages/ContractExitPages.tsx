@@ -236,9 +236,10 @@ function Notice({ draft, required }: { draft: ExitDraft; required?: number | nul
   const warning = required != null && actual < required;
   return <div className="contract-exit-notice">
     <dl className="contract-summary">
-      <Summary label="Báo trước tối thiểu" value={required == null ? "—" : required + " ngày"} />
+      {required != null && <Summary label="Báo trước tối thiểu" value={required + " ngày"} />}
       <Summary label="Báo trước thực tế" value={actual + " ngày"} />
     </dl>
+    {required == null && <p className="field__hint">Pháp chế đối chiếu thời hạn báo trước theo điều khoản hợp đồng khi rà soát.</p>}
     {warning && <p role="status"><Icon name="alert" size={14} /> Chưa đáp ứng thời hạn báo trước.</p>}
   </div>;
 }

@@ -43,7 +43,17 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
             var end = await effectivity.End(id, parent.EndDate, effects, today, ct);
             var before = parent.Status;
             Transition(parent, parent.StartDate, end, today, terminated: terminated);
-            if (parent.Status == ContractStatus.Terminated) await ExpirePriceLists(id, end, ct);
+            if (parent.Status == ContractStatus.Terminated)
+            {
+                await ExpirePriceLists(id, end, ct);
+                if (before != ContractStatus.Terminated)
+                {
+                    var now = clock.GetUtcNow().UtcDateTime;
+                    await CancelPending(id, null, $"Hợp đồng {parent.ContractCode} đã chấm dứt.", now, ct);
+                    await NotifyEnded(parent, "termination", $"Hợp đồng {parent.ContractCode} đã chấm dứt từ {end:dd/MM/yyyy}. " +
+                        "Ngừng cung cấp dịch vụ, ngừng áp dụng bảng giá và không ghi nhận sản lượng phát sinh sau ngày này.", now, ct);
+                }
+            }
             if (before != ContractStatus.Expired && parent.Status == ContractStatus.Expired) await Expired(parent, effects, end, ct);
             var children = await db.Contracts.Where(c => c.ParentContractId == id && c.DocumentType == ContractDocumentType.Appendix).ToListAsync(ct);
             foreach (var child in children)
@@ -79,6 +89,82 @@ public sealed class ContractLifecycle(QtkdDbContext db, AppendixEffectivity effe
         parent.CancellationReason = $"Hủy ngang theo thỏa thuận {agreement.ContractCode}.";
         parent.UpdatedAt = now;
         await ExpirePriceLists(parent.ContractId, agreement.StartDate, ct);
+        await CancelPending(parent.ContractId, signerId, parent.CancellationReason, now, ct);
+        await NotifyEnded(parent, "cancellation",
+            $"Hợp đồng {parent.ContractCode} đã hủy ngang từ {agreement.StartDate:dd/MM/yyyy}. Không triển khai dịch vụ, không áp dụng bảng giá của hợp đồng.", now, ct);
+    }
+
+    /// <summary>Tells the owner and the Legal, Operations and Accounting managers that a contract ended early.</summary>
+    private async Task NotifyEnded(Contract parent, string kind, string message, DateTime now, CancellationToken ct)
+    {
+        var code = await db.Set<ContractExitCase>().Where(e => e.ContractId == parent.ContractId && e.Kind == kind && e.DocumentId != null)
+            .OrderByDescending(e => e.EffectiveOn).Select(e => e.Code).FirstOrDefaultAsync(ct);
+        var managers = await (from department in db.Departments
+                              join user in db.UserAccounts on department.ManagerId equals (Guid?)user.UserId
+                              where user.Status == QTKD.Domain.Identity.UserStatus.Active &&
+                                  (user.Role == QTKD.Domain.Identity.UserRole.LegalManager ||
+                                   user.Role == QTKD.Domain.Identity.UserRole.OperationsManager ||
+                                   user.Role == QTKD.Domain.Identity.UserRole.AccountingManager)
+                              select user.UserId).Distinct().ToListAsync(ct);
+        foreach (var recipient in managers.Append(parent.OwnerId).Distinct())
+            db.Notifications.Add(new()
+            {
+                NotificationId = Guid.NewGuid(), RecipientId = recipient, RecordId = parent.ContractId, RecordType = RecordType.Contract,
+                Content = code is null ? message : NotificationKinds.ContractExitMessage(code, message), CreatedAt = now
+            });
+    }
+
+    /// <summary>Stops appendices and price lists still in review or signing when the parent contract ends early.</summary>
+    internal async Task CancelPending(Guid contractId, Guid? actorId, string reason, DateTime now, CancellationToken ct)
+    {
+        var appendices = await db.Contracts.Where(c => c.ParentContractId == contractId && c.DocumentType == ContractDocumentType.Appendix &&
+            (c.Status == ContractStatus.Draft || c.Status == ContractStatus.Submitted || c.Status == ContractStatus.UnderReview ||
+             c.Status == ContractStatus.RevisionRequested || c.Status == ContractStatus.Approved || c.Status == ContractStatus.Signing)).ToListAsync(ct);
+        var ids = appendices.Select(a => (Guid?)a.ContractId).ToList();
+        foreach (var appendix in appendices)
+        {
+            db.Add(new AuditLog
+            {
+                LogId = Guid.NewGuid(), EntityType = "Contract", EntityId = appendix.ContractId, ActorId = actorId, Action = "CONTRACT_CANCELLED",
+                ActedAt = now, StatusBefore = appendix.Status.ToString(), StatusAfter = nameof(ContractStatus.Cancelled), Note = reason
+            });
+            appendix.Status = ContractStatus.Cancelled;
+            appendix.CancelledBy = actorId;
+            appendix.CancelledAt = now;
+            appendix.CancellationReason = reason;
+            appendix.UpdatedAt = now;
+            appendix.Version++;
+        }
+        foreach (var session in await db.Set<SigningSession>().Where(s => ids.Contains(s.ContractId) &&
+            (s.Status == SigningStatus.PendingSend || s.Status == SigningStatus.Signing)).ToListAsync(ct))
+        {
+            session.Status = SigningStatus.Cancelled;
+            session.Reason = reason;
+            session.ResultAt = now;
+        }
+        foreach (var mail in await db.Set<MailOutbox>().Where(m => m.SigningSessionId != null && m.State != "Sent" && m.State != "Cancelled" &&
+            db.Set<SigningSession>().Any(s => s.SigningSessionId == m.SigningSessionId && ids.Contains(s.ContractId))).ToListAsync(ct))
+            mail.State = "Cancelled";
+        var rounds = await db.Set<ApprovalRound>().Where(r => ids.Contains(r.ContractId) && r.Result == ApprovalResult.Running).ToListAsync(ct);
+        var roundIds = rounds.Select(r => r.RoundId).ToList();
+        foreach (var step in await db.Set<ApprovalStep>().Where(s => roundIds.Contains(s.RoundId) && s.Decision == null).ToListAsync(ct))
+            step.StepStatus = ApprovalStepStatus.Skipped;
+        foreach (var round in rounds)
+        {
+            round.Result = ApprovalResult.Withdrawn;
+            round.EndedAt = now;
+            round.EndReason = "DocumentCancelled";
+        }
+        foreach (var list in await db.Set<PriceList>().Where(p => p.ContractId == contractId &&
+            (p.Status == PriceListStatus.Draft || p.Status == PriceListStatus.Submitted || p.Status == PriceListStatus.UnderReview ||
+             p.Status == PriceListStatus.RevisionRequested)).ToListAsync(ct))
+        {
+            list.Status = PriceListStatus.Cancelled;
+            list.CancelledBy = actorId;
+            list.CancelledAt = now;
+            list.CancellationReason = reason;
+            list.UpdatedAt = now;
+        }
     }
 
     internal async Task ExpirePriceLists(Guid contractId, DateOnly end, CancellationToken ct)
