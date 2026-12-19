@@ -160,9 +160,9 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
                     if (day < start) day = start;
                     if (day > end) day = end;
                     var price = prices[key.ContractId].Where(x => x.Line is not null && x.Line.ServiceId == v.Line.ServiceId
-                            && x.Line.AreaId == v.Line.AreaId && x.Line.Unit == unit
+                            && (x.Line.AreaId == null || x.Line.AreaId == v.Line.AreaId) && x.Line.Unit == unit
                             && (x.Line.AppliedFrom ?? x.List.EffectiveFrom) <= day && day <= (x.Line.AppliedTo ?? x.List.EffectiveTo))
-                        .OrderByDescending(x => x.List.EffectiveFrom).ThenByDescending(x => x.List.VersionNo)
+                        .OrderByDescending(x => x.Line.AreaId == v.Line.AreaId).ThenByDescending(x => x.List.EffectiveFrom).ThenByDescending(x => x.List.VersionNo)
                         .Select(x => new PaymentPrice(x.Line.LineId, x.List.PriceListId, x.List.PriceListCode, x.List.VersionNo, x.List.EffectiveFrom,
                             x.Line.UnitPrice, x.Line.TaxRate))
                         .FirstOrDefault();

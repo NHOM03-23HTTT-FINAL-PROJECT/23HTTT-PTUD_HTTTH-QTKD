@@ -36,7 +36,7 @@ public sealed partial class PriceRepository
         {
             var eventKey = $"price:official:{row.Id}:{document.Version}";
             body += "\n" + string.Join("\n", document.Lines.Select(l =>
-                $"{l.ServiceName} · {l.AreaName ?? "Toàn hợp đồng"} · {l.UnitPrice:#,##0.##} / {l.Unit} · VAT {l.TaxRate:0.##}%"));
+                $"{l.ServiceName}{(l.AreaName == null ? "" : $" · {l.AreaName}")} · {l.UnitPrice:#,##0.##} / {l.Unit} · VAT {l.TaxRate:0.##}%"));
             entry.Body = body;
             var count = await db.Database.SqlQuery<int>($"SELECT qtkd.price_accounting_notice({row.Id},{eventKey},{body}) AS \"Value\"").SingleAsync(ct);
             entry.Recipient = "KTOAN"; entry.Channel = "Internal";

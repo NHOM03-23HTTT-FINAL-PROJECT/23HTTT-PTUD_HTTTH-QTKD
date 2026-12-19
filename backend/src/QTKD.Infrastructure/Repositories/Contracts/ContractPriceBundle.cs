@@ -18,18 +18,19 @@ internal static class ContractPriceBundle
     internal static IQueryable<PriceList> Of(QtkdDbContext db, Guid documentId) =>
         db.Set<PriceList>().Where(p => p.AppendixContractId == documentId || p.ContractId == documentId && p.AppendixContractId == null);
 
-    /// <summary>Sum of unit price x estimated quantity x (1 + tax) over the items, using each item's line from the latest open price list; null when no open list prices an item.</summary>
+    /// <summary>Sum of unit price x estimated quantity x (1 + tax) over the items, using the latest open line that prices the item (its own area first); null when no open list prices an item.</summary>
     public static async Task<decimal?> ValueAsync(QtkdDbContext db, Guid contractId, CancellationToken ct)
     {
         var priced = await (from l in db.Set<PriceListLine>().AsNoTracking()
                             join p in db.Set<PriceList>().AsNoTracking() on l.PriceListId equals p.PriceListId
-                            join i in db.Set<ContractItem>().AsNoTracking() on l.ContractItemId equals i.ItemId
-                            where p.ContractId == contractId && p.AppendixContractId == null && Open.Contains(p.Status)
-                            select new { l.ContractItemId, l.UnitPrice, l.TaxRate, i.EstimatedQuantity, p.EffectiveFrom, p.PriceListCode })
+                            join i in db.Set<ContractItem>().AsNoTracking() on new { p.ContractId, l.ServiceId } equals new { i.ContractId, i.ServiceId }
+                            where p.ContractId == contractId && p.AppendixContractId == null && Open.Contains(p.Status) &&
+                                (l.AreaId == null || l.AreaId == i.AreaId)
+                            select new { i.ItemId, OwnArea = l.AreaId == i.AreaId, l.UnitPrice, l.TaxRate, i.EstimatedQuantity, p.EffectiveFrom, p.PriceListCode })
             .ToListAsync(ct);
         if (priced.Count == 0) return null;
-        var total = priced.GroupBy(x => x.ContractItemId)
-            .Select(g => g.OrderByDescending(x => x.EffectiveFrom).ThenByDescending(x => x.PriceListCode).First())
+        var total = priced.GroupBy(x => x.ItemId)
+            .Select(g => g.OrderByDescending(x => x.OwnArea).ThenByDescending(x => x.EffectiveFrom).ThenByDescending(x => x.PriceListCode).First())
             .Sum(x => (x.EstimatedQuantity ?? 0m) * x.UnitPrice * (1 + x.TaxRate / 100m));
         return Math.Round(total, 2, MidpointRounding.AwayFromZero);
     }

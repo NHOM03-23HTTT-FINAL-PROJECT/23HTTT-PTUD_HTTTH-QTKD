@@ -256,15 +256,15 @@ export function PriceApprovalPanel({ price, actionTarget, noticeTarget, onChange
             <div><dt>Tên hợp đồng</dt><dd>{price.contractTitle}</dd></div>
             <div><dt>Ngày bắt đầu</dt><dd>{formatDate(price.effectiveFrom)}</dd></div>
             <div><dt>Ngày kết thúc</dt><dd>{formatDate(price.effectiveTo)}</dd></div>
-            <div><dt>Kiểm tra trùng thời gian</dt><dd>{readyToSubmit ? 'Không trùng bảng giá nào cùng hợp đồng, dịch vụ và khu vực.' : '—'}</dd></div>
+            <div><dt>Kiểm tra trùng thời gian</dt><dd>{readyToSubmit ? 'Không trùng bảng giá nào cùng hợp đồng và dịch vụ.' : '—'}</dd></div>
           </dl>
         </section>
         <section className="price-approval__dialog-group">
           <h3>Chi tiết bảng giá ({price.lines.length})</h3>
           <div className="price-approval__table"><table className="price-table">
-            <thead><tr><th>Dịch vụ</th><th>Khu vực</th><th>ĐVT</th><th>Đơn giá</th><th>VAT</th></tr></thead>
+            <thead><tr><th>Dịch vụ</th>{price.lines.some(l => l.areaName) && <th>Khu vực</th>}<th>ĐVT</th><th>Đơn giá</th><th>VAT</th></tr></thead>
             <tbody>{price.lines.map(line => <tr key={JSON.stringify([line.serviceId, line.areaId])}>
-              <td>{line.serviceName}</td><td>{line.areaName ?? "—"}</td><td>{line.unit}</td>
+              <td>{line.serviceName}</td>{price.lines.some(l => l.areaName) && <td>{line.areaName ?? "—"}</td>}<td>{line.unit}</td>
               <td>{formatMoney(line.unitPrice)}</td><td>{line.taxRate}%</td>
             </tr>)}</tbody>
           </table></div>
@@ -349,8 +349,8 @@ function SubmittedSnapshot({ round, code, wide, onError }: { round: Round; code:
     {priceList && (wide ? <section className="price-progress__group">
       <h3>Chi tiết đơn giá ({lines.length})</h3>
       <div className="price-table-wrap"><table className="price-table">
-        <thead><tr><th>Dịch vụ</th><th>Khu vực</th><th>ĐVT</th><th>Đơn giá</th><th>Thuế</th></tr></thead>
-        <tbody>{lines.map((line, index) => <tr key={index}><td>{line.serviceName}</td><td>{line.areaName || '—'}</td>
+        <thead><tr><th>Dịch vụ</th>{lines.some(l => l.areaName) && <th>Khu vực</th>}<th>ĐVT</th><th>Đơn giá</th><th>Thuế</th></tr></thead>
+        <tbody>{lines.map((line, index) => <tr key={index}><td>{line.serviceName}</td>{lines.some(l => l.areaName) && <td>{line.areaName || '—'}</td>}
           <td>{line.unit}</td><td>{formatMoney(line.unitPrice)}</td><td>{line.taxRate}%</td></tr>)}</tbody>
       </table></div>
     </section> : <details className="price-progress__disclosure">
@@ -358,7 +358,7 @@ function SubmittedSnapshot({ round, code, wide, onError }: { round: Round; code:
       {lines.map((line, index) => <div key={index} className="price-progress__group">
         <strong>{index + 1}. {line.serviceName}</strong>
         <dl className="price-progress__facts">
-          <Fact label="Khu vực">{line.areaName || '—'}</Fact><Fact label="Đơn giá">{formatMoney(line.unitPrice)}</Fact>
+          {line.areaName && <Fact label="Khu vực">{line.areaName}</Fact>}<Fact label="Đơn giá">{formatMoney(line.unitPrice)}</Fact>
           <Fact label="Đơn vị tính">{line.unit}</Fact><Fact label="Thuế suất">{line.taxRate}%</Fact>
         </dl>
       </div>)}

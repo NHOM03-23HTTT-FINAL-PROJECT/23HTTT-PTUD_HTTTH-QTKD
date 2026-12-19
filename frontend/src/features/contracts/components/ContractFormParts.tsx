@@ -202,7 +202,6 @@ export function CustomerSnapshot({ customer, fallback }: { customer?: Customer; 
 function ServiceTable({
   items,
   serviceOptions,
-  areaOptions,
   errors,
   quantityErrors,
   disabled,
@@ -212,7 +211,6 @@ function ServiceTable({
 }: {
   items: ContractServiceItem[];
   serviceOptions: Omit<ContractServiceItem, 'id' | 'areaCode'>[];
-  areaOptions: { code: string; name: string }[];
   errors?: Record<string, string>;
   quantityErrors?: Record<string, string>;
   disabled?: boolean;
@@ -276,22 +274,7 @@ function ServiceTable({
                 </label>
               </td>
               <td>
-                <select
-                  value={item.areaCode}
-                  disabled={disabled || !item.requiresArea}
-                  aria-invalid={errors?.[item.id] ? true : undefined}
-                  onChange={(event) => onUpdate(item.id, { areaCode: event.target.value })}
-                >
-                  <option value="">{item.requiresArea ? 'Chọn khu vực' : 'Không áp dụng'}</option>
-                  {item.areaCode && !areaOptions.some((area) => area.code === item.areaCode) && (
-                    <option value={item.areaCode}>{item.areaCode} · không còn Hoạt động</option>
-                  )}
-                  {areaOptions.map((area) => (
-                    <option key={area.code} value={area.code}>
-                      {area.code} · {area.name}
-                    </option>
-                  ))}
-                </select>
+                {item.areaCode ? [item.areaCode, item.areaName].filter(Boolean).join(' · ') : item.requiresArea ? 'Chờ gán khu vực' : 'Không áp dụng'}
                 {errors?.[item.id] && <small className="field__error">{errors[item.id]}</small>}
               </td>
               <td className="contract-service-quantity">
@@ -492,13 +475,12 @@ export function ContractFormFields({ form, disabled }: { form: ContractDraftForm
       <ContractSection
         step={4}
         title="Phạm vi dịch vụ & khu vực thực hiện"
-        description="Hạng mục có gắn mặt bằng bắt buộc chọn khu vực đang Hoạt động."
+        description="Trưởng phòng Khai thác gán khu vực cho hạng mục gắn mặt bằng sau khi lưu nháp."
         actions={<Button variant="secondary" disabled={disabled} onClick={form.addService}>Thêm</Button>}
       >
         <ServiceTable
           items={values.services}
           serviceOptions={options.services}
-          areaOptions={options.areas}
           errors={errors.serviceAreas}
           quantityErrors={errors.serviceQuantities}
           disabled={disabled}

@@ -16,11 +16,11 @@ export function ReviewPriceLists({ lists }: { lists: ReviewPriceList[] }) {
             {` · Phiên bản ${list.version} · ${formatDate(list.effectiveFrom)} – ${formatDate(list.effectiveTo)}`}
           </p>
           <table className="price-table">
-            <thead><tr><th>Dịch vụ</th><th>Khu vực</th><th>Đơn vị</th><th>Đơn giá</th><th>Thuế</th></tr></thead>
+            <thead><tr><th>Dịch vụ</th>{list.lines.some(l => l.area) && <th>Khu vực</th>}<th>Đơn vị</th><th>Đơn giá</th><th>Thuế</th></tr></thead>
             <tbody>
               {list.lines.map((line, index) => (
                 <tr key={index}>
-                  <td>{line.service}</td><td>{line.area ?? '—'}</td><td>{line.unit}</td>
+                  <td>{line.service}</td>{list.lines.some(l => l.area) && <td>{line.area ?? '—'}</td>}<td>{line.unit}</td>
                   <td>{formatMoney(line.unitPrice)}</td><td>{line.taxRate}%</td>
                 </tr>
               ))}

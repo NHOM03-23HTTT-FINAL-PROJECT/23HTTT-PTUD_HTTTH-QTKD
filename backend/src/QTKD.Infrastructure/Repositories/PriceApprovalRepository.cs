@@ -95,16 +95,17 @@ public sealed class PriceApprovalRepository(QtkdDbContext db, TimeProvider clock
         var ids = others.Select(p => p.PriceListId).ToList();
         var lines = await db.Set<PriceListLine>().AsNoTracking().Where(l => ids.Contains(l.PriceListId)).ToListAsync(ct);
         var scope = d.Lines.Select(l => (l.ServiceId, l.AreaId)).ToHashSet();
+        bool Shares(PriceListLine l) => scope.Any(s => s.ServiceId == l.ServiceId && (s.AreaId == null || l.AreaId == null || s.AreaId == l.AreaId));
         // Only the actual ancestor chain may be superseded, and its scope must remain identical.
         var ancestors = new HashSet<Guid>();
         for (var parent = d.List.ParentPriceListId; parent is Guid id && ancestors.Add(id);)
             parent = await db.Set<PriceList>().Where(p => p.PriceListId == id).Select(p => p.ParentPriceListId).SingleAsync(ct);
-        var conflicts = others.Where(p => lines.Any(l => l.PriceListId == p.PriceListId && scope.Contains((l.ServiceId, l.AreaId))) &&
+        var conflicts = others.Where(p => lines.Any(l => l.PriceListId == p.PriceListId && Shares(l)) &&
             !(ancestors.Contains(p.PriceListId) && lines.Where(l => l.PriceListId == p.PriceListId).Select(l => (l.ServiceId, l.AreaId)).ToHashSet().SetEquals(scope))).ToList();
         var serviceIds = lines.Select(l => l.ServiceId).ToList(); var areaIds = lines.Select(l => l.AreaId).OfType<Guid>().ToList();
         var services = await db.Set<QTKD.Domain.Entities.Service>().Where(s => serviceIds.Contains(s.ServiceId)).ToDictionaryAsync(s => s.ServiceId, s => s.ServiceName, ct);
         var areas = await db.Set<Area>().Where(a => areaIds.Contains(a.AreaId)).ToDictionaryAsync(a => a.AreaId, a => a.AreaName, ct);
-        return conflicts.SelectMany(p => lines.Where(l => l.PriceListId == p.PriceListId && scope.Contains((l.ServiceId, l.AreaId)))
+        return conflicts.SelectMany(p => lines.Where(l => l.PriceListId == p.PriceListId && Shares(l))
             .Select(l => new PriceApprovalConflict(p.PriceListCode, p.Status.ToString(), services[l.ServiceId], l.AreaId is Guid id ? areas.GetValueOrDefault(id) : null,
                 p.EffectiveFrom > d.List.EffectiveFrom ? p.EffectiveFrom : d.List.EffectiveFrom, p.EffectiveTo < d.List.EffectiveTo ? p.EffectiveTo : d.List.EffectiveTo))).ToList();
     }

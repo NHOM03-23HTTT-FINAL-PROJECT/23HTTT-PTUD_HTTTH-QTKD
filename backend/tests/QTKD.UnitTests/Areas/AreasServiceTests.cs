@@ -620,7 +620,7 @@ public sealed class AreasServiceTests
     private PriceListLineView Line(Area area, string service, decimal price) =>
         new(Guid.NewGuid(), service, area.AreaId, area.AreaName, "TEU", price, 0);
 
-    private AreasService PriceService() => new(repository, TimeProvider.System, prices: new PriceSource(
+    private AreasService PriceService() => new(repository, TimeProvider.System, contracts: linked, prices: new PriceSource(
         Price("BG-OLD", PriceListStatus.Expired, 1, "An Phát", Line(bai, "Nâng hạ", 100)),
         Price("BG-NEW", PriceListStatus.Approved, 9, "Bình Minh", Line(bai, "Lưu bãi", 300)),
         Price("BG-LIVE", PriceListStatus.Effective, 5, "An Phát", Line(bai, "Nâng hạ", 200), Line(bai, "Lưu bãi", 250), Line(kho, "Nâng hạ", 999))));
@@ -648,6 +648,17 @@ public sealed class AreasServiceTests
         var rows = await PriceService().GetPriceListsAsync(actor, "KV-BAI", new AreaPriceListQuery(customer, service, status), default);
 
         Assert.Equal(expected, rows.Count);
+    }
+
+    [Fact]
+    public async Task Area_price_lines_include_service_prices_of_contracts_performing_the_service_there()
+    {
+        Linked("HD-1", 30);
+        var everywhere = new PriceListLineView(Guid.NewGuid(), "Lưu bãi", null, null, "TEU", 300, 0);
+        var service = new AreasService(repository, TimeProvider.System, contracts: linked, prices: new PriceSource(
+            Price("BG-ALL", PriceListStatus.Effective, 5, "An Phát", everywhere, everywhere with { ServiceName = "Nâng hạ" })));
+
+        Assert.Equal("Lưu bãi", Assert.Single(await service.GetPriceListsAsync(actor, "KV-BAI", new AreaPriceListQuery(), default)).Services);
     }
 
     [Fact]

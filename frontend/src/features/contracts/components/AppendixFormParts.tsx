@@ -103,13 +103,13 @@ export function AppendixFormFields({ draft, original, options, errors, disabled,
           <Button variant="secondary" disabled={disabled || baselineLoading || !!baselineError || draft.serviceChanges.length >= 500}
             onClick={() => setField('serviceChanges', [...draft.serviceChanges, { serviceCode: '', areaCode: null, operation: 'add' }])}>Thêm</Button>
         </div>
-        <p className="field__hint">Dịch vụ đang áp dụng tại ngày {formatDate(baselineAt)}. Chỉ loại bỏ cặp dịch vụ và khu vực có trong danh sách này.</p>
+        <p className="field__hint">Dịch vụ đang áp dụng tại ngày {formatDate(baselineAt)}. Chỉ loại bỏ cặp dịch vụ và khu vực có trong danh sách này. Trưởng phòng Khai thác gán khu vực cho dịch vụ bổ sung sau khi lưu.</p>
         {baselineLoading && <p role="status" className="field__hint">Đang tải dịch vụ và khu vực của hợp đồng…</p>}
         {baselineError && <Alert tone="danger" title="Chưa tải được dịch vụ đang áp dụng" action={<button type="button" className="alert__link" disabled={disabled} onClick={() => setBaselineRetry(value => value + 1)}>Tải lại</button>}>{baselineError} Nội dung đã nhập được giữ nguyên.</Alert>}
         {baseline && <div className="appendix-service-preview"><h4>Dịch vụ và khu vực trên hợp đồng</h4>
           {!baseline.length && <p className="field__hint">Hợp đồng chưa có dịch vụ đang áp dụng tại ngày này.</p>}
           <ul aria-label="Dịch vụ gốc và thay đổi dự kiến">{buildAppendixServicePreview(baseline, draft.serviceChanges, options).map((row, index) => <li key={`${row.serviceCode}:${row.areaCode ?? ''}:${row.operation}:${index}`} className={`appendix-service-preview__row appendix-service-preview__row--${row.operation}`}>
-            <span className="appendix-service-preview__sign">{row.operation === 'remove' ? '− Loại bỏ' : row.operation === 'add' ? '+ Bổ sung' : 'Giữ nguyên'}</span><span><strong>{row.serviceName}</strong><small>{row.areaCode ? `${row.areaCode} · ${row.areaName || row.areaCode}` : 'Không gắn khu vực'}</small></span>
+            <span className="appendix-service-preview__sign">{row.operation === 'remove' ? '− Loại bỏ' : row.operation === 'add' ? '+ Bổ sung' : 'Giữ nguyên'}</span><span><strong>{row.serviceName}</strong><small>{row.areaCode ? `${row.areaCode} · ${row.areaName || row.areaCode}` : row.operation === 'add' ? assignedArea(row, options) : 'Không gắn khu vực'}</small></span>
           </li>)}</ul>
         </div>}
         {draft.serviceChanges.map((row, index) => {
@@ -121,7 +121,7 @@ export function AppendixFormFields({ draft, original, options, errors, disabled,
           return <div className="appendix-service-row" key={index}>
             <SelectField label={`Thao tác ${index + 1}`} placeholder="Chọn thao tác" options={[{ value: 'add', label: 'Bổ sung' }, { value: 'remove', label: 'Loại bỏ' }]} value={row.operation} disabled={rowDisabled} onChange={operation => { if (operation) changeOperation(index, operation as 'add' | 'remove'); }} />
             <SelectField label={`Dịch vụ ${index + 1}`} required placeholder="Chọn dịch vụ" options={serviceChoices} value={row.serviceCode} disabled={rowDisabled} error={errors.serviceChanges && !row.serviceCode ? 'Chọn dịch vụ.' : undefined} onChange={serviceCode => updateRow(index, { serviceCode, areaCode: null })} />
-            <SelectField label={`Khu vực thực hiện ${index + 1}`} required={!choices.allowNoArea} placeholder={choices.allowNoArea ? 'Không chọn khu vực' : 'Chọn khu vực'} options={areaChoices} value={row.areaCode ?? ''} error={errors.serviceChanges && row.serviceCode && !choices.allowNoArea && !row.areaCode ? 'Chọn khu vực.' : undefined} disabled={rowDisabled || !row.serviceCode} onChange={areaCode => updateRow(index, { areaCode: areaCode || null })} />
+            {row.operation === 'add' ? <ReadField label={`Khu vực thực hiện ${index + 1}`} value={assignedArea(row, options)} /> : <SelectField label={`Khu vực thực hiện ${index + 1}`} required={!choices.allowNoArea} placeholder={choices.allowNoArea ? 'Không chọn khu vực' : 'Chọn khu vực'} options={areaChoices} value={row.areaCode ?? ''} error={errors.serviceChanges && row.serviceCode && !choices.allowNoArea && !row.areaCode ? 'Chọn khu vực.' : undefined} disabled={rowDisabled || !row.serviceCode} onChange={areaCode => updateRow(index, { areaCode: areaCode || null })} />}
             <button type="button" className="contract-icon-button" disabled={disabled} aria-label={`Xóa thay đổi dịch vụ ${index + 1}`} onClick={() => setField('serviceChanges', draft.serviceChanges.filter((_, i) => i !== index))}><Icon name="x" size={16} /></button>
           </div>;
         })}
@@ -140,4 +140,18 @@ export function AppendixFormFields({ draft, original, options, errors, disabled,
       </div>}
     </ContractSection>
   </>;
+}
+
+/** Khu vực đã gán cho dịch vụ bổ sung, hoặc tình trạng chờ gán. */
+function assignedArea(row: { serviceCode: string; areaCode: string | null }, options: AppendixFormOptions): string {
+  if (row.areaCode) {
+    const area = options.serviceAreas.find(item => item.serviceCode === row.serviceCode && item.areaCode === row.areaCode);
+    return area ? `${area.areaCode} · ${area.areaName}` : row.areaCode;
+  }
+  const service = options.services.find(item => item.serviceCode === row.serviceCode);
+  return !service ? '—' : service.requiresArea ? 'Chờ gán khu vực' : 'Không gắn khu vực';
+}
+
+function ReadField({ label, value }: { label: string; value: string }) {
+  return <div className="field"><span className="field__label">{label}</span><div className="field__box field__box--disabled">{value}</div></div>;
 }

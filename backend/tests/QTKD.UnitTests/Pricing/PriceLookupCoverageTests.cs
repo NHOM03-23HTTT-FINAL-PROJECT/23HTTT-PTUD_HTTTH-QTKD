@@ -30,6 +30,25 @@ public sealed class PriceLookupCoverageTests
     }
 
     [Fact]
+    public async Task Service_price_covers_an_area_except_while_the_area_has_its_own_price()
+    {
+        var scope = new PriceScope(Guid.NewGuid(), "HD-1", Guid.NewGuid(), "Container handling", Guid.NewGuid(), "Yard");
+        var prices = new ApplicablePrice[]
+        {
+            new(scope with { AreaId = null, Area = null }, "BG-ALL", 1, 100m, 8m, "TEU", Day(1), Day(20)),
+            new(scope, "BG-YARD", 1, 90m, 8m, "TEU", Day(1), Day(9))
+        };
+        var lookup = new PriceLookupService(new CoverageRepository(new([scope], prices)));
+        var actor = new Actor(Guid.NewGuid(), "AccountingManager", Guid.NewGuid(), "Test");
+
+        var result = await lookup.Coverage(actor, new(null, "HD-1", null, null, null, null, Day(5), Day(15)), CancellationToken.None);
+
+        Assert.Collection(result,
+            row => Check(row, 5, 9, "Applied", "BG-YARD"),
+            row => Check(row, 10, 15, "Applied", "BG-ALL"));
+    }
+
+    [Fact]
     public async Task Lookup_rejects_roles_outside_the_price_scope()
     {
         var lookup = new PriceLookupService(new CoverageRepository(new([], [])));

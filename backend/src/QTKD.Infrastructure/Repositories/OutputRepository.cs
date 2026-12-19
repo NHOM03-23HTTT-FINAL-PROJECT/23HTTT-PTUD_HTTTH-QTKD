@@ -461,7 +461,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
     private Task<bool> HasPrice(Guid contract, Guid service, Guid? area, string unit, DateOnly date, CancellationToken ct) =>
         (from l in db.Set<PriceListLine>()
          join p in db.Set<PriceList>() on l.PriceListId equals p.PriceListId
-         where l.ContractId == contract && l.ServiceId == service && l.AreaId == area && l.Unit == unit &&
+         where l.ContractId == contract && l.ServiceId == service && (l.AreaId == null || l.AreaId == area) && l.Unit == unit &&
                (p.Status == PriceListStatus.Effective || p.Status == PriceListStatus.Superseded) &&
                (l.AppliedFrom ?? p.EffectiveFrom) <= date && date <= (l.AppliedTo ?? p.EffectiveTo)
          select l.LineId).AnyAsync(ct);

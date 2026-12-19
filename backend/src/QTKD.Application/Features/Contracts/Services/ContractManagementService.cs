@@ -186,7 +186,7 @@ public partial class ContractService
         return data;
     }
 
-    private async Task<string> References(Actor actor, ContractDraft draft, CancellationToken ct)
+    private async Task<string> References(Actor actor, ContractDraft draft, ContractRecord? current, CancellationToken ct)
     {
         if (draft.SourceMode == "template" && draft.TemplateCode != "MHD-THAM-KHAO-01")
             throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { templateCode = "Mẫu hợp đồng không còn hợp lệ." } });
@@ -198,11 +198,10 @@ public partial class ContractService
         {
             var service = references.Services.FirstOrDefault(s => s.ServiceCode == item.ServiceCode)
                 ?? throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { services = "Dịch vụ không tồn tại." } });
-            if (service.RequiresArea && string.IsNullOrWhiteSpace(item.AreaCode))
-                throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceAreas = new Dictionary<string, string> { [item.Id] = "Chọn khu vực đang Hoạt động." } } });
+            // The Operations manager assigns areas; a draft may only keep the ones already assigned.
             if (!string.IsNullOrWhiteSpace(item.AreaCode) &&
-                (!references.AreaChains.TryGetValue(item.AreaCode, out var chain) || chain.Count == 0 || chain.Any(a => !a.Active)))
-                throw new BusinessException("AREA_INACTIVE", 409, new { fieldErrors = new { serviceAreas = new Dictionary<string, string> { [item.Id] = "Khu vực hoặc khu vực cha đã Tạm ngưng." } }, items = new[] { item.ServiceName } });
+                current?.Items.Any(i => i.ServiceCode == service.ServiceCode && i.AreaCode == item.AreaCode) != true)
+                throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceAreas = new Dictionary<string, string> { [item.Id] = "Khu vực do Trưởng phòng Khai thác gán." } } });
         }
         return CustomerSnapshot(customer, true).ToJsonString();
     }
@@ -214,7 +213,7 @@ public partial class ContractService
         ContractValidator.Validate(request.Draft);
         return Write(actor, "contracts:create", key, request.Draft, async () =>
         {
-            var snapshot = await References(actor, request.Draft, ct);
+            var snapshot = await References(actor, request.Draft, null, ct);
             var code = await _management.SaveDraftAsync(null, actor, request.Draft, snapshot, ct);
             if (_drafts is not null) await _drafts.DeleteAsync(actor.Id, DraftKeys.ContractNew, ct);
             return new JsonObject { ["contract"] = await Changed(actor, code, "CONTRACT_CREATED", null, null, ct), ["replayed"] = false };
@@ -228,7 +227,7 @@ public partial class ContractService
         {
             var current = await Locked(actor, code, ct);
             await Editable(actor, current, request.BaseVersion, ct);
-            var snapshot = await References(actor, request.Draft, ct);
+            var snapshot = await References(actor, request.Draft, current, ct);
             await _management.SaveDraftAsync(current.Id, actor, request.Draft, snapshot, ct);
             if (_drafts is not null) await _drafts.DeleteAsync(actor.Id, DraftKeys.EditContract(code), ct);
             return await Changed(actor, code, "CONTRACT_UPDATED", current, null, ct);

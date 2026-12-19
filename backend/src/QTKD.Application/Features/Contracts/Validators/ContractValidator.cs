@@ -78,15 +78,6 @@ public static class ContractValidator
                     .ToDictionary(s => s.Id, _ => "Nhập số lượng không âm, tối đa 12 chữ số nguyên và 3 chữ số thập phân.");
                 if (quantities.Count > 0)
                     errors["serviceQuantities"] = quantities;
-
-                var missing = draft.Services
-                    .Where(s => s.RequiresArea && string.IsNullOrWhiteSpace(s.AreaCode))
-                    .ToDictionary(s => s.Id, _ => "Chọn khu vực đang Hoạt động.");
-
-                if (missing.Count > 0)
-                {
-                    errors["serviceAreas"] = missing;
-                }
             }
         }
 

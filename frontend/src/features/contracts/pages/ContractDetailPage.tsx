@@ -42,6 +42,7 @@ type Load =
 const HISTORY_EVENTS: Record<string, { label: string; icon: IconName }> = {
   CONTRACT_CREATED: { label: 'Tạo hồ sơ', icon: 'file-plus' },
   CONTRACT_UPDATED: { label: 'Cập nhật hồ sơ', icon: 'edit' },
+  CONTRACT_AREAS_ASSIGNED: { label: 'Gán khu vực thực hiện', icon: 'map-pin' },
   CONTRACT_SUBMITTED: { label: 'Trình duyệt', icon: 'arrow-right' },
   CONTRACT_APPROVED: { label: 'Phê duyệt', icon: 'check' },
   CONTRACT_REJECTED: { label: 'Từ chối', icon: 'x-circle' },
@@ -213,7 +214,7 @@ export function ContractDetailPage() {
         return {
           tone: 'danger',
           title: 'Có hạng mục dùng khu vực đã Tạm ngưng',
-          body: `Đổi khu vực thực hiện cho: ${error.items?.join('; ')}. Hồ sơ chưa được trình.`,
+          body: `Chờ Trưởng phòng Khai thác gán khu vực khác cho: ${error.items?.join('; ')}. Hồ sơ chưa được trình.`,
         };
       case 'NO_APPROVER':
         return {

@@ -72,6 +72,11 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  // Dòng giá lập trước đây còn gắn khu vực; giữ nguyên để sửa giá.
+  const areaItems = p.lines.filter((l) => l.areaId).map((l) => ({
+    itemId: '', serviceId: l.serviceId, serviceCode: l.unit, serviceName: l.serviceName, defaultUnit: l.unit,
+    requiresArea: true, areaId: l.areaId, areaCode: null, areaName: l.areaName, areaActive: true,
+  }));
   const dirty = snapshot(draft, reason) !== snapshot(initial, '');
   const formStore = useMemo(() => draftStore<EditDraftValues>(draftKeys.editPriceList(p.code), () => p.version), [p.code, p.version]);
   const autosave = useFormDraft({
@@ -158,7 +163,7 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
         {existing && (
           <Alert tone="danger" title="Trùng đối tượng với bảng giá chưa được duyệt khác – chưa lưu"
             action={<Link to={ROUTES.priceListDetail(existing)}>Mở {existing}</Link>}>
-            {existing} đang xử lý cho cùng dịch vụ, khu vực của hợp đồng. Bỏ dịch vụ trùng ở mục 3 rồi lưu lại.
+            {existing} đang xử lý cho cùng dịch vụ của hợp đồng. Bỏ dịch vụ trùng ở mục 3 rồi lưu lại.
           </Alert>
         )}
         {code === 'USE_NEW_VERSION' && (
@@ -178,7 +183,7 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
       <ContractSection step={1} title="Khách hàng &amp; hợp đồng">
         <p className="price-section__hint">
           {isVersion
-            ? 'Phạm vi áp dụng của phiên bản mới chỉ đọc. Để thêm, bỏ dịch vụ hoặc đổi khu vực, lập bảng giá mới.'
+            ? 'Phạm vi áp dụng của phiên bản mới chỉ đọc. Để thêm hoặc bỏ dịch vụ, lập bảng giá mới.'
             : 'Thêm hoặc bỏ dịch vụ thuộc hợp đồng tại mục 3. Chi tiết bảng giá.'}
         </p>
         <dl className="price-read price-read--two">
@@ -204,9 +209,9 @@ export function PriceListEditForm({ data, onCancel, onSaved, onReload }: Props) 
       </ContractSection>
 
       <ContractSection step={3} title="Chi tiết bảng giá">
-        <p className="price-section__hint">Mỗi loại dịch vụ chỉ có một đơn giá. Dịch vụ gắn mặt bằng bắt buộc chọn khu vực thực hiện đang Hoạt động của hợp đồng.</p>
+        <p className="price-section__hint">Mỗi loại dịch vụ có một đơn giá áp dụng tại mọi khu vực thực hiện.</p>
         {options
-          ? <PriceLineTable items={options.items} lines={draft.lines} errors={fields} fixedScope={isVersion} onChange={(lines) => setDraft({ ...draft, lines })} />
+          ? <PriceLineTable items={[...options.items, ...areaItems]} lines={draft.lines} errors={fields} fixedScope={isVersion} onChange={(lines) => setDraft({ ...draft, lines })} />
           : !optionsError && <p role="status">Đang tải dịch vụ của hợp đồng…</p>}
       </ContractSection>
 

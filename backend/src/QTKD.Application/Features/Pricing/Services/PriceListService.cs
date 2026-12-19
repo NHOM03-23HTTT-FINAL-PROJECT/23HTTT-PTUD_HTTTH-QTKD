@@ -37,7 +37,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         return new
         {
             contract = new { contract.Code, contract.Title, contract.CustomerCode, contract.CustomerName, contract.Status, contract.StartDate, endDate = end },
-            items = items.Where(i => !i.RequiresArea || i.AreaActive),
+            items = items.DistinctBy(i => i.ServiceId).Select(WithoutArea),
             existingPriceLists = lists.Select(l => new { l.Code, status = l.Status.ToString(), l.VersionNo, l.EffectiveFrom, l.EffectiveTo, lineCount = l.Lines.Count })
         };
     }
@@ -54,7 +54,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         var contract = await Eligible(actor, contractCode, ct);
         var items = await repository.ContractItemsAsync(contract.Id, ct);
         var errors = new Dictionary<string, string>();
-        var (from, to, lines) = Validate(request.EffectiveFrom, request.EffectiveTo, request.Lines, items, errors);
+        var (from, to, lines) = Validate(request.EffectiveFrom, request.EffectiveTo, request.Lines, items, [], errors);
         var end = await effectivity.EffectiveEndAsync(contract.Id, ContractCalendar.Today(time), ct);
         if (from is DateOnly f && to is DateOnly t && f <= t && (f < contract.StartDate || t > end))
             errors["effectiveTo"] = $"Thời gian hiệu lực phải nằm trong thời hạn hợp đồng ({contract.StartDate:yyyy-MM-dd} – {end:yyyy-MM-dd}).";
@@ -87,11 +87,24 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
     private static IEnumerable<PriceListView> LatestDecided(IReadOnlyList<PriceListView> live) =>
         live.Where(l => Decided.Contains(l.Status) && !live.Any(child => child.ParentId == l.Id));
 
-    private static HashSet<(Guid, Guid?)> PricedScope(PriceListView source, PriceAppendix appendix)
+    private static PriceContractItem WithoutArea(PriceContractItem item) => item with { AreaId = null, AreaCode = null, AreaName = null, AreaActive = true };
+
+    /// <summary>True when one line prices the same work as the other; a line without an area prices its service everywhere.</summary>
+    private static bool Overlaps((Guid Service, Guid? Area) a, (Guid Service, Guid? Area) b) =>
+        a.Service == b.Service && (a.Area == null || b.Area == null || a.Area == b.Area);
+
+    /// <summary>The source lines the appendix keeps, and the added services they do not price yet.</summary>
+    private static (List<PriceListLineView> Carried, List<PriceAppendixChange> Additions) AppendixScope(PriceListView source, PriceAppendix appendix,
+        IReadOnlyList<PriceContractItem> items)
     {
         var removed = appendix.Changes.Where(c => c.Operation == "remove").Select(c => (c.ServiceId, c.AreaId)).ToHashSet();
-        return source.Lines.Select(l => (l.ServiceId, l.AreaId)).Where(key => !removed.Contains(key))
-            .Concat(appendix.Changes.Where(c => c.Operation == "add").Select(c => (c.ServiceId, c.AreaId))).ToHashSet();
+        bool Dropped(PriceListLineView line) => line.AreaId != null
+            ? removed.Contains((line.ServiceId, line.AreaId))
+            : removed.Any(r => r.ServiceId == line.ServiceId) && !items.Any(i => i.ServiceId == line.ServiceId && !removed.Contains((i.ServiceId, i.AreaId)));
+        var carried = source.Lines.Where(l => !Dropped(l)).ToList();
+        var additions = appendix.Changes.Where(c => c.Operation == "add" && !carried.Any(l => l.ServiceId == c.ServiceId && l.AreaId == null))
+            .DistinctBy(c => c.ServiceId).ToList();
+        return (carried, additions);
     }
 
     /// <summary>What a price list drafted with the appendix starts from: the latest approved lists, and the services the appendix adds or removes.</summary>
@@ -100,17 +113,21 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         var (appendix, contract) = await EligibleAppendix(actor, appendixCode, ct);
         var end = await effectivity.ResolveAppendixEndAsync(contract.Id, appendix.Status, appendix.EffectiveFrom, appendix.ApplicableUntil, ct);
         var sources = LatestDecided(await repository.LiveListsAsync(contract.Id, ct)).OrderBy(l => l.Code).ToList();
+        var items = (await repository.ContractItemsAsync(contract.Id, ct)).Concat(await repository.AppendixItemsAsync(contract.Id, ct)).ToList();
         return new
         {
             appendix = new { appendix.Code, appendix.Title, appendix.Status, effectiveFrom = appendix.EffectiveFrom, endDate = end },
             contract = new { contract.Code, contract.Title, contract.CustomerCode, contract.CustomerName, contract.Status, contract.StartDate, endDate = end },
-            sources = sources.Select(l => new
+            sources = sources.Select(l =>
             {
-                l.Code, status = l.Status.ToString(), l.VersionNo, l.EffectiveFrom, l.EffectiveTo,
-                lines = l.Lines.Select(x => new { x.ServiceId, x.ServiceName, x.AreaId, x.AreaName, x.Unit, x.UnitPrice, x.TaxRate })
-            }),
-            additions = appendix.Changes.Where(c => c.Operation == "add").Select(c => new { c.ServiceId, c.ServiceName, c.AreaId, c.AreaName, c.Unit }),
-            removals = appendix.Changes.Where(c => c.Operation == "remove").Select(c => new { c.ServiceId, c.AreaId })
+                var (carried, additions) = AppendixScope(l, appendix, items);
+                return new
+                {
+                    l.Code, status = l.Status.ToString(), l.VersionNo, l.EffectiveFrom, l.EffectiveTo,
+                    lines = carried.Select(x => new { x.ServiceId, x.ServiceName, x.AreaId, x.AreaName, x.Unit, x.UnitPrice, x.TaxRate }),
+                    additions = additions.Select(c => new { c.ServiceId, c.ServiceName, c.Unit })
+                };
+            })
         };
     }
 
@@ -123,8 +140,10 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
             ?? throw new BusinessException("PRICE_SOURCE_INELIGIBLE", 409, new { message = "Chọn bảng giá đã duyệt hoặc đang áp dụng mới nhất làm căn cứ." });
         var items = (await repository.ContractItemsAsync(contract.Id, ct)).Concat(await repository.AppendixItemsAsync(contract.Id, ct)).ToList();
         var errors = new Dictionary<string, string>();
-        var (from, to, lines) = Validate(request.EffectiveFrom, request.EffectiveTo, request.Lines, items, errors);
-        if (lines.Count == request.Lines.Count && !lines.Select(l => (l.Item.ServiceId, l.Item.AreaId)).ToHashSet().SetEquals(PricedScope(source, appendix)))
+        var (from, to, lines) = Validate(request.EffectiveFrom, request.EffectiveTo, request.Lines, items, source.Lines, errors);
+        var (carried, additions) = AppendixScope(source, appendix, items);
+        if (lines.Count == request.Lines.Count && !lines.Select(l => (l.Item.ServiceId, l.Item.AreaId)).ToHashSet()
+                .SetEquals(carried.Select(l => (l.ServiceId, l.AreaId)).Concat(additions.Select(c => (c.ServiceId, (Guid?)null)))))
             errors["lines"] = "Bảng giá phải gồm các dòng giá hiện có (trừ dịch vụ bị gỡ) và dòng giá của dịch vụ phụ lục bổ sung.";
         if (from is DateOnly f && to is DateOnly t && f <= t)
             await CheckAppendixPeriod(contract, appendix, source.Id, f, t, errors, ct);
@@ -178,7 +197,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         var items = await repository.ContractItemsAsync(contract.Id, ct);
         if (p.AppendixId != null) items = items.Concat(await repository.AppendixItemsAsync(contract.Id, ct)).ToList();
         var errors = new Dictionary<string, string>();
-        var (from, to, lines) = Validate(request.EffectiveFrom, request.EffectiveTo, request.Lines, items, errors);
+        var (from, to, lines) = Validate(request.EffectiveFrom, request.EffectiveTo, request.Lines, items, p.Lines, errors);
         var reason = (request.Reason ?? "").Trim();
         if (reason.Length == 0) errors["reason"] = "Nhập lý do điều chỉnh.";
         else if (reason.Length > 2000) errors["reason"] = "Lý do điều chỉnh tối đa 2000 ký tự.";
@@ -256,9 +275,12 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         }
     }
 
-    /// <summary>Parses the period and checks each line against the contract items; the contract-term check is left to the caller.</summary>
+    /// <summary>
+    /// Parses the period and checks each line against the contract items; the contract-term check is left to the caller.
+    /// Lines price a service; only lines already on <paramref name="existing"/> may keep their area.
+    /// </summary>
     private static (DateOnly? From, DateOnly? To, List<NewPriceLine> Lines) Validate(string? effectiveFrom, string? effectiveTo,
-        List<PriceLineInput>? input, IReadOnlyList<PriceContractItem> items, Dictionary<string, string> errors)
+        List<PriceLineInput>? input, IReadOnlyList<PriceContractItem> items, IReadOnlyList<PriceListLineView> existing, Dictionary<string, string> errors)
     {
         var from = ParseDate(effectiveFrom, "effectiveFrom", errors);
         var to = ParseDate(effectiveTo, "effectiveTo", errors);
@@ -276,10 +298,10 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
                 var ofService = items.Where(x => x.ServiceId == line.ServiceId).ToList();
                 if (line.ServiceId == Guid.Empty) { errors[key] = "Chưa chọn loại dịch vụ."; continue; }
                 if (ofService.Count == 0) { errors[key] = "Dịch vụ không thuộc hợp đồng."; continue; }
-                if (ofService[0].RequiresArea && line.AreaId == null) { errors[key] = "Chưa chọn khu vực thực hiện."; continue; }
-                var item = ofService.FirstOrDefault(x => x.AreaId == line.AreaId);
-                if (item == null) { errors[key] = "Khu vực không thuộc khu vực thực hiện của hợp đồng."; continue; }
-                if (item.RequiresArea && !item.AreaActive) { errors[key] = "Khu vực thực hiện không còn Hoạt động."; continue; }
+                var item = line.AreaId == null ? WithoutArea(ofService[0])
+                    : existing.Any(x => x.ServiceId == line.ServiceId && x.AreaId == line.AreaId) ? ofService.FirstOrDefault(x => x.AreaId == line.AreaId) : null;
+                if (item == null) { errors[key] = "Bảng giá lập theo dịch vụ, không chọn khu vực."; continue; }
+                if (!item.AreaActive) { errors[key] = "Khu vực thực hiện không còn Hoạt động."; continue; }
                 if (!seen.Add((line.ServiceId, line.AreaId))) { errors[key] = $"{item.ServiceCode} trùng dòng giá: mỗi loại dịch vụ chỉ có một đơn giá."; continue; }
                 if (line.UnitPrice <= 0 || line.UnitPrice >= 1_000_000_000_000_000m || decimal.Round(line.UnitPrice, 2) != line.UnitPrice)
                 { errors[key] = "Chưa nhập đơn giá hợp lệ (lớn hơn 0)."; continue; }
@@ -293,7 +315,8 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
     private async Task CheckExisting(Guid contractId, DateOnly from, DateOnly to, IReadOnlyList<NewPriceLine> lines, IReadOnlySet<Guid> exclude, CancellationToken ct)
     {
         var wanted = lines.Select(l => (l.Item.ServiceId, l.Item.AreaId)).ToHashSet();
-        bool Shares(PriceListView l) => l.Lines.Any(x => wanted.Contains((x.ServiceId, x.AreaId)));
+        bool Priced(PriceListLineView line) => wanted.Any(w => Overlaps(w, (line.ServiceId, line.AreaId)));
+        bool Shares(PriceListView l) => l.Lines.Any(Priced);
         var live = (await repository.LiveListsAsync(contractId, ct)).Where(l => !exclude.Contains(l.Id)).ToList();
 
         // A1: an unapproved list of the same object is continued instead of creating another one.
@@ -306,7 +329,7 @@ public sealed class PriceListService(IPriceListRepository repository, IAppendixE
         var same = overlaps.FirstOrDefault(l => l.Lines.Select(x => (x.ServiceId, x.AreaId)).ToHashSet().SetEquals(wanted));
         if (same != null)
             throw new BusinessException("USE_NEW_VERSION", 409, new { priceListCode = same.Code, status = same.Status.ToString(), from = same.EffectiveFrom, to = same.EffectiveTo, scope = same.Lines.Select(x => x.ServiceName).Distinct(), next = "SYS-PRC-13", message = "Đây là thay đổi giá; hãy tạo phiên bản mới của bảng giá đã có." });
-        var conflicts = overlaps.SelectMany(l => l.Lines.Where(x => wanted.Contains((x.ServiceId, x.AreaId)))
+        var conflicts = overlaps.SelectMany(l => l.Lines.Where(Priced)
             .Select(x => new { priceListCode = l.Code, status = l.Status.ToString(), service = x.ServiceName, area = x.AreaName, from = l.EffectiveFrom, to = l.EffectiveTo })).ToList();
         throw new BusinessException("PRICE_OVERLAP", 409, new { conflicts });
     }

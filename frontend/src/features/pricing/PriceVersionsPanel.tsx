@@ -130,7 +130,7 @@ export function PriceVersionsPanel({ versions, customerCode, onReload, detail = 
         {p.readiness.customerNotice === 'Pending' && <p>Thông báo hiệu lực cho khách hàng đang chờ gửi.</p>}
         {p.readiness.customerNotice === 'Sent' && <p>Đã gửi thông báo hiệu lực cho khách hàng.</p>}
         {p.reselectRecipient && <p>Người nhận đã bị loại. Chọn lại trước khi gửi chính thức.</p>}
-        {p.items.map(l => <p key={l.serviceId + l.areaId}>{l.name} · {l.area} · {formatRate(l.priceText)} / {l.unit}</p>)}
+        {p.items.map(l => <p key={l.serviceId + l.areaId}>{[l.name, l.area].filter(Boolean).join(' · ')} · {formatRate(l.priceText)} / {l.unit}</p>)}
         {p.status === 'Draft' && <p>{p.confirmed ? 'Đã có xác nhận cho nội dung hiện tại. Chờ luồng trình duyệt.' : 'Chờ xác nhận của khách hàng cho đúng nội dung phiên bản.'}</p>}
       </div>}<div className={detail ? 'price-actions-inline' : 'directory-actions'}>
         {!detail && <Link to={'/bang-gia/' + encodeURIComponent(p.code)}>Mở chi tiết bảng giá {p.code}</Link>}
@@ -274,10 +274,10 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
       </section>
       <section className="price-revision-dialog__section">
         <h3>Đơn giá</h3>
-        <p className="price-revision-dialog__hint">Lập bảng giá mới nếu cần đổi dịch vụ, khu vực hoặc hợp đồng.</p>
+        <p className="price-revision-dialog__hint">Lập bảng giá mới nếu cần đổi dịch vụ hoặc hợp đồng.</p>
         {current.items.map((line, index) => <div className="price-revision-dialog__rate" key={line.id ?? index}>
           <div><span>Dịch vụ</span><strong>{line.name}</strong></div>
-          <div><span>Khu vực</span><strong>{line.area || '—'}</strong></div>
+          {line.area && <div><span>Khu vực</span><strong>{line.area}</strong></div>}
           <div><span>Đơn vị</span><strong>{line.unit || '—'}</strong></div>
           <InputField label="Đơn giá mới" inputMode="decimal" value={rates[index]} error={errorOf(`rate-${index}`)} onBlur={leave(`rate-${index}`)}
             onChange={event => setRates(rates.map((value, rateIndex) => rateIndex === index ? event.target.value : value))} />

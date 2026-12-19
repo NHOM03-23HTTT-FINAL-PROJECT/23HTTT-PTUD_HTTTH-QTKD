@@ -129,8 +129,47 @@ public sealed class PriceListServiceTests
     public async Task Valid_request_saves_a_draft()
     {
         var (service, repo) = Make();
-        await service.Create(Staff, "HD-1", Request(Line(ServiceA), Line(ServiceB, Area1)), default);
+        await service.Create(Staff, "HD-1", Request(Line(ServiceA), Line(ServiceB)), default);
         Assert.Equal(2, repo.Saved!.Count);
+        Assert.All(repo.Saved, line => Assert.Null(line.Item.AreaId));
+    }
+
+    [Fact]
+    public async Task One_line_prices_a_service_performed_in_several_areas_or_waiting_for_one()
+    {
+        var (service, repo) = Make(null, null, Item(ServiceB, Area1), Item(ServiceB, Guid.NewGuid()), Item(ServiceA, null));
+        await service.Create(Staff, "HD-1", Request(Line(ServiceB)), default);
+        Assert.Null(Assert.Single(repo.Saved!).Item.AreaId);
+        Assert.Equal("VALIDATION", (await Fails(service, Request(Line(ServiceB), Line(ServiceB)))).Code);
+    }
+
+    [Fact]
+    public async Task A_line_without_area_conflicts_with_an_older_line_of_the_same_service()
+    {
+        Assert.Equal("PRICE_LIST_EXISTS", (await Fails(Make(null, [Existing(PriceListStatus.Draft, (ServiceB, Area1))]).Service, Request(Line(ServiceB)))).Code);
+        Assert.Equal("PRICE_OVERLAP", (await Fails(Make(null, [Existing(PriceListStatus.Effective, (ServiceB, Area1))]).Service, Request(Line(ServiceB)))).Code);
+    }
+
+    [Fact]
+    public async Task Appendix_keeps_the_price_of_a_service_that_only_changes_area()
+    {
+        var source = Existing(PriceListStatus.Effective, (ServiceA, null), (ServiceB, null));
+        var (service, repo) = MakeForAppendix(Appendix(changes: [Remove(ServiceB, Area1), Add(ServiceB)]), source);
+        repo.AppendixItems = [Item(ServiceB, null)];
+        await service.CreateForAppendix(Staff, "PL-000001", AppendixRequest(Line(ServiceA), Line(ServiceB)), default);
+        Assert.Equal(2, repo.AppendixDraft!.Value.Lines.Count);
+    }
+
+    [Fact]
+    public async Task Appendix_drops_the_price_of_a_service_removed_from_its_only_area()
+    {
+        var source = Existing(PriceListStatus.Effective, (ServiceA, null), (ServiceB, null));
+        var (service, repo) = MakeForAppendix(Appendix(changes: Remove(ServiceB, Area1)), source);
+        repo.AppendixItems = [Item(ServiceB, Area1)];
+        var error = await Assert.ThrowsAsync<BusinessException>(() => service.CreateForAppendix(Staff, "PL-000001", AppendixRequest(Line(ServiceA), Line(ServiceB)), default));
+        Assert.Equal("VALIDATION", error.Code);
+        await service.CreateForAppendix(Staff, "PL-000001", AppendixRequest(Line(ServiceA)), default);
+        Assert.Single(repo.AppendixDraft!.Value.Lines);
     }
 
     [Theory]
@@ -170,7 +209,7 @@ public sealed class PriceListServiceTests
         foreach (var bad in new[]
         {
             Line(Guid.NewGuid()),                       // service not in contract
-            Line(ServiceB),                             // area required
+            Line(ServiceB, Area1),                      // priced per service, not per area
             Line(ServiceA, price: 0)                    // price must be positive
         })
             Assert.Equal("VALIDATION", (await Fails(service, Request(bad))).Code);
@@ -188,10 +227,12 @@ public sealed class PriceListServiceTests
     }
 
     [Fact]
-    public async Task E3_inactive_area_is_rejected()
+    public async Task E3_inactive_area_of_an_older_line_is_rejected()
     {
-        var (service, _) = Make(null, null, Item(ServiceB, Area1, active: false));
-        Assert.Equal("VALIDATION", (await Fails(service, Request(Line(ServiceB, Area1)))).Code);
+        var editing = Existing(PriceListStatus.Draft, (ServiceB, Area1)) with { Version = 3, OwnerId = Staff.Id };
+        var (service, repo) = Make(null, [editing], Item(ServiceB, Area1, active: false));
+        repo.Editing = editing;
+        Assert.Equal("VALIDATION", (await EditFails(service, Edit(lines: Line(ServiceB, Area1)))).Code);
     }
 
     [Theory]
@@ -272,7 +313,7 @@ public sealed class PriceListServiceTests
     public async Task Update_saves_new_content_with_reason(PriceListStatus status)
     {
         var (service, repo) = MakeEdit(Editable(status));
-        var resend = await service.Update(Staff, "BG-000001", Edit("  Sửa đơn giá  ", Line(ServiceA, price: 90), Line(ServiceB, Area1)), default);
+        var resend = await service.Update(Staff, "BG-000001", Edit("  Sửa đơn giá  ", Line(ServiceA, price: 90), Line(ServiceB)), default);
         Assert.Equal(2, repo.Updated!.Value.Lines.Count);
         Assert.Equal("Sửa đơn giá", repo.Updated.Value.Reason);
         Assert.Equal(3, repo.Updated.Value.BaseVersion);
@@ -364,7 +405,7 @@ public sealed class PriceListServiceTests
     public async Task Update_overlapping_another_unapproved_list_is_rejected()
     {
         var (service, _) = MakeEdit(Editable(), Existing(PriceListStatus.Draft, (ServiceB, Area1)));
-        Assert.Equal("PRICE_LIST_EXISTS", (await EditFails(service, Edit("Lý do", Line(ServiceA), Line(ServiceB, Area1)))).Code);
+        Assert.Equal("PRICE_LIST_EXISTS", (await EditFails(service, Edit("Lý do", Line(ServiceA), Line(ServiceB)))).Code);
     }
 
     [Fact]
@@ -388,7 +429,7 @@ public sealed class PriceListServiceTests
     {
         var parent = Existing(PriceListStatus.Effective, (ServiceA, null));
         var (service, repo) = MakeEdit(Editable(parent: parent.Id), parent);
-        Assert.Equal("VALIDATION", (await EditFails(service, Edit("Lý do", Line(ServiceA), Line(ServiceB, Area1)))).Code);
+        Assert.Equal("VALIDATION", (await EditFails(service, Edit("Lý do", Line(ServiceA), Line(ServiceB)))).Code);
         Assert.Null(repo.Updated);
     }
 

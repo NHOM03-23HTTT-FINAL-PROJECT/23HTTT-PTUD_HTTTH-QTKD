@@ -64,7 +64,7 @@ public sealed class ContractSubmissionServiceTests
         var error = await Assert.ThrowsAsync<BusinessException>(() => Service().SubmitCheck(actor, "HD-1", default));
 
         Assert.Equal(("MISSING", 409), (error.Code, error.Status));
-        Assert.Equal(["Khu vực thực hiện của \"Kho bãi\"", "Tệp hợp đồng hoặc tài liệu đính kèm (ít nhất 1 tệp)"], Items(error));
+        Assert.Equal(["Khu vực thực hiện của \"Kho bãi\" (chờ Trưởng phòng Khai thác gán)", "Tệp hợp đồng hoặc tài liệu đính kèm (ít nhất 1 tệp)"], Items(error));
 
         repository.Current = Contract(items: []);
         repository.HasPriceList = false;

@@ -9,10 +9,7 @@ export function appendixServicePairKey(pair: { serviceCode: string; areaCode: st
 }
 function candidatePairs(operation: AppendixServiceChange['operation'], baseline: AppendixServiceBaseline, options: AppendixFormOptions): AppendixServiceBaseline {
   if (operation === 'remove') return baseline;
-  return options.services.flatMap(service => [
-    ...(!service.requiresArea ? [{ serviceCode: service.serviceCode, serviceName: service.serviceName, areaCode: null, areaName: null, unit: service.unit }] : []),
-    ...options.serviceAreas.filter(area => area.serviceCode === service.serviceCode).map(area => ({ serviceCode: service.serviceCode, serviceName: service.serviceName, areaCode: area.areaCode, areaName: area.areaName, unit: service.unit })),
-  ]);
+  return options.services.map(service => ({ serviceCode: service.serviceCode, serviceName: service.serviceName, areaCode: null, areaName: null, unit: service.unit }));
 }
 function reservedPairs(operation: AppendixServiceChange['operation'], options: AppendixFormOptions, context?: AppendixServiceContext): Map<string, string> {
   const occupied = new Map<string, string>();
@@ -27,7 +24,7 @@ function reservedPairs(operation: AppendixServiceChange['operation'], options: A
   }
   return occupied;
 }
-/** A service may repeat at another area; only the exact pair is reserved. */
+/** A service may repeat at another area; only the exact pair is reserved. Added services get their area from the Operations manager. */
 export function getAppendixServiceChoices(index: number, changes: AppendixServiceChange[], baseline: AppendixServiceBaseline, options: AppendixFormOptions, context?: AppendixServiceContext): AppendixServiceChoices {
   const row = changes[index];
   if (!row) return { services: [], areas: [], allowNoArea: false };
@@ -54,7 +51,7 @@ export function validateAppendixServiceChanges(changes: AppendixServiceChange[],
       if (!baseline.some(item => appendixServicePairKey(item) === key)) return `Thay đổi ${index + 1}: chỉ được loại bỏ dịch vụ và khu vực đang áp dụng trên hợp đồng.`;
     } else {
       if (baseline.some(item => appendixServicePairKey(item) === key)) return `Thay đổi ${index + 1}: cặp dịch vụ và khu vực này đã có trên hợp đồng.`;
-      if (!candidatePairs('add', baseline, options).some(item => appendixServicePairKey(item) === key)) return `Thay đổi ${index + 1}: chọn dịch vụ và khu vực được phép bổ sung.`;
+      if (!options.services.some(item => item.serviceCode === row.serviceCode)) return `Thay đổi ${index + 1}: chọn dịch vụ được phép bổ sung.`;
     }
   }
   return undefined;

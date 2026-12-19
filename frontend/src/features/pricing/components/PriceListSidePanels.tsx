@@ -4,7 +4,7 @@ const RULES = [
   'Khách hàng không bị tạm ngưng; hợp đồng ở trạng thái Đã ký.',
   'Phạm vi áp dụng phải rõ: khách hàng, hợp đồng và nhóm hoặc loại dịch vụ.',
   'Dịch vụ phải thuộc hợp đồng; mỗi loại dịch vụ chỉ có một đơn giá.',
-  'Dịch vụ gắn mặt bằng chọn khu vực đang Hoạt động, thuộc khu vực thực hiện của hợp đồng.',
+  'Đơn giá áp dụng tại mọi khu vực thực hiện của dịch vụ; bảng giá không chọn khu vực.',
   'Thời gian hiệu lực nằm trong thời hạn hợp đồng; ngày bắt đầu không sau ngày kết thúc.',
   'Không trùng thời gian với bảng giá Đã duyệt/Đang áp dụng cùng đối tượng.',
   'Lưu dự thảo chưa gửi khách hàng; có thể chỉnh sửa trước khi gửi xác nhận.',
