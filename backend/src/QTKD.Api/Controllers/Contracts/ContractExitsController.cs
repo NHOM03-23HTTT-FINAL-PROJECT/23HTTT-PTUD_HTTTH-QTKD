@@ -89,6 +89,7 @@ public sealed class ContractExitsController(ContractExitService service, ICurren
             "OperationsManager" => "outputs.lock",
             "OperationsStaff" => "outputs.view",
             "Accountant" => "outputs.view",
+            "AccountingManager" => "outputs.view",
             "BoardMember" or "BoardChair" => "approvals.approve",
             _ => null
         };

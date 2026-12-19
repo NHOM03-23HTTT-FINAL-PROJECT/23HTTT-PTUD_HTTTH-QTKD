@@ -35,6 +35,20 @@ public sealed class ContractExitWorkflowTests
         }
     }
 
+    [Theory]
+    [InlineData("OperationsManager", true)]
+    [InlineData("AccountingManager", false)]
+    [InlineData("LegalManager", false)]
+    public async Task Only_the_manager_of_the_stage_may_work_on_it_once_self_assigned(string role, bool allowed)
+    {
+        var actor = new Actor(Guid.NewGuid(), role, Guid.NewGuid(), "Manager", managedDepartmentId: Guid.NewGuid());
+        var store = new CaseStore(actor.Id);
+        var action = new ContractExitAction(store.Request.Version, "save", null, "Đang rà soát", null, null, null);
+        var service = new ContractExitService(store, new Basis(), null!, new FixedClock());
+        if (allowed) await service.Act(actor, store.Request.Code, "operations", action, default);
+        else Assert.Contains((await Assert.ThrowsAsync<BusinessException>(() => service.Act(actor, store.Request.Code, "operations", action, default))).Code, new[] { "FORBIDDEN", "NOT_FOUND" });
+    }
+
     [Fact]
     public async Task Legacy_ready_case_without_preparation_review_cannot_bypass_new_board_checks()
     {
@@ -524,6 +538,7 @@ public sealed class ContractExitWorkflowTests
         }
 
         public Task<T> Transaction<T>(Func<Task<T>> action, CancellationToken ct) => action();
+        public Task<string> NextCode(string prefix, CancellationToken ct) => Task.FromResult(prefix + "000001");
         public Task<ContractExitParent> Parent(Guid id, bool locked, CancellationToken ct) => Parent("HD-1", locked, ct);
         public Task<ContractExitParent> Parent(string code, bool locked, CancellationToken ct) => Task.FromResult(
             new ContractExitParent(Request.ContractId, code, "Contract", "Customer", Request.OwnerId,

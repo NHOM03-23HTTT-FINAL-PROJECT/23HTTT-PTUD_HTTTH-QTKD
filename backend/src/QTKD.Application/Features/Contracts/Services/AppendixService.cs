@@ -47,8 +47,9 @@ public sealed class AppendixService(IAppendixRepository repository, IContractRep
         if (query.Page is < 1 or > 100000 || query.Size is < 1 or > 100 || query.Keyword?.Length > 200 || !string.IsNullOrEmpty(query.Status) && !statuses.Contains(query.Status) || query.EffectiveFrom > query.EffectiveTo || query.AreaCode?.Length > 80)
             throw new BusinessException("VALIDATION", 422);
         var rows = await repository.ListAsync(actor, query, ct);
-        var resolved = new List<AppendixDocument>();
-        foreach (var row in rows) resolved.Add(await Resolve(row, ct));
+        var ends = await effectivity.ResolveAppendixEndsAsync(rows.Select(row =>
+            (row.Parent.Id, row.Document.Status, row.Details.EffectiveFrom, row.Details.ApplicableUntil)).ToList(), ct);
+        var resolved = rows.Select((row, i) => row with { Document = row.Document with { EndDate = ends[i] } }).ToList();
         return Object(new { total = await repository.CountAsync(actor, query, ct), query.Page, query.Size, items = resolved.Select(a => Summary(a)) });
     }
     public async Task<JsonObject> Options(Actor actor, string parentCode, CancellationToken ct)

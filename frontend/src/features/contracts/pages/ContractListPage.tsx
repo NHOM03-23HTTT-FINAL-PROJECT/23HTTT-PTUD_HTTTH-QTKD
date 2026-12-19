@@ -12,7 +12,7 @@ import { Alert } from '@/components/feedback/Alert';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import { formatDate } from '@/utils/format';
+import { formatDate, formatMoney } from '@/utils/format';
 import { contractsApi } from '../api/contractsApi';
 import {
   ContractActionError,
@@ -574,8 +574,22 @@ export function ContractListPage({ variant = 'all' }: { variant?: ContractListVa
           })}
           </div>{variant !== 'tracking' && selected && <QuickPreview title="Xem nhanh hồ sơ" name={selected.title} code={selected.code}
             to={rowLink(selected.code, undefined, selected.documentType).to} onClose={() => setSelectedCode(undefined)}
-            fields={[['Khách hàng', selected.customerName], ['Bắt đầu', formatDate(selected.effectiveFrom)], ['Kết thúc', formatDate(selected.effectiveTo)],
-              ['Người phụ trách', selected.ownerName], ['Trạng thái', <StatusBadge {...CONTRACT_STATUS_BADGE[selected.status]} />]]} />}</div>
+            meta={selected.documentType === 'appendix' ? `Phụ lục${selected.parentCode ? ` của ${selected.parentCode}` : ''}` : selected.contractType || 'Hợp đồng'}
+            badge={<StatusBadge {...CONTRACT_STATUS_BADGE[selected.status]} />}
+            sections={[
+              { title: 'Khách hàng', fields: [['Tên khách hàng', selected.customerName, 'wide'], ['Mã khách hàng', selected.customerCode]] },
+              { title: 'Thời hạn và giá trị', fields: [
+                ['Bắt đầu', formatDate(selected.effectiveFrom)], ['Kết thúc', formatDate(selected.effectiveTo)],
+                ...(selected.daysRemaining != null ? [['Còn lại', `${selected.daysRemaining} ngày`] as const] : []),
+                ['Giá trị', selected.value != null ? formatMoney(selected.value) : null],
+              ] },
+              { title: 'Xử lý', fields: [
+                ['Người phụ trách', selected.ownerName, 'wide'],
+                ...(selected.stepLabel ? [['Bước hiện tại', selected.stepLabel, 'wide'] as const] : []),
+                ['Khu vực', selected.areaCodes.length ? selected.areaCodes.join(', ') : null],
+                ['Cập nhật', selected.updatedAt ? formatDate(selected.updatedAt) : null],
+              ] },
+            ]} />}</div>
         )}
       </section>
 

@@ -29,10 +29,21 @@ public sealed class ContractExitRepository(QtkdDbContext db, AppendixEffectivity
         {
             throw new BusinessException("CONFLICT", 409);
         }
-        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: "40001" or "40P01" })
+        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: "40001" or "40P01" }
+            or PostgresException { SqlState: "23505", ConstraintName: "contract_exit_code_key" })
         {
             throw new BusinessException("CONFLICT", 409);
         }
+    }
+
+    public async Task<string> NextCode(string prefix, CancellationToken ct)
+    {
+        var length = prefix.Length + 6;
+        var last = await db.Set<ContractExitCase>().Where(row => row.Code.StartsWith(prefix) && row.Code.Length == length)
+            .OrderByDescending(row => row.Code).Select(row => row.Code).FirstOrDefaultAsync(ct);
+        var number = last is null ? 0 : int.Parse(last.AsSpan(prefix.Length), System.Globalization.CultureInfo.InvariantCulture);
+        if (number >= 999999) throw new BusinessException("CONTRACT_EXIT_CODE_LIMIT", 409);
+        return FormattableString.Invariant($"{prefix}{number + 1:D6}");
     }
 
     public Task<ContractExitParent> Parent(string code, bool locked, CancellationToken ct) =>
@@ -60,6 +71,12 @@ public sealed class ContractExitRepository(QtkdDbContext db, AppendixEffectivity
             row.Status.ToString().ToLowerInvariant(), row.Version, row.StartDate, end, signedOn, null);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, (string Code, string Title, string CustomerName)>> ParentNames(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        (await (from contract in db.Contracts.AsNoTracking().Where(c => ids.Contains(c.ContractId))
+                join customer in db.Set<Customer>() on contract.CustomerId equals customer.CustomerId
+                select new { contract.ContractId, contract.ContractCode, contract.Title, customer.CustomerName }).ToListAsync(ct))
+        .ToDictionary(r => r.ContractId, r => (r.ContractCode, r.Title, r.CustomerName));
+
     public async Task<ContractExitCase> Find(string code, bool locked, CancellationToken ct)
     {
         var source = db.Set<ContractExitCase>().Where(c => c.Code == code);
@@ -86,8 +103,12 @@ public sealed class ContractExitRepository(QtkdDbContext db, AppendixEffectivity
             u.Status == UserStatus.Active && !u.MustChangePassword &&
             (stage == "legal" && u.Role == UserRole.LegalStaff ||
              stage == "operations" && u.Role == UserRole.OperationsStaff ||
-             stage == "accounting" && u.Role == UserRole.Accountant))
-            .OrderBy(u => u.FullName).Select(u => new ContractExitCandidate(u.UserId, u.FullName)).ToListAsync(ct);
+             stage == "accounting" && u.Role == UserRole.Accountant ||
+             u.UserId == actor.Id && (stage == "legal" && u.Role == UserRole.LegalManager ||
+                                      stage == "operations" && u.Role == UserRole.OperationsManager ||
+                                      stage == "accounting" && u.Role == UserRole.AccountingManager)))
+            .OrderBy(u => u.UserId != actor.Id).ThenBy(u => u.FullName)
+            .Select(u => new ContractExitCandidate(u.UserId, u.UserId == actor.Id ? u.FullName + " (tôi)" : u.FullName)).ToListAsync(ct);
 
     public async Task NotifyStage(ContractExitCase request, string stage, CancellationToken ct)
     {

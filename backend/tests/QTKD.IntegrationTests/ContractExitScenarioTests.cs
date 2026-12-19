@@ -516,6 +516,7 @@ public sealed class ContractExitScenarioTests : IDisposable
     {
         public ContractExitCase Request { get; } = request;
         public Task<T> Transaction<T>(Func<Task<T>> action, CancellationToken ct) => action();
+        public Task<string> NextCode(string prefix, CancellationToken ct) => Task.FromResult(prefix + "000001");
         public Task<ContractExitParent> Parent(string code, bool locked, CancellationToken ct) => Parent(contractId, locked, ct);
         public async Task<ContractExitParent> Parent(Guid id, bool locked, CancellationToken ct)
         {

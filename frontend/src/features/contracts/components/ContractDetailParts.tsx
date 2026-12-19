@@ -218,16 +218,16 @@ export function ContractApprovalProgress({ rounds, refresh }: { rounds: Approval
   }))} />;
 }
 
-function stepMeta(step: ApprovalStep): { meta?: string; time?: { value: string; label: string } } {
+function stepMeta(step: ApprovalStep): { meta?: string; role?: string; time?: { value: string; label: string } } {
   const decided = step.state === 'done' || step.state === 'stopped';
   const date = decided ? step.decidedAt : step.state === 'reviewing' ? step.acceptedAt
     : step.state === 'pending-accept' ? step.assignedAt : undefined;
-  const person = (name?: string) => name && step.assigneeRole ? `${name} · ${roleName(step.assigneeRole)}` : name;
-  const meta = decided ? person(step.decidedByName)
+  const named = decided ? step.decidedByName : step.state === 'reviewing' || step.state === 'pending-accept' ? step.assigneeName : undefined;
+  const meta = decided ? step.decidedByName
     : step.state === 'unassigned' ? 'Chưa có người được giao'
-    : step.state === 'reviewing' || step.state === 'pending-accept' ? person(step.assigneeName)
+    : step.state === 'reviewing' || step.state === 'pending-accept' ? step.assigneeName
     : step.state === 'skipped' ? 'Không thực hiện' : 'Chưa đến lượt';
-  return { meta: meta ?? undefined, time: date ? { value: date, label: formatDateTime(date) } : undefined };
+  return { meta: meta ?? undefined, role: named && step.assigneeRole ? roleName(step.assigneeRole) : undefined, time: date ? { value: date, label: formatDateTime(date) } : undefined };
 }
 
 /** Tuyến duyệt theo cấu hình của lượt (SYS-CTR-11 bước 5–7). */

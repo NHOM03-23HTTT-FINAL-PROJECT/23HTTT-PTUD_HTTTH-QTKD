@@ -342,7 +342,7 @@ public sealed partial class OutputService(IOutputRepository repository, IContrac
         var date = DateOnly.FromDateTime(line.PerformedAt.UtcDateTime.AddHours(7));
         if (date.ToString("yyyy-MM", CultureInfo.InvariantCulture) != billing)
             return (new(index, "OUTPUT_INVALID", false), null);
-        if (contract.Status is not (ContractStatus.Signed or ContractStatus.Active or ContractStatus.Expired or ContractStatus.Cancelled))
+        if (contract.Status is not (ContractStatus.Signed or ContractStatus.Active or ContractStatus.Expired or ContractStatus.Terminated or ContractStatus.Cancelled))
             return (new(index, "OUTPUT_CONTRACT_NOT_SIGNED", false), null);
         if (signedAt is null)
             return (new(index, "OUTPUT_SIGNING_EVIDENCE_MISSING", false), null);

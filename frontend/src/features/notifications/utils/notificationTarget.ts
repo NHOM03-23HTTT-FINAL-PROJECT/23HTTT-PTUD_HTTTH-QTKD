@@ -1,6 +1,6 @@
 import type { CurrentUser } from '@/app/providers/AuthProvider';
 import { BOARD_ROLES, LEGAL_ROLES } from '@/constants/roles';
-import { ROUTES } from '@/constants/routes';
+import { isContractExitCode, ROUTES } from '@/constants/routes';
 import { approvalApi, approvalReviewPath } from '@/features/contracts/api/approvalApi';
 import { documentRequest } from '@/features/contracts/api/documentApi';
 import { customersApi } from '@/features/customers/api/customersApi';
@@ -146,7 +146,7 @@ export function notificationTarget(
   if (item.kind === 'SigningAssigned' || item.kind === 'SigningReady') return user.permissions.has('contracts.view') ? { path: ROUTES.signingInbox } : null;
   // Appendix codes are generated as PL-xxxxxx; everything else is a contract.
   if (item.kind === 'SigningDeclined' || item.kind === 'SigningInvited' || item.kind === 'SigningCompleted') return user.permissions.has('contracts.view') && item.recordCode
-    ? { path: ROUTES.signingProgress(item.recordCode, item.recordCode.startsWith('PL-') ? 'appendix' : item.recordCode.startsWith('HS-') ? 'exit' : 'contract') } : null;
+    ? { path: ROUTES.signingProgress(item.recordCode, item.recordCode.startsWith('PL-') ? 'appendix' : isContractExitCode(item.recordCode) ? 'exit' : 'contract') } : null;
   if (item.kind === 'CoordinationRequested') return { path: ROUTES.coordinationInbox };
   if (item.kind === 'CoordinationReplied') return { path: `${ROUTES.coordinationInbox}?hop=da-gui` };
   if (item.kind === 'CancellationRequest') {

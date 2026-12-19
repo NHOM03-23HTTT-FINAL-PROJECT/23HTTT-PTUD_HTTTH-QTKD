@@ -195,6 +195,7 @@ public sealed class ContractExitClassificationTests
             periods = new[] { new { volumePeriodId = periodId, billingPeriod = "2026-11" } }
         } : null));
         public Task<T> Transaction<T>(Func<Task<T>> action, CancellationToken ct) => action();
+        public Task<string> NextCode(string prefix, CancellationToken ct) => Task.FromResult(prefix + "000001");
         public Task<ContractExitParent> Parent(string code, bool locked, CancellationToken ct) => Task.FromResult(new ContractExitParent(Request.ContractId, "HD-TEST", "Contract", "Customer", Request.OwnerId, "active", 1, new(2026, 1, 1), new(2027, 1, 1), new(2025, 12, 1), null));
         public Task<ContractExitParent> Parent(Guid id, bool locked, CancellationToken ct) => Parent("", locked, ct);
         public Task<ContractExitCase> Find(string code, bool locked, CancellationToken ct) => Task.FromResult(Request);

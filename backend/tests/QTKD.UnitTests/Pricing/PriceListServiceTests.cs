@@ -503,6 +503,8 @@ public sealed class PriceListServiceTests
         public Task<IReadOnlyDictionary<(Guid ParentId, DateOnly At), DateOnly>> EffectiveEndsAsync(IReadOnlyCollection<(Guid ParentId, DateOnly At)> keys, CancellationToken ct) => throw new NotSupportedException();
         public Task<DateOnly> ValidateDraftAsync(Guid parentId, Guid? excludingAppendixId, AppendixDraft draft, CancellationToken ct) => Task.FromResult(new DateOnly(2026, 12, 31));
         public Task<DateOnly> ResolveAppendixEndAsync(Guid parentId, string status, DateOnly from, DateOnly? until, CancellationToken ct) => Task.FromResult(new DateOnly(2026, 12, 31));
+        public Task<IReadOnlyList<DateOnly>> ResolveAppendixEndsAsync(IReadOnlyList<(Guid ParentId, string Status, DateOnly From, DateOnly? Until)> items, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<DateOnly>>(items.Select(_ => new DateOnly(2026, 12, 31)).ToList());
         public Task RequireLiveParentAsync(Guid parentId, CancellationToken ct) => Task.CompletedTask;
         public Task ValidateRemovalAsync(Guid appendixId, CancellationToken ct) => Task.CompletedTask;
         public Task RequireLiveDocumentAsync(Guid documentId, CancellationToken ct) => Task.CompletedTask;

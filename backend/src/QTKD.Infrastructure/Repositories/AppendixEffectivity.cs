@@ -79,6 +79,29 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
             : ContractEffectivity.End(parent.EndDate, effects, at);
     }
 
+    public async Task<IReadOnlyList<DateOnly>> ResolveAppendixEndsAsync(
+        IReadOnlyList<(Guid ParentId, string Status, DateOnly From, DateOnly? Until)> items, CancellationToken ct)
+    {
+        var ids = items.Where(i => i.Until is null).Select(i => i.ParentId).Distinct().ToList();
+        if (ids.Count == 0) return items.Select(i => i.Until!.Value).ToList();
+        var ends = await db.Contracts.AsNoTracking().Where(c => ids.Contains(c.ContractId) && c.DocumentType == ContractDocumentType.Contract)
+            .ToDictionaryAsync(c => c.ContractId, c => c.EndDate, ct);
+        if (ends.Count != ids.Count) throw new BusinessException("PARENT_NOT_FOUND", 404);
+        var effects = (await AppendixEffectivityQuery.Read(db)
+                .Where(row => row.Contract.ParentContractId != null && ids.Contains(row.Contract.ParentContractId.Value)).ToListAsync(ct))
+            .ToLookup(row => row.Contract.ParentContractId!.Value, ToEffect);
+        var today = ContractCalendar.Today(clock);
+        return items.Select(i =>
+        {
+            if (i.Until is DateOnly explicitEnd) return explicitEnd;
+            var at = i.From > today ? i.From : today;
+            var parentEffects = effects[i.ParentId].ToList();
+            return i.Status is "Draft" or "RevisionRequested" or "Submitted" or "UnderReview" or "Approved" or "Signing"
+                ? ContractEffectivity.PlannedEnd(ends[i.ParentId], parentEffects, at)
+                : ContractEffectivity.End(ends[i.ParentId], parentEffects, at);
+        }).ToList();
+    }
+
     public async Task RequireLiveParentAsync(Guid parentId, CancellationToken ct)
     {
         var parent = await Parent(parentId, ct);
@@ -223,7 +246,7 @@ public sealed class AppendixEffectivity(QtkdDbContext db, TimeProvider clock) : 
     internal async Task<bool> HasSignatureAsync(Guid id, string status, CancellationToken ct) =>
         status is "Signed" or "Active" || await db.Set<SigningSession>().AsNoTracking()
             .AnyAsync(s => s.ContractId == id && s.Status == SigningStatus.Succeeded, ct) ||
-            await db.Set<AuditLog>().AsNoTracking().AnyAsync(a => a.EntityId == id && a.Action == "CONTRACT_EXPIRED" &&
+            await db.Set<AuditLog>().AsNoTracking().AnyAsync(a => a.EntityType == "Contract" && a.EntityId == id && a.Action == "CONTRACT_EXPIRED" &&
                 (a.StatusBefore == "Signed" || a.StatusBefore == "Active"), ct);
 
     private async Task<IReadOnlyList<string>> OriginalServiceKeys(Guid parentId, CancellationToken ct)
