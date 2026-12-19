@@ -28,7 +28,7 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
   // Frame 04.6: Rejected permanently (E3.2 · APR-04)
   if (statement.status === 'Rejected') {
     return (
-      <Alert tone="danger" title="Bảng đã Bị từ chối – Không thể trình duyệt lại">
+      <Alert tone="danger" title="Bảng đã Bị từ chối – Không thể trình duyệt lại" autoDismissMs={null}>
         {statement.code} đã bị từ chối ở Lượt duyệt #{latestRound?.no ?? 1} nên kết thúc xử lý vĩnh viễn. Nếu vẫn cần thu phí kỳ này, Nhân viên Kế toán lập bảng thanh toán mới.
       </Alert>
     );
@@ -38,7 +38,7 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
   const blockingChecks = approval?.submitBlockers.filter((blocker) => !SUBMIT_ROUTE_BLOCKER_CODES.has(blocker.code)) ?? [];
   if (statement.status === 'Reconciled' && blockingChecks.length > 0) {
     return (
-      <Alert tone="danger" title="Chưa đủ điều kiện trình duyệt bảng thanh toán">
+      <Alert tone="danger" title="Chưa đủ điều kiện trình duyệt bảng thanh toán" autoDismissMs={null}>
         {blockingChecks.map((blocker) => blocker.message).join(' ')}
       </Alert>
     );
@@ -100,7 +100,7 @@ export function PaymentApprovalAlerts({ statement, readOnlyApproverView, viewerI
     // Frame 05.9: Source data changed or pending change/cancellation request pauses approval (A5, E8.3, E9.2)
     if (approval && approval.decisionWarnings.length > 0) {
       return (
-        <Alert tone="warning" title="Cảnh báo: Dữ liệu nguồn thay đổi / Có yêu cầu đang chờ duyệt">
+        <Alert tone="warning" title="Cảnh báo: Dữ liệu nguồn thay đổi / Có yêu cầu đang chờ duyệt" autoDismissMs={null}>
           {approval.decisionWarnings.map((w) => w.message).join(' ')}
         </Alert>
       );

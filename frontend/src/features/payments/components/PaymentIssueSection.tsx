@@ -68,7 +68,7 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
       // Frame 09.4: Pending change/cancellation request pauses issuance (E2.3)
       const req = statement.pendingChangeRequest;
       return (
-        <Alert tone="warning" title="Tạm dừng phát hành bảng thanh toán">
+        <Alert tone="warning" title="Tạm dừng phát hành bảng thanh toán" autoDismissMs={null}>
           {req
             ? `Bảng đang có yêu cầu ${req.requestType === 'Cancellation' ? 'hủy' : 'chỉnh sửa'} do ${req.requestedBy} gửi lúc ${formatDateTime(req.requestedAt)} chờ Giám đốc duyệt. Thao tác Xác nhận phát hành bị khóa cho đến khi yêu cầu chờ duyệt được xử lý xong.`
             : issueCheck.blockers.map((b) => b.message).join(' ')}
@@ -84,6 +84,7 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
       <Alert
         tone="danger"
         title={needsChangeRequest ? 'Không thể phát hành – Bản đã ký chưa hợp lệ' : 'Không thể phát hành bảng thanh toán'}
+        autoDismissMs={null}
         action={
           needsChangeRequest && canManage ? (
             <Link

@@ -167,6 +167,7 @@ export function PaymentSubmitDialog({ statement, onClose, onSubmitted }: Payment
         {preview && preview.blockers.length > 0 && (
           <Alert
             tone="danger"
+            autoDismissMs={null}
             title={
               missingFirstStepActor
                 ? 'Chưa có người xử lý hợp lệ cho bước đầu'
