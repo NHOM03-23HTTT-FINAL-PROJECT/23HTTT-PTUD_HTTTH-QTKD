@@ -77,6 +77,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const [confirming, setConfirming] = useState(false);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [sendSigningOpen, setSendSigningOpen] = useState(false);
+  const [issueAction, setIssueAction] = useState<HTMLDivElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
@@ -282,35 +283,10 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
               <Button variant="secondary" onClick={scrollToApprovalProgress}>
                 Tiến độ phê duyệt
               </Button>
-              {canCreatePayments && isCreator && (
-                <ButtonLink to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}>
-                  Cập nhật &amp; đối soát lại
-                </ButtonLink>
-              )}
             </>
-          )}
-
-          {data.status === 'Approved' && canCreatePayments && isCreator && (
-            <ButtonLink
-              to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
-              variant="secondary"
-            >
-              Lập yêu cầu chỉnh sửa
-            </ButtonLink>
           )}
 
           {canSendSigning && <Button onClick={() => setSendSigningOpen(true)}>Gửi ký điện tử</Button>}
-
-          {data.status === 'Signed' && canCreatePayments && isCreator && (
-            <>
-              <ButtonLink
-                to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
-                variant="secondary"
-              >
-                Lập yêu cầu chỉnh sửa
-              </ButtonLink>
-            </>
-          )}
 
           {data.status === 'Signing' && (
             <ButtonLink to={ROUTES.paymentWorkflow(data.id)}>Tiến độ và ký</ButtonLink>
@@ -336,14 +312,6 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
               >
                 {downloading ? 'Đang tải…' : 'Tải bản phát hành'}
               </Button>
-              {canCreatePayments && (
-                <ButtonLink
-                  to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
-                  variant="secondary"
-                >
-                  Lập yêu cầu chỉnh sửa
-                </ButtonLink>
-              )}
             </>
           )}
           {data.canEdit && can('payments.create') && (
@@ -360,6 +328,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           {data.canSendVolume && can('payments.reconcile') && (
             <Button disabled={busy} onClick={sendVolume}>{busy ? 'Đang gửi…' : 'Gửi xác nhận sản lượng'}</Button>
           )}
+          <div ref={setIssueAction} style={{ display: 'contents' }} />
         </div>
       </div>
 
@@ -438,6 +407,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
         <PaymentSignedInspectionSection
           statement={data}
           canManage={canCreatePayments && isCreator}
+          actionTarget={issueAction}
           onReload={reload}
           onIssued={(updated) => setData(updated)}
         />
@@ -447,7 +417,6 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
             <PaymentInfoRow
               statement={data}
               submitBlockedByChecks={submitBlockedByChecks}
-              isReadOnlyApproverView={isReadOnlyApproverView}
             />
           </div>
 
@@ -547,15 +516,13 @@ function computeHeaderSubtitle(data: PaymentDetail, periodText: string) {
 function PaymentInfoRow({
   statement,
   submitBlockedByChecks,
-  isReadOnlyApproverView,
 }: {
   statement: PaymentDetail;
   submitBlockedByChecks: boolean;
-  isReadOnlyApproverView: boolean;
 }) {
   // Frames 09.3, 09.5, 09.6 (Issued): Single full-width Nguồn dữ liệu card
   if (statement.status === 'Issued') {
-    return <PaymentSourceCard statement={statement} />;
+    return <PaymentSourceCard statement={statement} wide />;
   }
 
   // Frames 01.5, 01.8 (Draft / Calculated): Kết quả kiểm tra bảng nháp (Left) + Nguồn dữ liệu (Right)
@@ -598,70 +565,33 @@ function PaymentInfoRow({
 
   const latestRound = statement.approval?.rounds[0];
   if (!latestRound) {
-    return <PaymentSourceCard statement={statement} />;
-  }
-
-  // Frame 05.5: Read-only approver view (out-of-order / non-assignee) -> Single full-width Tuyến duyệt card
-  if (isReadOnlyApproverView) {
-    return <PaymentRouteCard statement={statement} />;
+    return <PaymentSourceCard statement={statement} wide />;
   }
 
   const decidedCount = latestRound.steps.filter((s) => s.decision !== null).length;
-  const canShowDecisionContext =
-    statement.status === 'Submitted' &&
-    statement.approval?.canDecide &&
-    statement.approval.decisionWarnings.length === 0;
+  const canDecide = statement.status === 'Submitted' && !!statement.approval?.canDecide;
+  // Frame 05.9: a warning pauses the approval, so the reconciliation comes first.
+  const paused = canDecide && statement.approval!.decisionWarnings.length > 0;
+  const reconciliation = statement.approvalReconciliation && (
+    <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} />
+  );
 
-  // Frames 05.2, 05.3: reviewer context, then the source and reconciliation behind the service lines.
-  if (canShowDecisionContext && statement.approvalReconciliation) {
-    return (
-      <div className="pay-review-context">
-        <div className="pay-columns">
-          {decidedCount === 0 ? (
-            <PaymentSubmissionNoteCard round={latestRound} />
-          ) : (
-            <PaymentOpinionsCard statement={statement} includeSubmissionNote />
-          )}
-          <PaymentRouteCard statement={statement} />
-        </div>
-        <div className="pay-columns">
-          <PaymentSourceCard statement={statement} />
-          <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} />
-        </div>
-      </div>
-    );
-  }
-
-  // Frame 05.9: warning pauses approval; retain the compact reconciliation context.
-  if (statement.status === 'Submitted' && statement.approval?.canDecide && statement.approvalReconciliation) {
-    return (
-      <div className="pay-columns">
-        <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} compact />
-        <PaymentRouteCard statement={statement} />
-      </div>
-    );
-  }
-
-  // Frames 05.3, 05.6, 05.7, Revision (decidedSteps > 0 and not Rejected): Tuyến duyệt (Left) + Ý kiến trong lượt duyệt (Right)
-  if (decidedCount > 0 && statement.status !== 'Rejected') {
-    return (
-      <div className="pay-columns">
-        <PaymentOpinionsCard statement={statement} />
-        <PaymentRouteCard statement={statement} />
-      </div>
-    );
-  }
-
-  // Frames 04.3 (Submitted waiting Step 1 assignment) & 04.6 (Rejected): Tuyến duyệt (Left) + Nguồn dữ liệu (Right)
   return (
     <div className="pay-columns">
-      <PaymentSourceCard statement={statement} />
+      <div className="pay-stack">
+        {paused && reconciliation}
+        {decidedCount > 0 && statement.status !== 'Rejected'
+          ? <PaymentOpinionsCard statement={statement} includeSubmissionNote={canDecide} />
+          : canDecide && <PaymentSubmissionNoteCard round={latestRound} />}
+        <PaymentSourceCard statement={statement} />
+        {!paused && reconciliation}
+      </div>
       <PaymentRouteCard statement={statement} />
     </div>
   );
 }
 
-function PaymentSourceCard({ statement }: { statement: PaymentDetail }) {
+function PaymentSourceCard({ statement, wide = false }: { statement: PaymentDetail; wide?: boolean }) {
   const { source } = statement;
   const priceFromText = source.priceListFrom.includes('-')
     ? source.priceListFrom.split('-').reverse().join('/')
@@ -692,7 +622,7 @@ function PaymentSourceCard({ statement }: { statement: PaymentDetail }) {
   return (
     <PaymentCard title="Nguồn dữ liệu">
       <PaymentFacts
-        stack
+        stack={!wide}
         values={[
           ['Sản lượng đã khóa', lockedText],
           ['Bảng giá áp dụng', `${source.priceList} (hiệu lực ${priceFromText})`],
@@ -706,11 +636,9 @@ function PaymentSourceCard({ statement }: { statement: PaymentDetail }) {
 function PaymentReconciliationCard({
   statement,
   reconciliation,
-  compact = false,
 }: {
   statement: PaymentDetail;
   reconciliation: PaymentApprovalReconciliationSummary;
-  compact?: boolean;
 }) {
   const sourceChanged = !!statement.sourceChange && statement.status === 'Reconciled';
   const newRev = statement.sourceChange?.newVolumeRevision;
@@ -743,15 +671,13 @@ function PaymentReconciliationCard({
         <li className="pay-route-item">
           <div>
             <p className="pay-route-item__title pay-route-item__title--regular">
-              {compact ? 'Sản lượng' : 'Sản lượng (Phòng Khai thác)'}
+              Sản lượng (Phòng Khai thác)
             </p>
             <p className="pay-route-item__sub">
               {sourceChanged
                 ? `Bản đối soát v${statement.source.volumeRevision}${newRev ? ` · Kỳ hiện tại đã lên v${newRev}` : ' · Kỳ sản lượng đã thay đổi'}`
                 : reconciliation.volumeConfirmed
-                  ? compact
-                    ? `Đã xác nhận · v${statement.source.volumeRevision}`
-                    : `Đã xác nhận · phiên bản v${statement.source.volumeRevision}`
+                  ? `Đã xác nhận · phiên bản v${statement.source.volumeRevision}`
                   : 'Chưa hoàn tất đối soát sản lượng'}
             </p>
           </div>
@@ -761,13 +687,11 @@ function PaymentReconciliationCard({
         <li className="pay-route-item">
           <div>
             <p className="pay-route-item__title pay-route-item__title--regular">
-              {compact ? 'Đơn giá' : 'Đơn giá & bảng giá'}
+              Đơn giá &amp; bảng giá
             </p>
             <p className="pay-route-item__sub">
               {reconciliation.priceConfirmed
-                ? compact
-                  ? 'Khớp'
-                  : `Khớp ${priceCode} · v${statement.source.volumeRevision}`
+                ? `Khớp ${priceCode} · v${statement.source.volumeRevision}`
                 : 'Chưa xác nhận đơn giá'}
             </p>
           </div>
@@ -777,13 +701,11 @@ function PaymentReconciliationCard({
         <li className="pay-route-item">
           <div>
             <p className="pay-route-item__title pay-route-item__title--regular">
-              {compact ? 'Khách hàng' : 'Khách hàng xác nhận số liệu'}
+              Khách hàng xác nhận số liệu
             </p>
             <p className="pay-route-item__sub">
               {reconciliation.customerResult === 'Agreed'
-                ? compact
-                  ? `Đồng ý${customerDate ? ` ${customerDate.slice(0, 5)}` : ''}`
-                  : `Đã đồng ý${customerDate ? ` · ${customerDate}` : ''}`
+                ? `Đã đồng ý${customerDate ? ` · ${customerDate}` : ''}`
                 : reconciliation.customerFeedback || 'Chưa có xác nhận đồng ý của khách hàng'}
             </p>
           </div>

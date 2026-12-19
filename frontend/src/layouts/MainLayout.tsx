@@ -204,7 +204,7 @@ function SidebarLink({
   const isPaymentDetail = item.path === ROUTES.payments
     && pathname.startsWith(ROUTES.payments + '/')
     && ![ROUTES.paymentApprovals, ROUTES.paymentCancellations, ROUTES.paymentCancellationRequests,
-      ROUTES.paymentChangeRequests, ROUTES.paymentRevisionRequests].some(path => pathname === path || pathname.startsWith(path + '/'));
+      ROUTES.paymentRevisionRequests].some(path => pathname === path || pathname.startsWith(path + '/'));
   const isAccountingCancellation = item.path === ROUTES.payments && pathname.startsWith(ROUTES.paymentCancellations + '/');
 
   return (
