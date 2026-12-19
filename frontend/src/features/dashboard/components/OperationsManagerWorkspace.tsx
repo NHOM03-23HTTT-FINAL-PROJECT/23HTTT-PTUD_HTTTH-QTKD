@@ -7,7 +7,7 @@ import { operationsDashboardApi, type OperationsManagerDashboard } from '../api/
 import type { OperationsManagerDashboardData, StatItem } from '../types/dashboard';
 import { DashboardHeader, StatGrid, TableCard } from './DashboardCards';
 import { SUSPENDED_AREA_COLUMNS } from './OperationsWorkspaces';
-import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData } from './WorkQueue';
 
 type WorkloadRow = OperationsManagerDashboard['workload'][number];
 
@@ -51,10 +51,6 @@ export function OperationsManagerWorkspace({ user, forbidden, areas, areasError,
     <>
       <DashboardHeader
         name={user.fullName}
-        greeting={data
-          ? `Bạn có ${data.tasks.length} việc chờ xử lý: ${data.counts.unassignedAreas} khu vực đang chờ phân công nhân sự.`
-          : 'Theo dõi khu vực, phân công nhân sự và khóa kỳ sản lượng của phòng.'}
-        meta={workspaceMeta(user)}
         customActions={
           <>
             <ButtonLink to={ROUTES.areaAssignStaff} variant="secondary">Phân công nhân sự</ButtonLink>

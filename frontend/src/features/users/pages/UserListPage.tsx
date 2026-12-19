@@ -1,4 +1,4 @@
-import { CheckboxFilter, ListFilters } from '@/components/data-table/ListFilters';
+import { CheckboxFilter, ListFilters, FilterResults } from '@/components/data-table/ListFilters';
 import { sortRows } from '@/components/data-table/sortRows';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -45,7 +45,7 @@ export function UserListPage() {
   }
 
   return (
-    <AdminListLayout title={selectedId ? 'Chi tiết tài khoản' : 'Tài khoản người dùng'} subtitle="" load={adminDashboardApi.users}
+    <AdminListLayout title={selectedId ? 'Chi tiết tài khoản' : 'Tài khoản người dùng'} load={adminDashboardApi.users}
       actions={!selectedId && manage && <Button onClick={() => setPending({ kind: 'create' })}>Tạo tài khoản</Button>}>
       {(users, reload) => {
         const done = () => { setPending(null); reload(); };
@@ -82,12 +82,16 @@ export function UserListPage() {
               <CheckboxFilter label="Trạng thái" value={statuses} options={Object.entries(USER_STATUS_BADGE).map(([value, badge]) => ({ value, label: badge.label }))}
                 onChange={values => { const next = new URLSearchParams(params); next.delete("trang-thai"); values.forEach(value => next.append("trang-thai", value)); setParams(next); }} />
             </ListFilters>
-            <section className="contract-results">
-              <div className="contract-results__header"><h2>{rows.length} tài khoản</h2></div>
+            <FilterResults total={rows.length} onClearAll={() => { setDraft(''); const next = new URLSearchParams(params); next.delete('q'); next.delete('trang-thai'); setParams(next); }} chips={[
+              ...(keyword ? [{ key: 'q', label: `Từ khóa: "${keyword}"`, clear: () => { setDraft(''); update('q', ''); } }] : []),
+              ...statuses.map(value => ({ key: `status:${value}`, label: `Trạng thái: ${USER_STATUS_BADGE[value]?.label ?? value}`, clear: () => {
+                const next = new URLSearchParams(params); next.delete('trang-thai'); statuses.filter(item => item !== value).forEach(item => next.append('trang-thai', item)); setParams(next);
+              } })),
+            ]}>
               <DataTable columns={COLUMNS} onRowClick={row => update('tai-khoan', row.id)} rows={sortRows(rows, sort, { name: row => row.fullName, username: row => row.username, department: row => departmentName(row.department),
                 role: row => roleName(row.roles[0]), status: row => USER_STATUS_BADGE[row.status]?.label ?? row.status })}
                 sort={sort} onSort={setSort} sortableKeys={COLUMNS.map(column => column.key)} rowKey={(row) => row.id} emptyText="Không có tài khoản phù hợp bộ lọc." />
-            </section>
+            </FilterResults>
             {pending?.kind === 'create' && <CreateUserDialog onClose={() => setPending(null)} onCreated={done} />}
           </>
         );

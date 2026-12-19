@@ -1,15 +1,14 @@
-import { CheckboxFilter, ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
+import { CheckboxFilter, ListFilters, SearchBox, FilterResults } from '@/components/data-table/ListFilters';
 import { groupRecords } from '@/components/data-table/RecordViews';
-import { LIST_PAGE_SIZE, Pagination } from '@/components/data-table/Pagination';
+import { Pagination } from '@/components/data-table/Pagination';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Icon } from '@/components/icon/Icon';
-import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import { outputsApi } from '../api/outputsApi';
-import { Notice, OutputHeader, Panel, RequestState } from '../components/OutputLayout';
+import { OUTPUT_LIST_PAGE_SIZE, outputsApi } from '../api/outputsApi';
+import { Notice, OutputHeader, RequestState } from '../components/OutputLayout';
 import { OutputTable } from '../components/OutputTable';
 import { useOutputRequest } from '../hooks/useOutputRequest';
 import type { OutputFilters } from '../types/output';
@@ -23,7 +22,6 @@ export function OutputListPage() {
   const page = Math.min(100000, Math.max(1, Math.floor(Number(params.get('page')) || 1)));
   const [draft, setDraft] = useState(() => readFilters(params));
   const [notice, setNotice] = useState('');
-  const [groupBy, setGroupBy] = useState<'none' | 'contract' | 'customer' | 'period'>('none');
   const [labels, setLabels] = useState<Record<string, string>>({});
   const draftKey = filterParams(draft).toString();
   const optionsParams = filterParams({ ...draft, code: '' });
@@ -81,19 +79,29 @@ export function OutputListPage() {
   if (applied.status) chips.push({ label: applied.status.includes(',') ? 'Cả hai trạng thái khóa' : applied.status === 'Locked' ? 'Đã khóa' : 'Chưa khóa', fields: ['status'] });
   if (applied.code) chips.push({ label: applied.code, fields: ['code'] });
   const shown = data.result;
+  const lastPage = shown ? Math.max(1, Math.ceil(shown.total / OUTPUT_LIST_PAGE_SIZE)) : undefined;
+  const validPage = lastPage === undefined || page <= lastPage;
+  useEffect(() => {
+    if (lastPage === undefined || page <= lastPage) return;
+    const next = new URLSearchParams(params);
+    if (lastPage === 1) next.delete('page');
+    else next.set('page', String(lastPage));
+    setParams(next, { replace: true });
+  }, [lastPage, page, params, setParams]);
   const unitTotals = groupRecords((shown?.items ?? []).filter(row => row.unit), row => row.unit ?? '')
     .map(group => ({ unit: group.key, total: group.items.reduce((sum, row) => sum + row.quantity, 0) }));
   const first = shown?.items[0];
   const locked = shown && first?.lockedRevision && shown.total === shown.items.length && shown.items.every(x => x.periodStatus === 'Locked' && x.periodId === first.periodId);
   return <div className="out-page out-page--lookup">
     <OutputHeader title={accountant ? 'Sản lượng đã khóa' : 'Tra cứu sản lượng'}
-      actions={<>{canCreate && <><ButtonLink to={ROUTES.outputSources} variant="secondary">Tiếp nhận dữ liệu khu vực</ButtonLink>
+      actions={<>{user?.permissions.has('outputs.submit') && <ButtonLink to={ROUTES.outputPeriods} variant="secondary">Chuẩn bị khóa kỳ</ButtonLink>}
+        {canCreate && <><ButtonLink to={ROUTES.outputSources} variant="secondary">Tiếp nhận dữ liệu khu vực</ButtonLink>
         <ButtonLink to={ROUTES.outputCreate}>Ghi nhận sản lượng</ButtonLink></>}
         <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" disabled={data.pending} onClick={data.retry}><Icon name="refresh" size={16} /></Button>
       </>} />
       <RequestState error={options.error} retry={options.retry} />
       <ListFilters disabled={!validDates || options.pending || !!options.error} onSearch={event => { event.preventDefault(); if (validDates && options.result && !options.pending) apply({ ...draft, code: draft.code.trim() }); }} search={
-        <input className="price-input" type="search" aria-label="Mã sản lượng" placeholder="Tìm mã sản lượng" value={draft.code} maxLength={40} onChange={event => change("code", event.target.value)} />
+        <SearchBox aria-label="Mã sản lượng" placeholder="Tìm mã sản lượng" value={draft.code} maxLength={40} onChange={event => change("code", event.target.value)} />
       }>
           <CheckboxFilter label="Khách hàng" options={(choices?.customers ?? []).map(item => ({ value: item.id, label: item.label }))} value={draft.customerId.split(",").filter(Boolean)} onChange={ids => change("customerId", ids.join(","))} />
           <CheckboxFilter label="Hợp đồng" options={contracts.map(item => ({ value: item.id, label: item.code }))} value={draft.contractId.split(",").filter(Boolean)} onChange={ids => change("contractId", ids.join(","))} />
@@ -101,39 +109,28 @@ export function OutputListPage() {
           <CheckboxFilter label="Khu vực" options={(choices?.areas ?? []).map(item => ({ value: item.id, label: item.label }))} value={draft.areaId.split(",").filter(Boolean)} onChange={ids => change("areaId", ids.join(","))} />
           {!accountant && <CheckboxFilter label="Khóa kỳ" options={(choices?.statuses ?? []).map(value => ({ value, label: value === "Locked" ? "Đã khóa" : "Chưa khóa" }))}
             value={draft.status.split(",").filter(Boolean)} onChange={values => change("status", values.join(","))} />}
-        <label className="out-date-filter">Từ ngày<input type="date" min="1900-01-01" max={draft.to || "9998-12-31"} value={draft.from} onChange={event => change("from", event.target.value)} /></label>
-        <label className="out-date-filter">Đến ngày<input type="date" min={draft.from || "1900-01-01"} max="9998-12-31" value={draft.to} onChange={event => change("to", event.target.value)} /></label>
-        {accountant && <SingleChoiceFilter label="Nhóm theo" value={groupBy} onChange={setGroupBy} options={[
-          { value: 'none', label: 'Dạng bảng' }, { value: 'contract', label: 'Nhóm theo hợp đồng' },
-          { value: 'customer', label: 'Nhóm theo khách hàng' }, { value: 'period', label: 'Nhóm theo kỳ' },
-        ]} />}
-        <Button variant="secondary" onClick={() => apply({ ...EMPTY_FILTERS })}>Xóa bộ lọc</Button>
+        <label className="list-date">Từ ngày<input type="date" min="1900-01-01" max={draft.to || "9998-12-31"} value={draft.from} onChange={event => change("from", event.target.value)} /></label>
+        <label className="list-date">Đến ngày<input type="date" min={draft.from || "1900-01-01"} max="9998-12-31" value={draft.to} onChange={event => change("to", event.target.value)} /></label>
       </ListFilters>
     {!validDates && <Notice tone="danger">Từ ngày phải nhỏ hơn hoặc bằng Đến ngày.</Notice>}
     {(notice || changed) && <Notice>{notice || 'Bạn đã thay đổi bộ lọc. Bấm Tìm kiếm để áp dụng.'}</Notice>}
     <RequestState {...data} />
-    {!data.pending && !data.error && shown && <Panel title={accountant ? `${shown.total} bản ghi` : <span className="out-result-heading">Kết quả tra cứu <StatusBadge label={`${shown.total} bản ghi`} tone="info" /></span>}>
-      {chips.length > 0 && <div className="out-chips"><span>Đang áp dụng:</span>{chips.map(chip => <span className="out-chip" key={chip.fields.join('-')}>
-        {chip.label}<button type="button" aria-label={`Bỏ điều kiện ${chip.label}`} onClick={() => {
+    {!data.pending && !data.error && shown && validPage && <><FilterResults total={shown.total} onClearAll={() => apply({ ...EMPTY_FILTERS })} chips={chips.map(chip => ({
+        key: chip.fields.join('-'), label: chip.label, clear: () => {
           const next = { ...applied }; chip.fields.forEach(field => { next[field] = ''; });
           if (chip.fields.includes('customerId')) next.contractId = '';
           apply(next);
-        }}><Icon name="x" size={12} /></button></span>)}</div>}
+        } }))}>
       {accountant && unitTotals.length > 0 && <p className="out-muted">Sản lượng trên trang này · {unitTotals.map(item => outputQuantity(item.total, item.unit)).join(' · ')}</p>}
-      {shown.items.length ? (groupBy === 'none' || !accountant ? [{ key: '', items: shown.items }]
-        : groupRecords(shown.items, row => groupBy === 'contract' ? row.contractCode : groupBy === 'customer' ? row.customer : formatPeriod(row.billingPeriod))).map(group => {
-        const table = <OutputTable lines={group.items} lookup compactLocked={accountant} sort={{ key: sort ?? "date", descending: sort ? descending : true }} onSort={next => {
+      {shown.items.length ? <OutputTable lines={shown.items} lookup compactLocked={accountant} sort={{ key: sort ?? "date", descending: sort ? descending : true }} onSort={next => {
         const target = filterParams(applied);
         target.set("sort", next.key);
         target.set("descending", String(next.descending));
         setParams(target);
-      }} />;
-        return group.key ? <details key={group.key} className="record-group" open><summary>{group.key}<small>{group.items.length} bản ghi trên trang</small></summary>{table}</details>
-          : <div key={group.key}>{table}</div>;
-      }) : <div className="out-empty"><Icon name="search" size={28} /><strong>Không có bản ghi phù hợp với bộ lọc.</strong><p>Thử thay đổi điều kiện hoặc xóa bộ lọc để tra cứu lại.</p></div>}
-      {shown.total > 0 && <Pagination page={page} total={shown.total} size={LIST_PAGE_SIZE} arrows unit="bản ghi"
-        onPageChange={next => setParams(listParams(applied, next))} />}
+      }} /> : <div className="out-empty"><Icon name="search" size={28} /><strong>Không có bản ghi phù hợp với bộ lọc.</strong><p>Thử thay đổi điều kiện hoặc xóa bộ lọc để tra cứu lại.</p></div>}
       {locked && first && <p className="out-muted">Số liệu kỳ {formatPeriod(first.billingPeriod)} của {first.contractCode} đã chốt theo phiên bản v{first.lockedRevision}.</p>}
-    </Panel>}
+    </FilterResults>
+    {shown.total > 0 && <Pagination page={page} total={shown.total} size={OUTPUT_LIST_PAGE_SIZE} arrows unit="bản ghi"
+      onPageChange={next => setParams(listParams(applied, next))} />}</>}
   </div>;
 }

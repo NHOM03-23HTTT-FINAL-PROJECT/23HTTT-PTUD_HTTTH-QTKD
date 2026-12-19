@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Chip } from '@/components/chip/Chip';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { useToast } from '@/components/feedback/Toast';
-import { Icon } from '@/components/icon/Icon';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { ApiError } from '@/lib/http/client';
@@ -158,10 +158,7 @@ export function AreaOutputsTab({ area }: { area: Area }) {
         <div className="area-chips area-report-chips">
           <span className="area-chips__label">Đang áp dụng:</span>
           {chips.map((chip) => (
-            <span key={chip.label} className="area-chip">
-              {chip.label}
-              <button type="button" aria-label={`Bỏ điều kiện ${chip.label}`} onClick={() => apply(chip.clear)}><Icon name="x" size={12} /></button>
-            </span>
+            <Chip key={chip.label} label={chip.label} onRemove={() => apply(chip.clear)} />
           ))}
           <button type="button" className="area-filters__reset" onClick={() => apply(NO_FILTER)}>Xóa bộ lọc</button>
         </div>

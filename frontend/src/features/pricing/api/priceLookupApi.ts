@@ -12,11 +12,6 @@ export type PriceLookupRow = {
   parentId: string | null; lines: PriceLookupLine[];
 };
 
-type PriceScope = { contractId: string; contract: string; serviceId: string; service: string; areaId: string | null; area: string | null };
-export type PriceCoverage = {
-  scope: PriceScope; from: string; to: string; status: 'Applied' | 'Gap' | 'Overlap';
-  prices: { code: string; version: number; unitPrice: number; taxRate: number; unit: string; from: string; to: string }[];
-};
 export type PriceLookupHistory = {
   selected: PriceLookupRow; versions: PriceLookupRow[];
   activity: { at: string; action: string; actor: string | null; before: string | null; after: string | null; note: string | null }[];
@@ -30,6 +25,5 @@ export const priceLookupApi = {
   options: (signal?: AbortSignal) => api<LookupOptions>(`${base}/options`, { signal }),
   list: (query: string, signal?: AbortSignal) =>
     api<{ items: PriceLookupRow[]; page: number; pageSize: number; total: number }>(`${base}?${query}`, { signal }),
-  coverage: (query: string, signal?: AbortSignal) => api<PriceCoverage[]>(`${base}/coverage?${query}`, { signal }),
   history: (code: string, signal?: AbortSignal) => api<PriceLookupHistory>(`/price-lists/${encodeURIComponent(code)}/history`, { signal }),
 };

@@ -220,8 +220,8 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
       )}
 
       <div className="customer-layout">
-        <form ref={formRef} id={FORM_ID} className="customer-card customer-form" noValidate onSubmit={handleSubmit} aria-busy={submitting}>
-          <FormSection title="Thông tin doanh nghiệp">
+        <form ref={formRef} id={FORM_ID} className="contract-card customer-form customer-form--steps" noValidate onSubmit={handleSubmit} aria-busy={submitting}>
+          <FormSection step={1} title="Thông tin doanh nghiệp">
             {textField({ field: 'name', placeholder: 'Tên đầy đủ theo đăng ký kinh doanh', required: true })}
             <div className="directory-tax-field">
               <InputField label={CUSTOMER_FIELD_LABELS.taxCode} value={context?.customer.taxCode ?? baseline.taxCode}
@@ -232,16 +232,12 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
             {textField({ field: 'representative', placeholder: 'Họ và tên người đại diện', required: true })}
           </FormSection>
 
-          <hr className="customer-card__divider" />
-
-          <FormSection title={context ? 'Thông tin liên lạc chung' : 'Thông tin liên hệ'}>
+          <FormSection step={2} title={context ? 'Thông tin liên lạc chung' : 'Thông tin liên hệ'}>
             {(context ? CONTACT_FIELDS.filter(f => f.field === 'phone' || f.field === 'email') : CONTACT_FIELDS).map(textField)}
           </FormSection>
-          {context && <div id="nguoi-lien-he" ref={directoryRef}><CustomerDirectory context={context} onResult={acceptDirectory} /></div>}
+          {context && <div id="nguoi-lien-he" ref={directoryRef}><CustomerDirectory context={context} onResult={acceptDirectory} step={3} /></div>}
 
-          <hr className="customer-card__divider" />
-
-          <FormSection title="Thông tin hợp tác">
+          <FormSection step={context ? 4 : 3} title="Thông tin hợp tác">
             <SelectField
               label={CUSTOMER_FIELD_LABELS.customerGroup}
               placeholder="Chọn nhóm khách hàng"
@@ -262,9 +258,7 @@ function CustomerEditForm({ customer, initialContext }: { customer: Customer; in
             />
           </FormSection>
 
-          <hr className="customer-card__divider" />
-
-          <FormSection title="Lý do / căn cứ thay đổi" description="Bắt buộc – được lưu cùng lịch sử thay đổi để truy vết." layout="stack">
+          <FormSection step={context ? 5 : 4} title="Lý do / căn cứ thay đổi" description="Bắt buộc – được lưu cùng lịch sử thay đổi để truy vết." layout="stack">
             <TextAreaField
               label="Lý do hoặc căn cứ"
               required

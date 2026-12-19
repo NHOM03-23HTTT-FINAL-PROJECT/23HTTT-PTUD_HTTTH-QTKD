@@ -6,10 +6,11 @@
 .notification-inbox {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border: 0;
+  border-radius: 8px;
   background: var(--bg-surface);
   overflow: hidden;
+  box-shadow: var(--shadow-section);
 }
 
 /* Bảng xổ từ chuông trên Topbar. */

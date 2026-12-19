@@ -16,7 +16,7 @@
   background: var(--accent-soft);
   font-weight: 600;
 }
-.out-preparation .list-filter > summary { justify-content: space-between; min-height: 40px; }
+.out-preparation .list-filter > summary { justify-content: space-between; }
 .out-preparation .list-filters__options { flex-wrap: wrap; white-space: normal; }
 .out-preparation .list-filters__options > .btn:last-child { margin-left: auto; }
 .out-preparation .list-filter__choices { width: min(310px, 82vw); }
@@ -24,7 +24,6 @@
 .out-preparation .list-filter__choices > input { position: sticky; top: 0; }
 .out-preparation .list-filter__choices > p { padding-inline: 8px; color: var(--text-secondary); }
 .out-preparation .out-chips { margin: 0; }
-.out-preparation .out-chip { overflow-wrap: anywhere; }
 .out-contract-periods { border-top: 1px solid var(--border-default); }
 .out-contract-periods > summary {
   display: grid;
@@ -43,7 +42,6 @@
 .out-contract-periods small { display: block; margin-top: 4px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .out-contract-periods td small { max-width: 320px; white-space: pre-line; }
 .out-contract-periods td a { white-space: nowrap; }
-.out-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .out-dialog-summary h4 { margin: 0 0 8px; font-size: 0.95rem; }
 .out-preparation-row-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .out-dialog-summary { margin-top: 12px; }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Alert } from '@/components/feedback/Alert';
@@ -7,6 +7,8 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { ROUTES } from '@/constants/routes';
+import { notifyApprovalsChanged } from '@/features/contracts/api/approvalEvents';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
@@ -17,28 +19,30 @@ import { formatQuantity, paymentError, VOLUME_STATUS } from '../utils/paymentFor
 
 export function VolumeReviewPage() {
   const code = useParams().code ?? '';
-  const request = useOutputRequest(() => paymentsApi.volumeReview(code), code);
+  return <VolumeReviewRecord code={code} />;
+}
+
+export function VolumeReviewRecord({ code, embedded = false }: { code: string; embedded?: boolean }) {
+  const request = useOutputRequest((signal) => paymentsApi.volumeReview(code, signal), code, paymentError);
   return (
     <div className="pay-page">
-      <nav className="breadcrumb" aria-label="Đường dẫn">
-        <span>Sản lượng</span>
-        <span className="breadcrumb__separator">/</span>
-        <span>Chờ xác nhận sản lượng</span>
+      {!embedded && <nav className="breadcrumb" aria-label="Đường dẫn">
+        <Link to={ROUTES.volumeQueue}>Xác nhận sản lượng</Link>
         <span className="breadcrumb__separator">/</span>
         <span className="breadcrumb__current" aria-current="page">{code}</span>
-      </nav>
+      </nav>}
       {request.pending && <p role="status">Đang tải dữ liệu…</p>}
       {!request.pending && request.error && (
         <Alert tone="danger" title="Không tải được dữ liệu đối chiếu" action={<Button variant="secondary" onClick={request.retry}>Thử lại</Button>}>
           {request.error} Chưa thể xác nhận cho đến khi tải được dữ liệu vận hành.
         </Alert>
       )}
-      {!request.pending && request.result && <VolumeWorkspace key={code} initial={request.result} reload={request.retry} />}
+      {!request.pending && request.result && <VolumeWorkspace key={code} initial={request.result} reload={request.retry} embedded={embedded} />}
     </div>
   );
 }
 
-function VolumeWorkspace({ initial, reload }: { initial: PaymentVolumeReview; reload: () => void }) {
+function VolumeWorkspace({ initial, reload, embedded }: { initial: PaymentVolumeReview; reload: () => void; embedded: boolean }) {
   const { showToast } = useToast();
   const [data, setData] = useState(initial);
   const [reporting, setReporting] = useState(false);
@@ -56,6 +60,7 @@ function VolumeWorkspace({ initial, reload }: { initial: PaymentVolumeReview; re
       setData(await action());
       setReporting(false);
       showToast({ title, description: `Đã thông báo cho Nhân viên Kế toán của ${data.code}.` });
+      notifyApprovalsChanged();
     } catch (failure) {
       setError(paymentError(failure));
     } finally {
@@ -86,14 +91,14 @@ function VolumeWorkspace({ initial, reload }: { initial: PaymentVolumeReview; re
     <>
       <div className="page-header">
         <div className="page-header__title">
-          <div className="pay-title"><h1>Xác nhận sản lượng {data.code}</h1><StatusBadge {...VOLUME_STATUS[result.status]} /></div>
+          <div className="pay-title">{embedded ? <h3>Kết quả đối chiếu</h3> : <h1>Xác nhận sản lượng {data.code}</h1>}<StatusBadge {...VOLUME_STATUS[result.status]} /></div>
           <p>{data.customerName} · {data.contractCode} · Kỳ {formatPeriod(data.billingPeriod)}</p>
         </div>
         <div className="page-header__actions">
 
-          {pending && <>
-            <Button variant="secondary" disabled={busy || !data.canAct} onClick={() => setReporting(true)}>Báo sai lệch</Button>
-            <Button disabled={busy || !data.canAct || differing.length > 0}
+          {pending && data.canAct && <>
+            <Button variant="secondary" disabled={busy} onClick={() => setReporting(true)}>Báo sai lệch</Button>
+            <Button disabled={busy || differing.length > 0}
               onClick={() => run(() => paymentsApi.confirmVolume(data.code, data.volumeRevision), 'Xác nhận sản lượng thành công')}>
               Xác nhận sản lượng
             </Button>

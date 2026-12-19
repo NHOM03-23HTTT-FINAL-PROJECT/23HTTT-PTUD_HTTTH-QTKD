@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
+import { useToast } from '@/components/feedback/Toast';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { notifyApprovalsChanged } from '@/features/contracts/api/approvalEvents';
 import { outputsApi } from '../api/outputsApi';
 import { Facts, Notice, OutputHeader, Panel, RequestState } from '../components/OutputLayout';
 import { PeriodChecksSummary } from '../components/PeriodChecksSummary';
@@ -18,67 +20,81 @@ import { formatPeriod, outputDate } from '../utils/outputFormat';
 
 export function OutputPeriodPage() {
   const id = useParams().id ?? '';
-  const query = useOutputRequest(() => outputsApi.period(id), id);
+  return <OutputPeriodRecord id={id} />;
+}
+
+export function OutputPeriodRecord({ id, embedded = false }: { id: string; embedded?: boolean }) {
+  const query = useOutputRequest((signal) => outputsApi.period(id, signal), id);
   return <div className="out-page">
     <RequestState {...query} />
-    {!query.pending && !query.error && query.result && <PeriodWorkspace key={id} initial={query.result} reload={query.retry} />}
+    {!query.pending && !query.error && query.result && <PeriodWorkspace key={id} initial={query.result} reload={query.retry} embedded={embedded} />}
   </div>;
 }
 
-function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: () => void }) {
+function PeriodWorkspace({ initial, reload, embedded }: { initial: PeriodDetail; reload: () => void; embedded: boolean }) {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [data, setData] = useState(initial);
   const [action, setAction] = useState<'return' | 'lock'>();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<number>();
+  const blockersId = useId();
   const { period, lines, groups, blockers } = data;
   const hasMultipleGroups = groups.length > 1;
   const review = period.status === 'Confirmed';
   const manager = user?.permissions.has('outputs.lock');
   const canSubmit = user?.permissions.has('outputs.submit') && period.status === 'Draft';
   const canDecide = manager && review;
+  const lockBlocked = blockers.length > 0;
   async function transition(next: 'submit' | 'return' | 'lock') {
+    if (busy || (next !== 'return' && lockBlocked)) return;
     setBusy(true); setError('');
     try {
       setData(await outputsApi.transition(period, next, next === 'return' ? reason.trim() : undefined));
       setAction(undefined); setReason('');
+      showToast({ title: next === 'lock' ? 'Đã khóa kỳ sản lượng' : next === 'return' ? 'Đã gửi yêu cầu hoàn thiện' : 'Đã chuyển kỳ để rà soát' });
+      notifyApprovalsChanged();
     } catch (failure) { setError(outputError(failure)); setAction(undefined); }
     finally { setBusy(false); }
   }
   const group = hasMultipleGroups && selectedGroup !== undefined ? groups[selectedGroup] : undefined;
   const displayed = group ? lines.filter(line => line.serviceId === group.serviceId && line.areaId === group.areaId && line.unit === group.unit) : lines;
-  if (manager && period.status === 'Locked' && period.lockedRevision != null) return <LockedOutputPeriod detail={data} />;
+  if (!embedded && manager && period.status === 'Locked' && period.lockedRevision != null) return <LockedOutputPeriod detail={data} />;
+  const relatedLinks = <>
+    <ButtonLink to={ROUTES.outputHistory(period.id)} variant="secondary">Lịch sử điều chỉnh và phiên bản</ButtonLink>
+    {manager && <ButtonLink to={`${ROUTES.outputUnlocks}?period=${period.id}`} variant="secondary">Đề nghị của kỳ</ButtonLink>}
+  </>;
   return <>
-    <OutputHeader title={period.status === 'Locked' ? 'Kỳ sản lượng đã khóa' : period.status === 'Adjusting' ? 'Kỳ đang mở khóa đặc biệt' : manager ? 'Xem xét khóa kỳ' : 'Chuẩn bị khóa kỳ'}
-      trail="Kỳ sản lượng" subtitle={`${period.contractCode} · Kỳ ${formatPeriod(period.billingPeriod)}`}
+    <OutputHeader embedded={embedded} title={period.status === 'Locked' ? 'Kỳ sản lượng đã khóa' : period.status === 'Adjusting' ? 'Kỳ đang mở khóa đặc biệt' : manager ? 'Kiểm tra trước khi khóa kỳ' : 'Chuẩn bị khóa kỳ'}
+      trail="Kỳ sản lượng"
       actions={<>
-        <ButtonLink to={ROUTES.outputHistory(period.id)} variant="secondary">Lịch sử điều chỉnh và phiên bản</ButtonLink>
-        {manager && period.status === 'Locked' && period.lockedRevision != null &&
-          <ButtonLink to={ROUTES.outputUnlockForm(period.id)}>Lập đề nghị mở khóa</ButtonLink>}
+        {!embedded && relatedLinks}
         {manager && data.activeUnlockId && <ButtonLink to={ROUTES.outputUnlock(data.activeUnlockId)}>Xem đề nghị và khóa lại</ButtonLink>}
-        {manager && <ButtonLink to={`${ROUTES.outputUnlocks}?period=${period.id}`} variant="secondary">Đề nghị của kỳ</ButtonLink>}
-        {canSubmit && <Button disabled={busy || blockers.length > 0} onClick={() => transition('submit')}>Hoàn tất và chuyển xem xét</Button>}
-        {canDecide && <><Button variant="secondary" onClick={() => setAction('return')}>Yêu cầu hoàn thiện</Button>
-          <Button disabled={blockers.length > 0} onClick={() => setAction('lock')}>Xác nhận khóa kỳ</Button></>}
+        {canSubmit && <Button disabled={busy || lockBlocked} aria-describedby={lockBlocked ? blockersId : undefined}
+          onClick={() => transition('submit')}>Hoàn tất và chuyển xem xét</Button>}
+        {canDecide && <><Button variant="secondary" disabled={busy} onClick={() => setAction('return')}>Yêu cầu hoàn thiện</Button>
+          <Button disabled={busy || lockBlocked} aria-describedby={lockBlocked ? blockersId : undefined}
+            onClick={() => setAction('lock')}>Xác nhận khóa kỳ</Button></>}
       </>} />
     {error && <Notice tone="danger">{error} <Button variant="secondary" onClick={reload}>Tải lại</Button></Notice>}
     {period.status === 'Adjusting' && <Notice tone="warning">
       Kỳ đang điều chỉnh. Số liệu đang xử lý chưa chốt để thanh toán. {period.lockedRevision != null && `Bản đã chốt gần nhất là v${period.lockedRevision}.`}
     </Notice>}
-    <Panel title="Khách hàng, hợp đồng và kỳ"><Facts values={[
+    {!embedded && <Panel title="Khách hàng, hợp đồng và kỳ"><Facts values={[
       ['Khách hàng', period.customer], ['Hợp đồng', period.contractCode], ['Kỳ ghi nhận', formatPeriod(period.billingPeriod)],
       ['Tình trạng kỳ', <PeriodBadge status={period.status} />],
-      ...(period.status === 'Locked' ? [
-        ['Phiên bản chốt', period.lockedRevision ?? 'Kỳ cũ'], ['Người khóa', period.lockedBy], ['Thời điểm khóa', outputDate(period.lockedAt)],
-      ] as [string, string | number | null][] : []),
-    ]} /></Panel>
+    ]} /></Panel>}
+    {period.status === 'Locked' && <Panel title="Thông tin chốt kỳ"><Facts values={[
+      ['Phiên bản chốt', period.lockedRevision ?? 'Kỳ cũ'], ['Người khóa', period.lockedBy], ['Thời điểm khóa', outputDate(period.lockedAt)],
+    ]} /></Panel>}
     {data.snapshotVersionId && <Notice tone="info">
       Đang xem bản đã chốt v{period.lockedRevision}. Kỳ đang điều chỉnh; bản này chỉ dùng để tra cứu và đối chiếu.
     </Notice>}
     <PeriodChecksSummary
       detail={data}
+      blockersId={blockersId}
       canViewSources={user?.permissions.has('outputs.create')}
       canReconcileArea={user?.permissions.has('outputs.adjust') && user.permissions.has('outputs.create')}
       onSelectGroup={setSelectedGroup}
@@ -88,6 +104,7 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
       {displayed.length ? <OutputTable lines={displayed} showAdjustment
         lineLink={data.snapshotVersionId ? line => ROUTES.outputHistory(period.id, line.id, data.snapshotVersionId!) : undefined} /> : <p>Chưa có bản ghi.</p>}
     </Panel>
+    {embedded && <div className="out-actions">{relatedLinks}</div>}
     {action && <Dialog title={action === 'lock' ? 'Xác nhận khóa kỳ' : 'Yêu cầu hoàn thiện'} onClose={() => { if (!busy) setAction(undefined); }}
       initialFocus="first" actions={<><Button variant="secondary" disabled={busy} onClick={() => setAction(undefined)}>Quay lại</Button>
         <Button disabled={busy || (action === 'return' && !reason.trim())} onClick={() => transition(action)}>{action === 'lock' ? 'Xác nhận khóa' : 'Gửi yêu cầu'}</Button></>}>
@@ -113,7 +130,6 @@ function LockedOutputPeriod({ detail }: { detail: PeriodDetail }) {
   const periodLabel = `${period.contractCode} · Kỳ ${formatPeriod(period.billingPeriod)}`;
   return <div className="out-page out-s3">
     <OutputHeader title={periodLabel} trail={`Kỳ sản lượng / ${periodLabel}`}
-      subtitle={`${period.customer} · khóa bởi ${period.lockedBy ?? '—'} lúc ${outputDate(period.lockedAt)}`}
       badge={<StatusBadge tone="success" label={`Đã khóa · phiên bản ${period.lockedRevision}`} />}
       actions={<><ButtonLink to={ROUTES.outputHistory(period.id)} variant="secondary">Lịch sử điều chỉnh và phiên bản</ButtonLink>
         <ButtonLink to={`${ROUTES.outputUnlockForm(period.id)}${query.size ? `?${query}` : ''}`}>Lập đề nghị mở khóa</ButtonLink></>} />

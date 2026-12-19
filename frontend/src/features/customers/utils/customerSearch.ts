@@ -30,17 +30,6 @@ export const CUSTOMER_SORT_LABELS: Record<CustomerSort, string> = {
 
 const STATUS_FILTERS: CustomerStatusFilter[] = ['active', 'suspended', 'all'];
 
-/** So khớp không phân biệt hoa thường và dấu tiếng Việt: "minh phat" khớp "Minh Phát". */
-export function normalizeSearchText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim();
-}
-
 /** Lỗi của từng điều kiện tra cứu (A4.1); có lỗi thì không chạy truy vấn. */
 export function validateCustomerQuery(query: CustomerSearchQuery): string[] {
   const problems: string[] = [];

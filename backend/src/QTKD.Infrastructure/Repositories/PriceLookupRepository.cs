@@ -70,6 +70,15 @@ public sealed class PriceLookupRepository(QtkdDbContext db, TimeProvider clock) 
             query = query.Where(p => Lines.Any(l => l.PriceListId == p.PriceListId &&
                 (filter.ServiceId == null || l.ServiceId == filter.ServiceId) && (filter.AreaId == null || l.AreaId == filter.AreaId)));
         if (filter.Status is { } status) query = query.Where(p => p.Status == status);
+        if (filter.Search?.Trim().ToLower() is { Length: > 0 } term)
+            query = query.Where(p => p.PriceListCode.ToLower().Contains(term) || db.Contracts.Any(c => c.ContractId == p.ContractId &&
+                (c.ContractCode.ToLower().Contains(term) || db.Set<Customer>().Any(u => u.CustomerId == c.CustomerId &&
+                    (u.CustomerCode.ToLower().Contains(term) || u.CustomerName.ToLower().Contains(term))))));
+        if (filter.Statuses is { Length: > 0 } statuses) query = query.Where(p => statuses.Contains(p.Status));
+        if (filter.ServiceIds is { Length: > 0 } serviceIds)
+            query = query.Where(p => Lines.Any(l => l.PriceListId == p.PriceListId && serviceIds.Contains(l.ServiceId)));
+        if (filter.AreaIds is { Length: > 0 } areaIds)
+            query = query.Where(p => Lines.Any(l => l.PriceListId == p.PriceListId && l.AreaId != null && areaIds.Contains(l.AreaId.Value)));
         if (filter.From is { } start) query = query.Where(p => (p.AppliedTo ?? p.EffectiveTo) >= start);
         if (filter.To is { } end) query = query.Where(p => (p.AppliedFrom ?? p.EffectiveFrom) <= end);
         var count = await query.CountAsync(ct);

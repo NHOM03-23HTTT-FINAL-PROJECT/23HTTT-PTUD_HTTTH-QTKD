@@ -1,26 +1,26 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { ButtonLink } from '@/components/button/Button';
 import type { Column } from '@/components/data-table/DataTable';
+import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
-import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
+import { useResource } from '@/hooks/useResource';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { PaymentFacts, PaymentStatusBadge } from '@/features/payments/components/PaymentParts';
-import { RequestState, WorkflowCard, WorkflowHeader, WorkflowTable } from '@/features/payments/components/WorkflowUi';
+import { ActivityTimeline, DetailLayout, DetailTabs, RequestState, WorkflowCard, WorkflowHeader, WorkflowTable } from '@/components/workflow/WorkflowUi';
 import { formatMoney } from '@/features/payments/utils/paymentFormat';
-import { formatDateTime } from '@/utils/format';
 import { priceLookupApi, type PriceLookupHistory, type PriceLookupLine } from '../api/priceLookupApi';
-import { PRICE_LIST_STATUS_BADGE, statusLabel } from '../utils/priceListPresentation';
-import { priceColumns, priceRange } from './PriceLookupPage';
+import { PRICE_LIST_STATUS_BADGE, priceLookupError, statusLabel } from '../utils/priceListPresentation';
+import { priceColumns, priceRange, priceVersionColumn } from './PriceLookupPage';
 
-const lines: Column<PriceLookupLine>[] = [
-  { key: 'service', header: 'Dịch vụ', render: (row) => row.service },
-  { key: 'area', header: 'Khu vực', render: (row) => row.area ?? '—' },
-  { key: 'price', header: 'Đơn giá (₫)', align: 'end', render: (row) => `${formatMoney(row.unitPrice)} / ${row.unit}` },
-  { key: 'vat', header: 'Thuế suất', align: 'end', render: (row) => `${row.taxRate}%` },
-  { key: 'period', header: 'Áp dụng thực tế', render: (row) => priceRange(row.appliedFrom, row.appliedTo) },
+const baseLines: Column<PriceLookupLine>[] = [
+  { key: 'service', header: 'Dịch vụ / Khu vực', render: (row) => <span className="sprint-cell"><strong>{row.service}</strong><span className="sprint-subline">{row.area ?? '—'}</span></span> },
+  { key: 'price', header: 'Đơn giá', align: 'end', width: 150, render: (row) => <span className="sprint-cell price-detail__amount"><strong>{formatMoney(row.unitPrice)}</strong><span className="sprint-subline">₫ / {row.unit}</span></span> },
+  { key: 'vat', header: 'VAT', align: 'end', width: 80, render: (row) => `${row.taxRate}%` },
 ];
+const appliedColumn: Column<PriceLookupLine> = { key: 'period', header: 'Áp dụng thực tế', width: 200, render: (row) => priceRange(row.appliedFrom, row.appliedTo) };
 const payments: Column<PriceLookupHistory['payments'][number]>[] = [
   { key: 'code', header: 'Mã bảng thanh toán', render: (row) => <Link className="sprint-link" to={ROUTES.paymentWorkflow(row.id)}>{row.code}</Link> },
   { key: 'period', header: 'Kỳ tính phí', render: (row) => formatPeriod(row.billingPeriod) },
@@ -32,44 +32,64 @@ const events: Record<string, string> = {
   PriceListCancelled: 'Thông báo hủy bảng giá', PriceListOfficial: 'Gửi bảng giá chính thức',
   PriceListCustomer: 'Gửi khách hàng', PriceListAccounting: 'Gửi kế toán',
 };
+const eventIcons: Record<string, IconName> = {
+  PRICE_UPDATED: 'edit', PRICE_CANCELLED: 'x-circle', PRICE_CUSTOMER_RESPONSE: 'user', PRICE_SUBMITTED: 'arrow-right',
+  PRICE_APPROVED: 'check', PRICE_EFFECTIVE: 'check', PriceListCancelled: 'bell', PriceListOfficial: 'bell',
+  PriceListCustomer: 'mail', PriceListAccounting: 'mail',
+};
 
 export function PriceLookupHistoryPage() {
   const code = useParams().code ?? '';
   const { can } = useAuth();
-  const request = useOutputRequest((signal) => priceLookupApi.history(code, signal), code);
+  const [tab, setTab] = useState('lines');
+  const request = useResource((signal) => priceLookupApi.history(code, signal), code, priceLookupError);
   const data = request.result;
   const selected = data?.selected;
+  const ranges = new Set(selected?.lines.map((line) => priceRange(line.appliedFrom, line.appliedTo)));
+  const sharedRange = ranges.size === 1 ? [...ranges][0] : null;
+  const tabs = data ? [
+    { key: 'lines', label: 'Chi tiết đơn giá', count: data.selected.lines.length },
+    { key: 'versions', label: 'Phiên bản', count: data.versions.length },
+    ...(can('payments.view') ? [{ key: 'payments', label: 'Bảng thanh toán', count: data.payments.length }] : []),
+  ] : [];
   return <div className="sprint-page">
-    <WorkflowHeader parent={ROUTES.priceLookup} section="Tra cứu bảng giá" title={`Lịch sử bảng giá ${code}`}
-      subtitle={selected && `${selected.customer} · ${selected.contract} · Phiên bản ${selected.version}`}
+    <WorkflowHeader parent={ROUTES.priceLookup} section="Bảng giá" current="Chi tiết bảng giá" title={code}
+      badges={selected && <>
+        <StatusBadge label={statusLabel(selected.status)} tone={PRICE_LIST_STATUS_BADGE[selected.status]?.tone} />
+        <StatusBadge label={`Phiên bản ${String(selected.version).padStart(2, '0')}`} tone="neutral" />
+      </>}
       actions={<ButtonLink to={ROUTES.priceLookup} variant="secondary">Về tra cứu</ButtonLink>} />
     <RequestState {...request} />
-    {data && selected && <>
-      <WorkflowCard title="Bảng giá đang xem"
-        aside={<StatusBadge label={statusLabel(selected.status)} tone={PRICE_LIST_STATUS_BADGE[selected.status]?.tone} />}>
-        <PaymentFacts values={[[ 'Mã khách hàng', selected.customer ], [ 'Hợp đồng', selected.contract ],
-          [ 'Phiên bản', selected.version ], [ 'Hiệu lực dự kiến', priceRange(selected.effectiveFrom, selected.effectiveTo) ],
-          [ 'Áp dụng thực tế', priceRange(selected.appliedFrom, selected.appliedTo) ]]} />
-        <WorkflowTable label="Kết quả tra cứu" columns={lines} rows={selected.lines} rowKey={(row) => `${row.serviceId}:${row.areaId ?? ''}`} emptyText="Chưa có dòng giá." />
-      </WorkflowCard>
-      <div className="sprint-grid">
-        <WorkflowCard title="Chuỗi phiên bản">
-          <WorkflowTable label="Kết quả tra cứu" columns={priceColumns.filter(({ key }) => key !== 'contract' && key !== 'scope')} rows={data.versions}
-            rowKey={(row) => row.id} rowClassName={(row) => row.id === selected.id ? 'sprint-selected-row' : undefined} emptyText="Chưa có phiên bản." />
+    {data && selected && <DetailLayout
+      main={<>
+        <WorkflowCard title="Thông tin chung">
+          <PaymentFacts columns={2} values={[
+            [ 'Khách hàng', can('customers.view') ? <Link className="sprint-link" to={ROUTES.customerDetail(selected.customer)}>{selected.customer}</Link> : selected.customer ],
+            [ 'Hợp đồng', can('contracts.view') ? <Link className="sprint-link" to={ROUTES.contractDetail(selected.contract)}>{selected.contract}</Link> : selected.contract ],
+            [ 'Hiệu lực dự kiến', priceRange(selected.effectiveFrom, selected.effectiveTo) ],
+            [ 'Áp dụng thực tế', priceRange(selected.appliedFrom, selected.appliedTo) ]]} />
         </WorkflowCard>
-        <WorkflowCard title="Lịch sử xử lý">
-          {data.activity.length === 0 ? <p className="sprint-muted">Chưa có sự kiện xử lý.</p>
-            : <ol className="sprint-timeline">{data.activity.map((event, index) => <li key={`${event.at}-${index}`}>
-              <strong>{events[event.action] ?? event.action}</strong>
-              <span className="sprint-subline">{event.actor ?? 'Hệ thống'} · {formatDateTime(event.at)}</span>
-              {(event.before || event.after) && <p>{event.before ? statusLabel(event.before) : '—'} → {event.after ? statusLabel(event.after) : '—'}</p>}
-              {event.note && <p>{event.note}</p>}
-            </li>)}</ol>}
+        <WorkflowCard title="Chi tiết bảng giá">
+          <DetailTabs label="Nội dung bảng giá" tabs={tabs} active={tab} onChange={setTab} />
+          {tab === 'lines' && <>
+            <div className="detail-panel__head"><h3>Đơn giá dịch vụ</h3><span>{selected.lines.length} dịch vụ · VND</span></div>
+            <WorkflowTable label="Đơn giá dịch vụ" columns={sharedRange ? baseLines : [...baseLines, appliedColumn]} rows={selected.lines}
+              rowKey={(row) => `${row.serviceId}:${row.areaId ?? ''}`} emptyText="Chưa có dòng giá." />
+            {sharedRange && sharedRange !== '—' && <p className="detail-note"><Icon name="clock" size={16} />
+              Áp dụng thực tế: {sharedRange} cho cả {selected.lines.length} dịch vụ.</p>}
+          </>}
+          {tab === 'versions' && <WorkflowTable label="Chuỗi phiên bản"
+            columns={[priceColumns[0], priceVersionColumn, ...priceColumns.filter(({ key }) => ['from', 'to', 'status'].includes(key))]} rows={data.versions}
+            rowKey={(row) => row.id} rowClassName={(row) => row.id === selected.id ? 'sprint-selected-row' : undefined} emptyText="Chưa có phiên bản." />}
+          {tab === 'payments' && <WorkflowTable label="Bảng thanh toán đã dùng bảng giá" columns={payments} rows={data.payments}
+            rowKey={(row) => row.id} emptyText="Không có bảng thanh toán trong phạm vi của bạn." />}
         </WorkflowCard>
-      </div>
-      {can('payments.view') && <WorkflowCard title="Bảng thanh toán đã dùng bảng giá">
-        <WorkflowTable label="Kết quả tra cứu" columns={payments} rows={data.payments} rowKey={(row) => row.id} emptyText="Không có bảng thanh toán trong phạm vi của bạn." />
-      </WorkflowCard>}
-    </>}
+      </>}
+      side={<WorkflowCard title="Lịch sử xử lý">
+        <ActivityTimeline items={data.activity.map((event) => ({
+          at: event.at, title: events[event.action] ?? event.action, actor: event.actor, icon: eventIcons[event.action] ?? 'edit', note: event.note,
+          change: (event.before || event.after) ? `${event.before ? statusLabel(event.before) : '—'} → ${event.after ? statusLabel(event.after) : '—'}` : undefined,
+        }))} />
+      </WorkflowCard>} />}
   </div>;
 }

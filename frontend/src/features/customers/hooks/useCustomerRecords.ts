@@ -17,20 +17,19 @@ export type CustomerRecordsState = { [G in CustomerRecordGroup]: GroupState<Cust
 export function useCustomerRecords(code: string, canViewContracts: boolean, canViewPrices: boolean) {
   const { user } = useAuth();
   const { endSession } = useSession();
-  const tickets = useRef({ contracts: 0, priceLists: 0, payments: 0 });
+  const tickets = useRef({ contracts: 0, priceLists: 0 });
   const [state, setState] = useState<CustomerRecordsState>({
     contracts: { status: 'loading' },
     priceLists: { status: 'loading' },
-    payments: { status: 'loading' },
   });
 
   const load = useCallback(
-    (group: CustomerRecordGroup, retry: boolean) => {
+    (group: CustomerRecordGroup) => {
       if (!user) return;
       const ticket = ++tickets.current[group];
       setState((current) => ({ ...current, [group]: { status: 'loading' } }));
       customerRecordsApi
-        .getGroup(user, code, group, retry)
+        .getGroup(code, group)
         .then((data) => { if (ticket === tickets.current[group]) setState((current) => ({ ...current, [group]: { status: 'ok', data } })); })
         .catch((error) => {
           if (ticket !== tickets.current[group]) return;
@@ -50,9 +49,9 @@ export function useCustomerRecords(code: string, canViewContracts: boolean, canV
     const groups: CustomerRecordGroup[] = [];
     if (canViewContracts) groups.push('contracts');
     if (canViewPrices) groups.push('priceLists');
-    groups.forEach(group => load(group, false));
+    groups.forEach(load);
     return () => { groups.forEach(group => { tickets.current[group]++; }); };
   }, [canViewContracts, canViewPrices, load]);
 
-  return { state, retry: (group: CustomerRecordGroup) => load(group, true) };
+  return { state, retry: load };
 }

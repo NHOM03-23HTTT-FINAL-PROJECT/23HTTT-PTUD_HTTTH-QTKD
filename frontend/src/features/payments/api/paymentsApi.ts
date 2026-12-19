@@ -84,9 +84,9 @@ async function openPaymentSignedBlob(code: string, download: boolean, fileId?: s
 
 export const paymentsApi = {
   list: (query: URLSearchParams, signal?: AbortSignal) => api<PaymentPage>(`${base}?${query}`, { signal }),
-  options: () => api<{ contracts: PaymentContractOption[] }>(`${base}/options`),
-  check: (contractId: string, billingPeriod: string) =>
-    api<PaymentCheckResult>(`${base}/check`, { method: 'POST', body: json({ contractId, billingPeriod }) }),
+  options: (signal?: AbortSignal) => api<{ contracts: PaymentContractOption[] }>(`${base}/options`, { signal }),
+  check: (contractId: string, billingPeriod: string, signal?: AbortSignal) =>
+    api<PaymentCheckResult>(`${base}/check`, { method: 'POST', body: json({ contractId, billingPeriod }), signal }),
   create: (contractId: string, billingPeriod: string, sourceToken: string) =>
     api<PaymentDetail>(base, { method: 'POST', body: json({ contractId, billingPeriod, sourceToken }) }),
   get: (code: string, signal?: AbortSignal) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}`, { signal }),
@@ -155,7 +155,7 @@ export const paymentsApi = {
     api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/source-review`, { method: 'POST', body: json({ token, basis }) }),
   sendVolume: (code: string) => api<PaymentDetail>(`${base}/${encodeURIComponent(code)}/volume-reconciliation`, { method: 'POST' }),
   volumeQueue: (query: URLSearchParams, signal?: AbortSignal) => api<PaymentVolumePage>(`${volume}?${query}`, { signal }),
-  volumeReview: (code: string) => api<PaymentVolumeReview>(`${volume}/${encodeURIComponent(code)}`),
+  volumeReview: (code: string, signal?: AbortSignal) => api<PaymentVolumeReview>(`${volume}/${encodeURIComponent(code)}`, { signal }),
   confirmVolume: (code: string, revision: number) =>
     api<PaymentVolumeReview>(`${volume}/${encodeURIComponent(code)}/confirm`, { method: 'POST', body: json({ revision }) }),
   reportVolume: (code: string, revision: number, note: string, lineIds: string[]) =>

@@ -1,15 +1,19 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Chip } from '@/components/chip/Chip';
 import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
+import { InlineLoadError } from '@/components/feedback/InlineLoadError';
+import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
-import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import type { AdjustmentType } from '@/features/contracts/types/appendix';
 import { ADJUSTMENT_LABELS, documentBadge } from '@/features/contracts/utils/documentPresentation';
 import { CONTRACT_STATUS_BADGE } from '@/features/contracts/utils/contractStatus';
+import { useResource } from '@/hooks/useResource';
+import { ApiError } from '@/lib/http/client';
 import { formatDate, formatDateTime } from '@/utils/format';
 import '@/features/pricing/pages/PriceList.css';
 import '@/features/areas/styles/areas-detail.css';
@@ -17,7 +21,7 @@ import '../components/CustomerHistory.css';
 import '@/features/contracts/pages/Contracts.css';
 import './CustomerPages.css';
 import {
-  contractCustomersApi, type ContractCustomerView, type ContractQuery, type CustomerAppendixItem, type CustomerContractItem,
+  contractCustomersApi, type ContractCustomerView, type ContractQuery, type CustomerContractItem,
 } from '../api/contractCustomersApi';
 import { CUSTOMER_STATUS_BADGE } from './CustomerDetailPage';
 
@@ -26,37 +30,48 @@ const EMPTY_QUERY: ContractQuery = { status: '', from: '', to: '' };
 /** Tên trạng thái phía máy chủ, ví dụ "under-review" → "UnderReview". */
 const serverStatus = (key: string) => key.split('-').map((p) => p[0].toUpperCase() + p.slice(1)).join('');
 
-type Target = { contractCode: string; appendixCode: string | null };
 type Load<T> = { kind: 'loading' } | { kind: 'ok'; data: T } | { kind: 'error'; message: string };
 
 const adjustment = (type: string) => ADJUSTMENT_LABELS[type as AdjustmentType] ?? type;
+const appendixLoadError = () => 'Không tải được danh sách phụ lục.';
 
 /** Hồ sơ khách hàng ở chế độ chỉ xem cùng hợp đồng, phụ lục trong phạm vi; gửi đề nghị bổ sung cho người phụ trách. */
 export function ContractCustomerDetailPage() {
   const { code = '' } = useParams();
+  return <ContractCustomerDetail code={code} key={code} />;
+}
+
+function ContractCustomerDetail({ code }: { code: string }) {
   const [customer, setCustomer] = useState<Load<ContractCustomerView>>({ kind: 'loading' });
+  const [customerAttempt, setCustomerAttempt] = useState(0);
   const [query, setQuery] = useState(EMPTY_QUERY);
   const [draft, setDraft] = useState(EMPTY_QUERY);
   const [contracts, setContracts] = useState<Load<CustomerContractItem[]>>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [open, setOpen] = useState<Record<string, Load<CustomerAppendixItem[]>>>({});
-  const [target, setTarget] = useState<Target | null>(null);
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const [requestOpen, setRequestOpen] = useState(false);
   const [sent, setSent] = useState<{ documentCode: string; requestedAt: string } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
+    setCustomer({ kind: 'loading' });
     contractCustomersApi.get(code, controller.signal)
-      .then((data) => setCustomer({ kind: 'ok', data }))
-      .catch(() => { if (!controller.signal.aborted) setCustomer({ kind: 'error', message: 'Hồ sơ không tồn tại hoặc bạn không có quyền truy cập.' }); });
+      .then((data) => { if (!controller.signal.aborted) setCustomer({ kind: 'ok', data }); })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        const inaccessible = error instanceof ApiError && [403, 404].includes(error.status);
+        setCustomer({ kind: 'error', message: inaccessible
+          ? 'Hồ sơ không tồn tại hoặc bạn không có quyền truy cập.' : 'Không tải được hồ sơ khách hàng.' });
+      });
     return () => controller.abort();
-  }, [code]);
+  }, [code, customerAttempt]);
 
   useEffect(() => {
     if (customer.kind !== 'ok') return;
     const controller = new AbortController();
     setContracts({ kind: 'loading' });
     contractCustomersApi.contracts(code, query, controller.signal)
-      .then((data) => setContracts({ kind: 'ok', data }))
+      .then((data) => { if (!controller.signal.aborted) setContracts({ kind: 'ok', data }); })
       .catch((error) => {
         if (controller.signal.aborted) return;
         const invalid = (error as { code?: string })?.code === 'INVALID_DATE_RANGE';
@@ -65,24 +80,28 @@ export function ContractCustomerDetailPage() {
     return () => controller.abort();
   }, [code, query, customer.kind, attempt]);
 
-  const toggle = (contractCode: string) => {
-    if (open[contractCode]) { setOpen(({ [contractCode]: _, ...rest }) => rest); return; }
-    setOpen((o) => ({ ...o, [contractCode]: { kind: 'loading' } }));
-    contractCustomersApi.appendices(code, contractCode)
-      .then((data) => setOpen((o) => ({ ...o, [contractCode]: { kind: 'ok', data } })))
-      .catch(() => setOpen((o) => ({ ...o, [contractCode]: { kind: 'error', message: 'Không tải được phụ lục.' } })));
-  };
+  function toggle(contractCode: string) {
+    setExpanded(current => current.includes(contractCode)
+      ? current.filter(item => item !== contractCode)
+      : [...current, contractCode]);
+  }
+
+  function applyQuery(next: ContractQuery) {
+    if (query.status === next.status && query.from === next.from && query.to === next.to) return;
+    setExpanded([]);
+    setContracts({ kind: 'loading' });
+    setQuery(next);
+  }
 
   if (customer.kind === 'loading') return <p role="status">Đang tải hồ sơ khách hàng…</p>;
-  if (customer.kind === 'error') return <Alert tone="danger" title="Không thể mở hồ sơ này">{customer.message}</Alert>;
+  if (customer.kind === 'error') return <InlineLoadError message={customer.message} onRetry={() => setCustomerAttempt(value => value + 1)} />;
   const c = customer.data;
   const badge = CUSTOMER_STATUS_BADGE[c.status];
   const rangeInvalid = Boolean(draft.from && draft.to && draft.from > draft.to);
   const filtered = query.status || query.from || query.to;
   const clear = (field: keyof ContractQuery) => {
-    setOpen({});
     setDraft((d) => ({ ...d, [field]: '' }));
-    setQuery((q) => ({ ...q, [field]: '' }));
+    applyQuery({ ...query, [field]: '' });
   };
   const statusLabel = Object.entries(CONTRACT_STATUS_BADGE).find(([key]) => serverStatus(key) === query.status)?.[1].label ?? query.status;
   const chips = [
@@ -105,9 +124,9 @@ export function ContractCustomerDetailPage() {
 
       </div>
       {sent && (
-        <div id="supplement-sent"><Alert tone="success" title="Đã gửi đề nghị bổ sung">
+        <Alert tone="success" title="Đã gửi đề nghị bổ sung">
           Đề nghị cho hồ sơ {sent.documentCode} đã được ghi nhận lúc {formatDateTime(sent.requestedAt)} và gửi thông báo cho người phụ trách.
-        </Alert></div>
+        </Alert>
       )}
       {c.status === 'suspended' && (
         <Alert tone="warning" title="Khách hàng đang tạm ngưng">
@@ -123,10 +142,14 @@ export function ContractCustomerDetailPage() {
         </dl>
       </section>
       <section className="customer-card">
-        <div className="customer-card__heading">
-          <h2>Hợp đồng và phụ lục</h2>
-          <p>Hợp đồng trong phạm vi bạn được xem. Phụ lục đang soạn thảo không hiển thị.</p>
-        </div>
+        <header className="customer-contracts__header">
+          <div className="customer-card__heading">
+            <h2>Hợp đồng và phụ lục</h2>
+            <p>Hợp đồng trong phạm vi bạn được xem. Phụ lục đang soạn thảo không hiển thị.</p>
+          </div>
+          {contracts.kind === 'ok' && contracts.data.length > 0 &&
+            <Button variant="secondary" onClick={() => setRequestOpen(true)}>Đề nghị bổ sung</Button>}
+        </header>
         <div className="price-filter history-filter" role="group" aria-label="Lọc hợp đồng">
           <label>Trạng thái
             <select className="price-input" value={draft.status} onChange={(e) => setDraft((d) => ({ ...d, status: e.target.value }))}>
@@ -137,8 +160,8 @@ export function ContractCustomerDetailPage() {
           <label>Hiệu lực từ<input className="price-input" type="date" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} /></label>
           <label>Đến<input className="price-input" type="date" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} /></label>
           <div className="history-filter__actions">
-            <Button variant="secondary" disabled={rangeInvalid} onClick={() => { setOpen({}); setQuery(draft); }}>Áp dụng</Button>
-            {filtered && <Button variant="ghost" onClick={() => { setOpen({}); setDraft(EMPTY_QUERY); setQuery(EMPTY_QUERY); }}>Xóa lọc</Button>}
+            <Button variant="secondary" disabled={rangeInvalid} onClick={() => applyQuery(draft)}>Áp dụng</Button>
+            {filtered && <Button variant="ghost" onClick={() => { setDraft(EMPTY_QUERY); applyQuery(EMPTY_QUERY); }}>Xóa lọc</Button>}
           </div>
         </div>
         {rangeInvalid && <p className="price-field-error" role="alert">Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
@@ -146,18 +169,13 @@ export function ContractCustomerDetailPage() {
           <div className="contract-chips" aria-label="Điều kiện đang áp dụng">
             <span>Đang áp dụng:</span>
             {chips.map((chip) => (
-              <button key={chip.field} type="button" className="contract-chip" onClick={() => clear(chip.field)}>
-                {chip.label}
-                <Icon name="x" size={12} />
-              </button>
+              <Chip key={chip.field} label={chip.label} onRemove={() => clear(chip.field)} />
             ))}
           </div>
         )}
         {contracts.kind === 'loading' && <p role="status">Đang tải hợp đồng…</p>}
         {contracts.kind === 'error' && (
-          <Alert tone="danger" title="Không tải được hợp đồng">
-            {contracts.message} <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Thử lại</Button>
-          </Alert>
+          <InlineLoadError message={contracts.message} onRetry={() => setAttempt(value => value + 1)} />
         )}
         {contracts.kind === 'ok' && contracts.data.length === 0 && (
           <p className="price-empty">{filtered ? 'Không có hợp đồng phù hợp điều kiện lọc.' : 'Khách hàng chưa có hợp đồng trong phạm vi của bạn.'}</p>
@@ -165,11 +183,11 @@ export function ContractCustomerDetailPage() {
         {contracts.kind === 'ok' && contracts.data.length > 0 && (
           <div className="price-table-wrap">
             <table className="price-table">
-              <thead><tr><th>Mã hợp đồng</th><th>Tiêu đề</th><th>Thời hạn</th><th>Trạng thái</th><th>Phụ lục</th><th aria-label="Thao tác" /></tr></thead>
+              <thead><tr><th>Mã hợp đồng</th><th>Tiêu đề</th><th>Thời hạn</th><th>Trạng thái</th><th>Phụ lục</th></tr></thead>
               <tbody>
                 {contracts.data.map((k) => {
                   const b = documentBadge(k.status);
-                  const appendices = open[k.code];
+                  const isExpanded = expanded.includes(k.code);
                   return (
                     <Fragment key={k.code}>
                       <tr>
@@ -179,13 +197,12 @@ export function ContractCustomerDetailPage() {
                         <td><StatusBadge label={b.label} tone={b.tone} /></td>
                         <td>
                           {k.appendices > 0
-                            ? <Button variant="ghost" aria-expanded={Boolean(appendices)} onClick={() => toggle(k.code)}>{appendices ? 'Ẩn' : 'Xem'} {k.appendices} phụ lục</Button>
+                            ? <Button variant="ghost" aria-expanded={isExpanded} onClick={() => toggle(k.code)}>{isExpanded ? 'Ẩn' : 'Xem'} {k.appendices} phụ lục</Button>
                             : 'Hợp đồng chưa có phụ lục'}
                         </td>
-                        <td><Button variant="secondary" onClick={() => setTarget({ contractCode: k.code, appendixCode: null })}>Đề nghị bổ sung</Button></td>
                       </tr>
-                      {appendices && (
-                        <tr><td colSpan={6}><AppendixRows state={appendices} onRequest={(a) => setTarget({ contractCode: k.code, appendixCode: a })} /></td></tr>
+                      {isExpanded && (
+                        <tr><td colSpan={5}><AppendixRows customerCode={c.code} contractCode={k.code} /></td></tr>
                       )}
                     </Fragment>
                   );
@@ -195,21 +212,25 @@ export function ContractCustomerDetailPage() {
           </div>
         )}
       </section>
-      {target && <SupplementDialog customerCode={c.code} target={target} onClose={() => setTarget(null)}
-        onSent={(result) => { setTarget(null); setSent(result); requestAnimationFrame(() => document.getElementById('supplement-sent')?.scrollIntoView({ block: 'start' })); }} />}
+      {requestOpen && contracts.kind === 'ok' &&
+        <SupplementDialog customerCode={c.code} contracts={contracts.data} onClose={() => setRequestOpen(false)}
+          onSent={result => { setRequestOpen(false); setSent(result); }} />}
     </>
   );
 }
 
-function AppendixRows({ state, onRequest }: { state: Load<CustomerAppendixItem[]>; onRequest: (code: string) => void }) {
-  if (state.kind === 'loading') return <p role="status">Đang tải phụ lục…</p>;
-  if (state.kind === 'error') return <p className="price-field-error">{state.message}</p>;
-  if (state.data.length === 0) return <p className="price-empty">Hợp đồng chưa có phụ lục.</p>;
+function AppendixRows({ customerCode, contractCode }: { customerCode: string; contractCode: string }) {
+  const { result, pending, error, retry } = useResource(
+    signal => contractCustomersApi.appendices(customerCode, contractCode, signal), contractCode, appendixLoadError,
+  );
+  if (pending) return <p role="status">Đang tải phụ lục…</p>;
+  if (error) return <InlineLoadError message={error} onRetry={retry} />;
+  if (!result?.length) return <p className="price-empty">Hợp đồng chưa có phụ lục.</p>;
   return (
     <table className="price-table">
-      <thead><tr><th>Mã phụ lục</th><th>Tiêu đề</th><th>Loại điều chỉnh</th><th>Hiệu lực</th><th>Trạng thái</th><th aria-label="Thao tác" /></tr></thead>
+      <thead><tr><th>Mã phụ lục</th><th>Tiêu đề</th><th>Loại điều chỉnh</th><th>Hiệu lực</th><th>Trạng thái</th></tr></thead>
       <tbody>
-        {state.data.map((a) => {
+        {result.map((a) => {
           const b = documentBadge(a.status);
           return (
             <tr key={a.code}>
@@ -218,7 +239,6 @@ function AppendixRows({ state, onRequest }: { state: Load<CustomerAppendixItem[]
               <td>{a.adjustmentTypes.map(adjustment).join(', ') || '—'}</td>
               <td>{formatDate(a.effectiveFrom)}{a.applicableUntil ? ` – ${formatDate(a.applicableUntil)}` : ''}</td>
               <td><StatusBadge label={b.label} tone={b.tone} /></td>
-              <td><Button variant="ghost" onClick={() => onRequest(a.code)}>Đề nghị bổ sung</Button></td>
             </tr>
           );
         })}
@@ -227,29 +247,65 @@ function AppendixRows({ state, onRequest }: { state: Load<CustomerAppendixItem[]
   );
 }
 
-function SupplementDialog({ customerCode, target, onClose, onSent }: {
-  customerCode: string; target: Target; onClose: () => void; onSent: (result: { documentCode: string; requestedAt: string }) => void;
+function SupplementDialog({ customerCode, contracts, onClose, onSent }: {
+  customerCode: string; contracts: CustomerContractItem[]; onClose: () => void; onSent: (result: { documentCode: string; requestedAt: string }) => void;
 }) {
+  const [contractCode, setContractCode] = useState(contracts.length === 1 ? contracts[0].code : '');
+  const [appendixCode, setAppendixCode] = useState('');
   const [content, setContent] = useState('');
-  const [error, setError] = useState('');
+  const [contentError, setContentError] = useState('');
+  const [submitError, setSubmitError] = useState('');
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const contract = contracts.find(item => item.code === contractCode);
+  const hasAppendices = (contract?.appendices ?? 0) > 0;
+  const appendices = useResource(
+    signal => hasAppendices ? contractCustomersApi.appendices(customerCode, contractCode, signal) : Promise.resolve([]),
+    contractCode,
+    appendixLoadError,
+  );
+
   const submit = async () => {
+    if (inFlight.current || !contract || (appendixCode && !appendices.result?.some(item => item.code === appendixCode))) return;
     const text = content.trim();
-    if (!text) { setError('Vui lòng nhập nội dung cần làm rõ.'); return; }
-    setBusy(true); setError('');
-    try { onSent(await contractCustomersApi.requestSupplement(customerCode, { ...target, content: text })); }
-    catch (e) { setError(String((e as { detail?: { message?: string } })?.detail?.message ?? 'Không gửi được đề nghị. Vui lòng thử lại.')); }
-    finally { setBusy(false); }
+    if (!text) { setContentError('Vui lòng nhập nội dung cần làm rõ.'); return; }
+    inFlight.current = true;
+    setBusy(true);
+    setSubmitError('');
+    try {
+      onSent(await contractCustomersApi.requestSupplement(customerCode, { contractCode, appendixCode: appendixCode || null, content: text }));
+    } catch (error) {
+      const message = error instanceof ApiError ? error.detail.message : undefined;
+      setSubmitError(typeof message === 'string' ? message : 'Không gửi được đề nghị. Vui lòng thử lại.');
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
   };
   return (
-    <Dialog title="Đề nghị bổ sung hồ sơ" tone="info" icon="mail" width={520} initialFocus="first" onClose={onClose}
-      description={`Gửi cho người phụ trách ${target.appendixCode ? `phụ lục ${target.appendixCode}` : `hợp đồng ${target.contractCode}`}.`}
+    <Dialog title="Đề nghị bổ sung hồ sơ" role="dialog" tone="info" icon="mail" width={520} initialFocus="first" hideCloseButton={busy}
+      onClose={() => { if (!inFlight.current) onClose(); }}
+      description="Chọn hồ sơ để gửi đề nghị đến người phụ trách."
       actions={<>
         <Button variant="secondary" onClick={onClose} disabled={busy}>Hủy</Button>
-        <Button onClick={submit} disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi đề nghị'}</Button>
+        <Button onClick={submit} disabled={busy || !contract}>{busy ? 'Đang gửi…' : 'Gửi đề nghị'}</Button>
       </>}>
-      <TextAreaField label="Nội dung cần làm rõ hoặc bổ sung" required rows={5} maxLength={MAX_CONTENT} value={content}
-        error={error || undefined} hint={`${content.length}/${MAX_CONTENT} ký tự`} onChange={(e) => setContent(e.target.value)} />
+      <div className="customer-form__section">
+        <SelectField label="Hợp đồng" required disabled={busy} value={contractCode} placeholder="Chọn hợp đồng"
+          options={contracts.map(item => ({ value: item.code, label: `${item.code} · ${item.title}` }))}
+          onChange={value => { setContractCode(value); setAppendixCode(''); setSubmitError(''); }} />
+        {hasAppendices && <>
+          <SelectField label="Phụ lục" disabled={busy || appendices.pending || !!appendices.error || !appendices.result?.length}
+            value={appendixCode} placeholder={appendices.pending ? 'Đang tải phụ lục…' : 'Gửi cho hợp đồng'}
+            options={(appendices.result ?? []).map(item => ({ value: item.code, label: `${item.code} · ${item.title}` }))}
+            onChange={value => { setAppendixCode(value); setSubmitError(''); }} />
+          {appendices.error && <InlineLoadError message={appendices.error} onRetry={busy ? undefined : appendices.retry} />}
+        </>}
+        <TextAreaField label="Nội dung cần làm rõ hoặc bổ sung" required disabled={busy} rows={5} maxLength={MAX_CONTENT} value={content}
+          error={contentError || undefined} hint={`${content.length}/${MAX_CONTENT} ký tự`}
+          onChange={event => { setContent(event.target.value); setContentError(''); }} />
+        {submitError && <InlineLoadError message={submitError} />}
+      </div>
     </Dialog>
   );
 }

@@ -43,19 +43,6 @@ export type ContractProgress = {
   steps: ProgressStep[];
 };
 
-export type PendingRecord = {
-  kind: string;
-  code: string;
-  title: string;
-  status: Badge;
-  assignedAt: string;
-  waitingDays: number;
-  to: string;
-  actionLabel?: string;
-  timeLabel?: string;
-  meta?: string;
-};
-
 export type DashboardBase = {
   greeting: string;
   actions: HeaderActions;

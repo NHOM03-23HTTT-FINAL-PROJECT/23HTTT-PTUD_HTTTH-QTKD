@@ -34,7 +34,7 @@ export function OutputUnlockFormPage() {
   const period = line ? `${line.contractCode} · Kỳ ${formatPeriod(line.billingPeriod)}` : '';
   return <div className="out-page out-s3">
     <OutputHeader title={period ? `Lập đề nghị mở khóa · ${period}` : 'Lập đề nghị mở khóa kỳ sản lượng'}
-      subtitle={preview && 'Kỳ vẫn Đã khóa cho đến khi Ban Giám đốc chấp thuận và Trưởng phòng thực hiện mở khóa'}
+
       badge={preview && <StatusBadge tone="success" label={`Đã khóa · phiên bản ${preview.baseVersion.revision}`} />}
       trail={<>Kỳ sản lượng / {period || 'Đề nghị mở khóa'}</>} />
     <RequestState {...query} />

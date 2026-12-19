@@ -1,4 +1,5 @@
 import { DataTable, type Column } from '@/components/data-table/DataTable';
+import { FilterResults } from '@/components/data-table/ListFilters';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { adminDashboardApi, notificationCode, type FailedNotification } from '@/features/dashboard/api/adminDashboardApi';
 import { formatDateTime } from '@/utils/format';
@@ -14,12 +15,11 @@ const COLUMNS: Column<FailedNotification>[] = [
 
 export function FailedNotificationsPage() {
   return (
-    <AdminListLayout title="Thông báo gửi lỗi" subtitle="Thông báo chưa đến được người nhận." load={adminDashboardApi.failedNotifications}>
+    <AdminListLayout title="Thông báo gửi lỗi" load={adminDashboardApi.failedNotifications}>
       {(rows) => (
-        <section className="contract-results">
-          <div className="contract-results__header"><h2>{rows.length} thông báo</h2></div>
+        <FilterResults total={rows.length}>
           <DataTable columns={COLUMNS} rows={rows} rowKey={(row) => row.id} emptyText="Không có thông báo gửi lỗi." />
-        </section>
+        </FilterResults>
       )}
     </AdminListLayout>
   );

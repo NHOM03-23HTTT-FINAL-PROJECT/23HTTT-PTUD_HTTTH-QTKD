@@ -142,7 +142,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
   const breadcrumb = <nav className="breadcrumb" aria-label="Đường dẫn"><Link to={signerOnly ? ROUTES.signingInbox : ROUTES.contracts}>{signerOnly ? 'Hồ sơ chờ ký' : 'Hợp đồng'}</Link><span className="breadcrumb__separator">/</span>{signerOnly || load.kind !== 'ok' ? <span>{code}</span> : <Link to={detailPath}>{code}</Link>}<span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">Quá trình ký kết</span></nav>;
   if (load.kind === 'loading') return <>{breadcrumb}<p className="contract-loading">Đang tải quá trình ký kết…</p></>;
   if (load.kind !== 'ok') return <>{breadcrumb}<ContractUnavailable kind={load.kind} code={code} backTo={backTo} backLabel={backLabel} onRetry={load.kind === 'error' ? () => setRefresh(value => value + 1) : undefined} /></>;
-  const { sessions, options, status, title, attachments, parentCode } = load.data;
+  const { sessions, options, status, attachments, parentCode } = load.data;
   const sorted = [...sessions].sort((a, b) => b.sentAt.localeCompare(a.sentAt));
   const latest = sorted[0];
   const snapshot = options && !signerOnly ? readSigningSnapshot(options.snapshot) : null;
@@ -215,7 +215,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
     <div className="page-header">
       <div className="signing-workspace__header">
         <Link to={backTo} className="btn btn--ghost btn--icon signing-workspace__back" aria-label={backLabel} title={backLabel}><Icon name="arrow-right" size={18} /></Link>
-        <div className="page-header__title"><h1>Theo dõi ký kết</h1><p>{code} · {title}</p></div>
+        <div className="page-header__title"><h1>Theo dõi ký kết</h1></div>
       </div>
       <div className="page-header__actions">
         {canSign && <Button disabled={openingSigning} onClick={() => void openSigning(latest)}>{openingSigning ? 'Đang mở…' : 'Ký ngay'}</Button>}

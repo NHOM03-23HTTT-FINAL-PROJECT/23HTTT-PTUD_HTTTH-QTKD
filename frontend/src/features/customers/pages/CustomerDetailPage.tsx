@@ -1,4 +1,5 @@
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Chip, ChipList } from '@/components/chip/Chip';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Alert } from '@/components/feedback/Alert';
 import { Icon } from '@/components/icon/Icon';
@@ -6,7 +7,7 @@ import { ButtonLink } from '@/components/button/Button';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { PaymentLookupPanel } from '@/features/payments/pages/PaymentLookupPage';
-import { formatDate, formatDateTime, todayIso } from '@/utils/format';
+import { formatDate, formatDateTime } from '@/utils/format';
 import { CurrentContactSummary } from '../components/CustomerDirectory';
 import { customerStatusApi } from '../api/customerStatusApi';
 import { ContractsTab, PriceListsTab } from '../components/CustomerRecordTabs';
@@ -26,7 +27,6 @@ import { useCustomerStatusPermissions } from '../hooks/useCustomerStatusPermissi
 import type { Customer, CustomerField, CustomerStatus, EditableCustomerField } from '../types/customer';
 import type { CustomerRecordGroup } from '../types/customerRecords';
 import { CUSTOMER_FIELD_LABELS } from '../utils/customerChanges';
-import { contractStatusAt, priceApplies } from '../utils/customerRecords';
 import './CustomerPages.css';
 import { CustomerCoordinationCard } from '../components/CustomerCoordinationPanels';
 import { CustomerHistoryPanel } from '../components/CustomerHistoryPanel';
@@ -187,20 +187,10 @@ function CustomerProfile({ customer }: { customer: Customer }) {
       <ActionBanners customer={customer} state={state} />
 
       {tab === 'tong-quan' && (
-        <OverviewTab customer={customer} catalogs={catalogs} state={state} records={records.state}
-          groups={visibleTabs.flatMap(item => item.group ? [item.group] : [])} onOpenTab={selectTab} />
+        <OverviewTab customer={customer} catalogs={catalogs} state={state} />
       )}
       {tab === 'hop-dong' && <ContractsTab state={records.state.contracts} onRetry={() => records.retry('contracts')} />}
-      {tab === 'bang-gia' && (
-        <>
-          <div className="page-header__actions">
-            <ButtonLink to={ROUTES.priceLookup + '?' + new URLSearchParams({ customer: customer.code })} variant="secondary">
-              Tra cứu bảng giá
-            </ButtonLink>
-          </div>
-          <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />
-        </>
-      )}
+      {tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
       {tab === 'bang-thanh-toan' && <div className="sprint-stack"><PaymentLookupPanel customerCode={customer.code} /></div>}
       {tab === 'lich-su' && (
         <CustomerHistoryPanel code={customer.code} catalogs={catalogs} />
@@ -288,40 +278,23 @@ type OverviewProps = {
   customer: Customer;
   catalogs: CustomerCatalogs;
   state: CustomerDetailState | null;
-  records: CustomerRecordsState;
-  groups: CustomerRecordGroup[];
-  onOpenTab: (tab: TabKey) => void;
 };
 
-function OverviewTab({ customer, catalogs, state, records, groups, onOpenTab }: OverviewProps) {
+function OverviewTab({ customer, catalogs, state }: OverviewProps) {
   const { can, user } = useAuth();
   const canEdit = can('customers.update') && (user?.roles.includes('TP_KD') || customer.ownerId === user?.id);
   const recentlyChanged = new Set<CustomerField>(state?.updated ? state.changedFields ?? [] : []);
   const last = customer.history.at(-1);
   const notices = latestNotices(customer);
-  const today = todayIso();
-  const contracts = records.contracts.status === 'ok' ? records.contracts.data : [];
-  const prices = records.priceLists.status === 'ok' ? records.priceLists.data : [];
-  const activeContracts = contracts.filter(contract => contractStatusAt(contract, today) === 'active').length;
-  const activePrices = new Set(prices.filter(price => priceApplies(price, today)).map(price => price.chainId ?? price.code)).size;
   const field = (key: CustomerField, label = CUSTOMER_FIELD_LABELS[key]) => (
     <div key={key} className={key === 'name' ? 'customer-detail__item customer-detail__item--full' : 'customer-detail__item'}>
       <dt>{label}{recentlyChanged.has(key) && <span className="recent-tag">Mới cập nhật</span>}</dt>
-      <dd>{formatFieldValue(key, customer[key], catalogs) || (key === 'serviceGroups' ? customer.legacyInterestedServices : '') || '—'}</dd>
+      <dd>{key === 'serviceGroups' && customer.serviceGroups.length
+        ? <ChipList>{customer.serviceGroups.map((code) => <Chip key={code} label={formatFieldValue('serviceGroups', [code], catalogs)} />)}</ChipList>
+        : formatFieldValue(key, customer[key], catalogs) || (key === 'serviceGroups' ? customer.legacyInterestedServices : '') || '—'}</dd>
     </div>
   );
   return <>
-    <div className="customer-overview-metrics">
-      {groups.includes('contracts') && <button type="button" onClick={() => onOpenTab('hop-dong')}>
-        <span>Hợp đồng</span><strong>{groupCount(records, 'contracts') ?? '—'}</strong>
-        {contracts.length > 0 && <small>{activeContracts} đang hiệu lực</small>}
-      </button>}
-      {groups.includes('priceLists') && <button type="button" onClick={() => onOpenTab('bang-gia')}>
-        <span>Bảng giá</span><strong>{groupCount(records, 'priceLists') ?? '—'}</strong>
-        {prices.length > 0 && <small>{activePrices} đang áp dụng</small>}
-      </button>}
-      <div><span>Hợp tác từ</span><strong>{customer.createdAt ? formatDate(customer.createdAt) : '—'}</strong></div>
-    </div>
     <div className="customer-layout">
       <div className="customer-layout__main">
         <section className="customer-card">
@@ -331,22 +304,14 @@ function OverviewTab({ customer, catalogs, state, records, groups, onOpenTab }: 
             {field('taxCode')}
             {field('customerGroup')}
             {field('address')}
+            {field('representative')}
             {field('serviceGroups', 'Dịch vụ quan tâm')}
           </dl>
-          <hr className="customer-card__divider" />
-          <div className="customer-card__heading"><h2>Thông tin người đại diện</h2></div>
-          <dl className="customer-detail__grid">{field('representative')}</dl>
         </section>
 
-        <section className="customer-card">
-          <div className="record-card__title-row">
-            <h2>Thông tin liên hệ</h2>
-            {canEdit && <ButtonLink to={ROUTES.customerEdit(customer.code) + '#nguoi-lien-he'} variant="secondary">
-              <Icon name="users" size={16} /> Quản lý liên hệ
-            </ButtonLink>}
-          </div>
-          <CurrentContactSummary customer={customer} />
-        </section>
+        <CurrentContactSummary customer={customer} action={canEdit && <ButtonLink to={ROUTES.customerEdit(customer.code) + '#nguoi-lien-he'} variant="secondary">
+          <Icon name="users" size={16} /> Quản lý liên hệ
+        </ButtonLink>} />
         <StatusDecisionCards customer={customer} />
       </div>
 
@@ -356,8 +321,8 @@ function OverviewTab({ customer, catalogs, state, records, groups, onOpenTab }: 
           <span className="side-card__value">{customer.ownerName || '—'}</span>
           <span className="side-card__label">Phòng Kinh doanh</span>
         </section>
-        <details className="side-card customer-management">
-          <summary className="side-card__title">Thông tin quản lý</summary>
+        <section className="side-card customer-management">
+          <h2 className="side-card__title">Thông tin quản lý</h2>
           <dl className="customer-detail__grid customer-detail__grid--single">
             <DecisionItem label="Phiên bản">{customer.version}</DecisionItem>
             <DecisionItem label="Người tạo">{customer.createdBy || '—'}</DecisionItem>
@@ -365,7 +330,7 @@ function OverviewTab({ customer, catalogs, state, records, groups, onOpenTab }: 
             <DecisionItem label="Người cập nhật">{last?.by || '—'}</DecisionItem>
             <DecisionItem label="Cập nhật lần cuối">{last ? formatDateTime(last.at) : '—'}</DecisionItem>
           </dl>
-        </details>
+        </section>
         <CustomerCoordinationCard code={customer.code} version={customer.version} />
         {notices && <DepartmentNoticesCard notices={notices} />}
       </aside>

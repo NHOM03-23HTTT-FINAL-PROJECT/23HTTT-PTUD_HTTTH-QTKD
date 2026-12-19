@@ -4,6 +4,8 @@ import type { HistoryIndex, HistoryPayment, LockedVersion, PaymentImpact, Reconc
 
 type NewDraft = OutputDraft & { sourceKey: string; file: File | null };
 const base = '/outputs';
+// The existing output list endpoint always returns ten records per page.
+export const OUTPUT_LIST_PAGE_SIZE = 10;
 const areaSources = `${base}/area-sources`;
 const areaHandovers = (id: string) => `/areas/${id}/output-sources`;
 const periodPath = (id: string) => `${base}/periods/${id}`;
@@ -72,7 +74,7 @@ export const outputsApi = {
   periodsPage: <T = OutputPeriod>(query: URLSearchParams, signal?: AbortSignal) => api<PeriodPage<T>>(`${base}/periods?${query}`, { signal }),
   contractPeriods: (contractId: string, signal?: AbortSignal) =>
     api<PreparedPeriod[]>(`${base}/periods?includePreparation=true&contractId=${encodeURIComponent(contractId)}`, { signal }),
-  period: (id: string) => api<PeriodDetail>(`${base}/periods/${id}`),
+  period: (id: string, signal?: AbortSignal) => api<PeriodDetail>(`${base}/periods/${id}`, { signal }),
   transition: (period: OutputPeriod, action: 'submit' | 'return' | 'lock', reason?: string) =>
     api<PeriodDetail>(`${base}/periods/${period.id}/${action}`, { method: 'POST', body: json({ revision: period.revision, reason }) }),
   download: (line: string, evidence: Evidence) => download(`${base}/${line}/files/${evidence.id}`, evidence.name),

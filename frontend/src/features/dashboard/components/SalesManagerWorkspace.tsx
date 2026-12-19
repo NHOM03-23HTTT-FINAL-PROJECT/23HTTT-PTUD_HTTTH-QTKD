@@ -15,7 +15,7 @@ import { salesDashboardApi, type SalesManagerDashboard } from '../api/salesDashb
 import type { StatItem } from '../types/dashboard';
 import { ActivityCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
 import { SuspendedAreasCard } from './SuspendedAreasCard';
-import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData } from './WorkQueue';
 import { documentBreakdown } from './workspaceShared';
 
 type StatusRow = SalesManagerDashboard['contractsByStatus'][number];
@@ -101,10 +101,6 @@ export function SalesManagerWorkspace({ user, forbidden }: { user: CurrentUser; 
     <>
       <DashboardHeader
         name={user.fullName}
-        greeting={data
-          ? `Bạn có ${data.tasks.length} hồ sơ chờ rà soát hoặc quyết định; bước Rà soát kinh doanh được giao tự động cho bạn.`
-          : 'Theo dõi hồ sơ của phòng và mở nhanh đúng việc cần làm.'}
-        meta={workspaceMeta(user)}
         customActions={
           <>
             <ButtonLink to={ROUTES.contracts} variant="secondary">Danh sách hợp đồng</ButtonLink>

@@ -40,7 +40,7 @@ export function OutputUnlockRequestsPage() {
   }
   return <div className="out-page out-s3">
     <OutputHeader title="Đề nghị mở khóa kỳ sản lượng" trail="Đề nghị mở khóa"
-      subtitle="Đề nghị do Trưởng phòng Khai thác trình · chỉ quyết định trong thẩm quyền"
+
       actions={period && <ButtonLink variant="secondary" to={ROUTES.outputPeriod(period)}>Về chi tiết kỳ</ButtonLink>} />
     <S3Card title="Tra cứu đề nghị" body>
       <form key={code} className="out-s3-code-search" onSubmit={event => {
@@ -149,10 +149,8 @@ function UnlockWorkspace({ initial, reload }: { initial: UnlockDetail; reload: (
   if (manager && request.resultVersionId) return <RelockResult detail={data} />;
   const period = formatPeriod(request.period);
   const periodTitle = `${request.contract} · Kỳ ${period}`;
-  const customer = data.lines[0]?.customer;
   const baseVersion = `v${data.baseVersion.revision} · ${outputDate(data.baseVersion.lockedAt)}`;
   const recordCodes = data.lines.map(line => line.code ?? line.id).join(', ');
-  const submitted = `trình bởi ${request.submittedBy} lúc ${outputDate(request.submittedAt)}`;
   const pendingReceipt = manager && request.status === 'Pending';
   const opening = manager && request.status === 'Approved';
   const close = () => { if (!busy) setDecision(undefined); };
@@ -187,8 +185,7 @@ function UnlockWorkspace({ initial, reload }: { initial: UnlockDetail; reload: (
       ]} />,
     }]} />
     <OutputHeader title={`Đề nghị mở khóa ${request.code}`} badge={!awaitingDecision && <UnlockBadge status={request.status} />}
-      subtitle={opening ? [customer, `đề nghị ${request.code} đã được Ban Giám đốc chấp thuận`].filter(Boolean).join(' · ')
-        : [periodTitle, customer, submitted].filter(Boolean).join(' · ')}
+
       trail={opening || pendingReceipt ? `Kỳ sản lượng / ${periodTitle}` : `Đề nghị mở khóa kỳ / ${request.code}`}
       actions={<>{manager ? <ButtonLink variant="secondary" to={ROUTES.outputPeriod(request.periodId)}>Về kỳ sản lượng</ButtonLink>
         : undefined}
@@ -295,7 +292,7 @@ function RelockResult({ detail, locked }: { detail: UnlockDetail; locked?: Locke
   const title = `${contract} · Kỳ ${formatPeriod(period)}`;
   return <>
     <OutputHeader title={title} badge={<StatusBadge tone="success" label={produced ? `Hồ sơ đã tạo phiên bản ${produced.revision}` : 'Hồ sơ đã khóa lại'} />}
-      subtitle={[detail.lines[0]?.customer, produced && `khóa lại bởi ${produced.lockedBy} lúc ${outputDate(produced.lockedAt)}`].filter(Boolean).join(' · ')}
+
       trail={`Kỳ sản lượng / ${title}`}
       actions={<ButtonLink variant="secondary" to={ROUTES.outputHistory(periodId, undefined, produced?.id ?? resultVersionId ?? undefined)}>
         Lịch sử điều chỉnh và phiên bản
@@ -342,7 +339,7 @@ function RelockWorkspace({ detail, reload }: { detail: UnlockDetail; reload: () 
   const title = `${detail.request.contract} · Kỳ ${formatPeriod(detail.request.period)}`;
   return <>
     <OutputHeader title={title} badge={<StatusBadge tone="warning" label={`Đang mở khóa · ${detail.request.code}`} />}
-      subtitle={[detail.lines[0]?.customer, `đề nghị ${detail.request.code} đã được Ban Giám đốc chấp thuận`].filter(Boolean).join(' · ')}
+
       trail={`Kỳ sản lượng / ${title}`}
       actions={<><ButtonLink variant="secondary" to={ROUTES.outputPeriod(periodId)}>Về kỳ sản lượng</ButtonLink>
         <Button disabled={busy || !data || data.blockers.length > 0 || Boolean(error)} onClick={() => setConfirm(true)}>Khóa lại kỳ</Button></>} />

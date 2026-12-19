@@ -1,4 +1,4 @@
-.appendix-detail__tags{display:flex;flex-wrap:wrap;gap:8px}
+
 .appendix-detail__text{white-space:pre-wrap;overflow-wrap:anywhere}
 .appendix-detail__adjustment{display:flex;flex-direction:column;gap:12px;padding-inline-start:8px}
 .appendix-detail__adjustment + .appendix-detail__adjustment{padding-top:16px;border-top:1px solid var(--border-default)}

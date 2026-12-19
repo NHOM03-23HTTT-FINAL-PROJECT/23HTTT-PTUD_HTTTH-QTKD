@@ -60,7 +60,6 @@ export function ChangePasswordPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Đổi mật khẩu</h1>
-          <p>Sau khi đổi, các phiên đăng nhập của tài khoản trên thiết bị khác sẽ bị đăng xuất.</p>
         </div>
         <div className="page-header__actions">
           <Button variant="secondary" onClick={() => navigate(ROUTES.dashboard)} disabled={form.submitting}>

@@ -110,7 +110,6 @@ export function PaymentCancellationDetailPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Bảng thanh toán {s.code}</h1>
-          <p>{s.customerName}</p>
         </div>
         <div className="page-header__actions">
           {canRequestCancellation && <Button variant="danger" onClick={() => setAction('request')}>Đề nghị hủy</Button>}

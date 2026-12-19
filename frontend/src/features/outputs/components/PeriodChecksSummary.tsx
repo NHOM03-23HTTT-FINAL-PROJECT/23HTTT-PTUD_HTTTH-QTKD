@@ -12,13 +12,15 @@ type Props = {
   canReconcileArea?: boolean;
   onSelectGroup?: (index: number) => void;
   compact?: boolean;
+  blockersId?: string;
 };
 
-export function PeriodChecksSummary({ detail, canViewSources, canReconcileArea, onSelectGroup, compact }: Props) {
+export function PeriodChecksSummary({ detail, canViewSources, canReconcileArea, onSelectGroup, compact, blockersId }: Props) {
   const { period, lines, groups, blockers, warnings } = detail;
   const blockerIds = new Set(blockers);
   const blockedLines = lines.filter(line => blockerIds.has(line.id));
   const unreceivedSourceCount = blockers.length - blockedLines.length;
+  const blockerDetails = detail.blockerDetails ?? [];
   const hasMultipleGroups = Boolean(onSelectGroup) && groups.length > 1;
   const summaryTable = groups.length ? (
     <div className="out-table-wrap">
@@ -55,6 +57,36 @@ export function PeriodChecksSummary({ detail, canViewSources, canReconcileArea, 
 
   return (
     <>
+      {period.status !== 'Locked' && (blockers.length > 0 || blockerDetails.length > 0) && (
+        <div className="out-stack" id={blockersId}>
+          {unreceivedSourceCount > 0 && (
+            <Notice tone="danger">
+              Còn {unreceivedSourceCount} nguồn ARE chờ tiếp nhận trước khi trình hoặc khóa kỳ.
+              {canViewSources && <> <Link to={ROUTES.outputSources}>Xem nguồn bàn giao</Link></>}
+            </Notice>
+          )}
+          <LockBlockers blockers={blockerDetails} lines={lines} />
+          {blockedLines.length > 0 && !blockerDetails.length && (
+            <Notice tone="danger">
+              Còn {blockedLines.length} dòng chưa đủ điều kiện khóa kỳ.
+              <ul className="out-lock-issues">
+                {blockedLines.map(line => {
+                  const waitingForArea = line.areaSourceId && line.status === 'Confirmed' && line.files.length > 0;
+                  return (
+                    <li key={line.id}>
+                      <Link to={ROUTES.outputDetail(line.id)}>{line.code ?? line.service}</Link>
+                      {' · '}{waitingForArea ? 'Chờ tiếp nhận bản xác nhận lại từ khu vực' : line.status === 'Confirmed' ? 'Thiếu chứng từ' : 'Chưa xác nhận'}
+                      {waitingForArea && canReconcileArea && (
+                        <> · <Link to={`${ROUTES.outputSources}?source=${line.areaSourceId}`}>Xem phiên bản đã bàn giao</Link></>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Notice>
+          )}
+        </div>
+      )}
       {period.returnReason && <Notice tone="warning">Yêu cầu hoàn thiện: {period.returnReason}</Notice>}
       {warnings.length > 0 && (
         <Notice tone="warning">
@@ -66,34 +98,6 @@ export function PeriodChecksSummary({ detail, canViewSources, canReconcileArea, 
         <Notice tone="warning">
           Kỳ này chưa phát sinh sản lượng. Vui lòng ghi nhận sản lượng trước khi gửi yêu cầu khóa kỳ.{' '}
           <Link to={ROUTES.outputCreate}>Ghi nhận sản lượng</Link>
-        </Notice>
-      )}
-      {unreceivedSourceCount > 0 && period.status !== 'Locked' && (
-        <Notice tone="danger">
-          Còn {unreceivedSourceCount} nguồn ARE chờ tiếp nhận trước khi trình hoặc khóa kỳ.
-          {canViewSources && <> <Link to={ROUTES.outputSources}>Xem nguồn bàn giao</Link></>}
-        </Notice>
-      )}
-      {Boolean(detail.blockerDetails?.length) && period.status !== 'Locked' && (
-        <LockBlockers blockers={detail.blockerDetails ?? []} lines={lines} />
-      )}
-      {blockedLines.length > 0 && !detail.blockerDetails?.length && period.status !== 'Locked' && (
-        <Notice tone="danger">
-          Còn {blockedLines.length} dòng chưa đủ điều kiện khóa kỳ.
-          <ul>
-            {blockedLines.map(line => {
-              const waitingForArea = line.areaSourceId && line.status === 'Confirmed' && line.files.length > 0;
-              return (
-                <li key={line.id}>
-                  <Link to={ROUTES.outputDetail(line.id)}>{line.code ?? line.service}</Link>
-                  {' · '}{waitingForArea ? 'Chờ tiếp nhận bản xác nhận lại từ khu vực' : line.status === 'Confirmed' ? 'Thiếu chứng từ' : 'Chưa xác nhận'}
-                  {waitingForArea && canReconcileArea && (
-                    <> · <Link to={`${ROUTES.outputSources}?source=${line.areaSourceId}`}>Xem phiên bản đã bàn giao</Link></>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
         </Notice>
       )}
       {compact ? (

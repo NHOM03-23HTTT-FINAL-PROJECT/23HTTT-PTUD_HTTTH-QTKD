@@ -30,7 +30,6 @@ export function PaymentRevisionRequestsPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Yêu cầu chỉnh sửa chờ duyệt</h1>
-          <p>Yêu cầu chỉnh sửa bảng thanh toán đã trình duyệt do Phòng Kế toán gửi, chờ Giám đốc quyết định.</p>
         </div>
       </div>
       <section className="price-card">

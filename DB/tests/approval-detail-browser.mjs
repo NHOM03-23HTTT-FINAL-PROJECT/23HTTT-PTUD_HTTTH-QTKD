@@ -61,16 +61,19 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
       await page.getByRole('heading', { name: contract.title, exact: true }).waitFor();
       await page.waitForLoadState('networkidle');
     }
-    const inboxPaths = { sales: '/phe-duyet/cho-duyet', legal: '/phe-duyet/cho-ra-soat', board: '/phe-duyet/cho-phe-duyet' };
+    // Ban Giám đốc: badge của Trung tâm phê duyệt gộp cả các nhóm việc khác nên chỉ chặn dưới bằng số hồ sơ chờ duyệt.
+    const inboxPaths = { sales: '/phe-duyet/cho-duyet', legal: '/phe-duyet/cho-ra-soat', board: '/phe-duyet/trung-tam' };
     async function checkInboxBadge(page, step, actor) {
       const inbox = await call(`/approvals/inbox?step=${step}&done=false`, actor.token);
       assert.equal(inbox.status, 200);
       const count = inbox.body.length;
-      await page.waitForFunction(({ path, count }) => {
+      await page.waitForFunction(({ path, count, atLeast }) => {
         const link = document.querySelector(`.sidebar a[href="${path}"]`);
         const badge = link?.querySelector('.sidebar__badge');
-        return Boolean(link) && (count === 0 ? !badge : badge?.textContent === String(count));
-      }, { path: inboxPaths[step], count });
+        if (!link) return false;
+        if (atLeast) return count === 0 || Number(badge?.textContent) >= count;
+        return count === 0 ? !badge : badge?.textContent === String(count);
+      }, { path: inboxPaths[step], count, atLeast: step === 'board' });
       return count;
     }
     const inboxResponse = await call('/approvals/inbox?step=sales&done=false', actors.manager.token);
@@ -78,38 +81,32 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     assert.equal(sourceRow.submittedByName, actors.sales.user.fullName);
     assert(Number.isFinite(Date.parse(sourceRow.updatedAt)));
     const listPage = await pageFor(actors.manager);
-    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' }).format(new Date());
-    const widenedInbox = Array.from({ length: 12 }, (_, i) => ({
+    const widenedInbox = Array.from({ length: 22 }, (_, i) => ({
       ...sourceRow,
       id: `paging-id-${i + 1}`,
+      roundId: `paging-round-${i + 1}`,
       code: `TRANG-${i + 1}`,
       title: 'Hồ sơ kiểm tra phân trang',
-      updatedAt: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
-      startDate: i === 0 ? today : i === 1 ? '2000-01-01' : '2099-01-01',
-      endDate: i === 0 ? today : i === 1 ? '2000-12-31' : '2099-12-31',
+      submittedAt: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
     }));
-    await listPage.route('**/api/v1/approvals/inbox?*', route => route.fulfill({ json: widenedInbox }));
+    await listPage.route('**/api/v1/approvals/inbox?*', route => route.fulfill({ json: route.request().url().includes('done=true') ? [] : widenedInbox }));
     await listPage.goto(`${origin}${inboxPaths.sales}`);
     const footer = listPage.getByRole('navigation', { name: 'Phân trang' });
-    const visibleCodes = () => listPage.locator('.approval-inbox .contract-list__code').allTextContents();
-    await footer.getByText('Hiển thị 1–10 trên 12 hồ sơ', { exact: true }).waitFor();
-    assert.equal((await visibleCodes())[0], 'TRANG-12');
+    const visibleCodes = () => listPage.locator('.work-row__code').allTextContents();
+    await footer.getByText('Hiển thị 1–20 trên 22 việc', { exact: true }).waitFor();
+    assert.equal((await visibleCodes())[0], 'TRANG-1', 'Oldest waiting work comes first');
     await footer.getByRole('button', { name: 'Trang sau', exact: true }).click();
-    await footer.getByText('Hiển thị 11–12 trên 12 hồ sơ', { exact: true }).waitFor();
-    assert.deepEqual(await visibleCodes(), ['TRANG-2', 'TRANG-1']);
-    await listPage.getByLabel('Sắp xếp').selectOption('updated-asc');
-    await footer.getByText('Hiển thị 1–10 trên 12 hồ sơ', { exact: true }).waitFor();
-    assert.equal((await visibleCodes())[0], 'TRANG-1');
-    await listPage.getByLabel('Hiệu lực').selectOption('within');
-    await listPage.getByRole('link', { name: 'TRANG-1', exact: true }).waitFor();
-    assert.deepEqual(await visibleCodes(), ['TRANG-1'], 'Same-day start and end are inclusive in Vietnam');
-    await listPage.getByLabel('Hiệu lực').selectOption('expired');
-    await listPage.getByRole('link', { name: 'TRANG-2', exact: true }).waitFor();
-    assert.deepEqual(await visibleCodes(), ['TRANG-2']);
-    await listPage.getByLabel('Hiệu lực').selectOption('upcoming');
-    await footer.getByText('Hiển thị 1–10 trên 10 hồ sơ', { exact: true }).waitFor();
-    await listPage.getByRole('button', { name: 'Xóa bộ lọc', exact: true }).click();
-    await footer.getByText('Hiển thị 1–10 trên 12 hồ sơ', { exact: true }).waitFor();
+    await footer.getByText('Hiển thị 21–22 trên 22 việc', { exact: true }).waitFor();
+    assert.deepEqual(await visibleCodes(), ['TRANG-21', 'TRANG-22']);
+    await listPage.locator('summary[aria-label^="Sắp xếp"]').click();
+    await listPage.getByRole('button', { name: /^Mới nhất/ }).click();
+    await footer.getByText('Hiển thị 1–20 trên 22 việc', { exact: true }).waitFor();
+    assert.equal((await visibleCodes())[0], 'TRANG-22');
+    await listPage.getByLabel('Tìm kiếm công việc').fill('TRANG-2');
+    await listPage.locator('.work-row__code', { hasText: 'TRANG-22' }).waitFor();
+    assert.deepEqual(await visibleCodes(), ['TRANG-22', 'TRANG-21', 'TRANG-20', 'TRANG-2']);
+    await listPage.getByRole('button', { name: 'Xóa điều kiện lọc', exact: true }).click();
+    await footer.getByText('Hiển thị 1–20 trên 22 việc', { exact: true }).waitFor();
     await listPage.screenshot({ path: join(screenshotRoot, '00-sales-inbox-filters.png'), fullPage: true });
     await listPage.unrouteAll({ behavior: 'wait' });
     await listPage.close();
@@ -172,7 +169,7 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     await legal.evaluate(() => window.dispatchEvent(new Event('focus')));
     await legal.getByText('Không thể tải danh sách hồ sơ', { exact: true }).waitFor();
     await legal.waitForLoadState('networkidle');
-    assert.equal(await legal.locator('.sidebar__badge').count(), 0, 'An unavailable API must not leave a misleading count');
+    assert.equal(await legal.locator(`.sidebar a[href="${inboxPaths.legal}"] .sidebar__badge`).count(), 0, 'An unavailable API must not leave a misleading count');
     await legal.unroute('**/api/v1/approvals/inbox?*');
     await legal.evaluate(() => window.dispatchEvent(new Event('focus')));
     await checkInboxBadge(legal, 'legal', actors.legalReviewer);
@@ -202,20 +199,29 @@ export async function approvalDetailBrowserCheck({ repo, apiPort, browserPort, a
     await legal.getByText('Xác nhận điều khoản thương mại.', { exact: true }).waitFor();
     assert.equal(new URL(legal.url()).pathname, `/hop-dong/${submitted.code}`, 'Inbox actions must enter the same human-readable contract detail route');
     await legal.screenshot({ path: join(screenshotRoot, '03-legal-review.png'), fullPage: true });
-    await legal.goto(`${origin}/phe-duyet/phoi-hop`);
-    await legal.getByRole('button', { name: 'Đã gửi', exact: true }).click();
-    const sent = legal.getByRole('region', { name: 'Yêu cầu đã gửi' }).getByRole('article')
-      .filter({ hasText: 'Xác nhận điều khoản thương mại.' });
+    const coordinationRow = (page) => page.locator('.work-row', { hasText: submitted.code }).filter({ hasText: 'phản hồi' });
+    await legal.goto(`${origin}/phe-duyet/phoi-hop?tab=theo-doi`);
+    await coordinationRow(legal).click();
+    const sent = legal.locator('.work-detail__panel');
+    await sent.getByText('Xác nhận điều khoản thương mại.').first().waitFor();
     await sent.getByText('Chờ phản hồi', { exact: true }).waitFor();
     assert.equal(await sent.getByRole('button', { name: 'Gửi phản hồi' }).count(), 0);
     const coordinationRecipient = await pageFor(actors.manager);
-    await coordinationRecipient.goto(`${origin}/phe-duyet/phoi-hop`);
-    const received = coordinationRecipient.getByRole('region', { name: 'Yêu cầu nhận được' }).getByRole('article')
-      .filter({ hasText: 'Xác nhận điều khoản thương mại.' });
-    await received.getByLabel('Thông tin / ý kiến phản hồi').fill('Đã đối chiếu điều khoản.');
+    await coordinationRecipient.goto(`${origin}/phe-duyet/phoi-hop?tab=xu-ly`);
+    await coordinationRow(coordinationRecipient).click();
+    const received = coordinationRecipient.locator('.work-detail__panel');
+    await received.getByLabel('Phản hồi của phòng').fill('Đã đối chiếu điều khoản.');
     await received.getByRole('button', { name: 'Gửi phản hồi', exact: true }).click();
+    const showDone = async (page) => {
+      await page.locator('summary[aria-label^="Trạng thái xử lý"]').click();
+      await page.getByRole('button', { name: /^Đã hoàn tất/ }).click();
+    };
+    await showDone(coordinationRecipient);
+    await coordinationRow(coordinationRecipient).click();
     await received.getByText('Đã phản hồi', { exact: true }).waitFor();
     await legal.getByRole('button', { name: 'Tải lại', exact: true }).click();
+    await showDone(legal);
+    await coordinationRow(legal).click();
     await sent.getByText('Đã đối chiếu điều khoản.', { exact: true }).waitFor();
     await legal.screenshot({ path: join(screenshotRoot, '03-coordination-sent.png'), fullPage: true });
     await coordinationRecipient.close();

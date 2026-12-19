@@ -50,6 +50,51 @@ export function PaymentSteps({ status }: { status: PaymentStatus }) {
   );
 }
 
+const MILESTONES = ['Đối soát', 'Phê duyệt', 'Ký kết', 'Phát hành'];
+
+function reachedMilestones(status: PaymentStatus) {
+  if (status === 'Issued') return 4;
+  if (status === 'Signed') return 3;
+  if (status === 'Approved' || status === 'Signing') return 2;
+  if (status === 'Reconciled' || status === 'Submitted' || status === 'Revision' || status === 'Rejected') return 1;
+  return 0;
+}
+
+export function PaymentMilestones({ status, times }: { status: PaymentStatus; times: (string | null | undefined)[] }) {
+  const reached = reachedMilestones(status);
+  return (
+    <ol className="pay-milestones" aria-label="Tiến trình bảng thanh toán">
+      {MILESTONES.map((label, index) => {
+        const state = index < reached ? 'done' : index === reached && status !== 'Cancelled' ? 'current' : 'todo';
+        const time = state === 'done' ? times[index] : null;
+        return (
+          <li key={label} className={`pay-milestones__item pay-milestones__item--${state}`} aria-current={state === 'current' ? 'step' : undefined}>
+            <span className="pay-milestones__dot">{state === 'done' ? <Icon name="check" size={12} /> : index + 1}</span>
+            <span className="pay-milestones__label">{label}</span>
+            {time && <time className="pay-milestones__time" dateTime={time}>{formatDateTime(time)}</time>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function PaymentSummary({ total, period, contract, status, times }: {
+  total: number; period: string; contract: ReactNode; status: PaymentStatus; times: (string | null | undefined)[];
+}) {
+  return (
+    <section className="pay-card pay-summary" aria-label="Tổng quan bảng thanh toán">
+      <dl className="pay-summary__facts">
+        <div><dt>Tổng tiền thanh toán</dt><dd className="pay-summary__total">{formatMoney(total)} ₫</dd><dd className="pay-summary__hint">Đã bao gồm thuế GTGT</dd></div>
+        <div><dt>Kỳ tính phí</dt><dd>{period}</dd></div>
+        <div><dt>Hợp đồng</dt><dd>{contract}</dd></div>
+      </dl>
+      <hr className="pay-summary__divider" />
+      <PaymentMilestones status={status} times={times} />
+    </section>
+  );
+}
+
 export function PaymentCard({ title, subtitle, className, children }: {
   title: string;
   subtitle?: string;
@@ -67,9 +112,9 @@ export function PaymentCard({ title, subtitle, className, children }: {
   );
 }
 
-export function PaymentFacts({ values, rows, stack }: { values: [string, ReactNode][]; rows?: boolean; stack?: boolean }) {
+export function PaymentFacts({ values, rows, stack, columns }: { values: [string, ReactNode][]; rows?: boolean; stack?: boolean; columns?: 2 }) {
   return (
-    <dl className={rows ? 'pay-facts pay-facts--rows' : stack ? 'pay-facts pay-facts--stack' : 'pay-facts'}>
+    <dl className={rows ? 'pay-facts pay-facts--rows' : stack ? 'pay-facts pay-facts--stack' : columns ? 'pay-facts pay-facts--2' : 'pay-facts'}>
       {values.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value ?? '—'}</dd></div>)}
     </dl>
   );

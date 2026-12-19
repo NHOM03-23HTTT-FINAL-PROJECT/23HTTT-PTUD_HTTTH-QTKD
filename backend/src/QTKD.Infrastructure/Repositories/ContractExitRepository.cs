@@ -29,10 +29,21 @@ public sealed class ContractExitRepository(QtkdDbContext db, AppendixEffectivity
         {
             throw new BusinessException("CONFLICT", 409);
         }
-        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: "40001" or "40P01" })
+        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: "40001" or "40P01" }
+            or PostgresException { SqlState: "23505", ConstraintName: "contract_exit_code_key" })
         {
             throw new BusinessException("CONFLICT", 409);
         }
+    }
+
+    public async Task<string> NextCode(string prefix, CancellationToken ct)
+    {
+        var length = prefix.Length + 6;
+        var last = await db.Set<ContractExitCase>().Where(row => row.Code.StartsWith(prefix) && row.Code.Length == length)
+            .OrderByDescending(row => row.Code).Select(row => row.Code).FirstOrDefaultAsync(ct);
+        var number = last is null ? 0 : int.Parse(last.AsSpan(prefix.Length), System.Globalization.CultureInfo.InvariantCulture);
+        if (number >= 999999) throw new BusinessException("CONTRACT_EXIT_CODE_LIMIT", 409);
+        return FormattableString.Invariant($"{prefix}{number + 1:D6}");
     }
 
     public Task<ContractExitParent> Parent(string code, bool locked, CancellationToken ct) =>

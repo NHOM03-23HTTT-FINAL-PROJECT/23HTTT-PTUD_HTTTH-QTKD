@@ -53,7 +53,11 @@ export const ROUTES = {
   failedNotifications: '/quan-tri/thong-bao-loi',
   approvalTracking: '/phe-duyet/tien-do',
   approvalAssignments: '/phe-duyet/phan-cong',
+  approvalAssignment: (documentId?: string | null): string => documentId
+    ? `${ROUTES.approvalAssignments}?${new URLSearchParams({ 'ho-so': documentId })}`
+    : ROUTES.approvalAssignments,
   coordinationInbox: '/phe-duyet/phoi-hop',
+  approvalCenter: '/phe-duyet/trung-tam',
   priceLists: '/bang-gia',
   priceLookup: '/bang-gia/tra-cuu',
   priceListHistory: (code: string) => `/bang-gia/${encodeURIComponent(code)}/lich-su`,
@@ -84,11 +88,10 @@ export const ROUTES = {
   payments: '/bang-thanh-toan',
   paymentLookup: '/bang-thanh-toan/tra-cuu',
   paymentAssignments: '/bang-thanh-toan/phan-cong',
-  paymentWorkflow: (id: string) => `/bang-thanh-toan/theo-doi/${encodeURIComponent(id)}`,
+  paymentWorkflow: (id: string, target?: 'record' | 'reconcile') =>
+    `/bang-thanh-toan/theo-doi/${encodeURIComponent(id)}${target ? `?mo=${target}` : ''}`,
   paymentCreate: '/bang-thanh-toan/lap-moi',
   paymentApprovals: '/bang-thanh-toan/cho-duyet',
-  paymentChangeRequests: '/bang-thanh-toan/yeu-cau-chinh-sua',
-  paymentSigning: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/gui-ky`,
   paymentDetail: (code: string, assign = false) =>
     `/bang-thanh-toan/${encodeURIComponent(code)}${assign ? `?${PAYMENT_ASSIGNMENT_QUERY}=1` : ''}`,
   paymentReconcile: (code: string) => `/bang-thanh-toan/${encodeURIComponent(code)}/doi-soat`,
@@ -107,8 +110,12 @@ export const ROUTES = {
 /** Tham số giữ đường dẫn người dùng định mở trước khi bị chuyển sang trang đăng nhập (A3). */
 export const REDIRECT_PARAM = 'redirect';
 
+const CONTRACT_EXIT_CODE = /^(?:HS-[a-f0-9]{32}|(?:HN|CD)-\d{4}-\d{6})$/i;
+export const isContractExitCode = (code: string) => CONTRACT_EXIT_CODE.test(code);
+
 /** Loại hồ sơ mở được bằng đường dẫn trực tiếp (ví dụ link trong email thông báo). */
 const RECORD_ROUTES = [
+  { prefix: '/hop-dong/huy-ngang-cham-dut/', name: 'Hồ sơ hủy ngang / chấm dứt', pattern: CONTRACT_EXIT_CODE },
   { prefix: '/hop-dong/', name: 'Hợp đồng', pattern: /^HD-(?:\d{4}-)?\d{3,}$/ },
   { prefix: '/bang-thanh-toan/', name: 'Bảng thanh toán', pattern: /^BTT-\d{4}-\d{3,}$/ },
 ] as const;

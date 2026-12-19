@@ -1,5 +1,5 @@
 import type { CurrentUser } from '@/app/providers/AuthProvider';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -9,7 +9,7 @@ import type { SalesProgressState } from '../api/salesDashboardApi';
 import type { Badge, ContractProgress, StatItem } from '../types/dashboard';
 import { DashboardHeader, PanelCard, ProgressCard, StatGrid, TableCard } from './DashboardCards';
 import { PriceTasksCard } from './PriceTasksCard';
-import { FirstTaskCard, PAYMENT_UNAVAILABLE, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData } from './WorkQueue';
 import { Stack } from './workspaceShared';
 
 const badge = (label: string, tone: BadgeTone): Badge => ({ label, tone });
@@ -68,10 +68,12 @@ function progressOf(data: NonNullable<AccountingDashboard['progress']>): Contrac
 }
 
 export function AccountingWorkspace({ user, forbidden }: { user: CurrentUser; forbidden?: string }) {
-  const { state, reload } = useWorkspaceData(user, accountingDashboardApi.get);
-  const data = state.kind === 'ready' ? state.data : null;
-  const urgent = data ? data.tasks.filter((task) => task.priority === 1).length : 0;
-  const reviewing = data?.tasks.some((task) => task.kind === 'Approve') ?? false;
+  const canView = user.permissions.has('payments.view');
+  const canCreate = user.permissions.has('payments.create');
+  const manager = user.primaryRole.code === 'TP_KTOAN';
+  const usesDashboard = !manager && user.permissions.has('outputs.view');
+  const { state, reload } = useWorkspaceData(user, accountingDashboardApi.get, usesDashboard);
+  const data = usesDashboard && state.kind === 'ready' ? state.data : null;
 
   const stats: StatItem[] = data
     ? [
@@ -87,18 +89,18 @@ export function AccountingWorkspace({ user, forbidden }: { user: CurrentUser; fo
     <>
       <DashboardHeader
         name={user.fullName}
-        greeting={data
-          ? `Bạn có ${data.tasks.length} hồ sơ chờ xử lý, ${reviewing ? 'gồm bước duyệt đầu của bảng thanh toán được giao cho bạn' : `trong đó ${urgent} việc cần xử lý sớm`}.`
-          : 'Theo dõi sản lượng đã khóa và bảng thanh toán.'}
-        meta={workspaceMeta(user)}
         customActions={
           <>
-            <ButtonLink variant="secondary" to={ROUTES.paymentLookup}>Bảng thanh toán</ButtonLink>
-            <Button disabled title={PAYMENT_UNAVAILABLE}>+ Lập bảng thanh toán</Button>
+            {canView && <ButtonLink variant="secondary" to={ROUTES.payments}>Bảng thanh toán</ButtonLink>}
+            {canView && manager && user.permissions.has('approvals.assign') &&
+              <ButtonLink variant="secondary" to={ROUTES.paymentAssignments}>Bảng chờ phân công</ButtonLink>}
+            {canView && user.permissions.has('approvals.approve') &&
+              <ButtonLink variant="secondary" to={`${ROUTES.payments}?view=approval`}>Duyệt thanh toán</ButtonLink>}
+            {canCreate && <ButtonLink to={ROUTES.paymentCreate}>Lập bảng thanh toán</ButtonLink>}
           </>
         }
       />
-      <WorkspaceNotices forbidden={forbidden} state={state} onRetry={reload} />
+      <WorkspaceNotices forbidden={forbidden} state={usesDashboard ? state : undefined} onRetry={reload} />
       {data && (
         <>
           <StatGrid stats={stats} />
@@ -120,7 +122,7 @@ export function AccountingWorkspace({ user, forbidden }: { user: CurrentUser; fo
           </div>
         </>
       )}
-      <PriceTasksCard />
+      {!manager && <PriceTasksCard />}
     </>
   );
 }

@@ -2,6 +2,7 @@ import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { Icon } from '@/components/icon/Icon';
 import '@/components/form/InputField.css';
 import '@/components/file-upload/FileUploadField.css';
+import './ContractRelatedRecords.css';
 
 export type UploadedFile = { name: string; size: number; id?: string; file?: File; downloadUrl?: string };
 
@@ -60,8 +61,11 @@ export function FileUploadField({
     event.target.value = '';
   }
 
-  const uploadButton = <button type="button" className="file-upload__button"
-    disabled={disabled} onClick={() => inputRef.current?.click()}>{buttonLabel}</button>;
+  const uploadButton = headerTitle
+    ? <button type="button" className="contract-related__button contract-related__button--add" aria-label={buttonLabel} title={buttonLabel}
+      disabled={disabled} onClick={() => inputRef.current?.click()}><span aria-hidden="true">+</span></button>
+    : <button type="button" className="file-upload__button"
+      disabled={disabled} onClick={() => inputRef.current?.click()}>{buttonLabel}</button>;
 
   return (
     <div

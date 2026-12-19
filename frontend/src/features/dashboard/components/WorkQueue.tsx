@@ -4,7 +4,7 @@ import type { CurrentUser } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
-import { ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
+import { ListFilters, SingleChoiceFilter, SearchBox } from '@/components/data-table/ListFilters';
 import { Alert } from '@/components/feedback/Alert';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -14,9 +14,7 @@ import type { WorkRecordType, WorkTask, WorkTaskAction, WorkWaiting } from '../t
 import { CodeLink, LOADING, type LoadState } from './workspaceShared';
 
 
-export const PAYMENT_UNAVAILABLE = 'Chức năng Bảng thanh toán chưa sẵn sàng';
-
-const RECORD_TAB_LABEL: Record<WorkRecordType, string> = {
+export const RECORD_TAB_LABEL: Record<WorkRecordType, string> = {
   Contract: 'Hợp đồng',
   Appendix: 'Phụ lục',
   PriceList: 'Bảng giá',
@@ -29,7 +27,7 @@ const RECORD_TAB_LABEL: Record<WorkRecordType, string> = {
   TerminationDocument: 'Thỏa thuận hủy · Biên bản chấm dứt',
 };
 
-const ACTION_LABEL: Record<WorkTaskAction, string> = {
+export const ACTION_LABEL: Record<WorkTaskAction, string> = {
   edit: 'Chỉnh sửa',
   submit: 'Trình duyệt',
   view: 'Xem',
@@ -77,10 +75,10 @@ const ACTION_LABEL: Record<WorkTaskAction, string> = {
 type RecordRef = Pick<WorkTask, 'recordType' | 'code' | 'ref'>;
 
 /** null khi hồ sơ chưa có màn hình. */
-function recordPath({ recordType, code, ref }: RecordRef): string | null {
+export function recordPath({ recordType, code, ref }: RecordRef): string | null {
   switch (recordType) {
     case 'PaymentStatement': return ref ? ROUTES.paymentWorkflow(ref) : ROUTES.paymentLookup;
-    case 'PaymentChangeRequest': return null;
+    case 'PaymentChangeRequest': return ROUTES.payments;
     case 'PriceList': return ROUTES.priceListDetail(code);
     case 'Appendix': return ROUTES.appendixDetail(code);
     case 'TerminationDocument': return ROUTES.contractExit(code);
@@ -93,7 +91,9 @@ function recordPath({ recordType, code, ref }: RecordRef): string | null {
 export function actionPath(action: WorkTaskAction, task: RecordRef): string | null {
   if (action === 'pay-sign' || action === 'pay-company-sign' || (task.recordType === 'PaymentStatement' && action === 'assign'))
     return recordPath(task);
-  if (action.startsWith('pay-')) return null;
+  if (action === 'pay-create' || action === 'pay-new') return ROUTES.paymentCreate;
+  if (action === 'pay-adjust') return ROUTES.payments;
+  if (action.startsWith('pay-')) return task.ref ? ROUTES.paymentWorkflow(task.ref, action === 'pay-reconcile' ? 'reconcile' : 'record') : ROUTES.payments;
   const appendix = task.recordType === 'Appendix';
   switch (action) {
     case 'edit': return appendix ? ROUTES.appendixEdit(task.code) : ROUTES.contractEdit(task.code);
@@ -103,10 +103,11 @@ export function actionPath(action: WorkTaskAction, task: RecordRef): string | nu
     case 'price-create': return ROUTES.priceListCreate;
     case 'area-update': return ROUTES.areaEdit(task.code);
     case 'assign': return ROUTES.areaAssignStaff;
-    case 'legal-assign': return ROUTES.approvalAssignments;
+    case 'legal-assign':
+    case 'legal-self-assign': return ROUTES.approvalAssignment(task.ref);
     case 'board-accept':
     case 'board-approve': return approvalReviewPath(task.ref ?? '', 'board');
-    case 'board-sign': return ROUTES.signingInbox;
+    case 'board-sign': return ROUTES.signingProgress(task.code, appendix ? 'appendix' : task.recordType === 'TerminationDocument' ? 'exit' : 'contract');
     case 'legal-accept':
     case 'legal-review': return approvalReviewPath(task.ref ?? '', 'legal');
     default: return recordPath(task);
@@ -126,11 +127,11 @@ const queueKey = (row: Pick<WorkTask, 'recordType' | 'code' | 'kind' | 'ref'>) =
 function QueueButton({ to, variant, children }: { to: string | null; variant?: 'primary' | 'secondary' | 'ghost'; children: string }) {
   return to
     ? <ButtonLink to={to} variant={variant}>{children}</ButtonLink>
-    : <Button variant={variant} disabled title={PAYMENT_UNAVAILABLE}>{children}</Button>;
+    : <Button variant={variant} disabled>{children}</Button>;
 }
 
-function RecordCode({ record }: { record: RecordRef }) {
-  const to = recordPath(record);
+function RecordCode({ record }: { record: RecordRef & { primaryAction?: WorkTaskAction | null } }) {
+  const to = record.primaryAction === 'legal-assign' ? actionPath(record.primaryAction, record) : recordPath(record);
   return to ? <CodeLink code={record.code} to={to} /> : <span className="cell-code">{record.code}</span>;
 }
 
@@ -206,7 +207,7 @@ export function FirstTaskCard({ task }: { task: WorkTask | undefined }) {
     );
   }
   const due = dueText(task);
-  const path = recordPath(task);
+  const path = task.primaryAction === 'legal-assign' ? actionPath(task.primaryAction, task) : recordPath(task);
   return (
     <section className="first-task" aria-label="Việc nên làm đầu tiên">
       <div className="first-task__body">
@@ -248,7 +249,7 @@ export function DashboardRecordQueue({ tasks, waiting, showAssignment = false }:
       <button type="button" aria-pressed={view === 'tasks'} onClick={() => setView('tasks')}>Cần tôi xử lý ({tasks.length})</button>
       <button type="button" aria-pressed={view === 'waiting'} onClick={() => setView('waiting')}>Đang chờ người khác ({waiting.length})</button>
     </div>
-    <ListFilters search={<input type="search" aria-label="Tìm hồ sơ" placeholder="Tìm mã hồ sơ hoặc tên khách hàng…" value={search}
+    <ListFilters search={<SearchBox aria-label="Tìm hồ sơ" placeholder="Tìm mã hồ sơ hoặc tên khách hàng…" value={search}
       onChange={event => setSearch(event.target.value)} />}>
       <SingleChoiceFilter label="Loại hồ sơ" value={type} onChange={setType} options={[
         { value: 'all', label: 'Tất cả loại hồ sơ' },
@@ -262,28 +263,29 @@ export function DashboardRecordQueue({ tasks, waiting, showAssignment = false }:
 }
 
 /** Tải dữ liệu một trang làm việc; tải lại khi đổi phiên hoặc bấm "Tải lại". */
-export function useWorkspaceData<T>(user: CurrentUser, load: (signal: AbortSignal) => Promise<T>) {
+export function useWorkspaceData<T>(user: CurrentUser, load: (signal: AbortSignal) => Promise<T>, enabled = true) {
   const { endSession } = useSession();
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<LoadState<T>>(LOADING);
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     setState(LOADING);
     load(controller.signal)
-      .then((data) => setState({ kind: 'ready', data }))
+      .then((data) => { if (!controller.signal.aborted) setState({ kind: 'ready', data }); })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 401) endSession('expired');
         else setState({ kind: 'error' });
       });
     return () => controller.abort();
-  }, [load, endSession, retry, user.id, user.signedInAt]);
+  }, [enabled, load, endSession, retry, user.id, user.signedInAt]);
 
   return { state, reload: () => setRetry((value) => value + 1) };
 }
 
-export function WorkspaceNotices({ forbidden, state, onRetry }: { forbidden?: string; state: LoadState<unknown>; onRetry: () => void }) {
+export function WorkspaceNotices({ forbidden, state, onRetry }: { forbidden?: string; state?: LoadState<unknown>; onRetry: () => void }) {
   return (
     <>
       {forbidden && (
@@ -291,19 +293,12 @@ export function WorkspaceNotices({ forbidden, state, onRetry }: { forbidden?: st
           {forbidden} nằm ngoài phạm vi được phân quyền. Hệ thống đã chuyển bạn về trang làm việc.
         </Alert>
       )}
-      {state.kind === 'error' && (
+      {state?.kind === 'error' && (
         <Alert tone="danger" title="Không tải được dữ liệu trang làm việc" action={<button type="button" onClick={onRetry}>Tải lại</button>}>
           Thẻ chỉ số, việc cần làm và hồ sơ đang chờ người khác chưa hiển thị được.
         </Alert>
       )}
-      {state.kind === 'loading' && <section className="card pending-records__message" aria-busy="true">Đang tải trang làm việc…</section>}
+      {state?.kind === 'loading' && <section className="card pending-records__message" aria-busy="true">Đang tải trang làm việc…</section>}
     </>
   );
-}
-
-export function workspaceMeta(user: CurrentUser): string {
-  const today = new Intl.DateTimeFormat('vi-VN', {
-    weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh',
-  }).format(new Date());
-  return `${user.primaryRole.name} · ${user.departmentInfo.name} · ${today}`;
 }

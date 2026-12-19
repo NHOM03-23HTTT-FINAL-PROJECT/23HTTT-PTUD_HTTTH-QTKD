@@ -2,11 +2,13 @@
   display: flex;
   align-items: center;
   overflow-x: auto;
-  gap: 12px;
+  gap: 8px;
   padding: 16px;
   background: var(--bg-surface);
-  border: 1px solid var(--border-default);
+  border: 0;
   border-radius: 8px;
+  box-shadow: var(--shadow-section);
+  scrollbar-width: thin;
 }
 
 .list-filters__search-row,
@@ -17,14 +19,13 @@
 }
 
 .list-filters__options { flex: none; white-space: nowrap; }
-.list-filters__search-row { flex: 1 0 216px; max-width: 520px; }
+.list-filters__search-row { flex: 1 0 216px; }
 .list-filters > .btn { flex-shrink: 0; }
 
 .list-filters__search-row > :first-child {
   flex: 1;
   width: auto;
   min-width: 0;
-  max-width: 520px;
 }
 
 .list-filter { position: relative; }
@@ -32,9 +33,14 @@
 .list-filter > summary {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 12px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 14px;
+  white-space: nowrap;
   border: 1px solid var(--border-default);
   border-radius: 8px;
   cursor: pointer;
@@ -51,8 +57,10 @@
   width: max-content;
   min-width: 160px;
   max-width: min(280px, 80vw);
-  max-height: 240px;
-  overflow: auto;
+  max-height: 280px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   padding: 4px;
   border: 1px solid var(--border-default);
   border-radius: 8px;
@@ -66,7 +74,19 @@
   gap: 8px;
   min-height: 32px;
   padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
   cursor: pointer;
+}
+
+.list-filter__choices input[type='search'] {
+  width: 100%;
+  height: 32px;
+  margin-bottom: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
 }
 
 .list-filter__choices label:hover { background: var(--bg-subtle); }
@@ -90,3 +110,66 @@
 
 .list-filter__option:hover,
 .list-filter__option[aria-pressed='true'] { background: var(--bg-subtle); }
+
+.list-filter > summary:hover,
+.list-filter[open] > summary { border-color: var(--ocean-accent); }
+.list-filter > summary:focus-visible { outline: 2px solid var(--ocean-accent); outline-offset: 1px; }
+.list-filter > summary .icon { flex: none; color: var(--text-secondary); }
+
+/* Ô tìm kiếm chung của thanh lọc. */
+.list-search,
+.list-filters__search-row > label:has(> input[type='search']) {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+.list-search:focus-within,
+.list-filters__search-row > label:has(> input[type='search']):focus-within {
+  border-color: var(--ocean-accent);
+  outline: 2px solid var(--ocean-accent);
+  outline-offset: 1px;
+}
+.list-search input,
+.list-filters__search-row > label:has(> input[type='search']) input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+.list-search .icon,
+.list-filters__search-row > label:has(> input[type='search']) > .icon { flex: none; width: 16px; height: 16px; }
+
+/* Vùng kết quả: chip điều kiện bên trái, số kết quả bên phải. */
+.filter-results { overflow: hidden; min-width: 0; background: var(--bg-surface); border-radius: 8px; box-shadow: var(--shadow-section); }
+.filter-results__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; }
+.filter-results__chips { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; min-height: 28px; }
+.filter-results__empty { font-size: 12px; color: var(--text-secondary); }
+.filter-results__reset { padding: 0 4px; border: 0; background: none; color: var(--ocean-accent); font-size: 12px; font-weight: 500; cursor: pointer; }
+.filter-results__reset:hover { text-decoration: underline; }
+.filter-results__title { margin: 0; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.filter-results__count { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--text-secondary); }
+.filter-results__bar { border-bottom: 1px solid var(--border-default); }
+.filter-results > .sprint-table { border: 0; border-radius: 0; }
+.filter-results > .alert,
+.filter-results > [role='status'],
+.filter-results > p { margin: 12px 16px; }
+
+/* Ô ngày/kỳ trong thanh lọc: nhãn nhỏ bên trái, giá trị bên phải. */
+.list-date { display: flex; flex: none; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 12px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-surface); font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.list-date:focus-within { border-color: var(--ocean-accent); outline: 2px solid var(--ocean-accent); outline-offset: 1px; }
+.list-date input { min-width: 0; height: 34px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); font-size: 14px; }
+.filter-results > .pagination { padding: 12px 16px; border-top: 1px solid var(--border-default); }
+.list-filters__search-row:empty { display: none; }

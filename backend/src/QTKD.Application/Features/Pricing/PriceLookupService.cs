@@ -4,7 +4,8 @@ using QTKD.Domain.Enums;
 namespace QTKD.Application.Features.Pricing;
 
 public sealed record PriceLookupFilter(string? Customer, string? Contract, Guid? ServiceId, Guid? AreaId, string? ServiceGroup,
-    PriceListStatus? Status, DateOnly? From, DateOnly? To, int Page = 1, int PageSize = 25);
+    PriceListStatus? Status, DateOnly? From, DateOnly? To, int Page = 1, int PageSize = 25,
+    string? Search = null, PriceListStatus[]? Statuses = null, Guid[]? ServiceIds = null, Guid[]? AreaIds = null);
 public sealed record PriceLookupPage(IReadOnlyList<PriceLookupSummary> Items, int Total, int Page, int PageSize);
 public sealed record PriceLookupSummary(Guid Id, string Code, string Customer, string Contract, int Version, PriceListStatus Status,
     DateOnly EffectiveFrom, DateOnly EffectiveTo, DateOnly? AppliedFrom, DateOnly? AppliedTo, Guid? ParentId,
@@ -92,7 +93,8 @@ public sealed class PriceLookupService(IPriceLookupRepository repo)
     {
         // "all" is the existing pricing UI's contract-wide group.
         if (filter.Page is < 1 or > 100000 || filter.PageSize is < 1 or > 100 || filter.From > filter.To ||
-            filter.Customer?.Length > 100 || filter.Contract?.Length > 100 ||
+            filter.Customer?.Length > 100 || filter.Contract?.Length > 100 || filter.Search?.Length > 100 ||
+            filter.Statuses?.Length > 20 || filter.ServiceIds?.Length > 100 || filter.AreaIds?.Length > 100 ||
             (filter.ServiceGroup is not null && !string.Equals(filter.ServiceGroup, "all", StringComparison.OrdinalIgnoreCase)))
             throw new BusinessException("INVALID_PRICE_LOOKUP_FILTER", 422);
     }

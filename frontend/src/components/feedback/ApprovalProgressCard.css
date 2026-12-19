@@ -1,6 +1,6 @@
 .price-progress__group, .price-progress__snapshot { display: grid; gap: 12px; }
 .price-progress__group, .price-progress__disclosure, .price-progress__updated {
-  border-top: 1px solid #e7e8ea;
+  border-top: 1px solid var(--border-default);
   padding-top: 12px;
 }
 .price-progress__heading, .price-progress__updated, .price-progress__file {

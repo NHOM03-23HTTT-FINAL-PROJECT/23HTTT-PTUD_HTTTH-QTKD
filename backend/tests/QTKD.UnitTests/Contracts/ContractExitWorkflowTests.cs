@@ -524,6 +524,7 @@ public sealed class ContractExitWorkflowTests
         }
 
         public Task<T> Transaction<T>(Func<Task<T>> action, CancellationToken ct) => action();
+        public Task<string> NextCode(string prefix, CancellationToken ct) => Task.FromResult(prefix + "000001");
         public Task<ContractExitParent> Parent(Guid id, bool locked, CancellationToken ct) => Parent("HD-1", locked, ct);
         public Task<ContractExitParent> Parent(string code, bool locked, CancellationToken ct) => Task.FromResult(
             new ContractExitParent(Request.ContractId, code, "Contract", "Customer", Request.OwnerId,

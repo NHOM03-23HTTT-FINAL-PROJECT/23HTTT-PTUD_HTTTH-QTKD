@@ -1,11 +1,10 @@
 import { DataTable, type Column, type TableSort } from '@/components/data-table/DataTable';
 import { LIST_PAGE_SIZE, Pagination } from '@/components/data-table/Pagination';
-import { CheckboxFilter, ListFilters } from '@/components/data-table/ListFilters';
+import { CheckboxFilter, ListFilters, SearchBox, FilterResults } from '@/components/data-table/ListFilters';
 import { sortRows } from '@/components/data-table/sortRows';
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { groupRecords, QuickPreview, StatisticTabs } from '@/components/data-table/RecordViews';
-import { SingleChoiceFilter } from '@/components/data-table/ListFilters';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { StatisticTabs } from '@/components/data-table/RecordViews';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Alert } from '@/components/feedback/Alert';
 import { Button, ButtonLink } from '@/components/button/Button';
@@ -51,8 +50,7 @@ async function loadMyCodes(isSalesStaff: boolean, canApprove: boolean, signal: A
 
 /** Danh sách bảng giá theo khách hàng và hợp đồng; chọn một bảng giá để xem chi tiết. */
 export function PriceListListPage() {
-  const [selectedCode, setSelectedCode] = useState<string>();
-  const [groupBy, setGroupBy] = useState<'none' | 'customer' | 'contract'>('none');
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [search, setSearch] = useState('');
@@ -113,7 +111,6 @@ export function PriceListListPage() {
   });
   const page = Math.min(requestedPage, Math.max(1, Math.ceil(sorted.length / LIST_PAGE_SIZE)));
   const pageRows = sorted.slice((page - 1) * LIST_PAGE_SIZE, page * LIST_PAGE_SIZE);
-  const selected = pageRows.find(row => row.code === selectedCode);
   return (
     <>
       <div className="page-header">
@@ -121,6 +118,8 @@ export function PriceListListPage() {
           <h1>Danh sách bảng giá</h1>
         </div>
         <div className="page-header__actions">
+          <Button className="btn--icon" variant="ghost" disabled={state.kind === 'loading'} aria-label="Làm mới" title="Làm mới"
+            onClick={() => { setState({ kind: 'loading' }); setRefresh(value => value + 1); }}><Icon name="refresh" size={16} /></Button>
           {user?.permissions.has('prices.view') && <ButtonLink to={ROUTES.priceLookup} variant="secondary">Tra cứu đơn giá</ButtonLink>}
           {user?.permissions.has('contracts.create') && <ButtonLink to={ROUTES.priceListCreate}>Lập bảng giá</ButtonLink>}
         </div>
@@ -131,7 +130,7 @@ export function PriceListListPage() {
           .map(status => ({ value: statusLabel(status), label: statusLabel(status), count: state.items.filter(row => statusLabel(row.status) === statusLabel(status)).length }))]}
         onSelect={value => updateFilter('trang-thai', value ? [value] : [])} />}
       <ListFilters search={
-          <input className="price-input" type="search" placeholder="Tìm bảng giá, khách hàng, hợp đồng…" aria-label="Tìm bảng giá" value={search}
+          <SearchBox placeholder="Tìm bảng giá, khách hàng, hợp đồng…" aria-label="Tìm bảng giá" value={search}
             onChange={event => { setSearch(event.target.value); setPage(1); }} />
       }>
         {!readOnly && <CheckboxFilter label="Trạng thái" value={statuses} options={[
@@ -141,44 +140,39 @@ export function PriceListListPage() {
         ]} onChange={values => updateFilter('trang-thai', values)} />}
         {!readOnly && <CheckboxFilter label="Xác nhận KH" value={confirmations} options={CONFIRMATION_OPTIONS}
           onChange={values => updateFilter('xac-nhan', values)} />}
-        <SingleChoiceFilter label="Nhóm theo" value={groupBy} onChange={setGroupBy} options={[
-          { value: 'none', label: 'Dạng bảng' }, { value: 'customer', label: 'Nhóm theo khách hàng' }, { value: 'contract', label: 'Nhóm theo hợp đồng' },
-        ]} />
-        <label className="price-list-date-filter">
+        <label className="list-date">
           Ngày bắt đầu
-          <input className="price-input" type="date" value={startDate}
+          <input type="date" value={startDate}
             onChange={event => updateFilter('ngay-bat-dau', event.target.value ? [event.target.value] : [])} />
         </label>
-        <label className="price-list-date-filter">
+        <label className="list-date">
           Ngày kết thúc
-          <input className="price-input" type="date" value={endDate}
+          <input type="date" value={endDate}
             onChange={event => updateFilter('ngay-ket-thuc', event.target.value ? [event.target.value] : [])} />
         </label>
-        <Button className="btn--icon" variant="ghost" disabled={state.kind === 'loading'} aria-label="Làm mới" title="Làm mới"
-          onClick={() => { setState({ kind: 'loading' }); setRefresh(value => value + 1); }}><Icon name="refresh" size={16} /></Button>
       </ListFilters>
-      <section className="price-list-section" aria-label="Kết quả bảng giá">
+      <FilterResults busy={state.kind === 'loading'} total={state.kind === 'ok' ? sorted.length : undefined}
+        onClearAll={() => { setSearch(''); setPage(1); const next = new URLSearchParams(params); ['trang-thai', 'xac-nhan', 'ngay-bat-dau', 'ngay-ket-thuc'].forEach(key => next.delete(key)); setParams(next); }} chips={[
+          ...(search.trim() ? [{ key: 'search', label: `Từ khóa: "${search.trim()}"`, clear: () => { setSearch(''); setPage(1); } }] : []),
+          ...statuses.map(value => ({ key: `status:${value}`, label: `Trạng thái: ${value === MY_TASKS ? myTasksLabel : value === MY_ASSIGNMENTS ? 'Chờ tôi phân công' : value}`,
+            clear: () => updateFilter('trang-thai', statuses.filter(item => item !== value)) })),
+          ...confirmations.map(value => ({ key: `confirm:${value}`, label: `Xác nhận KH: ${CONFIRMATION_OPTIONS.find(option => option.value === value)?.label ?? value}`,
+            clear: () => updateFilter('xac-nhan', confirmations.filter(item => item !== value)) })),
+          ...(startDate ? [{ key: 'start', label: `Ngày bắt đầu: ${formatDate(startDate)}`, clear: () => updateFilter('ngay-bat-dau', []) }] : []),
+          ...(endDate ? [{ key: 'end', label: `Ngày kết thúc: ${formatDate(endDate)}`, clear: () => updateFilter('ngay-ket-thuc', []) }] : []),
+        ]}>
         {state.kind === 'loading' && <p role="status">Đang tải danh sách bảng giá…</p>}
         {state.kind === 'error' && <Alert tone="danger" title="Không tải được danh sách bảng giá">{priceListErrorMessage(state.error)}</Alert>}
         {state.kind === 'ok' && <>
-          <div className="record-preview-layout"><div className={readOnly ? 'price-list-results price-list-results--read-only' : 'price-list-results'}>
-            {(groupBy === 'none' || !pageRows.length ? [{ key: '', items: pageRows }]
-              : groupRecords(pageRows, row => groupBy === 'customer' ? row.customerName : row.contractCode)).map(group => {
-              const table = <DataTable columns={columns} rows={group.items}
+          <div className={readOnly ? 'price-list-results price-list-results--read-only' : 'price-list-results'}>
+            <DataTable columns={columns} rows={pageRows}
               rowKey={row => row.code} paginate={false} sort={sort} onSort={next => { setSort(next); setPage(1); }}
-              sortableKeys={columns.map(column => column.key)} onRowClick={row => setSelectedCode(row.code)}
-              rowClassName={row => row.code === selected?.code ? 'record-row--selected' : undefined}
+              sortableKeys={columns.map(column => column.key)} onRowClick={row => navigate(ROUTES.priceListDetail(row.code))}
               emptyText={state.items.length ? "Không có bảng giá phù hợp bộ lọc." : "Chưa có bảng giá."} />
-              return group.key ? <details key={group.key} className="record-group" open><summary>{group.key}<small>{group.items.length} bảng trên trang</small></summary>{table}</details>
-                : <div key={group.key}>{table}</div>;
-            })}
-          </div>{selected && <QuickPreview title="Xem nhanh bảng giá" name={selected.customerName} code={selected.code}
-            to={ROUTES.priceListDetail(selected.code)} onClose={() => setSelectedCode(undefined)}
-            fields={[['Hợp đồng', selected.contractCode], ['Phiên bản', selected.versionNo], ['Bắt đầu', formatDate(selected.effectiveFrom)],
-              ['Kết thúc', formatDate(selected.effectiveTo)], ['Trạng thái', statusLabel(selected.status)]]} />}</div>
-          {sorted.length > 0 && <Pagination page={page} size={LIST_PAGE_SIZE} total={sorted.length} arrows unit="bảng giá" onPageChange={setPage} />}
+          </div>
         </>}
-      </section>
+      </FilterResults>
+      {state.kind === 'ok' && sorted.length > 0 && <Pagination page={page} size={LIST_PAGE_SIZE} total={sorted.length} arrows unit="bảng giá" onPageChange={setPage} />}
     </>
   );
 }

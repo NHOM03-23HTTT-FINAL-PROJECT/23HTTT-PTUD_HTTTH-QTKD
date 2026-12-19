@@ -1,4 +1,5 @@
 import { ContractManagementCard } from '../components/ContractManagementCard';
+import { Chip, ChipList } from '@/components/chip/Chip';
 import { ContractSidebar } from '../components/ContractRelatedRecords';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
@@ -131,7 +132,7 @@ export function AppendixDetailPage() {
         </dl></ContractSection>
         <hr className="contract-divider" />
         <ContractSection step={3} title="Loại điều chỉnh" summary={appendix.adjustmentTypes.map(type => ADJUSTMENT_LABELS[type]).join(' · ')}>
-          <div className="appendix-detail__tags">{appendix.adjustmentTypes.map(type => <StatusBadge key={type} label={ADJUSTMENT_LABELS[type]} tone="info" />)}</div>
+          <ChipList>{appendix.adjustmentTypes.map(type => <Chip key={type} label={ADJUSTMENT_LABELS[type]} />)}</ChipList>
         </ContractSection>
         <hr className="contract-divider" />
         <ContractSection step={4} title="Nội dung điều chỉnh" summary={appendix.adjustmentTypes.map(type => ADJUSTMENT_LABELS[type]).join(' · ')}

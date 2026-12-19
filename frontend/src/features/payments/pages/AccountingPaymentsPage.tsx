@@ -31,7 +31,7 @@ export function AccountingPaymentsPage() {
         {can('payments.create') && <ButtonLink to={ROUTES.paymentCreate}><Icon name="file-plus" size={16} /> Lập bảng</ButtonLink>}
       </div>
     </header>
-    <section className="finance-list accounting-payments">
+    <div className="accounting-payments">
       <div className="profile-tabs" role="group" aria-label="Nghiệp vụ thanh toán">
         {views.map(view => <button key={view.id} type="button" aria-pressed={active === view.id}
           className={active === view.id ? 'profile-tabs__tab profile-tabs__tab--active' : 'profile-tabs__tab'}
@@ -40,7 +40,7 @@ export function AccountingPaymentsPage() {
       {active === 'approval' ? <PaymentApprovalInboxPage key={refresh} embedded />
         : active === 'cancel' ? <PaymentCancellationListPage key={refresh} embedded />
           : <PaymentListPage key={refresh} embedded />}
-    </section>
+    </div>
   </div>;
 }
 

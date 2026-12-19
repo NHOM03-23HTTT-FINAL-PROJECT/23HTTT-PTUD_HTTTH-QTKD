@@ -40,7 +40,7 @@ export function OutputPreparation() {
 
   return <div className="out-page out-preparation">
     <OutputHeader title="Chuẩn bị khóa kỳ" trail="Chuẩn bị khóa kỳ"
-      subtitle="Đối chiếu sản lượng và kiểm tra điều kiện trình theo từng hợp đồng."
+
       actions={<>
         <Button variant="ghost" onClick={query.retry} disabled={query.pending}><Icon name="refresh" size={16} /> Làm mới</Button>
         {canSubmit && <Button onClick={() => setLockDialog({ open: true })}>Yêu cầu khóa kỳ</Button>}

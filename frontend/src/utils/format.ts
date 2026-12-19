@@ -28,12 +28,6 @@ export function formatAuditDateTime(value: string | number | Date): string {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
 }
 
-/** Định dạng "08:02 · 28/10/2026" (menu tài khoản). */
-export function formatTimeDate(value: string | number | Date): string {
-  const p = parts(value);
-  return `${p.hour}:${p.minute} · ${p.day}/${p.month}/${p.year}`;
-}
-
 /** Định dạng đếm ngược "mm:ss". */
 export function formatCountdown(ms: number): string {
   const totalSeconds = Math.max(0, Math.ceil(ms / 1000));

@@ -1,13 +1,13 @@
 import { PAYMENT_STATUS } from '../utils/paymentFormat';
-import { CheckboxFilter, ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
-import { groupRecords, QuickPreview, StatisticTabs } from '@/components/data-table/RecordViews';
-import { useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { CheckboxFilter, ListFilters, FilterResults } from '@/components/data-table/ListFilters';
+import { StatisticTabs } from '@/components/data-table/RecordViews';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Pagination } from '@/components/data-table/Pagination';
-import { Alert } from '@/components/feedback/Alert';
+import { InlineLoadError } from '@/components/feedback/InlineLoadError';
 import { Icon } from '@/components/icon/Icon';
 import { ROUTES } from '@/constants/routes';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
@@ -25,11 +25,13 @@ export function PaymentListPage({ embedded = false }: { embedded?: boolean }) {
   const { can } = useAuth();
   const [params, setParams] = useSearchParams();
   const tab = (TABS.find(([key]) => key === params.get('tab'))?.[0] ?? 'all') as PaymentTab;
-  const page = Number(params.get('page')) || 1;
+  const rawPage = Number(params.get('page'));
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage <= 100000 ? rawPage : 1;
   const pageSize = 10;
-  const [draft, setDraft] = useState(params.get('search') ?? '');
-  const [selectedCode, setSelectedCode] = useState<string>();
-  const [groupBy, setGroupBy] = useState<'none' | 'period' | 'customer' | 'contract'>('none');
+  const searchTerm = params.get('search') ?? '';
+  const [draft, setDraft] = useState(searchTerm);
+  useEffect(() => { setDraft(searchTerm); }, [searchTerm]);
+  const navigate = useNavigate();
   const query = new URLSearchParams({ tab, page: String(page), pageSize: String(pageSize) });
   if (params.get('search')) query.set('search', params.get('search')!);
   const period = params.get('period') ?? '';
@@ -40,8 +42,7 @@ export function PaymentListPage({ embedded = false }: { embedded?: boolean }) {
   const descending = params.get('descending') === 'true';
   if (sort) { query.set('sort', sort); query.set('descending', String(descending)); }
   const request = useOutputRequest((signal) => paymentsApi.list(query, signal), query.toString());
-  const data = request.result ?? request.previousResult;
-  const selected = data?.items.find(row => row.code === selectedCode);
+  const data = request.result;
 
   function update(changes: Record<string, string>) {
     const next = new URLSearchParams(params);
@@ -96,7 +97,7 @@ export function PaymentListPage({ embedded = false }: { embedded?: boolean }) {
             onChange={(event) => setDraft(event.target.value)} />
         </label>
       }>
-        <label className="finance-period-filter">Kỳ tính phí <input type="month" aria-label="Kỳ tính phí" value={period}
+        <label className="list-date">Kỳ tính phí <input type="month" aria-label="Kỳ tính phí" value={period}
           onChange={event => update({ period: event.target.value })} /></label>
         <CheckboxFilter label="Trạng thái" value={statuses} options={Object.entries(PAYMENT_STATUS).map(([value, status]) => ({ value, label: status.label }))}
           onChange={values => {
@@ -106,40 +107,26 @@ export function PaymentListPage({ embedded = false }: { embedded?: boolean }) {
             values.forEach(value => next.append("statuses", value));
             setParams(next);
           }} />
-        <SingleChoiceFilter label="Nhóm theo" value={groupBy} onChange={setGroupBy} options={[
-          { value: 'none', label: 'Dạng bảng' }, { value: 'period', label: 'Nhóm theo kỳ' },
-          { value: 'customer', label: 'Nhóm theo khách hàng' }, { value: 'contract', label: 'Nhóm theo hợp đồng' },
-        ]} />
       </ListFilters>
 
-      {request.error && (
-        <Alert tone="danger" title="Không tải được danh sách" action={<Button variant="secondary" onClick={request.retry}>Thử lại</Button>}>
-          {request.error}
-        </Alert>
-      )}
-
-      <div className="record-preview-layout"><section className="finance-list" aria-busy={request.pending}>
-        {embedded && !request.pending && <h2 className="accounting-payments__count">{data?.total ?? 0} bảng thanh toán</h2>}
-        {groupBy !== 'none' && !!data?.items.length && <p>Nhóm và tổng tiền trên trang này</p>}
-        {(groupBy === 'none' || !data?.items.length ? [{ key: '', items: data?.items ?? [] }]
-          : groupRecords(data.items, row => groupBy === 'period' ? formatPeriod(row.billingPeriod)
-            : groupBy === 'customer' ? row.customerName : row.contractCode)).map(group => {
-          const table = <DataTable paginate={false} columns={columns} rows={group.items} rowKey={row => row.id}
-            onRowClick={row => setSelectedCode(row.code)} rowClassName={row => row.code === selected?.code ? 'record-row--selected' : undefined}
+      <FilterResults busy={request.pending} total={data?.total} onClearAll={() => { setDraft(''); setParams(new URLSearchParams(tab === 'all' ? {} : { tab })); }} chips={[
+        ...(params.get('search') ? [{ key: 'search', label: `Từ khóa: "${params.get('search')}"`, clear: () => { setDraft(''); update({ search: '' }); } }] : []),
+        ...(period ? [{ key: 'period', label: `Kỳ tính phí: ${formatPeriod(period)}`, clear: () => update({ period: '' }) }] : []),
+        ...statuses.map(value => ({ key: `status:${value}`, label: `Trạng thái: ${PAYMENT_STATUS[value as keyof typeof PAYMENT_STATUS]?.label ?? value}`, clear: () => {
+          const next = new URLSearchParams(params); next.delete('statuses'); next.delete('page');
+          statuses.filter(item => item !== value).forEach(item => next.append('statuses', item)); setParams(next);
+        } })),
+      ]}>
+        {request.error && <InlineLoadError message={request.error} onRetry={request.retry} />}
+        {request.pending && <p role="status" className="pay-empty">Đang tải dữ liệu…</p>}
+        {data && <DataTable paginate={false} columns={columns} rows={data.items} rowKey={row => row.id}
+            onRowClick={row => navigate(ROUTES.paymentDetail(row.code))}
             sortableKeys={columns.map(column => column.key)} sort={sort ? { key: sort, descending } : undefined}
             onSort={next => update({ sort: next.key, descending: String(next.descending) })}
-            emptyText={request.pending ? 'Đang tải dữ liệu…' : 'Chưa có bảng thanh toán phù hợp.'} />;
-          return group.key ? <details key={group.key} className="record-group" open>
-            <summary>{group.key}<small>{group.items.length} bảng · {formatMoney(group.items.reduce((sum, row) => sum + row.totalAmount, 0))}</small></summary>
-            {table}
-          </details> : <div key={group.key}>{table}</div>;
-        })}
-        {data && data.total > 0 && <Pagination page={page} total={data.total} size={pageSize} arrows unit="bảng thanh toán" disabled={request.pending}
-          onPageChange={next => update({ page: String(next) })} />}
-      </section>{selected && <QuickPreview title="Xem nhanh bảng thanh toán" name={selected.customerName} code={selected.code}
-        to={ROUTES.paymentDetail(selected.code)} onClose={() => setSelectedCode(undefined)}
-        fields={[['Hợp đồng', selected.contractCode], ['Kỳ tính phí', formatPeriod(selected.billingPeriod)],
-          ['Tổng tiền', formatMoney(selected.totalAmount)], ['Trạng thái', <PaymentStatusBadge status={selected.status} />]]} />}</div>
+            emptyText="Chưa có bảng thanh toán phù hợp." />}
+      </FilterResults>
+      {data && data.total > 0 && <Pagination page={data.page} total={data.total} size={data.pageSize} arrows unit="bảng thanh toán"
+        onPageChange={next => update({ page: String(next) })} />}
     </div>
   );
 }

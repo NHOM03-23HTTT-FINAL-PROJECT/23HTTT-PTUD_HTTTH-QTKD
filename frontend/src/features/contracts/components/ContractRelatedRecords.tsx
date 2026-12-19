@@ -30,7 +30,7 @@ type RecordPage = { rows: RecordRow[]; total: number };
 type LoadRecords = (page: number, signal: AbortSignal) => Promise<RecordPage>;
 type Group = { title: string; addLabel: string; addTo?: string; add?: () => void; refresh?: number; load: LoadRecords };
 // The output list endpoint uses a fixed page size of 20.
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 20;
 
 function RelationshipCard({ code, group, onNavigate }: { code: string; group: Group; onNavigate?: (path: string) => void }) {
   const [open, setOpen] = useState(false);

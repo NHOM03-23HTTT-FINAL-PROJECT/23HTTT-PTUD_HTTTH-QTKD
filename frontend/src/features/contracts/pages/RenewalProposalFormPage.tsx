@@ -142,7 +142,6 @@ export function RenewalProposalFormPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>{context.proposal ? `Sửa đề xuất gia hạn ${context.proposal.code}` : 'Đề xuất gia hạn hợp đồng'}</h1>
-          <p>Đề xuất được Trưởng phòng Kinh doanh quyết định trước khi lập phụ lục gia hạn. Hợp đồng gốc giữ nguyên ngày kết thúc.</p>
         </div>
       </div>
       {context.proposal?.status === 'AwaitingPayment' && (

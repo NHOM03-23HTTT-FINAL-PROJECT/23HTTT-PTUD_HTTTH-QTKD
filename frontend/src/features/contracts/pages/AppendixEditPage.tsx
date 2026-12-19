@@ -125,7 +125,7 @@ function EditForm({ initial, options, reload }: { initial: AppendixDetail; optio
   }
   return <>
     <nav className="breadcrumb" aria-label="Đường dẫn" onClick={guardLink}><Link to={ROUTES.contracts}>Hợp đồng</Link><span className="breadcrumb__separator">/</span><Link to={ROUTES.contractDetail(record.parent.code)}>{record.parent.code}</Link><span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">Chỉnh sửa {record.code}</span></nav>
-    <div className="page-header"><div className="page-header__title"><h1>Chỉnh sửa phụ lục <StatusBadge {...badge} /></h1><p>{record.code} · Phiên bản {record.version} · Trường có dấu * là bắt buộc. Mã, loại hồ sơ, người phụ trách, trạng thái và hợp đồng gốc chỉ đọc.</p></div></div>
+    <div className="page-header"><div className="page-header__title"><h1>Chỉnh sửa phụ lục <StatusBadge {...badge} /></h1></div></div>
     <DraftBanner draft={autosave} disabled={saving} staleSummary={autosave.stale && ((Object.keys(FIELD_LABELS) as (keyof AppendixDraft)[])
       .filter(key => JSON.stringify(autosave.stale!.values[key]) !== JSON.stringify(original.current[key]))
       .map(key => `${FIELD_LABELS[key]}: ${present(autosave.stale!.values[key], key)}`).join(' · ') || 'không có thay đổi.')} />

@@ -96,7 +96,6 @@ export function SalesStaffWorkspace({ user, forbidden }: { user: CurrentUser; fo
   return <div className="sales-overview">
     <header className="page-header">
       <div className="page-header__title"><h1>Tổng quan kinh doanh</h1>
-        {data && <p>{new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(data.generatedAt))}</p>}
       </div>
     </header>
     <WorkspaceNotices forbidden={forbidden} state={state} onRetry={reload} />

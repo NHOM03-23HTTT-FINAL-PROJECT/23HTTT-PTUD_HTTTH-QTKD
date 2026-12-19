@@ -7,7 +7,7 @@ import { operationsDashboardApi, type OperationsStaffDashboard } from '../api/op
 import type { OperationsStaffDashboardData, StatItem } from '../types/dashboard';
 import { AreaTreeCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
 import { AREA_COLUMNS } from './OperationsWorkspaces';
-import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData } from './WorkQueue';
 
 type OutputRow = OperationsStaffDashboard['outputs'][number];
 
@@ -61,10 +61,6 @@ export function OperationsStaffWorkspace({ user, forbidden, areas, areasError, o
     <>
       <DashboardHeader
         name={user.fullName}
-        greeting={data
-          ? `Bạn có ${data.tasks.length} việc chờ xử lý tại các khu vực được phân công; việc đến theo phân công khu vực.`
-          : 'Theo dõi khu vực được phân công và mở nhanh đúng việc cần làm.'}
-        meta={workspaceMeta(user)}
         customActions={
           <>
             <ButtonLink to={ROUTES.outputs} variant="secondary">Sản lượng theo khu vực</ButtonLink>

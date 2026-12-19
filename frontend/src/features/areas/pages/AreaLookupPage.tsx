@@ -1,10 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Chip } from '@/components/chip/Chip';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
 import { sessionStore } from '@/lib/auth/session';
 import { Button, ButtonLink } from '@/components/button/Button';
-import { Pagination } from '@/components/data-table/Pagination';
+import { OPERATIONS_LOOKUP_PAGE_SIZE, Pagination } from '@/components/data-table/Pagination';
 import { SingleChoiceFilter } from '@/components/data-table/ListFilters';
 import { Alert } from '@/components/feedback/Alert';
 import { Icon } from '@/components/icon/Icon';
@@ -14,7 +15,6 @@ import { areasApi } from '../api/areasApi';
 import { areaImportApi, type AreaImportCheck, type AreaImportResult } from '../api/areaImportApi';
 import { AreaImportDialog } from '../components/AreaImportDialog';
 import {
-  AREA_PAGE_SIZE,
   AreaSearchError,
   type Area,
   type AreaListItem,
@@ -149,6 +149,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
   const view: ViewMode = searchParams.get('view') === 'tree' ? 'tree' : searchParams.get('view') === 'table' ? 'table' : text.defaultView;
   const queryKey = `${searchParams.toString()}|${view}`;
   const canCreate = can('areas.create');
+  const pageSize = user?.departmentInfo.workspace === 'khai-thac' ? OPERATIONS_LOOKUP_PAGE_SIZE : undefined;
   const managerAction = variant === 'change-parent' ? 'parent' : variant === 'assign-staff' ? 'staff' : null;
   const detailTarget = (code: string) => `${ROUTES.areaDetail(code)}${managerAction ? `?action=${managerAction}` : ''}`;
 
@@ -200,7 +201,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
     const id = ++requestId.current;
     setState({ kind: 'loading' });
     areasApi
-      .search({ ...query, userId: user.id, signedInAt: user.signedInAt, all: view === 'tree', retry: retryCount > 0 })
+      .search({ ...query, userId: user.id, signedInAt: user.signedInAt, pageSize, all: view === 'tree', retry: retryCount > 0 })
       .then((result) => {
         if (id !== requestId.current) return;
         const loaded = { view, result };
@@ -214,7 +215,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
         else setState({ kind: 'error' });
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryKey, retryCount, user?.id]);
+  }, [queryKey, retryCount, user?.id, pageSize]);
 
   function update(patch: Partial<AreaSearchQuery>, nextView: ViewMode = view) {
     const next = { ...query, ...patch };
@@ -240,16 +241,6 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
     || !!query.customer || !!query.contract;
   const loaded = state.kind === 'ok' ? state : state.kind === 'loading' ? lastResult.current : null;
   const shown = loaded?.view === view ? loaded.result : null;
-  const subtitle =
-    variant === 'change-parent'
-      ? 'Tìm và chọn khu vực cần điều chỉnh phân cấp. Hệ thống sẽ mở trực tiếp thao tác đổi khu vực cha.'
-      : variant === 'assign-staff'
-        ? 'Tìm và chọn khu vực đang hoạt động để mở trực tiếp thao tác phân công nhân sự phụ trách.'
-        : variant === 'list'
-      ? 'Danh mục mặt bằng, bến bãi do Phòng Khai thác quản lý. Chọn một dòng để xem chi tiết (UC-ARE-13).'
-      : canCreate
-        ? 'Tìm theo mã hoặc tên (không phân biệt hoa/thường, có dấu hoặc không dấu). Chọn một dòng để xem chi tiết (UC-ARE-13).'
-        : 'Chế độ chỉ xem – dùng để chọn khu vực khi lập hợp đồng, bảng giá. Chọn một dòng để xem chi tiết (UC-ARE-13).';
   const parentLabel = parentOptions.find((a) => a.code === query.parentCode);
 
   return (
@@ -265,7 +256,6 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
       <div className="page-header">
         <div className="page-header__title">
           <h1>{text.title}</h1>
-          {managerAction && <p>{subtitle}</p>}
         </div>
         <div className="page-header__actions">
           {canCreate && !managerAction && <Button variant="secondary" onClick={() => setImporting(true)}>Nhập từ tập tin</Button>}
@@ -478,7 +468,7 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
         <Pagination
           page={shown.page}
           total={shown.total}
-          size={AREA_PAGE_SIZE}
+          size={shown.size}
           arrows
           unit="khu vực"
           disabled={state.kind === 'loading'}
@@ -488,19 +478,6 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
         </section>
       )}
     </>
-  );
-}
-
-function Chip({ label, onRemove }: { label: string; onRemove?: () => void }) {
-  return (
-    <span className="area-chip">
-      {label}
-      {onRemove && (
-        <button type="button" aria-label={`Bỏ điều kiện ${label}`} onClick={onRemove}>
-          <Icon name="x" size={14} />
-        </button>
-      )}
-    </span>
   );
 }
 

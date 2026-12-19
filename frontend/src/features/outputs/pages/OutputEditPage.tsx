@@ -129,7 +129,7 @@ function Adjustment({ current, refresh, special }: { current: OutputLine; refres
     </S3Card>
   </>}</SpecialOutputFrame>;
   return <>
-    <OutputHeader title="Điều chỉnh sản lượng" subtitle={`${current.code} · ${current.contractCode} · Kỳ ${formatPeriod(current.billingPeriod)}`}
+    <OutputHeader title="Điều chỉnh sản lượng"
       actions={<><DraftNote draft={draft} /><ButtonLink to={ROUTES.outputDetail(current.id)} variant="secondary">Hủy</ButtonLink>
         <Button type="submit" form="out-adjust" disabled={busy || stale || !input.ready}>Rà soát điều chỉnh</Button></>} />
     <DraftBanner draft={draft} disabled={busy} staleSummary={draft.stale && [
@@ -194,7 +194,7 @@ function SpecialOutputFrame({ current, children }: {
   }, current.id);
   const title = `${current.contractCode} · Kỳ ${formatPeriod(current.billingPeriod)}`;
   return <>
-    <OutputHeader title={title} subtitle={current.customer} trail={`Kỳ sản lượng / ${title}`}
+    <OutputHeader title={title} trail={`Kỳ sản lượng / ${title}`}
       badge={<StatusBadge tone="warning" label="Đang mở khóa đặc biệt" />}
       actions={<ButtonLink to={ROUTES.outputPeriod(current.periodId)} variant="secondary">Về kỳ sản lượng</ButtonLink>} />
     {current.inUnlockScope === false ? <Alert tone="danger" title={outputMessage('OUTPUT_UNLOCK_OUTSIDE_SCOPE')} />

@@ -437,7 +437,7 @@ export class AreaOperationError extends Error {
 
 export type AreaStatusFilter = AreaStatus | 'all';
 
-export const AREA_PAGE_SIZE = 10;
+export const AREA_PAGE_SIZE = 20;
 
 export type AreaStaffingFilter = 'unassigned' | 'expiring' | '';
 
@@ -462,6 +462,7 @@ export type AreaSearchQuery = {
 export type AreaSearchRequest = AreaSearchQuery & {
   userId: string;
   signedInAt: string;
+  pageSize?: number;
   /** Sơ đồ cây cần toàn bộ kết quả (không phân trang). */
   all?: boolean;
   /** Người dùng chọn "Tải lại trang" sau lỗi (12.5). */

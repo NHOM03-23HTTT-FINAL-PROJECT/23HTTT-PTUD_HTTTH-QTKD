@@ -9,7 +9,6 @@
 @import '../styles/areas-operations.css';
 
 .app-shell__workspace.area-workspace {
-  --bg-workspace: #f5f5f5;
   --font-sans: Roboto, system-ui, sans-serif;
   gap: 16px;
   font-family: var(--font-sans);
@@ -119,12 +118,12 @@
 }
 
 .area-lookup-toolbar .list-filter { flex: 0 0 106px; }
-.area-lookup-toolbar .list-filter > summary { justify-content: space-between; min-height: 40px; font-size: 13px; }
+.area-lookup-toolbar .list-filter > summary { justify-content: space-between; min-height: 36px; font-size: 13px; }
 .area-lookup-toolbar .area-filters__search { flex: 1 0 180px; }
 .area-lookup-toolbar .area-filters__select { flex: 0 0 clamp(106px, 12vw, 158px); }
 .area-lookup-toolbar .area-filters__select select { padding-inline: 10px 24px; }
 .area-lookup-toolbar .area-filters__select .icon { right: 5px; transform: scale(.75); }
-.area-lookup-toolbar .btn { height: 40px; }
+.area-lookup-toolbar .btn { height: 36px; }
 .area-advanced-toggle[aria-expanded='true'] .icon:last-child { transform: rotate(180deg); }
 .area-advanced-filters { padding-top: 14px; border-top: 1px solid var(--border-default); }
 .area-lookup-surface .area-results__header { flex-wrap: wrap; padding: 0 0 14px; }

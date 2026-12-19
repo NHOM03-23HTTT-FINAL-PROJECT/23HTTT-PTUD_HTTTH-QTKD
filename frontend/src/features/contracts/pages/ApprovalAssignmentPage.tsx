@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { FilterResults } from '@/components/data-table/ListFilters';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Alert } from '@/components/feedback/Alert';
+import { InlineLoadError } from '@/components/feedback/InlineLoadError';
 import { Dialog } from '@/components/feedback/Dialog';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
@@ -54,6 +56,7 @@ type Target = { document: ReviewDocument; step: ReviewStep };
  * trưởng BGĐ → Phê duyệt. Chỉ phân công khi đến lượt; người được giao không thay đổi.
  */
 export function ApprovalAssignmentPage() {
+  const { user } = useAuth();
   const [items, setItems] = useState<AssignmentItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -84,7 +87,7 @@ export function ApprovalAssignmentPage() {
   const selected = items?.find(item => item.document.id === selectedId);
   const columns: Column<AssignmentItem>[] = [
     { key: 'code', header: 'Mã hồ sơ', width: 144, render: ({ document }) =>
-      <Link className="contract-list__code" to={{ search: new URLSearchParams({ 'ho-so': document.id }).toString() }}>{document.code || document.id}</Link> },
+      <Link className="contract-list__code" to={ROUTES.approvalAssignment(document.id)}>{document.code || document.id}</Link> },
     {
       key: 'contract', header: 'Hồ sơ',
       render: ({ document }) => document.title,
@@ -116,7 +119,6 @@ export function ApprovalAssignmentPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Phân công người duyệt</h1>
-          <p>Hồ sơ đang chờ bộ phận bạn phân công người duyệt.</p>
         </div>
       </div>
       {notice && <Alert tone="success" title="Đã phân công">{notice}</Alert>}
@@ -138,16 +140,14 @@ export function ApprovalAssignmentPage() {
             {canAssign(selected.document, step) && <Button onClick={() => { setNotice(null); setTarget({ document: selected.document, step }); }}>Phân công</Button>}
           </li>)}</ul>
         </div>}
-      </section> : <section className="contract-results">
-        <div className="contract-results__header">
-          <h2>{items ? `${rows.length} hồ sơ` : 'Đang tải…'}</h2>
-        </div>
-        {loadError && <div className="contract-results__message"><Alert tone="danger" title={loadError} action={<button type="button" className="alert__link" onClick={() => setRetry((n) => n + 1)}>Tải lại</button>}>Chỉ trưởng bộ phận phụ trách bước duyệt mới thấy hồ sơ tại đây.</Alert></div>}
+      </section> : <FilterResults busy={!items && !loadError} total={items && !loadError ? rows.length : undefined}>
+        {loadError && <div className="contract-results__message"><InlineLoadError message={loadError} onRetry={refresh} /></div>}
         {items && !loadError && rows.length === 0 && (
-          <div className="contract-results__message"><Alert tone="info" title="Không có hồ sơ cần phân công">Hồ sơ chưa đến lượt, đã có người được giao hoặc lượt duyệt đã kết thúc.</Alert></div>
+          <p className="contract-results__message">Không có hồ sơ cần phân công.</p>
         )}
-        {items && !loadError && rows.length > 0 && <DataTable openRowLink columns={columns} rows={rows} rowKey={(item) => item.document.id} />}
-      </section>}
+        {items && !loadError && rows.length > 0 && <DataTable openRowLink pageSize={user?.departmentInfo.workspace === 'phap-che' ? 10 : undefined}
+          paginationUnit="hồ sơ" columns={columns} rows={rows} rowKey={(item) => item.document.id} />}
+      </FilterResults>}
 
       {target && (
         <AssignDialog

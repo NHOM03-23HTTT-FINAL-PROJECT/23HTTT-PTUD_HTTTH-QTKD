@@ -1,5 +1,5 @@
 import type { IconName } from '@/components/icon/Icon';
-import type { Permission, WorkspaceKey } from './roles';
+import type { Permission, RoleCode, WorkspaceKey } from './roles';
 import { describeRecord, ROUTES } from './routes';
 
 export type NavItem = {
@@ -7,6 +7,8 @@ export type NavItem = {
   path: string;
   icon: IconName;
   permission?: Permission;
+  requires?: Permission;
+  roles?: readonly RoleCode[];
   badge?: number;
   approvalStep?: 'sales' | 'legal' | 'board';
   /** UC/module sẽ triển khai màn hình này; hiển thị trên trang giữ chỗ. */
@@ -15,23 +17,8 @@ export type NavItem = {
 
 export type NavGroup = {
   title: string;
+  icon?: IconName;
   items: NavItem[];
-};
-
-const TRACK_PROGRESS: NavItem = {
-  label: 'Tiến độ phê duyệt',
-  path: '/phe-duyet/tien-do',
-  icon: 'clock',
-  permission: 'approvals.track',
-  module: 'Phê duyệt (APR)',
-};
-
-const APPROVAL_HISTORY: NavItem = {
-  label: 'Lịch sử duyệt',
-  path: '/phe-duyet/lich-su',
-  icon: 'history',
-  permission: 'approvals.track',
-  module: 'Phê duyệt (APR)',
 };
 
 /** SYS-CTR-10 · Trưởng bộ phận phân công người duyệt cho bước của bộ phận mình. */
@@ -65,159 +52,131 @@ const OUTPUT_LIST: NavItem = {
 };
 
 const PRICE_LOOKUP: NavItem = {
-  label: 'Tra cứu bảng giá', path: ROUTES.priceLookup, icon: 'search',
+  label: 'Bảng giá', path: ROUTES.priceLookup, icon: 'list',
   permission: 'prices.view', module: 'Bảng giá (PRC)',
 };
 
 const PAYMENT_LOOKUP: NavItem = {
-  label: 'Tra cứu bảng thanh toán', path: ROUTES.paymentLookup, icon: 'search',
+  label: 'Bảng thanh toán', path: ROUTES.paymentLookup, icon: 'file',
   permission: 'payments.view', module: 'Thanh toán (PAY)',
 };
 
+export const APPROVAL_CENTER: NavItem = {
+  label: 'Trung tâm phê duyệt', path: ROUTES.approvalCenter, icon: 'inbox',
+  permission: 'approvals.approve', module: 'Phê duyệt (APR)',
+};
+
 export const COORDINATION_INBOX: NavItem = {
-  label: 'Yêu cầu phối hợp', path: ROUTES.coordinationInbox, icon: 'users',
+  label: 'Yêu cầu phối hợp', path: ROUTES.coordinationInbox, icon: 'inbox',
   module: 'Phối hợp phòng ban',
 };
 
-/** Sidebar theo vai trò, lấy theo các màn 05.x trên page Dùng chung (CHUNG). */
+const CONTRACTS_ONLY: NavItem = { ...CONTRACT_LIST, label: 'Danh sách hợp đồng', path: ROUTES.contracts + '?document=contract' };
+const APPENDICES: NavItem = { ...CONTRACT_LIST, label: 'Phụ lục', path: ROUTES.contracts + '?document=appendix' };
+const PAYMENT_LIST: NavItem = { ...PAYMENT_LOOKUP, label: 'Danh sách', path: ROUTES.payments };
+const PAYMENT_ASSIGNMENTS: NavItem = {
+  ...PAYMENT_LOOKUP, label: 'Chờ phân công', path: ROUTES.paymentAssignments,
+  requires: 'approvals.assign', roles: ['TP_KTOAN', 'TGD'],
+};
+
+function exitLinks(path: string, permission: Permission, roles?: readonly RoleCode[]): NavItem[] {
+  return [
+    { label: 'Yêu cầu hủy ngang', kind: 'cancellation' },
+    { label: 'Yêu cầu chấm dứt', kind: 'termination' },
+  ].map(({ label, kind }) => ({
+    ...CONTRACT_LIST, label, permission, roles, path: path + (path.includes('?') ? '&' : '?') + 'loai=' + kind,
+  }));
+}
+
+function centerLink(label: string, group: string, requires?: Permission): NavItem {
+  return { ...APPROVAL_CENTER, label, path: ROUTES.approvalCenter + '?nhom=' + group, requires };
+}
+
 export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
   'kinh-doanh': [
-    {
-      title: 'KHÁCH HÀNG',
-      items: [
-        { label: 'Khách hàng', path: '/khach-hang', icon: 'users', permission: 'customers.view', module: 'Khách hàng (CUS)' },
-      ],
-    },
-    {
-      title: 'HỢP ĐỒNG',
-      items: [
-        CONTRACT_LIST,
-        { label: 'Chờ tôi duyệt', path: '/phe-duyet/cho-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'sales', module: 'Phê duyệt (APR)' },
-      ],
-    },
-    {
-      title: 'BẢNG GIÁ',
-      items: [
-        PRICE_LOOKUP,
-      ],
-    },
-    { title: 'THANH TOÁN', items: [PAYMENT_LOOKUP] },
-    { title: 'PHÊ DUYỆT', items: [APPROVAL_ASSIGNMENTS, TRACK_PROGRESS, APPROVAL_HISTORY] },
-    { title: 'KHU VỰC', items: [AREA_LOOKUP] },
+    { title: 'Khách hàng', icon: 'users', items: [
+      { label: 'Danh sách khách hàng', path: '/khach-hang', icon: 'users', permission: 'customers.view', module: 'Khách hàng (CUS)' },
+    ] },
+    { title: 'Hợp đồng', icon: 'file', items: [
+      CONTRACTS_ONLY, APPENDICES,
+      { label: 'Duyệt hồ sơ', path: ROUTES.approvalSales, icon: 'inbox', permission: 'approvals.approve', approvalStep: 'sales', module: 'Phê duyệt (APR)' },
+      APPROVAL_ASSIGNMENTS,
+      ...exitLinks(ROUTES.contractExits, 'contracts.create', ['NV_KD']),
+    ] },
+    { title: 'Bảng giá', icon: 'list', items: [
+      { ...PRICE_LOOKUP, label: 'Tra cứu bảng giá' },
+      { ...PRICE_LOOKUP, label: 'Bảng giá cần xử lý', path: ROUTES.priceLists + '?trang-thai=cho-toi-xu-ly', permission: 'contracts.view' },
+    ] },
+    { title: 'Bảng thanh toán', icon: 'file', items: [{ ...PAYMENT_LOOKUP, label: 'Tra cứu bảng thanh toán' }] },
+    { title: 'Tra cứu', items: [AREA_LOOKUP] },
   ],
   'khai-thac': [
-    { title: 'HỢP ĐỒNG', items: [{ label: 'Xác nhận sản lượng và chi phí', path: ROUTES.contractExits, icon: 'inbox', permission: 'outputs.view', module: 'Hợp đồng (CTR)' }] },
-    {
-      title: 'KHU VỰC',
-      items: [
-        { ...AREA_LOOKUP, icon: 'search' },
-        { label: 'Sơ đồ phân cấp', path: '/khu-vuc/so-do', icon: 'layers', permission: 'areas.view', module: 'Khu vực (ARE)' },
-        { label: 'Tạo khu vực', path: '/khu-vuc/tao-moi', icon: 'map-pin', permission: 'areas.create', module: 'Khu vực (ARE)' },
-      ],
-    },
-    {
-      title: 'QUẢN LÝ KHU VỰC',
-      items: [
-        { label: 'Đổi khu vực cha', path: '/khu-vuc/doi-khu-vuc-cha', icon: 'edit', permission: 'areas.manage', module: 'Khu vực (ARE)' },
-        { label: 'Phân công nhân sự', path: '/khu-vuc/phan-cong-nhan-su', icon: 'users', permission: 'areas.manage', module: 'Khu vực (ARE)' },
-      ],
-    },
-    {
-      title: 'SẢN LƯỢNG',
-      items: [
-        OUTPUT_LIST,
-        { ...OUTPUT_LIST, label: 'Ghi nhận sản lượng', path: ROUTES.outputCreate, icon: 'file-plus', permission: 'outputs.create' },
-        { ...OUTPUT_LIST, label: 'Tiếp nhận dữ liệu khu vực', path: ROUTES.outputSources, icon: 'inbox', permission: 'outputs.create' },
-        { ...OUTPUT_LIST, label: 'Chuẩn bị khóa kỳ', path: ROUTES.outputPeriods, icon: 'lock', permission: 'outputs.submit' },
-        { ...OUTPUT_LIST, label: 'Kỳ chờ xem xét', path: ROUTES.outputReviewQueue, icon: 'inbox', permission: 'outputs.lock' },
-        { ...OUTPUT_LIST, label: 'Chờ xác nhận sản lượng', path: ROUTES.volumeQueue, icon: 'inbox', permission: 'payments.confirm-volume' },
-      ],
-    },
-    { title: 'THANH TOÁN', items: [PAYMENT_LOOKUP] },
+    { title: 'Hợp đồng', icon: 'file', items: exitLinks(ROUTES.contractExits, 'outputs.view') },
+    { title: 'Sản lượng', icon: 'list', items: [
+      { ...OUTPUT_LIST, label: 'Rà soát kỳ sản lượng', path: ROUTES.outputReviewQueue, icon: 'lock', permission: 'outputs.lock' },
+      { ...OUTPUT_LIST, label: 'Xác nhận sản lượng', path: ROUTES.volumeQueue, icon: 'check', permission: 'payments.confirm-volume' },
+      { ...OUTPUT_LIST, label: 'Tra cứu sản lượng' },
+    ] },
+    { title: 'Bảng thanh toán', icon: 'file', items: [{ ...PAYMENT_LOOKUP, label: 'Tra cứu bảng thanh toán' }] },
+    { title: 'Tra cứu', items: [AREA_LOOKUP] },
   ],
   'ke-toan': [
-    {
-      title: 'NGHIỆP VỤ KẾ TOÁN',
-      items: [
-        { label: 'Bảng thanh toán', path: ROUTES.payments, icon: 'file', permission: 'payments.view', module: 'Thanh toán (PAY)' },
-        { label: 'Xác nhận nghĩa vụ tài chính', path: ROUTES.contractExits, icon: 'file', permission: 'outputs.view', module: 'Hợp đồng (CTR)' },
-      ],
-    },
-    { title: 'TRA CỨU', items: [
+    { title: 'Bảng thanh toán', icon: 'file', items: [
+      PAYMENT_LIST,
+      { ...PAYMENT_LIST, label: 'Duyệt thanh toán', path: ROUTES.payments + '?view=approval', requires: 'approvals.approve' },
+      { ...PAYMENT_LIST, label: 'Đề nghị hủy', path: ROUTES.payments + '?view=cancel', requires: 'payments.cancel' },
+      PAYMENT_ASSIGNMENTS,
+    ] },
+    { title: 'Hợp đồng', icon: 'file', items: exitLinks(ROUTES.contractExits, 'outputs.view', ['NV_KTOAN', 'TP_KTOAN']) },
+    { title: 'Tra cứu', items: [
       { ...OUTPUT_LIST, label: 'Sản lượng đã khóa', icon: 'lock' },
       PRICE_LOOKUP,
-      PAYMENT_LOOKUP,
       { label: 'Khách hàng tạm ngưng', path: ROUTES.billingDossiers, icon: 'users', permission: 'customers.billing-dossier', module: 'Khách hàng (CUS)' },
       AREA_LOOKUP,
     ] },
   ],
   'phap-che': [
-    {
-      title: 'PHÁP CHẾ',
-      items: [
-        APPROVAL_ASSIGNMENTS,
-        { label: 'Rà soát pháp lý', path: ROUTES.approvalLegal, icon: 'shield', permission: 'approvals.review-legal', approvalStep: 'legal', module: 'Phê duyệt (APR)' },
-      ],
-    },
-    { title: 'HỢP ĐỒNG', items: [CONTRACT_LIST] },
-    {
-      title: 'KHÁCH HÀNG',
-      items: [{ label: 'Tra cứu khách hàng', path: ROUTES.contractCustomers, icon: 'users', permission: 'contracts.view', module: 'Khách hàng (CUS)' }],
-    },
-    { title: 'PHÊ DUYỆT', items: [TRACK_PROGRESS] },
-    { title: 'KHU VỰC', items: [AREA_LOOKUP] },
+    { title: 'Hợp đồng', icon: 'file', items: [
+      CONTRACTS_ONLY, APPENDICES, APPROVAL_ASSIGNMENTS,
+      { label: 'Rà soát pháp lý', path: ROUTES.approvalLegal, icon: 'shield', permission: 'approvals.review-legal', approvalStep: 'legal', module: 'Phê duyệt (APR)' },
+      ...exitLinks(ROUTES.approvalLegal + '?tab=exits', 'approvals.review-legal'),
+    ] },
+    { title: 'Tra cứu', items: [
+      { label: 'Tra cứu khách hàng', path: ROUTES.contractCustomers, icon: 'users', permission: 'contracts.view', module: 'Khách hàng (CUS)' },
+      AREA_LOOKUP,
+    ] },
   ],
   bgd: [
-    {
-      title: 'PHÊ DUYỆT',
-      items: [
-        { label: 'Chờ phê duyệt', path: '/phe-duyet/cho-phe-duyet', icon: 'inbox', permission: 'approvals.approve', approvalStep: 'board', module: 'Phê duyệt (APR)' },
-        { label: 'Duyệt thanh toán', path: ROUTES.paymentApprovals, icon: 'file', permission: 'approvals.approve', module: 'Thanh toán (PAY)' },
-        { label: 'Chờ ký', path: '/hop-dong/cho-ky', icon: 'edit', permission: 'contracts.view', module: 'Hợp đồng (CTR)' },
-        { label: 'Đề nghị hủy', path: ROUTES.paymentCancellationRequests, icon: 'x-circle', permission: 'payments.cancel-approve', module: 'Thanh toán (PAY)' },
-        { label: 'Yêu cầu chỉnh sửa', path: ROUTES.paymentRevisionRequests, icon: 'edit', permission: 'payments.approve-revision', module: 'Thanh toán (PAY)' },
-        { ...OUTPUT_LIST, label: 'Đề nghị mở khóa kỳ', path: ROUTES.outputUnlocks, icon: 'lock', permission: 'outputs.unlock.decide' },
-      ],
-    },
-    {
-      title: 'TRA CỨU',
-      items: [
-        CONTRACT_LIST,
-        { label: 'Bảng giá', path: '/bang-gia', icon: 'list', permission: 'contracts.view', module: 'Bảng giá (PRC)' },
-        { label: 'Thanh toán', path: '/bang-thanh-toan', icon: 'mail', permission: 'payments.view', module: 'Thanh toán (PAY)' },
-        PRICE_LOOKUP,
-        PAYMENT_LOOKUP,
-        TRACK_PROGRESS,
-        AREA_LOOKUP,
-      ],
-    },
+    { title: 'Hợp đồng', icon: 'file', items: [
+      CONTRACTS_ONLY, APPENDICES,
+      centerLink('Duyệt hồ sơ', 'ho-so'),
+      centerLink('Đề nghị hủy hồ sơ', 'huy-hd', 'contracts.view'),
+      { ...centerLink('Văn bản hủy ngang / chấm dứt', 'ho-so'), path: ROUTES.approvalCenter + '?nhom=ho-so&loai=van-ban-cham-dut' },
+      { ...centerLink('Hồ sơ hợp đồng chờ ký', 'ky', 'contracts.view'), path: ROUTES.signingInbox + '?tab=xu-ly&loai=hop-dong-phu-luc' },
+    ] },
+    { title: 'Bảng thanh toán', icon: 'file', items: [
+      PAYMENT_LIST,
+      centerLink('Duyệt thanh toán', 'thanh-toan', 'payments.view'),
+      centerLink('Duyệt đề nghị hủy', 'huy', 'payments.cancel-approve'),
+      centerLink('Duyệt yêu cầu chỉnh sửa', 'chinh-sua', 'payments.approve-revision'),
+      PAYMENT_ASSIGNMENTS,
+    ] },
+    { title: 'Sản lượng', icon: 'list', items: [
+      { ...OUTPUT_LIST, label: 'Tra cứu sản lượng' },
+      { ...OUTPUT_LIST, label: 'Đề nghị mở khóa kỳ', path: ROUTES.outputUnlocks, requires: 'outputs.unlock.decide' },
+    ] },
+    { title: 'Tra cứu', items: [{ ...PRICE_LOOKUP, path: ROUTES.priceLists, permission: 'contracts.view' }, AREA_LOOKUP] },
   ],
   'quan-tri': [
-    {
-      title: 'NGƯỜI DÙNG',
-      items: [
-        { label: 'Tài khoản người dùng', path: '/quan-tri/tai-khoan', icon: 'users', permission: 'users.manage', module: 'Người dùng & phân quyền' },
-        { label: 'Vai trò & phân quyền', path: '/quan-tri/vai-tro', icon: 'shield', permission: 'roles.manage', module: 'Người dùng & phân quyền' },
-      ],
-    },
-    {
-      title: 'HỆ THỐNG',
-      items: [
-        { label: 'Nhật ký hệ thống', path: '/quan-tri/nhat-ky', icon: 'activity', permission: 'audit.view', module: 'Nhật ký (Audit)' },
-        { label: 'Danh mục dùng chung', path: '/quan-tri/danh-muc', icon: 'list', permission: 'catalogs.manage', module: 'Danh mục (CHUNG)' },
-      ],
-    },
+    { title: 'Người dùng', icon: 'users', items: [
+      { label: 'Tài khoản người dùng', path: '/quan-tri/tai-khoan', icon: 'users', permission: 'users.manage', module: 'Người dùng & phân quyền' },
+      { label: 'Vai trò & phân quyền', path: '/quan-tri/vai-tro', icon: 'shield', permission: 'roles.manage', module: 'Người dùng & phân quyền' },
+    ] },
+    { title: 'Hệ thống', icon: 'file', items: [
+      { label: 'Nhật ký hệ thống', path: '/quan-tri/nhat-ky', icon: 'activity', permission: 'audit.view', module: 'Nhật ký (Audit)' },
+      { label: 'Danh mục dùng chung', path: '/quan-tri/danh-muc', icon: 'list', permission: 'catalogs.manage', module: 'Danh mục (CHUNG)' },
+    ] },
   ],
-};
-
-/** Gợi ý ô tìm kiếm trên Topbar theo phân hệ. */
-export const WORKSPACE_SEARCH_PLACEHOLDER: Record<WorkspaceKey, string> = {
-  'kinh-doanh': 'Tìm khách hàng, hợp đồng, khu vực…',
-  'khai-thac': 'Tìm khu vực theo mã, tên, khu vực cha…',
-  'ke-toan': 'Tìm kiếm…',
-  'phap-che': 'Tìm khách hàng, hợp đồng, khu vực…',
-  bgd: 'Tìm khách hàng, hợp đồng, khu vực…',
-  'quan-tri': 'Tìm tài khoản, vai trò, quy trình…',
 };
 
 /** Màn hình dùng chung cho mọi vai trò (không cần quyền nghiệp vụ). */
@@ -241,6 +200,7 @@ export function describePath(path: string, workspace?: WorkspaceKey): string {
  */
 export function findNavItem(pathname: string, workspace?: WorkspaceKey): NavItem | undefined {
   if (pathname === COORDINATION_INBOX.path) return COORDINATION_INBOX;
+  if (pathname === APPROVAL_CENTER.path) return APPROVAL_CENTER;
   const shared = Object.values(ACCOUNT_NAV).find((item) => item.path === pathname);
   if (shared) return shared;
   const ordered = workspace
@@ -248,7 +208,7 @@ export function findNavItem(pathname: string, workspace?: WorkspaceKey): NavItem
     : Object.values(WORKSPACE_NAV);
   for (const groups of ordered) {
     for (const group of groups) {
-      const item = group.items.find((i) => i.path === pathname);
+      const item = group.items.find((i) => i.path === pathname) ?? group.items.find(i => i.path.split('?')[0] === pathname);
       if (item) return item;
     }
   }

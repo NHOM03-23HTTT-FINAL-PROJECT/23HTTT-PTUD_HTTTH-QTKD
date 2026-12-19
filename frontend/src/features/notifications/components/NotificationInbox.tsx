@@ -15,7 +15,7 @@ import { KIND_LABELS, RECORD_LABELS } from '../utils/notificationTarget';
 import './Notifications.css';
 
 const PANEL_PAGE_SIZE = 10;
-const PAGE_SIZES = [10] as const;
+const PAGE_SIZES = [20] as const;
 const FILTERS: { key: NotificationFilter; label: string }[] = [
   { key: 'all', label: 'Tất cả' },
   { key: 'unread', label: 'Chưa đọc' },
@@ -241,7 +241,6 @@ export function NotificationInbox(props: InboxProps) {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Thông báo</h1>
-          <p>{unreadCount > 0 ? `Bạn có ${unreadCount} thông báo chưa đọc.` : 'Bạn đã đọc hết thông báo.'}</p>
         </div>
         <div className="page-header__actions">
           <Button variant="secondary" onClick={markAllRead} disabled={markingAll || unreadCount === 0}>

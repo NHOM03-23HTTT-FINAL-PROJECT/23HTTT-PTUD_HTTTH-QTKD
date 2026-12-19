@@ -1,14 +1,15 @@
-import { CheckboxFilter, ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
+import { CheckboxFilter, ListFilters, SingleChoiceFilter, SearchBox, FilterResults } from '@/components/data-table/ListFilters';
 import { sortRows } from '@/components/data-table/sortRows';
 import type { TableSort } from '@/components/data-table/DataTable';
 import { ContractWorkspaceTabs } from '../components/ContractWorkspaceTabs';
 import { Icon } from '@/components/icon/Icon';
 import { ContractSidebar } from '../components/ContractRelatedRecords';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useUnsavedChanges } from '@/app/providers/SessionProvider';
 import { Alert } from '@/components/feedback/Alert';
+import { InlineLoadError } from '@/components/feedback/InlineLoadError';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { InputField } from '@/components/form/InputField';
@@ -19,11 +20,15 @@ import { ROUTES } from '@/constants/routes';
 import { formatDate, todayIso } from '@/utils/format';
 import { contractExitApi, type ExitAction, type ExitBasis, type ExitCase, type ExitDraft, type ExitKind, type ExitOptions, type ExitStage, type ExitTask } from '../api/contractExitApi';
 import { ApiError } from '../api/contractHttp';
+import { APPROVALS_CHANGED, notifyApprovalsChanged } from '../api/approvalEvents';
 import { ContractApprovalPanel } from '../components/ContractApprovalPanel';
 import { ContractSection, Summary } from '../components/ContractFormParts';
 import { documentBadge, documentErrorMessage } from '../utils/documentPresentation';
+import { contractExitWork } from '../utils/contractExitWork';
 import { ConfirmedResults, ExitResultFields, checkResult, initialResult, type ExitResult } from './ExitResultFields';
 import { ExitContextPanel, ReviewGuide } from './ExitContextPanel';
+import { WorkInboxPage } from '@/features/coordination/WorkInboxPage';
+import { hasExitReview } from '@/features/coordination/workInbox';
 import './Contracts.css';
 import './ContractExit.css';
 
@@ -32,7 +37,7 @@ const exitDetail = ROUTES.contractExit;
 
 const KINDS = { cancellation: 'Hủy ngang', termination: 'Chấm dứt trước hạn' };
 const STAGES = { legal: 'Pháp chế', operations: 'Khai thác', accounting: 'Kế toán' };
-const STAGE_NAMES = { legal: 'Yêu cầu rà soát pháp lý', operations: 'Yêu cầu xác nhận sản lượng và chi phí', accounting: 'Yêu cầu xác nhận nghĩa vụ tài chính' };
+const STAGE_NAMES = { legal: 'Yêu cầu rà soát pháp lý', operations: 'Yêu cầu đối soát sản lượng và chi phí khi chấm dứt', accounting: 'Yêu cầu xác nhận nghĩa vụ tài chính' };
 const STATUS: Record<string, string> = {
   draft: 'Nháp', review: 'Chờ xác nhận', accounting: 'Chờ xác nhận', 'revision-requested': 'Bổ sung',
   negotiating: 'Đang đàm phán', ready: 'Đã xác nhận',
@@ -106,10 +111,10 @@ function ExitBadge({ status, task }: { status: string; task?: ExitTask }) {
   return <StatusBadge label={label} tone={tone} />;
 }
 
-function Header({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
+function Header({ title, children }: { title: string; children?: ReactNode }) {
   return <>
     <nav className="breadcrumb" aria-label="Đường dẫn"><Link to={EXIT_PATH}>Hủy ngang / chấm dứt</Link><span className="breadcrumb__separator">/</span><span aria-current="page">{title}</span></nav>
-    <div className="page-header contract-exit-header"><div className="page-header__title"><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="page-header__actions">{children}</div>}</div>
+    <div className="page-header contract-exit-header"><div className="page-header__title"><h1>{title}</h1></div>{children && <div className="page-header__actions">{children}</div>}</div>
   </>;
 }
 
@@ -134,84 +139,129 @@ const columns: Column<ExitCase>[] = [
 
 export function ContractExitListPage() {
   const { user } = useAuth();
+  const [params] = useSearchParams();
   if (user?.departmentInfo.workspace === 'phap-che' && user.permissions.has('approvals.review-legal')) {
-    return <Navigate replace to={ROUTES.approvalLegal + '?tab=exits'} />;
+    const next = new URLSearchParams(params);
+    next.set('tab', 'exits');
+    return <Navigate replace to={{ pathname: ROUTES.approvalLegal, search: next.toString() }} />;
+  }
+  const role = user?.primaryRole.code ?? '';
+  if (hasExitReview(role)) {
+    return <WorkInboxPage scope="ra-soat-cham-dut" title={exitStage(role) === 'accounting' ? 'Rà soát nghĩa vụ tài chính' : 'Đối soát hủy ngang / chấm dứt'} />;
   }
   return <ContractExitQueue />;
 }
 
-export function ContractExitQueue({ legal = false, onCount }: { legal?: boolean; onCount?: (count: number) => void }) {
+export function ContractExitQueue({ legal = false, active = true, refreshVersion = 0, onCount }: {
+  legal?: boolean; active?: boolean; refreshVersion?: number; onCount?: (count?: number) => void;
+}) {
   const { user, can } = useAuth();
   const stage = legal ? 'legal' : exitStage(user?.primaryRole.code);
   const [rows, setRows] = useState<ExitCase[] | null>(null);
   const [error, setError] = useState<unknown>();
   const [reload, setReload] = useState(0);
   const [filters, setFilters] = useState<string[]>([]);
-  const [kind, setKind] = useState('');
+  const [params, setParams] = useSearchParams();
+  const selectedKind = params.get('loai');
+  const kind = selectedKind === 'cancellation' || selectedKind === 'termination' ? selectedKind : '';
+  const setKind = (nextKind: string) => setParams(current => {
+    const next = new URLSearchParams(current);
+    if (nextKind) next.set('loai', nextKind);
+    else next.delete('loai');
+    return next;
+  });
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<TableSort>();
   useEffect(() => {
+    if (!legal || !active) return;
+    const refresh = () => setReload(value => value + 1);
+    window.addEventListener(APPROVALS_CHANGED, refresh);
+    return () => window.removeEventListener(APPROVALS_CHANGED, refresh);
+  }, [active, legal]);
+  useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
     setError(undefined);
     setRows(null);
     contractExitApi.list(controller.signal).then(next => {
-      if (!controller.signal.aborted) setRows(next);
+      if (controller.signal.aborted) return;
+      const scoped = legal ? next.filter(row => row.tasks.some(task => task.stage === 'legal')) : next;
+      setRows(scoped);
+      onCount?.(scoped.length);
     }).catch(cause => {
-      if (!controller.signal.aborted) setError(cause);
+      if (controller.signal.aborted) return;
+      setError(cause);
+      onCount?.(undefined);
     });
     return () => controller.abort();
-  }, [reload, user?.id]);
-  const scopedRows = legal ? rows?.filter(row => row.tasks.some(task => task.stage === 'legal')) : rows;
-  const count = scopedRows?.length;
-  useEffect(() => { if (count !== undefined) onCount?.(count); }, [count, onCount]);
+  }, [active, legal, onCount, reload, refreshVersion, user?.id]);
+  if (!active) return null;
+
+  const statusOptions = legal ? [
+    { value: 'action', label: 'Cần xử lý' },
+    { value: 'tracking', label: 'Đang theo dõi' },
+    { value: 'done', label: 'Đã xác nhận' },
+  ] : [{ value: 'open', label: 'Cần xử lý' }, { value: 'confirmed', label: 'Đã xác nhận' }];
+  const legalTask = (row: ExitCase) => row.tasks.find(task => task.stage === 'legal');
+  const legalStatus = (row: ExitCase) => {
+    const task = legalTask(row);
+    return task ? contractExitWork(row, task, user?.id) : undefined;
+  };
   const keyword = legal ? draft.trim().toLocaleLowerCase('vi') : search;
-  const filtered = scopedRows?.filter(row => {
+  const filtered = rows?.filter(row => {
     const currentTask = stage ? row.tasks.find(task => task.stage === stage) : undefined;
     const status = stage ? currentTask?.status : row.status;
-    return status && (!kind || kind === row.kind) && (!filters.length || filters.includes(['confirmed', 'ready'].includes(status) ? 'confirmed' : 'open')) &&
+    const group = legal ? legalStatus(row)?.group : ['confirmed', 'ready'].includes(status ?? '') ? 'confirmed' : 'open';
+    return status && (!kind || kind === row.kind) && (!filters.length || (group && filters.includes(group))) &&
       (!keyword || [row.code, row.contractCode, row.customerName].some(value => value.toLocaleLowerCase('vi').includes(keyword)));
   });
   return <>
-    {!legal && <><Header title={stage ? STAGE_NAMES[stage] : 'Hồ sơ hủy ngang / chấm dứt'} description="Theo dõi hồ sơ và các yêu cầu trong phạm vi của bạn.">
+    {!legal && <><Header title={stage ? STAGE_NAMES[stage] : 'Hồ sơ hủy ngang / chấm dứt'}>
       <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" onClick={() => { setError(undefined); setReload(n => n + 1); }}><Icon name="refresh" size={16} /></Button>
       {user?.departmentInfo.workspace === "kinh-doanh" && can("contracts.create") && (
         <ButtonLink to={ROUTES.contractCreate}><Icon name="file-plus" size={16} /> Tạo hợp đồng</ButtonLink>
       )}
     </Header>
     <ContractWorkspaceTabs active="exits" /></>}
-    <Failure error={error} />
-    <section className="contract-card" aria-busy={!rows && !error}>
       <ListFilters onSearch={legal ? undefined : event => { event.preventDefault(); setSearch(draft.trim().toLocaleLowerCase("vi")); }} search={
-        <input className="price-input" type="search" aria-label="Tìm hồ sơ" placeholder="Tìm mã hồ sơ, hợp đồng hoặc khách hàng" value={draft} onChange={event => setDraft(event.target.value)} />
+        <SearchBox aria-label="Tìm hồ sơ" placeholder="Tìm mã hồ sơ, hợp đồng hoặc khách hàng" value={draft} onChange={event => setDraft(event.target.value)} />
       }>
-        {legal && <SingleChoiceFilter label="Loại hồ sơ" value={kind} onChange={setKind}
-          options={[{ value: '', label: 'Loại hồ sơ' }, ...Object.entries(KINDS).map(([value, label]) => ({ value, label }))]} />}
-        <CheckboxFilter label={legal ? 'Trạng thái xác nhận' : 'Trạng thái'} value={filters} onChange={setFilters} options={[
-          { value: "open", label: "Cần xử lý" }, { value: "confirmed", label: "Đã xác nhận" },
-        ]} />
-      </ListFilters>
-      {legal && rows && <div className="contract-results__header contract-results__header--row">
-        <h2>{filtered?.length ?? 0} đề nghị</h2>
-        <SingleChoiceFilter label="Sắp xếp" value={sort?.key === 'date' && !sort.descending ? 'asc' : 'desc'}
+        <SingleChoiceFilter label="Loại hồ sơ" value={kind} onChange={setKind}
+          options={[{ value: '', label: 'Tất cả loại hồ sơ' }, ...Object.entries(KINDS).map(([value, label]) => ({ value, label }))]} />
+        <CheckboxFilter label={legal ? 'Trạng thái xác nhận' : 'Trạng thái'} value={filters} onChange={setFilters} options={statusOptions} />
+        {legal && <SingleChoiceFilter label="Sắp xếp" value={sort?.key === 'date' && !sort.descending ? 'asc' : 'desc'}
           onChange={value => setSort({ key: 'date', descending: value === 'desc' })}
-          options={[{ value: 'desc', label: 'Ngày giảm dần' }, { value: 'asc', label: 'Ngày tăng dần' }]} />
+          options={[{ value: 'desc', label: 'Ngày giảm dần' }, { value: 'asc', label: 'Ngày tăng dần' }]} />}
+      </ListFilters>
+      <FilterResults busy={!rows && !error} total={filtered?.length} onClearAll={() => { setDraft(''); setSearch(''); setKind(''); setFilters([]); }} chips={[
+        ...(keyword ? [{ key: 'keyword', label: `Từ khóa: "${draft.trim()}"`, clear: () => { setDraft(''); setSearch(''); } }] : []),
+        ...(kind ? [{ key: 'kind', label: `Loại hồ sơ: ${KINDS[kind as keyof typeof KINDS] ?? kind}`, clear: () => setKind('') }] : []),
+        ...filters.map(value => ({ key: `status:${value}`, label: `Trạng thái: ${statusOptions.find(option => option.value === value)?.label ?? value}`, clear: () => setFilters(filters.filter(item => item !== value)) })),
+      ]}>
+      {!!error && <div className="contract-results__message">
+        <InlineLoadError message={error instanceof ApiError && [401, 403].includes(error.status)
+          ? documentErrorMessage(error) : 'Không tải được danh sách hồ sơ hủy ngang / chấm dứt.'}
+          onRetry={() => setReload(value => value + 1)} />
       </div>}
-      {!rows && !error ? <p role="status" className="contract-loading">Đang tải hồ sơ…</p> : <DataTable openRowLink
+      {!rows && !error && <p role="status" className="contract-loading">Đang tải hồ sơ…</p>}
+      {rows && <DataTable key={legal ? JSON.stringify([kind, filters, keyword]) : undefined}
+        openRowLink pageSize={legal ? 10 : undefined} paginationUnit="hồ sơ"
         columns={legal ? [
           ...columns.filter(column => column.key !== 'contract' && column.key !== 'status'),
           { key: 'contract', header: 'Hợp đồng', render: row => row.contractCode },
           { key: 'customer', header: 'Khách hàng', render: row => row.customerName },
           { key: 'status', header: 'Trạng thái xác nhận', render: row => {
-            const task = row.tasks.find(item => item.stage === 'legal');
-            return <ExitBadge status={task?.status ?? row.status} task={task} />;
+            const work = legalStatus(row);
+            return work && <StatusBadge label={work.label} tone={work.group === 'done' ? 'success' : work.waitingSales ? 'warning' : 'neutral'} />;
           } },
         ] : stage ? columns.map(column => column.key === 'status' ? {
           ...column, render: (row: ExitCase) => <ExitBadge status={row.tasks.find(task => task.stage === stage)?.status ?? row.status} task={row.tasks.find(task => task.stage === stage)} />,
         } : column) : columns} sortableKeys={legal ? ['code', 'kind', 'contract', 'customer', 'date', 'status'] : columns.map(column => column.key)} sort={sort} onSort={setSort}
         rows={sortRows(filtered ?? [], sort ?? (legal ? { key: 'date', descending: true } : undefined), { code: row => row.code, kind: row => KINDS[row.kind], contract: row => row.contractCode,
-          customer: row => row.customerName, date: row => row.effectiveOn, status: row => stage ? row.tasks.find(task => task.stage === stage)?.status ?? row.status : row.status })} rowKey={row => row.code} emptyText="Không có hồ sơ trong phạm vi này." />}
-    </section>
+          customer: row => row.customerName, date: row => row.effectiveOn, status: row => legal ? legalStatus(row)?.label
+            : stage ? row.tasks.find(task => task.stage === stage)?.status ?? row.status : row.status })} rowKey={row => row.code} emptyText="Không có hồ sơ trong phạm vi này." />}
+      </FilterResults>
   </>;
 }
 
@@ -337,7 +387,7 @@ function CreateExit({ code, kind }: { code: string; kind: ExitKind }) {
     finally { setBusy(false); }
   }
   return <>
-    <Header title={kind === 'cancellation' ? 'Lập hồ sơ hủy ngang' : 'Lập hồ sơ chấm dứt hợp đồng trước thời hạn'} description="Hồ sơ được lưu nháp trước khi gửi yêu cầu xác nhận." />
+    <Header title={kind === 'cancellation' ? 'Lập hồ sơ hủy ngang' : 'Lập hồ sơ chấm dứt hợp đồng trước thời hạn'} />
     <Failure error={error} />
     {options && draft && showErrors && <InvalidNotice count={Object.keys(draftErrors(draft, options)).length} />}
     {options && draft ? <form onSubmit={save} noValidate>
@@ -629,6 +679,7 @@ function ExitDetail({ code }: { code: string }) {
   const [error, setError] = useState<unknown>();
   const [working, setWorking] = useState(false);
   const [reload, setReload] = useState(0);
+  const [relatedView, setRelatedView] = useState<'records' | 'files'>('records');
   const [showDraftErrors, setShowDraftErrors] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -642,7 +693,7 @@ function ExitDetail({ code }: { code: string }) {
     if (working) return;
     setWorking(true);
     setError(undefined);
-    try { const next = await operation(); setRecord(next); setDraft(next); }
+    try { const next = await operation(); setRecord(next); setDraft(next); notifyApprovalsChanged(); }
     catch (cause) { setError(cause); }
     finally { setWorking(false); }
   }
@@ -673,8 +724,18 @@ function ExitDetail({ code }: { code: string }) {
     {showDraftErrors && <InvalidNotice count={Object.keys(errors).length} />}
     <DraftFields draft={draft} onChange={setDraft} busy={working} required={record.noticeRequiredDays} errors={showDraftErrors ? errors : undefined} />
   </>;
+  const attachments = <section className="side-card"><h2 className="side-card__title">Tài liệu của hồ sơ</h2>
+    {!record.attachments?.length && <p>Chưa có tài liệu.</p>}
+    <div className="exit-file-list">{record.attachments?.map(file => <button key={file.id} type="button" title={file.name}
+      onClick={() => void contractExitApi.download(code, file).catch(setError)}><span>{file.name}</span></button>)}</div>
+    {canUpload && <InputField label="Bổ sung tài liệu" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" disabled={working || changeSinceSave} hint={changeSinceSave ? "Lưu thông tin hồ sơ trước khi tải tài liệu." : undefined} onChange={event => {
+      const file = event.target.files?.[0];
+      if (file) void save(() => contractExitApi.upload(code, record.version, file));
+      event.target.value = '';
+    }} />}
+  </section>;
   const page = ({ reviewAction, reviewNotice, reviewCard }: { reviewAction?: ReactNode; reviewNotice?: ReactNode; reviewCard?: ReactNode }) => <>
-    <Header title={stage ? STAGE_NAMES[stage] : KINDS[record.kind]} description={record.title}>
+    <Header title={stage === 'operations' ? 'Đối soát chấm dứt' : stage ? STAGE_NAMES[stage] : KINDS[record.kind]}>
       {reviewAction}
       {owner && doc?.status === 'approved' && <ButtonLink to={ROUTES.signing(doc.code, 'exit')}>Gửi ký</ButtonLink>}
       {doc && ['signing', 'signed'].includes(doc.status) && <ButtonLink to={ROUTES.signingProgress(doc.code, 'exit')} variant="secondary">Theo dõi ký kết</ButtonLink>}
@@ -728,17 +789,12 @@ function ExitDetail({ code }: { code: string }) {
           })}
           {doc && <div className="side-card__item"><span className="side-card__label">{DOCUMENT_NAME[record.kind]} {doc.code}</span><StatusBadge label={caseLabel(record)} tone={doc.status === 'signed' ? 'success' : doc.status === 'rejected' ? 'warning' : 'info'} /></div>}
         </section>
-        <ExitContextPanel code={record.code} version={record.version} onError={setError} />
-        <section className="side-card"><h2 className="side-card__title">Tài liệu của hồ sơ</h2>
-          {!record.attachments?.length && <p>Chưa có tài liệu.</p>}
-          <div className="exit-file-list">{record.attachments?.map(file => <button key={file.id} type="button" title={file.name}
-            onClick={() => void contractExitApi.download(code, file).catch(setError)}><span>{file.name}</span></button>)}</div>
-          {canUpload && <InputField label="Bổ sung tài liệu" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" disabled={working || changeSinceSave} hint={changeSinceSave ? "Lưu thông tin hồ sơ trước khi tải tài liệu." : undefined} onChange={event => {
-            const file = event.target.files?.[0];
-            if (file) void save(() => contractExitApi.upload(code, record.version, file));
-            event.target.value = '';
-          }} />}
-        </section>
+        {stage === 'operations' && <div className="work-tabs work-tabs--detail" role="group" aria-label="Thông tin liên quan">
+          <button type="button" className="work-tabs__tab" aria-pressed={relatedView === 'records'} onClick={() => setRelatedView('records')}>Hồ sơ liên quan</button>
+          <button type="button" className="work-tabs__tab" aria-pressed={relatedView === 'files'} onClick={() => setRelatedView('files')}>Tài liệu</button>
+        </div>}
+        <ExitContextPanel code={record.code} version={record.version} onError={setError} view={stage === 'operations' ? relatedView : 'all'} />
+        {(stage !== 'operations' || relatedView === 'files') && attachments}
       </ContractSidebar>
     </div>
   </>;

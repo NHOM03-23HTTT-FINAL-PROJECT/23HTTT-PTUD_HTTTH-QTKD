@@ -1,35 +1,12 @@
 /* Danh sách khách hàng (05.1 → 05.4). */
 
-.customer-lookup-toolbar .list-filters {
-  box-shadow: var(--shadow-section);
-  padding: 14px;
-  border: 0;
-  border-radius: 8px;
-}
-
-.customer-lookup-toolbar .list-filters__search-row { max-width: 310px; }
-.customer-lookup-toolbar .list-filter > summary { min-height: 40px; }
-.customer-lookup-surface .customer-results__header {
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  padding: 0 0 16px;
-}
-.customer-results__controls { display: flex; align-items: center; gap: 12px; }
-.customer-lookup-surface .pagination { margin-top: 12px; border-top: 1px solid var(--border-default); }
-.customer-lookup-surface [aria-pressed='true'] { background: var(--accent-soft); }
 .customer-lookup-table { overflow-x: auto; }
-.customer-lookup-surface .customer-lookup-table .data-table { min-width: 620px; }
+.customer-lookup-table .data-table { min-width: 760px; }
 .customer-lookup-table .data-table__row {
   display: grid;
-  grid-template-columns: 18% 48% 20% 14%;
+  grid-template-columns: 15% 37% 15% 18% 15%;
   gap: 0;
-  padding: 6px 0;
 }
-.customer-lookup-surface .customer-lookup-table--updated .data-table { min-width: 760px; }
-.customer-lookup-table--updated .data-table__row { grid-template-columns: 16% 45% 14% 11% 14%; }
-.customer-lookup-table .data-table__row--head { background: transparent; }
 .customer-lookup-table .data-table__cell { padding-inline-end: 8px; overflow-wrap: anywhere; }
 
 .customer-filters {
@@ -124,9 +101,10 @@
 
 .customer-results {
   overflow-x: auto;
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border: 0;
+  border-radius: 8px;
   background: var(--bg-surface);
+  box-shadow: var(--shadow-section);
 }
 
 /* Keep the customer name readable when fixed columns exceed the available
@@ -139,22 +117,8 @@
   opacity: 0.6;
 }
 
-.customer-results__header {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 16px 20px;
-}
 
-.customer-results__header h2 {
-  font-size: 15px;
-  font-weight: 600;
-}
 
-.customer-results__header p {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
 
 .customer-results__message {
   padding: 16px;

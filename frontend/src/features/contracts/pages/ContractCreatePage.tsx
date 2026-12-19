@@ -183,7 +183,6 @@ export function ContractCreatePage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Tạo hợp đồng</h1>
-          <p>Trường có dấu * là bắt buộc. Hồ sơ được lưu ở trạng thái Nháp và chưa gửi phê duyệt.</p>
         </div>
       </div>
       <ContractWorkspaceTabs onNavigate={to => {
@@ -215,8 +214,9 @@ export function ContractCreatePage() {
         </form>
 
         <ContractSidebar key={priceRefresh} records={savedContract ? { code: savedContract.code, canAddPrice: true } : undefined} pendingPriceAction={!savedContract &&
-          <Button variant="secondary" disabled={submitting || form.optionsLoading || form.optionsError}
-            onClick={() => void save('price')}>Thêm bảng giá</Button>
+          <button type="button" className="contract-related__button contract-related__button--add" aria-label="Thêm bảng giá" title="Thêm bảng giá"
+            disabled={submitting || form.optionsLoading || form.optionsError}
+            onClick={() => void save('price')}><span aria-hidden="true">+</span></button>
         }>
           <section className="side-card">
             <FileUploadField headerTitle="Tệp đính kèm" hint="Tệp được tải lên khi lưu nháp."

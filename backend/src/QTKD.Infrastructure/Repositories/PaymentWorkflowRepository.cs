@@ -108,6 +108,8 @@ public sealed partial class PaymentWorkflowRepository(QtkdDbContext db, TimeProv
             source = source.Where(x => x.Statement.BillingPeriod == filter.Period);
         if (filter.Status is { } status)
             source = source.Where(x => x.Statement.Status == status);
+        if (filter.Statuses is { Length: > 0 } statuses)
+            source = source.Where(x => statuses.Contains(x.Statement.Status));
         if (filter.Search?.Trim().ToLowerInvariant() is { Length: > 0 } search)
         {
             var idPrefix = search.StartsWith("pay-", StringComparison.Ordinal) ? search[4..] : search;

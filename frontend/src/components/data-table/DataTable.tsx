@@ -28,13 +28,14 @@ export type DataTableProps<Row> = {
   onSort?: (sort: TableSort) => void;
   sortableKeys?: readonly string[];
   paginate?: boolean;
+  pageSize?: number;
   paginationUnit?: string;
 };
 
-export function DataTable<Row>({ columns, rows, rowKey, emptyText = 'Chưa có dữ liệu.', rowClassName, onRowClick, openRowLink, sort, onSort, sortableKeys, paginate = true, paginationUnit = 'mục' }: DataTableProps<Row>) {
+export function DataTable<Row>({ columns, rows, rowKey, emptyText = 'Chưa có dữ liệu.', rowClassName, onRowClick, openRowLink, sort, onSort, sortableKeys, paginate = true, pageSize = LIST_PAGE_SIZE, paginationUnit = 'mục' }: DataTableProps<Row>) {
   const [requestedPage, setPage] = useState(1);
-  const page = Math.min(requestedPage, Math.max(1, Math.ceil(rows.length / LIST_PAGE_SIZE)));
-  const visibleRows = paginate ? rows.slice((page - 1) * LIST_PAGE_SIZE, page * LIST_PAGE_SIZE) : rows;
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(rows.length / pageSize)));
+  const visibleRows = paginate ? rows.slice((page - 1) * pageSize, page * pageSize) : rows;
   return (
     <>
     <div className="data-table" role="table">
@@ -78,7 +79,7 @@ export function DataTable<Row>({ columns, rows, rowKey, emptyText = 'Chưa có d
         ))
       )}
     </div>
-    {paginate && rows.length > LIST_PAGE_SIZE && <Pagination page={page} size={LIST_PAGE_SIZE} total={rows.length}
+    {paginate && rows.length > pageSize && <Pagination page={page} size={pageSize} total={rows.length}
       arrows unit={paginationUnit} onPageChange={setPage} />}
     </>
   );

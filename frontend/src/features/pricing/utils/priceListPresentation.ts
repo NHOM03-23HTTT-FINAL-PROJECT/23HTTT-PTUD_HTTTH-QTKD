@@ -44,6 +44,16 @@ export function priceListErrorMessage(error: unknown): string {
   return error instanceof ApiError && ERRORS[error.code] ? ERRORS[error.code] : documentErrorMessage(error);
 }
 
+const LOOKUP_ERRORS: Record<string, string> = {
+  PRICE_LOOKUP_SCOPE_REQUIRED: 'Hãy nhập mã khách hàng hoặc mã hợp đồng và ngày cần tra.',
+  PRICE_LOOKUP_PERIOD_TOO_LONG: 'Khoảng thời gian tra cứu tối đa là 367 ngày.',
+  INVALID_PRICE_LOOKUP_FILTER: 'Hãy kiểm tra lại điều kiện tra cứu và thứ tự các ngày.',
+};
+
+export function priceLookupError(error: unknown): string {
+  return error instanceof ApiError && LOOKUP_ERRORS[error.code] ? LOOKUP_ERRORS[error.code] : documentErrorMessage(error);
+}
+
 /** Lỗi theo trường: ngày, "lines" (phạm vi) hoặc "lines[i]" (dòng giá). */
 export function priceListFieldErrors(error: unknown): Record<string, string> {
   if (!(error instanceof ApiError) || typeof error.details.fieldErrors !== 'object' || !error.details.fieldErrors) return {};

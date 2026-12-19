@@ -1,20 +1,22 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import type { Column } from '@/components/data-table/DataTable';
 import { PaymentAlert as Alert } from '@/features/payments/components/PaymentFeedback';
 import { Dialog } from '@/components/feedback/Dialog';
 import { usePaymentToast as useToast } from '@/features/payments/components/PaymentFeedback';
+import type { IconName } from '@/components/icon/Icon';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
 import { paymentWorkflowApi, type PaymentRound, type PaymentSession, type WorkflowPayment } from '../api/paymentWorkflowApi';
-import { PaymentFacts, PaymentStatusBadge, PaymentTotals } from '../components/PaymentParts';
+import { PaymentFacts, PaymentStatusBadge, PaymentSummary, PaymentTotals } from '../components/PaymentParts';
 import { PaymentAssignmentDialog, PaymentSendSigningDialog } from '../components/PaymentWorkflowActions';
-import { RequestState, WorkflowCard, WorkflowHeader, WorkflowTable, workflowError } from '../components/WorkflowUi';
+import { ActivityTimeline, DetailLayout, RequestState, WorkflowCard, WorkflowHeader, WorkflowTable } from '@/components/workflow/WorkflowUi';
+import { workflowError } from '@/features/payments/utils/paymentWorkflowError';
 import { formatMoney, formatQuantity, PAYMENT_STATUS } from '../utils/paymentFormat';
 
 const outcomes: Record<string, string> = {
@@ -33,6 +35,10 @@ const events: Record<string, string> = {
   PAYMENT_INVITATION_FAILED: 'Gửi lời mời thất bại', PAYMENT_INVITATION_RETRIED: 'Gửi lại lời mời',
   PAYMENT_SIGNING_COMPLETED: 'Hoàn tất ký', PAYMENT_SIGNING_ENDED: 'Kết thúc phiên ký',
 };
+const eventIcons: Record<string, IconName> = {
+  PAYMENT_APPROVER_ASSIGNED: 'user', PAYMENT_SIGNING_STARTED: 'arrow-right', PAYMENT_COMPANY_SIGNED: 'check',
+  PAYMENT_INVITATION_FAILED: 'x-circle', PAYMENT_SIGNING_COMPLETED: 'check', PAYMENT_SIGNING_ENDED: 'file',
+};
 const label = (value?: string | null) => value ? outcomes[value] ?? value : '—';
 const date = (value?: string | null) => value ? formatDateTime(value) : '—';
 const state = (value?: string | null) => value ? PAYMENT_STATUS[value as keyof typeof PAYMENT_STATUS]?.label ?? label(value) : '—';
@@ -47,6 +53,8 @@ const lines: Column<WorkflowPayment['lines'][number]>[] = [
 
 export function PaymentWorkflowPage() {
   const id = useParams().id ?? '';
+  const [params] = useSearchParams();
+  const { can } = useAuth();
   const request = useOutputRequest((signal) => paymentWorkflowApi.detail(id, signal), id);
   useEffect(() => {
     const refreshOnReturn = () => {
@@ -59,9 +67,15 @@ export function PaymentWorkflowPage() {
       document.removeEventListener('visibilitychange', refreshOnReturn);
     };
   }, [request.pending, request.retry]);
+  const header = request.result?.header;
+  const target = params.get('mo');
+  if (header && (target === 'record' || target === 'reconcile')) {
+    return <Navigate replace to={target === 'reconcile' && can('payments.reconcile')
+      ? ROUTES.paymentReconcile(header.code) : ROUTES.paymentDetail(header.code)} />;
+  }
   return <div className="sprint-page">
-    <WorkflowHeader parent={ROUTES.paymentLookup} section="Tra cứu bảng thanh toán" title={request.result?.header.code ?? 'Chi tiết bảng thanh toán'}
-      subtitle={request.result && `${request.result.header.customerName} · ${request.result.header.contractCode} · Kỳ ${formatPeriod(request.result.header.billingPeriod)}`}
+    <WorkflowHeader parent={ROUTES.paymentLookup} section="Bảng thanh toán" current="Chi tiết" title={header?.code ?? 'Chi tiết bảng thanh toán'}
+      badges={header && <PaymentStatusBadge status={header.status} />}
       actions={<><Button variant="secondary" onClick={request.retry} disabled={request.pending}>Tải lại</Button>
         <ButtonLink variant="secondary" to={ROUTES.paymentLookup}>Về tra cứu</ButtonLink></>} />
     <RequestState {...request} />
@@ -117,40 +131,41 @@ function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () =
     }
   }
 
+  const approvedAt = data.rounds.find((entry) => entry.result === 'Completed')?.endedAt;
+  const signedAt = data.signing.find((entry) => entry.status === 'Succeeded')?.resultAt;
+  const statusAt = (status: string) => data.history.filter((event) => event.after === status).map((event) => event.at).sort().at(-1);
+  const times = [data.reconciliation.map((item) => item.completedAt).filter(Boolean).sort().at(-1) ?? statusAt('Reconciled'),
+    approvedAt ?? statusAt('Approved'), signedAt ?? statusAt('Signed'), statusAt('Issued')];
+  const contract = can('contracts.view')
+    ? <Link className="sprint-link" to={ROUTES.contractDetail(header.contractCode)}>{header.contractCode}</Link> : header.contractCode;
+  const customer = can('customers.view')
+    ? <Link className="sprint-link" to={ROUTES.customerDetail(header.customerCode)}>{header.customerName} · {header.customerCode}</Link>
+    : `${header.customerName} · ${header.customerCode}`;
+
   return <>
     {paused && <Alert tone="warning" title="Bảng thanh toán có cảnh báo">Kiểm tra đề nghị liên quan và dữ liệu nguồn trước khi tiếp tục ký.</Alert>}
     {error && !dialog && <Alert tone="danger" title="Chưa hoàn tất thao tác">{error}</Alert>}
-    <div className="sprint-grid">
-      <div className="sprint-stack">
-        <WorkflowCard title="Chi tiết bảng thanh toán" aside={<PaymentStatusBadge status={header.status} />}>
-          <PaymentFacts values={[[ 'Khách hàng', `${header.customerName} · ${header.customerCode}` ], [ 'Hợp đồng', header.contractCode ],
-            [ 'Kỳ tính phí', formatPeriod(header.billingPeriod) ], [ 'Mã số thuế', data.taxCode ],
-            [ 'Đại diện khách hàng', data.representative ], [ 'Địa chỉ', data.address ],
+    <PaymentSummary total={header.total} period={formatPeriod(header.billingPeriod)} contract={contract} status={header.status} times={times} />
+    <DetailLayout
+      main={<>
+        <WorkflowCard title="Thông tin khách hàng & nguồn dữ liệu">
+          <PaymentFacts columns={2} values={[[ 'Khách hàng', customer ], [ 'Mã số thuế', data.taxCode ],
+            [ 'Đại diện khách hàng', data.representative ], [ 'Địa chỉ', data.address ]]} />
+          <hr className="detail-divider" />
+          <PaymentFacts columns={2} values={[
             [ 'Bảng giá áp dụng', can('prices.view') ? <Link className="sprint-link" to={ROUTES.priceListHistory(data.priceList)}>{data.priceList} · v{data.priceVersion}</Link> : data.priceList ],
-            [ 'Phiên bản sản lượng', data.volumeRevision ], [ 'Cập nhật', date(header.updatedAt) ]]} />
-          <WorkflowTable label="Kết quả tra cứu" columns={lines} rows={data.lines} rowKey={(line) => line.id} emptyText="Chưa có dòng dịch vụ." />
+            [ 'Phiên bản sản lượng', data.volumeRevision ]]} />
+        </WorkflowCard>
+        <WorkflowCard title="Chi tiết thanh toán" aside={<span className="sprint-muted">{data.lines.length} dòng dịch vụ · VND</span>}>
+          <WorkflowTable label="Dòng dịch vụ" columns={lines} rows={data.lines} rowKey={(line) => line.id} emptyText="Chưa có dòng dịch vụ." />
           <PaymentTotals subtotal={data.subtotal} tax={data.taxAmount} total={header.total} />
         </WorkflowCard>
-        {data.reconciliation.length > 0 && <WorkflowCard title="Kết quả đối soát">
-          {data.reconciliation.map((item, index) => <PaymentFacts key={index} values={[[ 'Xác nhận sản lượng', date(item.volumeConfirmedAt) ],
-            [ 'Kiểm tra đơn giá', date(item.priceConfirmedAt) ], [ 'Gửi khách hàng', date(item.sentToCustomerAt) ],
-            [ 'Phản hồi khách hàng', label(item.customerResult) ], [ 'Hoàn tất', date(item.completedAt) ],
-            [ 'Ghi chú', [item.discrepancyNote, item.priceMismatchNote, item.customerFeedback].filter(Boolean).join(' · ') || '—' ]]} />)}
-        </WorkflowCard>}
-        <WorkflowCard title="Lịch sử xử lý">
-          {data.history.length === 0 ? <p className="sprint-muted">Chưa có sự kiện xử lý.</p>
-            : <ol className="sprint-timeline">{data.history.map((event, index) => <li key={`${event.at}-${index}`}>
-              <strong>{events[event.action] ?? event.action}</strong>
-              <span className="sprint-subline">{event.actor ?? 'Hệ thống'} · {date(event.at)}</span>
-              {(event.before || event.after) && <p>{state(event.before)} → {state(event.after)}</p>}
-              {event.note && <p>{event.note}</p>}
-            </li>)}</ol>}
-        </WorkflowCard>
-      </div>
-
-      <div className="sprint-stack">
-        <WorkflowCard title="Tiến độ phê duyệt"
-          aside={data.canAssign ? <Button variant="secondary" onClick={() => setDialog('assign')}>Phân công</Button> : undefined}>
+      </>}
+      side={<>
+        <WorkflowCard title="Phê duyệt & ký kết"
+          aside={data.canAssign ? <Button variant="secondary" onClick={() => setDialog('assign')}>Phân công</Button>
+            : header.status === 'Approved' && accountingCreator && !paused && session?.status !== 'Declined'
+              ? <Button onClick={() => setDialog('send')}>Gửi ký</Button> : undefined}>
           {header.progress && <div className="sprint-entry">
             <strong>{header.progress.step}</strong>
             <p>{header.progress.assignee ?? (header.progress.assigningDepartment === 'KTOAN' ? 'Chờ Phòng Kế toán phân công' : 'Chờ Ban Giám đốc phân công')}</p>
@@ -160,12 +175,10 @@ function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () =
           {data.rounds.map((entry) => <button className="sprint-entry sprint-entry__head sprint-link" type="button" key={entry.id} onClick={() => setRound(entry)}>
             <span>Lượt {entry.number} · {label(entry.result)}</span><span>{date(entry.submittedAt)}</span>
           </button>)}
-        </WorkflowCard>
-
-        <WorkflowCard title="Ký bảng thanh toán"
-          aside={header.status === 'Approved' && accountingCreator && !paused && session?.status !== 'Declined'
-            ? <Button onClick={() => setDialog('send')}>Gửi ký</Button> : undefined}>
+          <hr className="detail-divider" />
           {session ? <SigningSummary session={session} /> : <p className="sprint-muted">Chưa có phiên ký.</p>}
+          {data.canAssign && header.status === 'Approved' && accountingCreator && !paused && session?.status !== 'Declined' &&
+            <div className="sprint-actions"><Button onClick={() => setDialog('send')}>Gửi ký</Button></div>}
           {(companySign || retryInvitation) && session && <div className="sprint-actions">
             {companySign && <Button disabled={busy} onClick={() => void openSigning(session.id)}>Ký đại diện công ty</Button>}
             {retryInvitation && <Button variant="secondary" disabled={busy}
@@ -178,6 +191,13 @@ function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () =
             onClick={() => { setError(''); void paymentWorkflowApi.download(header.id, file).catch((failure) => setError(workflowError(failure))); }}>Tải {file.name}</Button>)}
         </WorkflowCard>
 
+        {data.reconciliation.length > 0 && <WorkflowCard title="Kết quả đối soát">
+          {data.reconciliation.map((item, index) => <PaymentFacts columns={2} key={index} values={[[ 'Xác nhận sản lượng', date(item.volumeConfirmedAt) ],
+            [ 'Kiểm tra đơn giá', date(item.priceConfirmedAt) ], [ 'Gửi khách hàng', date(item.sentToCustomerAt) ],
+            [ 'Phản hồi khách hàng', label(item.customerResult) ], [ 'Hoàn tất', date(item.completedAt) ],
+            [ 'Ghi chú', [item.discrepancyNote, item.priceMismatchNote, item.customerFeedback].filter(Boolean).join(' · ') || '—' ]]} />)}
+        </WorkflowCard>}
+
         {(data.requests.length > 0 || data.related.length > 0) && <WorkflowCard title="Hồ sơ liên quan">
           {data.requests.map((item) => <details key={item.id} className="sprint-entry">
             <summary>{label(item.type)} · {label(item.status)}</summary>
@@ -189,8 +209,14 @@ function PaymentWorkflow({ data, reload }: { data: WorkflowPayment; reload: () =
             <Link className="sprint-link" to={ROUTES.paymentWorkflow(item.id)}>{item.code}</Link><PaymentStatusBadge status={item.status} />
           </div>)}
         </WorkflowCard>}
-      </div>
-    </div>
+      </>} />
+    <details className="sprint-card detail-collapse">
+      <summary>Lịch sử xử lý</summary>
+      <ActivityTimeline items={data.history.map((event) => ({
+        at: event.at, title: events[event.action] ?? event.action, actor: event.actor, icon: eventIcons[event.action] ?? 'edit',
+        change: (event.before || event.after) ? `${state(event.before)} → ${state(event.after)}` : undefined, note: event.note,
+      }))} />
+    </details>
     {dialog === 'assign' && <PaymentAssignmentDialog paymentId={header.id} onClose={() => setDialog(null)} onAssigned={reloadAfter} />}
     {dialog === 'send' && <PaymentSendSigningDialog paymentId={header.id} onClose={() => setDialog(null)} onSent={reloadAfter} />}
     {round && <RoundDialog paymentId={header.id} round={round} onClose={() => setRound(null)} />}
@@ -202,7 +228,7 @@ function SigningSummary({ session }: { session: PaymentSession }) {
   const tone: BadgeTone = bad ? 'danger' : session.status === 'Succeeded' ? 'success' : 'info';
   return <div className="sprint-stack">
     <StatusBadge label={label(session.status)} tone={tone} />
-    <PaymentFacts values={[[ 'Đại diện công ty', session.companySigner ], [ 'Gửi ký', date(session.sentAt) ],
+    <PaymentFacts columns={2} values={[[ 'Đại diện công ty', session.companySigner ], [ 'Gửi ký', date(session.sentAt) ],
       [ 'Công ty đã ký lúc', date(session.companySignedAt) ], [ 'Lời mời khách hàng', label(session.invitationStatus) ],
       [ 'Khách hàng đã ký lúc', date(session.customerSignedAt) ], [ 'Hết hạn', date(session.expiresAt) ], [ 'Kết thúc', date(session.resultAt) ]]} />
     {session.reason && <p>{session.reason}</p>}
@@ -216,7 +242,7 @@ function RoundDialog({ paymentId, round, onClose }: { paymentId: string; round: 
   return <Dialog title={`Lượt phê duyệt ${data.number}`} width={680} initialFocus="first" onClose={onClose}
     actions={<Button variant="secondary" onClick={onClose}>Đóng</Button>}>
     <div className="sprint-stack">
-      <PaymentFacts values={[[ 'Người trình', data.submittedBy ], [ 'Thời điểm trình', date(data.submittedAt) ],
+      <PaymentFacts columns={2} values={[[ 'Người trình', data.submittedBy ], [ 'Thời điểm trình', date(data.submittedAt) ],
         [ 'Phiên bản', data.documentVersion ], [ 'Kết quả', label(data.result) ], [ 'Kết thúc', date(data.endedAt) ]]} />
       {data.endReason && <p>{data.endReason}</p>}
       <ol className="sprint-timeline">{data.steps.map((step) => <li key={step.id}>
@@ -245,7 +271,7 @@ function SnapshotFacts({ value }: { value: string }) {
     return (typeof raw === 'number' || typeof raw === 'string') && Number.isFinite(Number(raw))
       ? formatMoney(Number(raw)) + ' ₫' : '—';
   };
-  return <PaymentFacts values={[[ 'Khách hàng lúc trình', text('customerNameSnapshot') ], [ 'Kỳ tính phí', text('billingPeriod') ],
+  return <PaymentFacts columns={2} values={[[ 'Khách hàng lúc trình', text('customerNameSnapshot') ], [ 'Kỳ tính phí', text('billingPeriod') ],
     [ 'Người đại diện', text('representativeSnapshot') ], [ 'Tạm tính', amount('subtotal') ],
     [ 'Tiền thuế', amount('taxAmount') ], [ 'Tổng tiền', amount('totalAmount') ]]} />;
 }

@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { Icon } from '@/components/icon/Icon';
 import { StatisticTabs } from '@/components/data-table/RecordViews';
 import { ROUTES } from '@/constants/routes';
+import { APPROVALS_CHANGED } from '../api/approvalEvents';
 import { ApprovalInboxPage } from './ApprovalInboxPage';
 import { ContractExitQueue } from './ContractExitPages';
 
@@ -22,12 +23,19 @@ export function LegalReviewWorkspace() {
   const [pending, setPending] = useState<number>();
   const [exits, setExits] = useState<number>();
   const [done, setDone] = useState<number>();
-  const refresh = useCallback(() => {
+  const clearCounts = useCallback(() => {
     setPending(undefined);
     setExits(undefined);
     setDone(undefined);
-    setRevision(value => value + 1);
   }, []);
+  const refresh = () => {
+    clearCounts();
+    setRevision(value => value + 1);
+  };
+  useEffect(() => {
+    window.addEventListener(APPROVALS_CHANGED, clearCounts);
+    return () => window.removeEventListener(APPROVALS_CHANGED, clearCounts);
+  }, [clearCounts]);
   const tabs = [
     { id: 'pending', label: 'Chờ rà soát', count: pending },
     { id: 'exits', label: 'Hủy / chấm dứt', count: exits },
@@ -45,10 +53,10 @@ export function LegalReviewWorkspace() {
       <StatisticTabs label="Nhóm hồ sơ pháp lý" selected={active}
         items={tabs.map(({ id, label, count }) => ({ value: id, label, count }))}
         onSelect={value => { if (active !== value) setParams(value === 'pending' ? {} : { tab: value }); }} />
-      <div key={revision}>
-        <div hidden={active !== 'pending'}><ApprovalInboxPage step="legal" embedded onCount={setPending} /></div>
-        <div hidden={active !== 'exits'}><ContractExitQueue legal onCount={setExits} /></div>
-        <div hidden={active !== 'done'}><ApprovalInboxPage step="legal" embedded done onCount={setDone} /></div>
+      <div>
+        <ApprovalInboxPage step="legal" embedded active={active === 'pending'} refreshVersion={revision} onCount={setPending} />
+        <ContractExitQueue legal active={active === 'exits'} refreshVersion={revision} onCount={setExits} />
+        <ApprovalInboxPage step="legal" embedded done active={active === 'done'} refreshVersion={revision} onCount={setDone} />
       </div>
     </section>
   </>;

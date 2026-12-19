@@ -47,7 +47,7 @@ function ContactsTable({ people, actions }: { people: ContactPerson[]; actions?:
   </div>;
 }
 
-export function CurrentContactSummary({ customer }: { customer: EditContext['customer'] }) {
+export function CurrentContactSummary({ customer, action }: { customer: EditContext['customer']; action?: ReactNode }) {
   const [people, setPeople] = useState<ContactPerson[]>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -58,24 +58,37 @@ export function CurrentContactSummary({ customer }: { customer: EditContext['cus
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
   }, [customer.code, customer.version, attempt]);
-  return <>
-    <dl className="customer-detail__grid">
-      <div className="customer-detail__item"><dt>Email doanh nghiệp</dt><dd>{customer.email || '—'}</dd></div>
-      {customer.phone && <div className="customer-detail__item"><dt>Điện thoại doanh nghiệp</dt><dd>{customer.phone}</dd></div>}
-    </dl>
+  const primary = people?.find(person => person.isPrimary);
+  const loadState = <>
     {error && <Alert tone="warning" title="Chưa tải được danh sách người liên hệ"
       action={<Button variant="ghost" onClick={() => setAttempt(n => n + 1)}>Thử lại</Button>} />}
-    {!error && !people && <p>Đang tải danh sách người liên hệ…</p>}
-    {people && <>
-      <hr className="customer-card__divider" />
-      {people.length > 0 && <ContactsTable people={people} />}
-      {!people.some(person => person.isPrimary) && <p className="customer-contact-empty">Chưa có người liên hệ chính.</p>}
-    </>}
+    {!error && !people && <p className="customer-contact-empty">Đang tải người liên hệ…</p>}
+  </>;
+  return <>
+    <section className="customer-card">
+      <div className="record-card__title-row"><h2>Người liên hệ chính</h2>{action}</div>
+      {people ? primary ? <dl className="customer-detail__grid">
+        <div className="customer-detail__item"><dt>Họ và tên</dt><dd>{primary.name}</dd></div>
+        <div className="customer-detail__item"><dt>Chức vụ</dt><dd>{primary.title || '—'}</dd></div>
+        <div className="customer-detail__item"><dt>Điện thoại</dt><dd>{primary.phone || '—'}</dd></div>
+        <div className="customer-detail__item"><dt>Email</dt><dd>{primary.email || '—'}</dd></div>
+        <div className="customer-detail__item customer-detail__item--full"><dt>Vai trò công việc</dt><dd>{primary.role || '—'}</dd></div>
+      </dl> : <p className="customer-contact-empty">Chưa có người liên hệ chính.</p>
+        : <p className="customer-contact-empty">{error ? 'Chưa tải được người liên hệ chính.' : 'Đang tải người liên hệ…'}</p>}
+    </section>
+    <section className="customer-card">
+      <div className="record-card__title-row"><h2>Thông tin liên hệ</h2></div>
+      <dl className="customer-detail__grid">
+        <div className="customer-detail__item"><dt>Email doanh nghiệp</dt><dd>{customer.email || '—'}</dd></div>
+        <div className="customer-detail__item"><dt>Điện thoại doanh nghiệp</dt><dd>{customer.phone || '—'}</dd></div>
+      </dl>
+      {people ? <ContactsTable people={people} /> : loadState}
+    </section>
   </>;
 }
 
-export function CustomerDirectory({ context, onResult, tax = false }: {
-  context: EditContext; onResult: (r: DirectoryResult) => void; tax?: boolean;
+export function CustomerDirectory({ context, onResult, tax = false, step }: {
+  context: EditContext; onResult: (r: DirectoryResult) => void; tax?: boolean; step?: number;
 }) {
   const [mode, setMode] = useState<Mode>(null);
   const [review, setReview] = useState(context);
@@ -194,7 +207,7 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
   const chosen = mode === 'new-primary' ? values.name : person?.name;
   return <>
     {tax ? context.canChangeTax && <Button variant="secondary" disabled={busy} onClick={() => void open('tax')}>Thay đổi mã số thuế</Button> :
-      <FormSection title={`Người liên hệ (${context.contacts.length})`} layout="stack">
+      <FormSection step={step} title={`Người liên hệ (${context.contacts.length})`} layout="stack">
         {context.canUpdate && <div className="directory-actions customer-contact-actions">
           <Button variant="secondary" disabled={busy} onClick={() => void open('add-person')}>+ Thêm liên hệ</Button>
           {context.contacts.length > 0 && <Button variant="ghost" disabled={busy} onClick={() => void open('primary')}>Đặt liên hệ chính</Button>}

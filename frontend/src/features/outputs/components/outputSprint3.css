@@ -2,16 +2,16 @@
 .out-s3 .out-heading { align-items: center; }
 .out-s3 .out-header { margin: 0; }
 .out-s3 .out-header nav { color: var(--text-secondary); font-size: 13px; }
-.out-s3 .out-heading h1 { font-size: 28px; overflow-wrap: anywhere; }
+.out-s3 .out-heading h1 { overflow-wrap: anywhere; }
 .out-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .out-title-line h1 { min-width: 0; }
 .out-title-line .status-badge { flex: none; }
 .out-s3-workspace { display: grid; gap: 20px; min-width: 0; }
-.out-s3-card { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 12px; min-width: 0; overflow: hidden; }
-.out-s3-card__header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 24px; }
+.out-s3-card { background: var(--bg-surface); border: 0; border-radius: 8px; box-shadow: var(--shadow-section); min-width: 0; overflow: hidden; }
+.out-s3-card__header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px; }
 .out-s3-card__header h2 { font-size: 15px; line-height: 1.4; margin: 0; font-weight: 600; }
 .out-s3-card__header p { color: var(--text-secondary); font-size: 12px; margin: 2px 0 0; }
-.out-s3-card__body { display: grid; gap: 16px; padding: 0 24px 20px; }
+.out-s3-card__body { display: grid; gap: 16px; padding: 0 16px 16px; }
 .out-s3-card__body > p { margin: 0; }
 .out-s3-card__footer { display: grid; gap: 12px; padding: 16px 24px; }
 .out-s3-card .out-table-wrap { border: 0; border-radius: 0; margin: 0; }
@@ -25,7 +25,7 @@
 .out-s3-table small { display: block; color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
 .out-s3-table .out-s3-choice-cell { width: 48px; padding-right: 0; }
 .out-s3-table .out-s3-row-selected { background: var(--accent-soft); }
-.out-s3-table .out-s3-row-error { background: var(--status-danger-soft); }
+.out-s3-table .out-s3-row-error { color: var(--status-danger); }
 .out-s3-table .out-s3-id { overflow-wrap: anywhere; }
 .out-s3-unlock-queue col:nth-child(1) { width: 13%; }
 .out-s3-unlock-queue col:nth-child(2) { width: 19%; }
@@ -97,7 +97,6 @@
 .out-s3-evidence-links { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 .out-s3-history-empty { color: var(--text-secondary); font-size: 13px; }
 .out-s3-history-details > summary { cursor: pointer; }
-.out-s3-block-reason { display: block; }
 .out-s3-review-filter { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .out-s3-file-list { display: grid; gap: 12px; width: 100%; }
 .out-s3-file-list .out-s3-attachment { flex-wrap: wrap; }

@@ -152,7 +152,6 @@ export function AreaCreatePage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Tạo khu vực khai thác</h1>
-          <p>Trường có dấu * là bắt buộc. Để trống Mã khu vực để hệ thống tự cấp mã.</p>
         </div>
         <div className="page-header__actions">
           <DraftNote draft={draft} />

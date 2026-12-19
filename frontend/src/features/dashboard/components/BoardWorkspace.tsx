@@ -106,23 +106,25 @@ const OVERVIEW_COLUMNS: Column<OverviewRow>[] = [
 ];
 
 export function BoardWorkspace({ user, forbidden, chair = false }: { user: CurrentUser; forbidden?: string; chair?: boolean }) {
-  const { state, reload } = useWorkspaceData(user, boardDashboardApi.get);
-  const data = state.kind === 'ready' ? state.data : null;
+  const canApprove = user.permissions.has('approvals.approve');
+  const canViewContracts = user.permissions.has('contracts.view');
+  const { state, reload } = useWorkspaceData(user, boardDashboardApi.get, canApprove);
+  const data = canApprove && state.kind === 'ready' ? state.data : null;
   const month = new Date(data?.generatedAt ?? Date.now());
 
   const isDocument = (row: { recordType: string }) => row.recordType === 'Contract' || row.recordType === 'Appendix';
   const documents = (kind: string) => data?.tasks.filter((task) => task.kind === kind && isDocument(task)) ?? [];
   const approving = documents('Approve');
   const signing = documents('Sign');
-  const priceApprovals = data?.tasks.filter((task) => task.kind === 'Approve' && task.recordType === 'PriceList').length ?? 0;
+  const priceApprovals = data?.tasks.filter(task => task.recordType === 'PriceList' && (task.kind === 'Approve' || task.kind === 'Accept')).length ?? 0;
   const monthLabel = `Tháng ${month.getMonth() + 1}/${month.getFullYear()}`;
   const thisMonth = `${ROUTES.approvalBoardDone}?period=month`;
 
   const workStats: StatItem[] = data
     ? [
-        { label: 'HĐ/PL đang phê duyệt', value: String(approving.length), hint: documentBreakdown(approving), icon: 'eye', to: `${ROUTES.approvalBoard}?state=reviewing` },
-        { label: 'Bảng giá chờ duyệt', value: String(priceApprovals), hint: 'Chờ tôi duyệt', icon: 'list', to: `${ROUTES.priceLists}?trang-thai=cho-toi-xu-ly` },
-        { label: 'HĐ/PL chờ tôi ký', value: String(signing.length), hint: documentBreakdown(signing), icon: 'edit', to: `${ROUTES.signingInbox}?ready=true`, alert: !chair && signing.length > 0 },
+        { label: 'HĐ/PL đang phê duyệt', value: String(approving.length), hint: documentBreakdown(approving), icon: 'eye', to: `${ROUTES.approvalCenter}?nhom=ho-so&state=reviewing&loai=hop-dong-phu-luc` },
+        { label: 'Bảng giá chờ duyệt', value: String(priceApprovals), hint: 'Chờ tôi duyệt', icon: 'list', to: canViewContracts || user.permissions.has('prices.view') ? `${ROUTES.priceLists}?trang-thai=cho-toi-xu-ly` : undefined },
+        { label: 'HĐ/PL chờ tôi ký', value: String(signing.length), hint: documentBreakdown(signing), icon: 'edit', to: canViewContracts ? `${ROUTES.signingInbox}?tab=xu-ly&loai=hop-dong-phu-luc` : undefined, alert: !chair && signing.length > 0 },
         { label: 'Đã phê duyệt trong tháng', value: String(data.counts.approvedThisMonth), hint: monthLabel, icon: 'check', to: `${thisMonth}&result=Approve` },
       ]
     : [];
@@ -137,10 +139,9 @@ export function BoardWorkspace({ user, forbidden, chair = false }: { user: Curre
       <header className="page-header">
         <div className="page-header__title">
           <h1>Tổng quan Ban Giám đốc</h1>
-          {data && <p>{new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full', timeZone: 'Asia/Ho_Chi_Minh' }).format(month)}</p>}
         </div>
       </header>
-      <WorkspaceNotices forbidden={forbidden} state={state} onRetry={reload} />
+      <WorkspaceNotices forbidden={forbidden} state={canApprove ? state : undefined} onRetry={reload} />
       {data && <>
         <div className="sales-overview__stats">{stats.map(stat => {
           const content = <>
@@ -160,7 +161,7 @@ export function BoardWorkspace({ user, forbidden, chair = false }: { user: Curre
         <>
           {chair ? (
             <>
-              <TableCard title="Tổng quan toàn công ty" subtitle="Số hợp đồng theo trạng thái và hồ sơ cần quyết định" viewAllTo={ROUTES.contracts}>
+              <TableCard title="Tổng quan toàn công ty" subtitle="Số hợp đồng theo trạng thái và hồ sơ cần quyết định" viewAllTo={canViewContracts ? ROUTES.contracts : undefined}>
                 <DataTable columns={OVERVIEW_COLUMNS} rows={overviewRows(data.overview)} rowKey={(row) => row.label} />
               </TableCard>
             </>
@@ -168,7 +169,7 @@ export function BoardWorkspace({ user, forbidden, chair = false }: { user: Curre
             <div className="dash-main">
               <div className="dash-main__primary">
                 <TableCard title="Hợp đồng chờ phê duyệt" subtitle="Giao cho tôi" viewAllTo={ROUTES.approvalBoard}>
-                  <DataTable openRowLink columns={CONTRACT_COLUMNS} rows={data.pendingContracts} rowKey={(row) => row.id} emptyText="Bạn không có hợp đồng nào cần phê duyệt." />
+                  <DataTable openRowLink pageSize={10} columns={CONTRACT_COLUMNS} rows={data.pendingContracts} rowKey={(row) => row.id} emptyText="Bạn không có hợp đồng nào cần phê duyệt." />
                 </TableCard>
                 {data.results.length > 0 ? (
                   <ActivityCard

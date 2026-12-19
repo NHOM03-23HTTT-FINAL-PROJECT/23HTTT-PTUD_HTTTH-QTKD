@@ -29,7 +29,7 @@ export function OutputDetailPage() {
   const canCloseHold = writable && user?.permissions.has('outputs.lock');
   return <div className="out-page">
     <OutputHeader title="Chi tiết sản lượng" contract={fromContract} trail={fromContract ? line?.code ?? 'Chi tiết sản lượng' : undefined}
-      subtitle={line && `${line.code ?? 'Dữ liệu cũ'} · ${line.contractCode} · Kỳ ${formatPeriod(line.billingPeriod)}`}
+
       actions={<>
         {line && <ButtonLink to={ROUTES.outputHistory(line.periodId, line.id)} variant="secondary">Lịch sử điều chỉnh và phiên bản</ButtonLink>}
         {editable && <ButtonLink variant="secondary" to={ROUTES.outputEdit(id)}>Điều chỉnh</ButtonLink>}</>} />

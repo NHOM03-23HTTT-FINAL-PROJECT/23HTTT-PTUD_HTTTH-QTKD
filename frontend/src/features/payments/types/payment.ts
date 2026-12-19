@@ -422,8 +422,6 @@ export type PaymentVolumeReview = {
   canAct: boolean;
 };
 
-export type PaymentVolumeTab = 'pending' | 'done';
-
 export type PaymentVolumeRow = {
   code: string;
   customerName: string;

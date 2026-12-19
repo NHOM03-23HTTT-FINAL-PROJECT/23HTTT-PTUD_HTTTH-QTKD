@@ -10,7 +10,8 @@ import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { paymentWorkflowApi, type AssignmentOptions, type SigningOptions } from '../api/paymentWorkflowApi';
 import { PaymentFacts } from './PaymentParts';
-import { RequestState, workflowError } from './WorkflowUi';
+import { RequestState } from '@/components/workflow/WorkflowUi';
+import { workflowError } from '@/features/payments/utils/paymentWorkflowError';
 import { formatMoney } from '../utils/paymentFormat';
 
 type Props = { paymentId: string; onClose: () => void; onAssigned: () => void };

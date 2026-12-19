@@ -34,7 +34,7 @@ const CATEGORY: Record<AreaHistoryAction, { label: string; tone: BadgeTone }> = 
   services: LINKS,
   staff: LINKS,
 };
-const SIZES = [10] as const;
+const SIZES = [20] as const;
 const NO_FILTER = { hfrom: '', hto: '', hactor: '', haction: '' };
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'forbidden' } | { status: 'ok'; data: AreaHistoryPage };
@@ -61,7 +61,7 @@ export function AreaHistoryTab({ area }: { area: Area }) {
     actorId: params.get('hactor') ?? '',
     action: (params.get('haction') ?? '') as AreaHistoryQuery['action'],
     page: Math.max(1, Math.floor(Number(params.get('hpage'))) || 1),
-    size: SIZES.find((s) => String(s) === params.get('hsize')) ?? 10,
+    size: SIZES.find((s) => String(s) === params.get('hsize')) ?? 20,
   };
   const [state, setState] = useState<State>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);

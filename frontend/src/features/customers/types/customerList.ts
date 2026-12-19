@@ -5,7 +5,7 @@ export type CustomerStatusFilter = CustomerStatus | 'all';
 
 export type CustomerSort = 'updated-desc' | 'name-asc' | 'code-asc' | 'updated-asc' | 'name-desc' | 'code-desc' | 'taxCode-asc' | 'taxCode-desc' | 'status-asc' | 'status-desc';
 
-export const CUSTOMER_PAGE_SIZE = 10;
+export const CUSTOMER_PAGE_SIZE = 20;
 
 /** Điều kiện tra cứu của UC-CUS-05; giữ trên URL để quay lại từ hồ sơ vẫn còn (A5.2). */
 export type CustomerSearchQuery = {

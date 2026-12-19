@@ -1,5 +1,6 @@
-import { useState, type FormEventHandler, type ReactNode } from 'react';
+import { useState, type FormEventHandler, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Button } from '@/components/button/Button';
+import { Chip } from '@/components/chip/Chip';
 import { Icon } from '@/components/icon/Icon';
 import './ListFilters.css';
 
@@ -11,11 +12,36 @@ export function ListFilters({ search, onSearch, children, disabled, showSearchLa
   }}>
     <div className="list-filters__search-row">{search}</div>
     {children && <div className="list-filters__options">{children}</div>}
-    {onSearch && <Button className={showSearchLabel ? undefined : 'btn--icon'} variant={showSearchLabel ? 'primary' : 'ghost'}
+    {onSearch && <Button className={showSearchLabel ? undefined : 'btn--icon'} variant={showSearchLabel ? 'primary' : 'secondary'}
       type="submit" disabled={disabled} aria-label="Tìm kiếm" title="Tìm kiếm">
       <Icon name="search" size={16} />{showSearchLabel && 'Tìm kiếm'}
     </Button>}
   </form>;
+}
+
+export function SearchBox(props: InputHTMLAttributes<HTMLInputElement>) {
+  return <label className="list-search">
+    <Icon name="search" size={16} />
+    <input type="search" {...props} />
+  </label>;
+}
+
+export type FilterChip = { key: string; label: string; clear: () => void };
+
+export function FilterResults({ chips, total, onClearAll, children, busy }: {
+  chips?: FilterChip[]; total?: number; onClearAll?: () => void; children: ReactNode; busy?: boolean;
+}) {
+  return <section className="filter-results" aria-busy={busy}>
+    <div className="filter-results__bar">
+      <div className="filter-results__chips" aria-label="Điều kiện đang áp dụng">
+        {chips?.length === 0 && <span className="filter-results__empty">Chưa áp dụng điều kiện lọc</span>}
+        {chips?.map((chip) => <Chip key={chip.key} label={chip.label} onRemove={chip.clear} />)}
+        {chips && chips.length > 1 && onClearAll && <button type="button" className="filter-results__reset" onClick={onClearAll}>Xóa bộ lọc</button>}
+      </div>
+      <h2 className="filter-results__title" title="Chỉ hiện dữ liệu được phép truy cập">Kết quả tra cứu{total !== undefined && <span className="filter-results__count">{total}</span>}</h2>
+    </div>
+    {children}
+  </section>;
 }
 
 type Option = { value: string; label: string; searchText?: string };

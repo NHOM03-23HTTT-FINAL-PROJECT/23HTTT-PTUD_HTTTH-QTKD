@@ -1,93 +1,96 @@
-import type { FormEvent } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { ButtonLink } from '@/components/button/Button';
+import { CheckboxFilter } from '@/components/data-table/ListFilters';
+import { Icon } from '@/components/icon/Icon';
 import type { Column } from '@/components/data-table/DataTable';
-import { Pagination } from '@/components/data-table/Pagination';
+import { LIST_PAGE_SIZE, OPERATIONS_LOOKUP_PAGE_SIZE, Pagination } from '@/components/data-table/Pagination';
 import { ROUTES } from '@/constants/routes';
-import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
+import { useResource } from '@/hooks/useResource';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
 import { paymentWorkflowApi, type PaymentRow } from '../api/paymentWorkflowApi';
 import { PaymentStatusBadge } from '../components/PaymentParts';
-import { RequestState, WorkflowCard, WorkflowHeader, WorkflowTable } from '../components/WorkflowUi';
-import { formatMoney, PAYMENT_STATUS } from '../utils/paymentFormat';
+import { LookupResults, LookupSearch, replaceAll, RequestState, WorkflowHeader, WorkflowTable, type LookupChip } from '@/components/workflow/WorkflowUi';
+import { formatMoney, paymentError, PAYMENT_STATUS } from '../utils/paymentFormat';
 
 export const paymentLink = (row: PaymentRow) => ROUTES.paymentWorkflow(row.id);
 export const paymentColumns: Column<PaymentRow>[] = [
-  { key: 'code', header: 'Mã bảng', render: (row) => <Link className="sprint-link" to={paymentLink(row)}><strong>{row.code}</strong></Link> },
-  { key: 'customer', header: 'Khách hàng / Hợp đồng', render: (row) => <span className="sprint-cell">{row.customerName}<span className="sprint-subline">{row.contractCode}</span></span> },
-  { key: 'period', header: 'Kỳ tính phí', render: (row) => formatPeriod(row.billingPeriod) },
-  { key: 'total', header: 'Tổng tiền (₫)', align: 'end', render: (row) => formatMoney(row.total) },
-  { key: 'status', header: 'Trạng thái', render: (row) => <span className="sprint-cell"><PaymentStatusBadge status={row.status} />
-    {row.hasPendingRequest && <span className="sprint-subline">Có cảnh báo cần kiểm tra</span>}</span> },
-  { key: 'progress', header: 'Bước hiện tại', render: (row) => row.progress ? <span className="sprint-cell">
-    {row.progress.step}<span className="sprint-subline">{row.progress.assignee || 'Chờ phân công'}</span>
-  </span> : '—' },
-  { key: 'updated', header: 'Cập nhật', render: (row) => formatDateTime(row.updatedAt) },
+  { key: 'code', header: 'Mã bảng', width: 170, render: (row) => <Link className="lookup-code" to={paymentLink(row)}>{row.code}</Link> },
+  { key: 'customer', header: 'Khách hàng', render: (row) => <span className="lookup-more__first" title={row.customerName}>{row.customerName}</span> },
+  { key: 'contract', header: 'Hợp đồng', width: 150, render: (row) => row.contractCode },
+  { key: 'period', header: 'Kỳ tính phí', width: 104, render: (row) => formatPeriod(row.billingPeriod) },
+  { key: 'total', header: 'Tổng tiền (₫)', width: 140, align: 'end', render: (row) => formatMoney(row.total) },
+  { key: 'updated', header: 'Cập nhật', width: 140, render: (row) => formatDateTime(row.updatedAt) },
+  { key: 'status', header: 'Trạng thái', width: 150, render: (row) => <span className="lookup-status">
+    <PaymentStatusBadge status={row.status} />
+    {row.hasPendingRequest && <span title="Có cảnh báo cần kiểm tra" aria-label="Có cảnh báo cần kiểm tra"><Icon name="alert" size={14} /></span>}
+  </span> },
 ];
-
-const filters = ['search', 'customer', 'contract', 'period', 'status'] as const;
 
 export function PaymentLookupPage() {
   const { user, can } = useAuth();
   return <div className="sprint-page">
-    <WorkflowHeader parent={ROUTES.payments} section="Thanh toán" title="Tra cứu bảng thanh toán"
-      subtitle="Tìm theo hợp đồng và kỳ tính phí, xem tiến độ phê duyệt và ký."
+    <WorkflowHeader parent={ROUTES.payments} section="Thanh toán" title="Bảng thanh toán"
       actions={can('approvals.assign') && can('payments.view') && (user?.primaryRole.code === 'TP_KTOAN' || user?.primaryRole.code === 'TGD')
         ? <ButtonLink to={ROUTES.paymentAssignments} variant="secondary">Bảng chờ phân công</ButtonLink> : undefined} />
-    <PaymentLookupPanel />
+    <PaymentLookupPanel pageSize={user?.departmentInfo.workspace === 'ke-toan' ? 10
+      : user?.departmentInfo.workspace === 'khai-thac' ? OPERATIONS_LOOKUP_PAGE_SIZE : undefined} />
   </div>;
 }
 
-export function PaymentLookupPanel({ customerCode }: { customerCode?: string }) {
+const statusOptions = Object.entries(PAYMENT_STATUS).map(([value, badge]) => ({ value, label: badge.label }));
+
+export function PaymentLookupPanel({ customerCode, pageSize = LIST_PAGE_SIZE }: { customerCode?: string; pageSize?: number }) {
   const [params, setParams] = useSearchParams();
-  const { state } = useLocation();
-  const query = new URLSearchParams();
-  for (const field of filters) {
-    const value = field === 'customer' && customerCode ? customerCode : params.get(field);
-    if (value) query.set(field, value);
-  }
-  const currentFilters = query.toString();
+  const { state: navigation } = useLocation();
+  const navigate = useNavigate();
+  const search = params.get('search') ?? '';
+  const period = params.get('period') ?? '';
+  const selected = params.getAll('status');
   const rawPage = Number(params.get('page'));
   const page = Number.isInteger(rawPage) && rawPage > 0 && rawPage <= 100000 ? rawPage : 1;
+  const query = new URLSearchParams();
+  if (customerCode) query.set('customer', customerCode);
+  if (search) query.set('search', search);
+  if (period) query.set('period', period);
+  selected.forEach((status) => query.append('statuses', status));
   query.set('page', String(page));
-  const request = useOutputRequest((signal) => paymentWorkflowApi.list(query.toString(), signal), query.toString());
+  query.set('pageSize', String(pageSize));
+  const request = useResource((signal) => paymentWorkflowApi.list(query.toString(), signal), query.toString(), paymentError);
 
-  function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const next = new URLSearchParams();
-    if (customerCode) next.set('tab', 'bang-thanh-toan');
-    for (const field of filters) {
-      const value = String(data.get(field) ?? '').trim();
-      if (value) next.set(field, value);
-    }
-    setParams(next, { state });
+  function change(edit: (state: URLSearchParams) => void) {
+    const state = new URLSearchParams(params);
+    edit(state);
+    state.delete('page');
+    setParams(state, { replace: true, state: navigation });
   }
 
+  const chips: LookupChip[] = [
+    ...(search ? [{ key: 'search', label: `Từ khóa: ${search}`, clear: () => change((state) => state.delete('search')) }] : []),
+    ...(period ? [{ key: 'period', label: `Kỳ tính phí: ${formatPeriod(period)}`, clear: () => change((state) => state.delete('period')) }] : []),
+    ...selected.map((status) => ({ key: `status:${status}`, label: `Trạng thái: ${statusOptions.find((option) => option.value === status)?.label ?? status}`,
+      clear: () => change((state) => replaceAll(state, 'status', selected.filter((item) => item !== status))) })),
+  ];
+  const result = request.result;
+
   return <>
-    <WorkflowCard title="Bộ lọc">
-      <form className="sprint-stack sprint-payment-filter" key={currentFilters} role="search" onSubmit={search}>
-        <div className="sprint-fields">
-          <label>Từ khóa<input name="search" type="search" maxLength={100} defaultValue={params.get('search') ?? ''} placeholder={customerCode ? "Mã bảng thanh toán hoặc hợp đồng" : "Mã bảng hoặc tên khách hàng"} /></label>
-          {!customerCode && <label>Mã khách hàng<input name="customer" maxLength={100} defaultValue={params.get('customer') ?? ''} /></label>}
-          <label>Mã hợp đồng<input name="contract" maxLength={100} defaultValue={params.get('contract') ?? ''} /></label>
-          <label>Kỳ tính phí<input name="period" type="month" defaultValue={params.get('period') ?? ''} /></label>
-          <label>Trạng thái<select name="status" defaultValue={params.get('status') ?? ''}>
-          <option value="">Tất cả</option>
-          {Object.entries(PAYMENT_STATUS).map(([status, badge]) => <option value={status} key={status}>{badge.label}</option>)}
-          </select></label>
+    <section className="lookup-panel">
+      <LookupSearch value={search} placeholder={customerCode ? 'Tìm theo mã bảng thanh toán hoặc mã hợp đồng' : 'Tìm theo mã bảng, mã hợp đồng, mã hoặc tên khách hàng'}
+        onSearch={(value) => change((state) => { if (value) state.set('search', value); else state.delete('search'); })}
+        canClear={chips.length > 0} onClearAll={() => setParams(customerCode ? { tab: 'bang-thanh-toan' } : {}, { replace: true, state: navigation })}>
+        <label className="lookup-filters__date lookup-search__filter">Kỳ tính phí<input type="month" value={period}
+          onChange={(event) => change((state) => { if (event.target.value) state.set('period', event.target.value); else state.delete('period'); })} /></label>
+        <div className="lookup-search__filter">
+          <CheckboxFilter label="Trạng thái" options={statusOptions} value={selected} onChange={(values) => change((state) => replaceAll(state, 'status', values))} />
         </div>
-        <div className="sprint-actions sprint-filter-actions"><Button type="submit">Tra cứu</Button>
-          <Button type="reset" variant="secondary" onClick={() => setParams(customerCode ? { tab: 'bang-thanh-toan' } : {}, { state })}>Xóa lọc</Button></div>
-      </form>
-    </WorkflowCard>
-    <RequestState {...request} />
-    {request.result && <>
-      <WorkflowTable label="Kết quả tra cứu" columns={paymentColumns} rows={request.result.items} rowKey={(row) => row.id} emptyText="Không có bảng thanh toán phù hợp." />
-      {request.result.total > 0 && <Pagination size={request.result.pageSize} page={page} total={request.result.total} unit="bảng thanh toán"
-        arrows onPageChange={(next) => { const updated = new URLSearchParams(params); updated.set('page', String(next)); setParams(updated, { state }); }} />}
-    </>}
+      </LookupSearch>
+    </section>
+    <LookupResults chips={chips} total={result?.total}>
+      <RequestState {...request} />
+      {result && <WorkflowTable label="Kết quả tra cứu" paginate={false} onRowClick={(row) => navigate(paymentLink(row))} columns={paymentColumns} rows={result.items} rowKey={(row) => row.id} emptyText="Không có bảng thanh toán phù hợp." />}
+    </LookupResults>
+    {result && result.total > 0 && <Pagination size={result.pageSize} page={page} total={result.total} unit="bảng thanh toán"
+      arrows onPageChange={(next) => { const updated = new URLSearchParams(params); updated.set('page', String(next)); setParams(updated, { state: navigation }); }} />}
   </>;
 }

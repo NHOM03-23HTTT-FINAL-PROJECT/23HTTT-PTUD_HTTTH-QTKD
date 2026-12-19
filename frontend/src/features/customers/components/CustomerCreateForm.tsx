@@ -153,7 +153,6 @@ export function CustomerCreateForm({ onClose, onCreated }: { onClose: () => void
       <div className="page-header">
         <div className="page-header__title">
           <h2>Tạo khách hàng</h2>
-          <p>Trường có dấu * là bắt buộc. Cần ít nhất một phương thức liên hệ: điện thoại hoặc email.</p>
         </div>
         <div className="page-header__actions">
           <DraftNote draft={draft} />
@@ -181,27 +180,24 @@ export function CustomerCreateForm({ onClose, onCreated }: { onClose: () => void
         <form
           ref={formRef}
           id={FORM_ID}
-          className="customer-card customer-form"
+          className="contract-card customer-form customer-form--steps"
           noValidate
           onSubmit={handleSubmit}
           aria-busy={submitting}
         >
-          <FormSection title="Thông tin doanh nghiệp" description="Tên và mã số thuế dùng để định danh khách hàng trên toàn hệ thống.">
+          <FormSection step={1} title="Thông tin doanh nghiệp" description="Tên và mã số thuế dùng để định danh khách hàng trên toàn hệ thống.">
             {BUSINESS_FIELDS.map(renderField)}
           </FormSection>
 
-          <hr className="customer-card__divider" />
-
           <FormSection
+            step={2}
             title="Thông tin liên hệ"
             description="Bắt buộc ít nhất một trong hai: điện thoại hoặc email. Người liên hệ chính và chức vụ nhập nếu có."
           >
             {CONTACT_FIELDS.map(renderField)}
           </FormSection>
 
-          <hr className="customer-card__divider" />
-
-          <FormSection title="Thông tin hợp tác" description="Không bắt buộc – bổ sung nếu có thông tin.">
+          <FormSection step={3} title="Thông tin hợp tác" description="Không bắt buộc – bổ sung nếu có thông tin.">
             <SelectField
               label="Nhóm khách hàng"
               placeholder="Chọn nhóm khách hàng"

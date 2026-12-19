@@ -372,7 +372,7 @@ export function PriceListsTab({ state, onRetry }: { state: RecordState<AreaPrice
 
 /* ---------- 13.6 · Hợp đồng & Sản lượng ---------- */
 
-const CONTRACT_SIZES = [10] as const;
+const CONTRACT_SIZES = [20] as const;
 const HIDDEN_STATUSES: ContractStatus[] = ['rejected', 'cancelled'];
 const NO_FILTER = { q: '', status: '', type: '', renewal: '', expiring: '' };
 

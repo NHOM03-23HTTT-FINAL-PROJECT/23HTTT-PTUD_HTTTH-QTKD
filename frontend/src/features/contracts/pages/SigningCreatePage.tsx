@@ -147,7 +147,7 @@ export function SigningCreatePage({ kind = 'contract' }: { kind?: SigningKind })
   const badge = documentBadge(options.status);
   return <>
     <nav className="breadcrumb" aria-label="Đường dẫn"><Link to={ROUTES.contracts} onClick={event => guardLink(event, ROUTES.contracts)}>Hợp đồng</Link><span className="breadcrumb__separator">/</span>{appendix && preview.parentCode && <><Link to={ROUTES.contractDetail(preview.parentCode)} onClick={event => guardLink(event, ROUTES.contractDetail(preview.parentCode))}>{preview.parentCode}</Link><span className="breadcrumb__separator">/</span></>}<Link to={detail} onClick={event => guardLink(event, detail)}>{code}</Link><span className="breadcrumb__separator">/</span><span className="breadcrumb__current" aria-current="page">Gửi ký</span></nav>
-    <div className="page-header"><div className="page-header__title"><h1>Gửi ký {noun}</h1><p>{code} · Trường có dấu * là bắt buộc. Nội dung hồ sơ chỉ đọc.</p></div></div>
+    <div className="page-header"><div className="page-header__title"><h1>Gửi ký {noun}</h1></div></div>
     {error && <Alert tone="danger" title="Chưa thể gửi yêu cầu ký" action={conflict ? <button className="alert__link" type="button" onClick={() => dirty ? setConfirm('reload') : reloadData()}>Tải lại hồ sơ</button> : undefined}>{error}</Alert>}
     {existing && <Alert tone="info" title="Hồ sơ đã có phiên ký">Mở quá trình ký kết để xem trạng thái phiên ký hiện tại.</Alert>}
     {!approved && !existing && <Alert tone="warning" title="Hồ sơ chưa sẵn sàng gửi ký">Chỉ hồ sơ đã được phê duyệt mới có thể gửi ký.</Alert>}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { FilterResults } from '@/components/data-table/ListFilters';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
@@ -21,7 +22,7 @@ import { actionLabel, entityTypeLabel, formatAuditValue, customerAuditFieldLabel
 import { auditFilterMessage, validateAuditFilters, type AuditFilterError } from '../utils/auditQuery';
 import './AuditLogPage.css';
 
-const PAGE_SIZES = [10] as const;
+const PAGE_SIZES = [20] as const;
 const FILTER_FIELDS = new Set<AuditFilterError['field']>(['fromDate', 'toDate', 'entityId', 'actorId', 'page', 'pageSize']);
 
 /** Lấy lỗi lọc từ body 400 của BE, nếu có. */
@@ -152,7 +153,6 @@ export function AuditLogPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Nhật ký hệ thống</h1>
-          <p>Ai đã làm gì, lúc nào, trên đối tượng nào, giá trị trước và sau. Nhật ký chỉ xem, không sửa hay xóa.</p>
         </div>
       </div>
 
@@ -198,15 +198,14 @@ export function AuditLogPage() {
         )}
 
         {!loadError && data && data.items.length > 0 && (
-          <section className="contract-results">
-            <div className="contract-results__header">
-              <h2>{loading ? 'Đang tải…' : `${data.total} bản ghi`}</h2>
-            </div>
-            <DataTable onRowClick={setDetail} columns={columns} rows={data.items} rowKey={(row) => row.id} />
+          <>
+          <FilterResults busy={loading} total={data.total}>
+            <DataTable paginate={false} onRowClick={setDetail} columns={columns} rows={data.items} rowKey={(row) => row.id} />
+          </FilterResults>
             <Pagination page={applied.page} total={data.total} size={applied.pageSize} sizes={PAGE_SIZES} unit="bản ghi" disabled={loading}
               onPageChange={(page) => setApplied((a) => ({ ...a, page }))}
               onSizeChange={(pageSize) => setApplied((a) => ({ ...a, pageSize, page: 1 }))} />
-          </section>
+          </>
         )}
       </>
 

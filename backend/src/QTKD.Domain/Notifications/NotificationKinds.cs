@@ -80,6 +80,13 @@ public static partial class NotificationKinds
     public static string CoordinationRequest(string code) => $"{CoordinationRequestPrefix}{code}.";
     public static string CoordinationReply(string code) => $"{CoordinationReplyPrefix}{code}.";
     public static string ContractExitMessage(string code, string message) => $"{ContractExitPrefix}{code}: {message}";
+
+    public static string? ContractExitCode(string content)
+    {
+        if (!content.StartsWith(ContractExitPrefix, StringComparison.Ordinal)) return null;
+        var end = content.IndexOf(':', ContractExitPrefix.Length);
+        return end > ContractExitPrefix.Length ? content[ContractExitPrefix.Length..end] : null;
+    }
     public static string CancellationSubmitted(string code, string reason) => $"{CancellationPrefix}{code} chờ Trưởng phòng Kinh doanh xem xét. Lý do: {reason}";
     public static string SupplementRequest(string code, string by, string content) => $"{SupplementPrefix}{code} từ {by}: {content}";
     public static string CancellationForwarded(string code) => $"{CancellationPrefix}{code} chờ Ban Giám đốc quyết định.";

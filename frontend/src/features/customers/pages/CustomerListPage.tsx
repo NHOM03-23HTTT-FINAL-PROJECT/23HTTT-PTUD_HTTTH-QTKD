@@ -1,7 +1,6 @@
-import { ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
+import { ListFilters, SingleChoiceFilter, FilterResults } from '@/components/data-table/ListFilters';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { QuickPreview } from '@/components/data-table/RecordViews';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
 import { Button } from '@/components/button/Button';
@@ -55,12 +54,12 @@ const COLUMNS: Column<CustomerListItem>[] = [
     render: (row) => row.name,
   },
   { key: 'taxCode', header: 'Mã số thuế', render: (row) => row.taxCode },
+  { key: 'updatedAt', header: 'Cập nhật lần cuối', render: (row) => row.updatedAt ? formatDateTime(row.updatedAt) : '—' },
   {
     key: 'status',
     header: 'Trạng thái',
     render: (row) => <StatusBadge label={CUSTOMER_STATUS_BADGE[row.status].label} tone={CUSTOMER_STATUS_BADGE[row.status].tone} />,
   },
-  { key: 'updatedAt', header: 'Cập nhật lần cuối', render: (row) => row.updatedAt ? formatDateTime(row.updatedAt).slice(0, 10) : '—' },
 ];
 
 type LoadState =
@@ -72,11 +71,10 @@ type LoadState =
 /** UC-CUS-05 · Tìm khách hàng phục vụ công việc Kinh doanh – frame 05.1 → 05.4. */
 export function CustomerListPage() {
   const { user, can } = useAuth();
-  const [selectedCode, setSelectedCode] = useState<string>();
+  const navigate = useNavigate();
   const actorKey = user ? [user.id, user.signedInAt, user.department, ...user.roles, ...[...user.permissions].sort()].join('|') : '';
   const { endSession } = useSession();
   // Trưởng phòng (có quyền đổi trạng thái) xem cả phòng; nhân viên chỉ xem khách hàng mình phụ trách.
-  const scopeText = can('customers.change-status') ? 'Phòng Kinh doanh' : 'Khách hàng bạn phụ trách';
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => readCustomerQuery(searchParams), [searchParams]);
   const problems = useMemo(() => validateCustomerQuery(query), [query]);
@@ -84,7 +82,6 @@ export function CustomerListPage() {
   const createOpen = can('customers.create') && searchParams.get('tao') === '1';
 
   const [draft, setDraft] = useState(query.keyword);
-  const [showUpdated, setShowUpdated] = useState(false);
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   // Kết quả cuối cùng hợp lệ, giữ hiển thị trong lúc tải trang mới.
   const lastResult = useRef<CustomerSearchResult | null>(null);
@@ -157,22 +154,20 @@ export function CustomerListPage() {
   const filtered =
     query.keyword !== '' || query.status !== DEFAULT_CUSTOMER_QUERY.status || query.sort !== DEFAULT_CUSTOMER_QUERY.sort;
   const shown = resultScope.current !== actorKey ? null : state.kind === 'ok' ? state.result : state.kind === 'loading' ? lastResult.current : null;
-  const selected = shown?.items.find(row => row.code === selectedCode);
   const statusLabel = STATUS_OPTIONS.find((o) => o.value === query.status)?.label ?? '';
-  const columns = showUpdated ? COLUMNS : COLUMNS.filter(column => column.key !== 'updatedAt');
 
   return (
     <>
-      <div className="page-header">
+      {!createOpen && <div className="page-header">
         <div className="page-header__title">
           <h1>Danh sách khách hàng</h1>
         </div>
-        {can('customers.create') && !createOpen && (
-          <div className="page-header__actions">
-            <Button onClick={openCreate}><Icon name="user-plus" size={16} /> Thêm khách hàng</Button>
-          </div>
-        )}
-      </div>
+        <div className="page-header__actions">
+          <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới"
+            disabled={state.kind === 'loading' || problems.length > 0} onClick={() => setRetryCount(n => n + 1)}><Icon name="refresh" size={16} /></Button>
+          {can('customers.create') && <Button onClick={openCreate}><Icon name="user-plus" size={16} /> Thêm khách hàng</Button>}
+        </div>
+      </div>}
 
       {createOpen && <CustomerCreateForm onClose={closeCreate} onCreated={(code, replayed) => {
         setCreated({ actorKey, code, replayed });
@@ -205,8 +200,6 @@ export function CustomerListPage() {
         </label>
       }>
         <SingleChoiceFilter label="Trạng thái" options={STATUS_OPTIONS} value={query.status} onChange={status => update({ status })} />
-        <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới"
-          disabled={state.kind === 'loading' || problems.length > 0} onClick={() => setRetryCount(n => n + 1)}><Icon name="refresh" size={16} /></Button>
       </ListFilters>
       </div>
 
@@ -225,15 +218,11 @@ export function CustomerListPage() {
       )}
 
       {problems.length === 0 && (
-        <section className="customer-results customer-lookup-surface" aria-label="Kết quả tra cứu" aria-busy={state.kind === 'loading'}>
-          <div className="customer-results__header">
-            <h2>{shown ? `${shown.total} khách hàng` : state.kind === 'loading' ? 'Đang tải danh sách…' : 'Kết quả'}</h2>
-            <div className="customer-results__controls">
-              <p>{scopeText}</p>
-              <Button variant="ghost" className="btn--icon" aria-label="Cột cập nhật lần cuối" title="Cập nhật lần cuối"
-                aria-pressed={showUpdated} onClick={() => setShowUpdated(value => !value)}><Icon name="grid" size={16} /></Button>
-            </div>
-          </div>
+        <>
+        <FilterResults busy={state.kind === 'loading'} total={shown?.total} onClearAll={clearFilters} chips={[
+          ...(query.keyword ? [{ key: 'keyword', label: `Từ khóa: "${query.keyword}"`, clear: () => { setDraft(''); update({ keyword: '' }); } }] : []),
+          ...(query.status !== DEFAULT_CUSTOMER_QUERY.status ? [{ key: 'status', label: `Trạng thái: ${statusLabel}`, clear: () => update({ status: DEFAULT_CUSTOMER_QUERY.status }) }] : []),
+        ]}>
 
           {state.kind === 'error' && (
             <div className="customer-results__message">
@@ -282,18 +271,15 @@ export function CustomerListPage() {
           )}
 
           {shown && state.kind !== 'error' && state.kind !== 'forbidden' && shown.total > 0 && (
-            <div className="record-preview-layout"><div className={showUpdated ? 'customer-lookup-table customer-lookup-table--updated' : 'customer-lookup-table'}>
-            <DataTable columns={columns} rows={shown.items} rowKey={(row) => row.code}
-              paginate={false} onRowClick={row => setSelectedCode(row.code)}
-              rowClassName={row => row.code === selected?.code ? 'record-row--selected' : undefined}
-              sortableKeys={columns.map(column => column.key)}
+            <div className="customer-lookup-table">
+            <DataTable columns={COLUMNS} rows={shown.items} rowKey={(row) => row.code}
+              paginate={false} onRowClick={row => navigate(ROUTES.customerDetail(row.code))}
+              sortableKeys={COLUMNS.map(column => column.key)}
               sort={{ key: query.sort.startsWith("updated-") ? "updatedAt" : query.sort.split("-")[0], descending: query.sort.endsWith("-desc") }}
               onSort={sort => update({ sort: ((sort.key === "updatedAt" ? "updated" : sort.key) + (sort.descending ? "-desc" : "-asc")) as CustomerSort })} />
-            </div>{selected && <QuickPreview title="Thông tin khách hàng" name={selected.name} code={selected.code}
-              to={ROUTES.customerDetail(selected.code)} onClose={() => setSelectedCode(undefined)}
-              fields={[['Trạng thái', <StatusBadge {...CUSTOMER_STATUS_BADGE[selected.status]} />],
-                ['Mã số thuế', selected.taxCode], ['Địa chỉ', selected.address]]} />}</div>
+            </div>
           )}
+        </FilterResults>
       {shown && shown.total > 0 && (
         <Pagination
           page={shown.page}
@@ -305,7 +291,7 @@ export function CustomerListPage() {
           onPageChange={(page) => update({ page })}
         />
       )}
-        </section>
+        </>
       )}
       </>}
     </>

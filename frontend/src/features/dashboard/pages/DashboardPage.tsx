@@ -147,7 +147,7 @@ export function DashboardPage() {
   const operations = opsData ? operationsStaffData(opsData) : null;
   const operationsManager = opsData ? operationsManagerData(opsData) : null;
 
-  if (user.primaryRole.code === 'NV_KTOAN') {
+  if (workspace === 'ke-toan') {
     return <AccountingWorkspace user={user} forbidden={forbidden} />;
   }
 
@@ -213,9 +213,6 @@ export function DashboardPage() {
     return <ActivityDashboardPage forbidden={forbidden} />;
   }
 
-  const greeting = opsData
-    ? `Danh mục mặt bằng hiện có ${opsData.totalAreas} khu vực trên 3 cấp phân cấp.`
-    : EMPTY_BASE.greeting;
 
   const stats = opsData
     ? [
@@ -264,16 +261,15 @@ export function DashboardPage() {
     <>
       <DashboardHeader
         name={user.fullName}
-        greeting={greeting}
         actions={EMPTY_BASE.actions}
         customActions={
           workspace === 'khai-thac' ? (
             <>
-              <div className="area-segmented" role="radiogroup" aria-label="Kiểu hiển thị">
-                <Link to={ROUTES.areaLookup} className="area-segmented__option" role="radio">
+              <div className="segmented-control" role="radiogroup" aria-label="Kiểu hiển thị">
+                <Link to={ROUTES.areaLookup} className="segmented-control__option" role="radio">
                   Dạng bảng
                 </Link>
-                <Link to={ROUTES.areaHierarchy} className="area-segmented__option" role="radio">
+                <Link to={ROUTES.areaHierarchy} className="segmented-control__option" role="radio">
                   Sơ đồ cây
                 </Link>
               </div>

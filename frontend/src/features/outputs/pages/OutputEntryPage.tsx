@@ -99,7 +99,7 @@ export function OutputEntryPage() {
   }
   return <div className="out-page out-page--entry">
     <OutputHeader title="Ghi nhận sản lượng" trail="Ghi nhận sản lượng"
-      subtitle="Ghi nhận dịch vụ thực tế vào kỳ của hợp đồng từ chứng từ vận hành hoặc dữ liệu khu vực."
+
       actions={<><DraftNote draft={draft} /><ButtonLink to={ROUTES.outputs} variant="secondary">Hủy</ButtonLink>
         <Button type="submit" form="output-entry" disabled={busy || options.pending || !ready}>Kiểm tra dữ liệu</Button></>} />
     <DraftBanner draft={draft} disabled={busy} />

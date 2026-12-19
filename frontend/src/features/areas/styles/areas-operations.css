@@ -81,8 +81,4 @@
   .area-preview {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .page-header {
-    flex-wrap: wrap;
-  }
 }

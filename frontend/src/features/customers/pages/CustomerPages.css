@@ -1,12 +1,11 @@
 /* Bố cục chung của biểu mẫu tạo (01.1–01.6) và hồ sơ khách hàng (01.7): thẻ chính + cột 320px bên phải. */
 
 .app-shell__workspace.customer-workspace {
-  --bg-workspace: #f5f5f5;
   font-family: Roboto, system-ui, sans-serif;
   gap: 16px;
 }
 
-.customer-workspace :is(.customer-card, .side-card, .customer-lookup-surface) {
+.customer-workspace :is(.customer-card, .side-card) {
   flex-grow: 0;
   padding: 16px;
   border: 0;
@@ -31,36 +30,13 @@
 .customer-workspace .customer-detail__item { min-width: 0; overflow-wrap: anywhere; }
 .customer-detail__item--full { grid-column: 1 / -1; }
 
-.customer-overview-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  row-gap: 12px;
-  padding: 16px 0;
-  border-radius: 8px;
-  background: var(--bg-surface);
-}
 
-.customer-overview-metrics > * {
-  display: grid;
-  flex: 1 0 130px;
-  align-content: start;
-  gap: 4px;
-  padding: 0 16px;
-  border: 0;
-  border-inline-end: 1px solid var(--border-default);
-  background: transparent;
-  color: var(--text-primary);
-  text-align: start;
-}
 
-.customer-overview-metrics > :last-child { border-inline-end: 0; }
-.customer-overview-metrics button { cursor: pointer; }
-.customer-overview-metrics button:hover > span { text-decoration: underline; }
-.customer-overview-metrics strong { font-size: 19px; font-weight: 600; }
-.customer-overview-metrics :is(span, small), .customer-contact-empty { color: var(--text-secondary); }
+.customer-contact-empty { color: var(--text-secondary); }
 .customer-workspace .customer-management { display: block; }
-.customer-management summary { cursor: pointer; }
-.customer-management[open] summary { margin-bottom: 16px; }
+.customer-management > .side-card__title { margin-bottom: 16px; }
+.record-table__row--link { cursor: pointer; }
+.record-table__row--link:hover td { background: var(--bg-subtle); }
 .customer-contact-primary { color: var(--status-success); }
 .customer-contact-menu summary { cursor: pointer; }
 .customer-contact-actions { justify-content: flex-end; }
@@ -89,11 +65,6 @@
 }
 .customer-tab-toolbar .field__box { height: 36px; }
 .customer-tab-toolbar .customer-tab-toolbar__error { flex-basis: 100%; }
-.customer-record-toggle { display: inline-flex; align-items: center; gap: 6px; }
-.customer-record-toggle[aria-expanded='true'] .icon { transform: rotate(180deg); }
-.customer-workspace .record-table .customer-record-expanded { padding: 16px 24px; }
-.customer-record-expanded > :is(dl, table) { margin-block: 12px; }
-.customer-record-expanded ul { margin: 0; padding-inline-start: 16px; }
 
 @media (max-width: 850px) {
   .customer-workspace .customer-layout { flex-direction: column; align-items: stretch; }
@@ -142,12 +113,12 @@
   color: var(--text-secondary);
 }
 
-.customer-card__divider {
-  width: 100%;
-  height: 1px;
-  margin: 0;
-  border: 0;
-  background: var(--border-default);
+.customer-contracts__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .customer-form__section {
@@ -444,16 +415,11 @@
   .customer-detail__grid {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .page-header {
-    flex-wrap: wrap;
-  }
 }
 
 .directory-person, .directory-actions { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .directory-person { justify-content: space-between; border-bottom: 1px solid var(--border, #dde2e6); padding: .65rem 0; }
 .directory-person p { margin: .25rem 0; overflow-wrap: anywhere; }
-.directory-tag { margin-left: .6rem; color: var(--accent-strong); font-size: .85em; }
 .directory-dialog { display: grid; gap: .7rem; padding: .25rem 1.5rem 1rem; max-height: 60vh; overflow-y: auto; }
 .directory-dialog p { margin: 0; }
 .directory-tax-field { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
@@ -461,3 +427,13 @@
 .directory-tax-field > [role="alert"], .directory-tax-field > [role="status"] { flex-basis: 100%; }
 .directory-dialog label select { display: block; width: 100%; margin-top: .3rem; padding: .55rem; }
 
+
+.customer-form--steps > div:has(~ .contract-section--step) > .contract-section--step::after {
+  content: '';
+  position: absolute;
+  inset-block: 42px -30px;
+  inset-inline-start: -23px;
+  width: 1px;
+  background: var(--border-default);
+  pointer-events: none;
+}

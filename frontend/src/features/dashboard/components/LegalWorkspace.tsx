@@ -9,7 +9,7 @@ import type { WorkTask } from '../types/workQueue';
 import type { ActivityItem, StatItem } from '../types/dashboard';
 import { WorkloadCard } from './assignmentShared';
 import { ActivityCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
-import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData } from './WorkQueue';
 import { CodeLink, documentBreakdown, waitingDays } from './workspaceShared';
 
 const DOCUMENT_LABEL: Record<string, string> = {
@@ -52,28 +52,29 @@ function ConclusionsCard({ conclusions }: { conclusions: LegalDashboard['conclus
   );
 }
 
-function unassignedColumns(): Column<WorkTask>[] {
-  return [
-    { key: 'code', header: 'Mã', width: 125, render: (row) => <CodeLink code={row.code} to={ROUTES.approvalAssignments} /> },
-    { key: 'customer', header: 'Khách hàng', render: (row) => row.subject },
-    { key: 'type', header: 'Loại', width: 120, render: (row) => row.recordLabel },
-    { key: 'approved', header: 'KD chấp thuận lúc', width: 160, render: (row) => `${formatDate(row.since)} · ${row.waitDays} ngày` },
-  ];
-}
+const UNASSIGNED_COLUMNS: Column<WorkTask>[] = [
+  { key: 'code', header: 'Mã', width: 125, render: (row) => <CodeLink code={row.code} to={ROUTES.approvalAssignment(row.ref)} /> },
+  { key: 'customer', header: 'Khách hàng', render: (row) => row.subject },
+  { key: 'type', header: 'Loại', width: 120, render: (row) => row.recordLabel },
+  { key: 'approved', header: 'KD chấp thuận lúc', width: 160, render: (row) => `${formatDate(row.since)} · ${row.waitDays} ngày` },
+];
 
 export function LegalWorkspace({ user, forbidden, manager = false }: { user: CurrentUser; forbidden?: string; manager?: boolean }) {
-  const { state, reload } = useWorkspaceData(user, legalDashboardApi.get);
-  const data = state.kind === 'ready' ? state.data : null;
+  const mayReview = user.permissions.has('approvals.review-legal');
+  const mayAssign = manager && user.permissions.has('approvals.assign');
+  const { state, reload } = useWorkspaceData(user, legalDashboardApi.get, mayReview);
+  const data = mayReview && state.kind === 'ready' ? state.data : null;
   const month = new Date(data?.generatedAt ?? Date.now());
 
-  const unassigned = data?.tasks.filter((task) => task.kind === 'Unassigned') ?? [];
+  const tasks = data?.tasks.filter(task => mayAssign || task.primaryAction !== 'legal-assign') ?? [];
+  const unassigned = tasks.filter(task => task.kind === 'Unassigned');
 
   const monthLabel = `${manager ? 'Của tôi · ' : ''}Tháng ${month.getMonth() + 1}/${month.getFullYear()}`;
   const breakdown = (kind: string) => documentBreakdown(data?.tasks.filter((task) => task.kind === kind) ?? []);
   const reviewedThisMonth = `${ROUTES.approvalLegalDone}?period=month`;
   const stats: StatItem[] = data
     ? [
-        ...(manager
+        ...(mayAssign
           ? [{ label: 'Hồ sơ chờ phân công', value: String(data.counts.pendingAssign), hint: documentBreakdown(unassigned), icon: 'users' as const, to: ROUTES.approvalAssignments, alert: data.counts.pendingAssign > 0 }]
           : []),
         { label: 'Hồ sơ chờ tiếp nhận', value: String(data.counts.pendingAccept), hint: breakdown('Accept'), icon: 'inbox', to: `${ROUTES.approvalLegal}?state=pending-accept`, alert: !manager && data.counts.pendingAccept > 0 },
@@ -88,32 +89,25 @@ export function LegalWorkspace({ user, forbidden, manager = false }: { user: Cur
     <>
       <DashboardHeader
         name={user.fullName}
-        greeting={!data
-          ? 'Theo dõi hồ sơ rà soát pháp lý.'
-          : manager
-            ? `Bạn có ${data.tasks.length} hồ sơ chờ xử lý: ${data.counts.pendingAssign} hồ sơ đang chờ bạn phân công người rà soát pháp lý.`
-            : `Bạn có ${data.tasks.length} hồ sơ được giao rà soát pháp lý; hồ sơ chờ phân công nằm ở mục chờ người khác.`}
-        meta={workspaceMeta(user)}
         customActions={
           <>
-            {manager
-              ? <ButtonLink to={ROUTES.approvalAssignments} variant="secondary">Phân công người duyệt</ButtonLink>
-              : <ButtonLink to={ROUTES.approvalLegalDone} variant="secondary">Đã rà soát</ButtonLink>}
-            <ButtonLink to={ROUTES.approvalLegal}>Chờ rà soát pháp lý</ButtonLink>
+            {mayAssign && <ButtonLink to={ROUTES.approvalAssignments} variant="secondary">Phân công người duyệt</ButtonLink>}
+            {mayReview && !mayAssign && <ButtonLink to={ROUTES.approvalLegalDone} variant="secondary">Đã rà soát</ButtonLink>}
+            {mayReview && <ButtonLink to={ROUTES.approvalLegal}>Chờ rà soát pháp lý</ButtonLink>}
           </>
         }
       />
-      <WorkspaceNotices forbidden={forbidden} state={state} onRetry={reload} />
+      <WorkspaceNotices forbidden={forbidden} state={mayReview ? state : undefined} onRetry={reload} />
       {data && (
         <>
           <StatGrid stats={stats} compact />
-          <FirstTaskCard task={data.tasks[0]} />
-          <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
-          {manager ? (
+          <FirstTaskCard task={tasks[0]} />
+          <DashboardRecordQueue tasks={tasks} waiting={data.waiting} showAssignment />
+          {mayAssign ? (
             <div className="dash-main">
               <div className="dash-main__primary">
                 <TableCard title="Hồ sơ chờ phân công" subtitle="Hồ sơ vừa được Trưởng phòng Kinh doanh chấp thuận" viewAllTo={ROUTES.approvalAssignments}>
-                  <DataTable openRowLink columns={unassignedColumns()} rows={unassigned} rowKey={(row) => row.ref ?? row.code} emptyText="Không có hồ sơ chờ phân công." />
+                  <DataTable openRowLink columns={UNASSIGNED_COLUMNS} rows={unassigned} rowKey={(row) => row.ref ?? row.code} emptyText="Không có hồ sơ chờ phân công." />
                 </TableCard>
                 <WorkloadCard user={user} stepKey="legal" title="Khối lượng rà soát theo người" subtitle="Nhân sự Pháp chế đang hoạt động · chọn người ít việc" doingLabel="Đang rà soát" />
               </div>

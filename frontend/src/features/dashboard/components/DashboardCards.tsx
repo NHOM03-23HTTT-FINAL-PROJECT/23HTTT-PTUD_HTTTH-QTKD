@@ -3,37 +3,29 @@ import { Link } from 'react-router-dom';
 import { ButtonLink } from '@/components/button/Button';
 import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
-import { ROUTES } from '@/constants/routes';
 import type {
   ActivityItem,
   AreaTreeNode,
   ContractProgress,
   HeaderActions,
   PendingTasks,
-  PendingRecord,
   StatItem,
 } from '../types/dashboard';
 import './DashboardCards.css';
 
 export function DashboardHeader({
   name,
-  greeting,
   actions,
   customActions,
-  meta,
 }: {
   name: string;
-  greeting: string;
   actions?: HeaderActions;
   customActions?: ReactNode;
-  meta?: string;
 }) {
   return (
     <div className="dash-header">
       <div className="dash-header__greeting">
         <h1 className="dash-header__title">Xin chào, {name}</h1>
-        {meta && <p className="dash-header__meta">{meta}</p>}
-        <p className="dash-header__subtitle">{greeting}</p>
       </div>
       {customActions ? (
         <div className="dash-header__actions">{customActions}</div>
@@ -128,83 +120,6 @@ export function StatGrid({ stats, compact = stats.length >= 6 }: { stats: StatIt
         );
       })}
     </div>
-  );
-}
-
-export function PendingRecordsCard({
-  records,
-  unread,
-  loading,
-  error,
-  onRetry,
-  onOpenNotifications,
-  subtitle = 'Hợp đồng nháp và yêu cầu chỉnh sửa, sắp xếp hồ sơ chờ lâu nhất trước',
-  viewAllTo = `${ROUTES.contracts}?status=needs-action`,
-}: {
-  records: PendingRecord[];
-  unread: number | null;
-  loading: boolean;
-  error: boolean;
-  onRetry: () => void;
-  onOpenNotifications: () => void;
-  subtitle?: string;
-  viewAllTo?: string;
-}) {
-  return (
-    <section className="card pending-records" aria-label="Hồ sơ chờ tôi xử lý" aria-busy={loading}>
-      <div className="pending-records__header">
-        <div>
-          <h2 className="card-title">Hồ sơ chờ tôi xử lý</h2>
-          <p className="card-subtitle">{subtitle}</p>
-        </div>
-        <button type="button" className="pending-card__unread" data-notification-trigger onClick={onOpenNotifications}>
-          <Icon name="bell" />
-          {unread == null ? 'Thông báo' : `${unread} thông báo chưa đọc`}
-        </button>
-      </div>
-      {error ? (
-        <div className="pending-records__message">
-          <strong>Không tải được dữ liệu</strong>
-          <button type="button" className="btn btn--ghost" onClick={onRetry}>Tải lại</button>
-        </div>
-      ) : loading ? (
-        <p className="pending-records__message">Đang tải hồ sơ…</p>
-      ) : records.length === 0 ? (
-        <p className="pending-records__message">Bạn không có hồ sơ chờ xử lý</p>
-      ) : (
-        <>
-          <div className="pending-records__list">
-            {records.map((record) => (
-              <div className="pending-record" key={record.code}>
-                <div className="pending-record__identity">
-                  <span className="pending-record__kind">{record.kind}</span>
-                  <Link to={record.to} className="cell-code">{record.code}</Link>
-                  <span className="pending-record__title">{record.title}</span>
-                </div>
-                <StatusBadge label={record.status.label} tone={record.status.tone} />
-                <span className="pending-record__waiting">
-                  {record.meta ?? `${record.timeLabel ?? 'Cập nhật'} ${record.assignedAt} · chờ ${record.waitingDays} ngày`}
-                </span>
-                <ButtonLink to={record.to} variant="ghost">{record.actionLabel ?? 'Mở hồ sơ'}</ButtonLink>
-              </div>
-            ))}
-          </div>
-          <div className="pending-records__footer">
-            <ButtonLink to={viewAllTo} variant="ghost">Xem tất cả</ButtonLink>
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
-/** Nút thông báo gọn đặt ở đầu trang (UC-CHUNG-05), thay cho dòng thông báo lặp trong từng khối. */
-export function NotificationButton({ unread, onOpen }: { unread: number | null; onOpen: () => void }) {
-  return (
-    <button type="button" className="btn btn--secondary dash-bell" data-notification-trigger onClick={onOpen}>
-      <Icon name="bell" />
-      {unread == null ? 'Thông báo' : unread > 0 ? `${unread} chưa đọc` : 'Thông báo'}
-    </button>
   );
 }
 

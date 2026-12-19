@@ -17,7 +17,6 @@ import { formatDateTime } from '@/utils/format';
 import type { ActivityItem, StatItem } from '../types/dashboard';
 import { adminDashboardApi, notificationCode, type AdminDepartment, type AdminUser, type FailedNotification } from '../api/adminDashboardApi';
 import { ActivityCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
-import { workspaceMeta } from './WorkQueue';
 import { CodeLink, LOADING, Stack, waitingDays, type LoadState } from './workspaceShared';
 import './AdminWorkspace.css';
 
@@ -204,10 +203,6 @@ export function AdminWorkspace({ user, forbidden }: { user: CurrentUser; forbidd
     <>
       <DashboardHeader
         name={user.fullName}
-        greeting={queueState.kind === 'ready' && !incomplete
-          ? `Có ${queue.length} mục cần xử lý: ${failedRows.length} thông báo gửi lỗi, ${noManager.length} phòng ban chưa có trưởng phòng, ${locked.length} tài khoản tạm khóa.`
-          : 'Theo dõi tài khoản, phòng ban và nhật ký của hệ thống.'}
-        meta={workspaceMeta(user)}
         customActions={
           <>
             <ButtonLink to={ROUTES.auditLogs} variant="secondary">Nhật ký hệ thống</ButtonLink>

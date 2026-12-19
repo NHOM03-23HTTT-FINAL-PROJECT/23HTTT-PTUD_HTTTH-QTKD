@@ -38,6 +38,18 @@ public sealed class ContractExitScenarioTests : IDisposable
         db.SaveChanges();
     }
 
+    [Fact]
+    public async Task ExitCodesAdvanceSeparatelyByKindAndYear()
+    {
+        foreach (var code in new[] { "HS-0123456789abcdef0123456789abcdef", "HN-2025-000243", "HN-2026-000003", "CD-2026-000008" })
+            db.Add(new ContractExitCase { Id = Guid.NewGuid(), Code = code, ContractId = Guid.NewGuid(), OwnerId = Guid.NewGuid() });
+        await db.SaveChangesAsync();
+        var repository = new ContractExitRepository(db, new AppendixEffectivity(db, clock), clock);
+        Assert.Equal("HN-2026-000004", await repository.NextCode("HN-2026-", CancellationToken.None));
+        Assert.Equal("CD-2026-000009", await repository.NextCode("CD-2026-", CancellationToken.None));
+        Assert.Equal("HN-2027-000001", await repository.NextCode("HN-2027-", CancellationToken.None));
+    }
+
     // ---------- Data builders ----------
 
     private void Contract(string kind, ContractStatus status, DateOnly start, DateOnly end, DateOnly effectiveOn, bool signed = true)
@@ -516,6 +528,7 @@ public sealed class ContractExitScenarioTests : IDisposable
     {
         public ContractExitCase Request { get; } = request;
         public Task<T> Transaction<T>(Func<Task<T>> action, CancellationToken ct) => action();
+        public Task<string> NextCode(string prefix, CancellationToken ct) => Task.FromResult(prefix + "000001");
         public Task<ContractExitParent> Parent(string code, bool locked, CancellationToken ct) => Parent(contractId, locked, ct);
         public async Task<ContractExitParent> Parent(Guid id, bool locked, CancellationToken ct)
         {

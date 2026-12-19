@@ -11,7 +11,7 @@ public sealed class PaymentWorkflowService(IPaymentWorkflowRepository repository
     public Task<PaymentLookupPage<PaymentHeader>> List(Actor actor, PaymentFilter filter, CancellationToken ct)
     {
         if (filter.Page is < 1 or > 100000 || filter.PageSize is < 1 or > 100 ||
-            new[] { filter.Search, filter.Customer, filter.Contract }.Any(value => value?.Length > 250) ||
+            new[] { filter.Search, filter.Customer, filter.Contract }.Any(value => value?.Length > 250) || filter.Statuses?.Length > 20 ||
             filter.Period is not null && !DateOnly.TryParseExact(filter.Period + "-01", "yyyy-MM-dd", out _))
             throw new BusinessException("INVALID_FILTER", 422);
         return repository.List(actor, filter, ct);

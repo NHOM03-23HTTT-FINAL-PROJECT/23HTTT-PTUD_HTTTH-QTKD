@@ -64,11 +64,13 @@ public sealed class ContractExitService(IContractExitRepository repository, ICon
             var id = Guid.NewGuid();
             var request = new ContractExitCase
             {
-                Id = id, Code = $"HS-{id:N}", ContractId = parent.Id, OwnerId = actor.Id,
+                Id = id, ContractId = parent.Id, OwnerId = actor.Id,
                 Kind = input.Kind
             };
             SetInput(request, input);
             Validate(parent, request);
+            var prefix = request.Kind == "cancellation" ? "HN" : "CD";
+            request.Code = await repository.NextCode($"{prefix}-{Now.AddHours(7).Year:D4}-", ct);
             repository.Add(request);
             repository.Audit(request, actor, "CONTRACT_EXIT_CREATED");
             await repository.Save(ct);

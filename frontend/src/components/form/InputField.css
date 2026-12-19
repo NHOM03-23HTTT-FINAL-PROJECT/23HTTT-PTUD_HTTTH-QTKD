@@ -31,6 +31,8 @@
     box-shadow 0.15s;
 }
 
+:where(.app-shell) .field__box:not(.field__box--multiline, .multi-select__box) { height: 36px; }
+
 /* Trạng thái Focus trên Figma: viền 2px màu accent; dùng box-shadow để không xô lệch bố cục. */
 .field__box:focus-within {
   border-color: var(--accent);

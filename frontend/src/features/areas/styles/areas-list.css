@@ -5,9 +5,10 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border: 0;
+  border-radius: 8px;
   background: var(--bg-surface);
+  box-shadow: var(--shadow-section);
 }
 
 .area-filters__search {
@@ -36,31 +37,6 @@
   outline: 0;
   background: transparent;
   font-size: 14px;
-  color: var(--text-primary);
-}
-
-.area-segmented {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--bg-subtle);
-}
-
-.area-segmented__option {
-  padding: 6px 12px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.area-segmented__option--active {
-  border-color: var(--border-default);
-  background: var(--bg-surface);
-  font-weight: 600;
   color: var(--text-primary);
 }
 
@@ -103,7 +79,6 @@
   color: var(--accent-strong);
 }
 
-.area-segmented__option:focus-visible,
 .area-filters__select select:focus-visible,
 .area-filters__reset:focus-visible {
   outline: 2px solid var(--accent);
@@ -112,9 +87,10 @@
 
 .area-results {
   overflow: hidden;
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border: 0;
+  border-radius: 8px;
   background: var(--bg-surface);
+  box-shadow: var(--shadow-section);
 }
 
 .area-results[aria-busy='true'] .data-table {

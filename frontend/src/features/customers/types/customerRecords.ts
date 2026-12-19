@@ -45,34 +45,11 @@ export type PriceListVersion = {
   items: PriceItem[];
 };
 
-/** Thông tin khách hàng lưu trên bảng thanh toán tại thời điểm lập (A8.1). */
-export type PaymentCustomerSnapshot = { name: string; taxCode: string; address: string; representative: string };
-
-export type PaymentRecord = {
-  code: string;
-  /** Kỳ dạng "MM/YYYY". */
-  period: string;
-  contractCode: string;
-  total: number;
-  issuedAt: IsoDate;
-  state: 'reconciling' | 'issued';
-  snapshot: PaymentCustomerSnapshot;
-};
-
-export type CustomerRecordGroup = 'contracts' | 'priceLists' | 'payments';
+export type CustomerRecordGroup = 'contracts' | 'priceLists';
 
 export type CustomerRecordsByGroup = {
   contracts: ContractRecord[];
   priceLists: PriceListVersion[];
-  payments: PaymentRecord[];
-};
-
-export type ReportDiscrepancyRequest = {
-  userId: string;
-  signedInAt: string;
-  customerCode: string;
-  paymentCode: string;
-  content: string;
 };
 
 export type CustomerRecordsErrorCode = 'LOAD_FAILED' | 'SOURCE_UNAVAILABLE' | 'FORBIDDEN' | 'NOT_FOUND' | 'SESSION_ENDED' | 'VALIDATION';

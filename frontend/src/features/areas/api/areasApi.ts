@@ -227,7 +227,7 @@ export const areasApi = {
       if (request.customer) params.set('customer', request.customer);
       if (request.contract) params.set('contract', request.contract);
       params.set('pageNumber', String(request.all ? 1 : request.page || 1));
-      params.set('pageSize', String(request.all ? 1000 : AREA_PAGE_SIZE));
+      params.set('pageSize', String(request.all ? 1000 : request.pageSize ?? AREA_PAGE_SIZE));
 
       const paged = await apiRequest<AreaPageServerDto>(`/areas?${params.toString()}`);
 

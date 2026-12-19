@@ -30,7 +30,6 @@ export function PaymentCancellationRequestsPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Đề nghị hủy chờ duyệt</h1>
-          <p>Đề nghị hủy bảng thanh toán chưa phát hành do Phòng Kế toán gửi, chờ Ban Giám đốc quyết định.</p>
         </div>
       </div>
       <section className="price-card">

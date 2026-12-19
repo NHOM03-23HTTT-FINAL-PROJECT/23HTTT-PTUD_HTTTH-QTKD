@@ -28,9 +28,10 @@ import {
   PaymentFacts,
   PaymentLinesTable,
   PaymentStatusBadge,
-  PaymentSteps,
+  PaymentSummary,
   PaymentTotals,
 } from '../components/PaymentParts';
+import { DetailLayout } from '@/components/workflow/WorkflowUi';
 import { PaymentSubmitDialog } from '../components/PaymentSubmitDialog';
 import { PaymentAssignmentDialog, PaymentSendSigningDialog } from '../components/PaymentWorkflowActions';
 import type { PaymentApprovalReconciliationSummary, PaymentDetail, PaymentStatus, PaymentVolumeResult } from '../types/payment';
@@ -116,6 +117,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   const blocked = !!sourceChange || failed.length > 0;
   const isCreator = !data.createdById || user?.id === data.createdById;
   const canCreatePayments = can('payments.create');
+  const canRequestRevision = can('payments.request-revision');
   // Any accounting user holding the grant may ask to cancel an unissued statement; the cancellation page enforces their scope.
   const canRequestCancellation = can('payments.cancel') && CANCELLABLE.includes(data.status) && !data.approval?.canDecide;
   const role = user?.primaryRole.code;
@@ -195,7 +197,12 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   }
 
   const periodText = formatPeriod(data.billingPeriod);
-  const headerSubtitle = computeHeaderSubtitle(data, periodText);
+  const latestSignature = data.issueCheck?.signatures.map((s) => s.signedAt).filter(Boolean).sort().at(-1);
+  const milestoneTimes = [data.approvalReconciliation?.completedAt,
+    data.approval?.rounds.find((r) => r.result === 'Completed')?.endedAt, latestSignature, data.issuedAt];
+  const contractLink = can('contracts.view')
+    ? <Link className="pay-code-link" to={ROUTES.contractDetail(data.contractCode)}>{data.contractCode}</Link> : data.contractCode;
+  const sideCards = paymentSideCards(data, isReadOnlyApproverView);
 
   async function sendVolume() {
     setBusy(true);
@@ -215,13 +222,10 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
       <div className="page-header">
         <div className="page-header__title">
           <div className="pay-title">
-            <h1>
-              {data.code} · {data.customerName}
-            </h1>
+            <h1>{data.code}</h1>
             <PaymentStatusBadge status={data.status} />
             {data.originalStatement && <StatusBadge label="Bảng điều chỉnh" tone="info" />}
           </div>
-          <p>{headerSubtitle}</p>
         </div>
 
         <div className="page-header__actions">
@@ -282,35 +286,15 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
               <Button variant="secondary" onClick={scrollToApprovalProgress}>
                 Tiến độ phê duyệt
               </Button>
-              {canCreatePayments && isCreator && (
-                <ButtonLink to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}>
+              {canCreatePayments && isCreator && data.canEdit && (
+                <ButtonLink to={ROUTES.paymentEdit(data.code)}>
                   Cập nhật &amp; đối soát lại
                 </ButtonLink>
               )}
             </>
           )}
 
-          {data.status === 'Approved' && canCreatePayments && isCreator && (
-            <ButtonLink
-              to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
-              variant="secondary"
-            >
-              Lập yêu cầu chỉnh sửa
-            </ButtonLink>
-          )}
-
           {canSendSigning && <Button onClick={() => setSendSigningOpen(true)}>Gửi ký điện tử</Button>}
-
-          {data.status === 'Signed' && canCreatePayments && isCreator && (
-            <>
-              <ButtonLink
-                to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
-                variant="secondary"
-              >
-                Lập yêu cầu chỉnh sửa
-              </ButtonLink>
-            </>
-          )}
 
           {data.status === 'Signing' && (
             <ButtonLink to={ROUTES.paymentWorkflow(data.id)}>Tiến độ và ký</ButtonLink>
@@ -336,20 +320,12 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
               >
                 {downloading ? 'Đang tải…' : 'Tải bản phát hành'}
               </Button>
-              {canCreatePayments && (
-                <ButtonLink
-                  to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(data.code)}`}
-                  variant="secondary"
-                >
-                  Lập yêu cầu chỉnh sửa
-                </ButtonLink>
-              )}
             </>
           )}
-          {data.canEdit && can('payments.create') && (
+          {data.status !== 'Revision' && data.canEdit && canCreatePayments && (
             <ButtonLink to={ROUTES.paymentEdit(data.code)} variant="secondary">Chỉnh sửa</ButtonLink>
           )}
-          {revision && (revision.canRequest || revision.requests.length > 0) && (
+          {canRequestRevision && revision && (revision.canRequest || revision.canAdjust || revision.requests.length > 0) && (
             <ButtonLink to={ROUTES.paymentRevision(data.code)} variant={revision.canAdjust ? 'primary' : 'secondary'}>
               {revision.canRequest ? 'Lập yêu cầu chỉnh sửa' : revision.canAdjust ? 'Lập bảng điều chỉnh' : 'Xem yêu cầu chỉnh sửa'}
             </ButtonLink>
@@ -363,7 +339,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
         </div>
       </div>
 
-      <PaymentSteps status={data.status} />
+      <PaymentSummary total={data.totalAmount} period={periodText} contract={contractLink} status={data.status} times={milestoneTimes} />
       {trackingSigning && <section className="signing-workspace__section">
         <div className="signing-workspace__heading">
           <h2>Tiến độ ký kết</h2>
@@ -398,6 +374,7 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
       <PaymentIssueAlerts
         statement={data}
         canManage={canCreatePayments && isCreator}
+        canRequestRevision={canRequestRevision && isCreator}
         onDeliveryUpdated={(delivery) => setData((prev) => ({ ...prev, issueDelivery: delivery }))}
       />
 
@@ -442,26 +419,21 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
           onIssued={(updated) => setData(updated)}
         />
       ) : (
-        <>
-          <div ref={routeSectionRef}>
-            <PaymentInfoRow
-              statement={data}
-              submitBlockedByChecks={submitBlockedByChecks}
-              isReadOnlyApproverView={isReadOnlyApproverView}
-            />
-          </div>
-
-          <PaymentCard
-            title="Dòng dịch vụ"
-            subtitle="Sản lượng tính phí lấy từ phiên bản đã khóa · đơn giá theo bảng giá có hiệu lực trong kỳ"
-            className={draft || data.status === 'Calculated' ? undefined : 'pay-card--table'}
-          >
-            <PaymentLinesTable withAmount lines={data.lines.map((line) => ({ ...line, key: line.lineId }))} />
-            <PaymentTotals subtotal={data.subtotal} tax={data.taxAmount} total={data.totalAmount} />
-          </PaymentCard>
-
-          <PaymentDecisionCard statement={data} onDecided={(updated) => setData(updated)} onReload={reload} />
-        </>
+        <DetailLayout
+          main={<>
+            <PaymentSourceCard statement={data} />
+            <PaymentCard
+              title="Chi tiết thanh toán"
+              subtitle="Sản lượng tính phí lấy từ phiên bản đã khóa · đơn giá theo bảng giá có hiệu lực trong kỳ"
+              className={draft || data.status === 'Calculated' ? undefined : 'pay-card--table'}
+            >
+              <PaymentLinesTable withAmount lines={data.lines.map((line) => ({ ...line, key: line.lineId }))} />
+              <PaymentTotals subtotal={data.subtotal} tax={data.taxAmount} total={data.totalAmount} />
+            </PaymentCard>
+            <PaymentDecisionCard statement={data} onDecided={(updated) => setData(updated)} onReload={reload} />
+          </>}
+          side={sideCards.length > 0 ? <div ref={routeSectionRef} className="pay-side-stack">{sideCards}</div> : undefined}
+        />
       )}
 
       {revision && revision.requests.length > 0 && (
@@ -533,132 +505,31 @@ function PaymentWorkspace({ initial, reload }: { initial: PaymentDetail; reload:
   );
 }
 
-function computeHeaderSubtitle(data: PaymentDetail, periodText: string) {
-  const round = data.approval?.rounds[0];
-  if (data.status === 'Submitted' && data.approval?.canDecide && round && data.approval.currentStepOrder) {
-    return `${data.contractCode} · Kỳ ${periodText} · Lập bởi ${data.createdBy} · Lượt duyệt #${round.no} · bước ${data.approval.currentStepOrder}/${round.steps.length} giao bạn`;
-  }
-  if (data.originalStatement) {
-    return `${data.contractCode} · Kỳ ${periodText} (Bảng điều chỉnh cho ${data.originalStatement.code}) · Lập bởi ${data.createdBy}`;
-  }
-  return `${data.contractCode} · Kỳ ${periodText} · Lập bởi ${data.createdBy} · Phòng Kế toán`;
-}
+function paymentSideCards(statement: PaymentDetail, isReadOnlyApproverView: boolean): ReactNode[] {
+  const checklist = <PaymentCard key="checks" title="Kết quả kiểm tra bảng nháp"><PaymentChecklist items={statement.checks} /></PaymentCard>;
+  const recon = statement.approvalReconciliation;
+  const reconCard = (compact = false) => recon
+    ? <PaymentReconciliationCard key="recon" statement={statement} reconciliation={recon} compact={compact} /> : null;
+  const route = <PaymentRouteCard key="route" statement={statement} />;
 
-function PaymentInfoRow({
-  statement,
-  submitBlockedByChecks,
-  isReadOnlyApproverView,
-}: {
-  statement: PaymentDetail;
-  submitBlockedByChecks: boolean;
-  isReadOnlyApproverView: boolean;
-}) {
-  // Frames 09.3, 09.5, 09.6 (Issued): Single full-width Nguồn dữ liệu card
-  if (statement.status === 'Issued') {
-    return <PaymentSourceCard statement={statement} />;
-  }
-
-  // Frames 01.5, 01.8 (Draft / Calculated): Kết quả kiểm tra bảng nháp (Left) + Nguồn dữ liệu (Right)
-  if (statement.status === 'Draft' || statement.status === 'Calculated') {
-    return (
-      <div className="pay-columns">
-        <PaymentCard title="Kết quả kiểm tra bảng nháp">
-          <PaymentChecklist items={statement.checks} />
-        </PaymentCard>
-        <PaymentSourceCard statement={statement} />
-      </div>
-    );
-  }
-
-  // Frames 04.1, 04.2, 04.4, 04.5 (Reconciled):
-  // - Normal (04.1): Nguồn dữ liệu (Left) + Đối soát (Right)
-  // - Blocked (04.5): Đối soát (Left) + Nguồn dữ liệu (Right)
-  if (statement.status === 'Reconciled') {
-    if (submitBlockedByChecks && statement.approvalReconciliation) {
-      return (
-        <div className="pay-columns">
-          <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} />
-          <PaymentSourceCard statement={statement} />
-        </div>
-      );
-    }
-    return (
-      <div className="pay-columns">
-        <PaymentSourceCard statement={statement} />
-        {statement.approvalReconciliation ? (
-          <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} />
-        ) : (
-          <PaymentCard title="Kết quả kiểm tra bảng nháp">
-            <PaymentChecklist items={statement.checks} />
-          </PaymentCard>
-        )}
-      </div>
-    );
-  }
+  if (statement.status === 'Issued') return [];
+  if (statement.status === 'Draft' || statement.status === 'Calculated') return [checklist];
+  if (statement.status === 'Reconciled') return [recon ? reconCard() : checklist];
 
   const latestRound = statement.approval?.rounds[0];
-  if (!latestRound) {
-    return <PaymentSourceCard statement={statement} />;
-  }
-
-  // Frame 05.5: Read-only approver view (out-of-order / non-assignee) -> Single full-width Tuyến duyệt card
-  if (isReadOnlyApproverView) {
-    return <PaymentRouteCard statement={statement} />;
-  }
+  if (!latestRound) return [];
+  if (isReadOnlyApproverView) return [route];
 
   const decidedCount = latestRound.steps.filter((s) => s.decision !== null).length;
-  const canShowDecisionContext =
-    statement.status === 'Submitted' &&
-    statement.approval?.canDecide &&
-    statement.approval.decisionWarnings.length === 0;
-
-  // Frames 05.2, 05.3: reviewer context, then the source and reconciliation behind the service lines.
-  if (canShowDecisionContext && statement.approvalReconciliation) {
-    return (
-      <div className="pay-review-context">
-        <div className="pay-columns">
-          {decidedCount === 0 ? (
-            <PaymentSubmissionNoteCard round={latestRound} />
-          ) : (
-            <PaymentOpinionsCard statement={statement} includeSubmissionNote />
-          )}
-          <PaymentRouteCard statement={statement} />
-        </div>
-        <div className="pay-columns">
-          <PaymentSourceCard statement={statement} />
-          <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} />
-        </div>
-      </div>
-    );
+  const canDecide = statement.status === 'Submitted' && statement.approval?.canDecide;
+  if (canDecide && statement.approval?.decisionWarnings.length === 0 && recon) {
+    return [decidedCount === 0
+      ? <PaymentSubmissionNoteCard key="note" round={latestRound} />
+      : <PaymentOpinionsCard key="opinions" statement={statement} includeSubmissionNote />, route, reconCard()];
   }
-
-  // Frame 05.9: warning pauses approval; retain the compact reconciliation context.
-  if (statement.status === 'Submitted' && statement.approval?.canDecide && statement.approvalReconciliation) {
-    return (
-      <div className="pay-columns">
-        <PaymentReconciliationCard statement={statement} reconciliation={statement.approvalReconciliation} compact />
-        <PaymentRouteCard statement={statement} />
-      </div>
-    );
-  }
-
-  // Frames 05.3, 05.6, 05.7, Revision (decidedSteps > 0 and not Rejected): Tuyến duyệt (Left) + Ý kiến trong lượt duyệt (Right)
-  if (decidedCount > 0 && statement.status !== 'Rejected') {
-    return (
-      <div className="pay-columns">
-        <PaymentOpinionsCard statement={statement} />
-        <PaymentRouteCard statement={statement} />
-      </div>
-    );
-  }
-
-  // Frames 04.3 (Submitted waiting Step 1 assignment) & 04.6 (Rejected): Tuyến duyệt (Left) + Nguồn dữ liệu (Right)
-  return (
-    <div className="pay-columns">
-      <PaymentSourceCard statement={statement} />
-      <PaymentRouteCard statement={statement} />
-    </div>
-  );
+  if (canDecide && recon) return [reconCard(true), route];
+  if (decidedCount > 0 && statement.status !== 'Rejected') return [<PaymentOpinionsCard key="opinions" statement={statement} />, route];
+  return [route];
 }
 
 function PaymentSourceCard({ statement }: { statement: PaymentDetail }) {
@@ -675,7 +546,7 @@ function PaymentSourceCard({ statement }: { statement: PaymentDetail }) {
     .filter(Boolean)
     .join(' · ');
 
-  const thirdItem: [string, ReactNode] = statement.originalStatement
+  const thirdItem: [string, ReactNode] | null = statement.originalStatement
     ? [
         'Tham chiếu bảng thanh toán gốc',
         <span key="orig">
@@ -687,18 +558,22 @@ function PaymentSourceCard({ statement }: { statement: PaymentDetail }) {
             : ' (Trạng thái ghi chú: Đã được điều chỉnh)'}
         </span>,
       ]
-    : ['Khách hàng tại thời điểm lập', `${source.customerName} · MST ${source.taxCode}`];
+    : source.customerName !== statement.customerName ? ['Khách hàng tại thời điểm lập', source.customerName] : null;
 
   return (
-    <PaymentCard title="Nguồn dữ liệu">
-      <PaymentFacts
-        stack
-        values={[
-          ['Sản lượng đã khóa', lockedText],
-          ['Bảng giá áp dụng', `${source.priceList} (hiệu lực ${priceFromText})`],
-          thirdItem,
-        ]}
-      />
+    <PaymentCard title="Thông tin khách hàng & nguồn dữ liệu">
+      <PaymentFacts columns={2} values={[
+        ['Khách hàng', statement.customerName],
+        ['Mã số thuế', source.taxCode],
+        ['Người lập', statement.createdBy],
+        ['Ngày lập', formatDateTime(statement.createdAt)],
+      ]} />
+      <hr className="detail-divider" />
+      <PaymentFacts columns={2} values={[
+        ['Sản lượng đã khóa', lockedText],
+        ['Bảng giá áp dụng', `${source.priceList} (hiệu lực ${priceFromText})`],
+        ...(thirdItem ? [thirdItem] : []),
+      ]} />
     </PaymentCard>
   );
 }

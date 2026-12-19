@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { ROUTES } from '@/constants/routes';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
@@ -9,7 +9,7 @@ import { formatDateTime } from '@/utils/format';
 import { paymentWorkflowApi, type PaymentRow } from '../api/paymentWorkflowApi';
 import { PaymentBreadcrumb, PaymentCard } from '../components/PaymentParts';
 import { PaymentAssignmentDialog } from '../components/PaymentWorkflowActions';
-import { RequestState } from '../components/WorkflowUi';
+import { RequestState } from '@/components/workflow/WorkflowUi';
 import { formatMoney } from '../utils/paymentFormat';
 
 export function PaymentAssignmentQueuePage() {
@@ -26,14 +26,12 @@ export function PaymentAssignmentQueuePage() {
     { key: 'total', header: 'Tổng tiền (₫)', align: 'end', render: (row) => formatMoney(row.total) },
     { key: 'step', header: 'Bước', render: (row) => row.progress?.step ?? '—' },
     { key: 'waitingSince', header: 'Chờ từ', render: (row) => row.progress ? formatDateTime(row.progress.waitingSince) : '—' },
-    { key: 'action', header: 'Thao tác', render: (row) => <Button variant="secondary" onClick={() => setSelected(row)}>Phân công</Button> },
   ];
   return <div className="pay-page pay-workflow pay-inbox">
     <PaymentBreadcrumb current="Bảng thanh toán chờ phân công" />
     <div className="page-header">
       <div className="page-header__title">
         <h1>Bảng thanh toán chờ phân công</h1>
-        <p>Chọn người duyệt cho bước đang chờ của bộ phận bạn.</p>
       </div>
       <div className="page-header__actions">
         <ButtonLink variant="secondary" to={ROUTES.paymentLookup}>Về tra cứu</ButtonLink>
@@ -42,7 +40,7 @@ export function PaymentAssignmentQueuePage() {
     <RequestState {...request} />
     {request.result && (
       <PaymentCard title={`${request.result.length} bảng chờ phân công`}>
-        <DataTable columns={columns} rows={request.result} rowKey={(row) => row.id}
+        <DataTable pageSize={10} onRowClick={setSelected} columns={columns} rows={request.result} rowKey={(row) => row.id}
           emptyText="Bộ phận của bạn không có bảng thanh toán chờ phân công." />
       </PaymentCard>
     )}

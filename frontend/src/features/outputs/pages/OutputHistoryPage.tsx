@@ -68,7 +68,7 @@ function HistoryWorkspace({ period, line, index }: { period: string; line: strin
   });
 
   return <div className="out-s3-workspace">
-    <OutputHeader title="Lịch sử điều chỉnh và phiên bản" subtitle={[code, info?.customer].filter(Boolean).join(' · ')}
+    <OutputHeader title="Lịch sử điều chỉnh và phiên bản"
       badge={index.status === 'Locked' && current && <StatusBadge tone="success" label={`Đã khóa · phiên bản ${current.revision}`} />}
       trail={<>Kỳ sản lượng / {code && `${code} / `}Lịch sử điều chỉnh và phiên bản</>}
       actions={<ButtonLink variant="secondary" to={canOpenLiveLine ? ROUTES.outputDetail(line) : ROUTES.outputPeriod(period)}>

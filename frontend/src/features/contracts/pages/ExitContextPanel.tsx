@@ -76,17 +76,27 @@ function Item({ label, value, onOpen }: { label: string; value: ReactNode; onOpe
   </button>;
 }
 
-export function ExitContextPanel({ code, version, onError }: { code: string; version: number; onError: (error: unknown) => void }) {
+export function ExitContextPanel({ code, version, onError, view = 'all' }: {
+  code: string; version: number; onError: (error: unknown) => void; view?: 'all' | 'records' | 'files';
+}) {
   const [context, setContext] = useState<ExitContext>();
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
+    setFailed(false);
     contractExitApi.context(code, controller.signal).then(value => { if (!controller.signal.aborted) setContext(value); })
-      .catch(cause => { if (!controller.signal.aborted) onError(cause); });
+      .catch(cause => { if (!controller.signal.aborted) { setFailed(true); onError(cause); } });
     return () => controller.abort();
   }, [code, version, onError]);
-  if (!context) return <section className="side-card"><p role="status">Đang tải thông tin hợp đồng…</p></section>;
+  if (!context) return failed ? null : <section className="side-card"><p role="status">Đang tải thông tin hợp đồng…</p></section>;
   const { contract } = context;
+  const files = <section className="side-card"><h2 className="exit-side-subtitle">Tài liệu hợp đồng và phụ lục ({context.attachments.length})</h2>
+    {!context.attachments.length && <p>Chưa có tài liệu.</p>}
+    <div className="exit-file-list">{context.attachments.map(file => <button key={file.id} type="button" title={file.name}
+      onClick={() => void contractExitApi.contractFile(code, file).catch(onError)}><span>{file.name}</span><small>{file.source} · {day(file.uploadedAt.slice(0, 10))}</small></button>)}</div>
+  </section>;
+  if (view === 'files') return files;
   return <>
     <section className="side-card"><h2 className="side-card__title">Hợp đồng gốc</h2>
       <Item label={contract.code} value={`${statusLabel(contract.status)} · ${day(contract.startDate)} – ${day(contract.endDate)}`} onOpen={() => setDetail({
@@ -109,11 +119,8 @@ export function ExitContextPanel({ code, version, onError }: { code: string; ver
           ...(item.newContractEndDate ? [{ label: 'Ngày kết thúc hợp đồng mới', value: day(item.newContractEndDate) }] : []),
           { label: 'Lý do', value: item.reason || '—' },
         ] })} />)}
-      <h3 className="exit-side-subtitle">Tài liệu hợp đồng và phụ lục ({context.attachments.length})</h3>
-      {!context.attachments.length && <p>Chưa có tài liệu.</p>}
-      <div className="exit-file-list">{context.attachments.map(file => <button key={file.id} type="button" title={file.name}
-        onClick={() => void contractExitApi.contractFile(code, file).catch(onError)}><span>{file.name}</span><small>{file.source} · {day(file.uploadedAt.slice(0, 10))}</small></button>)}</div>
     </section>
+    {view === 'all' && files}
     {context.priceLists && <section className="side-card"><h2 className="side-card__title">Bảng giá đã duyệt ({context.priceLists.length})</h2>
       {!context.priceLists.length && <p>Chưa có bảng giá đã duyệt.</p>}
       {context.priceLists.map(item => <Item key={`${item.code}-${item.versionNo}`} label={`${item.code} · v${item.versionNo}`}

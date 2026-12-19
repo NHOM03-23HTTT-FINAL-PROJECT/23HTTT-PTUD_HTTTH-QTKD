@@ -151,7 +151,6 @@ export function ActivityDashboardPage({ forbidden }: { forbidden?: string }) {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Bảng điều khiển</h1>
-          <p>Tổng hợp hoạt động tài khoản theo phòng ban. Chỉ xem, không thay đổi nhật ký hay tài khoản.</p>
         </div>
         <ButtonLink to={ROUTES.auditLogs} variant="secondary">Mở nhật ký hệ thống</ButtonLink>
       </div>
@@ -166,14 +165,14 @@ export function ActivityDashboardPage({ forbidden }: { forbidden?: string }) {
         <div className="activity-filters__row">
           <div className="field">
             <span className="field__label">Khoảng thời gian</span>
-            <div className="area-segmented">
+            <div className="segmented-control">
               {PRESETS.map((item) => (
                 <button key={item.days} type="button" aria-pressed={draft.days === item.days}
-                  className={`area-segmented__option${draft.days === item.days ? ' area-segmented__option--active' : ''}`}
+                  className={`segmented-control__option${draft.days === item.days ? ' segmented-control__option--active' : ''}`}
                   onClick={() => apply(preset(item.days, draft.departmentId))}>{item.label}</button>
               ))}
               <button type="button" aria-pressed={draft.days === null}
-                className={`area-segmented__option${draft.days === null ? ' area-segmented__option--active' : ''}`}
+                className={`segmented-control__option${draft.days === null ? ' segmented-control__option--active' : ''}`}
                 onClick={() => setDraft((d) => ({ ...d, days: null }))}>Tùy chọn</button>
             </div>
           </div>

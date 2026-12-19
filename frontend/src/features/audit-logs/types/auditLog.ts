@@ -54,5 +54,5 @@ export type AuditFilters = {
 };
 
 export const EMPTY_AUDIT_FILTERS: AuditFilters = {
-  fromDate: '', toDate: '', actorId: '', entityType: '', entityId: '', action: '', page: 1, pageSize: 10,
+  fromDate: '', toDate: '', actorId: '', entityType: '', entityId: '', action: '', page: 1, pageSize: 20,
 };

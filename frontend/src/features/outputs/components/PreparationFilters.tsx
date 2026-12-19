@@ -1,7 +1,7 @@
 import { useState } from 'react';
+import { Chip } from '@/components/chip/Chip';
 import { Button } from '@/components/button/Button';
 import { CheckboxFilter, ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
-import { Icon } from '@/components/icon/Icon';
 import type { Choice, OutputOptions } from '../types/output';
 import { formatPeriod } from '../utils/outputFormat';
 import { conditions, includesDrafts, normalize, preparationParams, readPreparation, reasons, statuses,
@@ -65,9 +65,9 @@ export function PreparationFilters({ contracts: contractList, customers: custome
       <CheckboxFilter label="Khách hàng" searchPlaceholder="Tìm tên khách hàng" value={draft.customers}
         options={[...customers].map(([value, label]) => ({ value, label })).sort(byLabel)}
         onChange={customers => change({ customers })} />
-      <label>Từ kỳ<input type="month" value={draft.from} max={draft.to || '9999-12'}
+      <label className="list-date">Từ kỳ<input type="month" value={draft.from} max={draft.to || '9999-12'}
         onChange={e => change({ from: e.target.value })} /></label>
-      <label>Đến kỳ<input type="month" value={draft.to} min={draft.from || '0001-01'} max="9999-12"
+      <label className="list-date">Đến kỳ<input type="month" value={draft.to} min={draft.from || '0001-01'} max="9999-12"
         onChange={e => change({ to: e.target.value })} /></label>
     </>}>
       <SingleChoiceFilter label="Trạng thái kỳ" options={statuses} value={draft.status} onChange={status => change({ status })} />
@@ -84,11 +84,7 @@ export function PreparationFilters({ contracts: contractList, customers: custome
     {invalid && <Notice tone="danger">Từ kỳ phải trước hoặc bằng Đến kỳ.</Notice>}
     {!invalid && (changed || notice) && <Notice>{notice}Bấm Tìm kiếm để áp dụng bộ lọc.</Notice>}
     {chips.length > 0 && <div className="out-chips">Đang áp dụng
-      {chips.map(({ label, patch }, index) => <span key={index} className="out-chip">{label}
-        <button type="button" aria-label={`Bỏ điều kiện ${label}`} onClick={() => submit({ ...applied, ...patch })}>
-          <Icon name="x" size={12} />
-        </button>
-      </span>)}
+      {chips.map(({ label, patch }, index) => <Chip key={index} label={label} onRemove={() => submit({ ...applied, ...patch })} />)}
     </div>}
   </>;
 }

@@ -2,17 +2,17 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useState } from 'react';
 import { Button } from '@/components/button/Button';
 import { DataTable, type Column, type TableSort } from '@/components/data-table/DataTable';
-import { CheckboxFilter, ListFilters } from '@/components/data-table/ListFilters';
+import { CheckboxFilter, ListFilters, SearchBox, FilterResults } from '@/components/data-table/ListFilters';
 import { sortRows } from '@/components/data-table/sortRows';
 import { Icon } from '@/components/icon/Icon';
-import { Alert } from '@/components/feedback/Alert';
+import { InlineLoadError } from '@/components/feedback/InlineLoadError';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
 import { paymentsApi } from '../api/paymentsApi';
-import { PaymentCard, PaymentStatusBadge } from '../components/PaymentParts';
+import { PaymentStatusBadge } from '../components/PaymentParts';
 import type { PaymentApprovalInboxItem } from '../types/payment';
 import { formatMoney, PAYMENT_DECISION_LABEL, PAYMENT_STATUS, paymentStepDepartment } from '../utils/paymentFormat';
 import '@/features/customers/pages/CustomerRecords.css';
@@ -20,15 +20,17 @@ import '@/features/customers/pages/CustomerRecords.css';
 /**
  * SYS-PAY-05 · Hộp công việc phê duyệt bảng thanh toán theo người được phân công chính thức (Frame 05.1).
  */
-export function PaymentApprovalInboxPage({ embedded = false }: { embedded?: boolean }) {
+export function PaymentApprovalInboxPage({ embedded = false, done: fixedDone, pendingItems }: {
+  embedded?: boolean; done?: boolean; pendingItems?: PaymentApprovalInboxItem[];
+}) {
   const [params, setParams] = useSearchParams();
-  const done = params.get('tab') === 'done';
+  const done = fixedDone ?? params.get('tab') === 'done';
   const [search, setSearch] = useState('');
   const [statuses, setStatuses] = useState<string[]>([]);
   const [sort, setSort] = useState<TableSort>();
   const request = useOutputRequest(
-    (signal) => paymentsApi.approvalInbox(done, signal),
-    done ? 'done' : 'pending',
+    (signal) => pendingItems ? Promise.resolve(undefined) : paymentsApi.approvalInbox(done, signal),
+    pendingItems ? 'shared' : done ? 'done' : 'pending',
   );
   const data = request.result ?? request.previousResult;
 
@@ -100,7 +102,8 @@ export function PaymentApprovalInboxPage({ embedded = false }: { embedded?: bool
   ];
 
   const keyword = search.trim().toLocaleLowerCase('vi');
-  const rows = (request.result?.items ?? []).filter(row =>
+  const items = pendingItems ?? request.result?.items;
+  const rows = (items ?? []).filter(row =>
     (!statuses.length || statuses.includes(row.statementStatus)) &&
     [row.code, row.contractCode, row.customerName].some(value => value.toLocaleLowerCase('vi').includes(keyword)));
   const ordered = sortRows(rows, sort, {
@@ -108,7 +111,6 @@ export function PaymentApprovalInboxPage({ embedded = false }: { embedded?: bool
     period: row => row.billingPeriod, total: row => row.totalAmount, step: row => row.stepOrder,
     status: row => row.statementStatus, decision: row => row.decision, time: row => (done ? row.decidedAt : row.assignedAt) ?? row.submittedAt,
   });
-  const cardTitle = `${rows.length} ${done ? 'bảng đã xử lý' : 'bảng chờ duyệt'}`;
 
   return (
     <div className="pay-page pay-workflow pay-inbox">
@@ -119,13 +121,7 @@ export function PaymentApprovalInboxPage({ embedded = false }: { embedded?: bool
         <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" disabled={request.pending} onClick={request.retry}><Icon name="refresh" size={16} /></Button>
       </div>}
 
-      <ListFilters search={<input className="price-input" type="search" aria-label="Tìm bảng thanh toán"
-        placeholder="Tìm mã bảng, khách hàng hoặc hợp đồng" value={search} onChange={event => setSearch(event.target.value)} />}>
-        <CheckboxFilter label="Trạng thái" value={statuses} onChange={setStatuses}
-          options={Object.entries(PAYMENT_STATUS).map(([value, status]) => ({ value, label: status.label }))} />
-      </ListFilters>
-
-      <div className="profile-tabs pay-inbox__tabs" role="tablist" aria-label="Nhóm nhiệm vụ phê duyệt bảng thanh toán">
+      {fixedDone === undefined && <div className="profile-tabs pay-inbox__tabs" role="tablist" aria-label="Nhóm nhiệm vụ phê duyệt bảng thanh toán">
         <button
           type="button"
           role="tab"
@@ -146,24 +142,21 @@ export function PaymentApprovalInboxPage({ embedded = false }: { embedded?: bool
           Đã xử lý
           {data && <span className="profile-tabs__count">{data.processedCount}</span>}
         </button>
-      </div>
+      </div>}
 
-      {request.error && (
-        <Alert
-          tone="danger"
-          title="Không tải được hộp công việc phê duyệt"
-          action={
-            <Button variant="secondary" onClick={request.retry}>
-              Thử lại
-            </Button>
-          }
-        >
-          {request.error}
-        </Alert>
-      )}
+      <ListFilters search={<SearchBox aria-label="Tìm bảng thanh toán"
+        placeholder="Tìm mã bảng, khách hàng hoặc hợp đồng" value={search} onChange={event => setSearch(event.target.value)} />}>
+        <CheckboxFilter label="Trạng thái" value={statuses} onChange={setStatuses}
+          options={Object.entries(PAYMENT_STATUS).map(([value, status]) => ({ value, label: status.label }))} />
+      </ListFilters>
 
-      <PaymentCard title={cardTitle} className="pay-card--table">
-        <DataTable openRowLink
+      <FilterResults busy={!pendingItems && request.pending} total={items ? rows.length : undefined} onClearAll={() => { setSearch(''); setStatuses([]); }} chips={[
+        ...(search.trim() ? [{ key: 'search', label: `Từ khóa: "${search.trim()}"`, clear: () => setSearch('') }] : []),
+        ...statuses.map(value => ({ key: `status:${value}`, label: `Trạng thái: ${PAYMENT_STATUS[value as keyof typeof PAYMENT_STATUS]?.label ?? value}`, clear: () => setStatuses(statuses.filter(item => item !== value)) })),
+      ]}>
+        {request.error && <InlineLoadError message={request.error} onRetry={request.retry} />}
+        {!pendingItems && request.pending && <p role="status" className="pay-empty">Đang tải dữ liệu…</p>}
+        {items && <DataTable openRowLink pageSize={10}
           columns={columns}
           key={JSON.stringify([done, keyword, statuses])}
           rows={ordered}
@@ -171,14 +164,12 @@ export function PaymentApprovalInboxPage({ embedded = false }: { embedded?: bool
           paginationUnit="bảng"
           rowKey={(row) => `${row.roundId}-${row.stepId}`}
           emptyText={
-            request.pending
-              ? 'Đang tải dữ liệu…'
-              : done
+            done
                 ? 'Bạn chưa xử lý bước phê duyệt bảng thanh toán nào.'
                 : 'Không có bảng thanh toán nào đang chờ bạn phê duyệt.'
           }
-        />
-      </PaymentCard>
+        />}
+      </FilterResults>
     </div>
   );
 }

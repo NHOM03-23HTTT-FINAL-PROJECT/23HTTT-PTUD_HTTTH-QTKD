@@ -1,7 +1,8 @@
 import { Icon } from '@/components/icon/Icon';
 import './Pagination.css';
 
-export const LIST_PAGE_SIZE = 10;
+export const LIST_PAGE_SIZE = 20;
+export const OPERATIONS_LOOKUP_PAGE_SIZE = 10;
 
 type PaginationProps = {
   page: number;

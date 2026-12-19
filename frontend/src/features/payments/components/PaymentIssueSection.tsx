@@ -15,6 +15,7 @@ import { PaymentCard } from './PaymentParts';
 type PaymentIssueAlertsProps = {
   statement: PaymentDetail;
   canManage: boolean;
+  canRequestRevision: boolean;
   onDeliveryUpdated: (delivery: PaymentDeliveryView) => void;
 };
 
@@ -28,7 +29,7 @@ const signatureBlockerCodes = [
 /**
  * SYS-PAY-09 · Các banner kiểm tra trước phát hành và trạng thái sau phát hành (Frames 09.2, 09.3, 09.4, 09.5, 09.6).
  */
-export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: PaymentIssueAlertsProps) {
+export function PaymentIssueAlerts({ statement, canManage, canRequestRevision, onDeliveryUpdated }: PaymentIssueAlertsProps) {
   const { showToast } = useToast();
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState('');
@@ -85,9 +86,9 @@ export function PaymentIssueAlerts({ statement, canManage, onDeliveryUpdated }: 
         tone="danger"
         title={needsChangeRequest ? 'Không thể phát hành – Bản đã ký chưa hợp lệ (E5)' : 'Không thể phát hành bảng thanh toán'}
         action={
-          needsChangeRequest && canManage ? (
+          needsChangeRequest && canRequestRevision ? (
             <Link
-              to={`${ROUTES.paymentChangeRequests}?code=${encodeURIComponent(statement.code)}`}
+              to={ROUTES.paymentRevision(statement.code)}
               className="alert__link"
             >
               Lập yêu cầu chỉnh sửa

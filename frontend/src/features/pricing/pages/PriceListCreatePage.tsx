@@ -264,7 +264,6 @@ export function PriceListCreatePage({ embedded }: { embedded?: EmbeddedPriceForm
       <div className="page-header">
         <div className="page-header__title">
           <h1>Lập bảng giá</h1>
-          <p>Lưu dự thảo để gửi khách hàng xác nhận sau.</p>
         </div>
       </div>
       {fields}

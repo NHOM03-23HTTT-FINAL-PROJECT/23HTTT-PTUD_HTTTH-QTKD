@@ -8,7 +8,7 @@ using QTKD.Domain.Signatures;
 namespace QTKD.Application.Features.Payments;
 
 public sealed record PaymentFilter(string? Customer, string? Contract, string? Period, PaymentStatus? Status,
-    string? Search, int Page = 1, int PageSize = 25);
+    string? Search, int Page = 1, int PageSize = 25, PaymentStatus[]? Statuses = null);
 public sealed record PaymentLookupPage<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 public sealed record PaymentHeader(Guid Id, string CustomerCode, string CustomerName, string ContractCode, string BillingPeriod,
     decimal Total, PaymentStatus Status, bool HasPendingRequest, DateTime UpdatedAt, PaymentProgress? Progress, string Code, Guid? CreatedById = null);

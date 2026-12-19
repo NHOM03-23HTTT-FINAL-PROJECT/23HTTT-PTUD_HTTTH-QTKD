@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { InputField } from '@/components/form/InputField';
@@ -10,10 +9,7 @@ import { Icon } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
 import { approvalApi, type ReviewCoordination, type ReviewDocument } from '../api/approvalApi';
-import { APPROVALS_CHANGED } from '../api/approvalEvents';
-import { ApiError } from '@/lib/http/client';
 import { formatDate, formatDateTime } from '@/utils/format';
-import { CustomerCoordinationInbox } from '@/features/customers/components/CustomerCoordinationPanels';
 import './LegalCoordinationPanel.css';
 
 const DEPARTMENTS = [
@@ -200,107 +196,4 @@ export function LegalCoordinationPanel({ document, editable }: { document: Revie
       </Dialog>}
     </section>
   );
-}
-
-export function CoordinationInboxPage() {
-  const [params, setParams] = useSearchParams();
-  const view = params.get('hop');
-  const [items, setItems] = useState<ReviewCoordination[]>([]);
-  const [replies, setReplies] = useState<Record<string, string>>({});
-  const [error, setError] = useState('');
-  const [replyError, setReplyError] = useState<{ id: string; message: string } | null>(null);
-  const [reload, setReload] = useState(0);
-  const [customerReload, setCustomerReload] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const inFlight = useRef(false);
-  useAutoRefresh(() => setReload(n => n + 1));
-  useEffect(() => {
-    const controller = new AbortController();
-    approvalApi.coordinationInbox(controller.signal)
-      .then(v => { if (!controller.signal.aborted) { setItems(v); setError(''); } })
-      .catch(() => { if (!controller.signal.aborted) setError('Không thể tải yêu cầu phối hợp của hồ sơ.'); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [reload]);
-  useEffect(() => {
-    const refresh = () => setReload(n => n + 1);
-    window.addEventListener(APPROVALS_CHANGED, refresh);
-    return () => {
-      window.removeEventListener(APPROVALS_CHANGED, refresh);
-    };
-  }, []);
-  async function reply(item: ReviewCoordination) {
-    const value = replies[item.id]?.trim();
-    if (inFlight.current || !item.canReply || !value) return;
-    inFlight.current = true;
-    setBusyId(item.id);
-    setReplyError(null);
-    try {
-      const saved = await approvalApi.reply(item.documentId, item.id, value, crypto.randomUUID());
-      setItems(current => current.map(i => i.id === saved.id ? saved : i));
-      setReplies(current => ({ ...current, [item.id]: '' }));
-      setReload(n => n + 1);
-    } catch (e) {
-      setReplyError({ id: item.id, message: e instanceof ApiError && e.status === 409
-        ? 'Yêu cầu đã được trả lời hoặc bước Pháp chế đã kết thúc.'
-        : 'Không thể ghi nhận phản hồi. Hãy thử lại.' });
-      if (e instanceof ApiError && e.status === 409) setReload(n => n + 1);
-    } finally {
-      inFlight.current = false;
-      setBusyId(null);
-    }
-  }
-  const received = items.filter(item => !item.isOutgoing);
-  const sent = items.filter(item => item.isOutgoing);
-  function renderGroup(list: ReviewCoordination[], title: string, empty: string) {
-    return <section className="coordination-inbox__group" aria-label={title}>
-      <h2>{title}</h2>
-      {!list.length && !loading && !error && <p className="coordination-meta">{empty}</p>}
-      {list.map(item => <article className="side-card coordination-inbox__item" key={item.id}>
-        <div className="coordination-item__summary">
-          <h3>Hồ sơ {item.documentCode}</h3>
-          <CoordinationStatus item={item} />
-        </div>
-        <p className="coordination-meta">
-          {item.isOutgoing ? `Gửi đến ${departmentLabel(item.department)}` : `Gửi bởi ${item.requestedBy}`}
-          {' · '}{formatDateTime(item.requestedAt)}
-        </p>
-        <p className="coordination-message">{item.content}</p>
-        <CoordinationDetails item={item} />
-        <CoordinationReply item={item} />
-        {replyError?.id === item.id && <Alert tone="danger" title={replyError.message} />}
-        {item.canReply && <form className="coordination-inbox__form" onSubmit={e => { e.preventDefault(); void reply(item); }}>
-          <TextAreaField label="Thông tin / ý kiến phản hồi" required maxLength={4000} value={replies[item.id] ?? ''}
-            disabled={busyId === item.id} onChange={e => setReplies(v => ({ ...v, [item.id]: e.target.value }))} />
-          <Button type="submit" disabled={busyId !== null || !replies[item.id]?.trim()}>
-            {busyId === item.id ? 'Đang gửi…' : 'Gửi phản hồi'}
-          </Button>
-        </form>}
-      </article>)}
-    </section>;
-  }
-  return <div className="coordination-inbox">
-    <div className="page-header">
-      <div className="page-header__title"><h1>Yêu cầu phối hợp của phòng ban</h1></div>
-      <div className="page-header__actions">
-        <Button variant="secondary" disabled={loading} onClick={() => {
-          setLoading(true);
-          setReload(n => n + 1);
-          setCustomerReload(n => n + 1);
-        }}><Icon name="refresh" size={16} /> Tải lại</Button>
-      </div>
-    </div>
-    <div className="coordination-inbox__filters" role="group" aria-label="Lọc yêu cầu phối hợp">
-      {[[null, 'Tất cả'], ['nhan-duoc', 'Nhận được'], ['da-gui', 'Đã gửi']].map(([value, label]) => (
-        <Button key={label} aria-pressed={view === value} variant={view === value ? 'primary' : 'secondary'}
-          onClick={() => setParams(value ? { hop: value } : {})}>{label}</Button>
-      ))}
-    </div>
-    {loading && <p role="status" className="coordination-meta">Đang tải yêu cầu phối hợp…</p>}
-    {error && <Alert tone="danger" title={error} />}
-    {view !== 'da-gui' && renderGroup(received, 'Yêu cầu nhận được', 'Chưa có yêu cầu phối hợp hồ sơ gửi đến phòng ban của bạn.')}
-    {view !== 'nhan-duoc' && renderGroup(sent, 'Yêu cầu đã gửi', 'Bạn chưa gửi yêu cầu phối hợp hồ sơ.')}
-    {view !== 'da-gui' && <CustomerCoordinationInbox key={customerReload} />}
-  </div>;
 }

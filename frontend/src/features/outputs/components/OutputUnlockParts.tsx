@@ -1,11 +1,12 @@
 import type { ReactNode, TableHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert } from '@/components/feedback/Alert';
-import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import type { Evidence, OutputLine } from '../types/output';
 import type { LockedVersion, LockBlocker, PaymentReference } from '../types/unlock';
 import { outputDate, outputQuantity } from '../utils/outputFormat';
+import { Notice } from './OutputLayout';
 import './outputSprint3.css';
 
 const statuses: Record<string, string> = {
@@ -26,10 +27,14 @@ export function S3Table({ className, ...props }: TableHTMLAttributes<HTMLTableEl
   return <div className="out-table-wrap"><table className={['out-s3-table', className].filter(Boolean).join(' ')} {...props} /></div>;
 }
 
+export function unlockStatus(status: string): { label: string; tone: BadgeTone } {
+  return { label: statuses[status] ?? status,
+    tone: status === 'Approved' || status === 'Completed' ? 'success' : status === 'Pending' ? 'info' :
+      status === 'Adjusting' || status === 'Stale' || status === 'Rejected' ? 'warning' : 'neutral' };
+}
+
 export function UnlockBadge({ status }: { status: string }) {
-  return <StatusBadge label={statuses[status] ?? status}
-    tone={status === 'Approved' || status === 'Completed' ? 'success' : status === 'Pending' ? 'info' :
-      status === 'Adjusting' || status === 'Stale' || status === 'Rejected' ? 'warning' : 'neutral'} />;
+  return <StatusBadge {...unlockStatus(status)} />;
 }
 
 export function UnlockLines({ lines, choices, evidence, selectionColumn }: {
@@ -146,12 +151,14 @@ export function ScopedRows({ before, after, baseRevision, blockers = [], selecte
 
 export function LockBlockers({ blockers, lines }: { blockers: LockBlocker[]; lines: OutputLine[] }) {
   if (!blockers.length) return null;
-  return <Alert tone="danger" title="Còn bản ghi chưa đủ điều kiện khóa">
-    {blockers.map(blocker => <span key={`${blocker.lineId}:${blocker.reason}`} className="out-s3-block-reason">
-      <Link to={ROUTES.outputDetail(blocker.lineId)}>{lines.find(l => l.id === blocker.lineId)?.code ?? blocker.lineId}</Link>
+  const codes = new Map(lines.map(line => [line.id, line.code]));
+  return <Notice tone="danger">
+    <strong>Còn bản ghi chưa đủ điều kiện khóa</strong>
+    <ul className="out-lock-issues">{blockers.map(blocker => <li key={`${blocker.lineId}:${blocker.reason}`}>
+      <Link to={ROUTES.outputDetail(blocker.lineId)}>{codes.get(blocker.lineId) ?? blocker.lineId}</Link>
       {' · '}{blockerReasons[blocker.reason] ?? blocker.reason}
-    </span>)}
-  </Alert>;
+    </li>)}</ul>
+  </Notice>;
 }
 
 export function OutputActionError({ message, children, tone = 'danger' }: { message: string; children?: ReactNode; tone?: 'danger' | 'warning' }) {

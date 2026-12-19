@@ -31,6 +31,7 @@ public interface IContractExitContext
 public interface IContractExitRepository
 {
     Task<T> Transaction<T>(Func<Task<T>> action, CancellationToken ct);
+    Task<string> NextCode(string prefix, CancellationToken ct);
     Task<ContractExitParent> Parent(string code, bool locked, CancellationToken ct);
     Task<ContractExitParent> Parent(Guid id, bool locked, CancellationToken ct);
     Task<ContractExitCase> Find(string code, bool locked, CancellationToken ct);
