@@ -1,13 +1,13 @@
 # QTKD Identity backend — TASK-022/023
 
 .NET 10, Api/Application/Domain/Infrastructure. Identity Core custom store trên schema qtkd hiện có, EF Core quản lý migration (`QtkdDbContext`, áp bằng `src/QTKD.DbTool`); phần lớn module vẫn đọc/ghi bằng SQL qua Npgsql.
-Đọc docs/specs/identity/TASK-022-023-PLAN.md và ADR 0001–0003 trước khi sửa hợp đồng auth.
+Đọc docs/notes/TASK-022-023-PLAN.md và ADR 0001–0003 trước khi sửa hợp đồng auth.
 
 ## Hiện trạng
 
 Có source login/JWT/session/refresh/logout/change-password, đặt lại mật khẩu qua OTP, quản lý users/departments/role grants, policy và integration tests.
 Đã build solution và kiểm tra Identity, OpenAPI, OTP qua TestServer với SQLite và hộp thư giả lập. Cần kiểm tra thêm trên PostgreSQL test và relay SMTP của nhóm.
-Tài liệu API: ../docs/specs/identity/list_api-auth.md. Bằng chứng kiểm tra: ../docs/testing/test-cases/identity.md.
+Tài liệu API: ../docs/api/list_api-auth.md. Bằng chứng kiểm tra: ../docs/testing/test-cases/identity.md.
 
 ## Chuẩn bị và chạy
 

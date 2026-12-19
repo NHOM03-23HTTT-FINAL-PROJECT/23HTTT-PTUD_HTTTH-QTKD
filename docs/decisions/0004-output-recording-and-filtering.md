@@ -6,7 +6,7 @@
 
 ## Bối cảnh
 
-Hiện tại API kiểm tra hợp đồng đã ký tại lúc xử lý và đối chiếu ngày phát sinh với khoảng hiệu lực. API chưa so sánh thời điểm phát sinh với thời điểm hoàn tất ký. Hợp đồng chưa ký cũng có thể đi qua nhánh `OUTPUT_OUTSIDE_TERM` rồi lưu khi gửi `acceptExceptions=true`. Màn tra cứu, ghi nhận và điều chỉnh dùng chung danh sách lựa chọn, nên có thể hiện dịch vụ và khu vực không phù hợp với khách hàng hoặc hợp đồng đã chọn. [API sản lượng hiện tại](../specs/outputs/list_api-output.md)
+Hiện tại API kiểm tra hợp đồng đã ký tại lúc xử lý và đối chiếu ngày phát sinh với khoảng hiệu lực. API chưa so sánh thời điểm phát sinh với thời điểm hoàn tất ký. Hợp đồng chưa ký cũng có thể đi qua nhánh `OUTPUT_OUTSIDE_TERM` rồi lưu khi gửi `acceptExceptions=true`. Màn tra cứu, ghi nhận và điều chỉnh dùng chung danh sách lựa chọn, nên có thể hiện dịch vụ và khu vực không phù hợp với khách hàng hoặc hợp đồng đã chọn. [API sản lượng hiện tại](../api/list_api-output.md)
 
 ## Quyết định đã chốt
 

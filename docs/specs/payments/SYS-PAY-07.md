@@ -1,119 +1,59 @@
-# Đặc tả use case SYS-PAY-07 – Ký bảng thanh toán
-
-Nguồn: US-PAY-07 – Gửi ký điện tử và theo dõi phiên ký; gộp US-PAY-08 – Ký bảng thanh toán
-
-## Tên Use Case (SYS-PAY-07)
-
-Ký bảng thanh toán
+# SYS-PAY-07 – Ký bảng thanh toán
 
 ## Tác nhân
 
-- Nhân viên Kế toán: gửi ký, theo dõi phiên ký và gửi lại lời mời ký cho bảng thanh toán do mình lập.
-- Kế toán trưởng: gửi ký, theo dõi phiên ký và gửi lại lời mời ký cho bảng thanh toán do mình lập.
-- Giám đốc: ký đại diện công ty.
-- Dịch vụ ký điện tử (giả lập): gửi yêu cầu ký và trả kết quả ký của khách hàng.
+- Nhân viên Kế toán lập bảng: gửi ký và theo dõi.
+
+- Đại diện khách hàng: ký qua đường dẫn được gửi.
 
 ## Mục tiêu
 
-Bảng thanh toán đã duyệt được Giám đốc ký đại diện công ty và đại diện khách hàng ký; trạng thái phiên ký được theo dõi riêng, tách khỏi phê duyệt (PAY-07). Ký điện tử là giả lập: hệ thống lưu kết quả ký và bản đã ký, không lưu chữ ký.
+Đại diện khách hàng ký bảng thanh toán đã được Ban Giám đốc ký duyệt; lưu bản đã ký.
 
 ## Kích hoạt
 
-Nhân viên Kế toán hoặc Kế toán trưởng chọn "Gửi ký" trên màn hình chi tiết bảng thanh toán. Người gửi ký phải là người lập bảng.
+Người lập bảng chọn "Gửi ký" trên bảng Đã duyệt.
 
 ## Tiền điều kiện
 
-- Người dùng đã đăng nhập (UC-CHUNG-01) và có quyền tương ứng. Người gửi ký phải là người lập bảng thanh toán.
-- Bảng thanh toán ở trạng thái Đã duyệt (PAY-06).
-- Có thông tin đại diện khách hàng ký (họ tên, email).
+Người dùng đã đăng nhập (UC-CHUNG-01) và là người lập bảng. Bảng ở trạng thái Đã duyệt, đã có chữ ký đại diện công ty từ bước ký duyệt.
 
 ## Hậu điều kiện
 
-- Thành công: phiên ký hoàn tất, bản đã ký được lưu, bảng chuyển sang Ký hoàn tất (Signed) và người gửi ký được thông báo để phát hành (SYS-PAY-09).
-- Giám đốc yêu cầu chỉnh sửa, khách hàng từ chối ký hoặc phiên ký thất bại: phiên ký kết thúc, bảng chuyển sang Yêu cầu sửa và số liệu đã duyệt được giữ nguyên (PAY-07).
-- Gửi ký không thành công: bảng giữ trạng thái Đã duyệt, số liệu đã duyệt không thay đổi (APR-07).
+Thành công: Bảng ở trạng thái Ký hoàn tất, bản PDF đã ký được lưu.
+
+Thất bại: Bảng trở về hoặc giữ Đã duyệt.
 
 ## Dòng cơ bản
 
-1. Người gửi ký mở bảng Đã duyệt và chọn "Gửi ký".
-2. Hệ thống kiểm tra quyền gửi ký và xác minh người dùng là người lập bảng. Bảng phải ở trạng thái Đã duyệt, chưa có phiên ký đang chạy, không có thay đổi dữ liệu nguồn chưa xử lý và không có yêu cầu chỉnh sửa hoặc yêu cầu hủy đang chờ duyệt.
-3. Hệ thống hiển thị hộp thoại gửi ký gồm thông tin bảng, người ký đại diện công ty là Giám đốc, đại diện khách hàng (họ tên, email) lấy từ thông tin khách hàng tại thời điểm lập.
-4. Người gửi ký kiểm tra, bổ sung thông tin đại diện khách hàng nếu cần và chọn "Xác nhận gửi ký".
-5. Hệ thống kiểm tra lại quyền gửi ký và thông tin người ký, tạo phiên ký với thứ tự Giám đốc → khách hàng, chuyển bảng sang Đang ký (Signing) và thông báo cho Giám đốc. Người gửi ký có thể theo dõi tiến độ và trạng thái gửi lời mời trên màn hình chi tiết phiên ký.
-6. Giám đốc mở bảng từ thông báo hoặc danh sách "Bảng thanh toán chờ ký", xem nội dung đã duyệt và chọn "Ký".
-7. Hệ thống kiểm tra người dùng là Giám đốc của phiên ký, phiên đang chờ công ty ký và nội dung khớp bản đã duyệt; ghi nhận Giám đốc đã ký, thời điểm ký và gửi yêu cầu ký cho đại diện khách hàng qua dịch vụ ký điện tử.
-8. Dịch vụ ký điện tử trả kết quả đại diện khách hàng đã ký.
-9. Hệ thống kiểm tra kết quả thuộc đúng phiên ký và chưa được ghi nhận; lưu bản đã ký, thời điểm khách hàng ký, chuyển phiên ký sang Hoàn tất và bảng sang Ký hoàn tất.
-10. Hệ thống thông báo cho người gửi ký để phát hành (SYS-PAY-09) và hiển thị kết quả ký trên màn hình chi tiết bảng.
+1. Người lập chọn "Gửi ký".
+
+2. Hệ thống hiển thị người ký công ty (người đã ký duyệt) và đại diện khách hàng (họ tên, email, chức danh).
+
+3. Người lập kiểm tra, bổ sung và xác nhận.
+
+4. Hệ thống tạo phiên ký đã gắn chữ ký công ty, chuyển bảng sang Đang ký và gửi đường dẫn ký cho khách hàng (có thời hạn).
+
+5. Đại diện khách hàng mở đường dẫn, xem bảng, vẽ chữ ký và xác nhận.
+
+6. Hệ thống kiểm tra đường dẫn, phiên ký và nội dung; tạo bản PDF đã ký.
+
+7. Hệ thống chuyển bảng sang Ký hoàn tất và thông báo người lập để phát hành (SYS-PAY-09).
 
 ## Dòng thay thế
 
-### A4 — Không gửi ký (tại bước 4)
+A1 – Gửi thư mời thất bại hoặc cần gửi lại: Người lập chọn gửi lại lời mời.
 
-- Người gửi ký chọn "Hủy" hoặc đóng hộp thoại. Hệ thống không tạo phiên ký và bảng giữ trạng thái Đã duyệt. Use Case kết thúc.
+A2 – Khách hàng từ chối ký: Khách hàng nhập lý do; phiên ký kết thúc, bảng trở về Đã duyệt. Cần yêu cầu chỉnh sửa (SYS-PAY-19) trước khi gửi ký lại cùng nội dung.
 
-### A5 — Phát hiện sai sót hoặc không cần bảng khi đang ký (tại bước 5)
-
-- Trong khi bảng Đang ký, Nhân viên Kế toán có thể thực hiện use case Lập yêu cầu chỉnh sửa (SYS-PAY-19) hoặc yêu cầu hủy (SYS-PAY-12).
-- Trong khi yêu cầu chờ Giám đốc duyệt, hệ thống tạm dừng thao tác ký trên bảng; phiên ký được hủy khi Giám đốc duyệt yêu cầu (SYS-PAY-18 hoặc SYS-PAY-13).
-
-### A6 — Giám đốc yêu cầu chỉnh sửa thay vì ký (tại bước 6)
-
-- Giám đốc chọn "Yêu cầu chỉnh sửa" và nhập nội dung, lý do. Vì Giám đốc là người duyệt yêu cầu chỉnh sửa nên hệ thống ghi nhận ngay, không cần duyệt thêm.
-- Hệ thống hủy phiên ký, chuyển bảng sang Yêu cầu sửa, giữ nguyên số liệu đã duyệt và thông báo cho người gửi ký để chỉnh sửa (SYS-PAY-14). Use Case kết thúc.
-
-### A8 — Khách hàng từ chối ký hoặc phiên ký thất bại (tại bước 8)
-
-- Dịch vụ ký điện tử trả kết quả từ chối, thất bại hoặc hết hạn kèm lý do.
-- Hệ thống lưu kết quả và lý do, chuyển phiên ký sang Thất bại, chuyển bảng sang Yêu cầu sửa và giữ nguyên số liệu đã duyệt (PAY-07). Hệ thống thông báo cho người gửi ký và Giám đốc. Use Case kết thúc.
+A3 – Đường dẫn hết hạn: Phiên ký thất bại, bảng trở về Đã duyệt và có thể gửi ký lại.
 
 ## Dòng ngoại lệ
 
-### E2.1 – Người dùng không có quyền gửi ký (tại bước 2)
+E1 – Không phải người lập bảng: Hệ thống từ chối.
 
-- Hệ thống từ chối nếu người dùng không có quyền gửi ký hoặc thao tác trên bảng do người khác lập. Bảng giữ nguyên trạng thái.
+E2 – Bảng không ở trạng thái Đã duyệt hoặc đang có phiên ký: Không tạo phiên ký.
 
-### E2.2 – Bảng không ở trạng thái Đã duyệt hoặc đã có phiên ký (tại bước 2)
+E3 – Thiếu hoặc sai họ tên, email đại diện khách hàng: Yêu cầu bổ sung.
 
-- Hệ thống hiển thị trạng thái và phiên ký hiện có, không tạo thêm phiên ký.
-
-### E2.3 – Còn cảnh báo dữ liệu nguồn hoặc yêu cầu đang chờ (tại bước 2)
-
-- Hệ thống không cho gửi ký và nêu rõ cảnh báo, yêu cầu cần xử lý trước.
-
-### E5.1 – Thiếu thông tin người ký (tại bước 5)
-
-- Thiếu họ tên, email đại diện khách hàng hoặc không có Giám đốc đang hoạt động: hệ thống không tạo phiên ký và chỉ rõ thông tin còn thiếu.
-
-### E5.2 – Không thể tạo phiên ký (tại bước 5)
-
-- Hệ thống thông báo lỗi, giữ bảng ở Đã duyệt, không ảnh hưởng số liệu đã duyệt và cho phép gửi lại sau (APR-07).
-
-### E7.1 – Người ký không phải Giám đốc của phiên ký (tại bước 7)
-
-- Hệ thống từ chối thao tác ký; phiên ký giữ nguyên.
-
-### E7.2 – Phiên ký không còn chờ ký hoặc bảng đã thay đổi (tại bước 7)
-
-- Nếu phiên ký đã bị hủy, đang tạm dừng do yêu cầu chờ duyệt hoặc bảng không còn ở Đang ký, hệ thống không ghi nhận chữ ký và hiển thị tình trạng mới nhất.
-
-### E7.3 – Gửi yêu cầu ký cho khách hàng thất bại (tại bước 7)
-
-- Hệ thống giữ kết quả Giám đốc đã ký và phiên ký vẫn ở trạng thái Đang ký. Khi lời mời khách hàng gửi thất bại, người có quyền chọn "Gửi lại lời mời" trên phiên ký đang hoạt động (APR-07).
-- Hệ thống kiểm tra lại quyền gửi ký. Chỉ Nhân viên Kế toán hoặc Kế toán trưởng đã lập bảng mới được gửi lại. Nếu hợp lệ, hệ thống đưa lời mời vào hàng đợi gửi lại trong cùng phiên ký.
-
-### E9.1 – Kết quả ký được nhận nhiều lần (tại bước 9)
-
-- Hệ thống chỉ ghi nhận lần đầu và không đổi trạng thái thêm.
-
-### E9.2 – Kết quả không thuộc phiên ký đang chạy (tại bước 9)
-
-- Nếu kết quả thuộc phiên đã hủy hoặc không xác định được phiên, hệ thống không cập nhật bảng và ghi nhận để kiểm tra.
-
-### E9.3 – Không thể lưu kết quả ký (tại bước 9)
-
-- Hệ thống giữ phiên ký ở Đang ký, không chuyển bảng sang Ký hoàn tất và cho phép xử lý lại kết quả.
-
-### E10 – Gửi thông báo thất bại (tại bước 10)
-
-- Kết quả ký đã lưu được giữ nguyên; hệ thống ghi nhận thông báo cần gửi lại (APR-07).
+E4 – Đường dẫn không hợp lệ hoặc phiên ký đã kết thúc: Không ghi nhận chữ ký.

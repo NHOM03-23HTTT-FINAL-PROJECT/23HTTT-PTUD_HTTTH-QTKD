@@ -2,7 +2,7 @@
 
 ## Cập nhật TASK-022/023
 
-Ngày 02/11/2026 người dùng chốt Phase 0 và giao thực hiện các phase theo [kế hoạch Identity](../docs/specs/identity/TASK-022-023-PLAN.md). Quyết định, thay đổi và bằng chứng kiểm thử được ghi ở docs/decisions, docs/specs/identity và docs/testing/test-cases/identity.md.
+Ngày 02/11/2026 người dùng chốt Phase 0 và giao thực hiện các phase theo [kế hoạch Identity](../docs/notes/TASK-022-023-PLAN.md). Quyết định, thay đổi và bằng chứng kiểm thử được ghi ở docs/decisions, docs/specs/identity và docs/testing/test-cases/identity.md.
 
 ## Mục tiêu và phạm vi
 

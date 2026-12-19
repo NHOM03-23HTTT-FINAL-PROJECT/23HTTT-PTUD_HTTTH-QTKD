@@ -1,0 +1,203 @@
+@startuml SYS-CUS-04_sequence
+' Sequence Diagram – SYS-CUS-04 Kích hoạt lại khách hàng để tiếp tục giao dịch (US-CUS-05)
+' Mục đích: trình tự gọi từ hồ sơ khách hàng đang Tạm ngưng tới CSDL khi kiểm tra quyền, xem điều kiện
+'           kích hoạt lại và xác nhận, gồm A2, A2.1, A4.1–A4.3, A5, A6, A7, A8.1, A8.2, A9.
+' Phạm vi: AS-IS theo mã nguồn hiện tại (CustomersController → CustomerService → ICustomerRepository / ICustomerStatusSource, EF Core).
+' Nguồn: docs/archive/specs-cu/customers/sys uc khách hàng.md (SYS-CUS-04); docs/api/list_api-customer.md.
+' Trạng thái: Chưa kiểm tra kết xuất sơ đồ.
+
+title SYS-CUS-04 – Kích hoạt lại khách hàng để tiếp tục giao dịch
+autonumber
+skinparam responseMessageBelowArrow true
+skinparam sequenceMessageAlign left
+
+actor "Trưởng phòng Kinh doanh\n(hoặc NV KD được ủy quyền)" as User
+participant "CustomerDetailPage / CustomerReactivatePage\n+ customerStatusApi" as FE
+boundary "CustomersController" as Ctl
+participant "ICurrentActor" as CurrentActor
+control "CustomerService" as Svc
+participant "ICustomerRepository\n(CustomerRepository)" as Repo
+participant "ICustomerStatusSource\n(PostgresCustomerStatusSource)" as Source
+database "PostgreSQL\n(QtkdDbContext)" as DB
+
+note over User, DB
+  Spec: tác nhân là Trưởng phòng Kinh doanh. Code hiện tại còn cho Nhân viên Kinh doanh thực hiện
+  nếu được Trưởng phòng ủy quyền riêng hành động "reactivate" (độc lập với "suspend")
+  và đang phụ trách khách hàng đó.
+end note
+
+== Mở hồ sơ, kiểm tra quyền ==
+
+User -> FE : Mở hồ sơ khách hàng đang Tạm ngưng
+FE -> Ctl : GET /api/v1/customers/{code}/status-permissions
+note right of Ctl : [Authorize(Policy = "customers.view")]
+Ctl -> CurrentActor : Get()
+CurrentActor --> Ctl : actor
+Ctl -> Svc : GetStatusPermissions(actor, code)
+Svc -> Repo : Actor(id), Find(phòng của actor, code)
+Repo -> DB : SELECT user_account, customer trong phòng Kinh doanh của actor
+DB --> Repo : rows
+ref over Svc, Repo, DB : CanChangeStatus(actor, khách hàng, "reactivate")\n(xem khối "Kiểm tra quyền" bên dưới)
+Svc --> Ctl : { canSuspend, canReactivate }
+Ctl --> FE : 200 OK
+FE --> User : Menu "Thao tác khác" có "Kích hoạt lại" khi canReactivate = true
+
+== Bước 1: Xem lý do tạm ngưng và điều kiện kích hoạt lại ==
+
+User -> FE : Chọn "Kích hoạt lại"
+FE -> Ctl : GET /api/v1/customers/{code}/reactivation-context
+Ctl -> CurrentActor : Get()
+CurrentActor --> Ctl : actor
+Ctl -> Svc : GetReactivationContext(actor, code)
+Svc -> Repo : Begin(ReadCommitted)
+Svc -> Repo : Find(phòng của actor, code)
+Repo --> Svc : khách hàng (không có → 404 NOT_FOUND)
+ref over Svc, Repo, DB : CanChangeStatus(actor, khách hàng, "reactivate") – sai → 403 FORBIDDEN
+alt A2 – Khách hàng đã Hoạt động
+  Svc --> Ctl : throw CustomerFailure ALREADY_IN_STATUS (409)
+  Ctl --> FE : 409
+  FE --> User : Về hồ sơ, báo khách hàng đang Hoạt động
+else Đang Tạm ngưng
+  Svc -> Repo : Decisions(customer)
+  Repo -> DB : SELECT customer_status_decision
+  Repo --> Svc : quyết định gần nhất
+  opt A2.1 – Quyết định gần nhất không phải "Suspend" (không tải được thông tin tạm ngưng)
+    Svc --> Ctl : throw CustomerFailure REVIEW_INCOMPLETE (503)
+  end
+  Svc -> Source : Reactivation(customerId, actorId, nhóm lý do tạm ngưng, exception = null)
+  Source --> Svc : checks theo nhóm lý do, verifiedBasis, complete, allowed, missingSources
+  note right of Source
+    Điều kiện cần kiểm tra theo nguyên nhân tạm ngưng:
+    CONG_NO → công nợ (xác nhận của Kế toán) – A4.1
+    TRANH_CHAP / VI_PHAM_HD → tranh chấp, điều khoản – A4.2
+    VAN_HANH → vận hành (xác nhận của Khai thác) – A4.2
+    lý do khác → căn cứ tiếp tục hợp tác
+  end note
+  opt A2.1 – Không có danh sách điều kiện (checks = null)
+    Svc --> Ctl : throw CustomerFailure REVIEW_INCOMPLETE (503) { sources }
+  end
+  Svc -> Svc : canReactivate = đủ nguồn, có verifiedBasis,\nmọi điều kiện "met" hoặc "exception"
+  Svc -> Repo : Commit
+  Svc --> Ctl : ReactivationContext { suspension (lý do, người, thời điểm, hướng xử lý), checks, verifiedBasis, canReactivate, missingSources }
+  Ctl --> FE : 200 OK
+  FE --> User : Lý do tạm ngưng, lịch sử, các điều kiện cần kiểm tra
+end
+
+alt A2.1 / A4.1 / A4.2 – Thiếu nguồn hoặc điều kiện chưa đáp ứng (canReactivate = false)
+  FE --> User : Báo chưa đủ điều kiện; nút "Xác nhận kích hoạt lại" bị khóa;\ncó thể "Yêu cầu bổ sung căn cứ"
+else A4.3 – Có quyết định ngoại lệ hợp lệ
+  User -> FE : Ghi nhận số quyết định và nội dung ngoại lệ (exception)
+end
+
+opt A6 – Trưởng phòng hủy thao tác
+  User -> FE : Hủy
+  FE --> User : Quay lại hồ sơ; khách hàng vẫn Tạm ngưng
+end
+
+== Bước 2: Nhập lý do và xác nhận kích hoạt lại ==
+
+User -> FE : Nhập lý do kích hoạt lại, chọn "Xác nhận kích hoạt lại"
+opt A5 – Thiếu lý do hoặc thiếu căn cứ đã xác minh (verifiedBasis)
+  FE --> User : Báo lỗi, không gọi BE
+end
+FE -> Ctl : POST /api/v1/customers/{code}/reactivate\nHeaders: Idempotency-Key, X-QTKD-CSRF: 1, Origin\nBody: baseVersion, reason, evidence, exception?
+note right of Ctl : [RequireCsrf]: sai → 403 CSRF_REJECTED
+Ctl -> CurrentActor : Get()
+CurrentActor --> Ctl : actor
+Ctl -> Svc : Reactivate(actor, session, code, key, request)
+alt A5 – Thiếu key hoặc lý do
+  Svc --> Ctl : throw CustomerFailure VALIDATION / IDEMPOTENCY_KEY_REQUIRED (400)
+else Có tệp căn cứ gửi từ trình duyệt
+  Svc --> Ctl : throw CustomerFailure EVIDENCE_UNAVAILABLE (400)
+end
+
+group Transaction ReadCommitted [A8.1: lỗi bất kỳ → ROLLBACK, khách hàng vẫn Tạm ngưng]
+  Svc -> Repo : AuthorizeMutation(actor, session, "customers.view")
+  Repo -> DB : pg_advisory_xact_lock_shared, SELECT user_account FOR UPDATE, kiểm tra phiên
+  Repo --> Svc : actor (sai → 403 FORBIDDEN, phiên hết → 401 SESSION_ENDED)
+  Svc -> Repo : LockRequest(actor, "reactivate", key)
+  Repo -> DB : pg_advisory_xact_lock(customer:{actor}:reactivate:{key})
+  Svc -> Repo : Find(phòng, code, locked)
+  Repo -> DB : SELECT customer ... FOR UPDATE OF c
+  Repo --> Svc : khách hàng
+  ref over Svc, Repo, DB : CanChangeStatus(actor, khách hàng, "reactivate") – sai → 403 FORBIDDEN (A7)
+  Svc -> Repo : Receipt(actor, "reactivate", key)
+  Repo -> DB : SELECT biên nhận idempotency
+
+  alt A8.2 – Gửi lại cùng Idempotency-Key
+    alt Payload khác lần đầu
+      Svc --> Ctl : throw CustomerFailure IDEMPOTENCY_KEY_REUSED (409)
+    else Cùng payload
+      Svc -> Repo : Commit
+      Svc --> Ctl : { customer, replayed: true }
+      Ctl --> FE : 200 OK (không ghi thêm quyết định / audit)
+    end
+  else Yêu cầu mới
+    alt A2 – Khách hàng không còn Tạm ngưng
+      Svc --> Ctl : throw CustomerFailure ALREADY_IN_STATUS (409)
+    else A7 – baseVersion khác phiên bản hiện tại
+      Svc --> Ctl : throw CustomerFailure CONFLICT (409)
+    end
+
+    Svc -> Repo : Decisions(customer)
+    Repo --> Svc : quyết định tạm ngưng gần nhất (không phải Suspend → 503 REVIEW_INCOMPLETE, A2.1)
+    Svc -> Source : Reactivation(customerId, actorId, nhóm lý do, request.exception)
+    Source --> Svc : checks, verifiedBasis, complete, allowed, missingSources
+
+    alt A2.1 – Thiếu nguồn xác nhận hoặc không có verifiedBasis
+      Svc --> Ctl : throw CustomerFailure REVIEW_INCOMPLETE (503) { sources }
+    else A4.1 / A4.2 – Còn điều kiện chưa "met" hoặc "exception"
+      Svc --> Ctl : throw CustomerFailure CONDITIONS_NOT_MET (409)
+    end
+
+    ref over Svc, Repo, DB : CanChangeStatus lần 2 – ủy quyền có thể vừa hết hạn / bị thu hồi (A7)
+    Svc -> Repo : SessionValid(actor, session)
+    Svc -> Repo : SetStatus(customer, "Active")
+    Repo -> DB : UPDATE customer SET status = 'Active', version + 1
+    Svc -> Repo : AddDecision(customer, actor, "reactivate", lý do, verifiedBasis, metadata (nhóm lý do, checks))
+    Repo -> DB : INSERT customer_status_decision
+    Svc -> Repo : Audit(actor, customer, "CUSTOMER_REACTIVATED", trước/sau, lý do, căn cứ)
+    Repo -> DB : INSERT audit_log
+    Svc -> Repo : AddOutbox(decision, payload)
+    Repo -> DB : INSERT customer outbox (yêu cầu thông báo các bộ phận)
+    Svc -> Repo : SaveReceipt(actor, "reactivate", key, hash, response)
+    Repo -> DB : INSERT biên nhận idempotency
+    Svc -> Repo : Commit
+    Svc --> Ctl : { customer (status = active), replayed: false }
+    Ctl --> FE : 200 OK
+    FE --> User : Về hồ sơ, thông báo kích hoạt lại thành công
+  end
+end
+
+== Khối "Kiểm tra quyền": CanChangeStatus ==
+
+alt Actor là Trưởng phòng Kinh doanh
+  Svc -> Repo : HasPermission(SalesManager, "customers.change-status")
+  Repo -> DB : SELECT role_permission
+  Repo --> Svc : true / false
+else Actor là Nhân viên Kinh doanh phụ trách khách hàng
+  Svc -> Repo : HasDelegation(actor, phòng, "reactivate")
+  Repo -> DB : SELECT ủy quyền còn hiệu lực (chưa hết hạn, chưa thu hồi)
+  Repo --> Svc : true / false
+else Vai trò khác hoặc không phụ trách khách hàng
+  Svc -> Svc : false
+end
+
+note over FE, Ctl
+  Xử lý lỗi trên FE (CustomerReactivatePage): ALREADY_IN_STATUS → về hồ sơ, báo đang Hoạt động (A2);
+  REVIEW_INCOMPLETE khi tải bối cảnh → khóa xác nhận (A2.1);
+  CONFLICT / NOT_FOUND → báo hồ sơ đã thay đổi (A7); FORBIDDEN → báo không đủ quyền (A7);
+  CONDITIONS_NOT_MET / REVIEW_INCOMPLETE khi xác nhận → báo chưa đủ điều kiện (A4.1, A4.2);
+  lỗi khác / mất kết nối → báo chưa lưu, thử lại với cùng Idempotency-Key (A8.2).
+end note
+
+note over Svc, DB
+  Giới hạn hiện tại: PostgresCustomerStatusSource.Reactivation luôn trả Complete = false,
+  missingSources = ["authoritative_confirmation"] và checks ở trạng thái "unknown", vì chưa nối
+  nguồn xác nhận có thẩm quyền (Kế toán, Khai thác, Pháp chế). Trên ứng dụng thật canReactivate = false
+  và POST trả 503 REVIEW_INCOMPLETE (A2.1); nhánh thành công chỉ chạy được với nguồn kiểm soát trong test.
+  Quyết định ngoại lệ do trình duyệt gửi chỉ được chuyển cho nguồn kiểm tra, không tự được coi là đã duyệt.
+  A9 (gửi thông báo thất bại sau khi lưu): outbox chỉ lưu yêu cầu; chưa có worker gửi và gửi lại.
+end note
+
+@enduml

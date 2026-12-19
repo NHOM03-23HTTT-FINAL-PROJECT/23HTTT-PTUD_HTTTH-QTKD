@@ -1,0 +1,140 @@
+@startuml SYS-CTR-11-theo-doi-tien-do-phe-duyet
+' SYS-CTR-11 – Theo dõi tiến độ và lịch sử phê duyệt hợp đồng (US-CTR-30)
+' Luồng web: /hop-dong/{code}/tien-do (ContractProgressPage). Tải hồ sơ một lần;
+' chọn lượt và lọc lịch sử thực hiện trên dữ liệu đã tải, không gọi lại dịch vụ.
+' Nguồn: docs/archive/specs-cu/approvals/SYS-CTR-11.md
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam TitleFontSize 16
+skinparam ArrowColor #32536C
+skinparam ActorBackgroundColor #E7F0F7
+skinparam ActorBorderColor #32536C
+skinparam BoundaryBackgroundColor #E7F0F7
+skinparam BoundaryBorderColor #32536C
+skinparam ControlBackgroundColor #E7F0F7
+skinparam ControlBorderColor #32536C
+skinparam DatabaseBackgroundColor #E7F0F7
+skinparam DatabaseBorderColor #32536C
+skinparam SequenceLifeLineBorderColor #32536C
+skinparam SequenceLifeLineBackgroundColor #D6E8F7
+skinparam SequenceGroupBorderColor #32536C
+skinparam SequenceGroupHeaderFontStyle bold
+
+title <b>SYS-CTR-11 · Theo dõi tiến độ và lịch sử phê duyệt hợp đồng</b>
+hide footbox
+autonumber "<b>[000]"
+
+actor "Người dùng" as User
+boundary "Giao diện tiến độ và lịch sử phê duyệt" as UI
+control "Dịch vụ quản lý hợp đồng" as Svc
+database "Cơ sở dữ liệu" as Db
+
+activate User
+User -> UI: Chọn "Tiến độ và lịch sử phê duyệt" trên chi tiết hợp đồng,\nhoặc chọn hợp đồng trong danh sách "Theo dõi tiến độ"
+activate UI
+UI -> Svc: Yêu cầu hồ sơ kèm lượt duyệt bằng phiên đang dùng
+activate Svc
+Svc -> Db: Kiểm tra tài khoản, quyền xem và phạm vi truy cập hồ sơ
+activate Db
+Db --> Svc: Thông tin người dùng và phạm vi được xem
+deactivate Db
+
+break Phiên không hợp lệ
+  Svc --> UI: Phiên đã kết thúc
+  UI --> User: Yêu cầu đăng nhập lại
+end
+
+break Không được phép xem hồ sơ
+  Svc --> UI: Từ chối cung cấp tiến độ và lịch sử
+  UI --> User: Báo không có quyền, cho quay lại danh sách hợp đồng
+end
+
+Svc -> Db: Đọc hồ sơ, các lượt duyệt, bước duyệt và nhật ký xử lý
+activate Db
+
+break Hồ sơ không khả dụng hoặc không thể truy xuất
+  alt Hồ sơ không tồn tại hoặc không còn khả dụng
+    Db --> Svc: Không có hồ sơ trong phạm vi
+    Svc --> UI: Không tìm thấy hồ sơ được phép truy cập
+    UI --> User: Báo không tìm thấy hồ sơ, cho quay lại danh sách
+  else Không thể đọc dữ liệu
+    Db --> Svc: Lỗi truy xuất
+    Svc --> UI: Không tải được tiến độ
+    UI --> User: Báo không tải được, cho tải lại hoặc về chi tiết hợp đồng
+  end
+end
+
+Db --> Svc: Hồ sơ, lượt duyệt, bước và nhật ký
+deactivate Db
+Svc --> UI: Hồ sơ kèm lượt duyệt theo quyền xem
+deactivate Svc
+UI -> UI: Ghi thời điểm cập nhật, chọn mặc định lượt gần nhất
+
+alt Hồ sơ chưa từng được trình duyệt
+  UI --> User: Báo "Hồ sơ chưa được trình duyệt", trạng thái Nháp,\nkhông hiển thị tuyến duyệt
+else Hồ sơ đã có lượt duyệt
+  UI --> User: Hiển thị thông tin lượt: thứ tự, người trình, thời điểm trình,\nphiên bản được trình, trạng thái hồ sơ và kết quả lượt
+  UI --> User: Hiển thị tuyến duyệt TP Kinh doanh → Pháp chế → Ban Giám đốc\n(thêm bước xác nhận bộ phận liên quan nếu là phụ lục có bước này)
+
+  alt Lượt đang xử lý
+    UI --> User: Bước đang xử lý: người được giao, thời điểm giao, tình trạng\n(Chờ tiếp nhận, Đang rà soát, Chờ chuyển bước;\n"Đang chờ phân công" nếu chưa có người được giao)
+  else Lượt dừng do yêu cầu chỉnh sửa hoặc từ chối
+    UI --> User: Bước dừng lượt, người quyết định, thời điểm, nội dung hoặc lý do;\ncác bước sau ghi "Không thực hiện"
+  else Lượt đã rút
+    UI --> User: Kết quả "Đã rút", người rút, thời điểm; không có bước đang xử lý
+  else Hồ sơ đã được phê duyệt
+    UI --> User: Mọi bước "Đã hoàn thành", thời điểm hoàn tất và phiên bản được duyệt
+  end
+
+  UI --> User: Bước đã hoàn thành: người thực hiện, thời điểm, kết quả,\ný kiến hoặc kết luận (ẩn nếu ngoài phạm vi được xem)
+  UI --> User: Hiển thị "Lịch sử xử lý" của lượt theo thứ tự thời gian:\nbước, người thực hiện, thời điểm, hành động, trạng thái trước → sau,\ný kiến hoặc lý do, phiên bản; không có thao tác sửa hoặc xóa
+  deactivate UI
+
+  opt Hồ sơ có nhiều lượt duyệt
+    User -> UI: Chọn một lượt khác trong danh sách lượt
+    activate UI
+    UI -> UI: Chuyển sang lượt đã chọn, xóa bộ lọc lịch sử
+    UI --> User: Hiển thị lượt ở chế độ chỉ xem, ghi rõ kết quả lượt cũ\nkhông áp dụng cho lượt mới
+    deactivate UI
+  end
+
+  opt Lọc lịch sử xử lý
+    User -> UI: Chọn bước, loại hành động hoặc người thực hiện
+    activate UI
+    UI -> UI: Lọc nhật ký của lượt đang xem
+    alt Không có dòng phù hợp
+      UI --> User: Báo "Không có kết quả", cho xóa bộ lọc
+    else Có dòng phù hợp
+      UI --> User: Hiển thị lịch sử theo bộ lọc
+    end
+    deactivate UI
+  end
+
+  opt Tiến độ thay đổi trong lúc xem
+    UI --> User: Cảnh báo tiến độ đã thay đổi kèm thời điểm dữ liệu đang xem
+    User -> UI: Chọn "Tải lại"
+    activate UI
+    UI -> Svc: Yêu cầu lại hồ sơ kèm lượt duyệt
+    activate Svc
+    Svc -> Db: Kiểm tra lại quyền, phạm vi và đọc dữ liệu mới nhất
+    activate Db
+    Db --> Svc: Tiến độ và nhật ký mới nhất
+    deactivate Db
+    Svc --> UI: Hồ sơ mới nhất
+    deactivate Svc
+    UI --> User: Thay toàn bộ màn hình bằng tình trạng mới nhất,\nkhông ghép dữ liệu cũ và mới
+    deactivate UI
+  end
+end
+
+User -> UI: Chọn "Đóng"
+activate UI
+alt Mở từ danh sách "Theo dõi tiến độ"
+  UI --> User: Trở về danh sách "Theo dõi tiến độ"
+else Mở từ chi tiết hợp đồng
+  UI --> User: Trở về chi tiết hợp đồng, dữ liệu hồ sơ giữ nguyên
+end
+deactivate UI
+deactivate User
+
+@enduml

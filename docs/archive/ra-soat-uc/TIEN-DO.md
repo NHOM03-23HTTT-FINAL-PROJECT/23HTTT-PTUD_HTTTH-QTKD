@@ -1,0 +1,164 @@
+# Tiến độ rà spec use case theo code (code là chuẩn)
+
+## Yêu cầu
+- Đọc từng UC, đọc code tương ứng, sửa UC cho đúng code; code khác hoàn toàn thì viết lại; code có mà thiếu spec thì thêm UC đúng form; spec có mà code không có thì bỏ.
+- Mỗi lượt /loop làm một nhóm nhỏ UC (khoảng 3–6), làm lần lượt.
+
+## Cách làm
+- Nguồn sửa: `uc/<MÃ>.md` (`@title`, `@note`, `@row nhãn`, mỗi dòng sau đó là một đoạn; `**đậm**`).
+- Dựng lại Word: `NODE_PATH="$(npm root -g)" node docs/specs/uc-review/build.js`. Bản gốc trước khi rà: `goc-truoc-khi-ra.docx`.
+- Giữ form và cách đánh số A/E theo bước của UC; không bịa hành vi: chỉ ghi điều đọc được trong code (backend + frontend).
+- Sau mỗi lượt: cập nhật bảng dưới + nhật ký thay đổi (ghi file:dòng làm căn cứ), dựng lại Word.
+- Không sửa code, không commit.
+- Nghi vấn là code lỗi/thiếu (không phải spec lỗi): vẫn viết theo code, ghi vào "Cần người dùng xem".
+
+## Tiến độ (TODO / XONG-giữ / XONG-sửa / XONG-viết lại / BỎ / MỚI)
+- SYS-ADM-01: XONG-sửa
+- SYS-ADM-02: XONG-viết lại
+- SYS-ADM-03: XONG-viết lại
+- SYS-ADM-04: XONG-sửa
+- SYS-ADM-05: XONG-viết lại
+- SYS-ADM-06: MỚI
+- SYS-ADM-07: MỚI
+- SYS-ADM-08: MỚI
+- SYS-ARE-01: XONG-sửa
+- SYS-ARE-02: XONG-sửa
+- SYS-ARE-03: XONG-sửa
+- SYS-ARE-04: XONG-viết lại
+- SYS-ARE-05: XONG-viết lại
+- SYS-ARE-06: XONG-sửa
+- SYS-ARE-07: XONG-sửa
+- SYS-ARE-08: XONG-sửa
+- SYS-ARE-09: XONG-sửa
+- SYS-ARE-10: XONG-sửa
+- SYS-ARE-11: XONG-viết lại
+- SYS-ARE-12: XONG-viết lại
+- SYS-ARE-13: XONG-sửa
+- SYS-ARE-14: XONG-sửa
+- SYS-ARE-15: XONG-sửa
+- SYS-ARE-16: XONG-sửa
+- SYS-CTR-01: XONG-viết lại
+- SYS-CTR-02: XONG-viết lại
+- SYS-CTR-03: XONG-viết lại
+- SYS-CTR-04: XONG-sửa
+- SYS-CTR-05: XONG-sửa
+- SYS-CTR-06: XONG-viết lại
+- SYS-CTR-07: XONG-viết lại
+- SYS-CTR-08: XONG-viết lại
+- SYS-CTR-09: XONG-viết lại
+- SYS-CTR-10: XONG-viết lại
+- SYS-CTR-11: XONG-sửa
+- SYS-CTR-12: XONG-viết lại
+- SYS-CTR-13: XONG-sửa
+- SYS-CTR-14: XONG-viết lại
+- SYS-CTR-15: XONG-viết lại
+- SYS-CTR-16: XONG-viết lại
+- SYS-CTR-17: XONG-sửa
+- SYS-CTR-18: XONG-sửa
+- SYS-CTR-19: XONG-viết lại
+- SYS-CTR-20: XONG-viết lại
+- SYS-CTR-21: XONG-viết lại
+- SYS-CTR-22: XONG-giữ
+- SYS-CTR-23: XONG-sửa
+- SYS-CTR-24: XONG-giữ
+- SYS-CTR-25: MỚI
+- SYS-CTR-26: MỚI
+- SYS-CTR-27: MỚI
+- SYS-CUS-01: XONG-giữ
+- SYS-CUS-02: XONG-giữ
+- SYS-CUS-03: XONG-sửa
+- SYS-CUS-04: XONG-sửa
+- SYS-CUS-05: XONG-giữ
+- SYS-CUS-06: XONG-giữ
+- SYS-CUS-07: XONG-giữ
+- SYS-CUS-08: XONG-sửa
+- SYS-CUS-10: XONG-giữ
+- SYS-CUS-11: XONG-giữ
+- SYS-CUS-14: XONG-giữ
+- SYS-CUS-15: XONG-giữ
+- SYS-CUS-16: XONG-giữ
+- SYS-CUS-09: MỚI
+- SYS-CUS-17: MỚI
+- SYS-OUT-01: XONG-sửa
+- SYS-OUT-02: XONG-sửa
+- SYS-OUT-03: XONG-giữ
+- SYS-OUT-04: XONG-sửa
+- SYS-OUT-05: XONG-giữ
+- SYS-OUT-06: XONG-giữ
+- SYS-OUT-07: XONG-giữ
+- SYS-OUT-09: XONG-giữ
+- SYS-OUT-10: XONG-sửa
+- SYS-OUT-11: XONG-sửa
+- SYS-OUT-13: XONG-giữ
+- SYS-OUT-14: XONG-giữ
+- SYS-PAY-01: XONG-giữ
+- SYS-PAY-02: XONG-giữ
+- SYS-PAY-03: XONG-sửa
+- SYS-PAY-04: XONG-sửa
+- SYS-PAY-05: XONG-viết lại
+- SYS-PAY-07: XONG-viết lại
+- SYS-PAY-09: XONG-giữ
+- SYS-PAY-12: XONG-sửa
+- SYS-PAY-13: XONG-sửa
+- SYS-PAY-14: XONG-giữ
+- SYS-PAY-16: XONG-viết lại
+- SYS-PAY-17: XONG-giữ
+- SYS-PAY-18: XONG-sửa
+- SYS-PAY-19: MỚI
+- SYS-PRC-01: XONG-sửa
+- SYS-PRC-02: XONG-sửa
+- SYS-PRC-03: XONG-sửa
+- SYS-PRC-04: XONG-giữ
+- SYS-PRC-05: XONG-giữ
+- SYS-PRC-06: XONG-giữ
+- SYS-PRC-07: XONG-giữ
+- SYS-PRC-08: XONG-giữ
+- SYS-PRC-09: XONG-sửa
+- SYS-PRC-10: XONG-giữ
+- SYS-PRC-11: XONG-sửa
+- SYS-PRC-12: XONG-sửa
+- SYS-PRC-13: XONG-giữ
+- SYS-PRC-14: XONG-giữ
+- SYS-PRC-15: MỚI
+- SYS-CTR-28: MỚI
+- UC-CHUNG-01: XONG-giữ
+- UC-CHUNG-02: XONG-giữ
+- UC-CHUNG-03: XONG-giữ
+- UC-CHUNG-04: XONG-giữ
+- UC-CHUNG-05: XONG-giữ
+- UC-CHUNG-06: XONG-giữ
+- UC-CHUNG-07: XONG-sửa
+- UC-CHUNG-08: XONG-giữ
+
+## Tìm UC còn thiếu (sau khi rà xong: quét controller + route frontend đối chiếu)
+- XONG (xem Lượt 14)
+
+## Nhật ký thay đổi
+
+- Lượt 1 (ADM): 01 nút/kiểm tra sớm/idempotency (UserAccountDialogs.tsx, IdentityService.CreateUser); 02 đổi “Tạm ngưng” thành “Vô hiệu hóa”, cho phép cả tài khoản tạm khóa (SuspendUser); 03 theo hộp thoại thật; 04 khối hiển thị + ngưỡng cảnh báo (ActivityDashboardPage.tsx, AdminActivityService.cs); 05 bộ lọc và 10 dòng/trang (AuditLogPage.tsx), sửa tham chiếu sai SYS-ADM-02; thêm 06 (UserListPage), 07 (DepartmentListPage), 08 (FailedNotificationsPage).
+- Lượt 2 (ARE 01–05): theo AreaCreatePage, AreaEditPage, ParentAreaPicker, AreaLookupPage, AreaDetailPage, AreasService, AreaValidator. Chỉ TP_KT có areas.create (20261125000300); NV_KT chỉ thấy khu vực được phân công.
+- Lượt 3 (ARE 06–10): theo ChangeParentFlow, AreaOperationDialogs, areasApi, AreasService.Hierarchy/Operations. Bổ sung thông báo Kinh doanh khi tạm ngưng/mở lại; chỉ phân công được Nhân viên Khai thác; bỏ A3 đổi khu vực cha trên form sửa (ARE-03) vì API cập nhật không nhận khu vực cha.
+- Lượt 4 (ARE 11–16): theo AreaRecordTabs, AreaOutputsTab, AreaOutputHandovers, AreaImportDialog, AreaHistoryTab, AreasService.Reports/Outputs, AreaImportService. NV Kế toán không còn prices.view (20261215000200). Nhật ký append-only theo trigger audit_append_only.
+- Lượt 5 (CTR 01–06): theo ContractService, ContractManagementService, AppendixService, AppendixEffectivity, ContractCreate/List/Detail/EditPage. Điều kiện trình duyệt bổ sung tệp đính kèm, bảng giá, khách hàng đồng ý giá; khu vực do TP Khai thác gán.
+- Lượt 6 (CTR 07–12): theo ContractApprovalService/Engine, AssignmentRules, ApprovalAssignmentService, ContractCoordinationService, SigningService, SigningRepository, BoardApprovalPolicy, ContractApprovalPanel.
+- Lượt 7 (CTR 13–18): theo AppendixService/Validator, AreasService.Hierarchy, ContractWithdrawalService, ContractCancellationService, ContractRules, ContractExitService, ContractDetailPage.
+- Lượt 8 (CTR 19–27): theo ContractExitService, ContractRenewalService, ContractLifecycle, ContractAreaService/Repository, SigningRepository. CTR 22, 24 giữ nguyên (đối chiếu dịch vụ chính, chưa đối chiếu từng nhãn giao diện).
+- Lượt 9 (CUS): theo CustomerService, CustomerStatus/Suspension/Directory/Coordination/ContractLookup/BillingDossierService. CUS 01, 02, 05–07, 10, 11, 14–16 giữ nguyên (đặc tả chi tiết, đối chiếu quy tắc chính ở backend, chưa đối chiếu từng nhãn giao diện).
+- Lượt 10 (OUT): theo OutputService (+ AreaSources, Unlocks, History). Dẫn chiếu cũ UC-ARE-05 đổi thành SYS-ARE-15, UC-OUT-04 thành SYS-OUT-09.
+- Lượt 11 (PAY): theo PaymentApproval/Signing/Cancellation/Revision/WorkflowService, BoardApprovalPolicy. PAY 01, 02, 09, 14, 17 giữ nguyên (đối chiếu quy tắc chính, chưa đối chiếu từng nhãn giao diện).
+- Lượt 12 (PRC): theo PriceListService, PriceApprovalService, ContractPriceBundle, SQL PriceEffectivity/PriceOfficialLog, PriceVersionService/PriceDelivery (module Prices). Lượt 13: hoàn lại PRC-03 vì có gửi chính thức thủ công; bỏ nghi vấn lỗi kẹt Đã duyệt. PRC 04–08, 10, 13, 14 giữ nguyên (chưa đối chiếu từng bước).
+- Lượt 14 (CHUNG + quét thiếu): theo AuthController/IdentityService, DashboardPage, ContractCoordinationService. CHUNG 01–06, 08 giữ nguyên (đối chiếu số liệu chính: khóa 5 lần/15 phút, phiên rỗi 30 phút, gửi lại mã 60 giây). Đã quét controller và route: không còn chức năng có giao diện nào thiếu UC được phát hiện. HOÀN TẤT.
+
+## Cần người dùng xem
+- Phòng ban và Thông báo gửi lỗi (SYS-ADM-07, 08) có route nhưng không có menu; AdminWorkspace (nơi từng liên kết) không còn được dùng.
+- API có nhưng chưa có giao diện nên chưa viết UC: PUT /users/{id}, POST/PUT /departments, cấp quyền vai trò. Menu “Vai trò & phân quyền” cần kiểm tra khi quét UC thiếu.
+- IdentityService.UpdateUser không ghi nhật ký kiểm toán (chỉ log ứng dụng).
+- Tạo/sửa khu vực: giao diện cho để trống Diện tích, Sức chứa nhưng AreaValidator.Technical bắt buộc > 0; lỗi VALIDATION này không hiện thông báo trên form (useCreateAreaForm).
+- Mã khu vực: giao diện không cho dấu gạch dưới, backend cho phép.
+- LỖI: form "Chỉnh sửa khu vực" cho đổi Khu vực cấp cha nhưng areasApi.update không gửi trường này, thay đổi bị bỏ qua dù banner báo đã lưu.
+- Đổi khu vực cha: không có cách đưa khu vực đang có lên Cấp 1 (backend hỗ trợ, hộp thoại không có lựa chọn); bảng "trước → sau" sau khi lưu hiển thị hai cột giống nhau (areasApi.changeParent).
+- Gán dịch vụ: "Áp dụng từ ngày" và "Ghi chú" không được gửi lên máy chủ.
+- Hộp thoại mở lại khi khu vực cha đang tạm ngưng ghi "tiếp tục chịu hạn chế" nhưng backend từ chối mở lại; lỗi NOTIFICATION_FAILED khi mở lại vẫn ghi "Việc tạm ngưng chưa được lưu".
+- Tạo hợp đồng: giao diện ghi "Giá trị hợp đồng phải lớn hơn 0" nhưng ContractValidator và kiểm tra phía giao diện không bắt buộc giá trị.
+- Khu vực tạm ngưng: thông báo gợi ý "lập phụ lục chuyển địa điểm" nhưng chi tiết hợp đồng không có nút lập phụ lục chuyển địa điểm chọn sẵn hạng mục.
+- OUT: các cặp gần trùng nội dung nhưng khác mã, đang giữ cả hai: SYS-OUT-02/04, SYS-OUT-05/13, SYS-OUT-03/06/07.

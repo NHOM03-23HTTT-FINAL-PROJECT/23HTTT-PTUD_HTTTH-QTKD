@@ -1,0 +1,205 @@
+@startuml SYS-CUS-03_sequence
+' Sequence Diagram – SYS-CUS-03 Tạm ngưng giao dịch với khách hàng (US-CUS-04)
+' Mục đích: trình tự gọi từ hồ sơ khách hàng tới CSDL khi kiểm tra quyền, rà soát ảnh hưởng và xác nhận tạm ngưng,
+'           gồm A2, A3, A4.1–A4.4, A5, A6, A7.1, A8.1, A8.2, A9.
+' Phạm vi: AS-IS theo mã nguồn hiện tại (CustomersController → CustomerService → ICustomerRepository / ICustomerStatusSource, EF Core).
+' Nguồn: docs/archive/specs-cu/customers/sys uc khách hàng.md (SYS-CUS-03); docs/api/list_api-customer.md.
+' Trạng thái: Chưa kiểm tra kết xuất sơ đồ.
+
+title SYS-CUS-03 – Tạm ngưng giao dịch với khách hàng
+autonumber
+skinparam responseMessageBelowArrow true
+skinparam sequenceMessageAlign left
+
+actor "Trưởng phòng Kinh doanh\n(hoặc NV KD được ủy quyền)" as User
+participant "CustomerDetailPage / CustomerSuspendPage\n+ customerStatusApi" as FE
+boundary "CustomersController" as Ctl
+participant "ICurrentActor" as CurrentActor
+control "CustomerService" as Svc
+participant "ICustomerRepository\n(CustomerRepository)" as Repo
+participant "ICustomerStatusSource\n(PostgresCustomerStatusSource)" as Source
+database "PostgreSQL\n(QtkdDbContext)" as DB
+
+note over User, DB
+  Spec: tác nhân là Trưởng phòng Kinh doanh. Code hiện tại còn cho Nhân viên Kinh doanh thực hiện
+  nếu được Trưởng phòng ủy quyền riêng hành động "suspend" và đang phụ trách khách hàng đó.
+end note
+
+== Mở hồ sơ, kiểm tra quyền ==
+
+User -> FE : Mở hồ sơ khách hàng
+FE -> Ctl : GET /api/v1/customers/{code}/status-permissions
+note right of Ctl : [Authorize(Policy = "customers.view")]
+Ctl -> CurrentActor : Get()
+CurrentActor --> Ctl : actor
+Ctl -> Svc : GetStatusPermissions(actor, code)
+Svc -> Repo : Actor(id), Find(phòng của actor, code)
+Repo -> DB : SELECT user_account, customer trong phòng Kinh doanh của actor
+DB --> Repo : rows
+ref over Svc, Repo, DB : CanChangeStatus(actor, khách hàng, "suspend")\n(xem khối "Kiểm tra quyền" bên dưới)
+Svc --> Ctl : { canSuspend, canReactivate }
+Ctl --> FE : 200 OK
+FE --> User : Menu "Thao tác khác" có "Tạm ngưng" khi canSuspend = true
+
+== Bước 1: Nhập lý do tạm ngưng ==
+
+User -> FE : Chọn "Tạm ngưng"
+FE --> User : Biểu mẫu: nhóm lý do (danh sách cố định), nội dung lý do, ghi chú căn cứ
+User -> FE : Chọn nhóm lý do, nhập nội dung, chọn "Tiếp tục"
+opt A3 – Bỏ trống nhóm lý do hoặc nội dung
+  FE --> User : Báo lỗi tại trường, không gọi BE; nhập lại rồi chọn "Tiếp tục"
+end
+
+== Bước 2: Rà soát phạm vi ảnh hưởng ==
+
+  FE -> Ctl : GET /api/v1/customers/{code}/suspension-review
+  Ctl -> CurrentActor : Get()
+  CurrentActor --> Ctl : actor
+  Ctl -> Svc : GetSuspensionReview(actor, code)
+  Svc -> Repo : Begin(RepeatableRead)
+  Svc -> Repo : Find(phòng của actor, code)
+  Repo --> Svc : khách hàng (không có → 404 NOT_FOUND)
+  ref over Svc, Repo, DB : CanChangeStatus(actor, khách hàng, "suspend") – sai → 403 FORBIDDEN
+  opt A2 – Khách hàng đã Tạm ngưng
+    Svc --> Ctl : throw CustomerFailure ALREADY_IN_STATUS (409)
+  end
+  Svc -> Source : Suspension(customerId, actorId, forConfirmation = false)
+  Source -> Repo : SuspensionSnapshot(customer, actor)
+  Repo -> DB : SELECT hợp đồng Active/Approved, lượt duyệt hợp đồng Running,\nlượt duyệt bảng thanh toán của khách hàng (lọc theo quyền xem hợp đồng)
+  DB --> Repo : rows
+  Repo --> Source : snapshot
+  Source --> Svc : items (hợp đồng, lượt duyệt), failedKinds, missingSources,\nfingerprint, notificationDepartments
+  note right of Source
+    A4.1: hợp đồng / lượt duyệt đang thực hiện thành mục cần chọn hướng xử lý.
+    A4.2 / công việc Khai thác: nguồn operations_jobs, unbilled_services chưa tích hợp
+    → luôn nằm trong missingSources (không coi là 0).
+    Hợp đồng ngoài quyền xem → restricted_contracts / restricted_approvals.
+  end note
+  Svc -> Svc : reviewToken = hash(id, version, kết quả rà soát)
+  Svc -> Repo : Commit
+  Svc --> Ctl : SuspensionReview
+  Ctl --> FE : 200 OK
+  FE --> User : Kết quả rà soát và phạm vi ảnh hưởng
+
+  alt A4.4 – Không tải đầy đủ dữ liệu rà soát (missingSources / failedKinds)
+    FE --> User : Báo nguồn còn thiếu; nút "Xác nhận tạm ngưng" bị khóa
+  else Có mục bị ảnh hưởng (A4.1–A4.3)
+    User -> FE : Chọn hướng xử lý cho từng mục, nhập ghi chú phối hợp
+  end
+
+  opt A6 – Trưởng phòng hủy thao tác
+    User -> FE : Hủy
+    FE --> User : Quay lại hồ sơ; trạng thái giữ nguyên
+  end
+
+== Bước 3: Xác nhận tạm ngưng ==
+
+  User -> FE : Chọn "Xác nhận tạm ngưng"
+  FE -> Ctl : POST /api/v1/customers/{code}/suspend\nHeaders: Idempotency-Key, X-QTKD-CSRF: 1, Origin\nBody: baseVersion, reasonGroup, reason, evidence, plan[], coordinationNote, reviewToken
+  note right of Ctl
+    [RequireCsrf]: sai → 403 CSRF_REJECTED
+    Body có trường lạ → 400 IMMUTABLE_FIELD
+  end note
+  Ctl -> CurrentActor : Get()
+  CurrentActor --> Ctl : actor
+  Ctl -> Svc : Suspend(actor, session, code, key, request)
+  alt A3 – Thiếu key, lý do, nhóm lý do sai, plan/reviewToken không hợp lệ
+    Svc --> Ctl : throw CustomerFailure VALIDATION / IDEMPOTENCY_KEY_REQUIRED (400)
+  else Có tệp căn cứ gửi từ trình duyệt
+    Svc --> Ctl : throw CustomerFailure EVIDENCE_UNAVAILABLE (400)
+  end
+
+  group Transaction ReadCommitted [A8.1: lỗi bất kỳ (kể cả ghi outbox) → ROLLBACK, trạng thái giữ nguyên]
+    Svc -> Repo : AuthorizeMutation(actor, session, "customers.view")
+    Repo -> DB : pg_advisory_xact_lock_shared, SELECT user_account FOR UPDATE, kiểm tra phiên
+    Repo --> Svc : actor (sai → 403 FORBIDDEN, phiên hết → 401 SESSION_ENDED)
+    Svc -> Repo : LockRequest(actor, "suspend", key)
+    Repo -> DB : pg_advisory_xact_lock(customer:{actor}:suspend:{key})
+    Svc -> Repo : Find(phòng, code, locked)
+    Repo -> DB : SELECT customer ... FOR UPDATE OF c
+    Repo --> Svc : khách hàng
+    ref over Svc, Repo, DB : CanChangeStatus(actor, khách hàng, "suspend") – sai → 403 FORBIDDEN (A7.1)
+    Svc -> Repo : Receipt(actor, "suspend", key)
+    Repo -> DB : SELECT biên nhận idempotency
+
+    alt A8.2 – Gửi lại cùng Idempotency-Key
+      alt Payload khác lần đầu
+        Svc --> Ctl : throw CustomerFailure IDEMPOTENCY_KEY_REUSED (409)
+      else Cùng payload
+        Svc -> Repo : Commit
+        Svc --> Ctl : { customer, replayed: true }
+        Ctl --> FE : 200 OK (không ghi thêm quyết định / audit)
+      end
+    else Yêu cầu mới
+      alt A2 – Trạng thái không còn Hoạt động
+        Svc --> Ctl : throw CustomerFailure ALREADY_IN_STATUS (409)
+      else A7.1 – baseVersion khác phiên bản hiện tại
+        Svc --> Ctl : throw CustomerFailure CONFLICT (409)
+      end
+
+      Svc -> Source : Suspension(customerId, actorId, forConfirmation = true)
+      Source -> Repo : SuspensionSnapshot(...)
+      Repo -> DB : SELECT hợp đồng / lượt duyệt ... FOR SHARE\n(giữ dữ liệu rà soát tới hết transaction)
+      Repo --> Source : snapshot
+      Source --> Svc : kết quả rà soát mới
+
+      alt A4.4 – Kết quả chưa đầy đủ (Complete = false, còn nguồn thiếu)
+        Svc --> Ctl : throw CustomerFailure REVIEW_INCOMPLETE (503) { sources }
+      else A7.1 – reviewToken khác kết quả rà soát mới
+        Svc --> Ctl : throw CustomerFailure REVIEW_CHANGED (409)
+      else A5 – Thiếu / lặp / sai hướng xử lý, hoặc có mục mà không có ghi chú phối hợp
+        Svc --> Ctl : throw CustomerFailure PLAN_INCOMPLETE (409)
+      end
+
+      ref over Svc, Repo, DB : CanChangeStatus lần 2 – ủy quyền có thể vừa hết hạn / bị thu hồi (A7.1)
+      Svc -> Repo : SessionValid(actor, session)
+      Svc -> Repo : SetStatus(customer, "Suspended")
+      Repo -> DB : UPDATE customer SET status = 'Suspended', version + 1
+      Svc -> Repo : AddDecision(customer, actor, "suspend", lý do, ghi chú, hướng xử lý, metadata)
+      Repo -> DB : INSERT customer_status_decision
+      Svc -> Repo : Audit(actor, customer, "CUSTOMER_SUSPENDED", trước/sau, lý do, hướng xử lý)
+      Repo -> DB : INSERT audit_log
+      opt Có cấu hình bộ phận nhận thông báo (Customers:SuspensionNotifications:Departments)
+        Svc -> Repo : AddOutbox(decision, payload)
+        Repo -> DB : INSERT customer outbox (yêu cầu thông báo)
+      end
+      Svc -> Repo : SaveReceipt(actor, "suspend", key, hash, response)
+      Repo -> DB : INSERT biên nhận idempotency
+      Svc -> Repo : Commit
+      Svc --> Ctl : { customer (status = suspended), replayed: false }
+      Ctl --> FE : 200 OK
+      FE --> User : Về hồ sơ, thông báo tạm ngưng thành công
+    end
+  end
+
+== Khối "Kiểm tra quyền": CanChangeStatus ==
+
+alt Actor là Trưởng phòng Kinh doanh
+  Svc -> Repo : HasPermission(SalesManager, "customers.change-status")
+  Repo -> DB : SELECT role_permission
+  Repo --> Svc : true / false
+else Actor là Nhân viên Kinh doanh phụ trách khách hàng
+  Svc -> Repo : HasDelegation(actor, phòng, "suspend")
+  Repo -> DB : SELECT ủy quyền còn hiệu lực (chưa hết hạn, chưa thu hồi)
+  Repo --> Svc : true / false
+else Vai trò khác hoặc không phụ trách khách hàng
+  Svc -> Svc : false
+end
+
+note over FE, Ctl
+  Xử lý lỗi trên FE (CustomerSuspendPage): ALREADY_IN_STATUS → về hồ sơ, báo đã Tạm ngưng (A2);
+  CONFLICT / NOT_FOUND → báo hồ sơ đã thay đổi (A7.1); FORBIDDEN → báo không đủ quyền (A7.1);
+  REVIEW_INCOMPLETE / REVIEW_CHANGED → báo rà soát chưa đủ, phải rà soát lại (A4.4, A7.1);
+  PLAN_INCOMPLETE → báo thiếu hướng xử lý (A5); VALIDATION → quay lại bước 1 (A3);
+  lỗi khác / mất kết nối → báo chưa lưu, thử lại với cùng Idempotency-Key (A8.2).
+end note
+
+note over Svc, DB
+  Giới hạn hiện tại: PostgresCustomerStatusSource luôn trả Complete = false vì chưa có nguồn
+  công việc Khai thác và dịch vụ chưa tính phí, nên trên ứng dụng thật bước xác nhận luôn dừng ở
+  503 REVIEW_INCOMPLETE (A4.4); nhánh thành công chỉ chạy được với nguồn kiểm soát trong test.
+  A9 (gửi thông báo thất bại sau khi lưu): outbox chỉ lưu yêu cầu; chưa có worker gửi và gửi lại.
+  Spec ghi luôn ghi nhận yêu cầu thông báo; code chỉ ghi outbox khi có cấu hình bộ phận nhận.
+end note
+
+@enduml

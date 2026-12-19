@@ -127,7 +127,7 @@ Dữ liệu thử phân công người duyệt (SYS-CTR-10): 3 hồ sơ "Chờ T
 
 Seed có 6 phòng ban, 11 tài khoản thuộc 10 vai trò, khách hàng Active/Suspended, cây khu vực 3 cấp, dịch vụ, hợp đồng/phụ lục, bảng giá, sản lượng, thanh toán, lượt duyệt và phiên ký giả lập. Username dạng `demo.*`, email `example.invalid`; không có dữ liệu cá nhân thật. Fixture nằm trong `demo-seed.json` (tên bảng/cột thật). Seed .NET và test E2E dùng chung file này.
 
-Tài khoản seed mới dùng bcrypt cost 12 từ `SEED_PASSWORD`, bật bắt buộc đổi mật khẩu. Chín tài khoản hiện có trên QTKD_DATH được bỏ bắt đổi lần đầu theo thao tác reset riêng ngày 02/11/2026 (xem [changelog Identity](../docs/specs/identity/CHANGELOG.md)), không thay đổi fixture tạo mới. Phiên đăng nhập mẫu đã thu hồi; OTP mẫu đã dùng và hết hạn. Grants ban đầu do migration `202611020003_identity` chèn; seed không khôi phục grants admin đã gỡ.
+Tài khoản seed mới dùng bcrypt cost 12 từ `SEED_PASSWORD`, bật bắt buộc đổi mật khẩu. Chín tài khoản hiện có trên QTKD_DATH được bỏ bắt đổi lần đầu theo thao tác reset riêng ngày 02/11/2026 (xem [changelog Identity](../docs/notes/CHANGELOG.md)), không thay đổi fixture tạo mới. Phiên đăng nhập mẫu đã thu hồi; OTP mẫu đã dùng và hết hạn. Grants ban đầu do migration `202611020003_identity` chèn; seed không khôi phục grants admin đã gỡ.
 
 Đường dẫn `demo-placeholder/...` chỉ là metadata, không có file thật. Seed không upload Storage, gửi email hoặc gọi dịch vụ ký. Các trạng thái lịch sử Approved/Issued/Succeeded được nhập sẵn làm fixture, không phải kết quả đã chạy luồng nghiệp vụ.
 

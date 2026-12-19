@@ -1,7 +1,7 @@
 @startuml UC-CHUNG-06-tra-cuu-nhat-ky-truy-vet
 ' UC-CHUNG-06 – Tra cứu nhật ký truy vết
 ' Luồng web: /quan-tri/nhat-ky (AuditLogPage + AuditDetailDialog); mở từ hồ sơ thì có sẵn mã đối tượng.
-' Nguồn: docs/specs/common/UC-CHUNG-06.md
+' Nguồn: docs/archive/specs-cu/common/UC-CHUNG-06.md
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam TitleFontSize 16

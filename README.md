@@ -7,7 +7,7 @@
 | Frontend   | React 18.3.1, TypeScript 5.6.3, Vite 5.4.11 — [frontend/](frontend/README.md)                                                                         |
 | Backend    | .NET 10, ASP.NET Core Identity Core, JWT, EF Core/Npgsql; bốn tầng Api/Application/Domain/Infrastructure — [backend/](backend/README.md)            |
 | Database   | PostgreSQL trên Supabase; EF Core (`QtkdDbContext`) là nguồn migration duy nhất từ 04/11/2026, áp bằng `QTKD.DbTool` — [DB/](DB/README.md) |
-| Tài liệu | [Kiến trúc](docs/architecture/STRUCTURE.md), [ADR](docs/decisions/README.md), [API Identity](docs/specs/identity/list_api-auth.md)                     |
+| Tài liệu | [Kiến trúc](docs/architecture/STRUCTURE.md), [ADR](docs/decisions/README.md), [API Identity](docs/api/list_api-auth.md)                     |
 
 BE thực tế ở `backend/`. Supabase chỉ cung cấp PostgreSQL trong luồng Identity này; không dùng Supabase Auth. FE gọi BE qua `/api`, không kết nối PostgreSQL trực tiếp.
 
@@ -138,8 +138,8 @@ Lệnh kiểm tra offline, integration và các giới hạn bằng chứng nằ
 ## Tài liệu để tiếp tục phát triển
 
 - [Hướng dẫn local đầy đủ](docs/setup/LOCAL-FULLSTACK.md): precedence cấu hình, DB mới và kiểm tra sau setup.
-- [Changelog kiến trúc/kỹ thuật](docs/specs/identity/CHANGELOG.md): quyết định, tác động tới các module sau và lịch sử thay đổi.
-- [Kế hoạch TASK-022/023](docs/specs/identity/TASK-022-023-PLAN.md) và [ADR](docs/decisions/README.md).
+- [Changelog kiến trúc/kỹ thuật](docs/notes/CHANGELOG.md): quyết định, tác động tới các module sau và lịch sử thay đổi.
+- [Kế hoạch TASK-022/023](docs/notes/TASK-022-023-PLAN.md) và [ADR](docs/decisions/README.md).
 - [Phạm vi Sprint 1](context/SPRINT-1.md), [quy tắc nghiệp vụ](context/BUSINESS-RULES.md), [tài liệu nguồn](docs/sources/).
 
 Agent đọc [AGENTS.md](AGENTS.md) và [skill qtkd-sprint1](.agents/skills/qtkd-sprint1/SKILL.md) trước khi thay đổi. Thư mục giữ chỗ hoặc source có sẵn không chứng minh task đã hoàn tất; xác định đúng TASK/US và kiểm chứng phần được giao.

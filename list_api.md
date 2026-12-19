@@ -4,8 +4,8 @@ Cập nhật 03/11/2026. Endpoint BE nằm trong `backend/src/QTKD.Api` (`Progra
 
 | Phần | Trạng thái BE |
 |---|---|
-| Xác thực, người dùng, phòng ban, vai trò, quyền (TASK-022/023) | Đã có theo [hợp đồng API đã chốt](docs/specs/identity/list_api-auth.md); [plan](docs/specs/identity/TASK-022-023-PLAN.md) ghi trạng thái kiểm chứng |
-| Rà soát, phê duyệt hợp đồng SYS-CTR-07 → 09 và thông báo | Đã có, xem [list_api-contract.md](docs/specs/contracts/list_api-contract.md) |
+| Xác thực, người dùng, phòng ban, vai trò, quyền (TASK-022/023) | Đã có theo [hợp đồng API đã chốt](docs/api/list_api-auth.md); [plan](docs/notes/TASK-022-023-PLAN.md) ghi trạng thái kiểm chứng |
+| Rà soát, phê duyệt hợp đồng SYS-CTR-07 → 09 và thông báo | Đã có, xem [list_api-contract.md](docs/api/list_api-contract.md) |
 | Phân công người duyệt SYS-CTR-10 | Đã có; FE đã nối (tab "Phân công người duyệt") |
 | Khách hàng, khu vực, hồ sơ hợp đồng SYS-CTR-01 → 06, tiến độ SYS-CTR-11 | Chưa có; endpoint là đề xuất từ lớp API FE (`frontend/src/features/*/api/*.ts`) và mock (`frontend/src/mocks/*Server.ts`) |
 
@@ -15,10 +15,10 @@ Cập nhật 03/11/2026. Endpoint BE nằm trong `backend/src/QTKD.Api` (`Progra
 
 | Module | UC | File |
 |---|---|---|
-| Xác thực | UC-CHUNG-01 → 04 | [list_api-auth.md](docs/specs/identity/list_api-auth.md) |
-| Khách hàng | UC-CUS-01 → 06 | [list_api-customer.md](docs/specs/customers/list_api-customer.md) |
-| Khu vực | UC-ARE-01, 02, 04, 12, 13 | [list_api-area.md](docs/specs/areas/list_api-area.md) |
-| Hợp đồng và phê duyệt | SYS-CTR-01 → 11 | [list_api-contract.md](docs/specs/contracts/list_api-contract.md) |
+| Xác thực | UC-CHUNG-01 → 04 | [list_api-auth.md](docs/api/list_api-auth.md) |
+| Khách hàng | UC-CUS-01 → 06 | [list_api-customer.md](docs/api/list_api-customer.md) |
+| Khu vực | UC-ARE-01, 02, 04, 12, 13 | [list_api-area.md](docs/api/list_api-area.md) |
+| Hợp đồng và phê duyệt | SYS-CTR-01 → 11 | [list_api-contract.md](docs/api/list_api-contract.md) |
 
 ## Quy ước chung
 

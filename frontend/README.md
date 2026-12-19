@@ -6,7 +6,7 @@ Frontend chỉ gọi Backend API (đã bỏ dữ liệu mẫu và chế độ mo
 
 Một tài khoản luôn có đúng một role; role không có permission vẫn đăng nhập. Permissions lấy từ BE, 403 không làm logout. Không lưu access/refresh token vào Web Storage; chỉ lưu metadata phiên và cờ đã đăng xuất cục bộ. `BusinessRoute` chặn các route chưa có API sau khi kiểm tra permission, hiển thị chưa sẵn sàng và giữ phiên. Các tab Bảng giá/Bảng thanh toán của hồ sơ khách hàng báo "nguồn chưa sẵn sàng" cho tới khi các phân hệ này có API.
 
-Sau `npm ci`, chạy `npm run typecheck`, `npm run build`, `npm run test:auth` (HTTP/session/route SSR). Chỉ hai test file auth-client.test.mjs và session-store.test.mjs chạy độc lập không cần npm dependencies bằng Node native TypeScript; business-routes.test.mjs cần React/TypeScript trong node_modules. Hợp đồng và trạng thái nghiệm thu xem [plan](../docs/specs/identity/TASK-022-023-PLAN.md).
+Sau `npm ci`, chạy `npm run typecheck`, `npm run build`, `npm run test:auth` (HTTP/session/route SSR). Chỉ hai test file auth-client.test.mjs và session-store.test.mjs chạy độc lập không cần npm dependencies bằng Node native TypeScript; business-routes.test.mjs cần React/TypeScript trong node_modules. Hợp đồng và trạng thái nghiệm thu xem [plan](../docs/notes/TASK-022-023-PLAN.md).
 
 Khung thư mục theo TASK-031, 032. Bản đồ module chung xem tại [docs/architecture/STRUCTURE.md](../docs/architecture/STRUCTURE.md).
 
