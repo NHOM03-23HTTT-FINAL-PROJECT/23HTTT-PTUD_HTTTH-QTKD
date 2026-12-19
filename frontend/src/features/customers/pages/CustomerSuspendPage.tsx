@@ -7,6 +7,7 @@ import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
+import { leftField, useTouched } from '@/hooks/useTouched';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -101,6 +102,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
   const [reasonGroup, setReasonGroup] = useState('');
   const [reason, setReason] = useState('');
   const [attempted, setAttempted] = useState(false);
+  const { touched, touch } = useTouched<'reason'>();
   const [review, setReview] = useState<SuspensionReview | null>(null);
   const [loadingReview, setLoadingReview] = useState(false);
   const [plan, setPlan] = useState<Record<string, string>>({});
@@ -116,7 +118,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
 
   const errors = {
     reasonGroup: attempted && !reasonGroup ? 'Vui lòng chọn nhóm lý do tạm ngưng.' : undefined,
-    reason: attempted && !reason.trim() ? 'Vui lòng nhập nội dung cụ thể (không chỉ gồm khoảng trắng).' : undefined,
+    reason: (attempted || touched.has('reason')) && !reason.trim() ? 'Vui lòng nhập nội dung cụ thể (không chỉ gồm khoảng trắng).' : undefined,
   };
   const reasonLabel = reasonGroups.find((g) => g.value === reasonGroup)?.label ?? '';
   const reviewFailed = (review?.failedKinds.length ?? 0) > 0 || (review?.missingSources?.length ?? 0) > 0;
@@ -307,6 +309,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
               error={errors.reason}
               disabled={loadingReview}
               onChange={(e) => setReason(e.target.value)}
+              onBlur={(e) => { if (leftField(e)) touch('reason'); }}
             />
             <p className="field__hint">Tải tệp căn cứ chưa được tích hợp. Có thể ghi số văn bản và nội dung phối hợp ở bước rà soát.</p>
           </div>

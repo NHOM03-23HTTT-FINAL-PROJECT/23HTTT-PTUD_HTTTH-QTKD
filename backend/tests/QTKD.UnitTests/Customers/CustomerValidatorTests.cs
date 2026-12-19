@@ -46,6 +46,22 @@ public sealed class CustomerValidatorTests
     }
 
     [Theory]
+    [InlineData("a.nguyen+kd@cong-ty.com.vn", true)] [InlineData("test@example.invalid", true)]
+    [InlineData("abc@congty..vn", false)] [InlineData(".abc@congty.vn", false)] [InlineData("a..b@congty.vn", false)]
+    [InlineData("a@b.c", false)] [InlineData("abc@congty", false)] [InlineData("abc@-congty.vn", false)] [InlineData("đạt@congty.vn", false)]
+    public void Accepts_only_deliverable_email_syntax(string email, bool valid)
+    {
+        if (valid) Assert.Equal(email, CustomerValidator.Validate(Valid with { Email = email }).Email);
+        else Assert.Throws<BusinessException>(() => CustomerValidator.Validate(Valid with { Email = email }));
+    }
+
+    [Theory]
+    [InlineData("0123456789", "0123456789")] [InlineData(" 0123456789-001 ", "0123456789001")] [InlineData("0123456789001", "0123456789001")]
+    [InlineData("01234-56789", null)] [InlineData("0123456789-01", null)] [InlineData("34234234243", null)] [InlineData(null, null)]
+    public void Tax_codes_are_stored_as_digits_whether_or_not_the_branch_dash_is_typed(string? input, string? expected) =>
+        Assert.Equal(expected, CustomerValidator.NormalizeTaxCode(input));
+
+    [Theory]
     [InlineData("")] [InlineData(" ")] [InlineData("key with spaces")] [InlineData("key\nline")]
     public void Rejects_missing_or_unsafe_idempotency_keys(string key) =>
         Assert.Equal("IDEMPOTENCY_KEY_REQUIRED", Assert.Throws<BusinessException>(() => CustomerValidator.Key(key)).Code);

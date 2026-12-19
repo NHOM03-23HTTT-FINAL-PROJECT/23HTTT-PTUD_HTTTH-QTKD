@@ -18,6 +18,7 @@ const post = <T>(path: string, body: unknown, headers?: HeadersInit) =>
 
 export const usersApi = {
   create: (input: CreateUserInput, idempotencyKey: string) => post<AdminUser>('/users', input, { 'Idempotency-Key': idempotencyKey }),
+  availability: (input: { username?: string; email?: string }) => post<{ usernameTaken: boolean; emailTaken: boolean }>('/users/availability', input),
   suspend: (id: string, reason: string) => post<AdminUser>(`/users/${id}/suspend`, { reason }),
   reactivate: (id: string, input: ReactivateUserInput) => post<AdminUser>(`/users/${id}/reactivate`, input),
   statusHistory: (id: string, signal?: AbortSignal) => apiRequest<UserStatusChange[]>(`/users/${id}/status-history`, { signal }),

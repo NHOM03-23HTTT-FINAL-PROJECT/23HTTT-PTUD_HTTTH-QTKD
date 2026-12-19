@@ -11,6 +11,8 @@ public sealed record AuthResult(string AccessToken, DateTime AccessTokenExpiresA
     DateTime SignedInAt, DateTime IdleExpiresAt, DateTime ExpiresAt, LoginTrace? PreviousLogin,
     string RefreshToken, bool Remember);
 public sealed record SessionView(string Status, AuthUser User, DateTime SignedInAt, DateTime IdleExpiresAt, DateTime ExpiresAt);
+public sealed record UserAvailabilityRequest(string? Username, string? Email);
+public sealed record UserAvailability(bool UsernameTaken, bool EmailTaken);
 public sealed record CreateUserRequest(string Username, string Email, string FullName, Guid DepartmentId, string? Role, string Password);
 public sealed record UpdateUserRequest(string FullName, Guid DepartmentId, string? Role, string Status);
 public sealed record SuspendUserRequest(string? Reason);
@@ -40,6 +42,7 @@ public interface IIdentityService
     Task<bool> HasPermission(Guid userId, string permission, CancellationToken ct);
     Task<IReadOnlyList<AuthUser>> Users(CancellationToken ct);
     Task<AuthUser> User(Guid userId, CancellationToken ct);
+    Task<UserAvailability> Availability(UserAvailabilityRequest request, CancellationToken ct);
     Task<AuthUser> CreateUser(Guid actorId, CreateUserRequest request, string? idempotencyKey, string? ip, CancellationToken ct);
     Task<AuthUser> UpdateUser(Guid actorId, Guid userId, UpdateUserRequest request, CancellationToken ct);
     Task<AuthUser> SuspendUser(Guid actorId, Guid userId, SuspendUserRequest request, string? ip, CancellationToken ct);

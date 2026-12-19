@@ -12,7 +12,8 @@ import {
   type UpdateCustomerResult,
 } from '../types/customer';
 import { diffCustomer, EDITABLE_FIELDS, REASON_REQUIRED_MESSAGE, sameValue, toEditableDraft } from '../utils/customerChanges';
-import { isOnlyMissingContact, normalizeCustomerDraft, validateCustomerDraft } from '../utils/customerValidation';
+import { useTouched } from '@/hooks/useTouched';
+import { filledFields, isOnlyMissingContact, normalizeCustomerDraft, touchedErrors, validateCustomerDraft } from '../utils/customerValidation';
 
 type ServerAlert =
   | { kind: 'no-changes' } // 02.6 – A6.1
@@ -54,6 +55,7 @@ export function useEditCustomerForm(initial: Customer, { onUpdated, onSessionEnd
   const [values, setValues] = useState<EditableCustomerDraft>(() => toEditableDraft(initial));
   const [reason, setReason] = useState('');
   const [attempted, setAttempted] = useState(false);
+  const { touched, touch, reset: resetTouched } = useTouched<EditableCustomerField | 'reason'>();
   const [serverAlert, setServerAlert] = useState<ServerAlert | null>(null);
   const [conflict, setConflict] = useState<CustomerConflict | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -68,9 +70,13 @@ export function useEditCustomerForm(initial: Customer, { onUpdated, onSessionEnd
   const changes = diffCustomer(saved, values);
   const changedFields = new Set(changes.map((c) => c.field));
 
-  const fieldErrors: CustomerFieldErrors = attempted ? validateCustomerDraft({ ...values, taxCode: baseline.taxCode }, hasPersonChannel) : {};
-  const reasonError = attempted && !reason.trim() ? REASON_REQUIRED_MESSAGE : undefined;
-  const errors: EditFieldErrors = { ...fieldErrors, reason: reasonError };
+  const allErrors = validateCustomerDraft({ ...values, taxCode: baseline.taxCode }, hasPersonChannel);
+  const missingReason = reason.trim() ? undefined : REASON_REQUIRED_MESSAGE;
+  const errors: EditFieldErrors = attempted ? { ...allErrors, reason: missingReason }
+    : { ...touchedErrors(allErrors, touched), reason: touched.has('reason') ? missingReason : undefined };
+  // Banner tổng hợp chỉ hiện sau khi bấm lưu.
+  const fieldErrors: CustomerFieldErrors = attempted ? allErrors : {};
+  const reasonError = attempted ? missingReason : undefined;
   const errorCount = Object.keys(fieldErrors).length + (reasonError ? 1 : 0);
 
   let alert: EditCustomerAlert | null = serverAlert;
@@ -187,7 +193,8 @@ export function useEditCustomerForm(initial: Customer, { onUpdated, onSessionEnd
     dirty: changes.length > 0 || reason.trim() !== '',
     setField,
     setReason,
-    restore: (next: EditableCustomerDraft, nextReason: string) => { setValues(next); setReason(nextReason); },
+    leaveField: touch,
+    restore: (next: EditableCustomerDraft, nextReason: string) => { setValues(next); setReason(nextReason); resetTouched(filledFields(next)); },
     submit,
     reloadLatest,
     acceptDirectory: (latest: Customer) => {

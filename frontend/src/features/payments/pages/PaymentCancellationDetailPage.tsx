@@ -6,6 +6,7 @@ import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { TextAreaField } from '@/components/form/TextAreaField';
+import { leftField } from '@/hooks/useTouched';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import '@/features/pricing/pages/PriceList.css';
@@ -181,12 +182,13 @@ function ReasonDialog({ action, statement: s, sentToCustomer, requestId, onClose
   onClose: () => void; onDone: () => void; onConflict: (message: string) => void;
 }) {
   const config = DIALOG[action];
+  const required = `Vui lòng nhập ${config.label.toLowerCase()}.`;
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     const value = text.trim();
-    if (!value) { setError(`Vui lòng nhập ${config.label.toLowerCase()}.`); return; }
+    if (!value) { setError(required); return; }
     setBusy(true); setError('');
     try {
       if (action === 'request') await paymentCancellationApi.requestCancellation(s.id, value);
@@ -218,7 +220,8 @@ function ReasonDialog({ action, statement: s, sentToCustomer, requestId, onClose
       </dl>
       <Alert tone="warning" title="Lưu ý">{warning}</Alert>
       <TextAreaField label={config.label} required rows={4} maxLength={MAX_TEXT} value={text}
-        error={error || undefined} hint={`${text.length}/${MAX_TEXT} ký tự`} onChange={(e) => setText(e.target.value)} />
+        error={error || undefined} hint={`${text.length}/${MAX_TEXT} ký tự`} onChange={(e) => { setText(e.target.value); setError(''); }}
+        onBlur={(e) => { if (leftField(e) && !text.trim()) setError(required); }} />
     </Dialog>
   );
 }

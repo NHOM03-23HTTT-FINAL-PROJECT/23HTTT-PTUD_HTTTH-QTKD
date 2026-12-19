@@ -297,6 +297,10 @@
       },
       {
         "role": "SalesManager",
+        "permission_code": "customers.change-tax"
+      },
+      {
+        "role": "SalesManager",
         "permission_code": "contracts.view"
       },
       {

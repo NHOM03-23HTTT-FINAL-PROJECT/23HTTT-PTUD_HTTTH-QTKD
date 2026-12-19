@@ -9,7 +9,10 @@ import {
   type CustomerFieldErrors,
   type DuplicateCustomer,
 } from '../types/customer';
-import { EMPTY_CUSTOMER_DRAFT, isDraftEmpty, isOnlyMissingContact, validateCustomerDraft } from '../utils/customerValidation';
+import { normalizeTaxCode } from '@/utils/contactRules';
+import { useTouched } from '@/hooks/useTouched';
+import { EMPTY_CUSTOMER_DRAFT, filledFields, isDraftEmpty, isOnlyMissingContact, touchedErrors, validateCustomerDraft } from '../utils/customerValidation';
+import { useTaxCodeCheck } from './useTaxCodeCheck';
 
 type ServerAlert =
   | { kind: 'duplicate'; existing: DuplicateCustomer } // 01.4
@@ -41,8 +44,10 @@ type Options = {
 export function useCreateCustomerForm({ onCreated, onSessionEnded }: Options) {
   const { user } = useAuth();
   const [values, setValues] = useState<CustomerDraft>(EMPTY_CUSTOMER_DRAFT);
-  // Báo lỗi sau lần bấm "Lưu" đầu tiên, sau đó cập nhật theo từng thay đổi.
+  // Báo lỗi ở ô đã rời; sau lần bấm "Lưu" đầu tiên thì báo mọi ô và cập nhật theo từng thay đổi.
   const [attempted, setAttempted] = useState(false);
+  const { touched, touch, reset: resetTouched } = useTouched<keyof CustomerDraft>();
+  const taxCheck = useTaxCodeCheck();
   const [serverAlert, setServerAlert] = useState<ServerAlert | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // A6.2: chặn lần gửi thứ hai trước khi React kịp vô hiệu hóa nút.
@@ -54,11 +59,18 @@ export function useCreateCustomerForm({ onCreated, onSessionEnded }: Options) {
     setValues((current) => ({ ...current, [field]: value }));
   }, []);
 
-  const clientErrors: CustomerFieldErrors = attempted ? validateCustomerDraft(values) : {};
-  const errors: CustomerFieldErrors = { ...clientErrors };
+  const leaveField = useCallback((field: keyof CustomerDraft, value: string) => {
+    touch(field);
+    if (field === 'taxCode') void taxCheck.check(value);
+  }, [touch, taxCheck.check]);
+
+  const allErrors = validateCustomerDraft(values);
+  const clientErrors: CustomerFieldErrors = attempted ? allErrors : {};
+  const errors: CustomerFieldErrors = attempted ? { ...allErrors } : touchedErrors(allErrors, touched);
+  if (!errors.taxCode && taxCheck.isTaken(values.taxCode)) errors.taxCode = DUPLICATE_TAX_CODE_MESSAGE;
   // Cảnh báo trùng MST chỉ còn hiệu lực khi MST chưa bị sửa.
   const activeServerAlert =
-    serverAlert?.kind === 'duplicate' && serverAlert.existing.taxCode !== values.taxCode.trim() ? null : serverAlert;
+    serverAlert?.kind === 'duplicate' && normalizeTaxCode(serverAlert.existing.taxCode ?? '') !== normalizeTaxCode(values.taxCode) ? null : serverAlert;
   if (activeServerAlert?.kind === 'duplicate' && !errors.taxCode) errors.taxCode = DUPLICATE_TAX_CODE_MESSAGE;
 
   const clientErrorCount = Object.keys(clientErrors).length;
@@ -125,7 +137,8 @@ export function useCreateCustomerForm({ onCreated, onSessionEnded }: Options) {
     submitting,
     dirty: !isDraftEmpty(values),
     setField,
-    replaceValues: setValues,
+    leaveField,
+    replaceValues: (next: CustomerDraft) => { setValues(next); resetTouched(filledFields(next)); },
     submit,
   };
 }
