@@ -1,5 +1,7 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Icon, type IconName } from '@/components/icon/Icon';
+import { DateInput } from './DateInput';
+import { isDateKind } from './dateText';
 import './InputField.css';
 
 type InputFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & {
@@ -18,7 +20,7 @@ type InputFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & {
 
 /** Field theo component Figma 9:1003 (Default, Focus, Disabled, Error, Changed). */
 export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(function InputField(
-  { label, required, icon, error, success, hint, changed, trailing, id, disabled, className, ...inputProps },
+  { label, required, icon, error, success, hint, changed, trailing, id, disabled, className, type, value, defaultValue, min, max, ...inputProps },
   ref,
 ) {
   const generatedId = useId();
@@ -34,6 +36,11 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(function
     .filter(Boolean)
     .join(' ');
 
+  const control = {
+    ref, id: inputId, className: 'field__input', disabled,
+    'aria-invalid': error ? true : undefined, 'aria-describedby': error ? errorId : undefined, ...inputProps,
+  };
+
   return (
     <div className={className ? `field ${className}` : 'field'}>
       <label className="field__label" htmlFor={inputId}>
@@ -43,15 +50,9 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(function
       </label>
       <div className={boxClass}>
         {icon && <Icon name={icon} className="field__icon" />}
-        <input
-          ref={ref}
-          id={inputId}
-          className="field__input"
-          disabled={disabled}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
-          {...inputProps}
-        />
+        {isDateKind(type) ? <DateInput {...control} type={type} value={value as string | undefined} defaultValue={defaultValue as string | undefined}
+          min={min as string | undefined} max={max as string | undefined} />
+          : <input {...control} type={type} value={value} defaultValue={defaultValue} min={min} max={max} />}
         {trailing}
       </div>
       {error ? (

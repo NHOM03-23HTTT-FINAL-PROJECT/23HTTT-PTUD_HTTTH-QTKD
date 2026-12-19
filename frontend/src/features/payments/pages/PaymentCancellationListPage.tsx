@@ -1,3 +1,4 @@
+import { DateInput } from '@/components/form/DateInput';
 import { CheckboxFilter, ListFilters } from '@/components/data-table/ListFilters';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { useEffect, useState } from 'react';
@@ -55,7 +56,7 @@ export function PaymentCancellationListPage({ embedded = false }: { embedded?: b
           <input className="price-input" type="search" aria-label="Hợp đồng hoặc khách hàng" placeholder="Mã hợp đồng hoặc tên khách hàng" maxLength={200} value={draft.q}
             onChange={event => setDraft(old => ({ ...old, q: event.target.value }))} />
         }>
-          <label>Kỳ tính phí <input className="price-input" type="month" value={draft.period} onChange={event => setDraft(old => ({ ...old, period: event.target.value }))} /></label>
+          <label>Kỳ tính phí <DateInput className="price-input" type="month" value={draft.period} onChange={event => setDraft(old => ({ ...old, period: event.target.value }))} /></label>
           <CheckboxFilter label="Trạng thái" value={draft.statuses ?? []} options={Object.entries(PAYMENT_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
             onChange={statuses => setDraft(old => ({ ...old, statuses }))} />
           <Button variant="ghost" onClick={() => { setDraft(EMPTY); setQuery(EMPTY); }}>Đặt lại</Button>

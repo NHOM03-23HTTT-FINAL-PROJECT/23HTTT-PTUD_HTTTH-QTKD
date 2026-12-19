@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Alert } from '@/components/feedback/Alert';
@@ -7,6 +7,7 @@ import { Dialog } from '@/components/feedback/Dialog';
 import { useToast } from '@/components/feedback/Toast';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
+import { ROUTES } from '@/constants/routes';
 import { useOutputRequest } from '@/features/outputs/hooks/useOutputRequest';
 import { formatPeriod } from '@/features/outputs/utils/outputFormat';
 import { formatDateTime } from '@/utils/format';
@@ -14,6 +15,7 @@ import { paymentsApi } from '../api/paymentsApi';
 import { PaymentCard } from '../components/PaymentParts';
 import type { PaymentVolumeLine, PaymentVolumeReview } from '../types/payment';
 import { formatQuantity, paymentError, VOLUME_STATUS } from '../utils/paymentFormat';
+import '@/features/outputs/components/outputWorkspace.css';
 
 export function VolumeReviewPage() {
   const code = useParams().code ?? '';
@@ -23,7 +25,7 @@ export function VolumeReviewPage() {
       <nav className="breadcrumb" aria-label="Đường dẫn">
         <span>Sản lượng</span>
         <span className="breadcrumb__separator">/</span>
-        <span>Chờ xác nhận sản lượng</span>
+        <Link to={ROUTES.volumeQueue}>Chờ xác nhận sản lượng</Link>
         <span className="breadcrumb__separator">/</span>
         <span className="breadcrumb__current" aria-current="page">{code}</span>
       </nav>

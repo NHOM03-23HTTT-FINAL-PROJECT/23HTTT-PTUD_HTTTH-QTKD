@@ -56,12 +56,13 @@ export type AreaDetailState = {
 /** Hộp thoại thao tác chỉ dành cho Trưởng phòng Khai thác. */
 type Operation = { kind: 'staff' } | { kind: 'end-staff'; person: AreaStaff } | { kind: 'services' } | { kind: 'status' };
 
-type TabKey = 'tong-quan' | 'phan-khu-con' | 'dich-vu' | 'bang-gia' | 'hop-dong' | 'san-luong' | 'lich-su';
+type TabKey = 'tong-quan' | 'phan-khu-con' | 'dich-vu' | 'nhan-su' | 'bang-gia' | 'hop-dong' | 'san-luong' | 'lich-su';
 
 const TABS: { key: TabKey; label: string; group?: AreaRecordGroup }[] = [
   { key: 'tong-quan', label: 'Tổng quan' },
   { key: 'phan-khu-con', label: 'Phân khu' },
   { key: 'dich-vu', label: 'Dịch vụ', group: 'services' },
+  { key: 'nhan-su', label: 'Nhân sự', group: 'staff' },
   { key: 'bang-gia', label: 'Bảng giá', group: 'priceLists' },
   { key: 'hop-dong', label: 'Hợp đồng', group: 'contracts' },
   { key: 'san-luong', label: 'Sản lượng' },
@@ -375,10 +376,6 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
                   <PathChangeTable changes={state.hierarchy.changes} saved />
                 </section>
               )}
-
-              <StaffTab state={records.state.staff} onAssign={canManage ? () => setOperation({ kind: 'staff' }) : undefined}
-                onEnd={canManage ? (person) => setOperation({ kind: 'end-staff', person }) : undefined}
-                onRetry={() => records.retry('staff')} />
             </div>
 
             <aside className="area-layout__side">
@@ -426,6 +423,14 @@ function AreaProfile({ area, onUpdateArea }: { area: Area; onUpdateArea?: (next:
           state={records.state.services}
           onAssign={canManage ? () => setOperation({ kind: 'services' }) : undefined}
           onRetry={() => records.retry('services')}
+        />
+      )}
+      {tab === 'nhan-su' && (
+        <StaffTab
+          state={records.state.staff}
+          onAssign={canManage ? () => setOperation({ kind: 'staff' }) : undefined}
+          onEnd={canManage ? (person) => setOperation({ kind: 'end-staff', person }) : undefined}
+          onRetry={() => records.retry('staff')}
         />
       )}
       {!denied && tab === 'bang-gia' && <PriceListsTab state={records.state.priceLists} onRetry={() => records.retry('priceLists')} />}
@@ -598,10 +603,12 @@ function OverviewSummary({ childCount, records, canViewPrices, canViewContracts,
   const prices = records.priceLists;
   const contracts = records.contracts;
   const services = records.services;
+  const staff = records.staff;
   const loadingValue = (status: string) => status === 'error' ? '—' : '…';
   const metrics: { tab: TabKey; label: string; value: ReactNode; note: string }[] = [
     { tab: 'phan-khu-con', label: 'Phân khu', value: childCount, note: 'Trực thuộc' },
     { tab: 'dich-vu', label: 'Dịch vụ', value: services.status === 'ok' ? services.data.length : loadingValue(services.status), note: 'Được phép cung cấp' },
+    { tab: 'nhan-su', label: 'Nhân sự', value: staff.status === 'ok' ? staff.data.length : loadingValue(staff.status), note: 'Đang phụ trách' },
   ];
   if (canViewPrices) metrics.push({
     tab: 'bang-gia', label: 'Bảng giá', note: 'Đang áp dụng',

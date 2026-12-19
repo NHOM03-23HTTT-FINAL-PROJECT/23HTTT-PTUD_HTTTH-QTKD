@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { DateInput } from '@/components/form/DateInput';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import type { Column } from '@/components/data-table/DataTable';
@@ -73,7 +74,7 @@ export function PaymentLookupPanel({ customerCode }: { customerCode?: string }) 
           <label>Từ khóa<input name="search" type="search" maxLength={100} defaultValue={params.get('search') ?? ''} placeholder={customerCode ? "Mã bảng thanh toán hoặc hợp đồng" : "Mã bảng hoặc tên khách hàng"} /></label>
           {!customerCode && <label>Mã khách hàng<input name="customer" maxLength={100} defaultValue={params.get('customer') ?? ''} /></label>}
           <label>Mã hợp đồng<input name="contract" maxLength={100} defaultValue={params.get('contract') ?? ''} /></label>
-          <label>Kỳ tính phí<input name="period" type="month" defaultValue={params.get('period') ?? ''} /></label>
+          <label>Kỳ tính phí<DateInput name="period" type="month" defaultValue={params.get('period') ?? ''} /></label>
           <label>Trạng thái<select name="status" defaultValue={params.get('status') ?? ''}>
           <option value="">Tất cả</option>
           {Object.entries(PAYMENT_STATUS).map(([status, badge]) => <option value={status} key={status}>{badge.label}</option>)}

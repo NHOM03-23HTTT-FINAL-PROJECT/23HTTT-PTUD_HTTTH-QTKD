@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { DateInput } from '@/components/form/DateInput';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
@@ -99,7 +100,6 @@ export function OutputEntryPage() {
   }
   return <div className="out-page out-page--entry">
     <OutputHeader title="Ghi nhận sản lượng" trail="Ghi nhận sản lượng"
-      subtitle="Ghi nhận dịch vụ thực tế vào kỳ của hợp đồng từ chứng từ vận hành hoặc dữ liệu khu vực."
       actions={<><DraftNote draft={draft} /><ButtonLink to={ROUTES.outputs} variant="secondary">Hủy</ButtonLink>
         <Button type="submit" form="output-entry" disabled={busy || options.pending || !ready}>Kiểm tra dữ liệu</Button></>} />
     <DraftBanner draft={draft} disabled={busy} />
@@ -108,15 +108,15 @@ export function OutputEntryPage() {
     {error && <Notice tone="danger">{error}</Notice>}
     <form id="output-entry" className="out-stack" onSubmit={run}>
       <fieldset disabled={busy}>
-        <Panel title={<span className="out-result-heading">Khách hàng, hợp đồng và kỳ {contracts.find(x => x.id === contract)?.signedAt && <StatusBadge label="Đã ký đủ hai bên" tone="success" />}</span>}><div className="out-grid out-grid--three">
+        <Panel title={<span className="out-panel-title">Khách hàng, hợp đồng và kỳ {contracts.find(x => x.id === contract)?.signedAt && <StatusBadge label="Đã ký đủ hai bên" tone="success" />}</span>}><div className="out-grid out-grid--three">
           <ChoiceField required label="Khách hàng" choices={customers} value={customer} disabled={options.pending} onChange={id => { setCustomer(id); changeContract(''); }} />
           <ChoiceField required label="Hợp đồng" choices={contracts.filter(x => !customer || x.customerId === customer).map(x => ({ id: x.id, label: x.code }))}
             disabled={options.pending} value={contract} onChange={changeContract} />
-          <label><span>Kỳ ghi nhận<span className="field__required"> *</span></span><input type="month" value={period} required min="1900-01" max="9998-12" onChange={e => { setPeriod(e.target.value); setCheck(undefined); }} /><small>Thời điểm phát sinh của mỗi dòng phải thuộc kỳ này.</small></label>
+          <label><span>Kỳ ghi nhận<span className="field__required"> *</span></span><DateInput type="month" value={period} required min="1900-01" max="9998-12" onChange={e => { setPeriod(e.target.value); setCheck(undefined); }} /><small>Thời điểm phát sinh của mỗi dòng phải thuộc kỳ này.</small></label>
         </div><p className="out-muted">Đổi khách hàng hoặc hợp đồng sẽ kiểm tra lại dịch vụ và khu vực của từng dòng.</p></Panel>
-        {rows.map((row, index) => <Panel key={row.id} title={`Dòng ${String(index + 1).padStart(2, '0')}`}>
-          <DependentLineFields contractId={contract} fields={row} change={patch => setRow(row.id, patch)} onReady={value => markReady(row.id, value)}
-            actions={<Button variant="ghost" disabled={rows.length === 1} onClick={() => { setRows(current => current.filter(x => x.id !== row.id)); setCheck(undefined); }} aria-label={`Xóa dòng ${index + 1}`}>Xóa</Button>} />
+        {rows.map((row, index) => <Panel key={row.id} title={<span className="out-panel-title">{`Dòng ${String(index + 1).padStart(2, '0')}`}
+          <Button variant="ghost" disabled={rows.length === 1} onClick={() => { setRows(current => current.filter(x => x.id !== row.id)); setCheck(undefined); }} aria-label={`Xóa dòng ${index + 1}`}>Xóa</Button></span>}>
+          <DependentLineFields contractId={contract} fields={row} change={patch => setRow(row.id, patch)} onReady={value => markReady(row.id, value)} />
           {period && row.performedAt && row.performedAt.slice(0, 7) !== period && <Notice tone="warning">Thời điểm phát sinh phải thuộc kỳ ghi nhận đã chọn.</Notice>}
           <div className="out-entry-evidence out-evidence-fields">
             <label><span>Mã dòng chứng từ<span className="field__required"> *</span></span><input required maxLength={120} value={row.sourceKey} onChange={e => setRow(row.id, { sourceKey: e.target.value })} /></label>

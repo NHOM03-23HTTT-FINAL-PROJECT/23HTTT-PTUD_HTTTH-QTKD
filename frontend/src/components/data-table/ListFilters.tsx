@@ -3,24 +3,24 @@ import { Button } from '@/components/button/Button';
 import { Icon } from '@/components/icon/Icon';
 import './ListFilters.css';
 
-export function ListFilters({ search, onSearch, children, disabled, showSearchLabel }: {
-  search: ReactNode; onSearch?: FormEventHandler; children?: ReactNode; disabled?: boolean; showSearchLabel?: boolean;
+export function ListFilters({ search, onSearch, children, disabled, primarySearch }: {
+  search: ReactNode; onSearch?: FormEventHandler; children?: ReactNode; disabled?: boolean; primarySearch?: boolean;
 }) {
   return <form className="list-filters" role="search" onSubmit={onSearch ?? (event => event.preventDefault())} onScroll={event => {
     event.currentTarget.querySelectorAll<HTMLDetailsElement>("details[open]").forEach(filter => { filter.open = false; });
   }}>
     <div className="list-filters__search-row">{search}</div>
     {children && <div className="list-filters__options">{children}</div>}
-    {onSearch && <Button className={showSearchLabel ? undefined : 'btn--icon'} variant={showSearchLabel ? 'primary' : 'ghost'}
+    {onSearch && <Button className="btn--icon" variant={primarySearch ? 'primary' : 'ghost'}
       type="submit" disabled={disabled} aria-label="Tìm kiếm" title="Tìm kiếm">
-      <Icon name="search" size={16} />{showSearchLabel && 'Tìm kiếm'}
+      <Icon name="search" size={16} />
     </Button>}
   </form>;
 }
 
 type Option = { value: string; label: string; searchText?: string };
 
-function FilterDisclosure({ summary, accessibleLabel, children, onClose }: {
+export function FilterDisclosure({ summary, accessibleLabel, children, onClose }: {
   summary: ReactNode; accessibleLabel?: string; children: ReactNode; onClose?: () => void;
 }) {
   return <details className="list-filter" onToggle={event => {

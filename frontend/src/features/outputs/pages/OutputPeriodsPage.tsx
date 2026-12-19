@@ -43,7 +43,6 @@ function PeriodList() {
   return <div className="out-page out-preparation">
     <OutputHeader title={manager ? managerTitle : 'Chuẩn bị khóa kỳ'}
       trail={manager ? managerTitle : 'Chuẩn bị khóa kỳ'}
-      subtitle={reviewing ? 'Các bảng tổng hợp được chuyển đến trong phạm vi quản lý.' : 'Đối chiếu sản lượng theo từng hợp đồng và kỳ ghi nhận.'}
       actions={!manager && <ButtonLink to={ROUTES.outputs} variant="secondary">Về danh sách</ButtonLink>} />
     <RequestState {...query} />
     {result && <>

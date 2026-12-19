@@ -4,14 +4,15 @@ import { Button } from '@/components/button/Button';
 import { ROUTES } from '@/constants/routes';
 import { ContractCrumbs } from '@/features/contracts/components/ContractOrigin';
 import './outputs.css';
+import './outputWorkspace.css';
 
 export function OutputHeader({ title, subtitle, actions, badge, trail = 'Tra cứu', contract }: {
   title: string; subtitle?: string; actions?: ReactNode; badge?: ReactNode; trail?: ReactNode; contract?: string;
 }) {
   return <header className="out-header">
-    <nav aria-label="Đường dẫn">{contract
+    {trail !== null && <nav aria-label="Đường dẫn">{contract
       ? <><ContractCrumbs code={contract} separator={<> / </>} />{trail}</>
-      : <><Link to={ROUTES.outputs}>Sản lượng</Link> / {trail}</>}</nav>
+      : <><Link to={ROUTES.outputs}>Sản lượng</Link> / {trail}</>}</nav>}
     <div className="out-heading">
       <div><div className={badge ? 'out-title-line' : undefined}><h1>{title}</h1>{badge}</div>{subtitle && <p>{subtitle}</p>}</div>
       {actions && <div className="out-actions">{actions}</div>}
@@ -33,6 +34,6 @@ export function RequestState({ pending, error, retry }: { pending?: boolean; err
   return <Notice tone="danger">{error} {retry && <Button variant="secondary" onClick={retry}>Thử lại</Button>}</Notice>;
 }
 
-export function Facts({ values }: { values: [string, ReactNode][] }) {
-  return <dl className="out-facts">{values.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value ?? '—'}</dd></div>)}</dl>;
+export function Facts({ values, wide }: { values: [string, ReactNode][]; wide?: boolean }) {
+  return <dl className={wide ? 'out-facts out-facts--wide' : 'out-facts'}>{values.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value ?? '—'}</dd></div>)}</dl>;
 }
