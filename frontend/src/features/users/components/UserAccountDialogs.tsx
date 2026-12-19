@@ -55,9 +55,10 @@ function LoadError({ text, onRetry }: { text: string; onRetry: () => void }) {
   );
 }
 
-function DepartmentRoleFields({ departments, departmentId, role, errors, onChange }: {
+function DepartmentRoleFields({ departments, departmentId, role, errors, onChange, onLeave }: {
   departments: AdminDepartment[]; departmentId: string; role: string; errors: { department?: string; role?: string };
   onChange: (departmentId: string, role: string) => void;
+  onLeave: (field: 'departmentId' | 'role') => void;
 }) {
   const code = departments.find((item) => item.departmentId === departmentId)?.code;
   const roles = Object.values(ROLES).filter((item) => item.department === code);
@@ -66,10 +67,10 @@ function DepartmentRoleFields({ departments, departmentId, role, errors, onChang
     <>
       <SelectField label="Phòng ban" required placeholder="Chọn phòng ban" value={departmentId} error={errors.department}
         options={departments.map((item) => ({ value: item.departmentId, label: departmentName(item.code) }))}
-        onChange={(value) => onChange(value, '')} />
+        onChange={(value) => onChange(value, '')} onBlur={(event) => { if (leftField(event)) onLeave('departmentId'); }} />
       <SelectField label="Vai trò" required placeholder={code ? 'Chọn vai trò' : 'Chọn phòng ban trước'} value={role} error={errors.role ?? (noRoles ? 'Phòng ban này chưa có vai trò để gán. Chọn phòng ban khác.' : undefined)}
         disabled={!code || noRoles} options={roles.map((item) => ({ value: item.code, label: item.name }))}
-        onChange={(value) => onChange(departmentId, value)} />
+        onChange={(value) => onChange(departmentId, value)} onBlur={(event) => { if (leftField(event)) onLeave('role'); }} />
     </>
   );
 }
@@ -162,7 +163,7 @@ export function CreateUserDialog({ onClose, onCreated }: { onClose: () => void; 
         <InputField label="Tên đăng nhập" required value={form.username} error={errorOf('username')} maxLength={100} onBlur={(event) => { leave('username')(event); void checkTaken('username'); }} autoComplete="off" onChange={(event) => set({ username: event.target.value })} />
         <InputField label="Email công ty" required type="email" value={form.email} error={errorOf('email')} maxLength={254} onBlur={(event) => { leave('email')(event); void checkTaken('email'); }} autoComplete="off" onChange={(event) => set({ email: event.target.value })} />
         {departments && <DepartmentRoleFields departments={departments} departmentId={form.departmentId} role={form.role}
-          errors={{ department: errorOf('departmentId'), role: errorOf('role') }} onChange={(departmentId, role) => set({ departmentId, role })} />}
+          errors={{ department: errorOf('departmentId'), role: errorOf('role') }} onChange={(departmentId, role) => set({ departmentId, role })} onLeave={touch} />}
         <InputField label="Mật khẩu tạm" required type="password" value={form.password} error={errorOf('password')} onBlur={leave('password')} autoComplete="new-password"
           hint="Người dùng phải đổi mật khẩu ở lần đăng nhập đầu." onChange={(event) => set({ password: event.target.value })} />
         <PasswordPolicy password={form.password} />
@@ -287,7 +288,10 @@ export function ReactivateUserDialog({ user, onClose, onDone }: { user: AdminUse
       )}
       {failed && <LoadError text="Không tải được danh sách phòng ban và vai trò." onRetry={retry} />}
       {departments && <DepartmentRoleFields departments={departments} departmentId={departmentId} role={role} errors={errors}
-        onChange={(nextDepartment, nextRole) => { setDepartmentId(nextDepartment); setRole(nextRole); }} />}
+        onChange={(nextDepartment, nextRole) => { setDepartmentId(nextDepartment); setRole(nextRole); setErrors((current) => ({ ...current, department: undefined, role: undefined })); }}
+        onLeave={(field) => setErrors((current) => (field === 'departmentId'
+          ? { ...current, department: departmentId ? undefined : 'Chọn phòng ban.' }
+          : { ...current, role: role ? current.role : 'Chọn vai trò.' }))} />}
       <TextAreaField label="Lý do kích hoạt lại" required value={reason} error={errors.reason} maxLength={1000} onChange={(event) => { setReason(event.target.value); setErrors((current) => ({ ...current, reason: undefined })); }}
         onBlur={(event) => { if (leftField(event) && !reason.trim()) setErrors((current) => ({ ...current, reason: ERRORS.REASON_REQUIRED })); }} />
       {errors.form && <p className="field__error" role="alert">{errors.form}</p>}

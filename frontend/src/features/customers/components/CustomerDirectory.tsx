@@ -3,6 +3,7 @@ import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Alert } from '@/components/feedback/Alert';
 import { InputField } from '@/components/form/InputField';
+import { SelectField } from '@/components/form/SelectField';
 import { TextAreaField } from '@/components/form/TextAreaField';
 import { ApiError } from '@/lib/http/client';
 import { currentContacts, directoryReceipt, editContext, submitDirectory, type ContactPerson, type DirectoryOperation,
@@ -256,9 +257,9 @@ export function CustomerDirectory({ context, onResult, tax = false }: {
             onChange={e => setReason(e.target.value)} onBlur={leave('reason')} />
           <TextAreaField label="Căn cứ đối chiếu" required value={basis} disabled={locked} maxLength={5000} error={errorOf('basis')}
             onChange={e => setBasis(e.target.value)} onBlur={leave('basis')} />
-          <label>Bên đứng tên<select value={same} disabled={locked} onChange={e => setSame(e.target.value)}>
-            <option value="">Chọn kết quả đối chiếu</option><option value="same">Cùng bên đứng tên</option><option value="different">Khác bên đứng tên</option></select></label>
-          {errorOf('same') && <p className="field__error">{errorOf('same')}</p>}
+          <SelectField label="Bên đứng tên" required placeholder="Chọn kết quả đối chiếu" value={same} disabled={locked} error={errorOf('same')}
+            options={[{ value: 'same', label: 'Cùng bên đứng tên' }, { value: 'different', label: 'Khác bên đứng tên' }]}
+            onChange={setSame} onBlur={leave('same')} />
           {same === 'different' && <Alert title={errors.LEGAL_ACCOUNTING_REVIEW} tone="warning" />}
         </>}
         {isForm && <>

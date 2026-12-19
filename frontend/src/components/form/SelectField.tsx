@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type FocusEventHandler } from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { ChangedTag } from './InputField';
 import './InputField.css';
@@ -20,11 +20,12 @@ type BaseProps = {
 type SelectFieldProps = BaseProps & {
   value: string;
   onChange: (value: string) => void;
+  onBlur?: FocusEventHandler<HTMLSelectElement>;
   nativeRequired?: boolean;
 };
 
 /** Select theo frame 01.1 "Select/Nhóm khách hàng": dùng `<select>` gốc, cùng khung với Field 9:1003. */
-export function SelectField({ label, required, options, placeholder, error, disabled, changed, value, onChange, nativeRequired }: SelectFieldProps) {
+export function SelectField({ label, required, options, placeholder, error, disabled, changed, value, onChange, onBlur, nativeRequired }: SelectFieldProps) {
   const id = useId();
   const errorId = `${id}-error`;
   const boxClass = ['field__box', 'select-box', changed && 'field__box--changed', error && 'field__box--error', disabled && 'field__box--disabled']
@@ -48,6 +49,7 @@ export function SelectField({ label, required, options, placeholder, error, disa
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
         >
           <option value="">{placeholder}</option>
           {options.map((option) => (

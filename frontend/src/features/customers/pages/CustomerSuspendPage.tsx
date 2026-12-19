@@ -102,7 +102,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
   const [reasonGroup, setReasonGroup] = useState('');
   const [reason, setReason] = useState('');
   const [attempted, setAttempted] = useState(false);
-  const { touched, touch } = useTouched<'reason'>();
+  const { touched, touch } = useTouched<'reason' | 'reasonGroup'>();
   const [review, setReview] = useState<SuspensionReview | null>(null);
   const [loadingReview, setLoadingReview] = useState(false);
   const [plan, setPlan] = useState<Record<string, string>>({});
@@ -117,7 +117,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
   useUnsavedChanges(dirty ? `Tạm ngưng khách hàng – ${customer.code}` : null);
 
   const errors = {
-    reasonGroup: attempted && !reasonGroup ? 'Vui lòng chọn nhóm lý do tạm ngưng.' : undefined,
+    reasonGroup: (attempted || touched.has('reasonGroup')) && !reasonGroup ? 'Vui lòng chọn nhóm lý do tạm ngưng.' : undefined,
     reason: (attempted || touched.has('reason')) && !reason.trim() ? 'Vui lòng nhập nội dung cụ thể (không chỉ gồm khoảng trắng).' : undefined,
   };
   const reasonLabel = reasonGroups.find((g) => g.value === reasonGroup)?.label ?? '';
@@ -297,6 +297,7 @@ function SuspendFlow({ customer }: { customer: Customer }) {
               options={reasonGroups}
               value={reasonGroup}
               error={errors.reasonGroup}
+              onBlur={(event) => { if (leftField(event)) touch('reasonGroup'); }}
               disabled={loadingReview}
               onChange={setReasonGroup}
             />
