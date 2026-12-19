@@ -62,6 +62,10 @@ public sealed class CustomersController(CustomerService service, ICurrentActor c
         serviceGroups = new[] { new { code = "LUU_KHO", label = "Lưu kho" }, new { code = "BOC_XEP", label = "Bốc xếp" }, new { code = "VAN_CHUYEN_ND", label = "Vận chuyển nội địa" }, new { code = "KHAI_THAC_CANG", label = "Khai thác cảng" }, new { code = "VAN_HANH_TB", label = "Vận hành thiết bị" } }
     };
 
+    [HttpGet("tax-code-check")]
+    public async Task<object> TaxCodeCheck(string? taxCode, CancellationToken ct) =>
+        new { taken = await service.TaxCodeTaken(await Actor(ct), taxCode, ct) };
+
     [HttpGet("{code}")]
     public async Task<CustomerView> Get(string code, CancellationToken ct) => await service.Get(await Actor(ct), code, ct);
 

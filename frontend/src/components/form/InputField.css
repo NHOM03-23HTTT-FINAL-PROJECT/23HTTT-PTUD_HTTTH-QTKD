@@ -52,7 +52,7 @@
 }
 
 /* State "Changed": viền 1.5px màu nhấn trên nền nhấn nhạt. */
-.field__box--changed {
+.field__box--changed:not(.field__box--error) {
   border-color: var(--accent);
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 0.5px var(--accent);

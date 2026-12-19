@@ -9,6 +9,7 @@ import { InputField } from '@/components/form/InputField';
 import { MultiSelectField, SelectField } from '@/components/form/SelectField';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
+import { leftField } from '@/hooks/useTouched';
 import { FormSection } from './FormSection';
 import { CustomerNavigationGuard } from './CustomerNavigationGuard';
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
@@ -17,7 +18,7 @@ import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 import { useCreateCustomerForm, type CreateCustomerAlert } from '../hooks/useCreateCustomerForm';
 import { useCustomerCatalogs } from '../hooks/useCustomerCatalogs';
 import type { CustomerDraft } from '../types/customer';
-import { EMPTY_CUSTOMER_DRAFT } from '../utils/customerValidation';
+import { CUSTOMER_MAX_LENGTH, EMPTY_CUSTOMER_DRAFT } from '../utils/customerValidation';
 import '../pages/CustomerPages.css';
 
 const FORM_ID = 'create-customer-form';
@@ -30,13 +31,12 @@ type FieldConfig = {
   placeholder: string;
   required?: boolean;
   type?: 'text' | 'tel' | 'email';
-  inputMode?: 'numeric' | 'tel' | 'email';
-  maxLength?: number;
+  inputMode?: 'tel' | 'email';
 };
 
 const BUSINESS_FIELDS: FieldConfig[] = [
   { field: 'name', label: 'Tên khách hàng', placeholder: 'Tên đầy đủ theo đăng ký kinh doanh', required: true },
-  { field: 'taxCode', label: 'Mã số thuế', placeholder: 'Nhập 10 hoặc 13 chữ số', required: true, inputMode: 'numeric', maxLength: 13 },
+  { field: 'taxCode', label: 'Mã số thuế', placeholder: 'Nhập 10 hoặc 13 chữ số', required: true },
   { field: 'address', label: 'Địa chỉ', placeholder: 'Số nhà, đường, phường/xã, tỉnh/thành phố', required: true },
   { field: 'representative', label: 'Người đại diện', placeholder: 'Họ và tên người đại diện', required: true },
 ];
@@ -49,7 +49,7 @@ const CONTACT_FIELDS: FieldConfig[] = [
 ];
 
 const INPUT_RULES = [
-  'Mã số thuế gồm 10 hoặc 13 chữ số, lưu dạng văn bản (giữ số 0 ở đầu).',
+  'Mã số thuế gồm 10 hoặc 13 chữ số (nhập có hay không có dấu gạch trước 3 số cuối), lưu dạng văn bản (giữ số 0 ở đầu).',
   'Không trùng mã số thuế với khách hàng đã có, kể cả khách đang Tạm ngưng.',
   'Cần ít nhất số điện thoại hoặc email.',
   'Điện thoại chỉ gồm chữ số, dấu + chỉ đặt ở đầu; email đúng cú pháp.',
@@ -138,12 +138,13 @@ export function CustomerCreateForm({ onClose, onCreated }: { onClose: () => void
         placeholder={config.placeholder}
         type={config.type ?? 'text'}
         inputMode={config.inputMode}
-        maxLength={config.maxLength}
+        maxLength={CUSTOMER_MAX_LENGTH[config.field]}
         autoComplete="off"
         value={values[config.field]}
         error={errors[config.field]}
         disabled={submitting}
         onChange={(e) => form.setField(config.field, e.target.value)}
+        onBlur={(e) => { if (leftField(e)) form.leaveField(config.field, e.target.value); }}
       />
     );
   }
@@ -328,7 +329,7 @@ function CreateCustomerAlertBanner({ alert, canViewExisting, retrying, onOpenExi
         >
           {existing.code ? <>Mã số thuế {existing.taxCode} thuộc {existing.code} · {existing.name}
           {suspended
-            ? ' (đang Tạm ngưng). Hệ thống không tạo hồ sơ trùng và không tự kích hoạt lại. Hãy dùng hồ sơ hiện có và chuyển người có thẩm quyền xử lý theo UC-CUS-04.'
+            ? ' (đang Tạm ngưng). Hệ thống không tạo hồ sơ trùng và không tự kích hoạt lại. Hãy dùng hồ sơ hiện có và chuyển người có thẩm quyền xử lý kích hoạt lại.'
             : existing.status === 'active' ? ' (đang Hoạt động). Hệ thống không tạo hồ sơ trùng. Hãy dùng hồ sơ hiện có.'
               : '. Hệ thống không tạo hồ sơ trùng. Hãy kiểm tra hồ sơ hiện có.'}</> : `Mã số thuế ${existing.taxCode} đã tồn tại. Hệ thống không tạo hồ sơ trùng.`}
         </Alert>

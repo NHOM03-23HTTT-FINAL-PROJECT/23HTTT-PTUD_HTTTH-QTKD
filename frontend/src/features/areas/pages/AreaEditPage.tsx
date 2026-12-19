@@ -33,7 +33,7 @@ const FORM_ID = 'edit-area-form';
 
 const OUT_OF_SCOPE_NOTES = [
   'Trạng thái Hoạt động / Tạm ngưng – thao tác riêng trên hồ sơ khu vực.',
-  'Thông tin khu vực đã lưu trên bảng giá, hợp đồng, phiếu sản lượng đã phát sinh giữ nguyên (ARE-08).',
+  'Thông tin khu vực đã lưu trên bảng giá, hợp đồng, phiếu sản lượng đã phát sinh giữ nguyên.',
   'Phân công nhân sự, gán dịch vụ – thao tác riêng.',
 ];
 
@@ -139,7 +139,7 @@ function EditAreaForm({ area }: { area: Area }) {
 
   const parentHint = changed.has('parentCode')
     ? `Khu vực sẽ ở Cấp ${levelUnder(parent)} · ${pathUnder(parent, values.code.trim().toUpperCase() || original.code)}`
-    : 'Điều chỉnh phân cấp theo UC-ARE-02.';
+    : 'Điều chỉnh phân cấp khu vực.';
 
   return (
     <>
@@ -186,13 +186,12 @@ function EditAreaForm({ area }: { area: Area }) {
         />
       ) : form.referenceText ? (
         <Alert tone="info" title="Khu vực đã phát sinh dữ liệu giao dịch – Mã khu vực bị khóa">
-          Có {form.referenceText.replace(/ · /g, ', ')} tham chiếu {original.code} (ARE-07). Thay đổi không làm đổi thông tin khu vực đã
-          lưu trên các hồ sơ này (ARE-08).
+          Có {form.referenceText.replace(/ · /g, ', ')} tham chiếu {original.code}. Thay đổi không làm đổi thông tin khu vực đã
+          lưu trên các hồ sơ này.
         </Alert>
       ) : (
         <Alert tone="info" title="Khu vực chưa phát sinh dữ liệu giao dịch – được phép sửa Mã khu vực">
-          Chưa có bảng giá, hợp đồng hay phiếu sản lượng tham chiếu {original.code}. Mã mới vẫn phải duy nhất trên toàn hệ thống
-          (ARE-01).
+          Chưa có bảng giá, hợp đồng hay phiếu sản lượng tham chiếu {original.code}. Mã mới vẫn phải duy nhất trên toàn hệ thống.
         </Alert>
       )}
 
@@ -201,7 +200,7 @@ function EditAreaForm({ area }: { area: Area }) {
           <section className="area-form__section">
             <div className="area-card__heading">
               <h2>Thông tin định danh</h2>
-              <p>Tên không trùng với khu vực khác cùng khu vực cấp cha trực tiếp (ARE-02).</p>
+              <p>Tên không trùng với khu vực khác cùng khu vực cấp cha trực tiếp.</p>
             </div>
             <div className="area-form__grid">
               <InputField
@@ -214,10 +213,10 @@ function EditAreaForm({ area }: { area: Area }) {
                 disabled={submitting || form.codeLocked}
                 hint={
                   form.codeLocked
-                    ? 'Đã phát sinh bảng giá, hợp đồng, sản lượng – không được sửa mã (ARE-07).'
+                    ? 'Đã phát sinh bảng giá, hợp đồng, sản lượng – không được sửa mã.'
                     : changed.has('code')
                       ? `Trước: ${before('code')}`
-                      : 'Chưa phát sinh giao dịch – được phép sửa; mã mới phải duy nhất (ARE-01).'
+                      : 'Chưa phát sinh giao dịch – được phép sửa; mã mới phải duy nhất.'
                 }
                 trailing={form.codeLocked ? <Icon name="lock" size={16} className="field__lock" /> : undefined}
                 onChange={(e) => form.setField('code', e.target.value)}
@@ -327,7 +326,7 @@ function EditAreaForm({ area }: { area: Area }) {
           <section className="area-form__section">
             <div className="area-card__heading">
               <h2>Lý do cập nhật</h2>
-              <p>Bắt buộc – lưu vào nhật ký thay đổi cùng giá trị trước/sau (ARE-11).</p>
+              <p>Bắt buộc – lưu vào nhật ký thay đổi cùng giá trị trước/sau.</p>
             </div>
             <TextAreaField
               label="Lý do cập nhật"
@@ -519,7 +518,7 @@ function EditAreaAlertBanner({ alert, originalCode, onOpenArea, onShowConflict }
             </button>
           }
         >
-          Mã {alert.code} đang được dùng (ARE-01). Nhập mã khác hoặc giữ mã {originalCode}.
+          Mã {alert.code} đang được dùng. Nhập mã khác hoặc giữ mã {originalCode}.
         </Alert>
       );
     case 'invalid-parent':

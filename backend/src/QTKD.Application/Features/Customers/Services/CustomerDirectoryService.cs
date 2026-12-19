@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using QTKD.Application.Common;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Customers;
 using QTKD.Application.Features.Drafts;
@@ -76,9 +77,7 @@ public sealed partial class CustomerService
         {
             if (request.ExpectedTaxCode != row.TaxCode) throw new BusinessException("TAX_CHANGED", 409);
             if (!request.SameEntity) throw new BusinessException("LEGAL_ACCOUNTING_REVIEW", 400);
-            var input = request.NewTaxCode?.Trim() ?? "";
-            if (!Regex.IsMatch(input, @"\A[0-9]{10}(?:-?[0-9]{3})?\z")) throw new BusinessException("INVALID_TAX_CODE", 400);
-            var taxCode = input.Replace("-", "");
+            var taxCode = NormalizeTaxCode(request.NewTaxCode) ?? throw new BusinessException("INVALID_TAX_CODE", 400);
             var reason = RequiredReason(request.Reason);
             var basis = RequiredReason(request.Basis);
             if (taxCode == row.TaxCode) throw new BusinessException("NO_CHANGES", 400);
@@ -87,6 +86,16 @@ public sealed partial class CustomerService
             await repository.ChangeTax(row.Id, taxCode, ct);
         }, ct, "tax");
 
+    /// <summary>Lets the create and tax-change forms warn about a duplicate before saving; the write still checks again.</summary>
+    public async Task<bool> TaxCodeTaken(Guid actorId, string? taxCode, CancellationToken ct)
+    {
+        var actor = await Actor(actorId, ct);
+        if (!await repository.HasPermission(actor.Role, "customers.create", ct) && !await repository.HasPermission(actor.Role, TaxPermission, ct))
+            throw new BusinessException("FORBIDDEN", 403);
+        var code = NormalizeTaxCode(taxCode) ?? throw new BusinessException("INVALID_TAX_CODE", 400);
+        return await repository.TaxCodeExists(code, ct);
+    }
+
     private static ContactValues ValidatePerson(ContactValues? raw)
     {
         var person = new ContactValues(raw?.Name?.Trim() ?? "", raw?.Title?.Trim() ?? "", raw?.Role?.Trim() ?? "",
@@ -94,7 +103,7 @@ public sealed partial class CustomerService
         if (person.Name.Length is 0 or > 200 || person.Title.Length > 150 || person.Role.Length > 150)
             throw new BusinessException("INVALID_CONTACT_NAME_ROLE", 400);
         if (person.Email.Length == 0 && person.Phone.Length == 0) throw new BusinessException("CONTACT_CHANNEL_REQUIRED", 400);
-        if (person.Email.Length > 254 || person.Email.Length > 0 && !Regex.IsMatch(person.Email, @"^[^\s@]+@[^\s@]+\.[^\s@]+$"))
+        if (person.Email.Length > 0 && !EmailRules.IsValid(person.Email))
             throw new BusinessException("INVALID_EMAIL", 400);
         if (person.Phone.Length > 30 || person.Phone.Length > 0 && !Regex.IsMatch(person.Phone, @"^\+?[0-9]+$"))
             throw new BusinessException("INVALID_PHONE", 400);

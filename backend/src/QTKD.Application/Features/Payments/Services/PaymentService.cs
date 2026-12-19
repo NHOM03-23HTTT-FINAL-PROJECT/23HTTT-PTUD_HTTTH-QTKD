@@ -371,9 +371,9 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
         var locked = source.Period is { IsLockedForBilling: true } && source.Period.LockedRevision == s.VolumeRevision;
         var linesPassed = record.Lines.Count > 0 && missingLines == 0 && missingMandatory == 0;
         var linesMsg = record.Lines.Count == 0
-            ? "Bảng thanh toán chưa có dòng dịch vụ nào (PAY-04)"
+            ? "Bảng thanh toán chưa có dòng dịch vụ nào"
             : missingMandatory > 0
-                ? $"Thiếu {missingMandatory} dòng dịch vụ bắt buộc so với sản lượng đã khóa (PAY-04)"
+                ? $"Thiếu {missingMandatory} dòng dịch vụ bắt buộc so với sản lượng đã khóa"
                 : missingLines == 0
                     ? $"Đủ {record.Lines.Count} dòng dịch vụ theo sản lượng đã khóa"
                     : $"Thiếu {missingLines} dòng dịch vụ so với sản lượng đã khóa";
@@ -384,7 +384,7 @@ public sealed partial class PaymentService(IPaymentRepository repository, TimePr
                 unpriced.Count == 0),
             new("TOTAL", s.TotalAmount >= 0 && s.Subtotal >= 0 && s.TaxAmount >= 0 && s.TotalAmount == s.Subtotal + s.TaxAmount
                 ? $"Tổng tiền không âm: {Money(s.TotalAmount)} ₫"
-                : "Tổng tiền âm hoặc sai lệch cộng thuế (PAY-04)", s.TotalAmount >= 0 && s.Subtotal >= 0 && s.TaxAmount >= 0 && s.TotalAmount == s.Subtotal + s.TaxAmount),
+                : "Tổng tiền âm hoặc sai lệch cộng thuế", s.TotalAmount >= 0 && s.Subtotal >= 0 && s.TaxAmount >= 0 && s.TotalAmount == s.Subtotal + s.TaxAmount),
             new("PERIOD", locked ? $"Kỳ {label} đang khóa, không có điều chỉnh chưa xử lý"
                 : source.Period is { IsLockedForBilling: true } ? $"Kỳ {label} đã khóa lại với phiên bản mới, có thay đổi chưa xử lý"
                 : $"Kỳ {label} đang mở khóa", locked),

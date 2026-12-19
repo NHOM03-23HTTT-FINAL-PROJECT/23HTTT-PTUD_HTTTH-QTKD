@@ -5,6 +5,7 @@ import { useSession, useUnsavedChanges } from '@/app/providers/SessionProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { TextAreaField } from '@/components/form/TextAreaField';
+import { focusFirstError, leftField, useTouched } from '@/hooks/useTouched';
 import { Icon, type IconName } from '@/components/icon/Icon';
 import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -36,7 +37,7 @@ const CHECK_VIEW: Record<ReactivationCheck['status'], { icon: IconName; tone: st
   unknown: { icon: 'info', tone: 'neutral', badge: 'Cần căn cứ', badgeTone: 'neutral' },
 };
 
-type ServerAlert = 'notification-unavailable' | 'save-failed' | 'network' | 'conflict' | 'forbidden' | 'conditions';
+type ServerAlert = 'notification-unavailable' | 'save-failed' | 'network' | 'conflict' | 'forbidden' | 'conditions' | 'invalid';
 
 function newIdempotencyKey() {
   return typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
@@ -94,6 +95,7 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
   const [reason, setReason] = useState('');
   const [basis, setBasis] = useState('');
   const [attempted, setAttempted] = useState(false);
+  const { touched, touch } = useTouched<'reason' | 'basis'>();
   const [submitting, setSubmitting] = useState(false);
   const [serverAlert, setServerAlert] = useState<ServerAlert | null>(null);
   const inFlight = useRef(false);
@@ -138,8 +140,8 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
   const canConfirm = Boolean(context) && !loadFailedAt && !blocked && !loading;
 
   const errors = {
-    reason: attempted && !reason.trim() ? 'Vui lòng nhập lý do kích hoạt lại.' : undefined,
-    evidence: attempted && !basis.trim() && !context?.verifiedBasis
+    reason: (attempted || touched.has('reason')) && !reason.trim() ? 'Vui lòng nhập lý do kích hoạt lại.' : undefined,
+    evidence: (attempted || touched.has('basis')) && !basis.trim() && !context?.verifiedBasis
       ? 'Vui lòng nhập căn cứ xác nhận đủ điều kiện tiếp tục hợp tác.' : undefined,
   };
   const backToDetail = () => navigate(ROUTES.customerDetail(customer.code));
@@ -148,7 +150,7 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
     if (inFlight.current || !user || !canConfirm) return;
     setAttempted(true);
     // A5: thiếu lý do hoặc căn cứ bắt buộc.
-    if (!reason.trim() || (!basis.trim() && !context?.verifiedBasis)) return;
+    if (!reason.trim() || (!basis.trim() && !context?.verifiedBasis)) { focusFirstError(); return; }
     inFlight.current = true;
     setSubmitting(true);
     setServerAlert(null);
@@ -175,7 +177,8 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
       else if (code === 'FORBIDDEN') setServerAlert('forbidden');
       else if (code === 'NOTIFICATION_UNAVAILABLE') setServerAlert('notification-unavailable');
       else if (code === 'CONDITIONS_NOT_MET' || code === 'REVIEW_INCOMPLETE') setServerAlert('conditions');
-      else if (code !== 'VALIDATION') setServerAlert(code === 'SAVE_FAILED' ? 'save-failed' : 'network');
+      else if (code === 'VALIDATION') setServerAlert('invalid');
+      else setServerAlert(code === 'SAVE_FAILED' ? 'save-failed' : 'network');
     } finally {
       inFlight.current = false;
       setSubmitting(false);
@@ -327,18 +330,22 @@ function ReactivateFlow({ customer }: { customer: Customer }) {
               required
               placeholder="Nhập lý do kích hoạt lại"
               value={reason}
+              maxLength={5000}
               error={errors.reason}
               disabled={submitting}
               onChange={(e) => setReason(e.target.value)}
+              onBlur={(e) => { if (leftField(e)) touch('reason'); }}
             />
             <TextAreaField
               label="Căn cứ xác nhận đủ điều kiện"
               required={!context?.verifiedBasis}
               placeholder="Ví dụ: Kế toán xác nhận đã thu đủ công nợ theo biên bản đối chiếu ngày …"
               value={basis}
+              maxLength={5000}
               error={errors.evidence}
               disabled={submitting}
               onChange={(e) => setBasis(e.target.value)}
+              onBlur={(e) => { if (leftField(e)) touch('basis'); }}
             />
             {context?.verifiedBasis && <p>Căn cứ đã xác minh: {context.verifiedBasis}</p>}
           </section>
@@ -409,6 +416,8 @@ function ReactivateAlertBanner({ kind, retrying, onRetry, onReload }: AlertBanne
           Quyền của tài khoản đã thay đổi nên yêu cầu bị từ chối; khách hàng vẫn Tạm ngưng.
         </Alert>
       );
+    case 'invalid':
+      return <Alert tone="danger" title="Dữ liệu chưa hợp lệ">Kiểm tra lại lý do và căn cứ rồi xác nhận lại; khách hàng vẫn Tạm ngưng.</Alert>;
     case 'conditions':
       return (
         <Alert tone="warning" title="Chưa đủ điều kiện kích hoạt lại">

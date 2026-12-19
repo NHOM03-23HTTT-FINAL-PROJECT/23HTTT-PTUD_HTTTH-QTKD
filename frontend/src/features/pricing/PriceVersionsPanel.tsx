@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Alert } from '@/components/feedback/Alert';
 import { Button } from '@/components/button/Button';
@@ -12,6 +12,7 @@ import type { PriceListVersion } from '@/features/customers/types/customerRecord
 import { DraftBanner, DraftNote } from '@/components/draft/DraftStatus';
 import { useFormDraft } from '@/hooks/useFormDraft';
 import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
+import { focusFirstError, leftField, useTouched } from '@/hooks/useTouched';
 import { formatDate } from '@/utils/format';
 import './PriceRevisionDialog.css';
 
@@ -168,6 +169,8 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
   const [basis, setBasis] = useState<Basis | null>(context.basis);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState('');
+  const [attempted, setAttempted] = useState(false);
+  const { touched, touch, reset: resetTouched } = useTouched<string>();
   const [busy, setBusy] = useState(false);
   const [refer, setRefer] = useState(false);
   const [period, setPeriod] = useState(context.basis.lastPeriod ?? '');
@@ -185,7 +188,7 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
     dirty: changed,
     enabled: !busy,
     onRestore: (d) => apply(fromDraft(d)),
-    onReset: () => apply(defaults),
+    onReset: () => { apply(defaults); setAttempted(false); resetTouched(); },
   });
   useEffect(() => {
     if (referralFeedback) feedbackElement.current?.scrollIntoView({ block: 'nearest' });
@@ -199,10 +202,19 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
       .catch(e => { if (active) setError(errorText(e)); }),150);
     return () => { active = false; clearTimeout(timer); };
   }, [current.id,from,appendix,refresh]);
+  const found: Record<string, string | undefined> = {
+    from: !from ? 'Chọn ngày bắt đầu.' : basis && from < basis.earliest ? `Ngày bắt đầu phải từ ${formatDate(basis.earliest)}.`
+      : basis && from > basis.contractEnd ? `Ngày bắt đầu không được sau ${formatDate(basis.contractEnd)}.` : undefined,
+    to: !to ? 'Chọn ngày kết thúc.' : from && to < from ? 'Ngày kết thúc phải từ ngày bắt đầu trở đi.'
+      : basis && to > basis.contractEnd ? `Ngày kết thúc không được sau ${formatDate(basis.contractEnd)}.` : undefined,
+    reason: reason.trim() ? undefined : 'Nhập lý do điều chỉnh.',
+    ...Object.fromEntries(rates.map((v, i) => [`rate-${i}`, /^\d{1,17}([.,]\d{1,2})?$/.test(v.trim()) ? undefined : 'Nhập số, tối đa hai chữ số thập phân.'])),
+  };
+  const errorOf = (field: string) => attempted || touched.has(field) ? found[field] : undefined;
+  const leave = (field: string) => (event: FocusEvent) => { if (leftField(event)) touch(field); };
   async function save() {
     if (!basis || busy) return;
-    if (!from || from < basis.earliest || to < from || to > basis.contractEnd) { setError('Chọn ngày trong khoảng cho phép.'); return; }
-    if (!reason.trim() || rates.some(v => !/^\d{1,17}([.,]\d{1,2})?$/.test(v.trim()))) { setError('Nhập lý do và đơn giá hợp lệ với tối đa hai chữ số thập phân.'); return; }
+    if (Object.values(found).some(Boolean)) { setAttempted(true); focusFirstError(); return; }
     await draft.flush();
     setBusy(true);
     try { await apiRequest(root(current.code) + '/revisions', {
@@ -252,8 +264,8 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
         <div className="price-revision-dialog__grid">
           <SelectField label="Phụ lục làm căn cứ" placeholder="Không dùng phụ lục" value={appendix} onChange={setAppendix}
             options={context.appendices.map(item => ({ value: item.id, label: `${item.code} · ${item.title}` }))} />
-          <InputField label="Ngày bắt đầu" required type="date" value={from} onChange={event => setFrom(event.target.value)} />
-          <InputField label="Ngày kết thúc" required type="date" value={to} onChange={event => setTo(event.target.value)} />
+          <InputField label="Ngày bắt đầu" required type="date" value={from} error={errorOf('from')} onBlur={leave('from')} onChange={event => setFrom(event.target.value)} />
+          <InputField label="Ngày kết thúc" required type="date" value={to} error={errorOf('to')} onBlur={leave('to')} onChange={event => setTo(event.target.value)} />
         </div>
         {basis ? <>
           <p className="price-revision-dialog__hint">Có thể bắt đầu từ {formatDate(basis.earliest)} đến {formatDate(basis.contractEnd)}.</p>
@@ -267,12 +279,13 @@ function RevisionDialog({ context, onClose, onSaved }: { context: Context; onClo
           <div><span>Dịch vụ</span><strong>{line.name}</strong></div>
           <div><span>Khu vực</span><strong>{line.area || '—'}</strong></div>
           <div><span>Đơn vị</span><strong>{line.unit || '—'}</strong></div>
-          <InputField label="Đơn giá mới" inputMode="decimal" value={rates[index]}
+          <InputField label="Đơn giá mới" inputMode="decimal" value={rates[index]} error={errorOf(`rate-${index}`)} onBlur={leave(`rate-${index}`)}
             onChange={event => setRates(rates.map((value, rateIndex) => rateIndex === index ? event.target.value : value))} />
         </div>)}
       </section>
       <section className="price-revision-dialog__section">
-        <TextAreaField label="Lý do điều chỉnh" required value={reason} onChange={event => setReason(event.target.value)} />
+        <TextAreaField label="Lý do điều chỉnh" required value={reason} maxLength={5000} error={errorOf('reason')} onBlur={leave('reason')}
+          onChange={event => setReason(event.target.value)} />
       </section>
       <section className="price-revision-dialog__section">
         <Button variant="secondary" disabled={busy} aria-expanded={refer} onClick={() => { setReferralFeedback(undefined); setRefer(v => !v); }}>Đề nghị Kế toán xử lý kỳ đã tính</Button>

@@ -57,7 +57,7 @@ export function HierarchyChain({ nodes }: { nodes: ChainNode[] }) {
 }
 
 export const HIERARCHY_RULES = [
-  'Tối đa 3 cấp logic: Cảng/ICD → Bãi/Kho/Cầu bến → Phân khu/Block (ARE-03).',
+  'Tối đa 3 cấp logic: Cảng/ICD → Bãi/Kho/Cầu bến → Phân khu/Block.',
   'Khu vực cấp cha phải ở Cấp 1 hoặc Cấp 2.',
   'Không chọn chính khu vực đang sửa hoặc phân khu con trực thuộc (chống vòng lặp).',
   'Để trống khu vực cấp cha → khu vực Cấp 1 độc lập.',

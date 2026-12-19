@@ -246,10 +246,10 @@ export function AreaLookupPage({ variant }: { variant: LookupVariant }) {
       : variant === 'assign-staff'
         ? 'Tìm và chọn khu vực đang hoạt động để mở trực tiếp thao tác phân công nhân sự phụ trách.'
         : variant === 'list'
-      ? 'Danh mục mặt bằng, bến bãi do Phòng Khai thác quản lý. Chọn một dòng để xem chi tiết (UC-ARE-13).'
+      ? 'Danh mục mặt bằng, bến bãi do Phòng Khai thác quản lý. Chọn một dòng để xem chi tiết.'
       : canCreate
-        ? 'Tìm theo mã hoặc tên (không phân biệt hoa/thường, có dấu hoặc không dấu). Chọn một dòng để xem chi tiết (UC-ARE-13).'
-        : 'Chế độ chỉ xem – dùng để chọn khu vực khi lập hợp đồng, bảng giá. Chọn một dòng để xem chi tiết (UC-ARE-13).';
+        ? 'Tìm theo mã hoặc tên (không phân biệt hoa/thường, có dấu hoặc không dấu). Chọn một dòng để xem chi tiết.'
+        : 'Chế độ chỉ xem – dùng để chọn khu vực khi lập hợp đồng, bảng giá. Chọn một dòng để xem chi tiết.';
   const parentLabel = parentOptions.find((a) => a.code === query.parentCode);
 
   return (

@@ -36,7 +36,7 @@ export function PriceVersionDialog({ error, draft, contractCode, customerCode, o
           <div><dt>Phạm vi áp dụng</dt><dd>Trùng hoàn toàn</dd></div>
         </dl>
       </div>
-      <p>Hệ thống không tạo bảng giá mới. Để áp dụng giá mới, tạo phiên bản mới của {d.priceListCode} (SYS-PRC-13).</p>
+      <p>Hệ thống không tạo bảng giá mới. Để áp dụng giá mới, tạo phiên bản mới của {d.priceListCode}.</p>
     </Dialog>
   );
 }
