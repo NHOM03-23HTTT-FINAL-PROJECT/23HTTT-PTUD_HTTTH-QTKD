@@ -177,7 +177,7 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
 
     public async Task<string> SaveAsync(Actor actor, ContractRecord parent, AppendixDocument? current, AppendixDraft draft, DateOnly originalEnd, CancellationToken ct)
     {
-        await ValidateCatalog(draft, ct);
+        await ValidateCatalog(draft, false, ct);
         var entity = current == null ? new Contract
         {
             ContractId = Guid.NewGuid(), ContractCode = await NextCode(ct), DocumentType = ContractDocumentType.Appendix,
@@ -217,7 +217,11 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
         if (await db.Set<PriceListLine>().AnyAsync(l => staleIds.Contains(l.ContractItemId), ct))
             throw new BusinessException("APPENDIX_PRICE_IN_USE", 409, new { message = "Dịch vụ bị bỏ khỏi phụ lục đang có trong bảng giá đi kèm; hủy bảng giá đó trước." });
         db.RemoveRange(stale);
-        db.AddRange(wanted.Where(w => !existing.Any(i => i.ServiceId == w.ServiceId && i.AreaId == w.AreaId)));
+        var added = wanted.Where(w => !existing.Any(i => i.ServiceId == w.ServiceId && i.AreaId == w.AreaId)).ToList();
+        db.AddRange(added);
+        var addedCodes = draft.ServiceChanges.Where(c => c.Operation == "add").Select(c => c.ServiceCode).ToList();
+        var addedServices = await db.Set<Service>().Where(s => addedCodes.Contains(s.ServiceCode)).Select(s => s.ServiceId).ToListAsync(ct);
+        await ContractAreaRepository.NotifyPendingAsync(db, entity, added.Where(i => addedServices.Contains(i.ServiceId)).ToList(), ct);
         await db.SaveChangesAsync(ct);
         return entity.ContractCode;
     }
@@ -241,37 +245,43 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
         if (running != null) throw new BusinessException("APPENDIX_REVIEW_RUNNING", 409, new { appendixCode = running });
         if (!await db.Set<Customer>().AnyAsync(c => c.CustomerId == current.CustomerId && c.Status == ActiveStatus.Active, ct))
             throw new BusinessException("CUSTOMER_SUSPENDED");
-        await ValidateCatalog(draft, ct);
+        await ValidateCatalog(draft, true, ct);
     }
 
     private static readonly PriceListStatus[] LivePrice = [PriceListStatus.Draft, PriceListStatus.RevisionRequested, PriceListStatus.Submitted,
         PriceListStatus.UnderReview, PriceListStatus.Approved, PriceListStatus.Effective];
 
+    /// <summary>Services the appendix adds that neither its own price lists nor the decided lists of the contract price.</summary>
     public async Task<IReadOnlyList<string>> UnpricedAdditionsAsync(Guid appendixId, AppendixDraft draft, CancellationToken ct)
     {
+        var parentId = await db.Contracts.Where(c => c.ContractId == appendixId).Select(c => c.ParentContractId).SingleAsync(ct);
+        var start = DateOnly.ParseExact(draft.EffectiveFrom, "yyyy-MM-dd");
         var priced = await (from l in db.Set<PriceListLine>().AsNoTracking()
                             join p in db.Set<PriceList>().AsNoTracking() on l.PriceListId equals p.PriceListId
                             join s in db.Set<Service>().AsNoTracking() on l.ServiceId equals s.ServiceId
                             join a in db.Set<Area>().AsNoTracking() on l.AreaId equals a.AreaId into areas
                             from a in areas.DefaultIfEmpty()
-                            where p.AppendixContractId == appendixId && LivePrice.Contains(p.Status)
+                            where p.AppendixContractId == appendixId && LivePrice.Contains(p.Status) ||
+                                p.ContractId == parentId && l.AreaId == null && p.EffectiveTo >= start &&
+                                (p.Status == PriceListStatus.Approved || p.Status == PriceListStatus.Effective)
                             select new { s.ServiceCode, AreaCode = a == null ? null : a.AreaCode }).ToListAsync(ct);
-        var have = priced.Select(x => (x.ServiceCode, x.AreaCode)).ToHashSet();
-        return draft.ServiceChanges.Where(c => c.Operation == "add" && !have.Contains((c.ServiceCode, c.AreaCode)))
-            .Select(c => c.AreaCode is null ? c.ServiceCode : $"{c.ServiceCode} · {c.AreaCode}").ToList();
+        return draft.ServiceChanges.Where(c => c.Operation == "add" &&
+                !priced.Any(p => p.ServiceCode == c.ServiceCode && (p.AreaCode == null || p.AreaCode == c.AreaCode)))
+            .Select(c => c.ServiceCode).Distinct().ToList();
     }
 
-    private async Task ValidateCatalog(AppendixDraft draft, CancellationToken ct)
+    private async Task ValidateCatalog(AppendixDraft draft, bool submitting, CancellationToken ct)
     {
         var inactive = new List<string>();
+        var unassigned = new List<string>();
         foreach (var change in draft.ServiceChanges.OrderBy(c => c.ServiceCode, StringComparer.Ordinal).ThenBy(c => c.AreaCode, StringComparer.Ordinal))
         {
             var service = (await db.Set<Service>().AsNoTracking().Where(s => s.ServiceCode == change.ServiceCode).ForShare().ToListAsync(ct)).SingleOrDefault();
             if (service == null) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ không tồn tại." } });
             // Existing pairs are validated against the contract's service timeline by AppendixEffectivity.
             // Removing a historical pair must remain possible if its catalog area/link was retired.
-            if (change.Operation == "remove") continue;
-            if (service.RequiresArea && string.IsNullOrWhiteSpace(change.AreaCode)) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ yêu cầu khu vực thực hiện." } });
+            if (change.Operation == "remove" || !submitting) continue;
+            if (service.RequiresArea && string.IsNullOrWhiteSpace(change.AreaCode)) { unassigned.Add($"Khu vực thực hiện của \"{service.ServiceName}\" (chờ Trưởng phòng Khai thác gán)"); continue; }
             if (change.AreaCode == null) continue;
             var chain = await AreaChains.LockAsync(db, change.AreaCode, ct);
             var area = chain.SingleOrDefault(a => a.AreaCode == change.AreaCode);
@@ -280,6 +290,7 @@ public sealed class AppendixRepository(QtkdDbContext db, IContractRepository con
                 .ForShare().ToListAsync(ct)).SingleOrDefault();
             if (link == null) throw new BusinessException("VALIDATION", 422, new { fieldErrors = new { serviceChanges = "Dịch vụ không khả dụng tại khu vực đã chọn." } });
         }
+        if (unassigned.Count > 0) throw new BusinessException("MISSING", 409, new { items = unassigned });
         if (inactive.Count > 0) throw new BusinessException("AREA_INACTIVE", 409, new { items = inactive });
     }
     public async Task CancelAsync(Guid id, Actor actor, string reason, CancellationToken ct)

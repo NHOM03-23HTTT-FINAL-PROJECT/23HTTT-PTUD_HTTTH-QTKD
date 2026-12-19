@@ -108,7 +108,7 @@ public partial class ContractService
 
         missing.AddRange(current.Items
             .Where(s => s.RequiresArea && string.IsNullOrEmpty(s.AreaCode))
-            .Select(s => $"Khu vực thực hiện của \"{s.ServiceName}\""));
+            .Select(s => $"Khu vực thực hiện của \"{s.ServiceName}\" (chờ Trưởng phòng Khai thác gán)"));
 
         if (current.Attachments.Count == 0)
         {

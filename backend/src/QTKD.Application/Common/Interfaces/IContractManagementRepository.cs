@@ -130,7 +130,6 @@ public class ContractReferences
 {
     public ContractCustomer? Customer { get; set; }
     public IReadOnlyList<ContractCatalogService> Services { get; set; } = [];
-    public Dictionary<string, IReadOnlyList<ContractArea>> AreaChains { get; set; } = [];
 }
 
 public class CancellationApprovers

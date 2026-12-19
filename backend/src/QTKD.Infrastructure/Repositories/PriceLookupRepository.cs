@@ -48,7 +48,7 @@ public sealed class PriceLookupRepository(QtkdDbContext db, TimeProvider clock) 
 
     private IQueryable<PriceList> Group(IQueryable<PriceList> source, string? group) => group is null ? source :
         source.Where(p => Lines.Any(l => l.PriceListId == p.PriceListId) && !Items.Any(i => i.ContractId == p.ContractId &&
-            !Lines.Any(l => l.PriceListId == p.PriceListId && l.ContractItemId == i.ItemId)));
+            !Lines.Any(l => l.PriceListId == p.PriceListId && l.ServiceId == i.ServiceId && (l.AreaId == null || l.AreaId == i.AreaId))));
 
     public async Task<PriceLookupOptions> Options(Actor actor, CancellationToken ct)
     {
@@ -68,7 +68,8 @@ public sealed class PriceLookupRepository(QtkdDbContext db, TimeProvider clock) 
         var query = Group(Visible(actor, Contracts(actor, filter.Customer, filter.Contract)), filter.ServiceGroup);
         if (filter.ServiceId.HasValue || filter.AreaId.HasValue)
             query = query.Where(p => Lines.Any(l => l.PriceListId == p.PriceListId &&
-                (filter.ServiceId == null || l.ServiceId == filter.ServiceId) && (filter.AreaId == null || l.AreaId == filter.AreaId)));
+                (filter.ServiceId == null || l.ServiceId == filter.ServiceId) && (filter.AreaId == null || l.AreaId == filter.AreaId ||
+                    l.AreaId == null && Items.Any(i => i.ContractId == p.ContractId && i.ServiceId == l.ServiceId && i.AreaId == filter.AreaId))));
         if (filter.Status is { } status) query = query.Where(p => p.Status == status);
         if (filter.From is { } start) query = query.Where(p => (p.AppliedTo ?? p.EffectiveTo) >= start);
         if (filter.To is { } end) query = query.Where(p => (p.AppliedFrom ?? p.EffectiveFrom) <= end);
@@ -103,12 +104,14 @@ public sealed class PriceLookupRepository(QtkdDbContext db, TimeProvider clock) 
                              from a in areas.DefaultIfEmpty()
                              where (l.AppliedFrom ?? p.AppliedFrom) != null && (l.AppliedTo ?? p.AppliedTo) != null &&
                                  (l.AppliedTo ?? p.AppliedTo) >= start && (l.AppliedFrom ?? p.AppliedFrom) <= end &&
-                                 (filter.ServiceId == null || l.ServiceId == filter.ServiceId) && (filter.AreaId == null || l.AreaId == filter.AreaId)
+                                 (filter.ServiceId == null || l.ServiceId == filter.ServiceId) && (filter.AreaId == null || l.AreaId == null || l.AreaId == filter.AreaId)
                              select new ApplicablePrice(new PriceScope(c.ContractId, c.ContractCode, s.ServiceId, s.ServiceName, l.AreaId, a.AreaName),
                                  p.PriceListCode, p.VersionNo, l.UnitPrice, l.TaxRate, l.Unit, (l.AppliedFrom ?? p.AppliedFrom)!.Value, (l.AppliedTo ?? p.AppliedTo)!.Value))
             .ToListAsync(ct);
-        return new(scopes.Select(s => new PriceScope(s.ContractId, s.ContractCode, s.ServiceId, s.ServiceName, s.AreaId, s.AreaName))
-            .Union(applied.Select(x => x.Scope)).ToArray(), applied);
+        var wanted = scopes.Select(s => new PriceScope(s.ContractId, s.ContractCode, s.ServiceId, s.ServiceName, s.AreaId, s.AreaName)).ToList();
+        // A line without an area is shown under the areas of its service, not as a scope of its own.
+        return new(wanted.Union(applied.Select(x => x.Scope).Where(x => x.AreaId != null || filter.AreaId == null &&
+            !wanted.Any(w => w.ContractId == x.ContractId && w.ServiceId == x.ServiceId))).ToArray(), applied);
     }
 
     public async Task<PriceVersionHistory> History(Actor actor, string code, CancellationToken ct)

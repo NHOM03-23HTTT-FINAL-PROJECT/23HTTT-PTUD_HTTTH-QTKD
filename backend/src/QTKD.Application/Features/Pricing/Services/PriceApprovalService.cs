@@ -136,7 +136,7 @@ public sealed class PriceApprovalService(IPriceApprovalRepository repository, IP
             throw new BusinessException("PRICE_DATES_INVALID");
         var items = await prices.ContractItemsAsync(d.Contract.ContractId, ct);
         if (d.Lines.Count == 0 || d.Lines.Any(l => l.UnitPrice <= 0 || l.TaxRate is < 0 or > 100 || string.IsNullOrWhiteSpace(l.Unit) ||
-            !items.Any(i => i.ItemId == l.ContractItemId && i.ServiceId == l.ServiceId && i.AreaId == l.AreaId && (!i.RequiresArea || i.AreaActive))))
+            !items.Any(i => i.ItemId == l.ContractItemId && i.ServiceId == l.ServiceId && (l.AreaId == null || i.AreaId == l.AreaId && i.AreaActive))))
             throw new BusinessException("PRICE_LINES_INVALID");
         if (d.List.ParentPriceListId is Guid parent && await repository.HasBilledFromAsync(parent, d.List.EffectiveFrom, ct)) throw new BusinessException("PRICE_VERSION_DATE_INVALID");
         var conflicts = await repository.ConflictingAsync(d, ct);

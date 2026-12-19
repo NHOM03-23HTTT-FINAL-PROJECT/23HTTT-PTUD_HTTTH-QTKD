@@ -35,6 +35,8 @@ public static partial class NotificationKinds
     public const string CoordinationRequested = "CoordinationRequested";
     public const string CoordinationReplied = "CoordinationReplied";
     public const string AreaStatusChanged = "AreaStatusChanged";
+    public const string ContractAreaRequired = "ContractAreaRequired";
+    public const string ContractAreaAssigned = "ContractAreaAssigned";
     public const string CancellationRequest = "CancellationRequest";
     public const string ContractExit = "ContractExit";
     public const string SupplementRequested = "SupplementRequested";
@@ -44,6 +46,8 @@ public static partial class NotificationKinds
     private const string CoordinationRequestPrefix = "Bạn có yêu cầu phối hợp cho hồ sơ ";
     private const string CoordinationReplyPrefix = "Bạn có phản hồi phối hợp cho hồ sơ ";
     private const string CancellationPrefix = "Đề nghị hủy ";
+    private const string ContractAreaRequiredPrefix = "Cần gán khu vực thực hiện cho ";
+    private const string ContractAreaAssignedPrefix = "Đã gán khu vực thực hiện cho ";
     private const string ContractExitPrefix = "Hồ sơ hủy ngang/chấm dứt ";
     private const string SupplementPrefix = "Đề nghị bổ sung hồ sơ ";
     private const string VolumePrefix = "Đối soát sản lượng ";
@@ -73,6 +77,8 @@ public static partial class NotificationKinds
         $"{PaymentRevisionPrefix}{code} đã đóng vì bảng đã {status}; bảng không thay đổi.";
     public static string AreaSuspended(string area, string since) => $"Khu vực {area} đã tạm ngưng từ {since}.";
     public static string AreaReopened(string area, string since) => $"Khu vực {area} đã mở lại hoạt động từ {since}.";
+    public static string AreaRequired(string code, string title) => $"{ContractAreaRequiredPrefix}{code}: {title}.";
+    public static string AreaAssigned(string code, string by, string areas) => $"{ContractAreaAssignedPrefix}{code}: {areas}. Người gán: {by}.";
     public static string Assigned(string stepLabel, string title) => $"Bạn được phân công {stepLabel} hồ sơ {title}.";
     public static string AssignmentRequired(string stepLabel, string title) => $"Cần phân công {stepLabel} hồ sơ {title}.";
     public static string Revoked(string stepLabel, string title) => $"Bạn không còn được phân công {stepLabel} hồ sơ {title}.";
@@ -131,6 +137,8 @@ public static partial class NotificationKinds
         if (content.StartsWith(SupplementPrefix, StringComparison.Ordinal)) return SupplementRequested;
         if (content.StartsWith(VolumePrefix, StringComparison.Ordinal)) return VolumeReconciliation;
         if (content.StartsWith(PaymentRevisionPrefix, StringComparison.Ordinal)) return PaymentRevision;
+        if (content.StartsWith(ContractAreaRequiredPrefix, StringComparison.Ordinal)) return ContractAreaRequired;
+        if (content.StartsWith(ContractAreaAssignedPrefix, StringComparison.Ordinal)) return ContractAreaAssigned;
         if (content.StartsWith("Khu vực ", StringComparison.Ordinal)) return AreaStatusChanged;
         var decision = DecisionPattern().Match(content);
         if (!decision.Success) return General;

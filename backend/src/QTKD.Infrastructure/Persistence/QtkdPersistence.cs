@@ -50,6 +50,7 @@ public static class QtkdPersistence
         services.AddScoped<ICustomerContractLookupRepository>(sp => sp.GetRequiredService<ContractRepository>());
         services.AddScoped<IAreaOutputSource, AreaOutputReads>();
         services.AddScoped<IAppendixRepository, AppendixRepository>();
+        services.AddScoped<IContractAreaRepository, ContractAreaRepository>();
         services.AddScoped<QTKD.Application.Features.ContractExits.IContractExitRepository, ContractExitRepository>();
         services.AddScoped<QTKD.Application.Features.ContractExits.IContractExitContext, ContractExitContextRepository>();
         services.AddScoped<IDocumentDraftRepository, DocumentDraftRepository>();

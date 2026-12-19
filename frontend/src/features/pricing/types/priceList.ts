@@ -134,7 +134,6 @@ type AppendixPriceLine = { serviceId: string; serviceName: string; areaId: strin
 export type AppendixPriceOptions = {
   appendix: { code: string; title: string; status: string; effectiveFrom: string; endDate: string };
   contract: { code: string; title: string; customerCode: string; customerName: string };
-  sources: { code: string; status: string; versionNo: number; effectiveFrom: string; effectiveTo: string; lines: AppendixPriceLine[] }[];
-  additions: { serviceId: string; serviceName: string; areaId: string | null; areaName: string | null; unit: string }[];
-  removals: { serviceId: string; areaId: string | null }[];
+  sources: { code: string; status: string; versionNo: number; effectiveFrom: string; effectiveTo: string; lines: AppendixPriceLine[];
+    additions: { serviceId: string; serviceName: string; unit: string }[] }[];
 };

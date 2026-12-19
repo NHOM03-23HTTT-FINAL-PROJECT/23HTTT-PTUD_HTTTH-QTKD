@@ -221,12 +221,14 @@ public static class SigningDocumentHtml
         {
             html.Append($"<h4>Bảng giá {E(Text(list, "Code"))} · phiên bản {E(Text(list, "VersionNo"))}</h4>");
             html.Append($"<p>Áp dụng từ ngày <strong>{E(Date(Text(list, "EffectiveFrom")))}</strong> đến ngày <strong>{E(Date(Text(list, "EffectiveTo")))}</strong>.</p>");
-            html.Append("<table><thead><tr><th>STT</th><th>Dịch vụ</th><th>Khu vực</th><th>Đơn vị tính</th><th>Đơn giá (đồng)</th><th>Thuế GTGT</th></tr></thead><tbody>");
+            var rows = list.TryGetProperty("Lines", out var lines) && lines.ValueKind == JsonValueKind.Array ? lines.EnumerateArray().ToArray() : [];
+            // Only price lists made before prices became per service still name areas.
+            var byArea = rows.Any(line => Text(line, "Area") != "");
+            html.Append($"<table><thead><tr><th>STT</th><th>Dịch vụ</th>{(byArea ? "<th>Khu vực</th>" : "")}<th>Đơn vị tính</th><th>Đơn giá (đồng)</th><th>Thuế GTGT</th></tr></thead><tbody>");
             var no = 0;
-            if (list.TryGetProperty("Lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
-                foreach (var line in lines.EnumerateArray())
-                    html.Append($"<tr><td class=\"c\">{++no}</td><td>{E(Text(line, "Service"))}</td><td>{E(Or(Text(line, "Area"), "Toàn hợp đồng"))}</td>" +
-                        $"<td class=\"c\">{E(Text(line, "Unit"))}</td><td class=\"c\">{E(Number(line, "UnitPrice", "N0"))}</td><td class=\"c\">{E(Number(line, "TaxRate", "0.##"))}%</td></tr>");
+            foreach (var line in rows)
+                html.Append($"<tr><td class=\"c\">{++no}</td><td>{E(Text(line, "Service"))}</td>{(byArea ? $"<td>{E(Or(Text(line, "Area"), "Toàn hợp đồng"))}</td>" : "")}" +
+                    $"<td class=\"c\">{E(Text(line, "Unit"))}</td><td class=\"c\">{E(Number(line, "UnitPrice", "N0"))}</td><td class=\"c\">{E(Number(line, "TaxRate", "0.##"))}%</td></tr>");
             html.Append("</tbody></table>");
         }
     }

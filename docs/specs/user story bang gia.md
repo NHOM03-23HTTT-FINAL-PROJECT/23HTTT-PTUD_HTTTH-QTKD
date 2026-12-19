@@ -11,7 +11,6 @@ Acceptance Criteria
 * AC-02: Bảng giá phải xác định rõ phạm vi áp dụng: khách hàng, hợp đồng, nhóm dịch vụ hoặc loại dịch vụ (PRC-01). Chưa xác định phạm vi thì không lưu được.  
 * AC-03: Mỗi dòng bảng giá gồm:  
   * loại dịch vụ thuộc hợp đồng;  
-  * khu vực thực hiện (với dịch vụ gắn mặt bằng); danh sách chỉ hiện các khu vực đang Hoạt động thuộc khu vực thực hiện của hợp đồng;  
   * đơn vị tính (container, tấn, chuyến, ngày lưu kho);  
   * đơn giá;  
   * thuế suất.  
@@ -63,9 +62,9 @@ Acceptance Criteria
 * AC-03: Bảng giá Đã duyệt (kể cả chưa đến ngày áp dụng) hoặc Đang áp dụng thì không được sửa. Nhân viên phải tạo phiên bản mới (US-PRC-13).  
 * AC-04: Bảng giá Bị thay thế, Hết hiệu lực hoặc Đã hủy thì không được sửa. Nếu cần giá cho giai đoạn tiếp theo, nhân viên lập bảng giá mới (US-PRC-01).  
 * AC-05: Khi sửa bảng giá bị yêu cầu chỉnh sửa hoặc bị từ chối, nhân viên xem được lý do của người duyệt.  
-* AC-06: Được phép sửa các nội dung sau: phạm vi áp dụng, thời gian hiệu lực, dòng giá (loại dịch vụ, khu vực thực hiện, đơn vị tính, đơn giá, thuế suất), thêm hoặc bớt dịch vụ, tài liệu căn cứ. Với phiên bản mới (US-PRC-13), không được sửa phạm vi áp dụng.  
+* AC-06: Được phép sửa các nội dung sau: phạm vi áp dụng, thời gian hiệu lực, dòng giá (loại dịch vụ, đơn vị tính, đơn giá, thuế suất), thêm hoặc bớt dịch vụ, tài liệu căn cứ. Với phiên bản mới (US-PRC-13), không được sửa phạm vi áp dụng.  
 * AC-07: Mỗi điều chỉnh bắt buộc có lý do. Nội dung trước và sau, người sửa và thời điểm sửa được lưu lại. Điều chỉnh không có lý do thì không được lưu.  
-* AC-08: Điều chỉnh liên quan đến phạm vi áp dụng, dòng giá (đơn giá, thuế suất, đơn vị tính, khu vực thực hiện), dịch vụ hoặc thời gian hiệu lực phải được gửi lại và có xác nhận mới của khách hàng (US-PRC-02); xác nhận trước đó không còn giá trị. Điều chỉnh chỉ là lỗi trình bày hoặc bổ sung tài liệu căn cứ thì không cần xác nhận lại.  
+* AC-08: Điều chỉnh liên quan đến phạm vi áp dụng, dòng giá (đơn giá, thuế suất, đơn vị tính), dịch vụ hoặc thời gian hiệu lực phải được gửi lại và có xác nhận mới của khách hàng (US-PRC-02); xác nhận trước đó không còn giá trị. Điều chỉnh chỉ là lỗi trình bày hoặc bổ sung tài liệu căn cứ thì không cần xác nhận lại.  
 * AC-09: Sau khi sửa, bảng giá được kiểm tra lại như khi lập mới: phạm vi rõ ràng, thời gian hợp lệ, không trùng thời gian với bảng giá Đã duyệt hoặc Đang áp dụng cùng đối tượng (trừ bảng giá sẽ được thay thế), và không trùng đối tượng với một bảng giá chưa được duyệt khác (US-PRC-01 AC-07).
 
 # **US-PRC-05 \- Trình duyệt bảng giá Nguồn: UC-PRC-03 bước 1-2, A1 (sprint 2\)**

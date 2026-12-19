@@ -18,6 +18,8 @@ export type NotificationKind =
   | 'CancellationRequest'
   | 'ContractExit'
   | 'AreaStatusChanged'
+  | 'ContractAreaRequired'
+  | 'ContractAreaAssigned'
   | 'VolumeReconciliation'
   | 'PaymentRevision';
 

@@ -31,8 +31,8 @@ Bảng giá ở trạng thái Chờ duyệt, Đang duyệt, Yêu cầu chỉnh s
 
 ### Gắn với khu vực
 
-- Một bảng giá thuộc kết quả khi có ít nhất một dòng giá gắn đúng khu vực đang xem.
-- Chỉ hiển thị các dòng giá của khu vực đang xem. Dòng giá của khu vực cha, khu vực con hoặc dịch vụ không gắn mặt bằng không được tính.
+- Một bảng giá thuộc kết quả khi có ít nhất một dòng giá gắn đúng khu vực đang xem, hoặc có dòng giá theo dịch vụ mà hợp đồng thực hiện tại khu vực đó.
+- Chỉ hiển thị các dòng giá áp dụng tại khu vực đang xem. Dòng giá của khu vực cha, khu vực con hoặc dịch vụ không gắn mặt bằng không được tính.
 
 ## Dòng cơ bản
 

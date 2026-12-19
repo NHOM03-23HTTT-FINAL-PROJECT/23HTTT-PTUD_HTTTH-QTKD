@@ -287,11 +287,11 @@ export function PriceListDetailPage() {
             <ContractSection step={3} title="Chi tiết bảng giá">
               <div className="price-table-wrap">
                 <table className="price-table">
-                  <thead><tr><th>STT</th><th>Loại dịch vụ</th><th>Khu vực</th><th>ĐVT</th><th>Đơn giá (₫)</th><th>VAT</th></tr></thead>
+                  <thead><tr><th>STT</th><th>Loại dịch vụ</th>{p.lines.some((l) => l.areaId) && <th>Khu vực</th>}<th>ĐVT</th><th>Đơn giá (₫)</th><th>VAT</th></tr></thead>
                   <tbody>
                     {p.lines.map((line, i) => (
                       <tr key={`${line.serviceId}-${line.areaId}`}>
-                        <td>{i + 1}</td><td>{line.serviceName}</td><td>{line.areaName ?? '—'}</td><td>{line.unit}</td>
+                        <td>{i + 1}</td><td>{line.serviceName}</td>{p.lines.some((l) => l.areaId) && <td>{line.areaName ?? '—'}</td>}<td>{line.unit}</td>
                         <td>{formatMoney(line.unitPrice).replace(' ₫', '')}</td><td>{line.taxRate}%</td>
                       </tr>
                     ))}

@@ -32,10 +32,12 @@ public sealed partial class AreasService
         }
         if (await repository.FindAsync(idOrCode, ct) is not { } area || !await CanSee(actor, area, ct)) return [];
 
+        // A line without an area applies wherever the contract performs the service.
+        var performed = (await contracts!.LinkedAsync(actor, [area.AreaId], ct)).SelectMany(c => c.Services.Select(s => (c.Code, s.ServiceName))).ToHashSet();
         return (from p in await prices!.ViewableAsync(actor, ct)
                 where (status is null || p.Status == status) && (Matches(p.CustomerCode, query.Customer) || Matches(p.CustomerName, query.Customer))
                 from l in p.Lines
-                where l.AreaId == area.AreaId && Matches(l.ServiceName, query.Service)
+                where (l.AreaId == area.AreaId || l.AreaId == null && performed.Contains((p.ContractCode, l.ServiceName))) && Matches(l.ServiceName, query.Service)
                 orderby p.Status == PriceListStatus.Effective descending, p.EffectiveFrom descending, p.Code, l.ServiceName
                 select new AreaPriceListDto
                 {

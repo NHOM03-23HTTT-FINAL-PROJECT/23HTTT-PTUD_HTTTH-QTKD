@@ -93,6 +93,20 @@ public sealed class AppendixServiceTests
         Assert.Equal("MISSING", error.Code);
     }
 
+    [Theory]
+    [InlineData("[]", true)]
+    [InlineData("[{\"serviceCode\":\"S1\",\"areaCode\":\"A1\",\"operation\":\"add\"}]", false)]
+    public async Task Sales_cannot_choose_the_area_of_an_added_service(string saved, bool rejected)
+    {
+        var current = Document();
+        current.Details.ServiceChanges = saved;
+        var request = new UpdateAppendix { Version = 1, Draft = new() { Title = "Add", AdjustmentTypes = ["services"], EffectiveFrom = "2026-11-15", Reason = "Change",
+            ServiceChanges = [new() { ServiceCode = "S1", AreaCode = "A1", Operation = "add" }] } };
+        // Past the area check the fake services fail on their first unexpected call.
+        var error = await Record.ExceptionAsync(() => Service(current).Update(Owner, "PL-1", request, "key", default));
+        Assert.Equal(rejected, error is BusinessException { Code: "VALIDATION" });
+    }
+
     private static AppendixService SubmitCheckService(AppendixDocument current, AppendixDraft draft, string[] unpriced, string[] unconfirmed)
     {
         var document = current.Document with

@@ -263,10 +263,6 @@ public partial class ContractRepository
         {
             var rows = await db.Set<Service>().AsNoTracking().Where(s => s.ServiceCode == item.ServiceCode).ForShare().ToListAsync(ct);
             services.AddRange(rows.Select(ServiceData.Compile()));
-            if (string.IsNullOrWhiteSpace(item.AreaCode) || result.AreaChains.ContainsKey(item.AreaCode))
-                continue;
-            var areas = await AreaChains.LockAsync(db, item.AreaCode, ct);
-            result.AreaChains[item.AreaCode] = areas.Select(AreaData.Compile()).ToArray();
         }
         result.Services = services;
         return result;

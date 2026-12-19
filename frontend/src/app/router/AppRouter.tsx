@@ -7,6 +7,7 @@ import { ForcedPasswordChangePage } from '@/features/auth/pages/ForcedPasswordCh
 import { AreaCreatePage } from '@/features/areas/pages/AreaCreatePage';
 import { AreaDetailPage } from '@/features/areas/pages/AreaDetailPage';
 import { AreaEditPage } from '@/features/areas/pages/AreaEditPage';
+import { ContractAreasPage } from '@/features/contracts/pages/ContractAreasPage';
 import { AreaLookupPage } from '@/features/areas/pages/AreaLookupPage';
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
@@ -96,6 +97,7 @@ const IMPLEMENTED_PATHS = new Set<string>([
   ROUTES.areaHierarchy,
   ROUTES.areaChangeParent,
   ROUTES.areaAssignStaff,
+  ROUTES.contractAreas,
   ROUTES.priceLists,
   ROUTES.priceLookup,
   ROUTES.paymentLookup,
@@ -186,6 +188,7 @@ export function AppRoutes() {
             <Route path="/ke-toan/khach-hang/:code/ho-so-tinh-phi" element={<BusinessRoute permission="customers.billing-dossier" apiReady label="Hồ sơ tính phí"><BillingDossierPage /></BusinessRoute>} />
             <Route path={ROUTES.outputPeriods} element={<BusinessRoute permission="outputs.view" apiReady label="Kỳ sản lượng"><OutputPeriodsPage /></BusinessRoute>} />
             <Route path={ROUTES.outputReviewQueue} element={<BusinessRoute permission="outputs.lock" apiReady label="Kỳ chờ xem xét"><OutputPeriodsPage /></BusinessRoute>} />
+            <Route path={ROUTES.contractAreas} element={<BusinessRoute permission="areas.manage" label="Gán khu vực cho hợp đồng"><ContractAreasPage /></BusinessRoute>} />
             <Route path={ROUTES.volumeQueue} element={<BusinessRoute permission="payments.confirm-volume" apiReady label="Chờ xác nhận sản lượng"><VolumeQueuePage /></BusinessRoute>} />
             <Route path="/san-luong/cho-xac-nhan/:code" element={<BusinessRoute permission="payments.confirm-volume" apiReady label="Xác nhận sản lượng"><VolumeReviewPage /></BusinessRoute>} />
             <Route path={ROUTES.outputUnlocks} element={<BusinessRoute permission="outputs.view" apiReady label="Đề nghị mở khóa"><OutputUnlockRequestsPage /></BusinessRoute>} />
