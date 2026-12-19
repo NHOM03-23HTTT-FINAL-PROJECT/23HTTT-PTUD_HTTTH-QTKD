@@ -8,6 +8,7 @@ type TimelineStep = {
   state: 'waiting' | 'pending-accept' | 'reviewing' | 'unassigned' | 'done' | 'stopped' | 'skipped';
   badge: { label: string; tone?: BadgeTone };
   meta?: string;
+  role?: string;
   time?: { value: string; label: string };
   comment?: string;
 };
@@ -25,6 +26,7 @@ export function ApprovalTimeline({ steps, compact }: { steps: TimelineStep[]; co
           <div className="contract-steps__body">
             <div className="contract-steps__head"><strong>{step.label}</strong><StatusBadge {...step.badge} /></div>
             {step.meta && <span className="contract-steps__meta">{step.meta}</span>}
+            {step.role && <span className="contract-steps__meta">{step.role}</span>}
             {step.time && <time className="contract-steps__meta" dateTime={step.time.value}>{step.time.label}</time>}
             {step.comment && <p className="contract-steps__comment">{step.comment}</p>}
           </div>

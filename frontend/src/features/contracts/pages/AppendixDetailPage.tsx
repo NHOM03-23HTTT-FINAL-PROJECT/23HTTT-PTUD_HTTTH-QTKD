@@ -145,7 +145,7 @@ export function AppendixDetailPage() {
           {appendix.adjustmentTypes.includes('other') && <Adjustment title={appendix.otherName || 'Điều chỉnh khác'} before={appendix.otherBefore} after={appendix.otherAfter} />}
         </ContractSection>
       </div>
-      <ContractSidebar records={{ code: appendix.parent.code, contractId: appendix.parent.id, appendixPrice: { code, canAdd: editable } }} progress={<ContractApprovalProgress rounds={appendix.rounds} />}>
+      <ContractSidebar records={{ code: appendix.parent.code, contractId: appendix.parent.id, showAppendices: true, appendixPrice: { code, canAdd: editable } }} progress={<ContractApprovalProgress rounds={appendix.rounds} />}>
         <ContractManagementCard fields={[
           ['Mã phụ lục', appendix.code],
           ['Loại hồ sơ', 'Phụ lục'],

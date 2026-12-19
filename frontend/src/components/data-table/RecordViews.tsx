@@ -17,21 +17,36 @@ export function StatisticTabs<Key extends string>({ label, selected, items, onSe
   </div>;
 }
 
-export function QuickPreview({ title, name, code, to, fields, onClose }: {
+type PreviewField = readonly [string, ReactNode];
+
+export function QuickPreview({ title, name, code, to, fields = [], sections, badge, meta, onClose }: {
   title: string;
   name: string;
   code: string;
   to: string;
-  fields: readonly (readonly [string, ReactNode])[];
+  fields?: readonly PreviewField[];
+  /** Grouped fields; a field marked `wide` spans both columns. */
+  sections?: readonly { title: string; fields: readonly (PreviewField | readonly [string, ReactNode, 'wide'])[] }[];
+  badge?: ReactNode;
+  meta?: ReactNode;
   onClose: () => void;
 }) {
   return <aside className="record-preview" aria-label={title}>
     <header><h2>{title}</h2><Button variant="ghost" className="btn--icon" title="Đóng xem nhanh" aria-label="Đóng xem nhanh" onClick={onClose}><Icon name="x" size={16} /></Button></header>
     <div aria-live="polite">
-      <h3>{name}</h3><p className="record-preview__code">{code}</p>
-      <dl>{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
+      <div className="record-preview__hero">
+        <h3>{name}</h3>
+        <p className="record-preview__code">{code}{meta && <span>{meta}</span>}</p>
+        {badge}
+      </div>
+      {fields.length > 0 && <dl>{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}</dl>}
+      {sections?.map(section => <section key={section.title} className="record-preview__section">
+        <h4>{section.title}</h4>
+        <dl className="record-preview__grid">{section.fields.map(([label, value, wide]) =>
+          <div key={label} className={wide ? 'record-preview__wide' : undefined}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
+      </section>)}
     </div>
-    <ButtonLink to={to} variant="secondary">Chi tiết</ButtonLink>
+    <ButtonLink to={to} variant="secondary" className="record-preview__action">Chi tiết</ButtonLink>
   </aside>;
 }
 

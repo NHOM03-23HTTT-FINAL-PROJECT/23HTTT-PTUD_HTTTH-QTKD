@@ -158,7 +158,7 @@ export function ContractDetailPage() {
   };
   const canCancelSigned = mayCreateRelated && contract.status === 'signed' && contract.effectiveFrom > todayIso();
   const canTerminate = mayCreateRelated && contract.status === 'active';
-  const hasLifecycleActions = canCancelSigned || canTerminate || renewal?.canPropose || renewal?.canRecordNonRenewal;
+  const hasLifecycleActions = relatedRecords.canAddAppendix || canCancelSigned || canTerminate || renewal?.canPropose || renewal?.canRecordNonRenewal;
   const suspendedItems = contract.services.filter((item) => item.requiresArea && item.areaCode && item.areaActive === false);
 
   function apply(next: Contract | null, nextNotice: PageNotice | null) {
@@ -361,6 +361,7 @@ export function ContractDetailPage() {
                       menu.querySelector('summary')?.focus();
                     }
                   }}>
+                    {relatedRecords.canAddAppendix && <Link to={ROUTES.appendixCreate(code)}>Tạo phụ lục</Link>}
                     {renewal?.canPropose && <Link to={ROUTES.renewalCreate(code)}>Đề xuất gia hạn</Link>}
                     {renewal?.canRecordNonRenewal && <button type="button" onClick={() => {
                       setNotice(null);
