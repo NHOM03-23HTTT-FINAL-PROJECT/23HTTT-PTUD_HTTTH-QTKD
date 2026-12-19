@@ -107,6 +107,9 @@ export const ROUTES = {
 /** Tham số giữ đường dẫn người dùng định mở trước khi bị chuyển sang trang đăng nhập (A3). */
 export const REDIRECT_PARAM = 'redirect';
 
+const CONTRACT_EXIT_CODE = /^(?:HS-[a-f0-9]{32}|(?:HN|CD)-\d{4}-\d{6})$/i;
+export const isContractExitCode = (code: string) => CONTRACT_EXIT_CODE.test(code);
+
 /** Loại hồ sơ mở được bằng đường dẫn trực tiếp (ví dụ link trong email thông báo). */
 const RECORD_ROUTES = [
   { prefix: '/hop-dong/', name: 'Hợp đồng', pattern: /^HD-(?:\d{4}-)?\d{3,}$/ },

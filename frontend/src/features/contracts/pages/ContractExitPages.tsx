@@ -20,7 +20,7 @@ import { formatDate, todayIso } from '@/utils/format';
 import { contractExitApi, type ExitAction, type ExitBasis, type ExitCase, type ExitDraft, type ExitKind, type ExitOptions, type ExitStage, type ExitTask } from '../api/contractExitApi';
 import { ApiError } from '../api/contractHttp';
 import { ContractApprovalPanel } from '../components/ContractApprovalPanel';
-import { ContractSection, Summary } from '../components/ContractFormParts';
+import { ContractSection, ContractStepGroup, Summary } from '../components/ContractFormParts';
 import { documentBadge, documentErrorMessage } from '../utils/documentPresentation';
 import { ConfirmedResults, ExitResultFields, checkResult, initialResult, type ExitResult } from './ExitResultFields';
 import { ExitContextPanel, ReviewGuide } from './ExitContextPanel';
@@ -216,7 +216,7 @@ export function ContractExitQueue({ legal = false, onCount }: { legal?: boolean;
 }
 
 function ParentSummary({ record }: { record: ExitOptions }) {
-  return <ContractSection title="1. Hợp đồng gốc"><dl className="contract-summary">
+  return <ContractSection step={1} title="Hợp đồng gốc"><dl className="contract-summary">
     <Summary label="Mã hợp đồng" value={record.code} />
     <Summary label="Tên hợp đồng" value={record.title} />
     <Summary label="Khách hàng" value={record.customerName} />
@@ -247,10 +247,10 @@ function Notice({ draft, required }: { draft: ExitDraft; required?: number | nul
 type DraftErrors = Partial<Record<'title' | 'requestingParty' | 'requestedOn' | 'effectiveOn' | 'reason', string>>;
 type DraftScope = { signedOn?: string | null; startDate: string; endDate: string };
 
-function DraftFields({ draft, onChange, busy, required, errors = {} }: { draft: ExitDraft; onChange: (draft: ExitDraft) => void; busy: boolean; required?: number | null; errors?: DraftErrors }) {
+function DraftFields({ draft, onChange, busy, required, errors = {}, step = 2 }: { step?: number; draft: ExitDraft; onChange: (draft: ExitDraft) => void; busy: boolean; required?: number | null; errors?: DraftErrors }) {
   const change = (field: keyof ExitDraft, value: string) => onChange({ ...draft, [field]: value });
   const cancellation = draft.kind === 'cancellation';
-  return <ContractSection title="2. Thông tin đề nghị">
+  return <ContractSection step={step} title="Thông tin đề nghị">
     <div className="contract-grid">
       <div className="contract-span-2"><InputField label="Tên hồ sơ" required maxLength={500} value={draft.title} disabled={busy} error={errors.title}
         onChange={event => change('title', event.target.value)} /></div>
@@ -343,10 +343,10 @@ function CreateExit({ code, kind }: { code: string; kind: ExitKind }) {
     {options && draft && showErrors && <InvalidNotice count={Object.keys(draftErrors(draft, options)).length} />}
     {options && draft ? <form onSubmit={save} noValidate>
       <div className="contract-layout contract-layout--exit">
-        <div className="contract-card contract-form contract-exit-main"><ParentSummary record={options} />
+        <ContractStepGroup className="contract-card contract-form contract-exit-main"><ParentSummary record={options} />
           {options.existing ? <Alert tone="warning" title="Hợp đồng đã có hồ sơ đang xử lý"><Link to={exitDetail(options.existing.code)}>{options.existing.code}</Link></Alert>
             : <DraftFields draft={draft} onChange={setDraft} busy={busy} required={options.noticeRequiredDays} errors={showErrors ? draftErrors(draft, options) : undefined} />}
-        </div>
+        </ContractStepGroup>
         <ContractSidebar records={{ code }}>
           <section className="side-card contract-exit-flow">
             <h2 className="side-card__title">Quy trình xử lý</h2>
@@ -512,7 +512,8 @@ function StagePanel({ record, task, reload, save, onRecordUpdated }: {
     {assignable && <div className="contract-grid">
       <SelectField label="Người xử lý" required placeholder="Chọn người xử lý" options={candidates.map(item => ({ value: item.id, label: item.name }))} value={assignee}
         onChange={setAssignee} disabled={working} error={shown === 'assign' && !assignee ? 'Chọn người xử lý.' : undefined} />
-      <div className="page-header__actions"><Button disabled={working} onClick={() => void act('assign')}>Phân công</Button></div>
+      <div className="page-header__actions"><Button disabled={working || !candidates.length} onClick={() => void act('assign')}>Phân công</Button></div>
+      {!candidates.length && <p className="field__hint contract-span-2">Chưa có nhân viên nhận được việc. Nhân viên cần đăng nhập và đổi mật khẩu lần đầu trước khi được phân công.</p>}
     </div>}
     {editing && <ExitResultFields record={currentRecord} stage={task.stage} result={result} onChange={setResult} basis={basis}
       disabled={!editing || working} errors={fieldErrors} onUploadDebtProof={async file => {
@@ -685,8 +686,8 @@ function ExitDetail({ code }: { code: string }) {
     <Failure error={error} />
     {reviewNotice}
     <div className="contract-layout contract-layout--exit">
-      <div className="contract-card contract-form">
-        <ContractSection title="Thông tin hồ sơ"><dl className="contract-summary">
+      <ContractStepGroup className="contract-card contract-form">
+        <ContractSection step={1} title="Thông tin hồ sơ"><dl className="contract-summary">
           <Summary label="Mã hồ sơ" value={record.code} />
           <Summary label="Hợp đồng gốc" value={`${record.contractCode} · ${record.contractTitle}`} />
           <Summary label="Khách hàng" value={record.customerName} />
@@ -718,7 +719,7 @@ function ExitDetail({ code }: { code: string }) {
         {owner && doc?.status === 'approved' && <Alert tone="success" title="Giám đốc đã phê duyệt">Bấm “Gửi ký” để tạo phiên ký {DOCUMENT_NAME[record.kind].toLowerCase()} với khách hàng.</Alert>}
         {(record.negotiations?.length ?? 0) > 0 && <><hr className="contract-divider" /><Negotiations record={record} owner={owner} working={working} pendingChanges={changeSinceSave} save={save} /></>}
         {task && <><hr className="contract-divider" /><StagePanel key={`${record.code}:${task.stage}:${reload}`} record={record} task={task} reload={reload} save={save} onRecordUpdated={setRecord} /></>}
-      </div>
+      </ContractStepGroup>
       <ContractSidebar records={{ code: record.contractCode }}>
         {reviewCard}
         <section className="side-card"><h2 className="side-card__title">Tiến độ xác nhận</h2>

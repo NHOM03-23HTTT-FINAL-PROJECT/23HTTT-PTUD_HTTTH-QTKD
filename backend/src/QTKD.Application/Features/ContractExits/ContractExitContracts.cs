@@ -31,8 +31,15 @@ public interface IContractExitContext
 public interface IContractExitRepository
 {
     Task<T> Transaction<T>(Func<Task<T>> action, CancellationToken ct);
+    Task<string> NextCode(string prefix, CancellationToken ct);
     Task<ContractExitParent> Parent(string code, bool locked, CancellationToken ct);
     Task<ContractExitParent> Parent(Guid id, bool locked, CancellationToken ct);
+    async Task<IReadOnlyDictionary<Guid, (string Code, string Title, string CustomerName)>> ParentNames(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, (string, string, string)>();
+        foreach (var id in ids) { var p = await Parent(id, false, ct); result[id] = (p.Code, p.Title, p.CustomerName); }
+        return result;
+    }
     Task<ContractExitCase> Find(string code, bool locked, CancellationToken ct);
     Task<ContractExitCase?> Open(Guid contractId, CancellationToken ct);
     Task<IReadOnlyList<ContractExitCase>> List(Actor actor, CancellationToken ct);

@@ -23,6 +23,9 @@ public sealed class ContractExitService(IContractExitRepository repository, ICon
         "LegalStaff" => "legal", "OperationsStaff" => "operations", "Accountant" => "accounting", _ => null
     };
 
+    /// <summary>The stage the actor may work on once assigned; managers may take their own stage.</summary>
+    public static string? WorkStage(Actor actor) => StaffStage(actor) ?? ManagedStage(actor);
+
     public async Task<object> Options(Actor actor, string parentCode, CancellationToken ct)
     {
         var parent = await repository.Parent(parentCode, false, ct);
@@ -45,11 +48,15 @@ public sealed class ContractExitService(IContractExitRepository repository, ICon
 
     public async Task<IReadOnlyList<object>> List(Actor actor, CancellationToken ct)
     {
-        var rows = await repository.List(actor, ct);
-        var result = new List<object>();
-        foreach (var row in rows)
-            if (CanView(actor, row)) result.Add(await Read(actor, row, ct));
-        return result;
+        var rows = (await repository.List(actor, ct)).Where(row => CanView(actor, row)).ToList();
+        var parents = await repository.ParentNames(rows.Select(row => row.ContractId).Distinct().ToList(), ct);
+        return rows.Select(row => (object)new
+        {
+            row.Code, contractCode = parents[row.ContractId].Code, contractTitle = parents[row.ContractId].Title,
+            customerName = parents[row.ContractId].CustomerName, row.Kind, row.Title, row.RequestingParty, row.RequestedOn,
+            row.EffectiveOn, row.Status, row.Version, row.OwnerId,
+            tasks = row.Tasks.OrderBy(t => Array.IndexOf(Stages, t.Stage)).Select(t => new { t.Stage, t.Status, t.AssigneeId, t.ConfirmedAt })
+        }).ToList();
     }
 
     public Task<object> Create(Actor actor, ContractExitInput input, CancellationToken ct) =>
@@ -64,11 +71,13 @@ public sealed class ContractExitService(IContractExitRepository repository, ICon
             var id = Guid.NewGuid();
             var request = new ContractExitCase
             {
-                Id = id, Code = $"HS-{id:N}", ContractId = parent.Id, OwnerId = actor.Id,
+                Id = id, ContractId = parent.Id, OwnerId = actor.Id,
                 Kind = input.Kind
             };
             SetInput(request, input);
             Validate(parent, request);
+            var prefix = request.Kind == "cancellation" ? "HN" : "CD";
+            request.Code = await repository.NextCode($"{prefix}-{Now.AddHours(7).Year:D4}-", ct);
             repository.Add(request);
             repository.Audit(request, actor, "CONTRACT_EXIT_CREATED");
             await repository.Save(ct);
@@ -129,7 +138,7 @@ public sealed class ContractExitService(IContractExitRepository repository, ICon
     {
         var request = await repository.Find(code, false, ct);
         var task = FindTask(request, stage);
-        if (task.AssigneeId != actor.Id || StaffStage(actor) != stage) throw new BusinessException("FORBIDDEN", 403);
+        if (task.AssigneeId != actor.Id || WorkStage(actor) != stage) throw new BusinessException("FORBIDDEN", 403);
         await RequirePrerequisites(request, stage, ct);
         return await basis.GetAsync(request, stage, ct);
     }
@@ -156,7 +165,7 @@ public sealed class ContractExitService(IContractExitRepository repository, ICon
                 repository.Notify(request, recipient, $"Bạn được phân công xử lý hồ sơ {request.Code}.");
                 return;
             }
-            if (task.AssigneeId != actor.Id || StaffStage(actor) != stage) throw new BusinessException("FORBIDDEN", 403);
+            if (task.AssigneeId != actor.Id || WorkStage(actor) != stage) throw new BusinessException("FORBIDDEN", 403);
             if (task.Status != "in-progress" || input.Action is not ("save" or "confirm" or "supplement" or "negotiate" or "reopen"))
                 throw new BusinessException("CONTRACT_EXIT_TASK_STATUS");
             var note = input.Note?.Trim();
@@ -294,7 +303,7 @@ public sealed class ContractExitService(IContractExitRepository repository, ICon
             {
                 var ownerMayUpload = request.OwnerId == actor.Id && (request.Status == "draft" || request.DocumentId is not null ||
                     request.Tasks.Any(t => t.Status is "revision-requested" or "negotiating"));
-                var reviewerMayUpload = request.Tasks.Any(t => t.AssigneeId == actor.Id && t.Stage == StaffStage(actor) && t.Status == "in-progress");
+                var reviewerMayUpload = request.Tasks.Any(t => t.AssigneeId == actor.Id && t.Stage == WorkStage(actor) && t.Status == "in-progress");
                 if (!ownerMayUpload && !reviewerMayUpload) throw new BusinessException("FORBIDDEN", 403);
                 request.Files.Add(new() { Id = Guid.NewGuid(), CaseId = request.Id, Name = staged.Name,
                     Size = staged.Size, StorageKey = staged.StorageKey, UploadedBy = actor.Id });
