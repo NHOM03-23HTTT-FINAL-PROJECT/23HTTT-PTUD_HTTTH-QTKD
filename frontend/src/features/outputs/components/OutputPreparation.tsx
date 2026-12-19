@@ -40,11 +40,10 @@ export function OutputPreparation() {
 
   return <div className="out-page out-preparation">
     <OutputHeader title="Chuẩn bị khóa kỳ" trail="Chuẩn bị khóa kỳ"
-      subtitle="Đối chiếu sản lượng và kiểm tra điều kiện trình theo từng hợp đồng."
       actions={<>
-        <Button variant="ghost" onClick={query.retry} disabled={query.pending}><Icon name="refresh" size={16} /> Làm mới</Button>
-        {canSubmit && <Button onClick={() => setLockDialog({ open: true })}>Yêu cầu khóa kỳ</Button>}
+        <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" onClick={query.retry} disabled={query.pending}><Icon name="refresh" size={16} /></Button>
         <ButtonLink to={ROUTES.outputs} variant="secondary">Về danh sách</ButtonLink>
+        {canSubmit && <Button onClick={() => setLockDialog({ open: true })}>Yêu cầu khóa kỳ</Button>}
       </>} />
     {notice && <Notice tone="success">{notice}</Notice>}
     <RequestState {...query} />
@@ -54,8 +53,7 @@ export function OutputPreparation() {
           setNotice('');
           setParams(preparationParams(next, 1), { replace: true });
         }} />
-      <Panel title={<span className="out-result-heading">{result.totalContracts} hợp đồng
-        <StatusBadge tone="info" label={`${result.total} kỳ sản lượng`} /></span>}>
+      <Panel title={`${result.totalContracts} hợp đồng · ${result.total} kỳ sản lượng`}>
         {!result.contracts.length ? <p>Chưa có kỳ sản lượng trong phạm vi được cấp.</p>
           : !result.total ? <div className="out-empty">
             <strong>Không có kỳ sản lượng phù hợp với bộ lọc.</strong>

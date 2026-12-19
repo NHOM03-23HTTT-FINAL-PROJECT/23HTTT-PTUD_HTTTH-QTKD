@@ -1,4 +1,5 @@
-import { CheckboxFilter, ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
+import { DateInput } from '@/components/form/DateInput';
+import { CheckboxFilter, FilterDisclosure, ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
 import { groupRecords } from '@/components/data-table/RecordViews';
 import { LIST_PAGE_SIZE, Pagination } from '@/components/data-table/Pagination';
 import { useEffect, useState } from 'react';
@@ -6,7 +7,6 @@ import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { Icon } from '@/components/icon/Icon';
-import { StatusBadge } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
 import { outputsApi } from '../api/outputsApi';
 import { Notice, OutputHeader, Panel, RequestState } from '../components/OutputLayout';
@@ -86,14 +86,15 @@ export function OutputListPage() {
   const first = shown?.items[0];
   const locked = shown && first?.lockedRevision && shown.total === shown.items.length && shown.items.every(x => x.periodStatus === 'Locked' && x.periodId === first.periodId);
   return <div className="out-page out-page--lookup">
-    <OutputHeader title={accountant ? 'Sản lượng đã khóa' : 'Tra cứu sản lượng'}
+    <OutputHeader title={accountant ? 'Sản lượng đã khóa' : 'Tra cứu sản lượng'} trail={accountant ? undefined : null}
       actions={<>{canCreate && <><ButtonLink to={ROUTES.outputSources} variant="secondary">Tiếp nhận dữ liệu khu vực</ButtonLink>
         <ButtonLink to={ROUTES.outputCreate}>Ghi nhận sản lượng</ButtonLink></>}
         <Button variant="ghost" className="btn--icon" aria-label="Làm mới" title="Làm mới" disabled={data.pending} onClick={data.retry}><Icon name="refresh" size={16} /></Button>
       </>} />
       <RequestState error={options.error} retry={options.retry} />
       <ListFilters disabled={!validDates || options.pending || !!options.error} onSearch={event => { event.preventDefault(); if (validDates && options.result && !options.pending) apply({ ...draft, code: draft.code.trim() }); }} search={
-        <input className="price-input" type="search" aria-label="Mã sản lượng" placeholder="Tìm mã sản lượng" value={draft.code} maxLength={40} onChange={event => change("code", event.target.value)} />
+        <label className="out-search"><Icon name="search" size={16} />
+          <input type="search" aria-label="Mã sản lượng" placeholder="Tìm mã sản lượng" value={draft.code} maxLength={40} onChange={event => change("code", event.target.value)} /></label>
       }>
           <CheckboxFilter label="Khách hàng" options={(choices?.customers ?? []).map(item => ({ value: item.id, label: item.label }))} value={draft.customerId.split(",").filter(Boolean)} onChange={ids => change("customerId", ids.join(","))} />
           <CheckboxFilter label="Hợp đồng" options={contracts.map(item => ({ value: item.id, label: item.code }))} value={draft.contractId.split(",").filter(Boolean)} onChange={ids => change("contractId", ids.join(","))} />
@@ -101,18 +102,20 @@ export function OutputListPage() {
           <CheckboxFilter label="Khu vực" options={(choices?.areas ?? []).map(item => ({ value: item.id, label: item.label }))} value={draft.areaId.split(",").filter(Boolean)} onChange={ids => change("areaId", ids.join(","))} />
           {!accountant && <CheckboxFilter label="Khóa kỳ" options={(choices?.statuses ?? []).map(value => ({ value, label: value === "Locked" ? "Đã khóa" : "Chưa khóa" }))}
             value={draft.status.split(",").filter(Boolean)} onChange={values => change("status", values.join(","))} />}
-        <label className="out-date-filter">Từ ngày<input type="date" min="1900-01-01" max={draft.to || "9998-12-31"} value={draft.from} onChange={event => change("from", event.target.value)} /></label>
-        <label className="out-date-filter">Đến ngày<input type="date" min={draft.from || "1900-01-01"} max="9998-12-31" value={draft.to} onChange={event => change("to", event.target.value)} /></label>
+        <FilterDisclosure summary={draft.from || draft.to ? `Thời gian (${[draft.from, draft.to].filter(Boolean).length})` : 'Thời gian'}><div className="out-date-filters" tabIndex={-1}>
+          <label className="out-date-filter">Từ ngày<DateInput type="date" min="1900-01-01" max={draft.to || "9998-12-31"} value={draft.from} onChange={event => change("from", event.target.value)} /></label>
+          <label className="out-date-filter">Đến ngày<DateInput type="date" min={draft.from || "1900-01-01"} max="9998-12-31" value={draft.to} onChange={event => change("to", event.target.value)} /></label>
+        </div></FilterDisclosure>
         {accountant && <SingleChoiceFilter label="Nhóm theo" value={groupBy} onChange={setGroupBy} options={[
           { value: 'none', label: 'Dạng bảng' }, { value: 'contract', label: 'Nhóm theo hợp đồng' },
           { value: 'customer', label: 'Nhóm theo khách hàng' }, { value: 'period', label: 'Nhóm theo kỳ' },
         ]} />}
-        <Button variant="secondary" onClick={() => apply({ ...EMPTY_FILTERS })}>Xóa bộ lọc</Button>
+        <Button variant="ghost" onClick={() => apply({ ...EMPTY_FILTERS })}>Xóa bộ lọc</Button>
       </ListFilters>
     {!validDates && <Notice tone="danger">Từ ngày phải nhỏ hơn hoặc bằng Đến ngày.</Notice>}
     {(notice || changed) && <Notice>{notice || 'Bạn đã thay đổi bộ lọc. Bấm Tìm kiếm để áp dụng.'}</Notice>}
     <RequestState {...data} />
-    {!data.pending && !data.error && shown && <Panel title={accountant ? `${shown.total} bản ghi` : <span className="out-result-heading">Kết quả tra cứu <StatusBadge label={`${shown.total} bản ghi`} tone="info" /></span>}>
+    {!data.pending && !data.error && shown && <Panel title={`${shown.total} bản ghi`}>
       {chips.length > 0 && <div className="out-chips"><span>Đang áp dụng:</span>{chips.map(chip => <span className="out-chip" key={chip.fields.join('-')}>
         {chip.label}<button type="button" aria-label={`Bỏ điều kiện ${chip.label}`} onClick={() => {
           const next = { ...applied }; chip.fields.forEach(field => { next[field] = ''; });

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { DateInput } from '@/components/form/DateInput';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
 import { Dialog } from '@/components/feedback/Dialog';
@@ -315,7 +316,7 @@ export function RequestLockDialog({ open, initialContractId = '', initialBilling
             )}
             <label className="out-dialog-field">
               Kỳ ghi nhận *
-              <input
+              <DateInput
                 type="month"
                 disabled={busy}
                 value={billingPeriod}

@@ -1,4 +1,5 @@
 import { PAYMENT_STATUS } from '../utils/paymentFormat';
+import { DateInput } from '@/components/form/DateInput';
 import { CheckboxFilter, ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
 import { groupRecords, QuickPreview, StatisticTabs } from '@/components/data-table/RecordViews';
 import { useState, type FormEvent } from 'react';
@@ -96,7 +97,7 @@ export function PaymentListPage({ embedded = false }: { embedded?: boolean }) {
             onChange={(event) => setDraft(event.target.value)} />
         </label>
       }>
-        <label className="finance-period-filter">Kỳ tính phí <input type="month" aria-label="Kỳ tính phí" value={period}
+        <label className="finance-period-filter">Kỳ tính phí <DateInput type="month" aria-label="Kỳ tính phí" value={period}
           onChange={event => update({ period: event.target.value })} /></label>
         <CheckboxFilter label="Trạng thái" value={statuses} options={Object.entries(PAYMENT_STATUS).map(([value, status]) => ({ value, label: status.label }))}
           onChange={values => {

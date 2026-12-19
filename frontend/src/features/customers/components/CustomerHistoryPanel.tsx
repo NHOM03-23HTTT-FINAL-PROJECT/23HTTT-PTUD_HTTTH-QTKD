@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DateInput } from '@/components/form/DateInput';
 import { Alert } from '@/components/feedback/Alert';
 import { Button } from '@/components/button/Button';
 import { Pagination } from '@/components/data-table/Pagination';
@@ -62,8 +63,8 @@ export function CustomerHistoryPanel({ code, catalogs }: { code: string; catalog
   return (
     <>
       <div className="customer-tab-toolbar history-filter" role="group" aria-label="Lọc lịch sử">
-        <label>Từ ngày<input className="price-input" type="date" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} /></label>
-        <label>Đến ngày<input className="price-input" type="date" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} /></label>
+        <label>Từ ngày<DateInput className="price-input" type="date" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} /></label>
+        <label>Đến ngày<DateInput className="price-input" type="date" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} /></label>
         <label>Người thực hiện
           <select className="price-input" value={filter.actorId} onChange={(e) => update({ actorId: e.target.value })}>
             <option value="">Tất cả</option>

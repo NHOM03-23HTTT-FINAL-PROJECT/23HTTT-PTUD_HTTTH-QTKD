@@ -67,7 +67,7 @@ function PeriodWorkspace({ initial, reload }: { initial: PeriodDetail; reload: (
     {period.status === 'Adjusting' && <Notice tone="warning">
       Kỳ đang điều chỉnh. Số liệu đang xử lý chưa chốt để thanh toán. {period.lockedRevision != null && `Bản đã chốt gần nhất là v${period.lockedRevision}.`}
     </Notice>}
-    <Panel title="Khách hàng, hợp đồng và kỳ"><Facts values={[
+    <Panel title="Khách hàng, hợp đồng và kỳ"><Facts wide values={[
       ['Khách hàng', period.customer], ['Hợp đồng', period.contractCode], ['Kỳ ghi nhận', formatPeriod(period.billingPeriod)],
       ['Tình trạng kỳ', <PeriodBadge status={period.status} />],
       ...(period.status === 'Locked' ? [

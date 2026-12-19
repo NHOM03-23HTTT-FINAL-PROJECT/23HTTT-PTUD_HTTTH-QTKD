@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { DateInput } from '@/components/form/DateInput';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button, ButtonLink } from '@/components/button/Button';
 import type { Column } from '@/components/data-table/DataTable';
@@ -119,8 +120,8 @@ export function PriceLookupPage() {
           <label>Trạng thái<select name="status" defaultValue={params.get('status') ?? ''}>
             <option value="">Tất cả</option>{statuses.map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}
           </select></label>
-          <label>Từ ngày<input name="from" type="date" defaultValue={params.get('from') ?? ''} /></label>
-          <label>Đến ngày<input name="to" type="date" defaultValue={params.get('to') ?? ''} /></label>
+          <label>Từ ngày<DateInput name="from" type="date" defaultValue={params.get('from') ?? ''} /></label>
+          <label>Đến ngày<DateInput name="to" type="date" defaultValue={params.get('to') ?? ''} /></label>
         </div>
         {options.error && <RequestState {...options} />}
         {validation && <Alert tone="warning" title="Kiểm tra điều kiện tra cứu">{validation}</Alert>}

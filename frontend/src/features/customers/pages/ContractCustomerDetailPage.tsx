@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { DateInput } from '@/components/form/DateInput';
 import { Button } from '@/components/button/Button';
 import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
@@ -134,8 +135,8 @@ export function ContractCustomerDetailPage() {
               {Object.entries(CONTRACT_STATUS_BADGE).map(([key, b]) => <option key={key} value={serverStatus(key)}>{b.label}</option>)}
             </select>
           </label>
-          <label>Hiệu lực từ<input className="price-input" type="date" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} /></label>
-          <label>Đến<input className="price-input" type="date" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} /></label>
+          <label>Hiệu lực từ<DateInput className="price-input" type="date" value={draft.from} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} /></label>
+          <label>Đến<DateInput className="price-input" type="date" value={draft.to} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} /></label>
           <div className="history-filter__actions">
             <Button variant="secondary" disabled={rangeInvalid} onClick={() => { setOpen({}); setQuery(draft); }}>Áp dụng</Button>
             {filtered && <Button variant="ghost" onClick={() => { setOpen({}); setDraft(EMPTY_QUERY); setQuery(EMPTY_QUERY); }}>Xóa lọc</Button>}

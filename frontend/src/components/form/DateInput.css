@@ -1,0 +1,60 @@
+.date-input { position: relative; display: inline-grid; align-items: center; min-width: 0; }
+.date-input > .date-input__text.date-input__text.date-input__text { padding-right: 32px; }
+.field__box > .date-input { flex: 1; height: 100%; }
+.date-input__toggle {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.field__box > .date-input > .date-input__toggle { right: -6px; }
+.date-input__toggle:hover:not(:disabled) { background: var(--bg-subtle); }
+.date-input__toggle:disabled { opacity: 0.5; cursor: not-allowed; }
+.date-popup :is(button, select):focus-visible,
+.date-input__toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.date-popup {
+  position: fixed;
+  z-index: 130;
+  width: 264px;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  text-align: start;
+  white-space: normal;
+  cursor: default;
+}
+.date-popup button { border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+.date-popup button:hover:not(:disabled) { background: var(--bg-subtle); }
+.date-popup button:disabled { opacity: 0.35; cursor: not-allowed; }
+.date-popup__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.date-popup__head :is(strong, .date-popup__title) { padding: 4px 8px; font-size: 14px; font-weight: 600; }
+.date-popup__nav { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
+.date-popup__nav--previous .icon { transform: rotate(90deg); }
+.date-popup__nav--next .icon { transform: rotate(-90deg); }
+.date-popup__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.date-popup__grid--months { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.date-popup__weekday { padding: 4px 0; font-size: 12px; color: var(--text-secondary); text-align: center; }
+.date-popup__cell { height: 30px; padding: 0; }
+.date-popup__grid--months .date-popup__cell { height: 36px; }
+.date-popup .date-popup__cell--outside { color: var(--text-muted); opacity: 0.7; }
+.date-popup .date-popup__cell--today { font-weight: 600; color: var(--ocean-accent); box-shadow: inset 0 0 0 1px var(--border-default); }
+.date-popup .date-popup__cell--selected,
+.date-popup .date-popup__cell--selected:hover:not(:disabled) { background: var(--accent-strong); color: var(--text-on-color); box-shadow: none; }
+.date-popup__time { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--text-secondary); }
+.date-popup__time select { height: 30px; padding: 0 6px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--bg-surface); color: var(--text-primary); }
+.date-popup__foot { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-default); }
+.date-popup__foot button { padding: 4px 8px; color: var(--ocean-accent); font-weight: 500; }
