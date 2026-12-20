@@ -1,3 +1,4 @@
+using QTKD.Application.Common;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -399,10 +400,13 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
     private static string Artifact(SigningDocument document, SigningSessionRecord session, string customerCanvas, DateTime now)
     {
         static string E(string? value) => WebUtility.HtmlEncode(value ?? "");
-        static string Signature(string? canvas, string name, DateTime? at) =>
-            $"<div><img alt=\"Chữ ký {E(name)}\" src=\"{E(canvas)}\"><br><small>{at:O}</small></div>";
+        static string Signature(string? canvas, string name, DateTime? at, bool seal = false) =>
+            (seal ? "<div style=\"position:relative\">" : "<div>") +
+            $"<img alt=\"Chữ ký {E(name)}\" src=\"{E(canvas)}\"><br><small>{at:O}</small>" +
+            (seal ? $"<img alt=\"Dấu công ty\" src=\"{CompanySeal.DataUri}\" style=\"position:absolute;left:50%;top:50%;width:160px;height:160px;max-width:none;max-height:none;margin:-95px 0 0 -130px;opacity:.85;pointer-events:none\">" : "") +
+            "</div>";
         var body = SigningDocumentHtml.Render(session.Evidence.Snapshot,
-            Signature(session.Evidence.CompanyCanvas, session.Summary.CompanySignerName, session.Summary.CompanySignedAt),
+            Signature(session.Evidence.CompanyCanvas, session.Summary.CompanySignerName, session.Summary.CompanySignedAt, seal: true),
             Signature(customerCanvas, session.Summary.CustomerSignerName, now));
         return $"<!doctype html><html lang=\"vi\"><meta charset=\"utf-8\"><title>{E(document.Code)} – Bằng chứng ký mô phỏng</title>" +
             $"<style>body{{margin:0;padding:24px;background:#eef2f7}}.evidence{{max-width:880px;margin:0 auto 16px;font:14px/1.5 system-ui,sans-serif;color:#475569}}.doc{{max-width:880px;margin:0 auto}}{SigningDocumentHtml.Styles}</style>" +

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using QTKD.Application.Common;
 using QTKD.Application.Common.Interfaces;
 using QTKD.Domain.Contracts;
 using QuestPDF.Fluent;
@@ -70,7 +71,18 @@ public sealed class PaymentPdfRenderer : IPaymentPdfRenderer
                             {
                                 images.Spacing(20);
                                 foreach (var signature in signatures)
-                                    images.RelativeItem().Height(80).AlignLeft().Image(signature.Image).FitArea();
+                                {
+                                    if (!signature.Label.StartsWith("Đại diện công ty", StringComparison.Ordinal))
+                                    {
+                                        images.RelativeItem().Height(80).AlignLeft().Image(signature.Image).FitArea();
+                                        continue;
+                                    }
+                                    images.RelativeItem().Height(120).Layers(layers =>
+                                    {
+                                        layers.PrimaryLayer().AlignMiddle().AlignLeft().Height(80).Image(signature.Image).FitArea();
+                                        layers.Layer().AlignLeft().PaddingLeft(50).Width(120).Height(120).Image(CompanySeal.Png).FitArea();
+                                    });
+                                }
                             });
                         });
                     }
