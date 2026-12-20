@@ -10,7 +10,7 @@ Nhân viên Kinh doanh được giao quản lý thông tin liên hệ của khá
 
 ## Kích hoạt
 
-Khách hàng thông báo một người đã thôi phụ trách và nhân viên chọn “Xóa” tại người liên hệ đó.
+Khách hàng thông báo một người đã thôi phụ trách và nhân viên chọn “Loại” trong menu thao tác tại người liên hệ đó.
 
 ## Tiền điều kiện
 
@@ -22,11 +22,11 @@ Khi lưu thành công, người được xóa rời khỏi danh sách liên hệ
 
 ## Dòng cơ bản
 
-Nhân viên mở danh sách liên hệ của khách hàng và chọn người cần xóa. Hệ thống kiểm tra quyền quản lý người liên hệ và hiển thị nút “Xóa” khi nhân viên có quyền. Nhân viên chọn “Xóa”. Hệ thống mở hộp thoại xác nhận, hiển thị tên hoặc mã khách hàng, họ tên, vai trò và tình trạng liên hệ chính của người được chọn. Hộp thoại có ô nhập lý do và hai nút “Xác nhận”, “Hủy”. Nhân viên đối chiếu thông tin và nhập lý do xóa. Nhân viên chọn “Xác nhận”. Hệ thống kiểm tra lại quyền, lý do và tình trạng hiện hành của người liên hệ trong hồ sơ. Hệ thống đưa người được chọn ra khỏi danh sách hiện hành, bỏ đánh dấu liên hệ chính nếu có và ghi lịch sử trong cùng một lần lưu. Hệ thống hiển thị danh sách đã cập nhật. Nếu vừa xóa người liên hệ chính, danh sách hiển thị tình trạng chưa có liên hệ chính.
+Nhân viên mở danh sách liên hệ của khách hàng và chọn người cần xóa. Hệ thống kiểm tra quyền quản lý người liên hệ và hiển thị thao tác “Loại” khi nhân viên có quyền. Nhân viên chọn “Loại”. Hệ thống mở hộp thoại "Loại người liên hệ", hiển thị tên hoặc mã khách hàng, họ tên, vai trò và tình trạng liên hệ chính của người được chọn. Hộp thoại có ô nhập lý do và hai nút “Xác nhận”, “Hủy”. Nhân viên đối chiếu thông tin và nhập lý do xóa. Nhân viên chọn “Xác nhận”. Hệ thống kiểm tra lại quyền, lý do và tình trạng hiện hành của người liên hệ trong hồ sơ. Hệ thống đưa người được chọn ra khỏi danh sách hiện hành, bỏ đánh dấu liên hệ chính nếu có và ghi lịch sử trong cùng một lần lưu. Hệ thống hiển thị danh sách đã cập nhật. Nếu vừa xóa người liên hệ chính, danh sách hiển thị tình trạng chưa có liên hệ chính.
 
 ## Dòng thay thế
 
-**A2 – Thiếu quyền quản lý người liên hệ** Hệ thống ẩn nút “Xóa” và kết thúc use case.
+**A2 – Thiếu quyền quản lý người liên hệ** Hệ thống ẩn thao tác “Loại” và kết thúc use case.
 
 **A6 – Hủy xác nhận xóa** Nhân viên chọn “Hủy” hoặc đóng hộp thoại. Hệ thống hiển thị danh sách liên hệ đã lưu và kết thúc use case.
 

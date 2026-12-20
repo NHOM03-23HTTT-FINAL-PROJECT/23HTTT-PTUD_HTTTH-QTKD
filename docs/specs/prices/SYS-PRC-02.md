@@ -33,7 +33,7 @@ Trường hợp chưa có phản hồi hoặc khách hàng chưa đồng ý: Gi�
 1. Nhân viên mở bảng giá và chọn chức năng gửi cho khách hàng. Hệ thống hiển thị nội dung bảng giá, thông tin khách hàng và lịch sử gửi, phản hồi đã có. Nhân viên kiểm tra nội dung và gửi bảng giá cho khách hàng qua email (gặp trực tiếp thì xem A5).
 2. Hệ thống ghi nhận lần gửi vào lịch sử của bảng giá, gồm người gửi, thời điểm gửi, hình thức gửi và nội dung bảng giá đã gửi.
 3. Khách hàng xem xét bảng giá và phản hồi đồng ý cho Nhân viên Kinh doanh.
-4. Nhân viên mở chức năng ghi nhận phản hồi trên chính bảng giá, chọn **Đồng ý** và đính kèm tài liệu xác nhận, chẳng hạn email hoặc văn bản có chữ ký.
+4. Nhân viên mở chức năng ghi nhận phản hồi trên chính bảng giá, chọn **Đồng ý** nhập ngày phản hồi và đính kèm tài liệu xác nhận, chẳng hạn email hoặc văn bản có chữ ký. Phản hồi Không đồng ý phải kèm lý do.
 5. Hệ thống kiểm tra phản hồi đã có tài liệu xác nhận kèm theo.
 6. Hệ thống lưu phản hồi, tài liệu xác nhận vào lịch sử của bảng giá và ghi nhận nội dung bảng giá (tại thời điểm xác nhận) đã được khách hàng đồng ý. Các lần gửi và phản hồi trước được giữ nguyên.
 7. Hệ thống thông báo ghi nhận thành công. Nhân viên có thể tiếp tục **SYS-PRC-09**; việc trình duyệt được thực hiện trong use case đó. Use case kết thúc.
@@ -58,7 +58,7 @@ Nếu phản hồi là không đồng ý, thực hiện luồng A2.
 
 **A5 - Gửi bằng file khi gặp trực tiếp**
 
-Tại bước 3, nếu gặp khách hàng trực tiếp, nhân viên export bảng giá ra file và trao cho khách hàng; hệ thống ghi nhận lần gửi với hình thức **Export file** như bước 4. Tiếp tục bước 5.
+Tại bước 3, nếu gặp khách hàng trực tiếp, nhân viên export bảng giá ra file Word, trao cho khách hàng và ghi người nhận, ngày trao; hệ thống ghi nhận lần gửi với hình thức **Export file** như bước 4. Tiếp tục bước 5.
 
 **A6 - Bảng giá bị sửa sau khi khách hàng đã đồng ý**
 

@@ -12,7 +12,7 @@
 
 ## Kích hoạt
 
-Nhân viên Kế toán chọn "Gửi đối soát sản lượng" trên màn hình chi tiết bảng thanh toán.
+Nhân viên Kế toán chọn "Gửi xác nhận sản lượng" trên màn hình chi tiết bảng thanh toán.
 
 ## Tiền điều kiện
 
@@ -32,7 +32,7 @@ Nhân viên Kế toán chọn "Gửi đối soát sản lượng" trên màn hì
 
 ## Dòng cơ bản
 
-1. Nhân viên Kế toán mở bảng thanh toán và chọn "Gửi đối soát sản lượng".
+1. Nhân viên Kế toán mở bảng thanh toán và chọn "Gửi xác nhận sản lượng".
 
 2. Hệ thống kiểm tra quyền của Nhân viên Kế toán, trạng thái bảng, trạng thái khóa kỳ và cảnh báo thay đổi dữ liệu nguồn.
 

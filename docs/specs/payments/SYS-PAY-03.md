@@ -44,7 +44,7 @@ Người dùng chọn "Đối soát đơn giá và số liệu" trên màn hình
 
 7. Hệ thống kiểm tra lại dữ liệu đối soát, gửi dịch vụ, sản lượng, đơn giá, thành tiền, tiền thuế, tổng tiền cho khách hàng và lưu thời điểm gửi.
 
-8. Sau khi khách hàng phản hồi, người dùng chọn "Khách hàng đồng ý số liệu" và nhập nội dung phản hồi (nếu có).
+8. Sau khi khách hàng phản hồi, người dùng chọn "Ghi nhận phản hồi", chọn Đồng ý, nhập ngày phản hồi, đính kèm tài liệu xác nhận (bắt buộc), ghi chú nếu có rồi chọn "Lưu phản hồi".
 
 9. Hệ thống lưu kết quả phản hồi, người ghi nhận và thời điểm.
 
@@ -56,7 +56,7 @@ Người dùng chọn "Đối soát đơn giá và số liệu" trên màn hình
 
 ## Dòng thay thế
 
-Gửi số liệu có hai hình thức: qua email (khách hàng có thể tự phản hồi bằng đường dẫn) hoặc trao trực tiếp (tải tệp, ghi người nhận và ngày trao). Kế toán cũng có thể ghi nhận phản hồi kèm tệp của khách hàng.
+Gửi số liệu có hai hình thức: qua email (khách hàng có thể tự phản hồi bằng đường dẫn) hoặc trao trực tiếp (tải tệp, ghi người nhận và ngày trao). Kế toán cũng có thể ghi nhận phản hồi thay khách hàng; mọi phản hồi ghi tay đều phải kèm tài liệu xác nhận.
 
 A2 — Tiếp tục đối soát còn dở (tại bước 2)
 
@@ -72,7 +72,7 @@ A2 — Tiếp tục đối soát còn dở (tại bước 2)
 
 - Người dùng có thể gửi lại số liệu từ bước 6 hoặc thoát và tiếp tục sau theo A2. Hệ thống không tự xem việc chưa phản hồi là đồng ý. A8.2 — Khách hàng chưa đồng ý số liệu (tại bước 8)
 
-- Người dùng nhập nội dung chênh lệch và chọn "Khách hàng chưa đồng ý".
+- Người dùng chọn "Ghi nhận phản hồi", chọn Không đồng ý, nhập ngày phản hồi, lý do không đồng ý, đính kèm tài liệu xác nhận rồi lưu.
 
 - Hệ thống lưu phản hồi, người ghi nhận, thời điểm và hiển thị chức năng chuyển sang SYS-PAY-14.
 
@@ -114,9 +114,9 @@ E7.2 – Dữ liệu đối soát đã thay đổi trước khi gửi (tại bư
 
 - Hệ thống không gửi số liệu cũ. Nếu kỳ đang mở khóa, yêu cầu chờ khóa lại; nếu dữ liệu nguồn thay đổi, xử lý theo A3; nếu bảng đã thay đổi, yêu cầu tải lại.
 
-E8 – Thiếu nội dung khi khách hàng chưa đồng ý (tại A8.2, bước 8)
+E8 – Thiếu ngày phản hồi, tài liệu xác nhận hoặc lý do không đồng ý (tại bước 8, A8.2)
 
-- Hệ thống yêu cầu nhập nội dung chênh lệch và không lưu phản hồi.
+- Hệ thống yêu cầu bổ sung và không lưu phản hồi.
 
 E9 – Không thể lưu phản hồi của khách hàng (tại bước 9)
 

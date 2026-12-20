@@ -50,7 +50,7 @@ Thành công: • Mật khẩu mới (dạng băm) được lưu; mật khẩu c
 
 A1 - Đổi mật khẩu bắt buộc (tại bước 8): Nếu use case được gọi từ UC-CHUNG-01 (A2), sau khi đổi thành công hệ thống điều hướng người dùng đến trang làm việc theo vai trò.
 
-A2 - Hủy (tại bước 3): Người dùng chọn "Hủy" → với đổi chủ động: quay về trang thông tin cá nhân, kết thúc use case; với đổi bắt buộc: hệ thống đăng xuất người dùng (UC-CHUNG-03).
+A2 - Hủy (tại bước 3): Người dùng chọn "Hủy" → với đổi chủ động: quay về trang làm việc, kết thúc use case; với đổi bắt buộc (nút "Hủy và đăng xuất"; nút lưu là "Lưu và tiếp tục"): hệ thống đăng xuất người dùng (UC-CHUNG-03).
 
 ## Dòng ngoại lệ
 

@@ -40,13 +40,13 @@ Người dùng chọn biểu tượng "Thông báo" trên thanh điều hướng
 
 6. Hệ thống kiểm tra hồ sơ liên quan còn tồn tại và người dùng có quyền truy cập hồ sơ đó.
 
-7. Hệ thống mở đúng màn hình xử lý hoặc xem hồ sơ liên quan, ví dụ: phân công người duyệt (SYS-CTR-10), rà soát hợp đồng (SYS-CTR-07, 08, 09), tiến độ phê duyệt (SYS-CTR-11), phê duyệt bảng thanh toán (UC-SYS-04), xác nhận sản lượng khi đối soát (UC-SYS-02).
+7. Hệ thống mở đúng màn hình xử lý hoặc xem hồ sơ liên quan, ví dụ: phân công người duyệt (SYS-CTR-10), rà soát hợp đồng (SYS-CTR-07, 08, 09), tiến độ phê duyệt (SYS-CTR-11), phê duyệt bảng thanh toán (SYS-PAY-05), xác nhận sản lượng khi đối soát (SYS-PAY-02).
 
 8. Kết thúc use case.
 
 ## Dòng thay thế
 
-**A1 - Lọc thông báo (tại bước 3):** Người dùng chọn "Tất cả" hoặc "Chưa đọc" → hệ thống hiển thị lại danh sách theo bộ lọc, giữ phân trang. Quay lại bước 3.
+**A1 - Lọc thông báo (tại bước 3):** Người dùng chọn "Tất cả" hoặc "Chưa đọc" → hệ thống hiển thị lại danh sách theo bộ lọc, giữ phân trang (bộ lọc "Chưa đọc" không có kết quả hiển thị "Không có thông báo chưa đọc."). Quay lại bước 3.
 
 **A2 - Đánh dấu tất cả đã đọc (tại bước 3):** Người dùng chọn "Đánh dấu tất cả đã đọc" → hệ thống chuyển mọi thông báo chưa đọc của người dùng sang "Đã đọc", số chưa đọc về 0. Quay lại bước 3.
 

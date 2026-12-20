@@ -24,7 +24,7 @@ Việc có người xử lý, chuyển sang đang xử lý; người được gi
 
 1. Trưởng bộ phận mở hồ sơ.
 
-2. Hệ thống hiển thị phần việc của bộ phận và danh sách người có thể giao.
+2. Hệ thống hiển thị phần việc của bộ phận và danh sách người có thể giao: nhân viên của bộ phận đang hoạt động, đã đổi mật khẩu lần đầu, và chính Trưởng bộ phận (đánh dấu "(tôi)").
 
 3. Trưởng bộ phận chọn "Người xử lý" và chọn "Phân công".
 
@@ -35,6 +35,10 @@ Việc có người xử lý, chuyển sang đang xử lý; người được gi
 ## Dòng thay thế
 
 A1 – Không phân công: Việc giữ nguyên.
+
+A2 – Chưa có người nhận được việc: Hệ thống khóa nút "Phân công" và nhắc nhân viên cần đăng nhập, đổi mật khẩu lần đầu.
+
+A3 – Trưởng bộ phận tự nhận việc: Chọn chính mình, sau đó xử lý theo SYS-CTR-19, 20 hoặc 21 tương ứng.
 
 ## Dòng ngoại lệ
 

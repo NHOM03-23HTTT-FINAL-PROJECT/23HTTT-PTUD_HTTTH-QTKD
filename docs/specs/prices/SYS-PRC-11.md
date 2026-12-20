@@ -42,7 +42,7 @@ Phê duyệt: bước TP KD hoàn tất, chuyển nhiệm vụ đến BGĐ, bả
 
 ## Dòng thay thế
 
-A1 tại bước 3 — Yêu cầu chỉnh sửa: nhập nội dung và lý do; kiểm tra như bước 4 về quyền, trạng thái và phiên bản rồi kết thúc lượt, chuyển Yêu cầu chỉnh sửa, trả NV KD. Trình lại mở lượt mới từ TP KD. A2 tại bước 3 — Từ chối: bắt buộc lý do; kết thúc lượt, chuyển Bị từ chối và báo NV KD. Không tự hủy bảng giá. A3 tại bước 5 — Chưa phân công BGĐ: hiển thị Chờ phân công. Chỉ người có thẩm quyền phân công được giao cho ứng viên hợp lệ; sau khi giao, nhiệm vụ chuyển Chờ xử lý, bảng giá vẫn Chờ duyệt. A4 tại bước 4 — Có bảng giá khác được duyệt trùng trong thời gian chờ: không ghi Phê duyệt hoặc chuyển BGĐ. TP KD ghi Từ chối kèm lý do, chỉ rõ bảng giá, dịch vụ, khu vực và khoảng ngày xung đột theo US-PRC-07 AC-09 và UC-PRC-03 A4; giữ bản trình và lịch sử.
+A1 tại bước 3 — Yêu cầu chỉnh sửa: nhập nội dung và lý do; kiểm tra như bước 4 về quyền, trạng thái và phiên bản rồi kết thúc lượt, chuyển Yêu cầu chỉnh sửa, trả NV KD. Trình lại mở lượt mới từ TP KD. A2 tại bước 3 — Từ chối: bắt buộc lý do; kết thúc lượt, chuyển Bị từ chối và báo NV KD. Không tự hủy bảng giá. A3 tại bước 5 — Chưa phân công BGĐ: hiển thị Chờ phân công. Chỉ người có thẩm quyền phân công được giao cho ứng viên hợp lệ; sau khi giao, nhiệm vụ chuyển Chờ xử lý, bảng giá vẫn Chờ duyệt. A4 tại bước 4 — Có bảng giá khác được duyệt trùng trong thời gian chờ: không ghi Phê duyệt hoặc chuyển BGĐ. TP KD ghi Từ chối kèm lý do, chỉ rõ bảng giá, dịch vụ, khu vực và khoảng ngày xung đột theo US-PRC-07 AC-09; giữ bản trình và lịch sử.
 
 ## Dòng ngoại lệ
 

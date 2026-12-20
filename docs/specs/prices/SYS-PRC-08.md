@@ -36,7 +36,7 @@ Người dùng chọn "Chỉnh sửa" trên màn hình chi tiết bảng giá.
 
 4. Hệ thống kiểm tra người dùng là người phụ trách và bảng giá đang ở trạng thái Dự thảo, Yêu cầu chỉnh sửa hoặc Bị từ chối.
 
-5. Hệ thống chuyển sang chế độ chỉnh sửa với các trường được phép sửa (AC-06): phạm vi áp dụng, thời gian hiệu lực, dòng giá (loại dịch vụ, khu vực thực hiện, đơn vị tính, đơn giá, thuế suất), thêm hoặc bớt dịch vụ, tài liệu căn cứ; mã bảng giá và trạng thái chỉ đọc.
+5. Hệ thống chuyển sang chế độ chỉnh sửa với các trường được phép sửa (AC-06): phạm vi áp dụng, thời gian hiệu lực, dòng giá (loại dịch vụ, đơn giá, thuế suất; đơn vị tính lấy theo danh mục dịch vụ, không chọn khu vực), thêm hoặc bớt dịch vụ, tài liệu căn cứ; mã bảng giá và trạng thái chỉ đọc.
 
 6. Người dùng điều chỉnh nội dung và nhập lý do điều chỉnh.
 

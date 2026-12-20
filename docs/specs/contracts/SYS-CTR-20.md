@@ -2,7 +2,7 @@
 
 ## Tác nhân
 
-Người được phân công xử lý phần Khai thác (Nhân viên Khai thác).
+Người được phân công xử lý phần Khai thác (Nhân viên Khai thác, hoặc Trưởng phòng Khai thác tự nhận).
 
 ## Mục tiêu
 

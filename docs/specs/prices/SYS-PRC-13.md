@@ -14,7 +14,7 @@ Cao
 
 ## Kích hoạt
 
-Người dùng mở mục Tiến độ và lịch sử duyệt của một bảng giá.
+Người dùng xem khối "Tiến độ phê duyệt" trên màn hình chi tiết một bảng giá.
 
 ## Tiền điều kiện
 
@@ -26,7 +26,7 @@ Hiển thị tiến độ hiện hành và lịch sử từng lượt theo quy�
 
 ## Dòng cơ bản
 
-1. Người dùng mở Tiến độ và lịch sử duyệt của bảng giá.
+1. Người dùng mở chi tiết bảng giá và xem khối "Tiến độ phê duyệt" (các lượt cũ nằm trong "Lịch sử trình duyệt").
 
 2. Hệ thống kiểm tra quyền theo hồ sơ, lượt và tài liệu liên quan.
 
@@ -40,7 +40,7 @@ Hiển thị tiến độ hiện hành và lịch sử từng lượt theo quy�
 
 ## Dòng thay thế
 
-A1 tại bước 3 — Chưa từng trình: hiển thị Chưa có lượt duyệt và trạng thái hiện tại. A2 tại bước 4 — Lượt đã kết thúc: hiển thị kết quả cuối; không hiển thị nhiệm vụ đang chờ của lượt đó. A3 tại bước 4 — Chờ phân công BGĐ: hiển thị Chờ phân công và người có thẩm quyền phân công theo quy ước ở SYS-PRC-11, không hiển thị assignee giả. A4 tại bước 5 — Nhiều lượt hoặc nhiều phiên bản: cho chọn đúng lượt thuộc bảng giá hoặc phiên bản đang xem, không trộn lịch sử. A5 tại bước 5 — Người dùng yêu cầu sửa hoặc xóa lịch sử: chức năng tra cứu không cho phép thực hiện; việc xem cũng không tạo quyền duyệt hoặc làm bước bắt đầu rà soát.
+A1 tại bước 3 — Chưa từng trình: hiển thị "Chưa trình duyệt". A2 tại bước 4 — Lượt đã kết thúc: hiển thị kết quả cuối; không hiển thị nhiệm vụ đang chờ của lượt đó. A3 tại bước 4 — Chờ phân công BGĐ: hiển thị Chờ phân công và người có thẩm quyền phân công theo quy ước ở SYS-PRC-11, không hiển thị assignee giả. A4 tại bước 5 — Nhiều lượt hoặc nhiều phiên bản: cho chọn đúng lượt thuộc bảng giá hoặc phiên bản đang xem, không trộn lịch sử. A5 tại bước 5 — Người dùng yêu cầu sửa hoặc xóa lịch sử: chức năng tra cứu không cho phép thực hiện; việc xem cũng không tạo quyền duyệt hoặc làm bước bắt đầu rà soát.
 
 ## Dòng ngoại lệ
 

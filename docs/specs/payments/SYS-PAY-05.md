@@ -46,7 +46,7 @@ Người được giao mở bảng từ thông báo hoặc danh sách "Bảng th
 
 4. Hệ thống hiển thị nội dung bảng tại lúc trình, kết quả đối soát, ghi chú trình và ý kiến các bước trước.
 
-5. Người dùng chọn "Duyệt" và nhập ý kiến. Ở bước ký duyệt của Ban Giám đốc, người dùng vẽ chữ ký.
+5. Người dùng nhập nhận xét (bắt buộc) và chọn "Duyệt". Ở bước cuối, nút là "Ký duyệt": hệ thống mở trang ký ở cửa sổ mới, người dùng vẽ chữ ký, xác nhận rồi tải lại bảng.
 
 6. Hệ thống kiểm tra ý kiến, người được giao, bước hiện tại, phiên bản bảng và các yêu cầu đang chờ.
 
@@ -58,7 +58,7 @@ Người được giao mở bảng từ thông báo hoặc danh sách "Bảng th
 
 ## Dòng thay thế
 
-A1 – Yêu cầu sửa: Người duyệt chọn yêu cầu sửa và nhập ý kiến; bảng chuyển sang Yêu cầu sửa, lượt duyệt kết thúc.
+A1 – Yêu cầu sửa: Người duyệt chọn "Yêu cầu bổ sung", nhập nội dung cần chỉnh sửa và lý do; bảng chuyển sang Yêu cầu sửa, lượt duyệt kết thúc.
 
 A2 – Từ chối: Người duyệt chọn từ chối và nhập ý kiến; bảng chuyển sang Bị từ chối, không trình lại.
 

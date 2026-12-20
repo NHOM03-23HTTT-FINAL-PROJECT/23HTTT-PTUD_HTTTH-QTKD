@@ -54,7 +54,7 @@ Chỉnh sửa bảng thanh toán khi có sai sót, bị trả về hoặc dữ l
 
 9. Hệ thống kiểm tra đủ dòng dịch vụ, mọi dòng có đơn giá và tổng tiền không âm (PAY-04); kỳ sản lượng đang khóa và không có thay đổi dữ liệu nguồn chưa xử lý.
 
-10. Hệ thống chuyển bảng sang Đã tính tiền, ghi lịch sử trạng thái, hiển thị "Chỉnh sửa bảng thanh toán thành công" và nhắc đối soát lại từ SYS-PAY-02.
+10. Hệ thống chuyển bảng sang Đã tính tiền, ghi lịch sử trạng thái, hiển thị "Đã xác nhận kết quả tính tiền" và nhắc đối soát lại từ SYS-PAY-02.
 
 ## Dòng thay thế
 
@@ -106,7 +106,7 @@ A1 — Dữ liệu nguồn thay đổi sau khi lập bảng (tại bước 1)
 
 - Người dùng thoát chỉnh sửa; khi dữ liệu nguồn mới có hiệu lực, xử lý theo A1. Use Case kết thúc. A5 — Hủy thao tác trước khi lưu (tại bước 5)
 
-- Người dùng chọn "Hủy" thay vì "Lưu thay đổi"; hệ thống bỏ thay đổi tạm tính và giữ số liệu, trạng thái, cảnh báo hiện có. Use Case kết thúc. A6 — Không có thay đổi số liệu (tại bước 6)
+- Người dùng chọn "Hủy thay đổi" thay vì "Lưu thay đổi"; hệ thống bỏ thay đổi tạm tính và giữ số liệu, trạng thái, cảnh báo hiện có. Use Case kết thúc. A6 — Không có thay đổi số liệu (tại bước 6)
 
 - Bảng Nháp, Đã tính tiền hoặc Đã đối soát: hệ thống thông báo không có nội dung cần lưu, giữ trạng thái và kết quả hiện có. Use Case kết thúc.
 

@@ -21,7 +21,7 @@
 | [SYS-CTR-15](SYS-CTR-15.md) | Rút hợp đồng đã trình nhưng chưa được rà soát | — |
 | [SYS-CTR-16](SYS-CTR-16.md) | Đề nghị hủy hợp đồng chưa ký | — |
 | [SYS-CTR-17](SYS-CTR-17.md) | Đề xuất hủy ngang hợp đồng | — |
-| [SYS-CTR-18](../../archive/specs-cu/contracts/SYS-CTR-18.md) | Lập hồ sơ chấm dứt hợp đồng trước thời hạn | — |
+| [SYS-CTR-18](SYS-CTR-18.md) | Lập hồ sơ chấm dứt hợp đồng trước thời hạn | — |
 | [SYS-CTR-19](SYS-CTR-19.md) | Rà soát và xác nhận căn cứ, nghĩa vụ pháp lý | — |
 | [SYS-CTR-20](SYS-CTR-20.md) | Rà soát và xác nhận sản lượng, chi phí vận hành | — |
 | [SYS-CTR-21](SYS-CTR-21.md) | Rà soát và xác nhận nghĩa vụ tài chính | — |

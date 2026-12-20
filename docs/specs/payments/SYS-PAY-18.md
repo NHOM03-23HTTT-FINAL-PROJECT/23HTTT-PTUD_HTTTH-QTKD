@@ -40,7 +40,7 @@ Ban Giám đốc nhận thông báo hoặc mở danh sách "Yêu cầu chỉnh s
 
 5. Hệ thống hiển thị thông tin bảng, trạng thái, bước duyệt hoặc phiên ký đang chạy, nội dung và lý do yêu cầu, kết quả đối chiếu dữ liệu nguồn (nếu yêu cầu xuất phát từ cảnh báo).
 
-6. Ban Giám đốc nhập ý kiến và chọn "Duyệt yêu cầu".
+6. Ban Giám đốc nhập ý kiến và chọn "Duyệt yêu cầu chỉnh sửa".
 
 7. Hệ thống kiểm tra ý kiến bắt buộc, yêu cầu còn Chờ duyệt và trạng thái bảng không thay đổi so với lúc gửi yêu cầu.
 

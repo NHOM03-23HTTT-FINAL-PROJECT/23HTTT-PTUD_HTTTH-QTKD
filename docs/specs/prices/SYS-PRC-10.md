@@ -14,7 +14,7 @@ Cao
 
 ## Kích hoạt
 
-Người đã trình chọn Rút trình duyệt trên bảng giá Chờ duyệt.
+Người đã trình chọn "Rút bảng giá" trên bảng giá Chờ duyệt.
 
 ## Tiền điều kiện
 
@@ -26,7 +26,7 @@ Thành công: bảng giá về Dự thảo; lượt hiện tại kết thúc v�
 
 ## Dòng cơ bản
 
-1. Người đã trình mở bảng giá, chọn Rút trình duyệt.
+1. Người đã trình mở bảng giá, chọn "Rút bảng giá".
 
 2. Hệ thống kiểm tra người trình, Chờ duyệt và bước đầu chưa có quyết định; hiển thị lý do rút và cảnh báo kết thúc lượt hiện tại.
 

@@ -2,7 +2,7 @@
 
 ## Tác nhân
 
-Người được phân công xử lý phần Kế toán.
+Người được phân công xử lý phần Kế toán (Nhân viên Kế toán, hoặc Trưởng phòng Kế toán tự nhận).
 
 ## Mục tiêu
 

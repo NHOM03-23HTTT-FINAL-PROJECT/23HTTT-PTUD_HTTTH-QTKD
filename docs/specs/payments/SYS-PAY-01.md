@@ -34,23 +34,23 @@ Lập bảng thanh toán cho một hợp đồng trong một kỳ tính phí t�
 
 2. Hệ thống hiển thị màn hình chọn khách hàng, hợp đồng và kỳ tính phí thuộc phạm vi được phân quyền.
 
-3. Người dùng chọn khách hàng, hợp đồng, kỳ tính phí và chọn "Kiểm tra dữ liệu".
+3. Người dùng chọn khách hàng, hợp đồng, kỳ tính phí; khi chọn kỳ, hệ thống tự kiểm tra dữ liệu.
 
 4. Hệ thống kiểm tra: hợp đồng Có hiệu lực (Active) trong kỳ và có bảng giá Có hiệu lực (Effective) áp dụng cho hợp đồng trong kỳ (PAY-01); sản lượng của kỳ đã khóa (PAY-02); mọi dịch vụ, khu vực trong sản lượng đã khóa đều có đơn giá trong bảng giá; hợp đồng và kỳ này chưa có bảng thanh toán đang xử lý hoặc đã phát hành.
 
 5. Hệ thống hiển thị ở chế độ chỉ đọc: số phiên bản sản lượng đã khóa, người khóa, thời điểm khóa; số lượng theo dịch vụ, khu vực (nếu có), đơn vị tính; đơn giá tương ứng của bảng giá có hiệu lực trong kỳ.
 
-6. Người dùng kiểm tra dữ liệu và chọn "Lập bảng nháp".
+6. Người dùng kiểm tra dữ liệu và chọn "Lưu nháp".
 
 7. Hệ thống kiểm tra lại điều kiện ở bước 4, tạo bảng ở trạng thái Nháp và lưu: tham chiếu phiên bản sản lượng đã khóa và bảng giá; mỗi dòng sản lượng đã khóa thành một dòng dịch vụ gồm dịch vụ, sản lượng tính phí, đơn giá, thành tiền = sản lượng tính phí × đơn giá; tiền thuế và tổng tiền; thông tin khách hàng tại thời điểm lập.
 
 8. Hệ thống hiển thị bảng nháp kèm kết quả kiểm tra: đủ dòng dịch vụ, đủ đơn giá, tổng tiền.
 
-9. Người dùng kiểm tra và chọn "Xác nhận kết quả tính tiền".
+9. Người dùng kiểm tra và chọn "Xác nhận kết quả tính tiền", rồi chọn "Xác nhận" trong hộp thoại.
 
 10. Hệ thống kiểm tra đủ dòng dịch vụ theo sản lượng đã khóa, mọi dòng có đơn giá và tổng tiền không âm (PAY-04); kỳ sản lượng vẫn đang khóa và không có thay đổi dữ liệu nguồn chưa xử lý.
 
-11. Hệ thống chuyển bảng sang Đã tính tiền, ghi lịch sử trạng thái và hiển thị "Xác nhận kết quả tính tiền thành công".
+11. Hệ thống chuyển bảng sang Đã tính tiền, ghi lịch sử trạng thái và hiển thị "Đã xác nhận kết quả tính tiền".
 
 ## Dòng thay thế
 

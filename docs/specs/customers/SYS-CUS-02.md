@@ -2,7 +2,7 @@
 
 ## Tác nhân
 
-Nhân viên Kinh doanh.
+Nhân viên Kinh doanh; Trưởng phòng Kinh doanh (người có thêm quyền thay đổi mã số thuế).
 
 ## Mục tiêu
 

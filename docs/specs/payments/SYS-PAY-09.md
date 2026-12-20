@@ -10,7 +10,7 @@ Phát hành bảng thanh toán đã ký đủ thành chứng từ chính thức,
 
 ## Kích hoạt
 
-Người dùng chọn "Phát hành" trên màn hình chi tiết bảng thanh toán.
+Người dùng chọn "Xác nhận phát hành" trên màn hình chi tiết bảng thanh toán đã Ký hoàn tất.
 
 ## Tiền điều kiện
 
@@ -30,9 +30,9 @@ Người dùng chọn "Phát hành" trên màn hình chi tiết bảng thanh to�
 
 ## Dòng cơ bản
 
-1. Người dùng mở bảng Ký hoàn tất và chọn "Phát hành".
+1. Người dùng mở bảng Ký hoàn tất.
 
-2. Hệ thống kiểm tra quyền, trạng thái Ký hoàn tất và không có yêu cầu chỉnh sửa, yêu cầu hủy đang chờ duyệt.
+2. Hệ thống kiểm tra quyền, trạng thái Ký hoàn tất và không có yêu cầu chỉnh sửa, yêu cầu hủy đang chờ duyệt; nếu không đạt, hiển thị lý do và khóa nút "Xác nhận phát hành".
 
 3. Hệ thống hiển thị bản đã ký và kết quả kiểm tra phiên ký: đủ chữ ký của đại diện công ty và đại diện khách hàng, nội dung khớp bản đã duyệt.
 
@@ -42,7 +42,7 @@ Người dùng chọn "Phát hành" trên màn hình chi tiết bảng thanh to�
 
 6. Hệ thống chuyển bảng sang Phát hành, khóa bảng và lưu người phát hành, thời điểm phát hành.
 
-7. Hệ thống gửi bản phát hành cho khách hàng và hiển thị "Phát hành bảng thanh toán thành công".
+7. Hệ thống gửi bản phát hành cho khách hàng và hiển thị "Đã phát hành <mã bảng>".
 
 ## Dòng thay thế
 
@@ -80,4 +80,4 @@ E6 – Không thể cập nhật trạng thái (tại bước 6)
 
 E7 – Gửi bản phát hành cho khách hàng thất bại (tại bước 7)
 
-- Bảng vẫn ở trạng thái Phát hành; hệ thống ghi nhận bản phát hành cần gửi lại và báo cho người dùng (APR-07).
+- Bảng vẫn ở trạng thái Phát hành; hệ thống ghi nhận bản phát hành cần gửi lại, báo cho người dùng và cho chọn "Gửi lại" (APR-07).
