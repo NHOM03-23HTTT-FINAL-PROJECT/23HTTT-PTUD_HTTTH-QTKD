@@ -5,7 +5,8 @@ public sealed record SalesDashboardCounts(int Expiring, int NeedsRevision, int P
 /// <summary>Một việc của nhân viên kinh doanh. Priority 1 (quá hạn/sắp đến hạn) đến 5 (việc chủ động). PrimaryAction/SecondaryAction là khóa thao tác, FE chọn nhãn và đường dẫn.</summary>
 public sealed record WorkTaskItem(string RecordType, string RecordLabel, string Code, string Title, string Subject, string Kind,
     string StatusLabel, string StatusTone, string? StatusNote, string Task, string? PrimaryAction, string? SecondaryAction,
-    DateTime Since, int WaitDays, int? DueInDays, int Priority, string? Assignment = null, string? Ref = null);
+    DateTime Since, int WaitDays, int? DueInDays, int Priority, string? Assignment = null, string? Ref = null,
+    string? PaymentCode = null, Guid? ContractId = null, string? BillingPeriod = null);
 
 public sealed record WorkWaitingItem(string RecordType, string RecordLabel, string Code, string Title, string Subject, string Kind,
     string StatusLabel, string StatusTone, string? Step, string? Person, bool Unassigned, DateTime Since, int WaitDays, bool CanWithdraw, string? Ref = null);
@@ -42,7 +43,7 @@ public sealed record OperationsWorkloadItem(string Name, int Areas, int OpenPeri
 public sealed record OperationsManagerDashboard(DateTime GeneratedAt, OperationsManagerCounts Counts, IReadOnlyList<WorkTaskItem> Tasks,
     IReadOnlyList<WorkWaitingItem> Waiting, IReadOnlyList<OperationsWorkloadItem> Workload);
 
-public sealed record AccountingCounts(int PriceWarnings, int ToCreate, int NeedsFix, int ToSign, int ToIssue);
+public sealed record AccountingCounts(int PriceWarnings, int ToCreate, int NeedsFix, int ToSign, int ToIssue, int ToAssign = 0);
 
 public sealed record AccountingStatement(Guid Id, string ContractCode, string Customer, string BillingPeriod, decimal Total, string Status, string? SigningStatus);
 

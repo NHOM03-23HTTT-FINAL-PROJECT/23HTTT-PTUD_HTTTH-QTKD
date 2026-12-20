@@ -11,7 +11,7 @@ public interface IBoardDashboardRepository
 
 /// <summary>Kind: Approval, Signing, Cancel. BillingPeriod chỉ có ở bảng thanh toán, khi đó Code là mã hợp đồng.</summary>
 public sealed record BoardTaskRow(string Kind, string RecordType, Guid Id, string Code, string? BillingPeriod, string Customer, decimal Value,
-    string State, DateTime Since, string? LegalDecision, string? LegalNote);
+    string State, DateTime Since, string? LegalDecision, string? LegalNote, string? PaymentCode = null);
 
 /// <summary>Kind: Step (đang ở bước Phê duyệt, Person null là chưa phân công), Signing (đã duyệt, chờ ký kết).</summary>
 public sealed record BoardWaitingRow(string Kind, string RecordType, Guid Id, string Code, string Customer, decimal Value, string State,

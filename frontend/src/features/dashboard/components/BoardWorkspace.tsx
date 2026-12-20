@@ -13,6 +13,8 @@ import type { ActivityItem, Badge, ContractProgress, StatItem } from '../types/d
 import { ActivityCard, PanelCard, ProgressCard, TableCard } from './DashboardCards';
 import { DashboardRecordQueue, FirstTaskCard, WorkspaceNotices, useWorkspaceData } from './WorkQueue';
 import { CodeLink, documentBreakdown } from './workspaceShared';
+import { DecisionTrendCard } from './DecisionTrendCard';
+import { TodoOverview } from './TaskCharts';
 import './SalesOverview.css';
 
 const LEGAL_BADGE: Record<BoardDecision, { label: string; tone: BadgeTone }> = {
@@ -152,8 +154,9 @@ export function BoardWorkspace({ user, forbidden, chair = false }: { user: Curre
             ? <Link key={stat.label} className="sales-overview__panel stat-card--link" to={stat.to}>{content}</Link>
             : <section key={stat.label} className="sales-overview__panel">{content}</section>;
         })}</div>
-        {data.tasks[0] && <FirstTaskCard task={data.tasks[0]} />}
+        <TodoOverview tasks={data.tasks}><FirstTaskCard task={data.tasks[0]} /></TodoOverview>
         <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
+        <DecisionTrendCard />
       </>}
       {!forbidden && user.permissions.has('outputs.view') && user.permissions.has('outputs.unlock.decide') && <OutputUnlockQueueCard />}
       {data && (

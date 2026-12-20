@@ -67,6 +67,14 @@ public sealed class BoardDashboardServiceTests
     }
 
     [Fact]
+    public async Task Statement_tasks_carry_the_statement_code()
+    {
+        var result = await Get([Row("Approval", "PaymentStatement", "HD-3", "Reviewing", 1, "2026-10") with { PaymentCode = "BTT-2026-000003" }]);
+
+        Assert.Equal("BTT-2026-000003", Assert.Single(result.Tasks).PaymentCode);
+    }
+
+    [Fact]
     public async Task Chair_has_no_assignment_work_and_sees_other_documents_waiting()
     {
         var result = await Get([Row("Approval", "Contract", "HD-1", "Reviewing", 9)],

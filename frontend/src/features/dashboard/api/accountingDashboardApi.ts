@@ -14,7 +14,7 @@ export type PaymentStatementRow = {
 
 export type AccountingDashboard = {
   generatedAt: string;
-  counts: { priceWarnings: number; toCreate: number; needsFix: number; toSign: number; toIssue: number };
+  counts: { priceWarnings: number; toCreate: number; needsFix: number; toSign: number; toIssue: number; toAssign: number };
   tasks: WorkTask[];
   waiting: WorkWaiting[];
   statements: PaymentStatementRow[];

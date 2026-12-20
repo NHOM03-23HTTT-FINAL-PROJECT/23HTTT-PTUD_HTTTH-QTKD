@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { CurrentUser } from '@/app/providers/AuthProvider';
 import { useSession } from '@/app/providers/SessionProvider';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { ListFilters, SingleChoiceFilter } from '@/components/data-table/ListFilters';
 import { Alert } from '@/components/feedback/Alert';
@@ -13,8 +13,6 @@ import { ApiError } from '@/lib/http/client';
 import type { WorkRecordType, WorkTask, WorkTaskAction, WorkWaiting } from '../types/workQueue';
 import { CodeLink, LOADING, type LoadState } from './workspaceShared';
 
-
-export const PAYMENT_UNAVAILABLE = 'Chức năng Bảng thanh toán chưa sẵn sàng';
 
 const RECORD_TAB_LABEL: Record<WorkRecordType, string> = {
   Contract: 'Hợp đồng',
@@ -74,7 +72,7 @@ const ACTION_LABEL: Record<WorkTaskAction, string> = {
   'pay-company-sign': 'Ký',
 };
 
-type RecordRef = Pick<WorkTask, 'recordType' | 'code' | 'ref'>;
+type RecordRef = Pick<WorkTask, 'recordType' | 'code' | 'ref' | 'paymentCode' | 'contractId' | 'billingPeriod'>;
 
 /** null khi hồ sơ chưa có màn hình. */
 function recordPath({ recordType, code, ref }: RecordRef): string | null {
@@ -91,9 +89,16 @@ function recordPath({ recordType, code, ref }: RecordRef): string | null {
 }
 
 export function actionPath(action: WorkTaskAction, task: RecordRef): string | null {
+  // Ký và phân công ở trang theo dõi; các thao tác còn lại của bảng thanh toán ở trang chi tiết.
   if (action === 'pay-sign' || action === 'pay-company-sign' || (task.recordType === 'PaymentStatement' && action === 'assign'))
     return recordPath(task);
-  if (action.startsWith('pay-')) return null;
+  if (action === 'pay-create') return `${ROUTES.paymentCreate}?contract=${task.contractId}&period=${task.billingPeriod}`;
+  if (action.startsWith('pay-')) {
+    if (!task.paymentCode) return recordPath(task);
+    if (action === 'pay-reconcile') return ROUTES.paymentReconcile(task.paymentCode);
+    if (action === 'pay-adjust') return ROUTES.paymentRevision(task.paymentCode);
+    return ROUTES.paymentDetail(task.paymentCode);
+  }
   const appendix = task.recordType === 'Appendix';
   switch (action) {
     case 'edit': return appendix ? ROUTES.appendixEdit(task.code) : ROUTES.contractEdit(task.code);
@@ -122,12 +127,6 @@ function dueText(task: WorkTask): { text: string; late: boolean } {
 }
 
 const queueKey = (row: Pick<WorkTask, 'recordType' | 'code' | 'kind' | 'ref'>) => `${row.recordType}:${row.code}:${row.kind}:${row.ref ?? ''}`;
-
-function QueueButton({ to, variant, children }: { to: string | null; variant?: 'primary' | 'secondary' | 'ghost'; children: string }) {
-  return to
-    ? <ButtonLink to={to} variant={variant}>{children}</ButtonLink>
-    : <Button variant={variant} disabled title={PAYMENT_UNAVAILABLE}>{children}</Button>;
-}
 
 function RecordCode({ record }: { record: RecordRef }) {
   const to = recordPath(record);
@@ -207,6 +206,7 @@ export function FirstTaskCard({ task }: { task: WorkTask | undefined }) {
   }
   const due = dueText(task);
   const path = recordPath(task);
+  const actionTo = task.primaryAction && actionPath(task.primaryAction, task);
   return (
     <section className="first-task" aria-label="Việc nên làm đầu tiên">
       <div className="first-task__body">
@@ -223,7 +223,7 @@ export function FirstTaskCard({ task }: { task: WorkTask | undefined }) {
           {task.assignment ? `Phân công: ${task.assignment} · ` : ''}Chờ: {due.text} · Ưu tiên bậc {task.priority}
         </p>
       </div>
-      {task.primaryAction && <QueueButton to={actionPath(task.primaryAction, task)}>{ACTION_LABEL[task.primaryAction]}</QueueButton>}
+      {actionTo && <ButtonLink to={actionTo}>{ACTION_LABEL[task.primaryAction!]}</ButtonLink>}
     </section>
   );
 }

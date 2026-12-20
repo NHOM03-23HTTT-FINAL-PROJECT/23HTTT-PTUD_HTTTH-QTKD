@@ -11,6 +11,7 @@ import { WorkloadCard } from './assignmentShared';
 import { ActivityCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
 import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
 import { CodeLink, documentBreakdown, waitingDays } from './workspaceShared';
+import { TodoOverview } from './TaskCharts';
 
 const DOCUMENT_LABEL: Record<string, string> = {
   Contract: 'Hợp đồng',
@@ -107,7 +108,7 @@ export function LegalWorkspace({ user, forbidden, manager = false }: { user: Cur
       {data && (
         <>
           <StatGrid stats={stats} compact />
-          <FirstTaskCard task={data.tasks[0]} />
+          <TodoOverview tasks={data.tasks}><FirstTaskCard task={data.tasks[0]} /></TodoOverview>
           <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
           {manager ? (
             <div className="dash-main">

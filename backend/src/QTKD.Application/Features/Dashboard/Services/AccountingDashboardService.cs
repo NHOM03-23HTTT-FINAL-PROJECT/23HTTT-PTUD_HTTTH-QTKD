@@ -1,4 +1,5 @@
 using QTKD.Application.Common.Interfaces;
+using QTKD.Application.Features.Payments;
 using QTKD.Domain.Contracts;
 using QTKD.Domain.Identity;
 
@@ -10,33 +11,35 @@ public sealed class AccountingDashboardService(IAccountingDashboardRepository re
 
     public async Task<AccountingDashboard> Get(Actor actor, CancellationToken ct)
     {
-        if (actor.Role != nameof(UserRole.Accountant)) throw new BusinessException("FORBIDDEN", 403);
+        var chief = actor.Role == nameof(UserRole.AccountingManager);
+        if (!chief && actor.Role != nameof(UserRole.Accountant)) throw new BusinessException("FORBIDDEN", 403);
         var now = clock.GetUtcNow().UtcDateTime;
 
         var periods = await repository.UnbilledPeriodsAsync(ct);
         var statements = await repository.StatementsAsync(ct);
         var changes = await repository.ChangeRequestsAsync(ct);
 
-        var tasks = periods.Select(p => PeriodTask(p, now)).ToList();
+        var tasks = chief ? [] : periods.Select(p => PeriodTask(p, now)).ToList();
         var waiting = new List<WorkWaitingItem>();
-        foreach (var s in statements) AddStatement(s, actor.Id, now, tasks, waiting);
+        foreach (var s in statements) AddStatement(s, actor.Id, chief, now, tasks, waiting);
         foreach (var c in changes)
         {
             var code = Code(c.BillingPeriod, c.ContractCode);
-            if (c.Status == "Approved")
+            if (c.Status == "Approved" && (!chief || c.CreatedBy == actor.Id))
                 tasks.Add(ToTask("PaymentChangeRequest", code, c.Customer, "Adjust", "Đã duyệt", "success", "Ban Giám đốc đã duyệt",
-                    "Hủy hoặc giữ bảng gốc và lập bảng thanh toán điều chỉnh", "pay-adjust", 3, c.Since, now, c.Id));
-            else
+                    "Hủy hoặc giữ bảng gốc và lập bảng thanh toán điều chỉnh", "pay-adjust", 3, c.Since, now, c.Id) with { PaymentCode = c.PaymentCode });
+            else if (c.Status != "Approved")
                 waiting.Add(ToWaiting("PaymentChangeRequest", code, c.Customer, "Chờ duyệt", "info", "Ban Giám đốc", "Ban Giám đốc", c.Since, now, c.Id));
         }
 
         var ordered = WorkQueueItems.Order(tasks);
         var counts = new AccountingCounts(
-            PriceWarnings: ordered.Count(t => t.Kind == "PriceMissing"),
-            ToCreate: ordered.Count(t => t.Kind == "ToBill"),
+            PriceWarnings: periods.Count(p => !p.HasPrice),
+            ToCreate: periods.Count(p => p.HasPrice),
             NeedsFix: ordered.Count(t => t.Kind is "Revision" or "Rejected" or "SignFailed"),
             ToSign: ordered.Count(t => t.Kind == "ToSign"),
-            ToIssue: ordered.Count(t => t.Kind == "ToIssue"));
+            ToIssue: ordered.Count(t => t.Kind == "ToIssue"),
+            ToAssign: ordered.Count(t => t.Kind == "Assign"));
 
         var recent = statements.OrderByDescending(s => s.CreatedAt).Take(RecentLimit)
             .Select(s => new AccountingStatement(s.Id, s.ContractCode, s.Customer, s.BillingPeriod, s.Total, s.Status, s.SigningStatus)).ToList();
@@ -47,15 +50,22 @@ public sealed class AccountingDashboardService(IAccountingDashboardRepository re
     private static WorkTaskItem PeriodTask(AccountingPeriodRow p, DateTime now) => p.HasPrice
         ? ToTask("VolumePeriod", Code(p.BillingPeriod, p.ContractCode), p.Customer, "ToBill", "Đã khóa", "success",
             "Chưa lập bảng thanh toán", "Tiếp nhận sản lượng đã khóa và lập bảng thanh toán", "pay-create", 3, p.Since, now, p.PeriodId)
+            with { ContractId = p.ContractId, BillingPeriod = p.BillingPeriod }
         : ToTask("VolumePeriod", Code(p.BillingPeriod, p.ContractCode), p.Customer, "PriceMissing", "Đã khóa", "success",
             "Chưa có bảng giá áp dụng cho kỳ", "Cảnh báo: báo Phòng Kinh doanh bổ sung bảng giá, chưa lập được bảng thanh toán", "view", 1, p.Since, now, p.PeriodId);
 
-    private static void AddStatement(AccountingStatementRow s, Guid me, DateTime now, List<WorkTaskItem> tasks, List<WorkWaitingItem> waiting)
+    private static void AddStatement(AccountingStatementRow s, Guid me, bool chief, DateTime now, List<WorkTaskItem> tasks, List<WorkWaitingItem> waiting)
     {
         var code = Code(s.BillingPeriod, s.ContractCode);
+        // Kế toán trưởng chỉ xử lý bảng do mình lập; việc duyệt và phân công thì theo vai trò.
+        var own = !chief || s.CreatedBy == me;
 
-        void Do(string kind, string label, string tone, string? note, string task, string action, DateTime since, int priority = 3, string? assignment = null) =>
-            tasks.Add(ToTask("PaymentStatement", code, s.Customer, kind, label, tone, note, task, action, priority, since, now, s.Id, assignment));
+        void Do(string kind, string label, string tone, string? note, string task, string action, DateTime since, int priority = 3, string? assignment = null)
+        {
+            if (own || kind is "Approve" or "Assign")
+                tasks.Add(ToTask("PaymentStatement", code, s.Customer, kind, label, tone, note, task, action, priority, since, now, s.Id, assignment)
+                    with { PaymentCode = s.PaymentCode });
+        }
 
         void Wait(string label, string tone, string step, string? person, DateTime since) =>
             waiting.Add(ToWaiting("PaymentStatement", code, s.Customer, label, tone, step, person, since, now, s.Id));
@@ -79,6 +89,9 @@ public sealed class AccountingDashboardService(IAccountingDashboardRepository re
                 break;
             case "Submitted" when s.StepAssigneeId == me:
                 Do("Approve", "Trình duyệt", "info", "Bước duyệt đầu · Phòng Kế toán", "Duyệt, yêu cầu chỉnh sửa hoặc từ chối kèm ý kiến", "pay-approve", s.StepSince ?? s.CreatedAt, assignment: "Giao cho tôi");
+                break;
+            case "Submitted" when chief && s.StepName == PaymentApprovalRoute.AccountingReviewStepName && s.StepAssigneeId is null:
+                Do("Assign", "Trình duyệt", "info", "Chưa có người duyệt", "Phân công người duyệt bước kế toán", "assign", s.StepSince ?? s.CreatedAt, assignment: "Chờ phân công");
                 break;
             case "Submitted":
                 Wait("Trình duyệt", "info", s.StepName ?? "Phê duyệt", s.StepPerson, s.StepSince ?? s.CreatedAt);

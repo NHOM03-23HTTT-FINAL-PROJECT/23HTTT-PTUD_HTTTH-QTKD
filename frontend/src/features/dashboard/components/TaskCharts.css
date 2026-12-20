@@ -1,0 +1,32 @@
+.admin-todo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); align-items: start; gap: 16px; margin-bottom: 16px; }
+.todo-overview { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr); gap: 16px; }
+.todo-overview > .first-task { flex-direction: column; align-items: flex-start; justify-content: space-between; margin: 0; }
+.task-chart { display: grid; align-content: start; gap: 12px; min-width: 0; padding: 16px; }
+.task-chart ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.task-chart__empty { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.task-chart__donut { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.task-chart__donut svg { width: 108px; }
+.task-chart__donut text { font-size: 24px; font-weight: 600; fill: var(--text-primary); }
+.task-chart__donut ul { flex: 1; min-width: 110px; }
+.task-chart__donut li { display: grid; grid-template-columns: 8px 1fr auto; align-items: center; gap: 8px; }
+.task-chart__donut li i { width: 8px; height: 8px; border-radius: 2px; }
+.task-chart__bars li { display: grid; grid-template-columns: 68px 1fr 24px; align-items: center; gap: 8px; }
+.task-chart__bars strong { text-align: end; }
+.task-chart__track i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: #4f5f70; }
+.task-chart__track i.task-chart__bar--late { background: var(--status-warning); }
+.task-chart .decision-trend { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; margin: 0; padding: 0; list-style: none; text-align: center; }
+.decision-trend li { display: grid; justify-items: center; gap: 4px; }
+.decision-trend__bar { display: flex; flex-direction: column-reverse; gap: 2px; width: 24px; height: 120px; }
+.task-chart .decision-trend__legend { display: flex; flex-wrap: wrap; gap: 16px; }
+.decision-trend__legend li { display: flex; align-items: center; gap: 6px; }
+.decision-trend__legend i { width: 8px; height: 8px; border-radius: 2px; }
+@media (max-width: 1100px) {
+  .todo-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .todo-overview > .first-task { grid-column: 1 / -1; }
+}
+@media (max-width: 880px) {
+  .admin-todo { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 580px) {
+  .todo-overview { grid-template-columns: minmax(0, 1fr); }
+}

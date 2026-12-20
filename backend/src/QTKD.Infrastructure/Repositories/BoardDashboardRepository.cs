@@ -21,27 +21,27 @@ public sealed class BoardDashboardRepository(QtkdDbContext db) : IBoardDashboard
                           AND (p.step_status <> 'Completed' OR p.decision IS DISTINCT FROM 'Approve')))))
             SELECT 'Approval' AS "Kind", c.document_type::text AS "RecordType", c.contract_id AS "Id", c.contract_code AS "Code", NULL::text AS "BillingPeriod",
                    cu.customer_name AS "Customer", c.contract_value AS "Value", m.state AS "State", m.since AS "Since",
-                   legal.decision AS "LegalDecision", legal.note AS "LegalNote"
+                   legal.decision AS "LegalDecision", legal.note AS "LegalNote", NULL::text AS "PaymentCode"
             FROM mine m JOIN qtkd.contract c ON c.contract_id = m.contract_id JOIN qtkd.customer cu ON cu.customer_id = c.customer_id
             LEFT JOIN LATERAL (
               SELECT x.decision::text AS decision, coalesce(x.legal_conclusion, x.comment) AS note FROM qtkd.approval_step x
               WHERE x.approval_round_id = m.approval_round_id AND x.step_name = 'Rà soát pháp lý' LIMIT 1) legal ON true
             WHERE m.step_name = 'Phê duyệt' AND c.status IN ('Submitted', 'UnderReview')
             UNION ALL
-            SELECT 'Approval', 'PriceList', p.price_list_id, p.price_list_code, NULL, cu.customer_name, 0, m.state, m.since, NULL, NULL
+            SELECT 'Approval', 'PriceList', p.price_list_id, p.price_list_code, NULL, cu.customer_name, 0, m.state, m.since, NULL, NULL, NULL
             FROM mine m JOIN qtkd.price_list p ON p.price_list_id = m.price_list_id
             JOIN qtkd.contract c ON c.contract_id = p.contract_id JOIN qtkd.customer cu ON cu.customer_id = c.customer_id
             WHERE m.step_order = (SELECT max(x.step_order) FROM qtkd.approval_step x WHERE x.approval_round_id = m.approval_round_id) AND p.status IN ('Submitted', 'UnderReview')
             UNION ALL
             SELECT 'Approval', 'PaymentStatement', t.payment_statement_id, c.contract_code, t.billing_period, t.customer_name_snapshot, t.total_amount,
-                   m.state, m.since, NULL, NULL
+                   m.state, m.since, NULL, NULL, t.payment_statement_code
             FROM mine m JOIN qtkd.payment_statement t ON t.payment_statement_id = m.payment_statement_id
             JOIN qtkd.contract c ON c.contract_id = t.contract_id
             WHERE m.step_name = 'Phê duyệt' AND t.status = 'Submitted'
             UNION ALL
             SELECT 'Signing', CASE WHEN g.payment_statement_id IS NULL THEN c.document_type::text ELSE 'PaymentStatement' END,
                    coalesce(g.payment_statement_id, c.contract_id), c.contract_code, t.billing_period, cu.customer_name,
-                   coalesce(t.total_amount, c.contract_value), 'Signing', coalesce(g.customer_signed_at, g.sent_at), NULL, NULL
+                   coalesce(t.total_amount, c.contract_value), 'Signing', coalesce(g.customer_signed_at, g.sent_at), NULL, NULL, t.payment_statement_code
             FROM qtkd.signing_session g
             LEFT JOIN qtkd.payment_statement t ON t.payment_statement_id = g.payment_statement_id
             JOIN qtkd.contract c ON c.contract_id = coalesce(g.contract_id, t.contract_id)
@@ -51,7 +51,7 @@ public sealed class BoardDashboardRepository(QtkdDbContext db) : IBoardDashboard
               AND (g.payment_statement_id IS NOT NULL OR g.customer_signed_at IS NOT NULL)
             UNION ALL
             SELECT 'Cancel', 'CancelRequest', q.contract_id, c.contract_code, NULL, cu.customer_name, c.contract_value, 'Pending',
-                   coalesce(q.sales_decided_at, q.requested_at), NULL, NULL
+                   coalesce(q.sales_decided_at, q.requested_at), NULL, NULL, NULL
             FROM qtkd.contract_cancellation_request q JOIN qtkd.contract c ON c.contract_id = q.contract_id
             JOIN qtkd.customer cu ON cu.customer_id = c.customer_id
             WHERE q.status = 'pending-board' AND q.board_assignee_id = {member}

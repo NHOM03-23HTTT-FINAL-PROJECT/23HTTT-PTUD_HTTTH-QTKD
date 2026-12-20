@@ -7,4 +7,3 @@ export { OperationsManagerWorkspace } from './OperationsManagerWorkspace';
 export { AccountingWorkspace } from './AccountingWorkspace';
 export { LegalWorkspace } from './LegalWorkspace';
 export { BoardWorkspace } from './BoardWorkspace';
-export { AdminWorkspace } from './AdminWorkspace';

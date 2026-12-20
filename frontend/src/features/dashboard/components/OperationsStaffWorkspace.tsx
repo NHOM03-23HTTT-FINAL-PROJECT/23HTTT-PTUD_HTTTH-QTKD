@@ -8,6 +8,7 @@ import type { OperationsStaffDashboardData, StatItem } from '../types/dashboard'
 import { AreaTreeCard, DashboardHeader, PanelCard, StatGrid, TableCard } from './DashboardCards';
 import { AREA_COLUMNS } from './OperationsWorkspaces';
 import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { TodoOverview } from './TaskCharts';
 
 type OutputRow = OperationsStaffDashboard['outputs'][number];
 
@@ -76,7 +77,7 @@ export function OperationsStaffWorkspace({ user, forbidden, areas, areasError, o
       {data && (
         <>
           <StatGrid stats={stats} />
-          <FirstTaskCard task={data.tasks[0]} />
+          <TodoOverview tasks={data.tasks}><FirstTaskCard task={data.tasks[0]} /></TodoOverview>
           <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
         </>
       )}
