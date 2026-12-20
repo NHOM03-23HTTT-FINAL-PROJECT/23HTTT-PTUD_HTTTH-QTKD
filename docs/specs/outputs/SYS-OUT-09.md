@@ -34,11 +34,13 @@ Trưởng phòng đã đăng nhập và có quyền lập đề nghị trong ph�
 
 ## Dòng thay thế
 
-A2 – Sai lệch chưa đủ căn cứ (bước 2). Trưởng phòng yêu cầu đơn vị phát hiện bổ sung bằng chứng trước khi trình. Kỳ tiếp tục bị khóa.
+A2 – Sai lệch chưa đủ căn cứ (bước 2). Trưởng phòng lưu nháp và yêu cầu đơn vị phát hiện bổ sung bằng chứng trước khi trình. Kỳ tiếp tục bị khóa.
 
 A3.1 – Chưa có bảng thanh toán dùng dữ liệu của kỳ (bước 3). Hệ thống hiển thị kết quả này để Trưởng phòng ghi nhận và tiếp tục trình.
 
 A3.2 – Đã có bảng thanh toán được duyệt hoặc ký (bước 3). Trưởng phòng ghi rõ bảng và ảnh hưởng dự kiến. Hồ sơ vẫn có thể trình. Kế toán đánh giá chênh lệch thực tế sau khi khóa lại theo SYS-PAY-14, nhánh A1.
+
+A3.3 – Có bảng thanh toán chưa xác định được phiên bản sản lượng tham chiếu (bước 3). Hệ thống yêu cầu đối chiếu trước và chặn trình đề nghị.
 
 A4 – Đã có đề nghị đang xử lý trùng phạm vi (bước 4). Hệ thống chỉ rõ phạm vi trùng và mở hồ sơ hiện có theo quyền để Trưởng phòng theo dõi hoặc bổ sung khi được phép. Hệ thống không lập thêm đề nghị cho phần trùng.
 

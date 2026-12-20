@@ -2,7 +2,7 @@
 
 ## Tác nhân
 
-Nhân viên Kinh doanh, Nhân viên Kế toán, Ban Giám đốc.
+Nhân viên Kinh doanh (bảng giá mình phụ trách), Trưởng phòng Kinh doanh, Trưởng phòng Kế toán (bảng giá đã áp dụng), Ban Giám đốc (bảng giá đã áp dụng hoặc được giao duyệt).
 
 ## Mục tiêu
 

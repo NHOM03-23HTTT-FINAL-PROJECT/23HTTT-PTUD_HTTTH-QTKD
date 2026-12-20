@@ -23,6 +23,7 @@ Người phụ trách chọn "Trình Giám đốc duyệt" trên hồ sơ đã �
 - Ký xong thỏa thuận hủy: hợp đồng gốc Đã hủy, phụ lục đang xử lý và đề xuất gia hạn được đóng, bảng giá hết hiệu lực.
 
 - Ký xong biên bản chấm dứt: hợp đồng Chấm dứt từ ngày chấm dứt.
+- Khi hợp đồng kết thúc sớm (hủy hoặc chấm dứt): phụ lục chưa ký xong chuyển Đã hủy, lượt duyệt và phiên ký của phụ lục bị dừng; đề xuất gia hạn đang mở được đóng; bảng giá chưa duyệt bị hủy, bảng giá đã duyệt hoặc đang áp dụng chuyển Hết hiệu lực.
 
 - Người phụ trách và Trưởng phòng Pháp chế, Khai thác, Kế toán được thông báo.
 

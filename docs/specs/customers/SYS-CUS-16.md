@@ -34,7 +34,7 @@ Người dùng chọn "Hồ sơ tính phí" trên màn hình chi tiết khách h
 
 3. Hệ thống liệt kê sản lượng dịch vụ đã được Khai thác xác nhận, thuộc hợp đồng của khách hàng và chưa nằm trên bảng thanh toán còn hiệu lực, chia hai nhóm: thực hiện trước ngày tạm ngưng và thực hiện sau ngày tạm ngưng. Mỗi dòng gồm hợp đồng, dịch vụ, ngày thực hiện, sản lượng, kỳ tính phí và chứng từ.
 
-4. Với nhóm thực hiện sau ngày tạm ngưng, người dùng đối chiếu từng dòng với phương án đã xác nhận và đánh dấu "Đúng phương án" hoặc "Cần làm rõ".
+4. Với nhóm thực hiện sau ngày tạm ngưng, người dùng đối chiếu từng dòng với phương án đã xác nhận và đánh dấu "Khớp phương án" hoặc "Cần làm rõ".
 
 5. Hệ thống hiển thị các bảng thanh toán hiện có của khách hàng liên quan đến cùng phần dịch vụ, kèm trạng thái.
 

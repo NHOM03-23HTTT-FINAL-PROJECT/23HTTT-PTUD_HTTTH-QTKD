@@ -4,14 +4,14 @@
 
 | Mã | Tên | Sơ đồ đã có |
 | --- | --- | --- |
-| [UC-CHUNG-01](../../archive/specs-cu/common/UC-CHUNG-01.md) | Đăng nhập | [UC-CHUNG-01-dang-nhap.puml](../../diagrams/sequence/common/UC-CHUNG-01-dang-nhap.puml) |
-| [UC-CHUNG-02](../../archive/specs-cu/common/UC-CHUNG-02.md) | Quên mật khẩu | [UC-CHUNG-02-quen-mat-khau.puml](../../diagrams/sequence/common/UC-CHUNG-02-quen-mat-khau.puml) |
-| [UC-CHUNG-03](../../archive/specs-cu/common/UC-CHUNG-03.md) | Đăng xuất | [UC-CHUNG-03-dang-xuat.puml](../../diagrams/sequence/common/UC-CHUNG-03-dang-xuat.puml) |
-| [UC-CHUNG-04](../../archive/specs-cu/common/UC-CHUNG-04.md) | Đổi mật khẩu | [UC-CHUNG-04-doi-mat-khau.puml](../../diagrams/sequence/common/UC-CHUNG-04-doi-mat-khau.puml) |
-| [UC-CHUNG-05](../../archive/specs-cu/common/UC-CHUNG-05.md) | Xem thông báo | [UC-CHUNG-05-xem-thong-bao.puml](../../diagrams/sequence/common/UC-CHUNG-05-xem-thong-bao.puml) |
-| [UC-CHUNG-06](../../archive/specs-cu/common/UC-CHUNG-06.md) | Tra cứu nhật ký truy vết | [UC-CHUNG-06-tra-cuu-nhat-ky-truy-vet.puml](../../diagrams/sequence/common/UC-CHUNG-06-tra-cuu-nhat-ky-truy-vet.puml) |
-| [UC-CHUNG-07](../../archive/specs-cu/common/UC-CHUNG-07.md) | Xem trang làm việc theo vai trò (dashboard theo role) | [UC-CHUNG-07-xem-trang-lam-viec-theo-vai-tro.puml](../../diagrams/sequence/common/UC-CHUNG-07-xem-trang-lam-viec-theo-vai-tro.puml) |
-| [UC-CHUNG-08](../../archive/specs-cu/common/UC-CHUNG-08.md) | Tự động lưu nháp và khôi phục hồ sơ đang nhập dở | — |
+| [UC-CHUNG-01](UC-CHUNG-01.md) | Đăng nhập | [UC-CHUNG-01-dang-nhap.puml](../../diagrams/sequence/common/UC-CHUNG-01-dang-nhap.puml) |
+| [UC-CHUNG-02](UC-CHUNG-02.md) | Quên mật khẩu | [UC-CHUNG-02-quen-mat-khau.puml](../../diagrams/sequence/common/UC-CHUNG-02-quen-mat-khau.puml) |
+| [UC-CHUNG-03](UC-CHUNG-03.md) | Đăng xuất | [UC-CHUNG-03-dang-xuat.puml](../../diagrams/sequence/common/UC-CHUNG-03-dang-xuat.puml) |
+| [UC-CHUNG-04](UC-CHUNG-04.md) | Đổi mật khẩu | [UC-CHUNG-04-doi-mat-khau.puml](../../diagrams/sequence/common/UC-CHUNG-04-doi-mat-khau.puml) |
+| [UC-CHUNG-05](UC-CHUNG-05.md) | Xem thông báo | [UC-CHUNG-05-xem-thong-bao.puml](../../diagrams/sequence/common/UC-CHUNG-05-xem-thong-bao.puml) |
+| [UC-CHUNG-06](UC-CHUNG-06.md) | Tra cứu nhật ký truy vết | [UC-CHUNG-06-tra-cuu-nhat-ky-truy-vet.puml](../../diagrams/sequence/common/UC-CHUNG-06-tra-cuu-nhat-ky-truy-vet.puml) |
+| [UC-CHUNG-07](UC-CHUNG-07.md) | Xem trang làm việc theo vai trò (dashboard theo role) | [UC-CHUNG-07-xem-trang-lam-viec-theo-vai-tro.puml](../../diagrams/sequence/common/UC-CHUNG-07-xem-trang-lam-viec-theo-vai-tro.puml) |
+| [UC-CHUNG-08](UC-CHUNG-08.md) | Tự động lưu nháp và khôi phục hồ sơ đang nhập dở | — |
 
 ## Thành phần trong code
 

@@ -36,6 +36,8 @@ Hệ thống xác định phạm vi tra cứu. Nhân viên Khai thác xem theo p
 
 **A3 · Mở liên kết trực tiếp đến bản ghi hoặc chứng từ (bước 1)**. Hệ thống thực hiện kiểm tra phạm vi tương ứng ở bước 4 hoặc 5 trước khi trả dữ liệu.
 
+**A4 · Tìm, lọc và nhóm danh sách (bước 2–3).** Bộ lọc khách hàng, hợp đồng, dịch vụ, khu vực cho chọn nhiều giá trị. Có thể tìm theo mã sản lượng. Người dùng bấm Tìm kiếm để áp dụng. Kế toán chỉ tra được sản lượng của kỳ đã khóa, không có bộ lọc khóa kỳ và có thể nhóm kết quả theo hợp đồng, khách hàng hoặc kỳ.
+
 ## Dòng ngoại lệ
 
 **E1 · Bản ghi hoặc chứng từ ngoài phạm vi, hoặc quyền đã bị thu hồi (bước 1–5)**. Hệ thống từ chối truy cập và không tiết lộ dữ liệu vượt quyền.

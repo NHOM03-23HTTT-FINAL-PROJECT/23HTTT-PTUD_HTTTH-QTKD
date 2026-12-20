@@ -4,8 +4,8 @@
 
 | Mã | Tên | Sơ đồ đã có |
 | --- | --- | --- |
-| [SYS-ADM-01](../../archive/specs-cu/admin/SYS-ADM-01.md) | Tạo tài khoản người dùng | — |
-| [SYS-ADM-02](../../archive/specs-cu/admin/SYS-ADM-02.md) | Vô hiệu hóa tài khoản người dùng | — |
+| [SYS-ADM-01](SYS-ADM-01.md) | Tạo tài khoản người dùng | — |
+| [SYS-ADM-02](SYS-ADM-02.md) | Vô hiệu hóa tài khoản người dùng | — |
 | [SYS-ADM-03](SYS-ADM-03.md) | Kích hoạt lại tài khoản người dùng | — |
 | [SYS-ADM-04](SYS-ADM-04.md) | Dashboard theo dõi hoạt động tài khoản phòng ban | — |
 | [SYS-ADM-05](SYS-ADM-05.md) | Xem nhật ký hoạt động của từng tài khoản | — |

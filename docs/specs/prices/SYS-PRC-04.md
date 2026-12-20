@@ -34,7 +34,7 @@ Hệ thống đọc trạng thái và các ngày hiệu lực đã duyệt của
 
 **A1.2 – Bảng giá đã được xử lý** Tại bước 1, hệ thống dùng kết quả đã ghi nhận và kết thúc lượt kiểm tra.
 
-**A2 – Thiếu nhật ký gửi thành công** Tại bước 2, bảng giá giữ trạng thái Đã duyệt, kể cả khi đã qua ngày kết thúc. Hệ thống báo Nhân viên Kinh doanh bên còn thiếu để tiếp tục gửi theo SYS-PRC-03. Trong thời gian chờ, Kế toán tra giá cũ cho những ngày giá đó còn áp dụng. Khi đủ hai nhật ký, hệ thống kiểm tra lại từ bước 1 theo các ngày hiệu lực đã duyệt.
+**A2 – Thiếu nhật ký gửi thành công** Tại bước 2, bảng giá giữ trạng thái Đã duyệt, kể cả khi đã qua ngày kết thúc. Hệ thống báo Nhân viên Kinh doanh bên còn thiếu để tiếp tục gửi theo SYS-PRC-03. Trong thời gian chờ, Trưởng phòng Kế toán tra giá cũ cho những ngày giá đó còn áp dụng. Khi đủ hai nhật ký, hệ thống kiểm tra lại từ bước 1 theo các ngày hiệu lực đã duyệt.
 
 **A3 – Đã qua ngày kết thúc** Khi bước 3 xác định đã qua ngày kết thúc và dữ liệu đạt kiểm tra ở bước 4, hệ thống ghi nhận khoảng áp dụng ở bước 5 và chuyển bảng giá trực tiếp sang Hết hiệu lực. Giá vẫn được dùng cho sản lượng phát sinh trong khoảng áp dụng đã ghi nhận. Tiếp tục bước 6 để thông báo và xử lý theo A6 nếu gửi muộn.
 
@@ -48,7 +48,7 @@ Hệ thống đọc trạng thái và các ngày hiệu lực đã duyệt của
 
 **A5.3 – Lượt xử lý khác đã ghi kết quả** Tại bước 5, nếu một lượt khác đã ghi thành công việc áp dụng và thay thế bảng giá, hệ thống dùng kết quả đã lưu và kết thúc lượt hiện tại. Mỗi lần áp dụng và thay thế chỉ ghi một lần.
 
-**A6 – Gửi muộn và có dòng thanh toán bị ảnh hưởng** Tại bước 6, hệ thống rà các dòng đã tính phí có căn cứ giá thay đổi, kể cả dòng bị thiếu giá do rút ngắn khoảng áp dụng của bản cũ. Cảnh báo nêu dòng sản lượng, ngày phát sinh, đơn giá đã lưu và kết quả tra lại. Phòng Kinh doanh bổ sung căn cứ cho dòng thiếu giá. Kế toán xử lý theo trạng thái bảng thanh toán.• Bảng còn được phép sửa đi theo UC-SYS-09 – Chỉnh sửa bảng thanh toán.• Bảng đang Chờ duyệt đi theo UC-SYS-04 A2.6 để người duyệt hiện tại yêu cầu chỉnh sửa. Sau khi bảng được trả về, Kế toán tiếp tục theo UC-SYS-09.• Bảng Đã duyệt, Đang ký, Ký hoàn tất hoặc Đã phát hành đi theo UC-SYS-07 – Lập yêu cầu chỉnh sửa.
+**A6 – Gửi muộn và có dòng thanh toán bị ảnh hưởng** Tại bước 6, hệ thống rà các dòng đã tính phí có căn cứ giá thay đổi, kể cả dòng bị thiếu giá do rút ngắn khoảng áp dụng của bản cũ. Cảnh báo nêu dòng sản lượng, ngày phát sinh, đơn giá đã lưu và kết quả tra lại. Phòng Kinh doanh bổ sung căn cứ cho dòng thiếu giá. Kế toán xử lý theo trạng thái bảng thanh toán.• Bảng còn được phép sửa đi theo SYS-PAY-14 – Chỉnh sửa bảng thanh toán.• Bảng đang Chờ duyệt đi theo SYS-PAY-05 để người duyệt hiện tại yêu cầu chỉnh sửa. Sau khi bảng được trả về, Kế toán tiếp tục theo SYS-PAY-14.• Bảng Đã duyệt, Đang ký, Ký hoàn tất hoặc Đã phát hành đi theo SYS-PAY-19 – Yêu cầu chỉnh sửa bảng thanh toán.
 
 ## Dòng ngoại lệ
 

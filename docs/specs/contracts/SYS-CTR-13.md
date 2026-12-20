@@ -26,7 +26,7 @@ Người dùng chọn thêm phụ lục tại chi tiết hợp đồng, hoặc l
 
 ## Dòng cơ bản
 
-1. Người dùng mở chi tiết hợp đồng và chọn thêm phụ lục.
+1. Người dùng mở chi tiết hợp đồng và chọn "Tạo phụ lục" trong menu thao tác.
 
 2. Hệ thống kiểm tra quyền, trạng thái và hiệu lực hợp đồng gốc.
 

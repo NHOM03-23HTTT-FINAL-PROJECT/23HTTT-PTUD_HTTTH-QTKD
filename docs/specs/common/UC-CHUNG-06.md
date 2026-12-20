@@ -30,7 +30,7 @@ Người dùng chọn "Nhật ký truy vết" trong menu quản trị, hoặc ch
 
 1. Người dùng chọn "Nhật ký truy vết".
 
-2. Hệ thống kiểm tra quyền và hiển thị bộ lọc: khoảng thời gian (mặc định 7 ngày gần nhất), người thực hiện, loại đối tượng (tài khoản, khách hàng, khu vực, hợp đồng, bảng giá, sản lượng, bảng thanh toán…), mã đối tượng và hành động (đăng nhập, tạo, sửa, đổi trạng thái, trình, duyệt, phân công, hủy…).
+2. Hệ thống kiểm tra quyền và hiển thị bộ lọc: khoảng thời gian (mặc định 7 ngày gần nhất), phòng ban, người thực hiện, loại đối tượng (tài khoản, khách hàng, khu vực, hợp đồng, bảng giá, sản lượng, bảng thanh toán…). Lọc theo một đối tượng hoặc một hành động được áp dụng khi mở từ liên kết lịch sử, không có ô nhập riêng.
 
 3. Người dùng nhập điều kiện lọc và chọn "Tìm".
 
@@ -52,7 +52,7 @@ Người dùng chọn "Nhật ký truy vết" trong menu quản trị, hoặc ch
 
 **A1 - Xem nhật ký của một hồ sơ (trước bước 2):** Người dùng chọn "Xem nhật ký" trên chi tiết hồ sơ → hệ thống điền sẵn loại và mã đối tượng, bỏ giới hạn thời gian mặc định. Tiếp tục bước 4.
 
-**A2 - Mở đối tượng liên quan (tại bước 8):** Người dùng chọn mã đối tượng → hệ thống mở chi tiết đối tượng nếu còn tồn tại và người dùng có quyền xem.
+**A2 - Mở đối tượng liên quan (tại bước 8):** Người dùng chọn "Xem toàn bộ lịch sử đối tượng" trong hộp thoại chi tiết → hệ thống lọc nhật ký theo đối tượng đó.
 
 **A3 - Không có kết quả (tại bước 6):** Hệ thống hiển thị "Không có nhật ký phù hợp với điều kiện tìm kiếm", cho phép sửa điều kiện. Quay lại bước 3.
 

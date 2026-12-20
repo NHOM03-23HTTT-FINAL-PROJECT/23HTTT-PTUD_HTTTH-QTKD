@@ -18,7 +18,7 @@ Nhân viên Khai thác chọn Ghi nhận sản lượng hoặc Tiếp nhận d�
 
 ## Tiền điều kiện
 
-Nhân viên đã đăng nhập và có quyền ghi nhận trong phạm vi phụ trách. Hoạt động dịch vụ đã phát sinh và có chứng từ vận hành hoặc dữ liệu nguồn để đối chiếu. Kỳ của hợp đồng chưa khóa. Hợp đồng đã ký đủ hai bên và thời điểm thực hiện dịch vụ không sớm hơn thời điểm hoàn tất ký. Dịch vụ thuộc phạm vi hợp đồng hoặc phụ lục có hiệu lực tại thời điểm thực hiện.
+Nhân viên đã đăng nhập và có quyền ghi nhận trong phạm vi phụ trách. Hoạt động dịch vụ đã phát sinh và có chứng từ vận hành hoặc dữ liệu nguồn để đối chiếu. Kỳ của hợp đồng chưa khóa. Hợp đồng đã kết thúc (hết hạn, chấm dứt hoặc hủy) vẫn ghi được sản lượng phát sinh trong thời gian còn hiệu lực, gồm cả ngày chấm dứt. Hợp đồng đã ký đủ hai bên và thời điểm thực hiện dịch vụ không sớm hơn thời điểm hoàn tất ký. Dịch vụ thuộc phạm vi hợp đồng hoặc phụ lục có hiệu lực tại thời điểm thực hiện.
 
 ## Hậu điều kiện
 
@@ -28,7 +28,7 @@ Bản ghi hợp lệ được ghi nhận vào đúng kỳ, kèm mã bản ghi, t
 
 1. Nhân viên Khai thác mở màn hình ghi nhận sản lượng.
 
-2. Nhân viên chọn hợp đồng và kỳ (tháng), sau đó nhập từng dòng: số chứng từ nguồn, dịch vụ, số lượng, đơn vị tính, thời điểm thực hiện, khu vực nếu dịch vụ yêu cầu. Tối đa 20 dòng một lần.
+2. Nhân viên chọn khách hàng, hợp đồng và kỳ (tháng), sau đó nhập từng dòng: số chứng từ nguồn, dịch vụ, số lượng, đơn vị tính, thời điểm thực hiện, khu vực nếu dịch vụ yêu cầu. Tối đa 20 dòng một lần.
 
 3. Mỗi dòng đính kèm một chứng từ (PDF, Word, Excel hoặc ảnh, tối đa 20 MB).
 

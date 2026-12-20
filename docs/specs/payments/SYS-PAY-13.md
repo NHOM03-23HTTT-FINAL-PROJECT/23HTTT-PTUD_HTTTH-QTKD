@@ -10,7 +10,7 @@ Xem xét yêu cầu hủy bảng thanh toán và quyết định đồng ý ho�
 
 ## Kích hoạt
 
-Ban Giám đốc nhận thông báo hoặc mở danh sách "Yêu cầu hủy chờ duyệt".
+Ban Giám đốc nhận thông báo hoặc mở danh sách "Đề nghị hủy chờ duyệt".
 
 ## Tiền điều kiện
 
@@ -28,7 +28,7 @@ Ban Giám đốc nhận thông báo hoặc mở danh sách "Yêu cầu hủy ch�
 
 ## Dòng cơ bản
 
-1. Ban Giám đốc mở danh sách "Yêu cầu hủy chờ duyệt".
+1. Ban Giám đốc mở danh sách "Đề nghị hủy chờ duyệt" (khi trống hiển thị "Không có đề nghị hủy nào đang chờ duyệt.").
 
 2. Hệ thống hiển thị các yêu cầu Chờ duyệt gồm mã bảng, khách hàng, kỳ tính phí, trạng thái bảng, người yêu cầu và thời điểm gửi.
 
@@ -38,23 +38,23 @@ Ban Giám đốc nhận thông báo hoặc mở danh sách "Yêu cầu hủy ch�
 
 5. Hệ thống hiển thị thông tin bảng, trạng thái, bước duyệt hoặc phiên ký đang chạy, lý do hủy và tình trạng đã gửi số liệu cho khách hàng.
 
-6. Ban Giám đốc nhập ý kiến và chọn "Đồng ý hủy".
+6. Ban Giám đốc chọn "Đồng ý hủy"; hệ thống mở hộp thoại để nhập "Ý kiến" (bắt buộc, tối đa 2000 ký tự) và xác nhận.
 
 7. Hệ thống kiểm tra ý kiến bắt buộc, yêu cầu còn Chờ duyệt và bảng vẫn ở trạng thái được phép hủy.
 
-8. Hệ thống kết thúc lượt duyệt đang chạy (nếu có); nếu bảng Đang ký, gửi yêu cầu hủy phiên ký sang dịch vụ ký điện tử và cập nhật phiên ký sang Đã hủy.
+8. Hệ thống kết thúc lượt duyệt đang chạy (nếu có); nếu bảng Đang ký, đóng phiên ký và email mời ký chưa gửi.
 
 9. Hệ thống chuyển bảng sang Đã hủy, chuyển yêu cầu sang Đã duyệt, lưu lý do, người yêu cầu, người duyệt, ý kiến và thời điểm.
 
-10. Hệ thống thông báo cho Nhân viên Kế toán và người được giao duyệt (nếu có), hiển thị "Hủy bảng thanh toán thành công".
+10. Hệ thống thông báo cho Nhân viên Kế toán và người được giao duyệt (nếu có), hiển thị "Đã đồng ý hủy" rồi trở về danh sách.
 
 ## Dòng thay thế
 
 A6 — Ban Giám đốc không đồng ý hủy (tại bước 6)
 
-- Ban Giám đốc nhập ý kiến và chọn "Không đồng ý".
+- Ban Giám đốc chọn "Không đồng ý" và nhập ý kiến trong hộp thoại.
 
-- Hệ thống lưu ý kiến, chuyển yêu cầu sang Không duyệt, bỏ tạm dừng, giữ nguyên trạng thái bảng và thông báo cho Nhân viên Kế toán. Use Case kết thúc. A10 — Khách hàng đã nhận số liệu (tại bước 10)
+- Hệ thống lưu ý kiến, chuyển yêu cầu sang Không duyệt, bỏ tạm dừng, giữ nguyên trạng thái bảng, thông báo cho người đề nghị và người lập bảng, hiển thị "Đã không đồng ý hủy". Use Case kết thúc. A10 — Khách hàng đã nhận số liệu (tại bước 10)
 
 - Nếu số liệu bảng đã được gửi cho khách hàng, hệ thống gửi thêm thông báo hủy bảng cho khách hàng.
 
@@ -72,9 +72,9 @@ E7 – Thiếu ý kiến (tại bước 7)
 
 - Hệ thống yêu cầu bổ sung và không ghi nhận quyết định (APR-03).
 
-E8 – Không hủy được phiên ký (tại bước 8)
+E8 – Phiên ký đang chạy (tại bước 8)
 
-- Hệ thống giữ bảng ở Đang ký, lưu yêu cầu đã duyệt là chờ xử lý lại và cho phép thử lại (APR-07).
+- Phiên ký được đóng ngay trong hệ thống cùng giao dịch hủy bảng, không gọi dịch vụ ký bên ngoài, nên không có trạng thái chờ xử lý lại.
 
 E9 – Không thể cập nhật trạng thái bảng (tại bước 9)
 
@@ -82,4 +82,4 @@ E9 – Không thể cập nhật trạng thái bảng (tại bước 9)
 
 E10 – Gửi thông báo thất bại (tại bước 10)
 
-- Bảng vẫn ở trạng thái Đã hủy; hệ thống ghi nhận thông báo cần gửi lại (APR-07).
+- Email báo hủy cho khách hàng được gửi nền sau khi lưu; gửi lỗi thì bảng vẫn Đã hủy và email được tự gửi lại (APR-07).

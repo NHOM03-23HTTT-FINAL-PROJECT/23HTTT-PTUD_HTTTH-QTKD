@@ -10,7 +10,7 @@ Nhân viên Kinh doanh được giao quản lý thông tin liên hệ của khá
 
 ## Kích hoạt
 
-Nhân viên chọn “Đặt người liên hệ chính” từ danh sách liên hệ, màn hình chỉnh sửa hồ sơ khách hàng hoặc biểu mẫu thêm người liên hệ theo SYS-CUS-12.
+Nhân viên chọn “Đặt liên hệ chính” từ danh sách liên hệ, màn hình chỉnh sửa hồ sơ khách hàng hoặc biểu mẫu thêm người liên hệ theo SYS-CUS-08.
 
 ## Tiền điều kiện
 
@@ -22,13 +22,13 @@ Khi lưu thành công, người được chọn là người liên hệ chính d
 
 ## Dòng cơ bản
 
-Nhân viên mở danh sách liên hệ hoặc màn hình chỉnh sửa hồ sơ khách hàng. Hệ thống kiểm tra quyền quản lý người liên hệ và hiển thị thao tác “Đặt người liên hệ chính” khi nhân viên có quyền. Nhân viên chọn “Đặt người liên hệ chính”. Hệ thống hiển thị danh sách người liên hệ hiện hành và người liên hệ chính đang được ghi nhận, nếu có. Nhân viên chọn một người trong danh sách. Hệ thống hiển thị người được chọn và người liên hệ chính hiện tại để nhân viên đối chiếu. Nhân viên xác nhận lựa chọn. Hệ thống kiểm tra lại quyền, tình trạng hiện hành của người được chọn và người liên hệ chính đang được ghi nhận. Hệ thống đánh dấu người mới, bỏ đánh dấu người cũ nếu có và ghi lịch sử trong cùng một lần lưu. Hệ thống hiển thị danh sách với người liên hệ chính vừa được xác nhận.
+Nhân viên mở danh sách liên hệ hoặc màn hình chỉnh sửa hồ sơ khách hàng. Hệ thống kiểm tra quyền quản lý người liên hệ và hiển thị thao tác “Đặt liên hệ chính” khi nhân viên có quyền. Nhân viên chọn “Đặt liên hệ chính”. Hệ thống hiển thị danh sách người liên hệ hiện hành và người liên hệ chính đang được ghi nhận, nếu có. Nhân viên chọn một người trong danh sách. Hệ thống hiển thị người được chọn và người liên hệ chính hiện tại để nhân viên đối chiếu. Nhân viên xác nhận lựa chọn. Hệ thống kiểm tra lại quyền, tình trạng hiện hành của người được chọn và người liên hệ chính đang được ghi nhận. Hệ thống đánh dấu người mới, bỏ đánh dấu người cũ nếu có và ghi lịch sử trong cùng một lần lưu. Hệ thống hiển thị danh sách với người liên hệ chính vừa được xác nhận.
 
 ## Dòng thay thế
 
-**A2 – Thiếu quyền quản lý người liên hệ** Hệ thống ẩn thao tác “Đặt người liên hệ chính” và kết thúc use case.
+**A2 – Thiếu quyền quản lý người liên hệ** Hệ thống ẩn thao tác “Đặt liên hệ chính” và kết thúc use case.
 
-**A3 – Đặt người mới làm liên hệ chính khi đang thêm** Từ biểu mẫu SYS-CUS-12, nhân viên chọn đặt người mới làm liên hệ chính. Hệ thống hiển thị người sẽ được bổ sung và người liên hệ chính hiện tại để nhân viên đối chiếu và xác nhận. Việc đặt liên hệ chính được ghi nhận cùng người mới tại bước 8 của SYS-CUS-12. Nếu hủy lựa chọn làm chính, nhân viên vẫn có thể lưu người mới theo SYS-CUS-12.
+**A3 – Đặt người mới làm liên hệ chính khi đang thêm** Từ biểu mẫu SYS-CUS-08, nhân viên chọn đặt người mới làm liên hệ chính. Hệ thống hiển thị người sẽ được bổ sung và người liên hệ chính hiện tại để nhân viên đối chiếu và xác nhận. Việc đặt liên hệ chính được ghi nhận cùng người mới tại bước 8 của SYS-CUS-12. Nếu hủy lựa chọn làm chính, nhân viên vẫn có thể lưu người mới theo SYS-CUS-12.
 
 **A6.1 – Người được chọn đang là liên hệ chính** Hệ thống thông báo người đó đang là liên hệ chính, hiển thị danh sách hiện hành và kết thúc use case.
 

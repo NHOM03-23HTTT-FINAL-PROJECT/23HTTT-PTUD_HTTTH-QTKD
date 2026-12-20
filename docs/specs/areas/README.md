@@ -17,8 +17,8 @@
 | [SYS-ARE-11](SYS-ARE-11.md) | Tra cứu bảng giá dịch vụ áp dụng theo khu vực | — |
 | [SYS-ARE-12](SYS-ARE-12.md) | Tra cứu hợp đồng và khách hàng liên kết theo khu vực | — |
 | [SYS-ARE-13](SYS-ARE-13.md) | Nhập danh mục khu vực từ tập tin bảng tính | — |
-| [SYS-ARE-14](../../archive/specs-cu/areas/SYS-ARE-14.md) | Tra cứu và theo dõi sản lượng thực hiện theo khu vực | — |
-| [SYS-ARE-15](../../archive/specs-cu/areas/SYS-ARE-15.md) | Đối soát và bàn giao sản lượng khu vực | — |
+| [SYS-ARE-14](SYS-ARE-14.md) | Tra cứu và theo dõi sản lượng thực hiện theo khu vực | — |
+| [SYS-ARE-15](SYS-ARE-15.md) | Đối soát và bàn giao sản lượng khu vực | — |
 | [SYS-ARE-16](SYS-ARE-16.md) | Xem lịch sử biến động và nhật ký kiểm toán khu vực | — |
 
 ## Thành phần trong code

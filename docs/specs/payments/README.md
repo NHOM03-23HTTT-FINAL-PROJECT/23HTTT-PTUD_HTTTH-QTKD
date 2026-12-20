@@ -4,20 +4,20 @@
 
 | Mã | Tên | Sơ đồ đã có |
 | --- | --- | --- |
-| [SYS-PAY-01](../../archive/specs-cu/payments/SYS-PAY-01.md) | Lập bảng thanh toán | — |
+| [SYS-PAY-01](SYS-PAY-01.md) | Lập bảng thanh toán | — |
 | [SYS-PAY-02](SYS-PAY-02.md) | Đối soát sản lượng | — |
-| [SYS-PAY-03](../../archive/specs-cu/payments/SYS-PAY-03.md) | Đối soát đơn giá và số liệu | — |
-| [SYS-PAY-04](../../archive/specs-cu/payments/SYS-PAY-04.md) | Trình duyệt bảng thanh toán | — |
-| [SYS-PAY-05](../../archive/specs-cu/payments/SYS-PAY-05.md) | Duyệt bảng thanh toán | — |
-| [SYS-PAY-07](../../archive/specs-cu/payments/SYS-PAY-07.md) | Ký bảng thanh toán | — |
-| [SYS-PAY-09](../../archive/specs-cu/payments/SYS-PAY-09.md) | Phát hành bảng thanh toán | — |
-| [SYS-PAY-12](../../archive/specs-cu/payments/SYS-PAY-12.md) | Hủy bảng thanh toán | — |
-| [SYS-PAY-13](../../archive/specs-cu/payments/SYS-PAY-13.md) | Duyệt yêu cầu hủy bảng thanh toán | — |
-| [SYS-PAY-14](../../archive/specs-cu/payments/SYS-PAY-14.md) | Chỉnh sửa bảng thanh toán | — |
-| [SYS-PAY-16](../../archive/specs-cu/payments/SYS-PAY-16.md) | Phân công phê duyệt bảng thanh toán | — |
-| [SYS-PAY-17](../../archive/specs-cu/payments/SYS-PAY-17.md) | Tra cứu bảng thanh toán | — |
-| [SYS-PAY-18](../../archive/specs-cu/payments/SYS-PAY-18.md) | Duyệt yêu cầu chỉnh sửa bảng thanh toán | — |
-| [SYS-PAY-19](../../archive/specs-cu/payments/SYS-PAY-19.md) | Yêu cầu chỉnh sửa bảng thanh toán | — |
+| [SYS-PAY-03](SYS-PAY-03.md) | Đối soát đơn giá và số liệu | — |
+| [SYS-PAY-04](SYS-PAY-04.md) | Trình duyệt bảng thanh toán | — |
+| [SYS-PAY-05](SYS-PAY-05.md) | Duyệt bảng thanh toán | — |
+| [SYS-PAY-07](SYS-PAY-07.md) | Ký bảng thanh toán | — |
+| [SYS-PAY-09](SYS-PAY-09.md) | Phát hành bảng thanh toán | — |
+| [SYS-PAY-12](SYS-PAY-12.md) | Hủy bảng thanh toán | — |
+| [SYS-PAY-13](SYS-PAY-13.md) | Duyệt yêu cầu hủy bảng thanh toán | — |
+| [SYS-PAY-14](SYS-PAY-14.md) | Chỉnh sửa bảng thanh toán | — |
+| [SYS-PAY-16](SYS-PAY-16.md) | Phân công phê duyệt bảng thanh toán | — |
+| [SYS-PAY-17](SYS-PAY-17.md) | Tra cứu bảng thanh toán | — |
+| [SYS-PAY-18](SYS-PAY-18.md) | Duyệt yêu cầu chỉnh sửa bảng thanh toán | — |
+| [SYS-PAY-19](SYS-PAY-19.md) | Yêu cầu chỉnh sửa bảng thanh toán | — |
 
 ## Thành phần trong code
 

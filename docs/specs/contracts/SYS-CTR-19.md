@@ -2,7 +2,7 @@
 
 ## Tác nhân
 
-Người được phân công xử lý phần Pháp chế (Nhân viên Pháp chế).
+Người được phân công xử lý phần Pháp chế (Nhân viên Pháp chế, hoặc Trưởng phòng Pháp chế tự nhận).
 
 ## Mục tiêu
 

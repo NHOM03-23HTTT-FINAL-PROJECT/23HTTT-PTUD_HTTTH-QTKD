@@ -98,7 +98,7 @@ A6 - Hồ sơ đã được phê duyệt (bước 5) -
 
 Hệ thống đánh dấu toàn bộ các bước Đã hoàn thành, hiển thị thời điểm hoàn tất lượt và phiên bản hợp đồng được duyệt (SYS-CTR-09 - Phê duyệt hợp đồng ở cấp Ban Giám đốc). -
 
-Tiến độ ký kết thuộc UC-CTR-03 (US-CTR-07 - Quản lý quá trình ký kết hợp đồng), không hiển thị trong Use Case này.
+Tiến độ ký kết thuộc SYS-CTR-12 (US-CTR-07 - Quản lý quá trình ký kết hợp đồng), không hiển thị trong Use Case này.
 
 A7 - Lọc lịch sử xử lý (bước 9) -
 

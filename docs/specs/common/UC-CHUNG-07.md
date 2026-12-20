@@ -32,25 +32,25 @@ Người dùng đăng nhập thành công hoặc chọn "Bảng điều khiển"
 
 **A1 - Nhân viên Kinh doanh (tại bước 6-7)** Vai trò SalesStaff (demo.sales), phạm vi là khách hàng và hợp đồng do chính người dùng phụ trách.
 
-Hồ sơ chờ xử lý gồm hợp đồng Yêu cầu chỉnh sửa (cần sửa và trình lại, SYS-CTR-03, SYS-CTR-04) và hợp đồng Nháp chưa trình. Thẻ chỉ số: Nháp, Đang duyệt, Yêu cầu chỉnh sửa, Đã duyệt.
+Thẻ chỉ số: Hồ sơ cần xử lý (hợp đồng, phụ lục, bảng giá), Việc ưu tiên, Đang phê duyệt, HĐ sắp hết hạn (trong 30 ngày tới). Trang hiển thị bảng "Việc cần ưu tiên" (Hồ sơ, Việc cần làm, Thời hạn) thay cho thẻ "Việc nên làm đầu tiên".
 
-Hệ thống hiển thị bảng "Hợp đồng của tôi" (5 hợp đồng cập nhật gần nhất: mã, tên, khách hàng, giá trị, trạng thái; nút "Chỉnh sửa", "Trình duyệt" hoặc "Xem" theo trạng thái), tiến độ phê duyệt của hồ sơ đang duyệt gần nhất (SYS-CTR-11) và truy cập nhanh: Tạo khách hàng, Tạo hợp đồng, Danh sách khách hàng, Tra cứu khu vực. Tiếp tục bước 8.
+Hệ thống hiển thị các biểu đồ phân bổ hồ sơ cần xử lý, việc đang chờ theo ngày phát sinh (7 ngày) và hợp đồng, phụ lục theo nhóm Dự thảo, Cần sửa, Đang duyệt; khối Bảng giá (Cần xử lý, Đang duyệt, "Lập bảng giá"); khối khu vực tạm ngưng và danh sách hồ sơ cần xử lý, đang chờ người khác. Tiếp tục bước 8.
 
 **A2 - Trưởng phòng Kinh doanh (tại bước 6-7)** Vai trò SalesManager (demo.sales.manager), phạm vi là hợp đồng và khách hàng của phòng mình quản lý (SYS-CTR-02).
 
-Hồ sơ chờ xử lý gồm các bước "Rà soát kinh doanh" được giao tự động cho người dùng khi nhân viên trình, ở tình trạng Chờ tiếp nhận hoặc Đang rà soát (SYS-CTR-07). Thẻ chỉ số: Chờ tiếp nhận, Đang rà soát, Hồ sơ của phòng đang ở bước sau, Khách hàng tạm ngưng.
+Hồ sơ chờ xử lý gồm các bước "Rà soát kinh doanh" được giao tự động cho người dùng khi nhân viên trình (SYS-CTR-07) và các bảng giá chờ Trưởng phòng duyệt. Thẻ chỉ số: HĐ/PL chờ tiếp nhận, HĐ/PL đang rà soát, Bảng giá chờ duyệt, HĐ/PL ở Pháp chế, BGĐ, Hợp đồng sắp hết hạn, Khách hàng tạm ngưng.
 
-Hệ thống hiển thị bảng "Hồ sơ chờ tôi rà soát" (mã, tên, khách hàng, người trình, giá trị, thời điểm trình; nút "Tiếp nhận" hoặc "Rà soát"), số hợp đồng của phòng theo trạng thái, 5 quyết định tạm ngưng hoặc kích hoạt lại khách hàng gần nhất kèm lý do (SYS-CUS-03, SYS-CUS-04) và truy cập nhanh: Danh sách khách hàng, Danh sách hợp đồng, Theo dõi tiến độ, Tra cứu khu vực. Không hiển thị "Tạo hợp đồng", "Tạo khách hàng" và "Phân công người duyệt". Tiếp tục bước 8.
+Hệ thống hiển thị bảng "Hợp đồng của phòng theo trạng thái", "Đề xuất gia hạn chờ quyết định", 5 quyết định tạm ngưng hoặc kích hoạt lại khách hàng gần nhất kèm lý do (SYS-CUS-03, SYS-CUS-04), khu vực tạm ngưng, "Khách hàng tạm ngưng chờ xem xét" và hai nút "Danh sách hợp đồng", "Theo dõi tiến độ". Không hiển thị "Tạo hợp đồng", "Tạo khách hàng" và "Phân công người duyệt". Tiếp tục bước 8.
 
-**A3 - Nhân viên Khai thác (tại bước 6-7)** Vai trò OperationsStaff (demo.operations), phạm vi là toàn bộ khu vực khai thác.
+**A3 - Nhân viên Khai thác (tại bước 6-7)** Vai trò OperationsStaff (demo.operations), phạm vi là các khu vực được phân công cho người dùng.
 
-Hồ sơ chờ xử lý gồm khu vực thiếu thông tin (diện tích hoặc sức chứa chưa có), nút "Cập nhật" (SYS-ARE-03). Thẻ chỉ số: Tổng khu vực, Đang hoạt động, Tạm ngưng, Thiếu thông tin.
+Thẻ chỉ số: Kỳ sản lượng chưa khóa, Kỳ cần hoàn thiện, Kỳ chờ xem xét, Khu vực của tôi, Khu vực thiếu thông tin, Khu vực tạm ngưng.
 
-Hệ thống hiển thị bảng "Khu vực cập nhật gần đây" (5 khu vực: mã, tên, cấp, khu vực cha, trạng thái; nút "Xem", SYS-ARE-05), sơ đồ phân cấp mặt bằng tối đa 3 cấp Cảng → Bến/Bãi → Ô kèm số lượng từng cấp và truy cập nhanh: Tra cứu khu vực, Sơ đồ phân cấp, Tạo khu vực. Tiếp tục bước 8.
+Hệ thống hiển thị bảng "Khu vực cập nhật gần đây" (5 khu vực), "Sản lượng theo kỳ", sơ đồ phân cấp mặt bằng tối đa 3 cấp Cảng → Bến/Bãi → Ô kèm số lượng từng cấp và hai nút "Sản lượng theo khu vực", "+ Ghi nhận sản lượng". Tiếp tục bước 8.
 
 **A4 - Trưởng phòng Khai thác (tại bước 6-7)** Vai trò OperationsManager (demo.operations.manager).
 
-Hệ thống hiển thị như A3, thêm phần của quyền quản lý khu vực: hồ sơ chờ xử lý có thêm khu vực đang hoạt động chưa có nhân sự phụ trách; khối "Khu vực tạm ngưng" liệt kê khu vực Tạm ngưng kèm lý do, người và thời điểm chuyển; truy cập nhanh có thêm Đổi khu vực cha (SYS-ARE-06) và Phân công nhân sự khu vực. Tiếp tục bước 8.
+Thẻ chỉ số: Khu vực chờ phân công, Khu vực sắp hết phân công (30 ngày tới), Kỳ chờ khóa, Kỳ chờ hoàn thiện, Khu vực tạm ngưng. Hệ thống hiển thị khối "Khu vực tạm ngưng" (lý do, người và thời điểm chuyển), khối "Khối lượng việc theo nhân viên" và hai nút "Phân công nhân sự", "+ Tạo khu vực". Tiếp tục bước 8.
 
 **A5 - Nhân viên Kế toán (tại bước 6-7)** Vai trò Accountant.
 
@@ -58,27 +58,27 @@ Hệ thống hiển thị thẻ chỉ số Cảnh báo giá, Chờ lập bảng,
 
 **A6 - Nhân viên Pháp chế (tại bước 6-7)** Vai trò LegalStaff (demo.legal), phạm vi là hợp đồng có bước "Rà soát pháp lý" được giao cho người dùng.
 
-Hồ sơ chờ xử lý gồm các bước Rà soát pháp lý được giao cho người dùng, ở tình trạng Chờ tiếp nhận hoặc Đang rà soát (SYS-CTR-08). Thẻ chỉ số: Chờ tiếp nhận, Đang rà soát, Đã rà soát trong tháng, Yêu cầu chỉnh sửa hoặc từ chối trong tháng.
+Hồ sơ chờ xử lý gồm các bước Rà soát pháp lý được giao cho người dùng, ở tình trạng Chờ tiếp nhận hoặc Đang rà soát (SYS-CTR-08). Thẻ chỉ số: Hồ sơ chờ tiếp nhận, Hồ sơ đang rà soát, Đã kết luận trong tháng, Đạt, chuyển Ban Giám đốc, Đang yêu cầu sửa hoặc bị từ chối.
 
-Hệ thống hiển thị bảng "Hợp đồng chờ rà soát pháp lý" (mã, tên, khách hàng, giá trị, thời điểm giao, số ngày đã chờ; nút "Tiếp nhận" hoặc "Rà soát"), 5 kết luận pháp lý gần nhất của người dùng và truy cập nhanh: Chờ rà soát pháp lý, Đã rà soát, Danh sách hợp đồng, Theo dõi tiến độ. Tiếp tục bước 8.
+Hệ thống hiển thị bảng "Hợp đồng chờ rà soát pháp lý" (mã, tên, khách hàng, giá trị, thời điểm giao, số ngày đã chờ; nút "Tiếp nhận" hoặc "Rà soát"), 5 kết luận pháp lý gần nhất của người dùng và hai nút "Đã rà soát", "Chờ rà soát pháp lý". Tiếp tục bước 8.
 
 **A7 - Trưởng phòng Pháp chế (tại bước 6-7)** Vai trò LegalManager (demo.legal.manager).
 
-Hệ thống hiển thị như A6, thêm phần phân công người duyệt (SYS-CTR-10): hồ sơ chờ xử lý có thêm hồ sơ đến bước Rà soát pháp lý ở tình trạng Chờ phân công; thẻ chỉ số có thêm "Chờ phân công" ở vị trí đầu; khối "Hồ sơ chờ phân công" (mã, tên, khách hàng, thời điểm Trưởng phòng Kinh doanh chấp thuận; nút "Phân công" và "Tự nhận"); khối "Khối lượng rà soát theo người" gồm từng nhân viên Pháp chế đang hoạt động kèm số hồ sơ Chờ tiếp nhận và Đang rà soát; thanh bên và truy cập nhanh có thêm "Phân công người duyệt". Tiếp tục bước 8.
+Hệ thống hiển thị như A6, thêm phần phân công người duyệt (SYS-CTR-10): hồ sơ chờ xử lý có thêm hồ sơ đến bước Rà soát pháp lý ở tình trạng Chờ phân công; thẻ chỉ số có thêm "Hồ sơ chờ phân công" ở vị trí đầu; khối "Hồ sơ chờ phân công" (mã, tên, khách hàng, thời điểm Trưởng phòng Kinh doanh chấp thuận; nút "Phân công" và "Tự nhận"); khối "Khối lượng rà soát theo người" gồm từng nhân viên Pháp chế đang hoạt động kèm số hồ sơ Chờ tiếp nhận và Đang rà soát; nút "Đã rà soát" được thay bằng "Phân công người duyệt". Tiếp tục bước 8.
 
 **A8 - Thành viên Ban Giám đốc (tại bước 6-7)** Vai trò BoardMember (demo.board), phạm vi là hợp đồng có bước "Phê duyệt" được giao cho người dùng.
 
-Hồ sơ chờ xử lý gồm các bước Phê duyệt được giao cho người dùng, ở tình trạng Chờ tiếp nhận hoặc Đang rà soát (SYS-CTR-09). Thẻ chỉ số: Chờ tiếp nhận, Đang phê duyệt, Đã phê duyệt trong tháng, Yêu cầu chỉnh sửa hoặc từ chối trong tháng.
+Hồ sơ chờ xử lý gồm các hợp đồng, phụ lục được giao phê duyệt (SYS-CTR-09), hồ sơ chờ ký và bảng giá chờ duyệt. Thẻ chỉ số: HĐ/PL đang phê duyệt, Bảng giá chờ duyệt, HĐ/PL chờ tôi ký, Đã phê duyệt trong tháng, Đang yêu cầu sửa hoặc bị từ chối.
 
-Hệ thống hiển thị bảng "Hợp đồng chờ phê duyệt" (mã, tên, khách hàng, giá trị, kết luận pháp lý tóm tắt, thời điểm giao; nút "Tiếp nhận" hoặc "Phê duyệt"), 5 kết quả phê duyệt gần nhất của người dùng, tiến độ của hồ sơ đang phê duyệt được giao sớm nhất và truy cập nhanh: Hồ sơ chờ phê duyệt, Lịch sử phê duyệt, Danh sách hợp đồng, Theo dõi tiến độ. Tiếp tục bước 8.
+Hệ thống hiển thị bảng "Hợp đồng chờ phê duyệt" (mã, tên, khách hàng, giá trị, kết luận pháp lý tóm tắt, thời điểm giao), 5 kết quả phê duyệt gần nhất của người dùng và tiến độ của hồ sơ đang phê duyệt. Tiếp tục bước 8.
 
 **A9 - Tổng Giám đốc (tại bước 6-7)** Vai trò BoardChair (demo.board.chair).
 
-Hệ thống hiển thị như A8, thêm phần phân công bước Phê duyệt (SYS-CTR-10): hồ sơ chờ xử lý có thêm hồ sơ đến bước Phê duyệt ở tình trạng Chờ phân công; thẻ chỉ số có thêm "Chờ phân công" ở vị trí đầu; khối "Hồ sơ chờ phân công" (mã, tên, khách hàng, giá trị, thời điểm Pháp chế chấp thuận; nút "Phân công" và "Tự nhận"); khối "Khối lượng phê duyệt theo người" gồm từng thành viên Ban Giám đốc đang hoạt động kèm số hồ sơ Chờ tiếp nhận và Đang phê duyệt; khối tổng quan số hợp đồng toàn công ty theo trạng thái; thanh bên và truy cập nhanh có thêm "Phân công người duyệt". Tiếp tục bước 8.
+Trang có các thẻ chỉ số của A8 trừ "Đang yêu cầu sửa hoặc bị từ chối", danh sách hồ sơ cần xử lý và bảng "Tổng quan toàn công ty" (Chỉ tiêu, Số lượng, Chi tiết: hợp đồng theo trạng thái và hồ sơ cần quyết định), thay cho bảng hợp đồng chờ phê duyệt, kết quả gần nhất và tiến độ của A8. Phân công bước Phê duyệt thực hiện theo SYS-CTR-10. Tiếp tục bước 8.
 
 **A10 - Quản trị hệ thống (tại bước 6-7)** Vai trò SystemAdmin (demo.admin), phạm vi là tài khoản, phòng ban, vai trò, quy trình, danh mục và nhật ký; không hiển thị dữ liệu hợp đồng, khách hàng.
 
-Hồ sơ chờ xử lý gồm tài khoản Tạm khóa, phòng ban chưa có trưởng phòng (khiến hồ sơ không trình hoặc phân công được) và thông báo gửi lỗi. Thẻ chỉ số: Tài khoản đang hoạt động, Tạm khóa, Vô hiệu hóa, Thông báo gửi lỗi. Hệ thống hiển thị bảng "Tài khoản người dùng" (5 tài khoản cập nhật gần nhất: họ tên, tên đăng nhập, phòng ban, vai trò, trạng thái), thẻ "Quy trình phê duyệt Hợp đồng" (3 bước Rà soát kinh doanh → Rà soát pháp lý → Phê duyệt kèm phòng phụ trách và trưởng phòng hiện tại), 5 dòng nhật ký mới nhất kèm nút "Xem nhật ký" (UC-CHUNG-06) và truy cập nhanh: Tài khoản người dùng, Vai trò và phân quyền, Nhật ký hệ thống, Danh mục dùng chung. Tiếp tục bước 8.
+Hồ sơ chờ xử lý gồm tài khoản Tạm khóa, phòng ban chưa có trưởng phòng (khiến hồ sơ không trình hoặc phân công được) và thông báo gửi lỗi. Thẻ chỉ số: Thông báo gửi lỗi, Phòng chưa có trưởng phòng, Đang tạm khóa, Đang hoạt động, Vô hiệu hóa. Hệ thống hiển thị bảng "Tài khoản người dùng" (5 tài khoản đầu danh sách: họ tên, tên đăng nhập, phòng ban, vai trò, trạng thái), thẻ "Quy trình phê duyệt Hợp đồng" (3 bước Rà soát kinh doanh → Rà soát pháp lý → Phê duyệt kèm phòng phụ trách và trưởng phòng hiện tại), thẻ quy trình phê duyệt Bảng giá và Bảng thanh toán, 5 dòng nhật ký mới nhất (UC-CHUNG-06) và truy cập nhanh: Tài khoản người dùng, Vai trò và phân quyền, Nhật ký hệ thống, Danh mục dùng chung. Tiếp tục bước 8.
 
 **A11 - Không có hồ sơ chờ xử lý (tại bước 6)** Hệ thống hiển thị "Bạn không có hồ sơ chờ xử lý" trong khối, các khối khác hiển thị bình thường. Tiếp tục bước 7.
 

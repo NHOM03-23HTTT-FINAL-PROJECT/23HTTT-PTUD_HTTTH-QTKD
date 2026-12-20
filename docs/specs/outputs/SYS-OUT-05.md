@@ -36,6 +36,8 @@ Người dùng mở màn hình Tra cứu sản lượng. Hệ thống xác đị
 
 **A3 · Mở chi tiết từ liên kết trực tiếp (bước 1)**. Hệ thống áp dụng kiểm tra quyền và phạm vi như bước 4 trước khi hiển thị.
 
+**A4 · Tìm, lọc và nhóm danh sách (bước 2-3).** Bộ lọc khách hàng, hợp đồng, dịch vụ, khu vực cho chọn nhiều giá trị. Có thể tìm theo mã sản lượng. Người dùng bấm Tìm kiếm để áp dụng. Kế toán chỉ tra được sản lượng của kỳ đã khóa, không có bộ lọc khóa kỳ và có thể nhóm kết quả theo hợp đồng, khách hàng hoặc kỳ.
+
 ## Dòng ngoại lệ
 
 **E1 · Bản ghi hoặc chứng từ ngoài phạm vi, hoặc quyền đã thay đổi (bước 1-4)**. Hệ thống từ chối truy cập và không tiết lộ thông tin vượt quyền.

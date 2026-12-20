@@ -38,6 +38,8 @@ Nhân viên chọn khách hàng, hợp đồng và kỳ. Hệ thống kiểm tra
 
 **A3 · Thiếu bảng giá Effective (bước 3–5)**. Hệ thống hiển thị cảnh báo. Nhân viên vẫn có thể chuyển xem xét nếu sản lượng thực tế đã đủ điều kiện.
 
+**A4 · Yêu cầu khóa kỳ từ danh sách Chuẩn bị khóa kỳ.** Nhân viên chọn Yêu cầu khóa kỳ, chọn hợp đồng và kỳ chưa khóa, xem tổng hợp và điều kiện khóa trong hộp thoại rồi chọn Gửi yêu cầu khóa kỳ. Hệ thống áp dụng cùng kiểm tra như bước 5.
+
 ## Dòng ngoại lệ
 
 **E1 · Hợp đồng hoặc kỳ ngoài phạm vi (bước 1 hoặc 5)**. Hệ thống từ chối tải hoặc chuyển bảng tổng hợp.

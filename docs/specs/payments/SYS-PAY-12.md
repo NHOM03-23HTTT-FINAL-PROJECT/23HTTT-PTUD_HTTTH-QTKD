@@ -30,19 +30,19 @@ Người dùng chọn "Yêu cầu hủy" trên màn hình chi tiết bảng than
 
 2. Hệ thống kiểm tra quyền, trạng thái bảng được phép hủy và bảng chưa có yêu cầu chỉnh sửa hoặc yêu cầu hủy đang chờ duyệt.
 
-3. Hệ thống hiển thị biểu mẫu gồm mã bảng, khách hàng, kỳ tính phí, trạng thái, cảnh báo "Bảng bị hủy sẽ không thể tiếp tục xử lý" và ô nhập lý do hủy.
+3. Hệ thống mở màn hình đề nghị hủy của bảng; người dùng chọn "Đề nghị hủy" và hệ thống hiển thị hộp thoại "Đề nghị hủy bảng thanh toán" gồm mã bảng, khách hàng, kỳ tính phí, trạng thái, cảnh báo "Bảng sẽ tạm dừng duyệt, ký và phát hành cho đến khi Ban Giám đốc quyết định. Nếu được đồng ý, bảng chuyển sang Đã hủy và vẫn được lưu để truy vết." và ô "Lý do hủy" (bắt buộc, tối đa 2000 ký tự).
 
-4. Người dùng nhập lý do và chọn "Gửi yêu cầu hủy".
+4. Người dùng nhập lý do và chọn "Gửi đề nghị".
 
 5. Hệ thống kiểm tra lý do, lưu yêu cầu ở tình trạng Chờ duyệt và tạm dừng các thao tác duyệt, ký và phát hành trên bảng.
 
-6. Hệ thống thông báo cho Ban Giám đốc duyệt yêu cầu (SYS-PAY-13) và hiển thị "Gửi yêu cầu hủy thành công".
+6. Hệ thống thông báo cho Ban Giám đốc duyệt yêu cầu (SYS-PAY-13) và hiển thị "Đã gửi đề nghị hủy".
 
 ## Dòng thay thế
 
-A4 — Không gửi yêu cầu hủy (tại bước 4)
+A4 — Không gửi đề nghị hủy (tại bước 4)
 
-- Người dùng chọn "Không" hoặc đóng biểu mẫu; hệ thống không ghi nhận yêu cầu. Use Case kết thúc.
+- Người dùng chọn "Đóng" hoặc đóng hộp thoại; hệ thống không ghi nhận yêu cầu. Use Case kết thúc.
 
 ## Dòng ngoại lệ
 
@@ -72,4 +72,4 @@ E5.2 – Không thể lưu yêu cầu hủy (tại bước 5)
 
 E6 – Gửi thông báo cho Giám đốc thất bại (tại bước 6)
 
-- Yêu cầu vẫn được lưu và hiển thị trong danh sách chờ duyệt của Giám đốc; hệ thống ghi nhận thông báo cần gửi lại (APR-07).
+- Thông báo trong hệ thống được ghi cùng giao dịch với yêu cầu; nếu không lưu được thì yêu cầu cũng không được ghi nhận và người dùng thực hiện lại.

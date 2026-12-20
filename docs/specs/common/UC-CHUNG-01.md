@@ -14,7 +14,7 @@ Cao
 
 ## Biến thể theo vai trò
 
-Sau khi đăng nhập, hệ thống điều hướng đến trang làm việc mặc định theo vai trò (luôn có khối "Hồ sơ chờ tôi xử lý" và thông báo chưa đọc): • Kinh doanh: Khách hàng, Hợp đồng, Bảng giá. • Khai thác: Khu vực khai thác, Sản lượng theo kỳ. • Kế toán: Bảng thanh toán, đối soát. • Pháp chế: Hồ sơ chờ rà soát. • Ban Giám đốc: Hồ sơ chờ phê duyệt, hồ sơ chờ ký. • Quản trị hệ thống: Quản lý người dùng, phân quyền, cấu hình quy trình phê duyệt, loại hồ sơ. Người dùng có nhiều vai trò được hợp nhất quyền của các vai trò.
+Sau khi đăng nhập, hệ thống điều hướng đến trang làm việc mặc định theo vai trò (luôn có khối "Hồ sơ chờ tôi xử lý" và thông báo chưa đọc): • Kinh doanh: Khách hàng, Hợp đồng, Bảng giá. • Khai thác: Khu vực khai thác, Sản lượng theo kỳ. • Kế toán: Bảng thanh toán, đối soát. • Pháp chế: Hồ sơ chờ rà soát. • Ban Giám đốc: Hồ sơ chờ phê duyệt, hồ sơ chờ ký. • Quản trị hệ thống: Quản lý người dùng, phân quyền, cấu hình quy trình phê duyệt, loại hồ sơ. Mỗi tài khoản có đúng một vai trò.
 
 ## Kích hoạt
 
@@ -70,12 +70,12 @@ E2 - Thông tin đăng nhập không chính xác (tại bước 5): Hệ thống
 
 E2.1 - Chưa vượt ngưỡng: Hiển thị số lần thử còn lại, quay lại bước 3. •
 
-E2.2 - Sai đến lần thứ 05: Hệ thống chuyển tài khoản sang "Tạm khóa" trong 15 phút, ghi nhật ký, hiển thị "Tài khoản đã bị tạm khóa do đăng nhập sai quá số lần cho phép. Vui lòng thử lại sau 15 phút hoặc liên hệ Quản trị hệ thống." Kết thúc use case.
+E2.2 - Sai đến lần thứ 05: Hệ thống chuyển tài khoản sang "Tạm khóa" trong 15 phút, ghi nhật ký, hiển thị "Tài khoản đã bị tạm khóa" kèm thời điểm có thể đăng nhập lại và gợi ý dùng "Quên mật khẩu?" để mở khóa. Kết thúc use case.
 
-E3 - Tài khoản đang "Tạm khóa" (tại bước 6): Hệ thống từ chối đăng nhập, hiển thị thời gian còn lại của lần khóa. Kết thúc use case.
+E3 - Tài khoản đang "Tạm khóa" (tại bước 6): Hệ thống từ chối đăng nhập, hiển thị thời điểm có thể đăng nhập lại. Kết thúc use case.
 
 E4 - Tài khoản "Vô hiệu hóa" (tại bước 6): Hệ thống từ chối đăng nhập, hiển thị "Tài khoản đã bị vô hiệu hóa, vui lòng liên hệ Quản trị hệ thống." Kết thúc use case.
 
-E5 - Tài khoản chưa được gán vai trò (tại bước 6): Hệ thống từ chối đăng nhập, hiển thị "Tài khoản chưa được phân quyền, vui lòng liên hệ Quản trị hệ thống." Kết thúc use case.
+E5 - Cấu hình vai trò hoặc phòng ban của tài khoản không hợp lệ (tại bước 6): Hệ thống từ chối đăng nhập, ghi log lỗi, hiển thị "Hệ thống tạm thời không xử lý được yêu cầu đăng nhập, vui lòng thử lại sau." Kết thúc use case.
 
 E6 - Lỗi truy cập dữ liệu hoặc không thể thiết lập phiên (tại bước 5-8): Hệ thống không tạo phiên, không cấp quyền, hiển thị "Hệ thống tạm thời không xử lý được yêu cầu đăng nhập, vui lòng thử lại sau." Ghi log lỗi. Kết thúc use case thất bại.
