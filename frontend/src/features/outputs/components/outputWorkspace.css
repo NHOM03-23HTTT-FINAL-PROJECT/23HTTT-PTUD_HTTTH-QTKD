@@ -12,7 +12,7 @@
 
 .output-workspace :is(.out-panel, .out-s3-card, .pay-card, .list-filters) {
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   box-shadow: var(--shadow-section);
 }
@@ -62,7 +62,7 @@
 .output-workspace .data-table { overflow-x: auto; }
 .output-workspace .data-table__row { min-width: 1020px; min-height: 53px; padding: 8px 0; }
 .output-workspace .data-table__row--head { min-height: 0; border-top: 0; background: transparent; font-weight: 500; }
-.output-workspace .data-table__row.pay-row--danger { background: #fdf1f1; }
+.output-workspace .data-table__row.pay-row--danger { background: var(--status-danger-soft); }
 .output-workspace .pagination { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--border-default); }
 
 .output-workspace .out-facts { gap: 16px 24px; }
@@ -70,12 +70,12 @@
 .output-workspace :is(.out-facts dt, .out-muted) { font-size: 12px; color: var(--text-secondary); }
 .output-workspace .out-facts dd { margin-top: 2px; font-size: 14px; color: var(--text-primary); }
 
-.output-workspace .out-page .out-notice { padding: 10px 14px; border: 0; border-inline-start: 3px solid var(--status-info); border-radius: 4px; background: #f3f7fb; font-size: 13px; color: var(--text-primary); }
-.output-workspace .out-page .out-notice--warning { border-color: var(--status-warning); background: #fcf8e8; }
-.output-workspace .out-page .out-notice--danger { border-color: var(--status-danger); background: #fdf1f1; }
-.output-workspace .out-page .out-notice--success { border-color: var(--status-success); background: #ecfaf4; }
+.output-workspace .out-page .out-notice { padding: 10px 14px; border: 0; border-inline-start: 3px solid var(--status-info); border-radius: 4px; background: var(--bg-subtle); font-size: 13px; color: var(--text-primary); }
+.output-workspace .out-page .out-notice--warning { border-color: var(--status-warning); background: var(--status-warning-soft); }
+.output-workspace .out-page .out-notice--danger { border-color: var(--status-danger); background: var(--status-danger-soft); }
+.output-workspace .out-page .out-notice--success { border-color: var(--status-success); background: var(--status-success-soft); }
 .output-workspace .out-notice a { color: var(--ocean-accent); }
-.output-workspace .out-page .out-evidence { border: 0; border-radius: 6px; }
+.output-workspace .out-page .out-evidence { border: 0; border-radius: var(--radius); }
 
 @media (max-width: 900px) {
   .output-workspace .out-facts--wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }

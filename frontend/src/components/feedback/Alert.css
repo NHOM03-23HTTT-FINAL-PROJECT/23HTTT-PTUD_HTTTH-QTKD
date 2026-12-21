@@ -1,6 +1,6 @@
 .notification-toast {
-  --notice-color: #2159a5;
-  --notice-surface: #fff;
+  --notice-color: var(--status-info);
+  --notice-surface: var(--bg-surface);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -13,9 +13,9 @@
   box-shadow: var(--shadow-toast);
 }
 
-.notification-toast--success { --notice-color: #087052; --notice-surface: #ecfaf4; }
-.notification-toast--danger { --notice-color: #a42626; --notice-surface: #fdf1f1; }
-.notification-toast--warning { --notice-color: #855209; --notice-surface: #fcf8e8; }
+.notification-toast--success { --notice-color: var(--status-success); --notice-surface: var(--status-success-soft); }
+.notification-toast--danger { --notice-color: var(--status-danger); --notice-surface: var(--status-danger-soft); }
+.notification-toast--warning { --notice-color: var(--status-warning); --notice-surface: var(--status-warning-soft); }
 
 .notification-toast__icon {
   display: grid;
@@ -25,7 +25,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--notice-color);
-  color: #fff;
+  color: var(--text-on-color);
 }
 
 .notification-toast__text {
@@ -47,8 +47,8 @@
   min-height: 32px;
   padding: 4px 10px;
   border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-  border-radius: 6px;
-  background: #fff;
+  border-radius: var(--radius);
+  background: var(--bg-surface);
   color: inherit;
   font: inherit;
   font-size: 13px;

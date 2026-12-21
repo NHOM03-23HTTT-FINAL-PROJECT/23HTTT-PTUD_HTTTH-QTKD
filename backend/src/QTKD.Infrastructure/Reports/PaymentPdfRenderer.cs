@@ -28,6 +28,37 @@ public sealed class PaymentPdfRenderer : IPaymentPdfRenderer
         return Convert.FromBase64String(source.Groups[2].Value);
     }
 
+    private static readonly Regex SignerLabel = new(
+        @"^(?<party>Đại diện (?:công ty|khách hàng))(?: · (?<title>.*?))?: (?<name>.*?) · (?<time>(?:Đã ký lúc|Ký lúc) .+)$",
+        RegexOptions.Singleline, TimeSpan.FromSeconds(3));
+
+    private static void SignatureCard(IContainer container, string label, byte[] image)
+    {
+        var parts = SignerLabel.Match(label);
+        var company = label.StartsWith("Đại diện công ty", StringComparison.Ordinal);
+        container.Column(card =>
+        {
+            card.Spacing(3);
+            if (!parts.Success)
+            {
+                card.Item().Text(label);
+                return;
+            }
+            card.Item().AlignCenter().Text(parts.Groups["party"].Value.ToUpperInvariant()).Bold();
+            card.Item().AlignCenter().Text("(Ký và ghi rõ họ tên)").Italic();
+            card.Item().Height(100).Layers(layers =>
+            {
+                layers.PrimaryLayer().AlignCenter().AlignMiddle().Image(image).FitArea();
+                if (company)
+                    layers.Layer().AlignCenter().AlignMiddle().TranslateX(-30).Width(90).Height(90).Image(CompanySeal.Png).FitArea();
+            });
+            card.Item().AlignCenter().Text(parts.Groups["time"].Value).FontSize(8).FontColor("#64748B");
+            card.Item().AlignCenter().Text(parts.Groups["name"].Value).Bold();
+            if (parts.Groups["title"].Success)
+                card.Item().AlignCenter().Text(parts.Groups["title"].Value).Italic();
+        });
+    }
+
     public byte[] Render(string html)
     {
         // Only our static document elements are supported. Never execute HTML or fetch URLs.
@@ -59,31 +90,11 @@ public sealed class PaymentPdfRenderer : IPaymentPdfRenderer
                                  blocks[index].Value.StartsWith("<p", StringComparison.OrdinalIgnoreCase) &&
                                  blocks[index + 1].Value.StartsWith("<img", StringComparison.OrdinalIgnoreCase));
                         index--;
-                        column.Item().EnsureSpace(140).ShowEntire().Column(group =>
+                        column.Item().PaddingTop(16).EnsureSpace(210).ShowEntire().Row(cards =>
                         {
-                            group.Spacing(8);
-                            group.Item().Row(labels =>
-                            {
-                                labels.Spacing(20);
-                                foreach (var signature in signatures) labels.RelativeItem().Text(signature.Label);
-                            });
-                            group.Item().Row(images =>
-                            {
-                                images.Spacing(20);
-                                foreach (var signature in signatures)
-                                {
-                                    if (!signature.Label.StartsWith("Đại diện công ty", StringComparison.Ordinal))
-                                    {
-                                        images.RelativeItem().Height(80).AlignLeft().Image(signature.Image).FitArea();
-                                        continue;
-                                    }
-                                    images.RelativeItem().Height(120).Layers(layers =>
-                                    {
-                                        layers.PrimaryLayer().AlignMiddle().AlignLeft().Height(80).Image(signature.Image).FitArea();
-                                        layers.Layer().AlignLeft().PaddingLeft(50).Width(120).Height(120).Image(CompanySeal.Png).FitArea();
-                                    });
-                                }
-                            });
+                            cards.Spacing(24);
+                            foreach (var signature in signatures)
+                                SignatureCard(cards.RelativeItem(), signature.Label, signature.Image);
                         });
                     }
                     else if (value.StartsWith("<table", StringComparison.OrdinalIgnoreCase))
@@ -118,9 +129,11 @@ public sealed class PaymentPdfRenderer : IPaymentPdfRenderer
                     {
                         var text = Text(value);
                         if (text.Length == 0) continue;
-                        var item = column.Item().Text(text);
-                        if (value.StartsWith("<h1", StringComparison.OrdinalIgnoreCase)) item.FontSize(18).Bold();
-                        else if (value.StartsWith("<h2", StringComparison.OrdinalIgnoreCase)) item.FontSize(13).Bold();
+                        if (value.StartsWith("<h2", StringComparison.OrdinalIgnoreCase))
+                            column.Item().PaddingTop(10).Text(text).FontSize(13).Bold();
+                        else if (value.StartsWith("<h1", StringComparison.OrdinalIgnoreCase)) column.Item().Text(text).FontSize(18).Bold();
+                        else if (text.StartsWith("Mã phiên:", StringComparison.Ordinal)) column.Item().Text(text).FontSize(9).FontColor("#64748B");
+                        else column.Item().Text(text);
                     }
                 }
             });

@@ -367,7 +367,8 @@ public sealed class SigningRepository(QtkdDbContext db, IAppendixEffectivity eff
             {
                 AttachmentId = fileId, ContractId = d.Id, RecordType = DocumentRecordType.Contract,
                 FileName = artifact.Name, FilePath = artifact.StorageKey, FileSize = artifact.Size,
-                ContentType = "text/html; charset=utf-8", UploadedBy = session.CompanySignerId, UploadedAt = now
+                ContentType = artifact.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? "application/pdf" : "text/html; charset=utf-8",
+                UploadedBy = session.CompanySignerId, UploadedAt = now
             });
             // The success CHECK needs the attachment to exist; EF knows the foreign key dependency.
             CompanyFirstSigning.SignCustomer(session, evidence, canvas, fileId, now);

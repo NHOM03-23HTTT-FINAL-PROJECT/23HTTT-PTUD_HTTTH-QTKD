@@ -1,85 +1,50 @@
 .auth-layout {
   display: flex;
-  min-height: 100%;
-  background: var(--bg-surface);
-}
-
-.auth-brand {
-  display: flex;
   flex-direction: column;
-  gap: 28px;
-  flex-shrink: 0;
-  width: 600px;
   min-height: 100vh;
-  padding: 48px 56px;
-  background: var(--brand-primary-soft);
+  background: var(--bg-workspace);
+  color: var(--text-primary);
 }
 
-.auth-brand__logo {
+.auth-header,
+.auth-footer {
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 24px;
 }
 
-.auth-brand__mark {
+.auth-header {
+  min-height: 56px;
+  border-bottom: 3px solid var(--chrome-accent);
+  background: var(--chrome-bg);
+  color: var(--chrome-ink);
+}
+
+.auth-header__brand {
   display: flex;
-  padding: 9px;
-  border-radius: 10px;
-  background: var(--brand-primary);
-  color: var(--text-on-color);
-}
-
-.auth-brand__name {
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.auth-brand__product {
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.auth-brand__spacer {
-  flex: 1;
-}
-
-.auth-brand__headline {
-  font-size: 32px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.auth-brand__lead {
+  align-items: center;
+  gap: 10px;
   font-size: 15px;
-  color: var(--text-secondary);
+  font-weight: 700;
 }
 
-.auth-brand__features {
+.auth-header__mark {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: 7px;
+  color: var(--chrome-accent);
 }
 
-.auth-brand__feature {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 14px;
-  font-weight: 500;
+.auth-header__system {
+  font-size: 13px;
+  color: var(--chrome-muted);
 }
 
-.auth-brand__feature-icon {
-  display: flex;
-  padding: 8px;
-  border-radius: 8px;
-  background: var(--bg-surface);
-  color: var(--status-info);
-}
-
-.auth-brand__footer {
+.auth-footer {
+  min-height: 40px;
+  border-top: 1px solid var(--border-default);
+  background: var(--chrome-side);
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -87,44 +52,92 @@
 .auth-panel {
   display: flex;
   flex: 1;
-  min-width: 0;
   align-items: center;
   justify-content: center;
-  padding: 48px 24px;
+  padding: 32px 16px;
+}
+
+.auth-card {
+  width: 458px;
+  max-width: 100%;
+  padding: 0 28px 28px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
 }
 
 .auth-form {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  width: 400px;
-  max-width: 100%;
 }
 
 .auth-form__heading {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  margin: 0 -28px;
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--border-default);
 }
 
 .auth-form__title {
-  font-size: 26px;
+  font-size: 18px;
   font-weight: 700;
 }
 
 .auth-form__subtitle {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 
-.auth-form__footnote {
-  font-size: 12px;
-  color: var(--text-secondary);
-  text-align: center;
+/* Phóng to đồng đều chữ, ô nhập và nút cho người dùng lớn tuổi. */
+.auth-header,
+.auth-card,
+.auth-footer {
+  zoom: 1.25;
 }
 
-@media (max-width: 1024px) {
-  .auth-brand {
+/* Thông báo nằm ngoài khung nên tăng cỡ chữ riêng. */
+body:has(.auth-layout) .alert__title {
+  font-size: 17px;
+}
+
+body:has(.auth-layout) .alert__body,
+body:has(.auth-layout) .notification-toast__close {
+  font-size: 16px;
+}
+
+@media (max-width: 640px) {
+  .auth-header,
+  .auth-card,
+  .auth-footer {
+    zoom: 1.15;
+  }
+
+  .auth-card {
+    padding-inline: 20px;
+  }
+
+  .auth-form__heading {
+    margin-inline: -20px;
+    padding-inline: 20px;
+  }
+
+  .auth-header__system {
+    display: none;
+  }
+
+  .auth-footer {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .auth-card .stepper {
+    flex-wrap: wrap;
+  }
+
+  .auth-card .stepper__line {
     display: none;
   }
 }

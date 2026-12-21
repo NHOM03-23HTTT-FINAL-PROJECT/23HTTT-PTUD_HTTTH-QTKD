@@ -26,14 +26,6 @@ const TRACK_PROGRESS: NavItem = {
   module: 'Phê duyệt (APR)',
 };
 
-const APPROVAL_HISTORY: NavItem = {
-  label: 'Lịch sử duyệt',
-  path: '/phe-duyet/lich-su',
-  icon: 'history',
-  permission: 'approvals.track',
-  module: 'Phê duyệt (APR)',
-};
-
 /** SYS-CTR-10 · Trưởng bộ phận phân công người duyệt cho bước của bộ phận mình. */
 const APPROVAL_ASSIGNMENTS: NavItem = {
   label: 'Chờ phân công',
@@ -102,7 +94,7 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       ],
     },
     { title: 'THANH TOÁN', items: [PAYMENT_LOOKUP] },
-    { title: 'PHÊ DUYỆT', items: [APPROVAL_ASSIGNMENTS, TRACK_PROGRESS, APPROVAL_HISTORY] },
+    { title: 'PHÊ DUYỆT', items: [APPROVAL_ASSIGNMENTS, TRACK_PROGRESS] },
     { title: 'KHU VỰC', items: [AREA_LOOKUP] },
   ],
   'khai-thac': [
@@ -205,7 +197,6 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       title: 'HỆ THỐNG',
       items: [
         { label: 'Nhật ký hệ thống', path: '/quan-tri/nhat-ky', icon: 'activity', permission: 'audit.view', module: 'Nhật ký (Audit)' },
-        { label: 'Danh mục dùng chung', path: '/quan-tri/danh-muc', icon: 'list', permission: 'catalogs.manage', module: 'Danh mục (CHUNG)' },
       ],
     },
   ],

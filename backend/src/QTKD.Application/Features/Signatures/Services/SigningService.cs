@@ -14,7 +14,7 @@ using QTKD.Domain.Enums;
 namespace QTKD.Application.Features.Signatures;
 
 public sealed class SigningService(ISigningRepository repository, IContractFileStorage files,
-    SigningOptions options, TimeProvider clock, IBoardSignApproval? approvals = null)
+    SigningOptions options, TimeProvider clock, IBoardSignApproval? approvals = null, ISigningPdfRenderer? pdf = null)
 {
     public async Task<SigningInboxPage> Inbox(Actor actor, SigningInboxQuery query, CancellationToken ct)
     {
@@ -110,7 +110,18 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
             return await repository.SignedFileAsync(document.Id, fileId, ct)
                 ?? throw new BusinessException("NOT_FOUND", 404);
         }, ct);
-        return (file, files.Open(file));
+        return AsPdf(file);
+    }
+
+    /// <summary>Files signed before PDF export are served as a PDF derivative; the stored bytes stay untouched.</summary>
+    private (FileMetadata File, Stream Content) AsPdf(FileMetadata file)
+    {
+        if (!file.ContentType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase)) return (file, files.Open(file));
+        using var stored = files.Open(file);
+        using var reader = new StreamReader(stored, Encoding.UTF8);
+        var bytes = (pdf ?? throw new BusinessException("PDF_RENDERER_UNAVAILABLE", 503)).Render(reader.ReadToEnd());
+        return (new FileMetadata(file.Id, Path.ChangeExtension(file.Name, ".pdf"), bytes.LongLength, "application/pdf", file.StorageKey),
+            new MemoryStream(bytes, writable: false));
     }
 
     /// <summary>The signed contract or appendix that carries the price list, for the chief accountant who received it.</summary>
@@ -309,10 +320,10 @@ public sealed class SigningService(ISigningRepository repository, IContractFileS
             {
                 if (party == "customer")
                 {
-                    var html = Artifact(document, session, canvas, now);
-                    var bytes = Encoding.UTF8.GetBytes(html);
+                    var bytes = (pdf ?? throw new BusinessException("PDF_RENDERER_UNAVAILABLE", 503))
+                        .Render(Artifact(document, session, canvas, now));
                     using var stream = new MemoryStream(bytes);
-                    artifact = await files.StageAsync(stream, $"{document.Code}-{session.Summary.Id:N}-signed.html", bytes.Length, ct);
+                    artifact = await files.StageAsync(stream, $"{document.Code}-{session.Summary.Id:N}-signed.pdf", bytes.Length, ct);
                 }
                 await repository.SignAsync(document, session, party, canvas, artifact, now, ct);
                 return View(document, await Session(document, session.Summary.Id, ct), party);

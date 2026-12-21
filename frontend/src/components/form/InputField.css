@@ -3,6 +3,7 @@
   flex-direction: column;
   gap: 6px;
   width: 100%;
+  min-width: 0;
 }
 
 .field__label {
@@ -24,7 +25,7 @@
   height: 44px;
   padding: 0 12px;
   border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   transition:
     border-color 0.15s,

@@ -3,7 +3,7 @@ import type { WorkTask } from '../types/workQueue';
 import { typeSlices, waitBuckets, type Slice } from '../utils/taskCharts';
 import './TaskCharts.css';
 
-const SHADES = ['#202c3b', '#4f5f70', '#7b8b9a', '#a3b0bc'];
+const SHADES = ['#152238', '#4a6084', '#a98a5b', '#cfc4ae'];
 const WAIT_LABELS = ['Hôm nay', '1–2 ngày', 'Từ 3 ngày'];
 
 export function TypeDonut({ slices }: { slices: Slice[] }) {

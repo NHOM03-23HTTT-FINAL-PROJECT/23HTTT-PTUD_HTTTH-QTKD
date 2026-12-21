@@ -12,7 +12,7 @@
 .task-chart__donut li i { width: 8px; height: 8px; border-radius: 2px; }
 .task-chart__bars li { display: grid; grid-template-columns: 68px 1fr 24px; align-items: center; gap: 8px; }
 .task-chart__bars strong { text-align: end; }
-.task-chart__track i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: #4f5f70; }
+.task-chart__track i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--text-secondary); }
 .task-chart__track i.task-chart__bar--late { background: var(--status-warning); }
 .task-chart .decision-trend { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; margin: 0; padding: 0; list-style: none; text-align: center; }
 .decision-trend li { display: grid; justify-items: center; gap: 4px; }

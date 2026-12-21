@@ -2,6 +2,7 @@ import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { Icon } from '@/components/icon/Icon';
 import '@/components/form/InputField.css';
 import '@/components/file-upload/FileUploadField.css';
+import { FileRenameDialog } from './FileRenameDialog';
 
 export type UploadedFile = { name: string; size: number; id?: string; file?: File; downloadUrl?: string };
 
@@ -47,17 +48,18 @@ export function FileUploadField({
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [downloadError, setDownloadError] = useState(false);
+  const [pending, setPending] = useState<File[]>([]);
 
   function handleSelect(event: ChangeEvent<HTMLInputElement>) {
-    const selected = [...(event.target.files ?? [])].map((file) => ({
-      name: file.name,
-      size: file.size,
-      file,
-    }));
-    const names = new Set(files.map((f) => f.name));
-    onChange([...files, ...selected.filter((f) => !names.has(f.name))]);
+    const picked = [...(event.target.files ?? [])];
     // Cho phép chọn lại cùng tệp sau khi đã bỏ.
     event.target.value = '';
+    if (picked.length) setPending(picked);
+  }
+
+  function addRenamed(renamed: File[]) {
+    setPending([]);
+    onChange([...files, ...renamed.map((file) => ({ name: file.name, size: file.size, file }))]);
   }
 
   const uploadButton = <button type="button" className="file-upload__button"
@@ -123,6 +125,10 @@ export function FileUploadField({
           onChange={handleSelect}
         />
       </div>
+      {pending.length > 0 && (
+        <FileRenameDialog files={pending} existingNames={files.map((f) => f.name)}
+          onConfirm={addRenamed} onCancel={() => setPending([])} />
+      )}
       {downloadError && (
         <p role="alert" className="field__error">
           Chưa tải được tệp. Kiểm tra kết nối hoặc tải lại hồ sơ.

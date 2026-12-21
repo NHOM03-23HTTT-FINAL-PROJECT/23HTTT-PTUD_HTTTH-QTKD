@@ -174,6 +174,7 @@ builder.Services.AddScoped<IBoardSignApproval, BoardSignApproval>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentWorkflowService>();
 builder.Services.AddScoped<QTKD.Application.Features.Payments.PaymentSigningService>();
 builder.Services.AddSingleton<IPaymentPdfRenderer, QTKD.Infrastructure.Reports.PaymentPdfRenderer>();
+builder.Services.AddSingleton<ISigningPdfRenderer, QTKD.Infrastructure.Reports.SigningPdfRenderer>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Signing").Get<SigningOptions>() ?? new SigningOptions());
 // The existing OTP relay can also deliver signing mail. An explicit SigningMail section owns
 // all signing-mail settings when present, so credentials are never mixed across two relays.

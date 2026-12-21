@@ -26,12 +26,11 @@ export function MainLayout() {
   const financeWorkspace = /^\/bang-thanh-toan(\/|$)/.test(pathname)
     || (workspace === 'ke-toan' && /^\/san-luong(\/|$)/.test(pathname));
   const outputWorkspace = workspace !== 'ke-toan' && /^\/san-luong(\/|$)/.test(pathname);
-  const neutralTheme = dashboard || financeWorkspace || outputWorkspace || areaWorkspace || customerWorkspace || /^\/(hop-dong|phu-luc|de-xuat-gia-han|phe-duyet|bang-gia)(\/|$)/.test(pathname);
 
   return (
     <SessionProvider user={user}>
       <NotificationsProvider userId={user.id}>
-      <div className="app-shell" data-accent={workspace} data-mobile-nav={menuOpen} data-ui-theme={neutralTheme ? 'contract' : undefined}>
+      <div className="app-shell" data-accent={workspace} data-mobile-nav={menuOpen} data-ui-theme="contract">
         <Topbar user={user} menuOpen={menuOpen} toggleMenu={() => menuOpen ? closeMenu() : setOpenOnLocation(locationKey)} />
         <div className="app-shell__body">
           <Sidebar user={user} menuOpen={menuOpen} closeMenu={closeMenu} />
@@ -40,6 +39,10 @@ export function MainLayout() {
             <Outlet />
           </main>
         </div>
+        <footer className="statusbar">
+          <span>Nhân viên: {user.fullName}</span>
+          <span>Phiên bản 1.0</span>
+        </footer>
       </div>
       </NotificationsProvider>
     </SessionProvider>

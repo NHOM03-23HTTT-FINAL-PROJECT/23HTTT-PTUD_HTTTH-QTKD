@@ -57,7 +57,7 @@ export function AreaEditPage() {
   }, [code]);
 
   if (loading) {
-    return <div style={{ padding: '3rem', textAlign: 'center', color: '#64748b' }}>Đang tải dữ liệu khu vực...</div>;
+    return <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>Đang tải dữ liệu khu vực...</div>;
   }
   if (!area) return <AreaNotFound />;
   return <EditAreaForm key={`${area.id}-${area.version}`} area={area} />;

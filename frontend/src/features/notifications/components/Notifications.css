@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   overflow: hidden;
 }
@@ -92,7 +92,7 @@
   gap: 6px;
   padding: 4px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   font: inherit;
   font-size: 13px;
@@ -314,7 +314,7 @@
   margin: 0;
   padding: 20px;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   font-size: 14px;
   white-space: pre-wrap;

@@ -4,6 +4,7 @@
   display: flex;
   gap: 4px;
   overflow-x: auto;
+  overflow-y: hidden;
   border-bottom: 1px solid var(--border-default);
 }
 
@@ -48,7 +49,7 @@
 .record-loading {
   padding: 24px;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   font-size: 13px;
   color: var(--text-secondary);
@@ -63,7 +64,7 @@
   gap: 12px;
   padding: 14px 16px;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
 }
 
@@ -142,7 +143,7 @@
 .record-table thead th {
   padding-top: 10px;
   padding-bottom: 10px;
-  background: var(--bg-subtle);
+  background: var(--table-head);
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
@@ -279,14 +280,14 @@
 .related-list__item--link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .related-list__icon {
   display: flex;
   flex-shrink: 0;
   padding: 7px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--accent-strong);
 }

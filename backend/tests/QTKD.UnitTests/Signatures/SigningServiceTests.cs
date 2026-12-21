@@ -16,7 +16,7 @@ public sealed class SigningServiceTests
     private readonly FakeRepository repository = new();
     private readonly FakeStorage storage = new();
     private readonly FakeApprovals approvals = new();
-    private SigningService Service() => new(repository, storage, new SigningOptions { PublicBaseUrl = "https://sign.example.test" }, TimeProvider.System, approvals);
+    private SigningService Service() => new(repository, storage, new SigningOptions { PublicBaseUrl = "https://sign.example.test" }, TimeProvider.System, approvals, new HtmlBytesRenderer());
     private static string Token(char c) => new(c, 64);
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     private static SignCanvasRequest Canvas() => new() { Canvas = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB" };
@@ -83,6 +83,8 @@ public sealed class SigningServiceTests
         var downloaded = await Service().DownloadSignedWithPrice(chief, "BG-1", default);
         using var content = downloaded.Content;
         Assert.Equal(file.Id, downloaded.File.Id);
+        Assert.Equal("signed.pdf", downloaded.File.Name);
+        Assert.Equal("application/pdf", downloaded.File.ContentType);
     }
 
     [Fact]
@@ -253,6 +255,14 @@ public sealed class SigningServiceTests
         var replay = await Service().Decline(Token('A'), new() { Reason = "Khác" }, default);
         Assert.Equal(("Declined", 1), (replay.Status, repository.Declines));
         Assert.Equal("SIGNING_CLOSED", (await Assert.ThrowsAsync<BusinessException>(() => Service().Sign(Token('A'), Canvas(), default))).Code);
+    }
+
+    [Fact]
+    public async Task Customer_signature_stores_the_signed_document_as_a_pdf()
+    {
+        CompanySigned();
+        await Service().Sign(Token('A'), Canvas(), default);
+        Assert.EndsWith("-signed.pdf", storage.Name);
     }
 
     [Fact]
@@ -429,16 +439,23 @@ public sealed class SigningServiceTests
     private sealed class FakeStorage : IContractFileStorage
     {
         public string? Artifact;
+        public string? Name;
         public bool Fail;
         public async Task<StagedContractFile> StageAsync(Stream content, string filename, long length, CancellationToken ct)
         {
             if (Fail) throw new IOException("DISK_FAILED");
             using var reader = new StreamReader(content);
             Artifact = await reader.ReadToEndAsync(ct);
+            Name = filename;
             return new() { Name = filename, Size = length, StorageKey = Guid.NewGuid().ToString("N") };
         }
         public void Discard(StagedContractFile file) { }
         public Stream Open(FileMetadata file) => new MemoryStream();
+    }
+
+    private sealed class HtmlBytesRenderer : ISigningPdfRenderer
+    {
+        public byte[] Render(string html) => Encoding.UTF8.GetBytes(html);
     }
 
     private sealed class FakeApprovals : IBoardSignApproval

@@ -12,7 +12,7 @@
 .out-preparation .list-filters__options > .btn--secondary:disabled {
   padding: 0 10px;
   border-color: var(--border-default);
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-weight: 400;
 }
 .out-preparation .list-filter__choices { width: min(310px, 82vw); }

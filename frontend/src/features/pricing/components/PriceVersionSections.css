@@ -1,4 +1,4 @@
-.price-versions__item{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--border-default);border-radius:8px;color:var(--text-primary);text-decoration:none;transition:background-color .15s,border-color .15s}
+.price-versions__item{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--border-default);border-radius:var(--radius);color:var(--text-primary);text-decoration:none;transition:background-color .15s,border-color .15s}
 .price-versions__title{color:var(--accent-strong);font-size:14px;font-weight:600;overflow-wrap:anywhere}
 .price-versions__item p{margin:0;font-size:13px;color:var(--text-secondary)}
 .price-versions__item:hover{background:var(--accent-soft);border-color:var(--accent)}

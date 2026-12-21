@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { Pagination, LIST_PAGE_SIZE } from './Pagination';
 import { isRowClick, openPrimaryRowLink } from './rowNavigation';
 import './DataTable.css';
+
+const FLEX_COLUMN_MIN = 160;
 
 export type TableSort = { key: string; descending: boolean };
 
@@ -35,9 +37,11 @@ export function DataTable<Row>({ columns, rows, rowKey, emptyText = 'Chưa có d
   const [requestedPage, setPage] = useState(1);
   const page = Math.min(requestedPage, Math.max(1, Math.ceil(rows.length / LIST_PAGE_SIZE)));
   const visibleRows = paginate ? rows.slice((page - 1) * LIST_PAGE_SIZE, page * LIST_PAGE_SIZE) : rows;
+  // Giữ bề rộng tối thiểu cho cột co giãn; bảng cuộn ngang thay vì bóp cột.
+  const rowMin = columns.some((column) => column.width) ? columns.reduce((sum, column) => sum + (column.width ?? FLEX_COLUMN_MIN), 0) : 0;
   return (
     <>
-    <div className="data-table" role="table">
+    <div className="data-table" role="table" style={{ '--row-min': `${rowMin}px` } as CSSProperties}>
       <div className="data-table__row data-table__row--head" role="row">
         {columns.map((column) => (
           <div key={column.key} role="columnheader" aria-sort={sort?.key === column.key ? sort.descending ? "descending" : "ascending" : undefined} className={cellClass(column)} style={cellStyle(column)}>

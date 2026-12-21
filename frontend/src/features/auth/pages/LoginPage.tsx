@@ -115,8 +115,7 @@ export function LoginPage() {
     <AuthLayout>
       <form className="auth-form" noValidate onSubmit={handleSubmit} aria-busy={submitting}>
         <div className="auth-form__heading">
-          <h2 className="auth-form__title">Đăng nhập</h2>
-          <p className="auth-form__subtitle">Dùng tài khoản nội bộ do Quản trị hệ thống cấp.</p>
+          <h2 className="auth-form__title">Đăng nhập hệ thống</h2>
         </div>
 
         {failure ? (
@@ -188,10 +187,6 @@ export function LoginPage() {
         >
           {submitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </Button>
-
-        <p className="auth-form__footnote">
-          Chưa có tài khoản? Liên hệ Quản trị hệ thống để được cấp tài khoản và phân quyền.
-        </p>
       </form>
     </AuthLayout>
   );

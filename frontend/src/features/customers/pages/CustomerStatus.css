@@ -16,13 +16,13 @@
 }
 
 .split-button__main {
-  border-radius: 8px 0 0 8px;
+  border-radius: var(--radius) 0 0 var(--radius);
 }
 
 .split-button__toggle {
   padding: 9px 10px;
   border-left: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
 }
 
 .action-menu {
@@ -36,7 +36,7 @@
   width: 300px;
   padding: 6px;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   box-shadow: var(--shadow-toast);
 }
@@ -56,7 +56,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   color: var(--text-primary);
 }
 
@@ -117,7 +117,7 @@
   margin: 0;
   padding: 14px 18px;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   list-style: none;
 }
@@ -194,7 +194,7 @@
   gap: 8px;
   padding: 16px 18px;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
 }
 
@@ -225,7 +225,7 @@
   display: flex;
   align-self: flex-start;
   padding: 8px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
@@ -266,7 +266,7 @@
 }
 
 .impact-table thead th {
-  background: var(--bg-subtle);
+  background: var(--table-head);
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
@@ -289,7 +289,7 @@
   height: 34px;
   padding: 0 8px;
   border: 1px solid var(--border-default);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   font-size: 13px;
 }

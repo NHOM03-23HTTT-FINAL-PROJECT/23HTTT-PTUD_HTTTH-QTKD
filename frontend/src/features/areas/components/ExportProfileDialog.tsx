@@ -2,7 +2,6 @@ import { CONTRACT_STATUS_BADGE } from '@/features/contracts/utils/contractStatus
 import { useState } from 'react';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/components/button/Button';
-import { Alert } from '@/components/feedback/Alert';
 import { Dialog } from '@/components/feedback/Dialog';
 import { Icon } from '@/components/icon/Icon';
 import { formatDate, formatDateTime } from '@/utils/format';
@@ -123,10 +122,10 @@ function buildProfileHtml(area: Area, chain: Area[], children: Area[], records: 
   }
 
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Lý lịch khu vực ${escape(area.code)}</title><style>
-@page{size:A4;margin:16mm}body{font-family:'Inter',system-ui,sans-serif;color:#0f172a;font-size:12px}
-h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;margin:20px 0 8px;border-bottom:1px solid #e2e8f0;padding-bottom:4px}
-table{width:100%;border-collapse:collapse}th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:left;vertical-align:top}
-th{background:#f8fafc}.muted{color:#64748b}.meta{color:#475569;margin:0 0 12px}
+@page{size:A4;margin:16mm}body{font-family:'Inter',system-ui,sans-serif;color:#20242b;font-size:12px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;margin:20px 0 8px;border-bottom:1px solid #dfdcd6;padding-bottom:4px}
+table{width:100%;border-collapse:collapse}th,td{border:1px solid #dfdcd6;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#eeece8}.muted{color:#80858e}.meta{color:#5b616c;margin:0 0 12px}
 </style></head><body><h1>Lý lịch khu vực ${escape(area.name)} (${escape(area.code)})</h1>
 <p class="meta">ABC Logistics · Người xuất: ${escape(exporter)} · Thời điểm xuất: ${exportedAt}</p>${parts.join('')}
 <script>window.onload=function(){window.print()}</script></body></html>`;
@@ -152,7 +151,6 @@ export function ExportProfileDialog({
   const sections = SECTIONS.filter(({ key }) =>
     (key !== 'priceLists' || canViewPrices) && (key !== 'contracts' || canViewContracts) && (key !== 'history' || canViewHistory));
   const [selected, setSelected] = useState<Set<SectionKey>>(() => new Set(sections.filter(section => section.defaultOn).map(section => section.key)));
-  const [blocked, setBlocked] = useState(false);
 
   function toggle(key: SectionKey) {
     setSelected((current) => {
@@ -170,16 +168,16 @@ export function ExportProfileDialog({
     const html = buildProfileHtml(area, chain, items, records, exportSections, exporter);
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     const opened = window.open(url, '_blank');
-    // Trình duyệt chặn cửa sổ mới: tải tệp HTML để người dùng mở và in ra PDF.
+    // Trình duyệt chặn cửa sổ mới: in qua khung ẩn, không tải tệp HTML.
     if (!opened) {
-      setBlocked(true);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `ly-lich-${area.code}.html`;
-      link.click();
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'position:fixed;width:0;height:0;border:0';
+      frame.src = url;
+      document.body.appendChild(frame);
+      window.setTimeout(() => frame.remove(), 60_000);
     }
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    if (opened) onExported(new Date().toISOString());
+    onExported(new Date().toISOString());
   }
 
   return (
@@ -226,11 +224,6 @@ export function ExportProfileDialog({
           <span className="area-preview__value">Người xuất, thời điểm xuất</span>
         </div>
       </div>
-      {blocked && (
-        <Alert tone="warning" title="Trình duyệt đã chặn cửa sổ in">
-          Tệp lý lịch đã được tải xuống dạng HTML; mở tệp và chọn In → Lưu thành PDF.
-        </Alert>
-      )}
     </Dialog>
   );
 }
