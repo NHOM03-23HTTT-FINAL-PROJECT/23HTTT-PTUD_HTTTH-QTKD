@@ -3,6 +3,7 @@ import { createBrowserRouter, RouterProvider, Route, Routes, Navigate } from 're
 import { ACCOUNT_NAV, WORKSPACE_NAV } from '@/constants/navigation';
 import { ROUTES } from '@/constants/routes';
 import { ChangePasswordPage } from '@/features/auth/pages/ChangePasswordPage';
+import { ProfilePage } from '@/features/auth/pages/ProfilePage';
 import { ForcedPasswordChangePage } from '@/features/auth/pages/ForcedPasswordChangePage';
 import { AreaCreatePage } from '@/features/areas/pages/AreaCreatePage';
 import { AreaDetailPage } from '@/features/areas/pages/AreaDetailPage';
@@ -200,6 +201,7 @@ export function AppRoutes() {
             <Route path="/san-luong/:id/dieu-chinh" element={<BusinessRoute permission="outputs.adjust" apiReady label="Điều chỉnh sản lượng"><OutputEditPage /></BusinessRoute>} />
             <Route path={ROUTES.dashboard} element={<DashboardPage />} />
             <Route path={ROUTES.changePassword} element={<ChangePasswordPage />} />
+            <Route path={ACCOUNT_NAV.profile.path} element={<ProfilePage />} />
             {/* UC-CHUNG-05: mọi người dùng nội bộ đã đăng nhập; BE chỉ trả thông báo của chính họ. */}
             <Route path={ROUTES.notifications} element={<NotificationsPage />} />
             {/* A4: link trong email mở đúng một thông báo. */}

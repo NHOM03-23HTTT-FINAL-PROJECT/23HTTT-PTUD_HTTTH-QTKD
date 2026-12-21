@@ -1,8 +1,6 @@
 /* Bố cục chung của biểu mẫu tạo (01.1–01.6) và hồ sơ khách hàng (01.7): thẻ chính + cột 320px bên phải. */
 
 .app-shell__workspace.customer-workspace {
-  --bg-workspace: #f5f5f5;
-  font-family: Roboto, system-ui, sans-serif;
   gap: 16px;
 }
 
@@ -10,7 +8,7 @@
   flex-grow: 0;
   padding: 16px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   box-shadow: var(--shadow-section);
 }
@@ -36,7 +34,7 @@
   flex-wrap: wrap;
   row-gap: 12px;
   padding: 16px 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
 }
 
@@ -67,7 +65,7 @@
 .customer-action-menu.split-button { gap: 8px; }
 .customer-table-scroll { overflow-x: auto; }
 .customer-workspace .record-table { min-width: 570px; }
-.customer-workspace .record-table thead th { background: var(--bg-surface); }
+.customer-workspace .record-table thead th { background: var(--table-head); }
 .customer-workspace .record-table tbody tr { height: var(--table-row-height, 60px); }
 .customer-workspace .contract-history li { min-height: var(--table-row-height, 60px); }
 .customer-workspace .record-table :is(th, td) { padding: 8px 12px; }
@@ -80,7 +78,7 @@
   margin: 0;
   padding: 16px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
 }
 .customer-tab-toolbar > :is(.field, label) {
@@ -122,7 +120,7 @@
   gap: 16px;
   padding: 24px;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
 }
 
@@ -278,7 +276,7 @@
 .conflict-table__wrap {
   overflow-x: auto;
   border: 1px solid var(--border-default);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 .conflict-table {
@@ -297,7 +295,7 @@
 
 .conflict-table thead th {
   border-top: 0;
-  background: var(--bg-subtle);
+  background: var(--table-head);
   font-weight: 500;
   color: var(--text-secondary);
 }
@@ -311,7 +309,7 @@
   display: block;
   padding: 4px 8px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .conflict-table__value--mine {
@@ -421,7 +419,7 @@
   gap: 4px;
   margin-top: 6px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-subtle);
   font-size: 12px;
   color: var(--text-primary);
@@ -451,7 +449,7 @@
 }
 
 .directory-person, .directory-actions { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
-.directory-person { justify-content: space-between; border-bottom: 1px solid var(--border, #dde2e6); padding: .65rem 0; }
+.directory-person { justify-content: space-between; border-bottom: 1px solid var(--border); padding: .65rem 0; }
 .directory-person p { margin: .25rem 0; overflow-wrap: anywhere; }
 .directory-tag { margin-left: .6rem; color: var(--accent-strong); font-size: .85em; }
 .directory-dialog { display: grid; gap: .7rem; padding: .25rem 1.5rem 1rem; max-height: 60vh; overflow-y: auto; }

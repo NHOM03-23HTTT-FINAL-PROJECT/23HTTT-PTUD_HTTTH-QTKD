@@ -101,7 +101,7 @@ public sealed class BoardDashboardService(IBoardDashboardRepository repository, 
         };
         var code = Code(r.Code, r.BillingPeriod);
         return new WorkTaskItem(type, label, code, code, r.Customer, kind, status, kind == "Cancel" ? "warning" : "info", note, task, action, null,
-            r.Since, WorkQueueItems.Days(r.Since, now), null, 3, chair ? "Tự nhận" : "Giao cho tôi", r.Id.ToString());
+            r.Since, WorkQueueItems.Days(r.Since, now), null, 3, chair ? "Tự nhận" : "Giao cho tôi", r.Id.ToString(), r.PaymentCode);
     }
 
     private static WorkWaitingItem ToWaiting(BoardWaitingRow r, bool chair, DateTime now)

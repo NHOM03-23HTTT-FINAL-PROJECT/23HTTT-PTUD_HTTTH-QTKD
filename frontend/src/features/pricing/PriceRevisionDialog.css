@@ -21,7 +21,7 @@
   gap: 12px;
   min-width: 0;
   padding-top: 16px;
-  border-top: 1px solid var(--border-default, #e7e8ea);
+  border-top: 1px solid var(--border-default);
 }
 
 .price-revision-dialog__section h3 {
@@ -42,7 +42,7 @@
   align-items: center;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1.2fr);
   padding-block: 8px;
-  border-top: 1px solid var(--border-default, #e7e8ea);
+  border-top: 1px solid var(--border-default);
 }
 
 .price-revision-dialog__rate span,

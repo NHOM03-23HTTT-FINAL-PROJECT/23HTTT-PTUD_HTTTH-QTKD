@@ -48,7 +48,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
   const signingRequest = useRef<AbortController>();
   const [openingSigning, setOpeningSigning] = useState(false);
   useEffect(() => () => signingRequest.current?.abort(), [code, kind, user?.id]);
-  const [filePreview, setFilePreview] = useState<{ url: string; name: string } | null>(null);
+  const [filePreview, setFilePreview] = useState<{ url: string; name: string; pdf: boolean } | null>(null);
   useEffect(() => () => { if (filePreview) URL.revokeObjectURL(filePreview.url); }, [filePreview]);
   const locked = useRef(false);
   const serial = useRef(0);
@@ -158,7 +158,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
   const canRetry = canCancel && documentStatus === 'signing' && !linkExpired
     && latest.deliveries.some(delivery => delivery.state === 'Failed');
   const signedFile = latest?.status === 'Succeeded' && latest.signedFileId ? {
-    name: code + '-da-ky.html', path: signingSignedFilePath(code, latest.id), type: 'HTML',
+    name: code + '-da-ky.pdf', path: signingSignedFilePath(code, latest.id), type: 'PDF',
   } : null;
   const files = (attachments ?? snapshot?.attachments ?? []).map(file => ({
     name: file.name,
@@ -180,7 +180,8 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
     void download(async () => {
       const blob = await getDocumentFile(file.path);
       if (!mounted.current || target.current !== currentTarget) return;
-      setFilePreview({ url: URL.createObjectURL(blob), name: file.name });
+      const typed = file.type === 'PDF' ? new Blob([blob], { type: 'application/pdf' }) : blob;
+      setFilePreview({ url: URL.createObjectURL(typed), name: file.name, pdf: file.type === 'PDF' });
     });
   }
 
@@ -288,7 +289,7 @@ export function SigningProgressPage({ kind = 'contract' }: { kind?: SigningKind 
     </div>
     {filePreview && <Dialog title={filePreview.name} className="signing-workspace__preview" role="dialog" width={960}
       onClose={() => setFilePreview(null)} actions={<Button variant="secondary" onClick={() => setFilePreview(null)}>Đóng</Button>}>
-      <iframe sandbox="" title={filePreview.name} src={filePreview.url} />
+      <iframe sandbox={filePreview.pdf ? undefined : ''} title={filePreview.name} src={filePreview.url} />
     </Dialog>}
     {cancelSession && <CancelSigningDialog session={cancelSession} busy={busy} onClose={() => { if (!locked.current) setCancelSession(null); }} onConfirm={reason => mutate('cancel', cancelSession, reason)} />}
   </div>;
@@ -337,7 +338,7 @@ function SigningFiles({ title, files, busy, onView, onDownload }: {
         <th scope="row"><Icon name="file" size={16} /> <span>{file.name}</span></th>
         <td>{file.type}</td>
         <td><div className="signing-workspace__file-actions">
-          {['PDF', 'HTML', 'PNG', 'JPG', 'JPEG', 'WEBP'].includes(file.type) && <Button variant="ghost" className="btn--icon"
+          {['PDF', 'PNG', 'JPG', 'JPEG', 'WEBP'].includes(file.type) && <Button variant="ghost" className="btn--icon"
             aria-label={'Xem ' + file.name} title="Xem" disabled={busy} onClick={() => onView(file)}><Icon name="eye" size={16} /></Button>}
           <Button variant="ghost" className="btn--icon" aria-label={'Tải ' + file.name} title="Tải xuống"
             disabled={busy} onClick={() => onDownload(file)}><span aria-hidden="true">↓</span></Button>

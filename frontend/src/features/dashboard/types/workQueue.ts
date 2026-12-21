@@ -28,6 +28,9 @@ export type WorkTask = {
   priority: 1 | 2 | 3 | 4 | 5;
   assignment: string | null;
   ref: string | null;
+  paymentCode?: string | null;
+  contractId?: string | null;
+  billingPeriod?: string | null;
 };
 
 export type WorkWaiting = {

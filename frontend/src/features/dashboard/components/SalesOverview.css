@@ -2,10 +2,11 @@
   display: grid;
   gap: 16px;
   min-width: 0;
-  color: #171c22;
+  color: var(--text-primary);
 }
-.app-shell__workspace:has(> .sales-overview) { background: #f5f5f5; }
+.app-shell__workspace:has(> .sales-overview) { background: var(--bg-workspace); }
 .sales-overview .page-header { margin: 0; }
+.sales-overview > *, .sales-overview__panel > * { min-width: 0; }
 .sales-overview__stats, .sales-overview__upper, .sales-overview__charts { display: grid; gap: 16px; }
 .sales-overview__stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .sales-overview__upper { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); }
@@ -16,16 +17,16 @@
   gap: 10px;
   min-width: 0;
   padding: 16px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   box-shadow: var(--shadow-section);
 }
 .sales-overview__panel h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; font-weight: 600; }
-.dashboard-workspace { background: #f5f5f5; }
+.dashboard-workspace { background: var(--bg-workspace); }
 .dashboard-workspace .first-task,
 .dashboard-workspace .card {
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   box-shadow: var(--shadow-section);
 }
@@ -49,8 +50,8 @@
 .sales-overview__table td small { display: block; margin-top: 3px; }
 .sales-overview__table a { font-weight: 600; }
 .sales-overview__donut { width: 132px; margin-inline: auto; }
-.sales-overview__total { font-size: 23px; font-weight: 600; fill: #171c22; }
-.sales-overview__caption, .sales-overview__chart text { font-size: 9px; fill: #626970; }
+.sales-overview__total { font-size: 23px; font-weight: 600; fill: var(--text-primary); }
+.sales-overview__caption, .sales-overview__chart text { font-size: 9px; fill: var(--text-secondary); }
 .sales-overview__chart { width: 100%; max-height: 220px; }
 .sales-overview__legend { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
 .sales-overview__legend li { display: grid; grid-template-columns: 8px 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
@@ -66,7 +67,7 @@
   min-height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   color: var(--text-primary);
   font: inherit;

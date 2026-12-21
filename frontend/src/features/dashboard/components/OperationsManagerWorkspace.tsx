@@ -8,6 +8,7 @@ import type { OperationsManagerDashboardData, StatItem } from '../types/dashboar
 import { DashboardHeader, StatGrid, TableCard } from './DashboardCards';
 import { SUSPENDED_AREA_COLUMNS } from './OperationsWorkspaces';
 import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { TodoOverview } from './TaskCharts';
 
 type WorkloadRow = OperationsManagerDashboard['workload'][number];
 
@@ -66,7 +67,7 @@ export function OperationsManagerWorkspace({ user, forbidden, areas, areasError,
       {data && (
         <>
           <StatGrid stats={stats} compact />
-          <FirstTaskCard task={data.tasks[0]} />
+          <TodoOverview tasks={data.tasks}><FirstTaskCard task={data.tasks[0]} /></TodoOverview>
           <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
         </>
       )}

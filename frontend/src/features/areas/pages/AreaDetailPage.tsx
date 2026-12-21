@@ -97,7 +97,7 @@ function AreaDetailLoader({ code }: { code: string }) {
   }, [code]);
 
   if (loading) {
-    return <div style={{ padding: '3rem', textAlign: 'center', color: '#64748b' }}>Đang tải dữ liệu khu vực...</div>;
+    return <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>Đang tải dữ liệu khu vực...</div>;
   }
   if (!area) return <AreaNotFound />;
   // key theo phiên bản để làm mới toàn bộ trang sau khi cập nhật.

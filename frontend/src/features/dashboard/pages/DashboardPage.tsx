@@ -151,6 +151,10 @@ export function DashboardPage() {
     return <AccountingWorkspace user={user} forbidden={forbidden} />;
   }
 
+  if (user.primaryRole.code === 'TP_KTOAN') {
+    return <AccountingWorkspace user={user} forbidden={forbidden} manager />;
+  }
+
   if (user.primaryRole.code === 'NV_KD') {
     return (
       <SalesStaffWorkspace

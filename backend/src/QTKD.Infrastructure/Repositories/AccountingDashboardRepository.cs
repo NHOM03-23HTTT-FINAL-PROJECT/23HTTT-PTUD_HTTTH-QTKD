@@ -4,7 +4,7 @@ using QTKD.Infrastructure.Persistence;
 
 namespace QTKD.Infrastructure.Repositories;
 
-/// <summary>Số liệu trang làm việc của Nhân viên Kế toán.</summary>
+/// <summary>Số liệu trang làm việc Phòng Kế toán.</summary>
 public sealed class AccountingDashboardRepository(QtkdDbContext db) : IAccountingDashboardRepository
 {
     public async Task<IReadOnlyList<AccountingPeriodRow>> UnbilledPeriodsAsync(CancellationToken ct) =>
@@ -13,7 +13,7 @@ public sealed class AccountingDashboardRepository(QtkdDbContext db) : IAccountin
                    EXISTS (SELECT 1 FROM qtkd.price_list p WHERE p.contract_id = c.contract_id AND p.status IN ('Effective', 'Superseded', 'Expired')
                            AND p.effective_from < to_date(v.billing_period, 'YYYY-MM') + interval '1 month'
                            AND p.effective_to >= to_date(v.billing_period, 'YYYY-MM')) AS "HasPrice",
-                   v.locked_at AS "Since"
+                   v.locked_at AS "Since", c.contract_id AS "ContractId"
             FROM qtkd.volume_period v JOIN qtkd.contract c ON c.contract_id = v.contract_id JOIN qtkd.customer cu ON cu.customer_id = c.customer_id
             WHERE v.status = 'Locked' AND v.active_unlock_id IS NULL AND c.status = 'Active'
               AND NOT EXISTS (SELECT 1 FROM qtkd.payment_statement s WHERE s.volume_period_id = v.volume_period_id AND s.status <> 'Cancelled')
@@ -27,7 +27,7 @@ public sealed class AccountingDashboardRepository(QtkdDbContext db) : IAccountin
                    r.completed_at AS "ReconciledAt",
                    step.step_name AS "StepName", step.assignee_id AS "StepAssigneeId", step.full_name AS "StepPerson", step.since AS "StepSince",
                    ended.ended_at AS "RoundEndedAt",
-                   sign.status AS "SigningStatus", sign.sent_at AS "SigningSentAt", sign.result_at AS "SigningResultAt"
+                   sign.status AS "SigningStatus", sign.sent_at AS "SigningSentAt", sign.result_at AS "SigningResultAt", s.created_by AS "CreatedBy", s.payment_statement_code AS "PaymentCode"
             FROM qtkd.payment_statement s
             JOIN qtkd.contract c ON c.contract_id = s.contract_id
             LEFT JOIN qtkd.reconciliation r ON r.payment_statement_id = s.payment_statement_id
@@ -48,7 +48,7 @@ public sealed class AccountingDashboardRepository(QtkdDbContext db) : IAccountin
     public async Task<IReadOnlyList<AccountingChangeRow>> ChangeRequestsAsync(CancellationToken ct) =>
         await db.Database.SqlQuery<AccountingChangeRow>($"""
             SELECT q.change_request_id AS "Id", c.contract_code AS "ContractCode", s.customer_name_snapshot AS "Customer", s.billing_period AS "BillingPeriod",
-                   q.status::text AS "Status", coalesce(q.decided_at, q.requested_at) AS "Since"
+                   q.status::text AS "Status", coalesce(q.decided_at, q.requested_at) AS "Since", s.created_by AS "CreatedBy", s.payment_statement_code AS "PaymentCode"
             FROM qtkd.change_request q
             JOIN qtkd.payment_statement s ON s.payment_statement_id = q.payment_statement_id
             JOIN qtkd.contract c ON c.contract_id = s.contract_id

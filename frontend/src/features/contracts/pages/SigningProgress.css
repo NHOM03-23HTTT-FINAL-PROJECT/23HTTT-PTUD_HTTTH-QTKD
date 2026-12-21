@@ -2,7 +2,7 @@
 .signing-workspace__header { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .signing-workspace__back .icon { transform: rotate(180deg); }
 .signing-workspace__layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 16px; align-items: start; }
-.signing-workspace__section { display: grid; gap: 12px; min-width: 0; padding: 16px; border-radius: 8px; background: var(--bg-surface); box-shadow: var(--shadow-section); }
+.signing-workspace__section { display: grid; gap: 12px; min-width: 0; padding: 16px; border-radius: var(--radius); background: var(--bg-surface); box-shadow: var(--shadow-section); }
 .signing-workspace__heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border-default); }
 .signing-workspace__heading h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .signing-workspace__heading > span:not(.status-badge), .signing-workspace__hint { font-size: 13px; color: var(--text-secondary); }

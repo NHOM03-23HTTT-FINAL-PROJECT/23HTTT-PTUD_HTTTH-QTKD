@@ -1,5 +1,5 @@
 import type { CurrentUser } from '@/app/providers/AuthProvider';
-import { Button, ButtonLink } from '@/components/button/Button';
+import { ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { StatusBadge, type BadgeTone } from '@/components/status-badge/StatusBadge';
 import { ROUTES } from '@/constants/routes';
@@ -9,8 +9,9 @@ import type { SalesProgressState } from '../api/salesDashboardApi';
 import type { Badge, ContractProgress, StatItem } from '../types/dashboard';
 import { DashboardHeader, PanelCard, ProgressCard, StatGrid, TableCard } from './DashboardCards';
 import { PriceTasksCard } from './PriceTasksCard';
-import { FirstTaskCard, PAYMENT_UNAVAILABLE, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
+import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
 import { Stack } from './workspaceShared';
+import { TodoOverview } from './TaskCharts';
 
 const badge = (label: string, tone: BadgeTone): Badge => ({ label, tone });
 
@@ -67,21 +68,29 @@ function progressOf(data: NonNullable<AccountingDashboard['progress']>): Contrac
   };
 }
 
-export function AccountingWorkspace({ user, forbidden }: { user: CurrentUser; forbidden?: string }) {
+export function AccountingWorkspace({ user, forbidden, manager = false }: { user: CurrentUser; forbidden?: string; manager?: boolean }) {
   const { state, reload } = useWorkspaceData(user, accountingDashboardApi.get);
   const data = state.kind === 'ready' ? state.data : null;
   const urgent = data ? data.tasks.filter((task) => task.priority === 1).length : 0;
   const reviewing = data?.tasks.some((task) => task.kind === 'Approve') ?? false;
 
-  const stats: StatItem[] = data
+  const stats: StatItem[] = !data
+    ? []
+    : manager
     ? [
+        { label: 'Chờ phân công', value: String(data.counts.toAssign), hint: 'Chưa có người duyệt', icon: 'users', to: ROUTES.paymentAssignments, alert: data.counts.toAssign > 0 },
+        { label: 'Cần sửa', value: String(data.counts.needsFix), hint: 'Sửa · từ chối', icon: 'edit' },
+        { label: 'Chờ gửi ký', value: String(data.counts.toSign), hint: 'Đã duyệt', icon: 'mail' },
+        { label: 'Chờ phát hành', value: String(data.counts.toIssue), hint: 'Ký hoàn tất', icon: 'check' },
+        { label: 'Chưa lập bảng', value: String(data.counts.toCreate), hint: 'Kỳ đã khóa', icon: 'lock' },
+      ]
+    : [
         { label: 'Cảnh báo giá', value: String(data.counts.priceWarnings), hint: 'Chưa lập được bảng', icon: 'alert', alert: data.counts.priceWarnings > 0 },
         { label: 'Chờ lập bảng', value: String(data.counts.toCreate), hint: 'Kỳ đã khóa', icon: 'lock' },
         { label: 'Cần sửa', value: String(data.counts.needsFix), hint: 'Sửa · từ chối', icon: 'edit' },
         { label: 'Chờ gửi ký', value: String(data.counts.toSign), hint: 'Đã duyệt', icon: 'mail' },
         { label: 'Chờ phát hành', value: String(data.counts.toIssue), hint: 'Ký hoàn tất', icon: 'check' },
-      ]
-    : [];
+      ];
 
   return (
     <>
@@ -94,7 +103,7 @@ export function AccountingWorkspace({ user, forbidden }: { user: CurrentUser; fo
         customActions={
           <>
             <ButtonLink variant="secondary" to={ROUTES.paymentLookup}>Bảng thanh toán</ButtonLink>
-            <Button disabled title={PAYMENT_UNAVAILABLE}>+ Lập bảng thanh toán</Button>
+            {user.permissions.has('payments.create') && <ButtonLink to={ROUTES.paymentCreate}>+ Lập bảng thanh toán</ButtonLink>}
           </>
         }
       />
@@ -102,7 +111,7 @@ export function AccountingWorkspace({ user, forbidden }: { user: CurrentUser; fo
       {data && (
         <>
           <StatGrid stats={stats} />
-          <FirstTaskCard task={data.tasks[0]} />
+          <TodoOverview tasks={data.tasks}><FirstTaskCard task={data.tasks[0]} /></TodoOverview>
           <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
           <div className="dash-main">
             <div className="dash-main__primary">

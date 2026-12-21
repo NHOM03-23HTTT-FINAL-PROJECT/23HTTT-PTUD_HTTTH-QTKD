@@ -10,9 +10,9 @@ import { actionPath, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData } 
 import './SalesOverview.css';
 
 const categories = [
-  { key: 'Contract', label: 'Hợp đồng', color: '#202c3b' },
-  { key: 'Appendix', label: 'Phụ lục', color: '#8393a2' },
-  { key: 'PriceList', label: 'Bảng giá', color: '#c4cdd4' },
+  { key: 'Contract', label: 'Hợp đồng', color: '#152238' },
+  { key: 'Appendix', label: 'Phụ lục', color: '#a98a5b' },
+  { key: 'PriceList', label: 'Bảng giá', color: '#cfc4ae' },
 ] as const;
 const priceQueue = ROUTES.priceLists + '?trang-thai=cho-toi-xu-ly';
 const priceReview = ROUTES.priceLists + '?trang-thai=' + encodeURIComponent('Chờ duyệt');
@@ -22,7 +22,7 @@ function Distribution({ counts }: { counts: number[] }) {
   let offset = 0;
   return <>
     <svg className="sales-overview__donut" viewBox="0 0 120 120" role="img" aria-label={'Hồ sơ cần xử lý: ' + total}>
-      <circle cx="60" cy="60" r="46" fill="none" stroke="#e7e8ea" strokeWidth="14" />
+      <circle cx="60" cy="60" r="46" fill="none" stroke="#dfdcd6" strokeWidth="14" />
       {categories.map((category, index) => {
         const length = total ? counts[index] * 100 / total : 0;
         const start = offset;
@@ -47,10 +47,10 @@ function QueueTrend({ tasks, asOf }: { tasks: WorkTask[]; asOf: string }) {
   const points = counts.map((value, index) => [28 + index * 42, 106 - value / max * 84]);
   return <svg className="sales-overview__chart" viewBox="0 0 306 134" role="img"
     aria-label={days.map((day, index) => day + ': ' + counts[index]).join(', ')}>
-    {[0, 1, 2, 3, 4].map(tick => <line key={tick} x1="24" x2="286" y1={22 + tick * 21} y2={22 + tick * 21} stroke="#e7e8ea" strokeDasharray="3 4" />)}
-    <polyline points={points.map(point => point.join(',')).join(' ')} fill="none" stroke="#202c3b" strokeWidth="2" />
+    {[0, 1, 2, 3, 4].map(tick => <line key={tick} x1="24" x2="286" y1={22 + tick * 21} y2={22 + tick * 21} stroke="#dfdcd6" strokeDasharray="3 4" />)}
+    <polyline points={points.map(point => point.join(',')).join(' ')} fill="none" stroke="#152238" strokeWidth="2" />
     {points.map(([x, y], index) => <g key={days[index]}>
-      <circle cx={x} cy={y} r="3" fill="#202c3b"><title>{days[index]} · {counts[index]} hồ sơ</title></circle>
+      <circle cx={x} cy={y} r="3" fill="#152238"><title>{days[index]} · {counts[index]} hồ sơ</title></circle>
       <text x={x} y="125" textAnchor="middle">{days[index].slice(0, 5)}</text>
     </g>)}
   </svg>;
@@ -65,7 +65,7 @@ function ContractBars({ tasks, waiting }: { tasks: WorkTask[]; waiting: { record
   const max = Math.max(4, ...groups.flatMap(group => group.counts));
   return <>
     <svg className="sales-overview__chart" viewBox="0 0 306 134" role="img" aria-label={groups.map(group => group.label + ': ' + group.counts.join(' / ')).join(', ')}>
-      {[0, 1, 2, 3, 4].map(tick => <line key={tick} x1="20" x2="286" y1={22 + tick * 21} y2={22 + tick * 21} stroke="#e7e8ea" strokeDasharray="3 4" />)}
+      {[0, 1, 2, 3, 4].map(tick => <line key={tick} x1="20" x2="286" y1={22 + tick * 21} y2={22 + tick * 21} stroke="#dfdcd6" strokeDasharray="3 4" />)}
       {groups.map((group, index) => <g key={group.label}>
         {group.counts.map((count, series) => {
           const x = 42 + index * 90 + series * 24;

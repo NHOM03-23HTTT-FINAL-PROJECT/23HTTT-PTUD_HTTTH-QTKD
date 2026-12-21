@@ -4,7 +4,7 @@
   min-width: 0;
   padding: 16px;
   border: 1px solid var(--accent);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
 }
 .review-panel__head h2 { font-size: 15px; font-weight: 600; }
@@ -24,7 +24,7 @@
   min-width: 0;
   padding: 9px 10px;
   border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   cursor: pointer;
 }

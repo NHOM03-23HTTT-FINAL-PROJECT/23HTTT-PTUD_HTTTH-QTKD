@@ -174,9 +174,9 @@ public static class ExitScenarioSeeder
         Directory.CreateDirectory(root);
         var key = id.ToString("N");
         var path = Path.Combine(root, key);
-        if (!File.Exists(path)) File.WriteAllText(path, "<!doctype html><meta charset='utf-8'><h1>SYNTHETIC TEST FIXTURE</h1><p>Dữ liệu giả lập để test. Không phải chữ ký, chứng từ giao dịch hoặc văn bản có giá trị pháp lý.</p>", new System.Text.UTF8Encoding(false));
+        if (!File.Exists(path)) File.WriteAllBytes(path, new Reports.SigningPdfRenderer().Render("<h1>SYNTHETIC TEST FIXTURE</h1><p>Dữ liệu giả lập để test. Không phải chữ ký, chứng từ giao dịch hoặc văn bản có giá trị pháp lý.</p>"));
         return new Attachment { AttachmentId = id, RecordType = kind, ContractId = contractId, VolumeLineId = lineId,
-            FileName = "SYNTHETIC-TEST-FIXTURE.html", FilePath = key, ContentType = "text/html", FileSize = new FileInfo(path).Length,
+            FileName = "SYNTHETIC-TEST-FIXTURE.pdf", FilePath = key, ContentType = "application/pdf", FileSize = new FileInfo(path).Length,
             UploadedBy = actor, UploadedAt = now };
     }
 }

@@ -6,7 +6,7 @@
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
 }
 
@@ -19,7 +19,7 @@
   height: 40px;
   padding: 0 12px;
   border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border-radius: var(--radius);
   color: var(--text-muted);
 }
 
@@ -44,14 +44,14 @@
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-subtle);
 }
 
 .area-segmented__option {
   padding: 6px 12px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   font-size: 13px;
   color: var(--text-secondary);
@@ -78,7 +78,7 @@
   height: 100%;
   padding: 0 36px 0 12px;
   border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   font-size: 13px;
   color: var(--text-primary);
@@ -113,7 +113,7 @@
 .area-results {
   overflow: hidden;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
 }
 

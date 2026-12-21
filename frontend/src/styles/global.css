@@ -42,6 +42,15 @@ button {
   cursor: pointer;
 }
 
+/* Ô chọn, nút radio và nút chưa tạo kiểu dùng màu hệ thống thay cho màu mặc định của trình duyệt. */
+:root {
+  accent-color: var(--accent-strong);
+}
+
+:where(button) {
+  background: transparent;
+}
+
 a {
   color: inherit;
   text-decoration: none;

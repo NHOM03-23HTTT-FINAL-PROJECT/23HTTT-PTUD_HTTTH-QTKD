@@ -17,6 +17,7 @@ import { ActivityCard, DashboardHeader, PanelCard, StatGrid, TableCard } from '.
 import { SuspendedAreasCard } from './SuspendedAreasCard';
 import { FirstTaskCard, DashboardRecordQueue, WorkspaceNotices, useWorkspaceData, workspaceMeta } from './WorkQueue';
 import { documentBreakdown } from './workspaceShared';
+import { TodoOverview } from './TaskCharts';
 
 type StatusRow = SalesManagerDashboard['contractsByStatus'][number];
 
@@ -116,7 +117,7 @@ export function SalesManagerWorkspace({ user, forbidden }: { user: CurrentUser; 
       {data && (
         <>
           <StatGrid stats={stats} />
-          <FirstTaskCard task={data.tasks[0]} />
+          <TodoOverview tasks={data.tasks}><FirstTaskCard task={data.tasks[0]} /></TodoOverview>
           <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} showAssignment />
           <div className="dash-main">
             <div className="dash-main__primary">

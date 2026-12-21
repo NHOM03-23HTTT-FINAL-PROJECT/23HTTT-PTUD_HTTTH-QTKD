@@ -9,10 +9,7 @@
 @import '../styles/areas-operations.css';
 
 .app-shell__workspace.area-workspace {
-  --bg-workspace: #f5f5f5;
-  --font-sans: Roboto, system-ui, sans-serif;
   gap: 16px;
-  font-family: var(--font-sans);
 }
 
 .area-workspace :is(.area-card, .side-card, .area-lookup-surface) {
@@ -20,9 +17,14 @@
   min-height: 0;
   padding: 16px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   box-shadow: var(--shadow-section);
+}
+
+/* Thẻ biểu mẫu co theo bề rộng còn lại để cột bên không bị đẩy ra ngoài. */
+.area-workspace .area-layout > .area-card {
+  flex: 1 1 auto;
 }
 
 .area-workspace .area-layout__side {
@@ -49,14 +51,14 @@
 
 .area-workspace .lookup-table :is(th, td) { padding: 10px 12px; }
 .area-workspace .lookup-table tbody tr { height: 47px; }
-.area-workspace .lookup-table thead th { background: var(--bg-surface); }
+.area-workspace .lookup-table thead th { background: var(--table-head); }
 
 .area-overview-metrics {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 0;
   padding: 16px 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
 }
 
@@ -96,10 +98,10 @@
   width: 16px;
   border-top: 1px solid var(--border-strong);
 }
-.area-profile-tree__label { display: grid; gap: 2px; padding: 6px 8px; border-radius: 6px; }
+.area-profile-tree__label { display: grid; gap: 2px; padding: 6px 8px; border-radius: var(--radius); }
 .area-profile-tree__label strong { font-weight: 500; }
 .area-profile-tree__label small { color: var(--text-secondary); }
-.area-profile-tree__label--current { background: var(--bg-panel); }
+.area-profile-tree__label--current { background: var(--bg-subtle); }
 .area-output-views { display: flex; flex-wrap: wrap; gap: 8px; }
 .area-child-totals { padding-top: 12px; border-top: 1px solid var(--border-default); }
 
@@ -108,7 +110,7 @@
   gap: 12px;
   padding: 14px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .area-lookup-toolbar .area-filters__row {
@@ -135,14 +137,14 @@
   display: flex;
   gap: 4px;
   padding: 4px;
-  border-radius: 8px;
-  background: var(--bg-panel);
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
 }
 .area-view-toggle .btn {
   width: 32px;
   height: 32px;
   padding: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
   color: var(--text-secondary);
 }
 .area-view-toggle .btn[aria-pressed='true'] {

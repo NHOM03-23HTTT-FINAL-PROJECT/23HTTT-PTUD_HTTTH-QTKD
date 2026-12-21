@@ -24,7 +24,7 @@
   gap: 12px;
   padding: 16px;
   border: 1px dashed var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
 }
 

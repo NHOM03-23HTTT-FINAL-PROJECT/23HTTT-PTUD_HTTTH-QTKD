@@ -14,6 +14,7 @@ import {
   activityDashboardApi, type ActiveAccount, type ActivityAlert, type AdminActivity, type DepartmentActivity,
 } from '../api/activityDashboardApi';
 import { adminDashboardApi, type AdminDepartment } from '../api/adminDashboardApi';
+import { AdminTodo } from '../components/AdminTodo';
 import { PanelCard, StatGrid, TableCard } from '../components/DashboardCards';
 import './ActivityDashboardPage.css';
 
@@ -161,6 +162,8 @@ export function ActivityDashboardPage({ forbidden }: { forbidden?: string }) {
           {forbidden} nằm ngoài phạm vi được phân quyền. Hệ thống đã chuyển bạn về trang làm việc.
         </Alert>
       )}
+
+      <AdminTodo />
 
       <form className="card activity-filters" onSubmit={submit} aria-label="Bộ lọc bảng điều khiển" noValidate>
         <div className="activity-filters__row">

@@ -1,105 +1,61 @@
 /* Token lấy từ Figma "PTUD ERP – App shell & Dashboard theo vai trò" (collection Base + Phân hệ). */
 :root {
-  --ocean-accent: #2563a6;
-  --ocean-soft: #edf3f9;
+  --ocean-accent: #2b4a75;
+  --ocean-soft: #eef1f6;
   --table-row-height: 63px;
-  --brand-primary: #0ea5e9;
-  --brand-primary-soft: #e0f2fe;
+  --brand-primary: #a98a5b;
+  --brand-primary-soft: #f4efe6;
 
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #94a3b8;
+  --text-primary: #20242b;
+  --text-secondary: #5b616c;
+  --text-muted: #80858e;
   --text-on-color: #ffffff;
 
   --bg-surface: #ffffff;
-  --bg-subtle: #f8fafc;
-  --bg-workspace: #f0f9ff;
-  --border-default: #e2e8f0;
-  --border-strong: #94a3b8;
+  --bg-subtle: #f4f3f1;
+  --bg-workspace: #f6f5f3;
+  --border-default: #dfdcd6;
+  --border-strong: #8f8a80;
 
-  --status-success: #15803d;
-  --status-success-soft: #dcfce7;
-  --status-warning: #b45309;
-  --status-warning-soft: #fef3c7;
-  --status-info: #0369a1;
-  --status-info-soft: #e0f2fe;
-  --status-danger: #dc2626;
-  --status-danger-soft: #fee2e2;
+  --status-success: #267b65;
+  --status-success-soft: #e6f2ee;
+  --status-warning: #94651f;
+  --status-warning-soft: #f7efdc;
+  --status-info: #2b4a75;
+  --status-info-soft: #eef1f6;
+  --status-danger: #a33e36;
+  --status-danger-soft: #f8e9e7;
   --danger: var(--status-danger);
   --danger-soft: var(--status-danger-soft);
-  --status-neutral: #475569;
-  --status-neutral-soft: #f1f5f9;
+  --status-neutral: #5b616c;
+  --status-neutral-soft: #f0efec;
 
-  --dept-kinh-doanh: #3b82f6;
-  --dept-khai-thac: #f97316;
-  --dept-ke-toan: #10b981;
-  --dept-phap-che: #a855f7;
-  --dept-bgd: #6366f1;
+  --accent: #2b4a75;
+  --accent-strong: #152238;
+  --accent-soft: #eef1f6;
 
-  /* Màu nhấn mặc định (phân hệ Kinh doanh) – dùng cho màn đăng nhập. */
-  --accent: #3b82f6;
-  --accent-strong: #1d4ed8;
-  --accent-soft: #eff6ff;
-
-  --shadow-section: 0 1px 4px rgb(23 28 34 / 8%);
-  --shadow-toast: 0 6px 20px rgb(23 28 34 / 16%);
+  --shadow-section: 0 1px 4px rgb(21 34 56 / 8%);
+  --shadow-toast: 0 6px 20px rgb(21 34 56 / 16%);
   --shadow-popover: var(--shadow-toast);
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Khung ứng dụng và đầu bảng. */
+  --chrome-bg: #152238;
+  --chrome-ink: #ffffff;
+  --chrome-muted: #aab4c4;
+  --chrome-accent: #a98a5b;
+  --chrome-line: rgb(255 255 255 / 18%);
+  --chrome-side: #f4f3f1;
+  --table-head: #eeece8;
+
+  --radius: 4px;
+  --button-radius: var(--radius);
 }
 
-/* Collection "Phân hệ": mỗi phòng ban có bộ màu nhấn riêng. */
-[data-accent='kinh-doanh'] {
-  --accent: #3b82f6;
-  --accent-strong: #1d4ed8;
-  --accent-soft: #eff6ff;
-}
-[data-accent='khai-thac'] {
-  --accent: #f97316;
-  --accent-strong: #c2410c;
-  --accent-soft: #fff7ed;
-}
-[data-accent='ke-toan'] {
-  --accent: #10b981;
-  --accent-strong: #047857;
-  --accent-soft: #ecfdf5;
-}
-[data-accent='phap-che'] {
-  --accent: #a855f7;
-  --accent-strong: #7e22ce;
-  --accent-soft: #faf5ff;
-}
-[data-accent='bgd'] {
-  --accent: #6366f1;
-  --accent-strong: #4338ca;
-  --accent-soft: #eef2ff;
-}
-[data-accent='quan-tri'] {
-  --accent: #06b6d4;
-  --accent-strong: #0e7490;
-  --accent-soft: #ecfeff;
-}
-
-/* Neutral Enterprise · Figma refine -05. Also applied to dialogs rendered in a portal. */
+/* Kích thước nút gọn của các màn nghiệp vụ. Also applied to dialogs rendered in a portal. */
 [data-ui-theme='contract'] {
-  --text-primary: #171c22;
-  --text-secondary: #626970;
-  --text-muted: #626970;
-  --bg-workspace: #f5f6f8;
-  --bg-sidebar: #f5f5f5;
-  --bg-panel: #f1f2f3;
-  --bg-subtle: var(--bg-panel);
-  --border-default: #e7e8ea;
-  --border-strong: #838992;
-  --accent: var(--ocean-accent);
-  --accent-strong: #202c3b;
-  --accent-soft: var(--ocean-soft);
-  --status-danger: #a33e36;
-  --status-success: #267b65;
-  --status-warning: #94651f;
-  --status-info: var(--ocean-accent);
-  --related-add-color: #2a7768;
+  --related-add-color: var(--status-success);
   --contract-section-shadow: var(--shadow-section);
   --button-height: 36px;
   --button-compact-height: 28px;
-  --button-radius: 999px;
 }

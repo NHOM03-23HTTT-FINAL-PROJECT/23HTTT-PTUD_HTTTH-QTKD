@@ -60,7 +60,7 @@
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
 }
 
@@ -117,4 +117,56 @@
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
+}
+
+/* Bảng kẻ ô trên toàn hệ thống; #root trong :is() để thắng kiểu riêng của từng phân hệ. */
+:is(#root, .dialog) table {
+  border-collapse: collapse;
+}
+
+:is(#root, .dialog) table :is(th, td) {
+  padding-inline: 10px;
+  border: 1px solid var(--border-default);
+}
+
+:is(#root, .dialog) .data-table {
+  border: 1px solid var(--border-default);
+  border-radius: 0;
+}
+
+:is(#root, .dialog) .data-table__row {
+  gap: 0;
+  align-items: stretch;
+  padding: 0;
+}
+
+:is(#root, .dialog) .data-table__row--head {
+  border-top: 0;
+  background: var(--table-head);
+}
+
+:is(#root, .dialog) .data-table__cell {
+  padding: 10px 8px;
+  border-left: 1px solid var(--border-default);
+}
+
+:is(#root, .dialog) .data-table__cell:first-child {
+  border-left: 0;
+}
+
+:is(#root, .dialog) table thead th {
+  background: var(--table-head);
+}
+
+/* Khung bao đã có viền: bỏ viền trùng ở mép. */
+:is(#root, .dialog) :is(.price-table-wrap, .sprint-table, .contract-service-wrap) :is(th, td):first-child {
+  border-left: 0;
+}
+
+:is(#root, .dialog) :is(.price-table-wrap, .sprint-table, .contract-service-wrap) :is(th, td):last-child {
+  border-right: 0;
+}
+
+:is(#root, .dialog) .sprint-table .data-table {
+  border: 0;
 }

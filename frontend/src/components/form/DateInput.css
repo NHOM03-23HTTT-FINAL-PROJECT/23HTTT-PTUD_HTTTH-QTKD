@@ -10,7 +10,7 @@
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text-secondary);
 }
@@ -26,7 +26,7 @@
   width: 264px;
   padding: 12px;
   border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   box-shadow: var(--shadow-popover);
   color: var(--text-primary);
@@ -37,7 +37,7 @@
   white-space: normal;
   cursor: default;
 }
-.date-popup button { border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+.date-popup button { border: 0; border-radius: var(--radius); background: transparent; color: inherit; font: inherit; }
 .date-popup button:hover:not(:disabled) { background: var(--bg-subtle); }
 .date-popup button:disabled { opacity: 0.35; cursor: not-allowed; }
 .date-popup__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
@@ -55,6 +55,6 @@
 .date-popup .date-popup__cell--selected,
 .date-popup .date-popup__cell--selected:hover:not(:disabled) { background: var(--accent-strong); color: var(--text-on-color); box-shadow: none; }
 .date-popup__time { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--text-secondary); }
-.date-popup__time select { height: 30px; padding: 0 6px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--bg-surface); color: var(--text-primary); }
+.date-popup__time select { height: 30px; padding: 0 6px; border: 1px solid var(--border-default); border-radius: var(--radius); background: var(--bg-surface); color: var(--text-primary); }
 .date-popup__foot { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-default); }
 .date-popup__foot button { padding: 4px 8px; color: var(--ocean-accent); font-weight: 500; }

@@ -15,7 +15,7 @@
   --card-p: 16px;
   --cardtitle-fs: 15px;
   border: 1px solid var(--border-default);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--bg-surface);
   min-width: 0;
 }
@@ -26,7 +26,7 @@
 .sprint-fields label { display: grid; gap: 6px; color: var(--text-secondary); font-size: 13px; font-weight: 500; }
 .sprint-fields input, .sprint-fields select {
   width: 100%; min-width: 0; min-height: 40px; padding: 0 10px;
-  border: 1px solid var(--border-default); border-radius: 8px;
+  border: 1px solid var(--border-default); border-radius: var(--radius);
   background: var(--bg-surface); color: var(--text-primary); font: inherit;
 }
 .sprint-fields input:focus-visible, .sprint-fields select:focus-visible {
@@ -39,7 +39,7 @@
 .sprint-pending { padding: 12px 0; }
 .sprint-subline { display: block; margin-top: 3px; color: var(--text-secondary); font-size: 12px; }
 .sprint-link { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 3px; }
-.sprint-entry { padding: 10px 12px; border: 1px solid var(--border-default); border-radius: 8px; }
+.sprint-entry { padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius); }
 .sprint-entry summary { cursor: pointer; }
 .sprint-entry > :not(summary) { margin-top: 8px; }
 .sprint-timeline { display: grid; gap: 10px; list-style: none; padding: 0; margin: 0; }
@@ -53,7 +53,7 @@
 
 .sprint-cell { display: grid; min-width: 0; overflow-wrap: anywhere; justify-items: start; }
 .sprint-filter-actions { justify-content: flex-end; }
-.sprint-table { overflow: auto; max-width: 100%; border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-surface); }
+.sprint-table { overflow: auto; max-width: 100%; border: 1px solid var(--border-default); border-radius: var(--radius); background: var(--bg-surface); }
 .sprint-table .data-table__row:first-child { border-top: 0; }
 .sprint-table:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 

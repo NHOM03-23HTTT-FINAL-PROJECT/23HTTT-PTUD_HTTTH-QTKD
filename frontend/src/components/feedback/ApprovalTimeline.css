@@ -96,7 +96,7 @@
 .contract-steps__comment {
   margin-top:4px;
   padding:8px 10px;
-  border-radius:8px;
+  border-radius:var(--radius);
   background:var(--bg-subtle);
   font-size:13px;
 }

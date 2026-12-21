@@ -43,7 +43,7 @@ body:has(.contract-exit-header) .alert__body ul {
   margin: 0;
   padding: 16px;
   border: 1px solid var(--border-default);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 
 .contract-exit-stage .contract-content-readonly {
@@ -70,8 +70,8 @@ body:has(.contract-exit-header) .contract-service-wrap {
 }
 .contract-layout.contract-layout--exit>:first-child{flex:7 1 0;min-width:0}.contract-layout.contract-layout--exit>.contract-layout__side{flex:3 1 0;min-width:0}
 @media(max-width:1100px){.contract-layout.contract-layout--exit>.contract-layout__side{flex-basis:auto}}
-.exit-side-subtitle{margin:12px 0 4px;font-size:13px;font-weight:600}.exit-file-list{display:flex;flex-direction:column;gap:4px;min-width:0}.exit-file-list button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-width:0;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--accent-strong);text-align:left;cursor:pointer}.exit-file-list button:hover{background:var(--bg-subtle)}.exit-file-list span{max-width:100%;overflow:hidden;font-size:13px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}.exit-file-list small{font-size:11px;color:var(--text-secondary)}
-.exit-side-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-width:0;padding:6px 8px;margin:0 -8px;border:0;border-radius:6px;background:transparent;color:inherit;text-align:left;cursor:pointer}.exit-side-item:hover{background:var(--bg-subtle)}.exit-side-item .side-card__label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.exit-detail-table{margin-top:16px;max-height:360px;overflow:auto;border:1px solid var(--border-default);border-radius:8px}.exit-detail-table table{width:100%;border-collapse:collapse;font-size:13px}.exit-detail-table th,.exit-detail-table td{padding:8px 10px;border-top:1px solid var(--border-default);text-align:left}.exit-detail-table thead th{position:sticky;top:0;border-top:0;background:var(--bg-subtle);font-size:11px;font-weight:600;color:var(--text-secondary)}
+.exit-side-subtitle{margin:12px 0 4px;font-size:13px;font-weight:600}.exit-file-list{display:flex;flex-direction:column;gap:4px;min-width:0}.exit-file-list button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-width:0;padding:6px 8px;border:0;border-radius:var(--radius);background:transparent;color:var(--accent-strong);text-align:left;cursor:pointer}.exit-file-list button:hover{background:var(--bg-subtle)}.exit-file-list span{max-width:100%;overflow:hidden;font-size:13px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}.exit-file-list small{font-size:11px;color:var(--text-secondary)}
+.exit-side-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-width:0;padding:6px 8px;margin:0 -8px;border:0;border-radius:var(--radius);background:transparent;color:inherit;text-align:left;cursor:pointer}.exit-side-item:hover{background:var(--bg-subtle)}.exit-side-item .side-card__label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.exit-detail-table{margin-top:16px;max-height:360px;overflow:auto;border:1px solid var(--border-default);border-radius:var(--radius)}.exit-detail-table table{width:100%;border-collapse:collapse;font-size:13px}.exit-detail-table th,.exit-detail-table td{padding:8px 10px;border-top:1px solid var(--border-default);text-align:left}.exit-detail-table thead th{position:sticky;top:0;border-top:0;background:var(--bg-subtle);font-size:11px;font-weight:600;color:var(--text-secondary)}
 
 .contract-exit-main { min-width: 0; }
 
@@ -167,7 +167,7 @@ body:has(.contract-exit-header) .contract-service-wrap {
 .contract-exit-flow__diagram strong {
   padding: 6px;
   border: 1px solid var(--border-default);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .contract-exit-flow__diagram small { color: var(--text-secondary); }

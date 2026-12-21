@@ -27,7 +27,7 @@ const lineInputs = (draft: PriceListDraft) => draft.lines.map((line) => ({
 
 export const priceListsApi = {
   downloadSignedContract: (code: string, contractCode: string) =>
-    downloadFile(`/price-lists/${encodeURIComponent(code)}/signed-contract`, `${contractCode}-da-ky.html`),
+    downloadFile(`/price-lists/${encodeURIComponent(code)}/signed-contract`, `${contractCode}-da-ky.pdf`),
 
   options: (contractCode: string, signal?: AbortSignal) =>
     documentRequest<PriceListOptions>(`/contracts/${encodeURIComponent(contractCode)}/price-list-options`, { signal }),

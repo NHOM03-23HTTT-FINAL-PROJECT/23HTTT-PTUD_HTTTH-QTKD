@@ -7,7 +7,7 @@
 .login-options__forgot {
   font-size: 13px;
   font-weight: 500;
-  color: var(--accent-strong);
+  color: var(--accent);
 }
 
 .login-options__forgot:hover {

@@ -1,4 +1,7 @@
 using System.Text;
+using QTKD.Application.Features.Payments;
+using QTKD.Domain.Entities;
+using QTKD.Domain.Identity;
 using QTKD.Infrastructure.Reports;
 using QTKD.Domain.Contracts;
 using Xunit;
@@ -23,6 +26,22 @@ public sealed class PaymentPdfRendererTests
         Assert.True(pdf.AsSpan().StartsWith("%PDF-"u8));
         Assert.Contains("/Subtype /Image", Encoding.Latin1.GetString(pdf));
         Assert.Contains("%%EOF", Encoding.Latin1.GetString(pdf));
+    }
+
+    [Fact]
+    public void Signed_payment_document_renders_with_both_signer_cards()
+    {
+        const string canvas = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAABkCAYAAAC4or3HAAADUklEQVR42u3dwXHbMBAFUEHDe47pIf3X4h58dAXJSRPbY0qiSIC7i/cKsAUQH1hAJHW5AAAAAAAAAAAAAAAAAAAAAAAAvf36/eevXoB1LUt4P97fmssFX111AQhw99JZOQ0JAiyokDTAP4X3895XuCHRHtjBFSQJsFNnSBrgR+FVRkPQAAskFNoDr5XOmVfh2+c1WVEqwDPse7+HV4gpEWCHVpA0wK+uQtnK6LXPaBWm1B64cul89CQGpwZ4b+mcYRV+dEcZ//vJRJYowLPue2/t/N7emQfv57bfgizMgQM8y8XZOknNOGjvtVmYk+yB96y+UcvoZ8I7eym9tr34qV8E+bEWZWDv+ZsRQrF13zvjdmJLH60F11nC4AD3HKiRQnxE6Vx5cL7a3nsrsDBfLot97zmT1Mf7W5u1f7aE7952KVoVVm4F7l0mRriAe9tYvZTuVWlYmTsHeNTAPDPERwzOyqX0qLbNvF9eMoc3mlfaWbWUHjkxrZXZM5TYLfOFO/NCHT1JVZr0IlQVs5TYS+9/MMN9zr3Kwox9F2VLMMvh15JtYEccoEcNuOyldNT9fOUwtyrhHXUhRp6sZxpUGQ/jKhx+LT07Quk8Rymd9SS9wuFXyzqwR6/CI9uYaRWu9jVYtsOvVmmw9Qrw2SfrUQdP9dtBM4R5qT7IepdeIwdTpP6d4V7uDIdfrdoFPLpjz5ykok6Qs79xJNLhV6s8uCrcXBGtn70uKFaYW6XwHhniKAM1UmCEN95+eakW3kr73tv/jfA1nfDG3C+XfHJmb4dFnKQi7cWFN87KXPbZ1VdD7OBIeDPtl5eK4e0xW0Yo0UZ/PuEdU2bvqRhb5fBu7ZiMN0+MeFGC8MYtsa9bZ45ZOjLzQwTCm2tVXnut7jOuW/7RLKVz5DaOvoVTeGOHeaqVde3l4RkHbO93bQtvDlddUGPA7i2lhVeAwwfy3hfs2QZs9qetEOBp9r3PhviVVVh4BXi6crNK24RXgNOX0dkHbfaHNRDgMHvJLKW08ApwiaDO9muAwivAJK4khLeeKS9e1l89eGXlvbVTeAWYxKWz8CqhKVJKC68AkzTEwivAFF6dgWD74Vl+uwoAAAAAAAAAAAAAAAAAAAAAAAAAAACC+we8JzHFL4IQPgAAAABJRU5ErkJggg==";
+        var line = new PaymentLine(Guid.NewGuid(), "Cập cầu tàu Demo", "DEMO-CB01", "Lượt", 150, 1_000_000, 150_000_000, 8);
+        var document = new PaymentSigningDocument(Guid.NewGuid(), 1, Guid.NewGuid(), "BTT-2026-817021", "HD-000132",
+            "2026-12", "Công ty TNHH MHV Hà Tiên", "0858493937574", "Khuông Việt 2C, phường Tân Phú, TPHCM", "Phạm Thanh Châu",
+            Guid.NewGuid(), 1, Guid.NewGuid(), 1, 150_000_000, 12_000_000, 162_000_000, [line]);
+        var session = new SigningSession { SigningSessionId = Guid.NewGuid(), CompanySignedAt = DateTime.UtcNow, CustomerSignerName = "Phạm Thanh Châu" };
+        var html = PaymentSigningHtml.Render(document, session, "Hoàng Minh Demo", DateTime.UtcNow, "BG-000168",
+            UserRole.BoardMember, canvas, canvas, "Giám đốc");
+        var pdf = new PaymentPdfRenderer().Render(html);
+        Assert.True(pdf.AsSpan().StartsWith("%PDF-"u8));
+        File.WriteAllBytes(Path.Combine(AppContext.BaseDirectory, "payment-sample.pdf"), pdf);
     }
 
     [Fact]
