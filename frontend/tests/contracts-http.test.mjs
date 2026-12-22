@@ -102,6 +102,19 @@ test('contract writes send CSRF for JSON, bodyless requests and multipart upload
   assert.equal(requests[5].headers.has('X-QTKD-CSRF'), false);
 });
 
+test('document GETs with different headers retain their individual options', async t => {
+  const { contracts } = await fixture(t);
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async (_, init) => Response.json({
+    language: init.headers.get('Accept-Language'), cache: init.cache, credentials: init.credentials,
+  });
+  const results = await Promise.all(['vi', 'en'].map(language => contracts.api('/contracts', {
+    method: 'GET', headers: { 'Accept-Language': language }, cache: 'reload', credentials: 'omit',
+  })));
+  assert.deepEqual(results, ['vi', 'en'].map(language => ({ language, cache: 'reload', credentials: 'omit' })));
+});
+
 test('identical document reads share one request and a write ends the sharing', async (t) => {
   const { contracts } = await fixture(t);
   const original = globalThis.fetch;

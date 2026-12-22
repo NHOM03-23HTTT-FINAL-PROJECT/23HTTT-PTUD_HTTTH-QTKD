@@ -85,7 +85,8 @@ const reads = new Map<string, SharedRead>();
 export function forgetReads() { reads.clear(); }
 
 export function isPlainRead(init: RequestInit) {
-  return Object.keys(init).every(key => key === 'signal') || init.method === 'GET';
+  return (init.method === undefined || init.method === 'GET')
+    && Object.keys(init).every(key => key === 'signal' || key === 'method');
 }
 
 export function sharedRead<T>(key: string, signal: AbortSignal | null | undefined, load: (signal: AbortSignal) => Promise<unknown>): Promise<T> {
@@ -103,6 +104,7 @@ export function sharedRead<T>(key: string, signal: AbortSignal | null | undefine
 
 export function apiRequest<T>(path: string, init: RequestInit = {}, notifyEnd = true): Promise<T> {
   if (!isPlainRead(init)) {
+    if (!init.method || init.method === 'GET') return send<T>(path, init, notifyEnd);
     forgetReads();
     return send<T>(path, init, notifyEnd).finally(forgetReads);
   }

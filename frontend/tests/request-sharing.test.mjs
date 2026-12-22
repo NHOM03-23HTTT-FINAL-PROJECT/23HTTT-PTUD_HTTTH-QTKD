@@ -23,13 +23,31 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 5));
 
 test('identical reads in flight share one request and do not share the object', async t => {
   const calls = await server(t);
-  const first = apiRequest('/customers'), second = apiRequest('/customers');
+  const first = apiRequest('/customers'), second = apiRequest('/customers', { method: 'GET' });
   await tick();
   assert.equal(calls.length, 1);
   calls[0].resolve({ items: [1] });
   const [a, b] = await Promise.all([first, second]);
   assert.deepEqual(a, b);
   assert.notEqual(a, b);
+});
+
+test('GET options are preserved without joining or invalidating a plain read', async t => {
+  const calls = await server(t);
+  const plain = apiRequest('/customers');
+  const custom = ['a', 'b'].map(key => apiRequest('/customers', {
+    method: 'GET', headers: { 'Idempotency-Key': key }, cache: 'no-store', credentials: 'omit',
+  }));
+  const again = apiRequest('/customers');
+  await tick();
+  assert.equal(calls.length, 3);
+  calls[0].resolve('plain');
+  for (const call of calls.slice(1)) {
+    assert.equal(call.init.cache, 'no-store');
+    assert.equal(call.init.credentials, 'omit');
+    call.resolve(call.init.headers.get('Idempotency-Key'));
+  }
+  assert.deepEqual(await Promise.all([plain, ...custom, again]), ['plain', 'a', 'b', 'plain']);
 });
 
 test('an effect that aborts and immediately reads again keeps the request already sent', async t => {

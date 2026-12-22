@@ -38,6 +38,7 @@ export class ApiError extends Error {
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!isPlainRead(init)) {
+    if (!init.method || init.method === 'GET') return send<T>(path, init);
     forgetReads();
     return send<T>(path, init).finally(forgetReads);
   }

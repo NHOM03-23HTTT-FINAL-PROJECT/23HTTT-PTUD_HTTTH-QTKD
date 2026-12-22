@@ -18,6 +18,7 @@ import { REDIRECT_PARAM, ROUTES } from '@/constants/routes';
 import { authApi } from '@/features/auth/api/authApi';
 import { Alert } from '@/components/feedback/Alert';
 import { sessionStore } from '@/lib/auth/session';
+import { createActivityReporter } from '@/lib/auth/activity';
 import { signOutNotice, type SignOutReason } from '@/lib/auth/signOutNotice';
 import { clearLocalDrafts } from '@/lib/drafts/localDraft';
 import { formatCountdown } from '@/utils/format';
@@ -37,10 +38,6 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'mousemove'] as const;
 /** Ghi lần thao tác cuối xuống storage tối đa mỗi 10 giây để khôi phục đúng sau khi tải lại trang. */
 const PERSIST_INTERVAL_MS = 10 * 1000;
-/** Báo server còn thao tác thưa hơn: mỗi lần gọi tốn nhiều lượt truy vấn database. */
-const ACTIVITY_PING_MS = 60 * 1000;
-// Ngoài component: effect hoặc provider chạy lại khi chuyển trang không được làm gửi lại ngay.
-let lastPing = 0;
 
 /**
  * Quản lý vòng đời phiên trong app shell: đăng xuất (03.0/03.1/03.3), cảnh báo và tự hủy phiên khi không thao
@@ -97,17 +94,20 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
 
   const lastActivity = useRef(sessionStore.load()?.lastActiveAt ?? Date.now());
   const warningOpen = useRef(false);
+  const activity = useMemo(() => createActivityReporter(
+    SESSION_IDLE_MS, authApi.activity, authApi.getDeadlines,
+  ), [user.id, user.signedInAt]);
 
   const continueSession = useCallback(() => {
-    void authApi.activity().then(() => {
-    const now = Date.now();
-    lastActivity.current = now;
-    sessionStore.touch(now);
-    warningOpen.current = false;
-    setWarningRemaining(null);
-    setSessionError(false);
+    void activity.report(true)?.then(() => {
+      const now = Date.now();
+      lastActivity.current = now;
+      sessionStore.touch(now);
+      warningOpen.current = false;
+      setWarningRemaining(null);
+      setSessionError(false);
     }).catch(() => setSessionError(true));
-  }, []);
+  }, [activity]);
 
   // Theo dõi thao tác và đếm thời gian không thao tác.
   useEffect(() => {
@@ -121,10 +121,7 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
         lastPersist = now;
         sessionStore.touch(now);
       }
-      if (now - lastPing > ACTIVITY_PING_MS) {
-        lastPing = now;
-        void authApi.activity().then(() => setSessionError(false)).catch(() => setSessionError(true));
-      }
+      void activity.report()?.then(() => setSessionError(false)).catch(() => setSessionError(true));
     }
     ACTIVITY_EVENTS.forEach((name) => window.addEventListener(name, onActivity, { passive: true }));
 
@@ -133,7 +130,7 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
       const remaining = (deadlines ? Math.min(deadlines.idle, deadlines.absolute) : lastActivity.current + SESSION_IDLE_MS) - Date.now();
       if (remaining <= 0) {
         endSession('expired');
-      } else if (remaining <= SESSION_WARNING_MS) {
+      } else if (remaining <= Math.min(SESSION_WARNING_MS, activity.idleWindowMs() / 2)) {
         warningOpen.current = true;
         setWarningRemaining(remaining);
       }
@@ -143,7 +140,7 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
       ACTIVITY_EVENTS.forEach((name) => window.removeEventListener(name, onActivity));
       window.clearInterval(timer);
     };
-  }, [endSession]);
+  }, [activity, endSession]);
 
   // A3: kiểm tra phiên ở mỗi lần chuyển trang và khi quay lại tab.
   const verifying = useRef(false);
@@ -201,7 +198,7 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
   }, [endSession, hasUnsaved]);
 
   const value = useMemo(() => ({ requestLogout, endSession, setUnsaved }), [requestLogout, endSession, setUnsaved]);
-  const idleMinutes = Math.round(SESSION_IDLE_MS / 60000);
+  const idleMinutes = Math.max(1, Math.round(activity.idleWindowMs() / 60000));
 
   return (
     <SessionContext.Provider value={value}>
