@@ -43,8 +43,8 @@ public sealed class PaymentLookupAccountingScopeTests
         var reassigned = Payment("BTT-REASSIGNED", other, PaymentStatus.Submitted);
         var hiddenDraft = Payment("BTT-DRAFT", other, PaymentStatus.Draft);
         var current = Round(assigned, 1, accountant.Id);
-        var old = Round(reassigned, 1, accountant.Id);
-        Round(reassigned, 2, other);
+        var old = Round(reassigned, 1, accountant.Id, withdrawn: true);
+        Round(reassigned, 2, Guid.NewGuid());
         await db.SaveChangesAsync();
 
         var scoped = new PaymentWorkflowRepository(db, TimeProvider.System);
@@ -69,9 +69,11 @@ public sealed class PaymentLookupAccountingScopeTests
         Assert.Equal(1, main.Total);
         Assert.Equal(new PaymentTabCounts(2, 1, 1, 0), main.Counts);
         var pendingInbox = await byCode.ApprovalInboxAsync(accountant.Id, false, default);
-        Assert.Equal((2, 0, 2), (pendingInbox.PendingCount, pendingInbox.ProcessedCount, pendingInbox.Items.Count));
+        Assert.Equal((1, 0), (pendingInbox.PendingCount, pendingInbox.ProcessedCount));
+        var pending = Assert.Single(pendingInbox.Items);
+        Assert.Equal((assigned.Code, current.RoundId), (pending.Code, pending.RoundId));
         var doneInbox = await byCode.ApprovalInboxAsync(accountant.Id, true, default);
-        Assert.Equal((2, 0, 0), (doneInbox.PendingCount, doneInbox.ProcessedCount, doneInbox.Items.Count));
+        Assert.Equal((1, 0, 0), (doneInbox.PendingCount, doneInbox.ProcessedCount, doneInbox.Items.Count));
         db.AddRange(new[] { (own, "Pending"), (assigned, "Confirmed"), (reassigned, "Discrepancy") }.Select(x => new Reconciliation
         {
             ReconciliationId = Guid.NewGuid(), StatementId = x.Item1.StatementId,
@@ -122,18 +124,21 @@ public sealed class PaymentLookupAccountingScopeTests
             return statement;
         }
 
-        ApprovalRound Round(PaymentStatement statement, int number, Guid assignee)
+        ApprovalRound Round(PaymentStatement statement, int number, Guid assignee, bool withdrawn = false)
         {
             var round = new ApprovalRound
             {
                 RoundId = Guid.NewGuid(), StatementId = statement.StatementId, RecordType = DocumentRecordType.PaymentStatement,
                 RoundNo = number, SubmittedBy = statement.CreatedBy, SubmittedAt = DateTime.UtcNow,
-                RecordSnapshot = "{}"
+                RecordSnapshot = "{}", RecordVersion = number,
+                Result = withdrawn ? ApprovalResult.Withdrawn : ApprovalResult.Running,
+                EndedAt = withdrawn ? DateTime.UtcNow : null
             };
             db.AddRange(round, new ApprovalStep
             {
                 StepId = Guid.NewGuid(), RoundId = round.RoundId, StepOrder = 1, AssigneeId = assignee,
-                StepName = "Duyệt kế toán", StepStatus = ApprovalStepStatus.Pending
+                StepName = "Duyệt kế toán", AssignedAt = round.SubmittedAt,
+                StepStatus = withdrawn ? ApprovalStepStatus.Skipped : ApprovalStepStatus.Pending
             });
             return round;
         }
