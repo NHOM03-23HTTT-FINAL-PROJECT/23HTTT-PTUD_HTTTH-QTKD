@@ -190,7 +190,6 @@ export const WORKSPACE_NAV: Record<WorkspaceKey, NavGroup[]> = {
       title: 'NGƯỜI DÙNG',
       items: [
         { label: 'Tài khoản người dùng', path: '/quan-tri/tai-khoan', icon: 'users', permission: 'users.manage', module: 'Người dùng & phân quyền' },
-        { label: 'Vai trò & phân quyền', path: '/quan-tri/vai-tro', icon: 'shield', permission: 'roles.manage', module: 'Người dùng & phân quyền' },
       ],
     },
     {
@@ -216,7 +215,6 @@ export const WORKSPACE_SEARCH_PLACEHOLDER: Record<WorkspaceKey, string> = {
 export const ACCOUNT_NAV = {
   profile: { label: 'Thông tin cá nhân', path: '/tai-khoan/thong-tin', icon: 'user', module: 'Tài khoản cá nhân' },
   changePassword: { label: 'Đổi mật khẩu', path: '/doi-mat-khau', icon: 'lock', module: 'Đổi mật khẩu' },
-  contactAdmin: { label: 'Liên hệ Quản trị hệ thống', path: '/lien-he-quan-tri', icon: 'mail', module: 'Hỗ trợ người dùng' },
 } satisfies Record<string, NavItem>;
 
 /** Tên dễ đọc của một đường dẫn, ví dụ "Hợp đồng HD-2026-013" hoặc "Danh sách khách hàng" (03.4). */
@@ -228,7 +226,7 @@ export function describePath(path: string, workspace?: WorkspaceKey): string {
 }
 
 /**
- * Tra mục menu theo đường dẫn để trang giữ chỗ biết tên màn hình và quyền cần có.
+ * Tra mục menu theo đường dẫn để lấy tên màn hình và quyền cần có.
  * Ưu tiên menu của phân hệ hiện tại vì cùng một đường dẫn có thể mang nhãn khác nhau.
  */
 export function findNavItem(pathname: string, workspace?: WorkspaceKey): NavItem | undefined {

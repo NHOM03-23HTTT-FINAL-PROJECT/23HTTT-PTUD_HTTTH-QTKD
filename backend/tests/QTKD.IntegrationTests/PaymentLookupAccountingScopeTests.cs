@@ -67,6 +67,21 @@ public sealed class PaymentLookupAccountingScopeTests
         var main = await byCode.ListAsync(accountant, new PaymentListQuery(Tab: "approval"), default);
         Assert.Equal(2, main.Counts.All);
         Assert.Equal(1, main.Total);
+        Assert.Equal(new PaymentTabCounts(2, 1, 1, 0), main.Counts);
+        var pendingInbox = await byCode.ApprovalInboxAsync(accountant.Id, false, default);
+        Assert.Equal((2, 0, 2), (pendingInbox.PendingCount, pendingInbox.ProcessedCount, pendingInbox.Items.Count));
+        var doneInbox = await byCode.ApprovalInboxAsync(accountant.Id, true, default);
+        Assert.Equal((2, 0, 0), (doneInbox.PendingCount, doneInbox.ProcessedCount, doneInbox.Items.Count));
+        db.AddRange(new[] { (own, "Pending"), (assigned, "Confirmed"), (reassigned, "Discrepancy") }.Select(x => new Reconciliation
+        {
+            ReconciliationId = Guid.NewGuid(), StatementId = x.Item1.StatementId,
+            VolumeStatus = x.Item2, VolumeRequestedAt = DateTime.UtcNow
+        }));
+        await db.SaveChangesAsync();
+        var open = await byCode.VolumeQueueAsync(new(), null, DateTime.UtcNow, default);
+        Assert.Equal((1, 1, 2), (open.Total, open.Pending, open.Done));
+        var closed = await byCode.VolumeQueueAsync(new(Tab: "done"), null, DateTime.UtcNow, default);
+        Assert.Equal((2, 1, 2), (closed.Total, closed.Pending, closed.Done));
 
         var authorizedRound = await scoped.Round(accountant, assigned.StatementId, current.RoundId, default);
         Assert.Single(authorizedRound.Round.Steps);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Button, ButtonLink } from '@/components/button/Button';
 import { DataTable, type Column } from '@/components/data-table/DataTable';
 import { Alert } from '@/components/feedback/Alert';
@@ -42,6 +42,7 @@ export function PaymentReconcilePage() {
 
 function ReconcileWorkspace({ initial, reload }: { initial: PaymentReconcileView; reload: () => void }) {
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const [data, setData] = useState(initial);
   const [dialog, setDialog] = useState<Pending>(null);
   const [note, setNote] = useState(initial.note ?? '');
@@ -72,8 +73,10 @@ function ReconcileWorkspace({ initial, reload }: { initial: PaymentReconcileView
       setData(await action());
       setDialog(null);
       showToast({ title });
+      return true;
     } catch (failure) {
       setError(paymentError(failure));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -190,7 +193,11 @@ function ReconcileWorkspace({ initial, reload }: { initial: PaymentReconcileView
               onChange={(e) => setNote(e.target.value)} />
             <div className="pay-actions">
               <Button disabled={!open || busy || data.missing.length > 0}
-                onClick={() => run(() => paymentsApi.completeReconciliation(data.code, note.trim()), 'Hoàn tất đối soát thành công')}>
+                onClick={async () => {
+                  // Nút "Trình duyệt" nằm ở trang chi tiết.
+                  if (await run(() => paymentsApi.completeReconciliation(data.code, note.trim()), 'Hoàn tất đối soát thành công'))
+                    navigate(ROUTES.paymentDetail(data.code));
+                }}>
                 Hoàn tất đối soát
               </Button>
             </div>

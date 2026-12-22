@@ -212,11 +212,13 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
             var statuses = requestedStatuses.Select(Enum.Parse<PaymentStatus>).ToArray();
             rows = rows.Where(r => statuses.Contains(r.S.Status));
         }
+        // One grouped query instead of one COUNT per tab.
+        var byStatus = await rows.GroupBy(r => r.S.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(ct);
         var counts = new PaymentTabCounts(
-            await rows.CountAsync(ct),
-            await rows.CountAsync(r => InProgress.Contains(r.S.Status), ct),
-            await rows.CountAsync(r => InApproval.Contains(r.S.Status), ct),
-            await rows.CountAsync(r => r.S.Status == PaymentStatus.Issued, ct));
+            byStatus.Sum(x => x.Count),
+            byStatus.Where(x => InProgress.Contains(x.Status)).Sum(x => x.Count),
+            byStatus.Where(x => InApproval.Contains(x.Status)).Sum(x => x.Count),
+            byStatus.Where(x => x.Status == PaymentStatus.Issued).Sum(x => x.Count));
         rows = query.Tab switch
         {
             "processing" => rows.Where(r => InProgress.Contains(r.S.Status)),
@@ -224,7 +226,13 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
             "issued" => rows.Where(r => r.S.Status == PaymentStatus.Issued),
             _ => rows,
         };
-        var total = await rows.CountAsync(ct);
+        var total = query.Tab switch
+        {
+            "processing" => counts.Processing,
+            "approval" => counts.Approval,
+            "issued" => counts.Issued,
+            _ => counts.All,
+        };
         var projected = rows
             .Select(r => new
             {
@@ -495,12 +503,13 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
 
         var processedPredicate = baseQuery.Where(x => x.Step.StepStatus == ApprovalStepStatus.Completed);
 
-        var pendingCount = await pendingPredicate.CountAsync(ct);
-        var processedCount = await processedPredicate.CountAsync(ct);
-
         var rows = done
             ? await processedPredicate.OrderByDescending(x => x.Step.DecidedAt ?? x.Round.SubmittedAt).ToListAsync(ct)
             : await pendingPredicate.OrderBy(x => x.Step.AssignedAt ?? x.Round.SubmittedAt).ToListAsync(ct);
+
+        // The listed tab is already loaded in full; only the other one needs counting.
+        var pendingCount = done ? await pendingPredicate.CountAsync(ct) : rows.Count;
+        var processedCount = done ? rows.Count : await processedPredicate.CountAsync(ct);
 
         var items = rows.Select(x => new PaymentApprovalInboxItem(
             x.Stmt.StatementId,
@@ -728,10 +737,12 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
             rows = rows.Where(r => EF.Functions.ILike(r.S.Code, pattern) || EF.Functions.ILike(r.S.CustomerNameSnapshot, pattern)
                 || EF.Functions.ILike(r.ContractCode, pattern));
         }
-        var pending = await rows.CountAsync(r => r.R.VolumeStatus == "Pending", ct);
-        var done = await rows.CountAsync(r => r.R.VolumeStatus != "Pending", ct);
+        var tallies = await rows.GroupBy(r => r.R.VolumeStatus == "Pending")
+            .Select(g => new { IsPending = g.Key, Count = g.Count() }).ToListAsync(ct);
+        var pending = tallies.Where(x => x.IsPending).Sum(x => x.Count);
+        var done = tallies.Where(x => !x.IsPending).Sum(x => x.Count);
         rows = query.Tab == "done" ? rows.Where(r => r.R.VolumeStatus != "Pending") : rows.Where(r => r.R.VolumeStatus == "Pending");
-        var total = await rows.CountAsync(ct);
+        var total = query.Tab == "done" ? done : pending;
         var items = await rows
             .OrderByDescending(r => r.R.VolumeConfirmedAt ?? r.R.VolumeRequestedAt).ThenByDescending(r => r.S.Code)
             .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)

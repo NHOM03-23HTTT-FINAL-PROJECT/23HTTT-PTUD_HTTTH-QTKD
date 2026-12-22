@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth, type CurrentUser } from '@/app/providers/AuthProvider';
 import { SessionProvider } from '@/app/providers/SessionProvider';
@@ -36,7 +36,7 @@ export function MainLayout() {
           <Sidebar user={user} menuOpen={menuOpen} closeMenu={closeMenu} />
           {menuOpen && <button className="app-shell__nav-backdrop" type="button" onClick={closeMenu} aria-label="Đóng điều hướng" tabIndex={-1} />}
           <main className={['app-shell__workspace', dashboard && 'dashboard-workspace', financeWorkspace && 'finance-workspace', areaWorkspace && 'area-workspace', customerWorkspace && 'customer-workspace', outputWorkspace && 'output-workspace'].filter(Boolean).join(' ')}>
-            <Outlet />
+            <Suspense fallback={<p role="status">Đang tải…</p>}><Outlet /></Suspense>
           </main>
         </div>
         <footer className="statusbar">

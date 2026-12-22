@@ -121,24 +121,28 @@ public sealed partial class AreasService
 
     public async Task<AreaDashboardDto> GetDashboardAsync(Actor actor, CancellationToken ct)
     {
-        var all = await VisibleAreas(actor, ct);
+        var everyArea = await repository.ListAllAsync(ct);
+        var visible = await VisibleAreaIds(actor, ct);
+        var all = everyArea.Where(a => visible is null || visible.Contains(a.AreaId)).ToList();
         var level1 = all.Where(a => a.Level == 1).ToList();
         var now = Now;
         var suspendedAreas = new List<SuspendedAreaDashboardDto>();
-        var byId = (await repository.ListAllAsync(ct)).ToDictionary(a => a.AreaId);
-        var suspensions = new Dictionary<Guid, AreaHistoryRecord?>();
-        foreach (var area in all.Where(a => a.Status == ActiveStatus.Suspended))
+        var byId = everyArea.ToDictionary(a => a.AreaId);
+        IEnumerable<Area> Chain(Area area)
+        {
+            for (var node = area; node is not null; node = node.ParentAreaId is { } parentId ? byId.GetValueOrDefault(parentId) : null)
+                yield return node;
+        }
+        var suspended = all.Where(a => a.Status == ActiveStatus.Suspended).ToList();
+        var histories = suspended.Count == 0 ? null
+            : await repository.HistoriesAsync(suspended.SelectMany(Chain).Select(a => a.AreaId).Distinct().ToList(), ct);
+        foreach (var area in suspended)
         {
             // Suspending a parent logs only on the parent, so the cause is the latest suspension up the chain.
-            AreaHistoryRecord? statusChange = null;
-            for (var node = area; node is not null; node = node.ParentAreaId is { } parentId ? byId.GetValueOrDefault(parentId) : null)
-            {
-                if (!suspensions.TryGetValue(node.AreaId, out var own))
-                    suspensions[node.AreaId] = own = (await repository.HistoryAsync(node.AreaId, ct))
-                        .LastOrDefault(row => CurrentAction(row.Action) == StatusChanged
-                            && string.Equals(row.StatusAfter, nameof(ActiveStatus.Suspended), StringComparison.OrdinalIgnoreCase));
-                if (own is not null && (statusChange is null || own.ActedAt > statusChange.ActedAt)) statusChange = own;
-            }
+            var statusChange = Chain(area)
+                .Select(node => histories![node.AreaId].LastOrDefault(row => CurrentAction(row.Action) == StatusChanged
+                    && string.Equals(row.StatusAfter, nameof(ActiveStatus.Suspended), StringComparison.OrdinalIgnoreCase)))
+                .Where(row => row is not null).MaxBy(row => row!.ActedAt);
             suspendedAreas.Add(new SuspendedAreaDashboardDto
             {
                 Area = ToDto(area),

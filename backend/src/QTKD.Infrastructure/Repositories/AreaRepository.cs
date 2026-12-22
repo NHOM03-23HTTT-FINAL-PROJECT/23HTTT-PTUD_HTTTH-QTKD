@@ -164,6 +164,21 @@ public sealed class AreaRepository(QtkdDbContext db) : IAreaRepository
                    l.ValueBefore, l.ValueAfter))
             .ToListAsync(ct);
 
+    public async Task<ILookup<Guid, AreaHistoryRecord>> HistoriesAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct) =>
+        (await (from l in db.Set<AuditLog>().AsNoTracking()
+                where l.EntityType == AuditEntityType && l.EntityId != null && areaIds.Contains(l.EntityId.Value)
+                join u in db.UserAccounts.AsNoTracking() on l.ActorId equals u.UserId into users
+                from u in users.DefaultIfEmpty()
+                orderby l.ActedAt
+                select new
+                {
+                    AreaId = l.EntityId!.Value,
+                    Record = new AreaHistoryRecord(l.Action, l.ActedAt, l.StatusBefore, l.StatusAfter, l.Note,
+                        u == null ? null : u.FullName, u == null ? null : u.Role, l.ActorId, u == null ? null : u.Username,
+                        l.ValueBefore, l.ValueAfter),
+                }).ToListAsync(ct))
+        .ToLookup(x => x.AreaId, x => x.Record);
+
     public async Task<IReadOnlyList<AffectedContractItem>> AffectedContractItemsAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
     {
         var rows = await (from i in db.Set<ContractItem>().AsNoTracking()

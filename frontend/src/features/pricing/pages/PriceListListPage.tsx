@@ -17,6 +17,8 @@ import { salesDashboardApi } from '@/features/dashboard/api/salesDashboardApi';
 import { formatDate } from '@/utils/format';
 import { priceListsApi } from '../api/priceListsApi';
 import { approvalApi } from '@/features/contracts/api/approvalApi';
+import { approvalStepFor } from '@/features/contracts/utils/approvalReview';
+import type { ApprovalStepKey } from '@/features/contracts/types/contract';
 import type { ConfirmationState, PriceListSummary } from '../types/priceList';
 import { CONFIRMATION_BADGE, PRICE_LIST_STATUS_BADGE, priceListErrorMessage, statusLabel } from '../utils/priceListPresentation';
 import './PriceList.css';
@@ -40,14 +42,15 @@ const CONFIRMATION_OPTIONS = Object.entries(CONFIRMATION_LABELS).map(([value, la
 const normalize = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase();
 
 /** Nhân viên lấy theo hàng đợi ở trang làm việc để khớp số trên thẻ; người duyệt lấy theo việc chờ duyệt. */
-async function loadMyCodes(isSalesStaff: boolean, canApprove: boolean, signal: AbortSignal): Promise<{ mine: string[]; assign: string[] }> {
+async function loadMyCodes(isSalesStaff: boolean, canApprove: boolean, step: ApprovalStepKey | undefined, signal: AbortSignal): Promise<{ mine: string[]; assign: string[] }> {
   if (isSalesStaff) {
     const { tasks } = await salesDashboardApi.get(signal);
     return { mine: tasks.filter((t) => t.recordType === 'PriceList').map((t) => t.code), assign: [] };
   }
-  if (!canApprove) return { mine: [], assign: [] };
-  const inboxes = await Promise.all((['sales', 'board'] as const).map((step) => approvalApi.inbox(step, false, signal).catch(() => [])));
-  return { mine: inboxes.flat().filter((d) => d.documentType === 'price').map((d) => d.code ?? d.id), assign: [] };
+  // Chỉ hỏi hộp duyệt đúng vai trò; hỏi bước khác luôn bị từ chối.
+  if (!canApprove || (step !== 'sales' && step !== 'board')) return { mine: [], assign: [] };
+  const inbox = await approvalApi.inbox(step, false, signal).catch(() => []);
+  return { mine: inbox.filter((d) => d.documentType === 'price').map((d) => d.code ?? d.id), assign: [] };
 }
 
 /** Danh sách bảng giá theo khách hàng và hợp đồng; chọn một bảng giá để xem chi tiết. */
@@ -65,6 +68,7 @@ export function PriceListListPage() {
   const isSalesStaff = user?.primaryRole.code === 'NV_KD';
   const myTasksLabel = isSalesStaff ? 'Cần tôi xử lý' : canApprove ? 'Chờ tôi duyệt' : null;
   const canAssign = user?.primaryRole.code === 'TGD';
+  const step = user ? approvalStepFor(user) : undefined;
   const statuses = params.getAll('trang-thai');
   const confirmations = params.getAll('xac-nhan');
   const startDate = params.get('ngay-bat-dau') ?? '';
@@ -81,13 +85,13 @@ export function PriceListListPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([priceListsApi.list(controller.signal), loadMyCodes(isSalesStaff, canApprove, controller.signal)])
+    Promise.all([priceListsApi.list(controller.signal), loadMyCodes(isSalesStaff, canApprove, step, controller.signal)])
       .then(([items, codes]) => {
         if (!controller.signal.aborted) setState({ kind: 'ok', items, myCodes: new Set(codes.mine), assignCodes: new Set(codes.assign) });
       })
       .catch((error) => { if (!controller.signal.aborted) setState({ kind: 'error', error }); });
     return () => controller.abort();
-  }, [isSalesStaff, canApprove, refresh]);
+  }, [isSalesStaff, canApprove, step, refresh]);
 
   const q = normalize(search.trim());
   const rows = state.kind === 'ok' ? state.items.filter(item => (!statuses.length || statuses.some(status => status === MY_TASKS ? state.myCodes.has(item.code)

@@ -134,8 +134,9 @@ export function SalesStaffWorkspace({ user, forbidden }: { user: CurrentUser; fo
           {user.permissions.has('contracts.create') && <Link to={ROUTES.priceListCreate}>Lập bảng giá</Link>}
         </section>
       </div>
-      <SuspendedAreasCard user={user} compact />
-      <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} />
     </>}
+    {/* Ngoài khối chờ dữ liệu để tải song song với số liệu kinh doanh. */}
+    <SuspendedAreasCard user={user} compact />
+    {data && <DashboardRecordQueue tasks={data.tasks} waiting={data.waiting} />}
   </div>;
 }

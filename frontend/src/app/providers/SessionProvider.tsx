@@ -37,6 +37,10 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'mousemove'] as const;
 /** Ghi lần thao tác cuối xuống storage tối đa mỗi 10 giây để khôi phục đúng sau khi tải lại trang. */
 const PERSIST_INTERVAL_MS = 10 * 1000;
+/** Báo server còn thao tác thưa hơn: mỗi lần gọi tốn nhiều lượt truy vấn database. */
+const ACTIVITY_PING_MS = 60 * 1000;
+// Ngoài component: effect hoặc provider chạy lại khi chuyển trang không được làm gửi lại ngay.
+let lastPing = 0;
 
 /**
  * Quản lý vòng đời phiên trong app shell: đăng xuất (03.0/03.1/03.3), cảnh báo và tự hủy phiên khi không thao
@@ -116,6 +120,9 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
       if (now - lastPersist > PERSIST_INTERVAL_MS) {
         lastPersist = now;
         sessionStore.touch(now);
+      }
+      if (now - lastPing > ACTIVITY_PING_MS) {
+        lastPing = now;
         void authApi.activity().then(() => setSessionError(false)).catch(() => setSessionError(true));
       }
     }
@@ -139,12 +146,16 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
   }, [endSession]);
 
   // A3: kiểm tra phiên ở mỗi lần chuyển trang và khi quay lại tab.
+  const verifying = useRef(false);
   const verifySession = useCallback(() => {
+    // Quay lại tab phát cả "focus" lẫn "visibilitychange"; chỉ cần một lần kiểm tra đang chạy.
+    if (verifying.current) return;
+    verifying.current = true;
     void authApi.checkSession(user.id, user.signedInAt).then(check => {
       setSessionError(false);
       if (check.status !== 'active') endSession(check.status);
       else syncUser(check.user);
-    }).catch(() => setSessionError(true));
+    }).catch(() => setSessionError(true)).finally(() => { verifying.current = false; });
   }, [endSession, syncUser, user.id, user.signedInAt]);
 
   useEffect(() => {

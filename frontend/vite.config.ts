@@ -5,6 +5,8 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Một file CSS như trước: tách theo màn hình sẽ làm thứ tự cascade phụ thuộc trang đã mở.
+  build: { cssCodeSplit: false },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

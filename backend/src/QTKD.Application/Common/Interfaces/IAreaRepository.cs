@@ -71,6 +71,8 @@ public interface IAreaRepository
 
     /// <summary>Audit rows of the area, oldest first, with the actor's name and role.</summary>
     Task<IReadOnlyList<AreaHistoryRecord>> HistoryAsync(Guid areaId, CancellationToken ct);
+    /// <summary>History of several areas in one read, each oldest first.</summary>
+    Task<ILookup<Guid, AreaHistoryRecord>> HistoriesAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct);
 
     /// <summary>Price lists with at least one line in the area, newest effective date first.</summary>
 

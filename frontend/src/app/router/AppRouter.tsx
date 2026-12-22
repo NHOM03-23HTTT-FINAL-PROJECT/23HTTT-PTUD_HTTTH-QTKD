@@ -1,139 +1,96 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { createBrowserRouter, RouterProvider, Route, Routes, Navigate } from 'react-router-dom';
-import { ACCOUNT_NAV, WORKSPACE_NAV } from '@/constants/navigation';
+import { ACCOUNT_NAV } from '@/constants/navigation';
 import { ROUTES } from '@/constants/routes';
-import { ChangePasswordPage } from '@/features/auth/pages/ChangePasswordPage';
-import { ProfilePage } from '@/features/auth/pages/ProfilePage';
-import { ForcedPasswordChangePage } from '@/features/auth/pages/ForcedPasswordChangePage';
-import { AreaCreatePage } from '@/features/areas/pages/AreaCreatePage';
-import { AreaDetailPage } from '@/features/areas/pages/AreaDetailPage';
-import { AreaEditPage } from '@/features/areas/pages/AreaEditPage';
-import { ContractAreasPage } from '@/features/contracts/pages/ContractAreasPage';
-import { AreaLookupPage } from '@/features/areas/pages/AreaLookupPage';
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
-import { CustomerProfileRoute } from '@/features/customers/pages/CustomerProfileRoute';
-import { CustomerEditPage } from '@/features/customers/pages/CustomerEditPage';
-import { CustomerListPage } from '@/features/customers/pages/CustomerListPage';
-import { CustomerReactivatePage } from '@/features/customers/pages/CustomerReactivatePage';
-import { CustomerSuspendPage } from '@/features/customers/pages/CustomerSuspendPage';
-import { ContractCustomerDetailPage } from '@/features/customers/pages/ContractCustomerDetailPage';
-import { ContractCustomerListPage } from '@/features/customers/pages/ContractCustomerListPage';
-import { ApprovalInboxPage } from '@/features/contracts/pages/ApprovalInboxPage';
-import { LegalReviewHistoryRedirect, LegalReviewWorkspace } from '@/features/contracts/pages/LegalReviewWorkspace';
-import { ContractCreatePage } from '@/features/contracts/pages/ContractCreatePage';
-import { ContractDetailPage } from '@/features/contracts/pages/ContractDetailPage';
-import { ContractExitCreatePage, ContractExitDetailPage, ContractExitListPage } from '@/features/contracts/pages/ContractExitPages';
-import { RenewalProposalFormPage } from '@/features/contracts/pages/RenewalProposalFormPage';
-import { RenewalProposalPage } from '@/features/contracts/pages/RenewalProposalPage';
-import { ContractReviewPage } from '@/features/contracts/pages/ContractReviewPage';
-import { CoordinationInboxPage } from '@/features/contracts/pages/LegalCoordinationPanel';
-import { ContractEditPage } from '@/features/contracts/pages/ContractEditPage';
-import { ContractListPage } from '@/features/contracts/pages/ContractListPage';
-import { AppendixCreatePage } from '@/features/contracts/pages/AppendixCreatePage';
-import { AppendixEditPage } from '@/features/contracts/pages/AppendixEditPage';
-import { AppendixDetailPage } from '@/features/contracts/pages/AppendixDetailPage';
-import { SigningCreatePage } from '@/features/contracts/pages/SigningCreatePage';
-import { SigningProgressPage } from '@/features/contracts/pages/SigningProgressPage';
-import { SigningInboxPage } from '@/features/contracts/pages/SigningInboxPage';
-import { ContractProgressPage } from '@/features/contracts/pages/ContractProgressPage';
-import { ApprovalAssignmentPage } from '@/features/contracts/pages/ApprovalAssignmentPage';
-import { AuditLogPage } from '@/features/audit-logs/pages/AuditLogPage';
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
-import { NotificationOpenPage } from '@/features/notifications/pages/NotificationOpenPage';
-import { NotificationsPage } from '@/features/notifications/pages/NotificationsPage';
-import { PriceListCreatePage } from '@/features/pricing/pages/PriceListCreatePage';
-import { BoardResultsPage } from '@/features/dashboard/pages/BoardResultsPage';
-import { DepartmentListPage } from '@/features/users/pages/DepartmentListPage';
-import { FailedNotificationsPage } from '@/features/users/pages/FailedNotificationsPage';
-import { UserListPage } from '@/features/users/pages/UserListPage';
-import { PriceListListPage } from '@/features/pricing/pages/PriceListListPage';
-import { PriceListDetailPage } from '@/features/pricing/pages/PriceListDetailPage';
-import { PaymentCancellationDetailPage } from '@/features/payments/pages/PaymentCancellationDetailPage';
-import { PaymentCancellationRequestsPage } from '@/features/payments/pages/PaymentCancellationRequestsPage';
-import { OutputAreaSourcePage } from '@/features/outputs/pages/OutputAreaSourcePage';
-import { OutputDetailPage } from '@/features/outputs/pages/OutputDetailPage';
-import { OutputEditPage } from '@/features/outputs/pages/OutputEditPage';
-import { OutputEntryPage } from '@/features/outputs/pages/OutputEntryPage';
-import { OutputListPage } from '@/features/outputs/pages/OutputListPage';
-import { BillingDossierListPage } from '@/features/customers/pages/BillingDossierListPage';
-import { BillingDossierPage } from '@/features/customers/pages/BillingDossierPage';
-import { OutputPeriodPage } from '@/features/outputs/pages/OutputPeriodPage';
-import { OutputHistoryPage } from '@/features/outputs/pages/OutputHistoryPage';
-import { OutputUnlockFormPage } from '@/features/outputs/pages/OutputUnlockFormPage';
-import { OutputUnlockDetailPage, OutputUnlockRequestsPage } from '@/features/outputs/pages/OutputUnlockRequestsPage';
-import { OutputPeriodsPage } from '@/features/outputs/pages/OutputPeriodsPage';
-import { PaymentCreatePage } from '@/features/payments/pages/PaymentCreatePage';
-import { PaymentAssignmentQueuePage } from '@/features/payments/pages/PaymentAssignmentQueuePage';
-import { PaymentLookupPage } from '@/features/payments/pages/PaymentLookupPage';
-import { PaymentWorkflowPage } from '@/features/payments/pages/PaymentWorkflowPage';
-import { PriceLookupPage } from '@/features/pricing/pages/PriceLookupPage';
-import { PriceLookupHistoryPage } from '@/features/pricing/pages/PriceLookupHistoryPage';
 
-import { PaymentDetailPage } from '@/features/payments/pages/PaymentDetailPage';
-import { AccountingPaymentLegacyPage, AccountingPaymentsPage } from '@/features/payments/pages/AccountingPaymentsPage';
-import { PaymentEditPage } from '@/features/payments/pages/PaymentEditPage';
-import { PaymentRevisionPage } from '@/features/payments/pages/PaymentRevisionPage';
-import { PaymentRevisionRequestsPage } from '@/features/payments/pages/PaymentRevisionRequestsPage';
-import { PaymentRevisionReviewPage } from '@/features/payments/pages/PaymentRevisionReviewPage';
-import { PaymentReconcilePage } from '@/features/payments/pages/PaymentReconcilePage';
-import { VolumeQueuePage } from '@/features/payments/pages/VolumeQueuePage';
-import { VolumeReviewPage } from '@/features/payments/pages/VolumeReviewPage';
 import { MainLayout } from '@/layouts/MainLayout';
 import { PublicOnly, RequireAuth } from './guards';
 import { BusinessRoute } from './BusinessRoute';
+import { lazyPage } from './lazyPage';
 import { useAuth } from '@/app/providers/AuthProvider';
-import { NavPlaceholderPage, NotFoundPage } from './PlaceholderPages';
+import { NotFoundPage } from './PlaceholderPages';
 
-/** Đường dẫn trong menu đã có màn hình thật, không dùng trang giữ chỗ. */
-const IMPLEMENTED_PATHS = new Set<string>([
-  ROUTES.contractExits,
-  ROUTES.coordinationInbox,
-  ROUTES.auditLogs,
-  ROUTES.changePassword,
-  ROUTES.customers,
-  ROUTES.areas,
-  ROUTES.areaCreate,
-  ROUTES.areaLookup,
-  ROUTES.areaHierarchy,
-  ROUTES.areaChangeParent,
-  ROUTES.areaAssignStaff,
-  ROUTES.contractAreas,
-  ROUTES.priceLists,
-  ROUTES.priceLookup,
-  ROUTES.paymentLookup,
-  ROUTES.paymentAssignments,
-  ROUTES.paymentCancellations,
-  ROUTES.paymentCancellationRequests,
-  ROUTES.priceListCreate,
-  ROUTES.contractCustomers,
-  ROUTES.contractCreate,
-  ROUTES.contracts,
-  ROUTES.contractRevision,
-  ROUTES.approvalSales,
-  ROUTES.approvalLegal,
-  ROUTES.approvalLegalDone,
-  ROUTES.approvalBoard,
-  ROUTES.users,
-  ROUTES.signingInbox,
-  ROUTES.approvalTracking,
-  ROUTES.approvalAssignments,
-  ROUTES.payments,
-  ROUTES.paymentCreate,
-  ROUTES.paymentApprovals,
-  ROUTES.billingDossiers,
-  ROUTES.volumeQueue,
-]);
-
-/**
- * Mọi đường dẫn có trong menu chưa có màn hình thật, đăng ký tĩnh để ưu tiên hơn route hồ sơ `/hop-dong/:code`.
- */
-const NAV_PATHS = [
-  ...new Set([
-    ...Object.values(WORKSPACE_NAV).flatMap((groups) => groups.flatMap((g) => g.items.map((i) => i.path))),
-    ...Object.values(ACCOUNT_NAV).map((i) => i.path),
-  ]),
-].filter((path) => !IMPLEMENTED_PATHS.has(path));
+const ChangePasswordPage = lazyPage(() => import('@/features/auth/pages/ChangePasswordPage'), 'ChangePasswordPage');
+const ProfilePage = lazyPage(() => import('@/features/auth/pages/ProfilePage'), 'ProfilePage');
+const ForcedPasswordChangePage = lazyPage(() => import('@/features/auth/pages/ForcedPasswordChangePage'), 'ForcedPasswordChangePage');
+const AreaCreatePage = lazyPage(() => import('@/features/areas/pages/AreaCreatePage'), 'AreaCreatePage');
+const AreaDetailPage = lazyPage(() => import('@/features/areas/pages/AreaDetailPage'), 'AreaDetailPage');
+const AreaEditPage = lazyPage(() => import('@/features/areas/pages/AreaEditPage'), 'AreaEditPage');
+const ContractAreasPage = lazyPage(() => import('@/features/contracts/pages/ContractAreasPage'), 'ContractAreasPage');
+const AreaLookupPage = lazyPage(() => import('@/features/areas/pages/AreaLookupPage'), 'AreaLookupPage');
+const CustomerProfileRoute = lazyPage(() => import('@/features/customers/pages/CustomerProfileRoute'), 'CustomerProfileRoute');
+const CustomerEditPage = lazyPage(() => import('@/features/customers/pages/CustomerEditPage'), 'CustomerEditPage');
+const CustomerListPage = lazyPage(() => import('@/features/customers/pages/CustomerListPage'), 'CustomerListPage');
+const CustomerReactivatePage = lazyPage(() => import('@/features/customers/pages/CustomerReactivatePage'), 'CustomerReactivatePage');
+const CustomerSuspendPage = lazyPage(() => import('@/features/customers/pages/CustomerSuspendPage'), 'CustomerSuspendPage');
+const ContractCustomerDetailPage = lazyPage(() => import('@/features/customers/pages/ContractCustomerDetailPage'), 'ContractCustomerDetailPage');
+const ContractCustomerListPage = lazyPage(() => import('@/features/customers/pages/ContractCustomerListPage'), 'ContractCustomerListPage');
+const ApprovalInboxPage = lazyPage(() => import('@/features/contracts/pages/ApprovalInboxPage'), 'ApprovalInboxPage');
+const LegalReviewHistoryRedirect = lazyPage(() => import('@/features/contracts/pages/LegalReviewWorkspace'), 'LegalReviewHistoryRedirect');
+const LegalReviewWorkspace = lazyPage(() => import('@/features/contracts/pages/LegalReviewWorkspace'), 'LegalReviewWorkspace');
+const ContractCreatePage = lazyPage(() => import('@/features/contracts/pages/ContractCreatePage'), 'ContractCreatePage');
+const ContractDetailPage = lazyPage(() => import('@/features/contracts/pages/ContractDetailPage'), 'ContractDetailPage');
+const ContractExitCreatePage = lazyPage(() => import('@/features/contracts/pages/ContractExitPages'), 'ContractExitCreatePage');
+const ContractExitDetailPage = lazyPage(() => import('@/features/contracts/pages/ContractExitPages'), 'ContractExitDetailPage');
+const ContractExitListPage = lazyPage(() => import('@/features/contracts/pages/ContractExitPages'), 'ContractExitListPage');
+const RenewalProposalFormPage = lazyPage(() => import('@/features/contracts/pages/RenewalProposalFormPage'), 'RenewalProposalFormPage');
+const RenewalProposalPage = lazyPage(() => import('@/features/contracts/pages/RenewalProposalPage'), 'RenewalProposalPage');
+const ContractReviewPage = lazyPage(() => import('@/features/contracts/pages/ContractReviewPage'), 'ContractReviewPage');
+const CoordinationInboxPage = lazyPage(() => import('@/features/contracts/pages/LegalCoordinationPanel'), 'CoordinationInboxPage');
+const ContractEditPage = lazyPage(() => import('@/features/contracts/pages/ContractEditPage'), 'ContractEditPage');
+const ContractListPage = lazyPage(() => import('@/features/contracts/pages/ContractListPage'), 'ContractListPage');
+const AppendixCreatePage = lazyPage(() => import('@/features/contracts/pages/AppendixCreatePage'), 'AppendixCreatePage');
+const AppendixEditPage = lazyPage(() => import('@/features/contracts/pages/AppendixEditPage'), 'AppendixEditPage');
+const AppendixDetailPage = lazyPage(() => import('@/features/contracts/pages/AppendixDetailPage'), 'AppendixDetailPage');
+const SigningCreatePage = lazyPage(() => import('@/features/contracts/pages/SigningCreatePage'), 'SigningCreatePage');
+const SigningProgressPage = lazyPage(() => import('@/features/contracts/pages/SigningProgressPage'), 'SigningProgressPage');
+const SigningInboxPage = lazyPage(() => import('@/features/contracts/pages/SigningInboxPage'), 'SigningInboxPage');
+const ContractProgressPage = lazyPage(() => import('@/features/contracts/pages/ContractProgressPage'), 'ContractProgressPage');
+const ApprovalAssignmentPage = lazyPage(() => import('@/features/contracts/pages/ApprovalAssignmentPage'), 'ApprovalAssignmentPage');
+const AuditLogPage = lazyPage(() => import('@/features/audit-logs/pages/AuditLogPage'), 'AuditLogPage');
+const NotificationOpenPage = lazyPage(() => import('@/features/notifications/pages/NotificationOpenPage'), 'NotificationOpenPage');
+const NotificationsPage = lazyPage(() => import('@/features/notifications/pages/NotificationsPage'), 'NotificationsPage');
+const PriceListCreatePage = lazyPage(() => import('@/features/pricing/pages/PriceListCreatePage'), 'PriceListCreatePage');
+const BoardResultsPage = lazyPage(() => import('@/features/dashboard/pages/BoardResultsPage'), 'BoardResultsPage');
+const DepartmentListPage = lazyPage(() => import('@/features/users/pages/DepartmentListPage'), 'DepartmentListPage');
+const FailedNotificationsPage = lazyPage(() => import('@/features/users/pages/FailedNotificationsPage'), 'FailedNotificationsPage');
+const UserListPage = lazyPage(() => import('@/features/users/pages/UserListPage'), 'UserListPage');
+const PriceListListPage = lazyPage(() => import('@/features/pricing/pages/PriceListListPage'), 'PriceListListPage');
+const PriceListDetailPage = lazyPage(() => import('@/features/pricing/pages/PriceListDetailPage'), 'PriceListDetailPage');
+const PaymentCancellationDetailPage = lazyPage(() => import('@/features/payments/pages/PaymentCancellationDetailPage'), 'PaymentCancellationDetailPage');
+const PaymentCancellationRequestsPage = lazyPage(() => import('@/features/payments/pages/PaymentCancellationRequestsPage'), 'PaymentCancellationRequestsPage');
+const OutputAreaSourcePage = lazyPage(() => import('@/features/outputs/pages/OutputAreaSourcePage'), 'OutputAreaSourcePage');
+const OutputDetailPage = lazyPage(() => import('@/features/outputs/pages/OutputDetailPage'), 'OutputDetailPage');
+const OutputEditPage = lazyPage(() => import('@/features/outputs/pages/OutputEditPage'), 'OutputEditPage');
+const OutputEntryPage = lazyPage(() => import('@/features/outputs/pages/OutputEntryPage'), 'OutputEntryPage');
+const OutputListPage = lazyPage(() => import('@/features/outputs/pages/OutputListPage'), 'OutputListPage');
+const BillingDossierListPage = lazyPage(() => import('@/features/customers/pages/BillingDossierListPage'), 'BillingDossierListPage');
+const BillingDossierPage = lazyPage(() => import('@/features/customers/pages/BillingDossierPage'), 'BillingDossierPage');
+const OutputPeriodPage = lazyPage(() => import('@/features/outputs/pages/OutputPeriodPage'), 'OutputPeriodPage');
+const OutputHistoryPage = lazyPage(() => import('@/features/outputs/pages/OutputHistoryPage'), 'OutputHistoryPage');
+const OutputUnlockFormPage = lazyPage(() => import('@/features/outputs/pages/OutputUnlockFormPage'), 'OutputUnlockFormPage');
+const OutputUnlockDetailPage = lazyPage(() => import('@/features/outputs/pages/OutputUnlockRequestsPage'), 'OutputUnlockDetailPage');
+const OutputUnlockRequestsPage = lazyPage(() => import('@/features/outputs/pages/OutputUnlockRequestsPage'), 'OutputUnlockRequestsPage');
+const OutputPeriodsPage = lazyPage(() => import('@/features/outputs/pages/OutputPeriodsPage'), 'OutputPeriodsPage');
+const PaymentCreatePage = lazyPage(() => import('@/features/payments/pages/PaymentCreatePage'), 'PaymentCreatePage');
+const PaymentAssignmentQueuePage = lazyPage(() => import('@/features/payments/pages/PaymentAssignmentQueuePage'), 'PaymentAssignmentQueuePage');
+const PaymentLookupPage = lazyPage(() => import('@/features/payments/pages/PaymentLookupPage'), 'PaymentLookupPage');
+const PaymentWorkflowPage = lazyPage(() => import('@/features/payments/pages/PaymentWorkflowPage'), 'PaymentWorkflowPage');
+const PriceLookupPage = lazyPage(() => import('@/features/pricing/pages/PriceLookupPage'), 'PriceLookupPage');
+const PriceLookupHistoryPage = lazyPage(() => import('@/features/pricing/pages/PriceLookupHistoryPage'), 'PriceLookupHistoryPage');
+const PaymentDetailPage = lazyPage(() => import('@/features/payments/pages/PaymentDetailPage'), 'PaymentDetailPage');
+const AccountingPaymentLegacyPage = lazyPage(() => import('@/features/payments/pages/AccountingPaymentsPage'), 'AccountingPaymentLegacyPage');
+const AccountingPaymentsPage = lazyPage(() => import('@/features/payments/pages/AccountingPaymentsPage'), 'AccountingPaymentsPage');
+const PaymentEditPage = lazyPage(() => import('@/features/payments/pages/PaymentEditPage'), 'PaymentEditPage');
+const PaymentRevisionPage = lazyPage(() => import('@/features/payments/pages/PaymentRevisionPage'), 'PaymentRevisionPage');
+const PaymentRevisionRequestsPage = lazyPage(() => import('@/features/payments/pages/PaymentRevisionRequestsPage'), 'PaymentRevisionRequestsPage');
+const PaymentRevisionReviewPage = lazyPage(() => import('@/features/payments/pages/PaymentRevisionReviewPage'), 'PaymentRevisionReviewPage');
+const PaymentReconcilePage = lazyPage(() => import('@/features/payments/pages/PaymentReconcilePage'), 'PaymentReconcilePage');
+const VolumeQueuePage = lazyPage(() => import('@/features/payments/pages/VolumeQueuePage'), 'VolumeQueuePage');
+const VolumeReviewPage = lazyPage(() => import('@/features/payments/pages/VolumeReviewPage'), 'VolumeReviewPage');
 
 export function AppRouter() {
   // A data router lets customer forms block PUSH, REPLACE and browser back/forward
@@ -145,6 +102,7 @@ export function AppRouter() {
 export function AppRoutes() {
   const { can } = useAuth();
   return (
+      <Suspense fallback={<p role="status">Đang tải…</p>}>
       <Routes>
         <Route element={<PublicOnly />}>
           <Route path={ROUTES.login} element={<LoginPage />} />
@@ -439,12 +397,10 @@ export function AppRoutes() {
             <Route path="/bang-thanh-toan/:code/yeu-cau-chinh-sua" element={<BusinessRoute permission="payments.request-revision" apiReady label="Lập yêu cầu chỉnh sửa"><PaymentRevisionPage /></BusinessRoute>} />
             <Route path={ROUTES.paymentRevisionRequests} element={<BusinessRoute permission="payments.approve-revision" apiReady label="Yêu cầu chỉnh sửa chờ duyệt"><PaymentRevisionRequestsPage /></BusinessRoute>} />
             <Route path="/bang-thanh-toan/yeu-cau-chinh-sua-cho-duyet/:code" element={<BusinessRoute permission="payments.approve-revision" apiReady label="Duyệt yêu cầu chỉnh sửa"><PaymentRevisionReviewPage /></BusinessRoute>} />
-            {NAV_PATHS.map((path) => (
-              <Route key={path} path={path} element={<NavPlaceholderPage />} />
-            ))}
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>
       </Routes>
+      </Suspense>
   );
 }

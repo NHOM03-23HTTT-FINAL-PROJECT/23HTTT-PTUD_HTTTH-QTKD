@@ -1097,6 +1097,13 @@ public sealed class AreasServiceTests
         public Func<Guid, List<AreaHistoryRecord>>? HistoryByArea;
         public Task<IReadOnlyList<AreaHistoryRecord>> HistoryAsync(Guid areaId, CancellationToken ct) => Task.FromResult<IReadOnlyList<AreaHistoryRecord>>(HistoryByArea?.Invoke(areaId) ?? History);
 
+        public async Task<ILookup<Guid, AreaHistoryRecord>> HistoriesAsync(IReadOnlyCollection<Guid> areaIds, CancellationToken ct)
+        {
+            var rows = new List<(Guid AreaId, AreaHistoryRecord Record)>();
+            foreach (var areaId in areaIds) rows.AddRange((await HistoryAsync(areaId, ct)).Select(record => (areaId, record)));
+            return rows.ToLookup(x => x.AreaId, x => x.Record);
+        }
+
         public readonly List<AffectedContractItem> ContractItems = [];
         public readonly List<(Guid Recipient, RecordType Type, Guid Record, string Content, string Key)> Notifications = [];
         public List<(Guid Recipient, RecordType Type, Guid Record, string Content, string Key)> ContractNotices =>

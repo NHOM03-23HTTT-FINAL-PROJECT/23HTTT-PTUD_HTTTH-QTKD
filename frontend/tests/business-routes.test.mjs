@@ -56,6 +56,7 @@ const hooks = registerHooks({
 async function harness(mode) {
   const load = path => import(new URL(`${path}?authMode=${mode}`, sourceRoot));
   const { AppRoutes } = await load('app/router/AppRouter.tsx');
+  await (await load('app/router/lazyPage.tsx')).preloadPages();
   const { BusinessRoute } = await load('app/router/BusinessRoute.tsx');
   const { setUser } = await load('app/providers/AuthProvider.tsx');
   return {
@@ -510,4 +511,15 @@ test('appendix review opens the appendix page and shows the parent comparison', 
   assert.doesNotMatch(sales, /PL-0/);
   const legal = render(true);
   assert.match(legal, /PL-0/); assert.match(legal, /Chồng lấn/);
+});
+
+test('every menu entry opens a real screen', async t => {
+  ignoreStaticRedirectWarning(t);
+  const { WORKSPACE_NAV, ACCOUNT_NAV, COORDINATION_INBOX } = await import(new URL('constants/navigation.ts?authMode=api', sourceRoot));
+  api.acceptAuth(authResult);
+  const items = [...Object.values(WORKSPACE_NAV).flatMap(groups => groups.flatMap(group => group.items)), ...Object.values(ACCOUNT_NAV), COORDINATION_INBOX];
+  const permissions = new Set(items.flatMap(item => item.permission ?? []));
+  const missing = items.map(item => item.path.split('?')[0]).filter(path =>
+    api.renderRoute(path, { ...user, permissions }).includes('placeholder-page'));
+  assert.deepEqual([...new Set(missing)], []);
 });

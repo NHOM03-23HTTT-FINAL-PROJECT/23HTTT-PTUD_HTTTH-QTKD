@@ -1,4 +1,4 @@
-import { ApiError as IdentityApiError, apiAuthState, clearApiAuth, refreshHttp } from '@/lib/http/client';
+import { ApiError as IdentityApiError, apiAuthState, clearApiAuth, forgetReads, isPlainRead, refreshHttp, sharedRead } from '@/lib/http/client';
 // The identity module supplies its existing access token at application startup.
 type TokenProvider = () => string | null | Promise<string | null>;
 let tokenProvider: TokenProvider = async () => {
@@ -37,6 +37,19 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (!isPlainRead(init)) {
+    forgetReads();
+    return send<T>(path, init).finally(forgetReads);
+  }
+  try {
+    return await sharedRead<T>(`document ${path}`, init.signal, signal => send(path, { signal }));
+  } catch (error) {
+    // Callers have always seen a cancelled request as a network error.
+    throw init.signal?.aborted ? new ApiError('NETWORK', 0) : error;
+  }
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   const headers = new Headers(init.headers);
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes((init.method ?? 'GET').toUpperCase())) {
     headers.set('X-QTKD-CSRF', '1');

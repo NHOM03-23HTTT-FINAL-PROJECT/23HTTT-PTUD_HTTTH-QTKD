@@ -50,7 +50,7 @@ export function acceptAuth(result: ApiAuthResult) {
   token = result.accessToken; current = result;
   return result;
 }
-export function clearApiAuth() { generation++; token = null; current = null; refreshing = null; signedOut = true; }
+export function clearApiAuth() { generation++; token = null; current = null; refreshing = null; signedOut = true; forgetReads(); }
 export function apiAuthState() { return current; }
 export function updateApiSession(view: { user: ApiAuthResult['user']; idleExpiresAt: string; expiresAt: string }) {
   if (current) current = { ...current, ...view };
@@ -76,7 +76,57 @@ export function refreshHttp(): Promise<ApiAuthResult> {
     .finally(() => { if (attempt === generation) refreshing = null; });
   return refreshing;
 }
-export async function apiRequest<T>(path: string, init: RequestInit = {}, notifyEnd = true): Promise<T> {
+type SharedRead = { result: Promise<unknown>; controller: AbortController; waiting: number };
+// Reads in flight. React StrictMode and several widgets ask for the same URL at once, and the browser
+// queues identical requests behind each other, which doubles the wait.
+const reads = new Map<string, SharedRead>();
+
+/** Call around every write: whatever is read from then on must not come from an earlier request. */
+export function forgetReads() { reads.clear(); }
+
+export function isPlainRead(init: RequestInit) {
+  return Object.keys(init).every(key => key === 'signal') || init.method === 'GET';
+}
+
+export function sharedRead<T>(key: string, signal: AbortSignal | null | undefined, load: (signal: AbortSignal) => Promise<unknown>): Promise<T> {
+  if (signal?.aborted) return Promise.reject(signal.reason);
+  let read = reads.get(key);
+  if (!read || read.controller.signal.aborted) {
+    const controller = new AbortController();
+    const created: SharedRead = { controller, waiting: 0, result: load(controller.signal) };
+    const forget = () => { if (reads.get(key) === created) reads.delete(key); };
+    created.result.then(forget, forget);
+    reads.set(key, read = created);
+  }
+  return wait<T>(read, signal);
+}
+
+export function apiRequest<T>(path: string, init: RequestInit = {}, notifyEnd = true): Promise<T> {
+  if (!isPlainRead(init)) {
+    forgetReads();
+    return send<T>(path, init, notifyEnd).finally(forgetReads);
+  }
+  return sharedRead<T>(`${notifyEnd} ${path}`, init.signal, signal =>
+    send(path, { signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]) }, notifyEnd));
+}
+
+/** One caller's view of a shared read: its own copy of the data, and its own cancellation. */
+function wait<T>(read: SharedRead, signal?: AbortSignal | null): Promise<T> {
+  read.waiting++;
+  const copy = read.result.then(value => structuredClone(value) as T);
+  if (!signal) return copy;
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => {
+      reject(signal.reason);
+      // Deferred so that an effect which re-runs straight away can still pick the request up.
+      setTimeout(() => { if (--read.waiting === 0) read.controller.abort(); });
+    };
+    signal.addEventListener('abort', abort, { once: true });
+    copy.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+
+async function send<T>(path: string, init: RequestInit, notifyEnd: boolean): Promise<T> {
   if (signedOut) throw new ApiError(401, 'SESSION_ENDED');
   const attempt = generation;
   try {

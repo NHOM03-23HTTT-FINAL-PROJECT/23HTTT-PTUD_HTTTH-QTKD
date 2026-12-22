@@ -19,10 +19,9 @@ public sealed class IdentityRepository(QtkdDbContext db) : IIdentityRepository
 
     public async Task LockUser(Guid id, CancellationToken ct)
     {
-        await db.UserAccounts.Where(x => x.UserId == id).ForUpdate().LoadAsync(ct);
-
         // EF tracking queries do not overwrite a snapshot loaded earlier in this scope.
         var tracked = db.ChangeTracker.Entries<UserAccount>().FirstOrDefault(x => x.Entity.UserId == id);
+        await db.UserAccounts.Where(x => x.UserId == id).ForUpdate().LoadAsync(ct);
         if (tracked is not null) await tracked.ReloadAsync(ct);
     }
 
@@ -54,6 +53,16 @@ public sealed class IdentityRepository(QtkdDbContext db) : IIdentityRepository
 
     public Task<LoginSession?> FindSession(Guid id, CancellationToken ct, bool tracked = false) =>
         Query<LoginSession>(tracked).SingleOrDefaultAsync(x => x.SessionId == id, ct);
+
+    public Task<SessionSnapshot?> FindSessionSnapshot(Guid sessionId, CancellationToken ct) => (
+        from session in db.Sessions.AsNoTracking()
+        where session.SessionId == sessionId
+        join user in db.UserAccounts on session.UserId equals user.UserId
+        from role in db.Roles.Where(x => x.Code == user.Role).DefaultIfEmpty()
+        from department in db.Departments.Where(x => x.DepartmentId == user.DepartmentId).DefaultIfEmpty()
+        select new SessionSnapshot(session, user, role, department,
+            db.Grants.Where(x => x.Role == user.Role).OrderBy(x => x.PermissionCode).Select(x => x.PermissionCode).ToArray()))
+        .SingleOrDefaultAsync(ct);
 
     public Task<LoginSession?> FindSessionByRefreshHash(string hash, CancellationToken ct, bool tracked) =>
         Query<LoginSession>(tracked).SingleOrDefaultAsync(x => x.RefreshTokenHash == hash, ct);
