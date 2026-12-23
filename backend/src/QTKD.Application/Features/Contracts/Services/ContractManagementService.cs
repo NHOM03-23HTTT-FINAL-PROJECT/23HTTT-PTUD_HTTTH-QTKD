@@ -44,12 +44,12 @@ public partial class ContractService
             ["templates"] = new JsonArray(Object(new
             {
                 code = "MHD-THAM-KHAO-01",
-                name = "Mẫu tham khảo dịch vụ logistics",
+                name = "Mẫu hợp đồng dịch vụ logistics và khai thác cảng",
                 version = "1",
                 title = "Hợp đồng dịch vụ logistics",
                 contractType = "Dịch vụ logistics",
-                paymentTerm = "Thanh toán theo thỏa thuận của hai bên.",
-                content = "Điều 1. Phạm vi dịch vụ\nCác bên thống nhất các hạng mục dịch vụ ghi trong hồ sơ.\n\nĐiều 2. Thanh toán\nHoàn thiện theo thỏa thuận thực tế trước khi trình duyệt.",
+                paymentTerm = "Thanh toán bằng chuyển khoản trong 30 ngày kể từ ngày phát hành bảng thanh toán.",
+                content = ContractTemplateText.LogisticsServices,
                 services = System.Array.Empty<object>()
             })),
             ["contractTypes"] = new JsonArray("Dịch vụ logistics", "Vận chuyển", "Kho bãi")
