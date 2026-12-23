@@ -37,7 +37,7 @@ public sealed partial class PaymentWorkflowRepository
                             join volume in db.Set<VolumePeriod>() on p.VolumePeriodId equals volume.VolumePeriodId
                             where p.StatementId == statement
                             select new { Payment = p, contract.ContractCode, contract.Status, customer.Email,
-                                volume.LockedAt, volume.ActiveUnlockId, VolumeStatus = volume.Status, PriceVersion = price.Version, price.PriceListCode,
+                                volume.LockedAt, volume.ActiveUnlockId, VolumeStatus = volume.Status, PriceVersion = price.VersionNo, price.PriceListCode,
                                 Revision = db.Set<VolumePeriodVersion>().Where(v => v.VolumePeriodId == volume.VolumePeriodId)
                                     .Max(v => (int?)v.Revision) ?? Math.Max(volume.Revision, 1),
                                 PriceStatus = price.Status }).SingleAsync(ct);

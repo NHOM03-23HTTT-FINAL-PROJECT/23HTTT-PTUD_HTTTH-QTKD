@@ -53,7 +53,7 @@ public sealed class PaymentRepository(QtkdDbContext db, IAppendixEffectivity app
         [PaymentStatus.Draft, PaymentStatus.Calculated, PaymentStatus.Reconciled, PaymentStatus.Revision];
     private static readonly PaymentStatus[] InApproval =
         [PaymentStatus.Submitted, PaymentStatus.Approved, PaymentStatus.Signing, PaymentStatus.Signed];
-    private static readonly PriceListStatus[] Priced = [PriceListStatus.Effective, PriceListStatus.Superseded];
+    private static readonly PriceListStatus[] Priced = [PriceListStatus.Effective, PriceListStatus.Superseded, PriceListStatus.Expired];
 
     private IQueryable<PaymentStatement> Statements => db.Set<PaymentStatement>().AsNoTracking();
 

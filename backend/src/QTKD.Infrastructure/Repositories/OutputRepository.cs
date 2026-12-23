@@ -462,7 +462,7 @@ public sealed partial class OutputRepository(QtkdDbContext db, AppendixEffectivi
         (from l in db.Set<PriceListLine>()
          join p in db.Set<PriceList>() on l.PriceListId equals p.PriceListId
          where l.ContractId == contract && l.ServiceId == service && (l.AreaId == null || l.AreaId == area) && l.Unit == unit &&
-               (p.Status == PriceListStatus.Effective || p.Status == PriceListStatus.Superseded) &&
+               (p.Status == PriceListStatus.Effective || p.Status == PriceListStatus.Superseded || p.Status == PriceListStatus.Expired) &&
                (l.AppliedFrom ?? p.EffectiveFrom) <= date && date <= (l.AppliedTo ?? p.EffectiveTo)
          select l.LineId).AnyAsync(ct);
 

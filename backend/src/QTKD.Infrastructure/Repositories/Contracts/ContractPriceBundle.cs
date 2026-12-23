@@ -35,12 +35,13 @@ internal static class ContractPriceBundle
         return Math.Round(total, 2, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>Re-prices the contract of a price list from its open price lists; leaves the value alone when no open list prices an item.</summary>
+    /// <summary>Re-prices the contract of a price list from its open price lists; leaves the value alone when no open list prices an item or the contract is no longer editable.</summary>
     public static async Task RefreshValueAsync(QtkdDbContext db, Guid priceListId, CancellationToken ct)
     {
         var contractId = await db.Set<PriceList>().Where(p => p.PriceListId == priceListId).Select(p => p.ContractId).SingleAsync(ct);
         if (await ValueAsync(db, contractId, ct) is not decimal priced) return;
-        await db.Contracts.Where(c => c.ContractId == contractId && c.DocumentType == ContractDocumentType.Contract)
+        await db.Contracts.Where(c => c.ContractId == contractId && c.DocumentType == ContractDocumentType.Contract &&
+                (c.Status == ContractStatus.Draft || c.Status == ContractStatus.RevisionRequested))
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.ContractValue, priced), ct);
     }
 
