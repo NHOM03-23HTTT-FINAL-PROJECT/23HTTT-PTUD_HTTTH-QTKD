@@ -3,6 +3,15 @@ using QTKD.Domain.Identity;
 
 namespace QTKD.Application.Common.Interfaces;
 
+public sealed record SessionSnapshot(LoginSession Session, UserAccount User, RoleDefinition? Role,
+    Department? Department, string[] Permissions);
+
+/// <summary>What authentication loaded for the current request; register as scoped.</summary>
+public sealed class RequestIdentity
+{
+    public SessionSnapshot? Snapshot { get; set; }
+}
+
 public interface IIdentityRepository
 {
     Task<IIdentityTransaction> BeginTransaction(CancellationToken ct);
@@ -19,6 +28,7 @@ public interface IIdentityRepository
 
     Task<LoginTrace?> FindPreviousLogin(Guid userId, CancellationToken ct);
     Task<LoginSession?> FindSession(Guid id, CancellationToken ct, bool tracked = false);
+    Task<SessionSnapshot?> FindSessionSnapshot(Guid sessionId, CancellationToken ct);
     Task<LoginSession?> FindSessionByRefreshHash(string hash, CancellationToken ct, bool tracked);
     Task<LoginSession?> FindSessionByLogoutHash(string hash, CancellationToken ct, bool tracked);
     Task<List<LoginSession>> ListRevocableSessions(Guid userId, Guid? except, CancellationToken ct);

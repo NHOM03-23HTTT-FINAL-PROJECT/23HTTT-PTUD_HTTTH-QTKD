@@ -52,7 +52,11 @@ export const authApi = {
   },
   getDeadlines() {
     const state = apiAuthState();
-    return state ? { idle: parseUtc(state.idleExpiresAt), absolute: parseUtc(state.expiresAt) } : null;
+    return state ? {
+      started: parseUtc(state.signedInAt),
+      idle: parseUtc(state.idleExpiresAt),
+      absolute: parseUtc(state.expiresAt),
+    } : null;
   },
   async changePassword(request: ChangePasswordRequest): Promise<ChangePasswordResult> {
     try {

@@ -13,7 +13,7 @@ namespace QTKD.Application.Features.Identity;
 
 public sealed class IdentityService(IIdentityRepository repository, UserManager<UserAccount> users,
     IPasswordHasher<UserAccount> passwords, IAccessTokenIssuer tokens,
-    IOptionsMonitor<TokenOptions> options, TimeProvider clock, ILogger<IdentityService> log) : IIdentityService
+    IOptionsMonitor<TokenOptions> options, TimeProvider clock, ILogger<IdentityService> log, RequestIdentity authenticated) : IIdentityService
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private static readonly UserAccount DummyUser = new();
@@ -114,11 +114,19 @@ public sealed class IdentityService(IIdentityRepository repository, UserManager<
             var user = await Valid(userId, session, ct);
             session.LastActivityAt = Now;
             await repository.SaveChanges(ct); await transaction.CommitAsync(ct);
-            return new("active", await View(user, ct), session.CreatedAt, session.LastActivityAt + Idle, session.ExpiresAt);
+            var loaded = authenticated.Snapshot is { } snap && snap.User.UserId == user.UserId
+                && snap.User.Role == user.Role && snap.User.DepartmentId == user.DepartmentId ? snap : null;
+            var updated = loaded is null ? await View(user, ct) : View(user, loaded.Role, loaded.Department, loaded.Permissions);
+            return new("active", updated, session.CreatedAt, session.LastActivityAt + Idle, session.ExpiresAt);
         }
-        var current = await repository.FindSession(sessionId, ct) ?? throw new IdentityFailure(401, "expired");
-        var account = await Valid(userId, current, ct);
-        return new("active", await View(account, ct), current.CreatedAt, current.LastActivityAt + Idle, current.ExpiresAt);
+        var snapshot = authenticated.Snapshot?.Session.SessionId == sessionId ? authenticated.Snapshot
+            : await repository.FindSessionSnapshot(sessionId, ct) ?? throw new IdentityFailure(401, "expired");
+        var current = snapshot.Session;
+        CheckSession(userId, current);
+        CheckAccount(snapshot.User);
+        var view = View(snapshot.User, snapshot.Role, snapshot.Department, snapshot.Permissions);
+        authenticated.Snapshot = snapshot;
+        return new("active", view, current.CreatedAt, current.LastActivityAt + Idle, current.ExpiresAt);
     }
     public async Task<SessionView> SessionFromRefreshCookie(Guid userId, Guid sessionId, string? cookie, CancellationToken ct)
     {
@@ -167,17 +175,24 @@ public sealed class IdentityService(IIdentityRepository repository, UserManager<
     }
     public async Task<bool> HasPermission(Guid userId, string permission, CancellationToken ct)
     {
-        var user = await repository.FindUser(userId, ct);
+        var loaded = authenticated.Snapshot?.User.UserId == userId ? authenticated.Snapshot : null;
+        var user = loaded?.User ?? await repository.FindUser(userId, ct);
         return user is not null && user.Status == UserStatus.Active && !user.MustChangePassword
-            && await repository.HasGrant(user.Role, permission, ct);
+            && (loaded?.Permissions.Contains(permission) ?? await repository.HasGrant(user.Role, permission, ct));
     }
     public async Task<IReadOnlyList<AuthUser>> Users(CancellationToken ct)
     {
         var accounts = await repository.ListUsers(ct);
-        var result = new List<AuthUser>(); foreach (var user in accounts) result.Add(await View(user, ct)); return result;
+        var roles = await repository.ListRoles(ct);
+        var departments = await repository.ListDepartments(ct);
+        var grants = (await repository.ListGrants(ct)).ToLookup(x => x.Role, x => x.PermissionCode);
+        return accounts.Select(user => View(user, roles.SingleOrDefault(x => x.Code == user.Role),
+            departments.SingleOrDefault(x => x.DepartmentId == user.DepartmentId), grants[user.Role].Order().ToArray())).ToList();
     }
     public async Task<AuthUser> User(Guid userId, CancellationToken ct)
     {
+        if (authenticated.Snapshot is { } loaded && loaded.User.UserId == userId)
+            return View(loaded.User, loaded.Role, loaded.Department, loaded.Permissions);
         var user = await repository.FindUser(userId, ct) ?? throw new IdentityFailure(404, "NOT_FOUND");
         return await View(user, ct);
     }
@@ -318,13 +333,17 @@ public sealed class IdentityService(IIdentityRepository repository, UserManager<
     {
         var role = await repository.FindRole(user.Role, ct);
         var department = await repository.FindDepartment(user.DepartmentId, ct);
+        return View(user, role, department, await repository.ListRolePermissions(user.Role, ct));
+    }
+    private AuthUser View(UserAccount user, RoleDefinition? role, Department? department, string[] permissions)
+    {
         if (role is null || department is null || !IdentityCodes.RoleCodes.TryGetValue(user.Role, out var code) || role.DepartmentCode != department.Code)
         {
             log.LogError("IDENTITY_CONFIGURATION_INVALID {UserId}", user.UserId);
             throw new IdentityFailure(500, "SYSTEM_ERROR");
         }
         return new(user.UserId, user.Username, user.CompanyEmail, user.FullName, department.Code, [code],
-            await repository.ListRolePermissions(user.Role, ct), user.MustChangePassword, user.PasswordChangedAt, user.Status.ToString());
+            permissions, user.MustChangePassword, user.PasswordChangedAt, user.Status.ToString());
     }
     private async Task ValidateAssignment(UserRole role, Guid departmentId, CancellationToken ct)
     {
@@ -333,12 +352,20 @@ public sealed class IdentityService(IIdentityRepository repository, UserManager<
     }
     private async Task<UserAccount> Valid(Guid userId, LoginSession session, CancellationToken ct, bool tracked = false)
     {
+        CheckSession(userId, session);
+        var user = await repository.FindUser(userId, ct, tracked) ?? throw new IdentityFailure(401, "disabled");
+        CheckAccount(user);
+        return user;
+    }
+    private void CheckSession(Guid userId, LoginSession session)
+    {
         if (session.UserId != userId || session.IsRevoked) throw new IdentityFailure(401, session.RevocationReason ?? "expired");
         if (Now >= session.ExpiresAt || Now >= session.LastActivityAt + Idle) throw new IdentityFailure(401, "expired");
-        var user = await repository.FindUser(userId, ct, tracked) ?? throw new IdentityFailure(401, "disabled");
+    }
+    private void CheckAccount(UserAccount user)
+    {
         if (user.Status == UserStatus.Disabled) throw new IdentityFailure(401, "disabled");
         if (user.LockedUntil > Now) throw new IdentityFailure(401, "locked");
-        return user;
     }
     private Task<LoginSession?> FindRefresh(string? token, CancellationToken ct, bool tracked = false)
     {

@@ -55,6 +55,7 @@ builder.Services.AddIdentityCore<UserAccount>(options =>
 }).AddUserStore<UserAccountStore>();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, BcryptPasswordHasher>();
 builder.Services.AddScoped<IAccessTokenIssuer, TokenIssuer>();
+builder.Services.AddScoped<RequestIdentity>();
 builder.Services.AddScoped<IIdentityService, IdentityService>();
 builder.Services.AddScoped<PasswordRecoveryService>();
 builder.Services.AddOptions<PasswordRecoveryMailOptions>().BindConfiguration("PasswordRecovery:Smtp")

@@ -37,7 +37,7 @@ public sealed class BoardDashboardRepository(QtkdDbContext db) : IBoardDashboard
                    m.state, m.since, NULL, NULL, t.payment_statement_code
             FROM mine m JOIN qtkd.payment_statement t ON t.payment_statement_id = m.payment_statement_id
             JOIN qtkd.contract c ON c.contract_id = t.contract_id
-            WHERE m.step_name = 'Phê duyệt' AND t.status = 'Submitted'
+            WHERE t.status = 'Submitted'
             UNION ALL
             SELECT 'Signing', CASE WHEN g.payment_statement_id IS NULL THEN c.document_type::text ELSE 'PaymentStatement' END,
                    coalesce(g.payment_statement_id, c.contract_id), c.contract_code, t.billing_period, cu.customer_name,

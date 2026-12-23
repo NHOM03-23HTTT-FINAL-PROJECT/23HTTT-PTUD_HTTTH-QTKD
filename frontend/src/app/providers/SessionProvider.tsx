@@ -18,6 +18,7 @@ import { REDIRECT_PARAM, ROUTES } from '@/constants/routes';
 import { authApi } from '@/features/auth/api/authApi';
 import { Alert } from '@/components/feedback/Alert';
 import { sessionStore } from '@/lib/auth/session';
+import { createActivityReporter } from '@/lib/auth/activity';
 import { signOutNotice, type SignOutReason } from '@/lib/auth/signOutNotice';
 import { clearLocalDrafts } from '@/lib/drafts/localDraft';
 import { formatCountdown } from '@/utils/format';
@@ -93,17 +94,20 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
 
   const lastActivity = useRef(sessionStore.load()?.lastActiveAt ?? Date.now());
   const warningOpen = useRef(false);
+  const activity = useMemo(() => createActivityReporter(
+    SESSION_IDLE_MS, authApi.activity, authApi.getDeadlines,
+  ), [user.id, user.signedInAt]);
 
   const continueSession = useCallback(() => {
-    void authApi.activity().then(() => {
-    const now = Date.now();
-    lastActivity.current = now;
-    sessionStore.touch(now);
-    warningOpen.current = false;
-    setWarningRemaining(null);
-    setSessionError(false);
+    void activity.report(true)?.then(() => {
+      const now = Date.now();
+      lastActivity.current = now;
+      sessionStore.touch(now);
+      warningOpen.current = false;
+      setWarningRemaining(null);
+      setSessionError(false);
     }).catch(() => setSessionError(true));
-  }, []);
+  }, [activity]);
 
   // Theo dõi thao tác và đếm thời gian không thao tác.
   useEffect(() => {
@@ -116,8 +120,8 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
       if (now - lastPersist > PERSIST_INTERVAL_MS) {
         lastPersist = now;
         sessionStore.touch(now);
-        void authApi.activity().then(() => setSessionError(false)).catch(() => setSessionError(true));
       }
+      void activity.report()?.then(() => setSessionError(false)).catch(() => setSessionError(true));
     }
     ACTIVITY_EVENTS.forEach((name) => window.addEventListener(name, onActivity, { passive: true }));
 
@@ -126,7 +130,7 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
       const remaining = (deadlines ? Math.min(deadlines.idle, deadlines.absolute) : lastActivity.current + SESSION_IDLE_MS) - Date.now();
       if (remaining <= 0) {
         endSession('expired');
-      } else if (remaining <= SESSION_WARNING_MS) {
+      } else if (remaining <= Math.min(SESSION_WARNING_MS, activity.idleWindowMs() / 2)) {
         warningOpen.current = true;
         setWarningRemaining(remaining);
       }
@@ -136,15 +140,19 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
       ACTIVITY_EVENTS.forEach((name) => window.removeEventListener(name, onActivity));
       window.clearInterval(timer);
     };
-  }, [endSession]);
+  }, [activity, endSession]);
 
   // A3: kiểm tra phiên ở mỗi lần chuyển trang và khi quay lại tab.
+  const verifying = useRef(false);
   const verifySession = useCallback(() => {
+    // Quay lại tab phát cả "focus" lẫn "visibilitychange"; chỉ cần một lần kiểm tra đang chạy.
+    if (verifying.current) return;
+    verifying.current = true;
     void authApi.checkSession(user.id, user.signedInAt).then(check => {
       setSessionError(false);
       if (check.status !== 'active') endSession(check.status);
       else syncUser(check.user);
-    }).catch(() => setSessionError(true));
+    }).catch(() => setSessionError(true)).finally(() => { verifying.current = false; });
   }, [endSession, syncUser, user.id, user.signedInAt]);
 
   useEffect(() => {
@@ -190,7 +198,7 @@ export function SessionProvider({ user, children }: { user: CurrentUser; childre
   }, [endSession, hasUnsaved]);
 
   const value = useMemo(() => ({ requestLogout, endSession, setUnsaved }), [requestLogout, endSession, setUnsaved]);
-  const idleMinutes = Math.round(SESSION_IDLE_MS / 60000);
+  const idleMinutes = Math.max(1, Math.round(activity.idleWindowMs() / 60000));
 
   return (
     <SessionContext.Provider value={value}>

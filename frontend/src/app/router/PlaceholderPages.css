@@ -18,22 +18,6 @@
   font-weight: 700;
 }
 
-.placeholder-probe {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border: 1px dashed var(--border-default);
-  border-radius: var(--radius);
-  background: var(--bg-surface);
-}
-
-.placeholder-probe__title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
 .placeholder-page__subtitle {
   margin-top: -8px;
   font-size: 13px;
