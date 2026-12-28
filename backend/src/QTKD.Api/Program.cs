@@ -272,6 +272,13 @@ app.Use(async (context, next) =>
         context.Response.StatusCode = 400;
         await context.Response.WriteAsJsonAsync(new { code = "VALIDATION", message = error.Message, traceId = context.TraceIdentifier });
     }
+    // Npgsql's execution strategy wraps transient database failures in InvalidOperationException.
+    catch (InvalidOperationException error) when ((error.InnerException is DbUpdateException update ? update.InnerException : error.InnerException) is NpgsqlException or TimeoutException)
+    {
+        app.Logger.LogError(error, "DB_UNAVAILABLE: transient database failure {TraceId}", context.TraceIdentifier);
+        context.Response.StatusCode = 503;
+        await context.Response.WriteAsJsonAsync(new { code = "DATABASE_UNAVAILABLE", traceId = context.TraceIdentifier });
+    }
     catch (InvalidOperationException error)
     {
         context.Response.StatusCode = 400;
