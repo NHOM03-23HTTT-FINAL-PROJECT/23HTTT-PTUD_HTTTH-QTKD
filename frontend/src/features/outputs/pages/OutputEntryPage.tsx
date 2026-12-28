@@ -10,7 +10,8 @@ import { draftKeys, draftStore } from '@/lib/drafts/draftStore';
 import { outputsApi } from '../api/outputsApi';
 import { EntryTabs } from '../components/OutputEntryTabs';
 import { EvidenceInput } from '../components/OutputEvidence';
-import { ChoiceField, DependentLineFields } from '../components/OutputFormFields';
+import { DependentLineFields } from '../components/OutputFormFields';
+import { SearchableChoiceField } from '../components/SearchableChoiceField';
 import { Notice, OutputHeader, Panel, RequestState } from '../components/OutputLayout';
 import { useOutputRequest } from '../hooks/useOutputRequest';
 import { outputError, outputMessage } from '../utils/outputErrors';
@@ -109,8 +110,10 @@ export function OutputEntryPage() {
     <form id="output-entry" className="out-stack" onSubmit={run}>
       <fieldset disabled={busy}>
         <Panel title={<span className="out-panel-title">Khách hàng, hợp đồng và kỳ {contracts.find(x => x.id === contract)?.signedAt && <StatusBadge label="Đã ký đủ hai bên" tone="success" />}</span>}><div className="out-grid out-grid--three">
-          <ChoiceField required label="Khách hàng" choices={customers} value={customer} disabled={options.pending} onChange={id => { setCustomer(id); changeContract(''); }} />
-          <ChoiceField required label="Hợp đồng" choices={contracts.filter(x => !customer || x.customerId === customer).map(x => ({ id: x.id, label: x.code }))}
+          <SearchableChoiceField label="Khách hàng" placeholder="Tìm tên khách hàng" choices={customers}
+            value={customer} disabled={options.pending} onChange={id => { setCustomer(id); changeContract(''); }} />
+          <SearchableChoiceField label="Hợp đồng" placeholder="Tìm mã HĐ hoặc tên khách hàng"
+            choices={contracts.filter(x => !customer || x.customerId === customer).map(x => ({ id: x.id, label: x.code, detail: x.customer }))}
             disabled={options.pending} value={contract} onChange={changeContract} />
           <label><span>Kỳ ghi nhận<span className="field__required"> *</span></span><DateInput type="month" value={period} required min="1900-01" max="9998-12" onChange={e => { setPeriod(e.target.value); setCheck(undefined); }} /><small>Thời điểm phát sinh của mỗi dòng phải thuộc kỳ này.</small></label>
         </div><p className="out-muted">Đổi khách hàng hoặc hợp đồng sẽ kiểm tra lại dịch vụ và khu vực của từng dòng.</p></Panel>
