@@ -13,6 +13,7 @@ import { formatPeriod } from '../utils/outputFormat';
 import { canSubmitLockRequest } from '../utils/outputPreparation';
 import { Notice } from './OutputLayout';
 import { PeriodChecksSummary } from './PeriodChecksSummary';
+import { SearchableChoiceField } from './SearchableChoiceField';
 
 type Props = {
   open: boolean;
@@ -28,7 +29,7 @@ export function RequestLockDialog({ open, initialContractId = '', initialBilling
   const [options, setOptions] = useState<OutputOptions>();
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [optionsError, setOptionsError] = useState('');
-  const [contractSearch, setContractSearch] = useState('');
+  const [customerId, setCustomerId] = useState('');
   const [contractId, setContractId] = useState(initialContractId);
   const [periods, setPeriods] = useState<PreparedPeriod[]>([]);
   const [periodsLoading, setPeriodsLoading] = useState(false);
@@ -45,7 +46,7 @@ export function RequestLockDialog({ open, initialContractId = '', initialBilling
   useEffect(() => {
     if (!open) return;
     let active = true;
-    setContractSearch('');
+    setCustomerId(initialContractId ? options?.contracts.find(c => c.id === initialContractId)?.customerId ?? '' : '');
     setContractId(initialContractId);
     setPeriods([]);
     setPeriodsError('');
@@ -57,7 +58,13 @@ export function RequestLockDialog({ open, initialContractId = '', initialBilling
     setOptionsLoading(true);
     setOptionsError('');
     outputsApi.options()
-      .then(res => { if (active) setOptions(res); })
+      .then(res => {
+        if (!active) return;
+        setOptions(res);
+        if (initialContractId) {
+          setCustomerId(res.contracts.find(c => c.id === initialContractId)?.customerId ?? '');
+        }
+      })
       .catch(err => { if (active) setOptionsError(outputError(err)); })
       .finally(() => { if (active) setOptionsLoading(false); });
     return () => { active = false; };
@@ -117,15 +124,24 @@ export function RequestLockDialog({ open, initialContractId = '', initialBilling
 
   if (!open) return null;
 
-  const filteredContracts = (options?.contracts ?? []).filter(c => {
-    const term = contractSearch.trim().toLocaleLowerCase('vi');
-    if (!term) return true;
-    return `${c.code} ${c.customer}`.toLocaleLowerCase('vi').includes(term);
-  });
-  const selectedContract = (options?.contracts ?? []).find(c => c.id === contractId);
-  const visibleContracts = selectedContract && !filteredContracts.some(c => c.id === selectedContract.id)
-    ? [selectedContract, ...filteredContracts]
-    : filteredContracts;
+  const contracts = options?.contracts ?? [];
+  const customers = [...new Map(contracts.map(c => [c.customerId, { id: c.customerId, label: c.customer }])).values()];
+  const selectedContract = contracts.find(c => c.id === contractId);
+
+  function changeContract(id: string) {
+    setContractId(id);
+    const selected = contracts.find(c => c.id === id);
+    if (selected) setCustomerId(selected.customerId);
+    setPeriods([]);
+    setPeriodsLoading(false);
+    setPeriodsError('');
+    setBillingPeriod('');
+    setDetail(undefined);
+    setDetailLoading(false);
+    setDetailError('');
+    setSubmitError('');
+    setReloadFailed(false);
+  }
 
   const draftPeriods = periods.filter(p => p.status === 'Draft');
   const canSubmit = canSubmitLockRequest({
@@ -246,38 +262,25 @@ export function RequestLockDialog({ open, initialContractId = '', initialBilling
             )}
           </Notice>
         )}
-        <label className="out-dialog-field">
-          Tìm hợp đồng hoặc khách hàng
-          <input
-            type="search"
-            disabled={busy}
-            placeholder="Tìm mã HĐ hoặc tên khách hàng"
-            value={contractSearch}
-            onChange={e => setContractSearch(e.target.value)}
-          />
-        </label>
-        <label className="out-dialog-field">
-          Hợp đồng *
-          <select
-            disabled={busy}
-            value={contractId}
-            onChange={e => {
-              setContractId(e.target.value);
-              setPeriods([]);
-              setPeriodsError('');
-              setBillingPeriod('');
-              setDetail(undefined);
-              setDetailError('');
-              setSubmitError('');
-              setReloadFailed(false);
-            }}
-          >
-            <option value="">Chọn hợp đồng</option>
-            {visibleContracts.map(c => (
-              <option key={c.id} value={c.id}>{c.code} · {c.customer}</option>
-            ))}
-          </select>
-        </label>
+        <SearchableChoiceField
+          label="Khách hàng"
+          placeholder="Tìm tên khách hàng"
+          choices={customers}
+          value={customerId}
+          disabled={busy || optionsLoading}
+          onChange={id => {
+            setCustomerId(id);
+            changeContract('');
+          }}
+        />
+        <SearchableChoiceField
+          label="Hợp đồng"
+          placeholder="Tìm mã HĐ hoặc tên khách hàng"
+          choices={contracts.filter(c => !customerId || c.customerId === customerId).map(c => ({ id: c.id, label: c.code, detail: c.customer }))}
+          value={contractId}
+          disabled={busy || optionsLoading}
+          onChange={changeContract}
+        />
 
         {contractId && (
           <>

@@ -1,3 +1,5 @@
+.out-dialog-form .select-box { height: 40px; }
+.out-choice .select-box:has(.out-choice__list) { z-index: 20; }
 .out-choice .field__input { padding: 0 40px 0 12px; width: 100%; }
 .out-choice .field__input:has(+ .out-choice__clear) { padding-right: 68px; }
 .out-choice__clear {

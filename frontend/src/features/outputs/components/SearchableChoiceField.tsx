@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import '@/components/form/InputField.css';
+import '@/components/form/SelectField.css';
 import { Icon } from '@/components/icon/Icon';
 import { normalizeSearchText } from '@/features/customers/utils/customerSearch';
 import type { Choice } from '../types/output';
@@ -54,6 +56,10 @@ export function SearchableChoiceField({ label, placeholder, choices, value, disa
       if (!open) setOpen(true);
       else if (visible[active]) choose(visible[active].id);
     } else if (event.key === 'Escape') {
+      if (open) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       close();
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
