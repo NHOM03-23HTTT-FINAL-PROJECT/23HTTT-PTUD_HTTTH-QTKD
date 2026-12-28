@@ -126,7 +126,7 @@ Khi đổi bảng phải sửa entity/configuration trong `Infrastructure/Persis
 | backend/src/QTKD.Infrastructure/Persistence/Migrations/ | Migration EF Core; nguồn DDL duy nhất |
 | DB/ | Tài liệu schema, data dictionary, test PGlite và lệnh npm gọi `QTKD.DbTool` |
 | docs/decisions/, specs/, setup/, testing/ | Quyết định, use case/hợp đồng API, hướng dẫn team và bằng chứng kiểm thử |
-| context/ và AGENTS.md | Phạm vi, nghiệp vụ và hướng dẫn agent |
+| AGENTS.md, .agents/, .claude/, .codex/, context/ | Quy tắc, vai trò, cấu hình agent và ngữ cảnh dự án |
 
 Không tạo một backend độc lập trong `BE/` để tích hợp. [README gốc](../../README.md) là điểm bắt đầu cho setup; [changelog](../notes/CHANGELOG.md) ghi các ràng buộc tích hợp.
 

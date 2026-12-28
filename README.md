@@ -140,8 +140,8 @@ Lệnh kiểm tra offline, integration và các giới hạn bằng chứng nằ
 - [Hướng dẫn local đầy đủ](docs/setup/LOCAL-FULLSTACK.md): precedence cấu hình, DB mới và kiểm tra sau setup.
 - [Changelog kiến trúc/kỹ thuật](docs/notes/CHANGELOG.md): quyết định, tác động tới các module sau và lịch sử thay đổi.
 - [Kế hoạch TASK-022/023](docs/notes/TASK-022-023-PLAN.md) và [ADR](docs/decisions/README.md).
-- [Phạm vi Sprint 1](context/SPRINT-1.md), [quy tắc nghiệp vụ](context/BUSINESS-RULES.md), [tài liệu nguồn](docs/sources/).
+- Phạm vi [Sprint 1](context/SPRINT-1.md), [Sprint 2](context/SPRINT-2.md), [Sprint 3](context/SPRINT-3.md), [quy tắc nghiệp vụ](context/BUSINESS-RULES.md), [tài liệu nguồn](docs/sources/).
 
-Agent đọc [AGENTS.md](AGENTS.md) và [skill qtkd-sprint1](.agents/skills/qtkd-sprint1/SKILL.md) trước khi thay đổi. Thư mục giữ chỗ hoặc source có sẵn không chứng minh task đã hoàn tất; xác định đúng TASK/US và kiểm chứng phần được giao.
+Agent đọc [AGENTS.md](AGENTS.md) và [skill qtkd-task](.agents/skills/qtkd-task/SKILL.md) trước khi thay đổi. Cách nhóm thiết kế, tổ chức và điều phối agent: [docs/agents/](docs/agents/README.md). Thư mục giữ chỗ hoặc source có sẵn không chứng minh task đã hoàn tất; xác định đúng TASK/US và kiểm chứng phần được giao.
 
 Contracts CRUD and cancellation integration: [setup](backend/GETTING-STARTED.md).

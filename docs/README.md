@@ -8,6 +8,7 @@
 | `api/` | Hợp đồng API theo module |
 | [`architecture/`](architecture/STRUCTURE.md) | Cấu trúc thư mục và bản đồ module |
 | [`decisions/`](decisions/README.md) | Quyết định kỹ thuật |
+| [`agents/`](agents/README.md) | Thiết kế, tổ chức, điều phối agent và minh chứng |
 | `design/`, `ui/` | Quy ước thiết kế, liên kết giao diện |
 | `setup/` | Hướng dẫn cài đặt |
 | `testing/` | Test plan, test case, Postman, demo |
