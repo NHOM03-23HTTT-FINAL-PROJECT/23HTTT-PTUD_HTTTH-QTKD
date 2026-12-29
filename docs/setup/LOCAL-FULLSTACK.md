@@ -1,167 +1,88 @@
-# Chạy FE + Identity BE + Supabase trên máy local
+# Cài đặt đầy đủ trên máy local
 
-Phạm vi TASK-022/023, phối hợp phần auth của TASK-025. Hướng dẫn bắt đầu nhanh ở [README gốc](../../README.md). API/dependency đã build theo bàn giao; FE typecheck/build và 15 tests đã PASS. Integration BE/PostgreSQL chưa có suite PASS đầy đủ, không coi source là đã nghiệm thu. Trong API mode, các màn nghiệp vụ chưa có API hiển thị chưa sẵn sàng; mock mode dùng để xem prototype.
+Dùng tài liệu này khi cần dựng database mới hoặc muốn hiểu kỹ từng bước cấu hình. Chỉ cần chạy hệ thống với database chung thì theo [README gốc](../../README.md#4-cài-đặt-và-chạy).
 
-## 1. Công cụ và thư mục
+## 1. Công cụ
 
-Dùng PowerShell tại gốc repo:
+| Công cụ | Phiên bản |
+| --- | --- |
+| .NET SDK | 10.0.4xx, từ 10.0.401, theo `backend/global.json` |
+| Node.js | 24.11 trở lên (hoặc 22.18+ của nhánh 22) |
+| PowerShell | Có sẵn trên Windows |
 
-```powershell
-# Mở terminal tại thư mục gốc repo trên máy của bạn.
-node --version
-npm --version
-dotnet --list-sdks
-```
+Kiểm tra bằng `node --version` và `dotnet --list-sdks`. Chạy lệnh .NET từ `backend/` để dùng đúng `global.json`.
 
-Ưu tiên Node 24 LTS (FE đã kiểm tra trên 24.22.1); .NET SDK 10.0.403 hoặc bản vá phù hợp global.json trong backend/. Chạy .NET từ backend/ để áp dụng đúng global.json. Mở terminal mới sau khi cài Node/SDK. Nếu npm chưa có trong PATH nhưng đã cài Node Windows, có thể dùng `& 'C:/Program Files/nodejs/npm.cmd' --version`.
+## 2. File cấu hình
 
-## 2. Nhận cấu hình local qua kênh riêng của nhóm
+| File | Nội dung |
+| --- | --- |
+| `DB/.env` | `DIRECT_URL` là chuỗi kết nối database; `SEED_PASSWORD` là mật khẩu tài khoản demo |
+| `DB/.env.supabase-ca.crt` | Chứng chỉ CA của database, nếu máy chưa tin cậy |
+| `backend/.env` | `Jwt__SigningKey`; tùy chọn chuỗi kết nối riêng và cấu hình email |
+| `frontend/.env.local` | `VITE_SESSION_IDLE_MINUTES=30` |
 
-| File | Điền gì | Ai sử dụng |
-| --- | --- | --- |
-| DB/.env | DIRECT_URL lấy từ Supabase; SEED_PASSWORD là mật khẩu tài khoản app demo | QTKD.DbTool migrate/seed (qua npm trong DB/) |
-| DB/.env.supabase-ca.crt | CA PostgreSQL đúng project nếu cần file CA riêng | Driver pg; BE qua PGSSLROOTCERT |
-| backend/.env | Jwt__SigningKey riêng; ConnectionStrings__Identity tùy chọn | Start-Api.ps1 nạp vào tiến trình .NET |
-| frontend/.env.local | VITE_SESSION_IDLE_MINUTES=30 | Vite |
+Nhận các file này qua kênh riêng của nhóm. Dựng môi trường riêng thì chép từ `.env.example` cùng thư mục rồi tự điền; `Jwt__SigningKey` là chuỗi ngẫu nhiên tối thiểu 32 byte. Không đưa giá trị thật lên Git và không đặt bí mật vào biến `VITE_*`.
 
-Nhóm tự chia sẻ các file .env qua nền tảng bảo mật. Sau khi nhận, đặt đúng thư mục; không copy .env.example đè lên file đã nhận. File CA có thể nhận cùng cấu hình hoặc tải từ SSL Configuration của đúng project. Đường dẫn CA là cấu hình theo máy, cần sửa lại dù các giá trị khác dùng chung. Không dùng mật khẩu database Supabase thay SEED_PASSWORD; đây là hai loại tài khoản khác nhau. Không đặt JWT key, database URI hoặc service key vào biến VITE_. Các file local trong bảng được Git ignore.
+`Start-Api.ps1` chọn chuỗi kết nối theo thứ tự:
 
-Giữ ConnectionStrings__Identity trống để launcher tự chuyển PostgreSQL URI trong DB/.env thành định dạng Npgsql. Có thể dùng override Npgsql key=value nếu nhóm cần cấu hình riêng. Thứ tự chọn connection của launcher: biến tiến trình ConnectionStrings__Identity → backend/.env cùng tên → biến tiến trình DIRECT_URL → DB/.env DIRECT_URL. JWT lấy biến tiến trình Jwt__SigningKey trước backend/.env. ValidateOnly cho biết nguồn connection đã chọn, không in secret. Launcher chỉ nạp hai biến JWT/connection, không export toàn bộ backend/.env; QTKD_TEST_* trong file không tự cấu hình test runner.
+1. Biến môi trường `ConnectionStrings__Identity`
+2. `ConnectionStrings__Identity` trong `backend/.env`
+3. Biến môi trường `DIRECT_URL`
+4. `DIRECT_URL` trong `DB/.env`
 
-Nếu không nhận file có sẵn và cần dựng môi trường riêng, copy ba file .env.example sang tên local tương ứng, rồi tự điền thông tin project; Jwt__SigningKey cần ngẫu nhiên tối thiểu 32 byte UTF-8. Không dùng placeholder để chạy thật.
+## 3. Lấy chuỗi kết nối Supabase
 
-## 3. Lấy URI Supabase
+Bỏ qua bước này nếu dùng database chung của nhóm.
 
-Nếu nhận cấu hình DB chung đã được nhóm chuẩn bị, giữ nguyên project đó và dùng connection:check/migrate:status để đọc trạng thái. Không cần tự tạo project, migrate hoặc seed khi pull code. Các bước lấy URI dưới đây dành cho người dựng DB mới/đổi môi trường. Trạng thái DB đích cần kiểm tra thực tế, không suy từ việc có migration trong Git.
+1. Tạo project trên Supabase, đặt mật khẩu database riêng và chờ sẵn sàng.
+2. Mở **Connect**, chọn **Direct connection** cổng 5432. Mạng chỉ có IPv4 thì chọn **Session pooler** cổng 5432 và giữ nguyên username. Không chọn Transaction pooler cổng 6543.
+3. Điền mật khẩu database vào URI, URL-encode ký tự đặc biệt:
 
-Trong dashboard Supabase, mở project → **Connect**:
+   ```dotenv
+   DIRECT_URL="postgresql://<username>:<password-đã-encode>@<host>:5432/postgres?schema=qtkd&sslmode=verify-full&sslrootcert=./.env.supabase-ca.crt"
+   ```
 
-Nếu chưa có project dev/test: Dashboard → New project → chọn organization, đặt tên (ví dụ QTKD-dev), đặt database password riêng, chọn region phù hợp rồi Create project. Chờ database sẵn sàng. Tên project không phải tên database trong URI: database mặc định vẫn là postgres, schema ứng dụng là qtkd do migration tạo.
+Tên database vẫn là `postgres`; schema `qtkd` do migration tạo. Hệ thống không dùng Supabase Auth, anon key hay service key. Lỗi chứng chỉ: xem [DATABASE-TLS.md](DATABASE-TLS.md).
 
-- Chọn Direct connection, port **5432**, nếu mạng có IPv6.
-- Nếu máy/mạng chỉ dùng IPv4, chọn **Session pooler**, port **5432** và giữ nguyên username có project ref do Connect cung cấp.
-- Không chọn Transaction pooler port 6543 cho quy trình migration này.
+## 4. Cài dependency
 
-Thay phần mật khẩu mẫu trong URI bằng **database password của project**. Nếu có ký tự đặc biệt, percent-encode phần password. Dùng query `schema=qtkd&sslmode=verify-full` (dùng `&` nếu URI đã có `?`). Ví dụ cấu trúc, không phải giá trị để copy nguyên:
-
-```dotenv
-DIRECT_URL="postgresql://<username>:<encoded-database-password>@<host-from-Connect>:5432/postgres?schema=qtkd&sslmode=verify-full&sslrootcert=./.env.supabase-ca.crt"
-```
-
-Chỉ cần PostgreSQL URI, không cần Supabase anon/service key cho kiến trúc Identity hiện tại. Không bật Supabase Auth hoặc mở RLS cho frontend để xử lý việc kết nối .NET.
-
-Ví dụ dùng CA tại DB/.env.supabase-ca.crt và chạy lệnh DB từ DB/. Khi máy/driver đã tin CA có thể không cần sslrootcert riêng. File CA này khác HTTPS dev certificate của localhost. Đối với BE, launcher hiện chưa chuyển sslrootcert sang Npgsql, nên đặt PGSSLROOTCERT bằng đường dẫn tuyệt đối ở terminal BE như mục 6. Không cần sửa launcher để làm theo hướng dẫn này.
-
-## 4. Cài dependency và kiểm tra offline
-
-```powershell
-Push-Location DB
-npm ci
-npm run check
-Pop-Location
-
-Push-Location frontend
-npm ci
-npm run typecheck
-npm run build
-npm run test:auth
-Pop-Location
-
-Push-Location backend
-dotnet restore QTKD.slnx
-dotnet build QTKD.slnx --no-restore
-Pop-Location
-```
-
-Thực hiện từng khối, chỉ tiếp tục sau khi lệnh trước thành công. DB/check không kết nối PostgreSQL; FE tests dùng HTTP giả lập/SSR. Kiểm tra launcher không dùng mạng: `./backend/tests/LocalEnvironment.Tests.ps1` từ gốc repo.
-
-Chạy integration BE trong terminal riêng từ backend/ bằng `dotnet test QTKD.slnx --no-build --logger 'trx;LogFileName=identity.trx'`. Mặc định SQLite in-memory và middleware thật; cần DB/node_modules/bcryptjs và Node trong PATH cho bcrypt interop. Không đặt QTKD_TEST_DATABASE_CONNECTION trừ khi đã chọn project test riêng. Xem [gate và giới hạn test](../testing/test-cases/identity.md). Integration không phải điều kiện để API có thể khởi động, nhưng là gate trước nghiệm thu task.
-
-Nếu restore lỗi, kiểm tra DNS/proxy/mạng tới api.nuget.org, registry.npmjs.org và các nguồn package khác. Không dùng --ignore-failed-sources để coi một restore thiếu package là thành công.
+Làm theo [README gốc, mục 4.2](../../README.md#42-cài-dependency). Restore lỗi thì kiểm tra mạng tới `api.nuget.org` và `registry.npmjs.org`.
 
 ## 5. Chuẩn bị DB mới hoặc cập nhật schema
 
-Người chỉ pull code để dùng DB chung chạy hai lệnh đọc từ DB/: `npm run connection:check`, `npm run migrate:status`. Nếu đã up-to-date thì bỏ qua phần ghi dữ liệu bên dưới. Migration pending cần phối hợp người phụ trách DB, không tự coi mỗi lần pull là một lần migrate/seed.
-
-Các lệnh sau ghi vào Supabase được DIRECT_URL trỏ tới:
+Các lệnh dưới đây **ghi vào database** mà `DIRECT_URL` trỏ tới. Với database chung, chỉ người phụ trách DB chạy. Pull code về không có nghĩa là phải migrate hay seed lại.
 
 ```powershell
 Push-Location DB
+npm run connection:check
 npm run migrate:status
 npm run migrate:deploy
-npm run seed
+npm run seed            # chỉ khi cần dữ liệu demo
 npm run migrate:status
 Pop-Location
 ```
 
-Chỉ chạy phần ghi sau khi người phụ trách đã chọn đúng DB mới/dev/test hoặc lên lịch cập nhật DB chung. Project mới chạy mọi migration EF; project hiện có chỉ apply migration còn pending. Không chạy `dotnet ef database update` hay xóa `ef_migrations_history`. Nếu báo migration cũ bị sửa/checksum khác hoặc natural-key collision khi seed, dừng và đối chiếu, không xóa dữ liệu để ép chạy.
+- `migrate:deploy` chỉ áp migration còn thiếu. Không dùng `dotnet ef database update`, không xóa bảng `ef_migrations_history`.
+- Seed chạy lại được: không ghi đè dữ liệu, không đổi mật khẩu tài khoản đã có.
+- Seed báo trùng dữ liệu thì dừng và đối chiếu, không xóa dữ liệu để ép chạy.
 
-Trên project dev/test riêng, chạy seed thêm một lần để kiểm tra tính chạy lại. Seed giữ nguyên tài khoản/mật khẩu đã có, không cập nhật mật khẩu chỉ vì thay SEED_PASSWORD.
+Kiểm tra bằng [verify-supabase.sql](../../DB/scripts/verify-supabase.sql) trong SQL Editor. Database mới có 6 phòng ban, 11 vai trò và 13 tài khoản demo.
 
-Ngày 02/11/2026, theo phê duyệt riêng của người dùng, 9 tài khoản demo trên QTKD_DATH đã được reset về SEED_PASSWORD local tại thời điểm cập nhật, mở khóa, thu hồi phiên cũ và đặt must_change_password=false. Có thể đăng nhập bằng mật khẩu đó mà không phải đổi lần đầu. Chạy seed lại hoặc thay SEED_PASSWORD sau này vẫn không tự đổi mật khẩu tài khoản đã tồn tại; mọi lần reset DB dùng chung cần được giao riêng.
+## 6. Chạy
 
-Mở SQL Editor và chạy các truy vấn đọc:
+Làm theo [README gốc, mục 4.4](../../README.md#44-chạy). Tùy chọn của `Start-Api.ps1`, cấu hình email và nơi lưu tệp: [backend/README.md](../../backend/README.md).
 
-```sql
-select "MigrationId", "ProductVersion"
-from qtkd.ef_migrations_history order by "MigrationId";
+## 7. Kiểm tra sau khi chạy
 
-select count(*) as app_tables
-from information_schema.tables
-where table_schema = 'qtkd' and table_type = 'BASE TABLE'
-  and table_name <> 'ef_migrations_history';
+1. Đăng nhập bằng một tài khoản demo. Trên database mới, hệ thống yêu cầu đổi mật khẩu.
+2. Tải lại trang: phiên vẫn còn.
+3. Mở một màn không có quyền: báo thiếu quyền và giữ phiên.
+4. Đăng xuất rồi bấm quay lại: không xem được dữ liệu.
 
-select count(*) as departments from qtkd.department;
-select count(*) as roles from qtkd.role_definition;
-select username, role, status, must_change_password
-from qtkd.user_account where username like 'demo.%' order by username;
-```
+| Hiện tượng | Kiểm tra |
+| --- | --- |
+| `/health/live` trả 200 nhưng đăng nhập lỗi 500 | Log backend và kết nối database; `/health/live` không kiểm tra database |
+| `CSRF_REJECTED` hoặc `SESSION_ENDED` ngay sau khi đăng nhập | Mở đúng `http://localhost:5173`, không gọi qua IP hay cổng khác |
+| PowerShell chặn script | Xem Execution Policy của máy; không đổi chính sách toàn máy chỉ để chạy dự án |
 
-Sau khi migration và seed thành công trên project mới: 32 bảng app, 6 phòng ban, 10 role, 11 tài khoản demo. Database đã có dữ liệu khác có thể nhiều hơn. Trong Table Editor chọn schema qtkd. Không công khai schema/quyền cho anon để xem từ FE; backend dùng kết nối PostgreSQL server.
-
-## 6. Chạy hai terminal
-
-Tin cậy HTTPS development certificate một lần trên máy bạn:
-
-```powershell
-dotnet dev-certs https --trust
-```
-
-Terminal BE tại gốc repo:
-
-```powershell
-./backend/Start-Api.ps1 -ValidateOnly
-# Khi dùng file CA riêng, đặt biến này trong chính terminal chạy BE.
-$env:PGSSLROOTCERT = (Resolve-Path -LiteralPath './DB/.env.supabase-ca.crt').Path
-./backend/Start-Api.ps1
-```
-
-ValidateOnly kiểm tra file và chuyển định dạng URI, không mở kết nối database hay kiểm tra file CA. Khi máy đã tin CA và không dùng file riêng, bỏ dòng PGSSLROOTCERT. Launcher chỉ nạp key/connection vào tiến trình chạy và phục hồi hai biến đó sau khi API dừng. PGSSLROOTCERT do bạn đặt vẫn tồn tại trong terminal. URL BE: https://localhost:7156. `/health/live` chỉ kiểm tra tiến trình, không xác nhận DB truy cập được.
-
-Các biến QTKD_TEST_* là cấu hình runner test, không được Start-Api.ps1 xuất tự động. Khi có project test riêng, đặt chúng trực tiếp trong terminal chạy dotnet test theo docs/testing/test-cases/identity.md.
-
-Terminal FE tại gốc repo:
-
-```powershell
-Push-Location frontend
-npm run dev
-```
-
-Mở **http://localhost:5173** (không thay bằng IP LAN hoặc hostname khác). Vite proxy /api tới BE HTTPS. Nếu Vite tự đổi sang cổng 5174 vì cổng cũ đang bận, dừng instance cũ để giữ đúng Origin. Nếu trình duyệt chặn cookie Secure trên localhost, cấu hình FE HTTPS local; không bỏ Secure/SameSite để né lỗi.
-
-Đăng nhập `demo.admin` bằng SEED_PASSWORD trong DB/.env đã dùng khi reset QTKD_DATH ngày 02/11/2026; 9 tài khoản demo này không bắt đổi mật khẩu lần đầu. Tài khoản tạo từ seed trên DB mới vẫn theo fixture hiện tại (mustChangePassword=true). Khi dùng luồng đổi mật khẩu, password mới phải đủ 12 ký tự, hoa/thường/số/ký tự đặc biệt, tối đa 72 byte UTF-8. Seed không tự đặt lại mật khẩu đã tồn tại.
-
-## 7. Nghiệm thu và lỗi hay gặp
-
-- Login/đổi mật khẩu/logout cần hoạt động; tải lại trang khôi phục bằng refresh cookie. 403 thiếu permission giữ phiên, 401 token/phiên mất hiệu lực mới xử lý kết thúc/khôi phục phiên.
-- Chỉ dùng tài khoản trong DB (xem seed); frontend không còn tài khoản prototype.
-- Các màn chưa có API (ví dụ Workflow, Bảng giá, Bảng thanh toán) hiện thông báo chưa sẵn sàng hoặc trạng thái trống và giữ phiên; chưa có UI quản trị Identity đầy đủ. Đây không phải lỗi vô hiệu hóa tài khoản.
-- VITE_SESSION_IDLE_MINUTES chỉ là mặc định hiển thị; thời hạn thật lấy từ BE, không đổi chỉ bằng sửa FE env.
-- 500 khi login sau khi migrate chưa đủ: đối chiếu migration 0003, role_definition và department.code; không tạo nhánh tài khoản không role.
-- Liveness 200 nhưng login 500: xem log BE và DB connectivity; liveness không kiểm tra database.
-- API SESSION_ENDED/CSRF_REJECTED: xem cookie và Origin/X-QTKD-CSRF trong DevTools, dùng đúng localhost:5173 và Vite proxy; không gọi FE trực tiếp bằng IP.
-- Script bị Execution Policy chặn: xem chính sách của máy và dùng terminal PowerShell được cho phép. Không đổi policy toàn máy chỉ để chạy project.
-
-Sau full build và PostgreSQL replay/seed đạt, cập nhật kết quả thực tế vào docs/testing/test-cases/identity.md rồi mới nghiệm thu các phase. Các hướng dẫn này không chứng minh các bước đã chạy thành công.
-
-Nguồn chính thức đã đối chiếu: https://supabase.com/docs/guides/database/connecting-to-postgres và https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie (02/11/2026).
+Lỗi khác: [README gốc, mục 8](../../README.md#8-xử-lý-lỗi-thường-gặp).

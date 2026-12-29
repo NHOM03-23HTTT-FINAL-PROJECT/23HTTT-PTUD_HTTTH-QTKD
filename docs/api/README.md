@@ -9,7 +9,7 @@
 | Sản lượng | [list_api-output.md](list_api-output.md) |
 | Nhật ký truy vết | [list_api-audit.md](list_api-audit.md) |
 
-Bảng giá, thanh toán và các module còn lại: xem Swagger khi chạy local, hoặc mục endpoint trong `docs/specs/<module>/README.md`.
+Danh sách endpoint của mọi module, gồm bảng giá, thanh toán, trang làm việc: mục **Controller và API** trong `docs/specs/<module>/README.md`. Swagger khi chạy local có xác thực, sản lượng và thanh toán.
 
 ## Quy ước chung
 

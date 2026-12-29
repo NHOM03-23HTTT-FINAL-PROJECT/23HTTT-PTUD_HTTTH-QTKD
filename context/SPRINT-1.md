@@ -1,16 +1,12 @@
 # Sprint 1
 
-## Cập nhật TASK-022/023
-
-Ngày 02/11/2026 người dùng chốt Phase 0 và giao thực hiện các phase theo [kế hoạch Identity](../docs/notes/TASK-022-023-PLAN.md). Quyết định, thay đổi và bằng chứng kiểm thử được ghi ở docs/decisions, docs/specs/identity và docs/testing/test-cases/identity.md.
-
 ## Mục tiêu và phạm vi
 
 Theo `Tổng quan!A7:I7` của [kế hoạch](../docs/sources/SprintPlan_QTKD.xlsx): Sprint 1 chạy từ **25/10/2026 đến 07/11/2026**, demo MVP1 ngày **07/11**. Kế hoạch ghi 27 US, 67 task, 250 giờ. Có 32 PB trong Sprint 1, gồm cả các PB nền tảng không tương ứng từng US.
 
 Mục tiêu: hoàn thiện US/AC, đặc tả, UI, ERD và khung dự án; phát triển nền tảng đăng nhập/phân quyền/audit log/danh mục; khách hàng; khu vực; hợp đồng; workflow engine cấu hình được.
 
-Các nội dung dưới đây là kế hoạch triển khai, chưa phải chức năng đã có trong bộ khung.
+Đây là phạm vi theo kế hoạch, không phải tiến độ.
 
 | Nhóm công việc | Phạm vi Sprint 1 | Chủ trì theo kế hoạch | Task |
 | --- | --- | --- | --- |
@@ -35,15 +31,6 @@ Nguồn phân công: `Tổng quan!A15:I21`, `Sprint Backlog!A6:J72`. Mã PB/US v
 
 US-CTR-16 trong Sprint 1 chỉ làm hợp đồng; phần phụ lục chuyển Sprint 2 (`Product Backlog!I24`).
 
-## Các đầu việc liên quan bộ khung
-
-- TASK-031 (`Sprint Backlog!D36`): FE React/TypeScript/Vite và cơ chế gọi API theo JWT.
-- TASK-049 (`D54`): khung .NET Api/Application/Domain/Infrastructure, kết nối PostgreSQL qua Supabase, EF Core migration.
-- TASK-050 (`D55`): repo, bảo vệ nhánh và CI. Có khác biệt GitHub/GitLab được ghi tại [PROJECT.md](PROJECT.md).
-- TASK-051..057 (`D56:D62`): thiết kế và triển khai workflow engine cùng kiểm thử.
-
-Yêu cầu hiện tại chỉ tạo thư mục và context/skill. Bộ khung này không hoàn thành TASK-031, TASK-049 hay TASK-050.
-
 ## Lịch tuần đầu
 
 Theo sheet `Sprint plan 01 - tuần 1`:
@@ -65,8 +52,8 @@ Theo sheet `Sprint plan 01 - tuần 1`:
 8. Xem tiến độ, người đang xử lý, lịch sử và audit log.
 9. Người không được giao không duyệt được. Submit lặp không tạo lượt duyệt trùng; hai request duyệt đồng thời không hoàn thành một bước hai lần.
 
-Nguồn: `Tổng quan!F7`, TASK-054, TASK-055, TASK-057; PDF mục 5.4-5.5. Bước bắt đầu lại khi resubmit và cách xử lý Rejected cần theo UC chi tiết, chưa tự chọn trong bộ khung.
+Nguồn: `Tổng quan!F7`, TASK-054, TASK-055, TASK-057; PDF mục 5.4-5.5. Cách trình lại và xử lý hồ sơ bị từ chối theo [đặc tả Hợp đồng](../docs/specs/contracts/README.md).
 
 ## Ngoài phạm vi triển khai Sprint 1
 
-Phụ lục, bảng giá có phiên bản/hiệu lực, sản lượng/khóa kỳ, thông báo Outbox và job theo ngày thuộc Sprint 2 theo kế hoạch. Thanh toán đầy đủ, ký điện tử mô phỏng bất đồng bộ, AI Agent trong sản phẩm và deploy bản release thuộc Sprint 3. Sprint 1 chỉ chuẩn bị khả năng mở rộng khi thiết kế phần liên quan.
+Phụ lục, bảng giá có phiên bản/hiệu lực, sản lượng/khóa kỳ, thông báo Outbox và job theo ngày thuộc Sprint 2 theo kế hoạch. Thanh toán đầy đủ, ký điện tử mô phỏng bất đồng bộ, AI Agent trong sản phẩm và deploy bản release thuộc Sprint 3.

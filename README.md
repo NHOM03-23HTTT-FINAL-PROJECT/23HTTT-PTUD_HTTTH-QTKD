@@ -349,9 +349,9 @@ Test cần PostgreSQL bị bỏ qua khi chưa cấu hình database tạm; bị b
 | Lý do chọn kỹ thuật | [docs/decisions/](docs/decisions/README.md) |
 | Endpoint | [docs/api/](docs/api/README.md) hoặc Swagger khi chạy local |
 | Cài đặt đầy đủ, dựng database mới | [LOCAL-FULLSTACK.md](docs/setup/LOCAL-FULLSTACK.md) |
-| Chi tiết từng phần | [frontend](frontend/README.md), [backend](backend/README.md), [hủy và quản lý hợp đồng](backend/GETTING-STARTED.md), [DB](DB/README.md) |
+| Chi tiết từng phần | [frontend](frontend/README.md), [backend](backend/README.md), [DB](DB/README.md) |
 | Màu, chữ, khung mẫu giao diện | [figma-design-system.md](figma-design-system.md) |
 | Bối cảnh, quy tắc gốc từ đề bài | [PROJECT.md](context/PROJECT.md), [BUSINESS-RULES.md](context/BUSINESS-RULES.md) |
 | Phạm vi từng sprint | [Sprint 1](context/SPRINT-1.md), [Sprint 2](context/SPRINT-2.md), [Sprint 3](context/SPRINT-3.md) |
-| Ca kiểm thử | [docs/testing/test-cases/](docs/testing/test-cases/) |
-| Lịch sử thay đổi kỹ thuật | [CHANGELOG.md](docs/notes/CHANGELOG.md) |
+| Kiểm thử | [docs/testing/](docs/testing/README.md) |
+| Thay đổi schema | [DB/CHANGELOG.md](DB/CHANGELOG.md) |

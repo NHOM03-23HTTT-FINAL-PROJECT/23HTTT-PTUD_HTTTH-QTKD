@@ -80,8 +80,8 @@
 - `POST /api/v1/appendices/{code}/resubmit-withdrawn`
 - `GET /api/v1/appendices`
 - `GET /api/v1/appendices/{code}`
-- `GET /api/v1/appendices/api/v1/contracts/{parentCode}/appendix-options`
-- `POST /api/v1/appendices/api/v1/contracts/{parentCode}/appendices`
+- `GET /api/v1/contracts/{parentCode}/appendix-options`
+- `POST /api/v1/contracts/{parentCode}/appendices`
 - `PUT /api/v1/appendices/{code}`
 - `POST /api/v1/appendices/{code}/cancel`
 - `POST /api/v1/appendices/{code}/attachments`
