@@ -1,71 +1,120 @@
 ---
 name: qtkd-clean-code
-description: Dùng khi viết, sửa hoặc tự soát code QTKD (backend hoặc frontend), khi cần biết code đã đúng và đủ theo đặc tả SYS chưa, hoặc trước khi báo một use case đã xong.
+description: Use when writing, changing or self-checking QTKD code (backend or frontend), when checking whether code matches a SYS spec correctly and completely, when code may contain needless components or layers, or before reporting a use case as done.
 ---
 
-# Code sạch, đúng và đủ theo đặc tả
+# Clean code, correct and complete against the spec
 
-Đọc `AGENTS.md` ở gốc repo trước. Nguyên tắc chung nằm ở đó; skill này nói cách áp dụng khi viết code.
+Read `AGENTS.md` at the repo root first. The general principles are there; this skill says how to apply them while coding.
 
-**Đúng** là hành vi khớp đặc tả. **Đủ** là mọi bước, nhánh và lỗi trong đặc tả đều có chỗ xử lý và có test. **Sạch** là không có gì ngoài hai điều đó.
+**Correct** means the behaviour matches the spec. **Complete** means every step, branch and error in the spec is handled and tested. **Clean** means there is nothing beyond those two.
 
-## 1. Lập bảng đối chiếu trước khi viết
+## When to use
 
-Lấy đặc tả bằng skill `qtkd-read-spec`. Mỗi ý trong đặc tả là một dòng:
+- Before and while writing any backend or frontend code.
+- Checking whether a use case is implemented correctly and completely.
+- Looking for needless components, layers or options in a change.
+- Before reporting a use case as done.
 
-| Mục đặc tả | Kết quả mong đợi | Code (file:dòng) | Test |
+## Input
+
+- The spec of the use case, read with `qtkd-read-spec`.
+- The approved plan, if there is one.
+- The current code of the module, or the diff to check.
+
+## Steps
+
+When only checking existing code, do steps 1, 3 and 5.
+
+### Step 1. Build a trace table before writing
+
+Get the spec with the `qtkd-read-spec` skill. Each item in the spec is one row:
+
+| Spec item | Expected result | Code (file:line) | Test |
 | --- | --- | --- | --- |
-| Tiền điều kiện | | | |
-| Dòng cơ bản, từng bước | | | |
-| Dòng thay thế, từng A | | | |
-| Dòng ngoại lệ, từng E | | | |
-| Hậu điều kiện, cả khi thất bại | | | |
+| Preconditions | | | |
+| Basic flow, each step | | | |
+| Alternative flow, each A | | | |
+| Exception flow, each E | | | |
+| Postconditions, including on failure | | | |
 
-Bảng đặt trong kế hoạch hoặc mô tả PR, không đặt trong code. Một ý không cần code thì ghi lý do. Một ý chưa rõ thì ghi câu hỏi và hỏi người phụ trách.
+The table goes in the plan or PR description, not in the code. If an item needs no code, write why. If an item is unclear, write the question and ask the person responsible.
 
-## 2. Viết code
+### Step 2. Write the code
 
-**Đặt đúng chỗ**
+**Put it in the right place**
 
-| Việc | Chỗ đặt |
+| Work | Place |
 | --- | --- |
-| Nhận request, lấy người thao tác, trả kết quả | Controller |
-| Kiểm tra đầu vào | Validator của module |
-| Quy tắc nghiệp vụ, đổi entity sang DTO | Service |
-| Truy vấn, khóa dòng, transaction, phạm vi dữ liệu | Repository |
-| Gọi API | `features/<module>/api` |
-| Tải dữ liệu, trạng thái màn hình | `hooks` |
-| Hàm thuần: định dạng, đổi lỗi thành câu báo | `utils` |
-| Hiển thị | `components`, `pages` |
+| Receive the request, get the actor, return the result | Controller |
+| Validate input | The module's validator, or the service if it has none |
+| Business rules, entity to DTO | Service |
+| Queries, row locks, transactions, data scope | Repository |
+| Call the API | `features/<module>/api` |
+| Load data, screen state | The page; `hooks` when the logic is shared or long |
+| Pure functions: formatting, turning errors into messages | `utils` |
+| Display | `components`, `pages` |
 
-**Tên và hàm**
+Details per side: `qtkd-backend-dotnet`, `qtkd-frontend-react`.
 
-- Tên nói đúng nghiệp vụ, dùng cùng từ với module đang có. Tìm trong code trước khi đặt từ mới.
-- Mỗi hàm một việc. Thoát sớm khi không hợp lệ thay cho `if` lồng nhau.
-- Giá trị có ý nghĩa nghiệp vụ (ngưỡng tiền, số ngày, cỡ tệp) đặt thành hằng số có tên, ở một nơi.
-- Tìm hàm, component, mã lỗi có sẵn trước khi viết mới. Chỉ tách hàm dùng chung khi đã có hai chỗ thật sự dùng.
+**Names and functions**
 
-**Comment:** theo mục Comment trong `AGENTS.md`. Mã use case nằm ở PR và đặc tả.
+- Names say the business meaning and use the same words as the existing module. Search the code before coining a new word.
+- One job per function. Return early on invalid cases instead of nesting `if`.
+- Values with business meaning (money thresholds, day counts, file sizes) are named constants in one place.
+- Avoid boolean parameters that switch behaviour; write two clearly named functions.
+- Do not swallow errors. An empty `catch` needs a one-line reason.
 
-## 3. Viết test
+**Comments:** follow the Comments rule in `AGENTS.md`. Use case codes belong in the PR and the spec.
 
-Mỗi dòng A và E có một test bị từ chối hoặc rẽ nhánh; dòng cơ bản có một test thành công. Thêm ca biên cho ngưỡng: ngay dưới, đúng bằng, ngay trên. Tên test mô tả hành vi, ví dụ `Create_rejects_quantity_below_zero`.
+### Step 3. Add nothing extra
 
-Thao tác ghi cần thêm: gửi lặp, phiên bản cũ, sai người, sai phạm vi, sai trạng thái.
+Search for something to reuse before writing anything new. Create a new piece only when it passes the test on the right:
 
-## 4. Tự soát trước khi báo xong
-
-1. Điền hết cột Code và Test của bảng đối chiếu. Còn ô trống thì chưa xong.
-2. Đọc `git diff`: mỗi dòng gắn với một dòng trong bảng. Dòng không gắn được thì bỏ.
-3. Xóa import, biến, hàm thừa do chính mình tạo ra, code bị comment lại và `console.log`.
-4. Chạy các lệnh kiểm tra trong `AGENTS.md`. Báo số đạt, lỗi và bỏ qua.
-
-## Lỗi hay gặp
-
-| Lỗi | Cách đúng |
+| New piece | Allowed only when |
 | --- | --- |
-| Chỉ làm dòng cơ bản, để A và E lại sau | Lập bảng ở bước 1, chưa đủ thì ghi rõ phần thiếu |
-| Ẩn nút ở frontend rồi coi như đã phân quyền | Backend kiểm tra quyền, phạm vi, người được giao, trạng thái |
-| Đặc tả khác code, tự chọn một bên | Nêu chỗ khác và hỏi |
-| Sửa test cho khớp code sai | Đọc lại đặc tả, sửa code |
-| Thêm tùy chọn, lớp trừu tượng "để sau dùng" | Bỏ |
+| Component | Used in two places, or has its own state, or the page is hard to read without it |
+| Hook | It holds state or effects; otherwise it is a plain function |
+| Shared function | Two places really use it now |
+| Prop, parameter, option | A caller passes a different value today |
+| Interface, base class, wrapper | There are two implementations, or a layer boundary in `STRUCTURE.md` requires it |
+| DTO, type | No existing type fits, even with `Pick`, `Omit` or an added field |
+| Endpoint | No existing endpoint serves that step |
+| State | It cannot be computed from existing state or props |
+| File | It does not fit in a file the module already has |
+| `try/catch`, null check | The failure can really happen at that point |
+| Dependency | Approved by the team |
+
+Also leave out: buttons, columns, fields and text that are not in the spec or design; code kept "for later"; a second way to do something the repo already does; copies of an existing block with small changes; reformatting of unrelated lines.
+
+### Step 4. Write the tests
+
+Each A and E has a test that is rejected or branches; the basic flow has a success test. For thresholds add the boundary cases: just below, exactly at, just above. Test names describe behaviour, for example `Create_rejects_quantity_below_zero`.
+
+Writes also need: repeated submission, stale version, wrong person, wrong scope, wrong status.
+
+### Step 5. Self-check before reporting done
+
+1. Fill in every Code and Test cell of the trace table. An empty cell means it is not done.
+2. Read `git diff`: every line traces to a row in the table. Remove lines that do not.
+3. For every new file, component, hook, prop and function, find its callers. No caller, or a wrapper around a single call: remove or inline it.
+4. Delete your own unused imports, variables, functions and CSS classes, commented-out code and `console.log`.
+5. Run the checks in `AGENTS.md`. Report passed, failed and skipped counts.
+
+## Output
+
+- The trace table with every Code and Test cell filled, in the plan or PR description.
+- The cleaned code and its tests.
+- A short report: passed, failed and skipped counts, missing parts, open questions.
+
+## Common mistakes
+
+| Mistake | Correct approach |
+| --- | --- |
+| Only doing the basic flow and leaving A and E for later | Build the table in step 1; state clearly what is missing |
+| Hiding a button in the frontend and calling it authorisation | The backend checks permission, scope, assignee and status |
+| Spec and code differ, picking one silently | State the difference and ask |
+| Changing a test to match wrong code | Reread the spec and fix the code |
+| Adding options or abstractions "for later" | Remove them |
+| Splitting a page into many single-use components | Keep the JSX in the page |
+| Writing a new button, table or dialog | Use `frontend/src/components` |

@@ -260,7 +260,9 @@ Nhóm dùng Claude Code và Codex. Cả hai đọc chung quy tắc ở [AGENTS.m
 | Làm trọn một task, có duyệt kế hoạch và review chéo | `qtkd-task` | `/qtkd-task SYS-OUT-01` |
 | Làm một chức năng đã rõ yêu cầu: API, DB, giao diện | `qtkd-implement` | `/qtkd-implement SYS-OUT-01` |
 | Tìm và đọc đặc tả | `qtkd-read-spec` | `/qtkd-read-spec SYS-CTR-07` |
-| Dựng giao diện từ Figma hoặc vẽ màn hình ban đầu | `qtkd-figma` | `/qtkd-figma <link Figma>` |
+| Viết hoặc sửa code backend: ASP.NET Core, EF Core | `qtkd-backend-dotnet` | `/qtkd-backend-dotnet <việc cần làm>` |
+| Viết hoặc sửa code frontend: React, TypeScript | `qtkd-frontend-react` | `/qtkd-frontend-react <việc cần làm>` |
+| Dựng giao diện từ Figma, vẽ màn hình ban đầu, cập nhật Figma theo giao diện đã chốt | `qtkd-figma` | `/qtkd-figma <link Figma>` |
 | Soát code đã sạch, đúng và đủ theo đặc tả chưa | `qtkd-clean-code` | `/qtkd-clean-code SYS-PAY-04` |
 | Review PR được gán và comment kết quả lên PR | `qtkd-review-pr` | `/qtkd-review-pr` hoặc `/qtkd-review-pr <số PR>` |
 
@@ -304,11 +306,12 @@ Nêu mã use case hoặc số issue, phạm vi và điều không được đụ
 - Không dán mật khẩu, chuỗi kết nối hoặc khóa vào khung chat. Không cho agent chạy test, migration hay seed trên Supabase chung.
 - Phần rủi ro cao phải được review bằng công cụ khác với công cụ đã viết code.
 - Agent nêu chỗ tài liệu và code khác nhau thì người phụ trách phân hệ quyết định, rồi cập nhật đặc tả.
+- Giao diện đã được người phụ trách chốt mà khác Figma thì cập nhật khung Figma tương ứng và ghi link vào PR.
 - Mô tả PR theo [mẫu có sẵn](.github/pull_request_template.md).
 
 ### Sửa quy tắc hoặc skill
 
-Sửa bản gốc: quy tắc ở `AGENTS.md`, vai trò ở `.agents/roles/`, skill ở `.agents/skills/`. File trong `.claude/` và `.codex/` chủ yếu trỏ về bản gốc, không chép nội dung vào đó. Đổi `name` hoặc `description` của skill thì sửa cả file cùng tên trong `.claude/skills/`.
+Quy tắc, vai trò và skill viết bằng tiếng Anh; agent vẫn trả lời, viết đặc tả và comment PR bằng tiếng Việt. Sửa bản gốc: quy tắc ở `AGENTS.md`, vai trò ở `.agents/roles/`, skill ở `.agents/skills/`. File trong `.claude/` và `.codex/` chủ yếu trỏ về bản gốc, không chép nội dung vào đó. Đổi `name` hoặc `description` của skill thì sửa cả file cùng tên trong `.claude/skills/`.
 
 Cách tổ chức và phân công đầy đủ: [docs/agents/README.md](docs/agents/README.md).
 

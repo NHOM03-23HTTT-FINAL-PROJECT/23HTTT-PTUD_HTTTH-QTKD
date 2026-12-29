@@ -1,6 +1,6 @@
 ---
 name: qtkd-task
-description: Điều phối một task của dự án QTKD qua các bước đặc tả, kế hoạch, viết code, kiểm thử và review chéo. Dùng khi được giao triển khai, sửa lỗi hoặc review trong repo QTKD; không dùng cho câu hỏi chỉ cần giải thích.
+description: Runs a QTKD task through spec, plan, code, test and cross-review. Use when assigned to implement, fix a bug or review in the QTKD repo; not for questions that only need an explanation.
 ---
 
-Đọc và làm theo `.agents/skills/qtkd-task/SKILL.md` ở gốc repo. File đó là bản gốc dùng chung với Codex; không sửa quy trình ở đây.
+Read and follow `.agents/skills/qtkd-task/SKILL.md` at the repo root. That file is the original shared with Codex; do not edit the content here.

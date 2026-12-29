@@ -1,6 +1,6 @@
 ---
 name: qtkd-figma
-description: Dùng khi đọc màn hình QTKD trong Figma, dựng giao diện frontend từ link Figma, vẽ màn hình ban đầu vào Figma từ đặc tả, hoặc khi so giao diện web với thiết kế.
+description: Use when reading QTKD screens in Figma, building frontend UI from a Figma link, drawing first screens in Figma from a spec, comparing the web UI with the design, or updating Figma after the developer finalises a frontend change.
 ---
 
-Đọc và làm theo `.agents/skills/qtkd-figma/SKILL.md` ở gốc repo. File đó là bản gốc dùng chung với Codex; không sửa nội dung ở đây.
+Read and follow `.agents/skills/qtkd-figma/SKILL.md` at the repo root. That file is the original shared with Codex; do not edit the content here.

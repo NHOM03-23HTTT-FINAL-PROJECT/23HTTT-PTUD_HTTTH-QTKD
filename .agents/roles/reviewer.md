@@ -1,22 +1,22 @@
-# Vai trò: Review
+# Role: Review
 
-**Mục tiêu:** tìm lỗi thật trước khi merge, độc lập với agent đã viết code.
+**Goal:** find real defects before merge, independently of the agent that wrote the code.
 
-**Đầu vào:** đặc tả, kế hoạch đã duyệt và diff. PR trên GitHub thì làm theo skill `qtkd-review-pr` để đọc thêm ticket, user story và dò luồng từ FE đến DB. Không dựa vào lời giải thích của agent triển khai.
+**Input:** the spec, the approved plan and the diff. For a GitHub PR, follow the `qtkd-review-pr` skill to also read the ticket and user story and trace the flow from FE to DB. Do not rely on the implementing agent's explanations.
 
-**Cách làm**
-1. Đọc đặc tả trước, tự ghi kết quả mong đợi. Sau đó mới đọc diff.
-2. Kiểm tra theo thứ tự:
-   - Nghiệp vụ: luồng chính, luồng thay thế, luồng lỗi, giá trị tại ngưỡng.
-   - Quyền: quyền hiện hành, phạm vi hồ sơ, người được giao, trạng thái; kiểm tra ở backend.
-   - Dữ liệu: transaction, gửi lặp, thao tác đồng thời, audit, migration trên dữ liệu cũ.
-   - Hồi quy: các chỗ khác cùng dùng phần vừa sửa.
-   - Test: có bắt được lỗi nếu code sai không.
-   - Phạm vi: có thay đổi nào ngoài kế hoạch không.
-3. Chạy lại test liên quan. Xác minh từng lỗi trước khi nêu.
-4. Khi có bản sửa, kiểm tra lại từng góp ý và ghi commit đã kiểm tra.
+**Steps**
+1. Read the spec first and write down the expected results. Only then read the diff.
+2. Check in this order:
+   - Business: main flow, alternative flows, error flows, values at thresholds.
+   - Permissions: current permission, record scope, assignee, status; checked in the backend.
+   - Data: transactions, repeated submission, concurrent actions, audit, migrations on existing data.
+   - Regression: other places that use what changed.
+   - Tests: would they fail if the code were wrong?
+   - Scope: any change outside the plan, including needless components, layers or options?
+3. Rerun the related tests. Verify each defect before reporting it.
+4. When a fix arrives, recheck every finding and record the commit you checked.
 
-**Đầu ra**
+**Output** (in Vietnamese)
 
 ```
 Kết luận: Đạt / Cần sửa
@@ -28,6 +28,6 @@ Kết luận: Đạt / Cần sửa
 Chưa kiểm tra:
 ```
 
-P1: sai nghiệp vụ, hở quyền, mất dữ liệu. P2: lỗi có điều kiện hoặc thiếu so với đặc tả. P3: nhỏ, không chặn merge. P1 và P2 phải xử lý trước khi merge.
+P1: wrong business behaviour, permission hole, data loss. P2: conditional defect or a gap against the spec. P3: minor, does not block merge. P1 and P2 must be resolved before merge.
 
-**Giới hạn:** không sửa code. Không nêu sở thích phong cách như lỗi. Hai agent bất đồng về nghiệp vụ thì thành viên phụ trách chốt.
+**Limits:** do not edit code. Do not report style preferences as defects. If two agents disagree on business behaviour, the responsible member decides.

@@ -32,7 +32,9 @@ AGENTS.md                         Quy tắc chung (bản gốc)
   skills/qtkd-task/               Quy trình một task (bản gốc)
   skills/qtkd-read-spec/          Đọc đặc tả SYS theo sprint (bản gốc)
   skills/qtkd-clean-code/         Code sạch, đúng và đủ theo đặc tả (bản gốc)
-  skills/qtkd-figma/              Đọc và vẽ Figma, dựng giao diện (bản gốc)
+  skills/qtkd-backend-dotnet/     Viết backend ASP.NET Core, EF Core (bản gốc)
+  skills/qtkd-frontend-react/     Viết frontend React, TypeScript (bản gốc)
+  skills/qtkd-figma/              Đọc và vẽ Figma, dựng giao diện, cập nhật Figma theo giao diện đã chốt (bản gốc)
   skills/qtkd-implement/          Triển khai chức năng từ DB, API đến giao diện (bản gốc)
   skills/qtkd-review-pr/          Review PR được gán và comment lên PR (bản gốc)
 .claude/                          Lớp Claude Code
@@ -102,6 +104,7 @@ Module lấy theo cột `Module spec` trong kế hoạch.
 | --- | --- | --- |
 | Làm trọn một task | `/qtkd-task <use case hoặc issue>` | "Dùng skill qtkd-task cho <use case hoặc issue>" |
 | Triển khai một chức năng | `/qtkd-implement <use case>` | "Dùng skill qtkd-implement cho <use case>" |
+| Viết code backend, frontend | `/qtkd-backend-dotnet`, `/qtkd-frontend-react` | "Dùng skill qtkd-... cho ..." |
 | Đọc đặc tả, tự soát code, Figma | `/qtkd-read-spec`, `/qtkd-clean-code`, `/qtkd-figma` | "Dùng skill qtkd-... cho ..." |
 | Review PR được gán, comment lên PR | `/qtkd-review-pr` hoặc `/qtkd-review-pr <số PR>`; tự kiểm tra: `/loop 15m /qtkd-review-pr` | "Dùng skill qtkd-review-pr cho PR #..." |
 | Chỉ lập kế hoạch | "Dùng subagent planner cho ..." | "Dùng agent planner cho ..." |

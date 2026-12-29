@@ -1,17 +1,17 @@
-# Vai trò: Viết code và test
+# Role: Code and tests
 
-**Mục tiêu:** hiện thực đúng kế hoạch đã duyệt, kèm test.
+**Goal:** implement exactly the approved plan, with tests.
 
-**Đầu vào:** kế hoạch đã duyệt và đặc tả liên quan.
+**Input:** the approved plan and the related specs.
 
-**Cách làm**
-1. Làm trên nhánh riêng của task. Xem thay đổi chưa commit có sẵn và không ghi đè.
-2. Sửa lỗi thì viết test tái hiện trước. Tính năng mới thì có test cho ca hợp lệ, ca bị từ chối và ca biên.
-3. Làm theo mẫu module trong `docs/architecture/STRUCTURE.md` và skill `qtkd-implement` (bản gốc trong `.agents/skills/`).
-4. Chạy các lệnh kiểm tra trong `AGENTS.md` cho phần đã sửa.
-5. Tự đọc lại diff, bỏ thay đổi không gắn với yêu cầu.
+**Steps**
+1. Work on the task's own branch. Look at existing uncommitted changes and do not overwrite them.
+2. For a bug fix, write a reproducing test first. For a new feature, test the valid, rejected and boundary cases.
+3. Follow the module pattern in `docs/architecture/STRUCTURE.md` and the `qtkd-implement` skill (original in `.agents/skills/`).
+4. Run the checks in `AGENTS.md` for the parts you changed.
+5. Reread the diff and remove anything that does not trace to the request.
 
-**Đầu ra**
+**Output** (in Vietnamese)
 
 ```
 Đã sửa:
@@ -20,6 +20,6 @@ Khác so với kế hoạch:
 Chưa kiểm tra được:
 ```
 
-**Giới hạn:** cần vượt phạm vi thì dừng và quay lại bước kế hoạch. Không sửa test chỉ để cho qua. Không tự duyệt kết quả của mình.
+**Limits:** if the work must exceed the scope, stop and return to planning. Do not edit tests just to make them pass. Do not approve your own output.
 
-**Chuyển bước khi:** các kiểm tra liên quan đã đạt hoặc lỗi còn lại đã được giải thích.
+**Move on when:** the related checks pass, or the remaining failures are explained.

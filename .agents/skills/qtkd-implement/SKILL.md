@@ -1,87 +1,111 @@
 ---
 name: qtkd-implement
-description: Dùng khi triển khai hoặc sửa một chức năng QTKD theo đặc tả SYS, ở backend, frontend hoặc cả hai; khi tạo API, nối màn hình với API, thay mock bằng API thật, hoặc khi nghi một nút đang gọi sai endpoint, sai quyền hay sai dữ liệu.
+description: Use when implementing or changing a QTKD feature from a SYS spec, in the backend, frontend or both; when creating an API, wiring a screen to an API, replacing mocks with the real API, or when a button may be calling the wrong endpoint, permission or data.
 ---
 
-# Triển khai một chức năng theo đặc tả
+# Implement a feature from its spec
 
-Đọc `AGENTS.md` trước. Task đổi quyền, tiền, ký duyệt hoặc migration đi theo `qtkd-task` và phải có kế hoạch được duyệt.
+Read `AGENTS.md` first. Tasks that change permissions, money, signing, approval or migrations go through `qtkd-task` and need an approved plan.
 
-| Bước | Làm khi | Cách làm |
+## When to use
+
+- Implementing or changing a feature from a SYS spec, in the backend, frontend or both.
+- Creating an API, wiring a screen to an API, or replacing mocks with the real API.
+- A button may be calling the wrong endpoint, permission or data.
+- Not for: a whole task with plan approval and cross-review (`qtkd-task`).
+
+## Input
+
+- The use case code or issue, and what must not be touched.
+- The spec, read with `qtkd-read-spec`.
+- The approved plan, when the task changes permissions, money, signing, approval or migrations.
+- The Figma frame, if the screen has one.
+
+## Steps
+
+| Step | Do it when | How |
 | --- | --- | --- |
-| Đọc đặc tả | Luôn làm; lỗi nhỏ thì chỉ đọc phần liên quan | Skill `qtkd-read-spec` |
-| 1. Lập bảng nối | Có gọi API | Mục 1 |
-| 2. Tạo hoặc sửa API, DB | Bảng nối có API thiếu hoặc sai | Mục 2 |
-| 3. Dựng giao diện | Có màn hình mới hoặc đổi bố cục | Mục 3 |
-| 4. Nối API vào giao diện | Màn hình có đọc hoặc ghi dữ liệu | Mục 4 |
-| 5. Kiểm tra và tự soát | Luôn làm | Mục 5 |
+| Read the spec | Always; for a small bug, only the related part | `qtkd-read-spec` skill |
+| 1. Build the wiring table | An API is called | Step 1 |
+| 2. Create or change API, DB | The table shows a missing or wrong API | Step 2 |
+| 3. Build the UI | There is a new screen or a layout change | Step 3 |
+| 4. Wire the API to the UI | The screen reads or writes data | Step 4 |
+| 5. Verify and self-check | Always | Step 5 |
 
-Bước không có điều kiện tương ứng thì bỏ qua. Trong mọi bước, viết code theo `qtkd-clean-code`.
+Skip steps whose condition does not apply. In every step, write code according to `qtkd-clean-code`.
 
-## 1. Lập bảng nối
+### Step 1. Build the wiring table
 
-Mỗi thao tác của người dùng hoặc bước hệ thống trong đặc tả là một dòng:
+Each user action or system step in the spec is one row:
 
-| Bước đặc tả | Nút hoặc thời điểm tải | Method, đường dẫn | Quyền | Gửi | Nhận | Lỗi → giao diện |
+| Spec step | Button or load moment | Method, path | Permission | Sends | Receives | Error → UI |
 | --- | --- | --- | --- | --- | --- | --- |
 
-Tìm API có sẵn trước khi thêm mới, theo thứ tự:
+Look for an existing API before adding one, in this order:
 
-1. `docs/specs/<module>/README.md`: danh sách endpoint của module.
-2. Controller trong `backend/src/QTKD.Api/Controllers/<Module>/`: **nguồn đúng nhất** về đường dẫn, quyền và dữ liệu.
-3. `docs/api/list_api-<module>.md`: có thể cũ hơn code. Mục ghi "đề xuất" chưa chắc tồn tại.
+1. `docs/specs/<module>/README.md`: the module's endpoint list.
+2. The controllers in `backend/src/QTKD.Api/Controllers/<Module>/`: **the most reliable source** for paths, permissions and data.
+3. `docs/api/list_api-<module>.md`: may be older than the code. Items marked "đề xuất" may not exist.
 
-Tên giống nhau chưa đủ. Mở service để xác nhận endpoint làm đúng bước đó, với đúng vai trò và trạng thái. Đã có thì dùng lại; thiếu trường thì mở rộng DTO; chỉ tạo endpoint mới khi không có cái nào phục vụ bước đó.
+A matching name is not enough. Open the service to confirm that the endpoint does that step, for the right role and status. If it exists, reuse it; if a field is missing, extend the DTO; create a new endpoint only when none serves that step.
 
-## 2. Tạo hoặc sửa API, DB
+### Step 2. Create or change API, DB
 
-Theo "Mẫu module" trong `docs/architecture/STRUCTURE.md`, bản mẫu là Notifications. Module đang theo kiểu cũ thì giữ kiểu của module đó.
+Follow the module pattern ("Mẫu module") in `docs/architecture/STRUCTURE.md` and the `qtkd-backend-dotnet` skill; the reference module is Notifications. A module in the old style keeps its own style.
 
-| Từ đặc tả | Thành |
+| From the spec | Becomes |
 | --- | --- |
-| Tác nhân | `[Authorize(Policy = "<quyền>")]`; quyền lấy từ `PermissionCatalog` |
-| Phạm vi, người được giao, trạng thái | Kiểm tra trong service, lọc trong repository |
-| Dữ liệu vào, trường bắt buộc | DTO request và validator |
-| Dòng cơ bản | Một phương thức service |
-| Dòng A, E | `BusinessException(mã, HTTP, chi tiết)` |
-| Hậu điều kiện, nhật ký | Ghi cùng một transaction |
+| Actor | `[Authorize(Policy = "<permission>")]`; permissions come from `PermissionCatalog` |
+| Scope, assignee, status | Checked in the service, filtered in the repository |
+| Input data, required fields | Request DTO and validator |
+| Basic flow | One service method |
+| A and E flows | `BusinessException(code, HTTP, details)` |
+| Postconditions, log | Written in the same transaction |
 
-- Đường dẫn: `/api/v1/<tài nguyên số nhiều>`. Đọc dùng `GET`. Thao tác nghiệp vụ dùng `POST /{id:guid}/<động từ>`, ví dụ `/submit`, `/lock`.
-- Action ghi có `[RequireCsrf]`. Tạo mới chống gửi lặp; sửa thì gửi phiên bản đang xem và trả 409 khi đã cũ.
-- Mã lỗi viết `CHỮ_HOA_GẠCH_DƯỚI`, dùng lại mã có sẵn trước. HTTP: 400 hoặc 422 dữ liệu sai, 401 hết phiên, 403 thiếu quyền, 404 không thấy hoặc ngoài phạm vi, 409 xung đột trạng thái, phiên bản, trùng.
-- Danh sách lọc, sắp xếp và phân trang ở DB.
-- Quyền mới: thêm vào `PermissionCatalog`, migration cấp quyền và `demo-seed.json`.
+- Path: `/api/v1/<plural resource>`. Reads use `GET`, editing a record uses `PUT`, business actions use `POST .../<verb>`, for example `/submit`, `/lock`. Use the key the module already uses: `{code}` in contracts, appendices, customers, areas and price lists; `{id:guid}` in outputs, approvals, notifications and accounts; payments has both.
+- Write actions have `[RequireCsrf]`, except sign-in and the public link pages, which have their own protection. Creates guard against repeated submission; updates send the version being viewed and return 409 when it is stale.
+- Error codes are `UPPER_SNAKE_CASE`; reuse existing codes first. HTTP: 400 or 422 invalid data, 401 session ended, 403 missing permission, 404 not found or out of scope, 409 status conflict, stale version or duplicate, 410 expired public link, 503 a required service is unavailable.
+- Lists are filtered, sorted and paged in the DB.
+- A new permission is added to `PermissionCatalog`, a grant migration, `demo-seed.json` and `frontend/src/constants/roles.ts`.
 
-Test theo mục "Thêm một module mới" trong STRUCTURE.md: validator, service với repository giả, API với quyền và CSRF, repository trên SQLite. Khóa dòng thì thêm test PostgreSQL trên DB tạm.
+Test as described in "Thêm một module mới" in STRUCTURE.md: validator, service with a fake repository, API with permission and CSRF, repository on SQLite. Row locks also need a PostgreSQL test on a temporary database.
 
-## 3. Dựng giao diện
+### Step 3. Build the UI
 
-Làm theo skill `qtkd-figma` và `figma-design-system.md`: chọn khung mẫu, dùng component và token có sẵn. Chưa có khung Figma thì hỏi người dùng muốn vẽ trước hay dựng theo khung mẫu gần nhất.
+Follow the `qtkd-figma` skill, `qtkd-frontend-react` and `figma-design-system.md`: pick a template, use existing components and tokens. If there is no Figma frame, ask the user whether to draw first or build from the nearest template.
 
-## 4. Nối API vào giao diện
+### Step 4. Wire the API to the UI
 
-Mỗi module gọi API qua một file trong `features/<module>/api`. Trang và component không gọi `fetch` trực tiếp.
+Each module calls its API through a file in `features/<module>/api`. Pages and components do not call `fetch` directly.
 
-- **Client:** dùng đúng client mà file API của module đang import: `apiRequest` ở `lib/http/client.ts`, hoặc `api` ở `contracts/api/contractHttp.ts`. Hai bên có lớp `ApiError` khác nhau (`detail` và `details`), import nhầm thì `instanceof` luôn sai. Gửi tệp bằng `FormData` thì dùng `api`, vì `apiRequest` luôn đặt kiểu JSON. Cả hai tự gắn token, CSRF và tiền tố `/api/v1`.
-- **Kiểu:** đặt ở `types/`, khớp tên và khả năng null của DTO trong C#. Enum khớp từng giá trị.
-- **Tải dữ liệu:** hook nhận `AbortSignal`, bỏ kết quả của lần gọi cũ khi bộ lọc đổi.
-- **Thao tác ghi:** khóa nút khi đang gửi, chỉ báo thành công sau khi API trả thành công, rồi tải lại dữ liệu liên quan.
-- **Lỗi:** mỗi mã lỗi trong bảng nối có câu báo tiếng Việt trong `utils`. Lỗi gắn với trường thì hiện tại trường. 403 không đăng xuất người dùng. 409 do phiên bản cũ thì mời tải lại, giữ dữ liệu đang nhập.
-- **Quyền:** route và nút dùng cùng mã quyền với `[Authorize]` của endpoint. Route nghiệp vụ bật `apiReady` trong `AppRouter.tsx` khi đã nối API thật.
-- **Hiển thị `code`, gọi API bằng `id`,** trừ khi endpoint nhận mã.
-- Nối xong thì bỏ dữ liệu giả của chức năng đó.
+- **Client:** use the client that the module's API file already imports: `apiRequest` in `lib/http/client.ts`, or `api` in `contracts/api/contractHttp.ts`. The two have different `ApiError` classes (`detail` and `details`); with the wrong import, `instanceof` is always false. Use `api` to send files with `FormData`, because `apiRequest` always sets the JSON type. Both attach the token, CSRF header and `/api/v1` prefix.
+- **Types:** put them in `types/`, matching the names and nullability of the C# DTO. Enums match value by value.
+- **Loading data:** drop the result of an older call when the filters change, with an `AbortSignal` or a cleanup flag; see `qtkd-frontend-react`.
+- **Writes:** disable the button while sending, report success only after the API succeeds, then reload related data.
+- **Errors:** every error code in the wiring table has a Vietnamese message, in the module's existing message map (usually in `utils`). Field errors show at the field. A 403 does not sign the user out. A 409 from a stale version offers a reload and keeps the entered data.
+- **Permissions:** the route and button use the same permission code as the endpoint's `[Authorize]`. A business route turns on `apiReady` in `AppRouter.tsx` once wired to the real API.
+- **Show `code`;** call the API with whichever key the endpoint takes, `code` or `id`.
+- After wiring, remove that feature's fake data.
 
-## 5. Kiểm tra và tự soát
+### Step 5. Verify and self-check
 
-Với từng dòng của bảng nối:
+For each row of the wiring table:
 
-1. Bấm nút hoặc mở màn hình, xem tab Network: đúng method, đường dẫn, nội dung gửi.
-2. Dữ liệu trên màn hình khớp phản hồi, tải lại trang vẫn đúng.
-3. Thử một tài khoản thiếu quyền, một hồ sơ ngoài phạm vi và một lỗi trong đặc tả.
+1. Click the button or open the screen and check the Network tab: correct method, path and body.
+2. The data on screen matches the response, and is still right after a page reload.
+3. Try an account without the permission, a record out of scope, and one error from the spec.
 
-Sau đó:
+Then:
 
-1. Tự soát theo mục 4 của `qtkd-clean-code`, gồm chạy các lệnh trong `AGENTS.md`.
-2. API đổi thì cập nhật `docs/api/list_api-<module>.md` và danh sách endpoint trong `docs/specs/<module>/README.md`.
+1. Self-check with step 5 of `qtkd-clean-code`, including the commands in `AGENTS.md`.
+2. If the API changed, update `docs/api/list_api-<module>.md` and the endpoint list in `docs/specs/<module>/README.md`.
+3. If the developer finalised a UI that differs from Figma, sync it as described in `qtkd-figma`.
 
-Không có môi trường để chạy thì ghi rõ dòng nào chưa kiểm tra.
+If there is no environment to run in, state which rows were not verified.
+
+## Output
+
+- The filled wiring table, in the plan or PR description.
+- Code and tests for each layer that changed.
+- Updated API docs and endpoint list, if the API changed.
+- A short report: what works, the checks run with passed, failed and skipped counts, and the rows not verified.

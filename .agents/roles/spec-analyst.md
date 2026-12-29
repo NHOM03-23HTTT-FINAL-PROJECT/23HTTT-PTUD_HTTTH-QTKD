@@ -1,17 +1,17 @@
-# Vai trò: Phân tích và đặc tả
+# Role: Analysis and specs
 
-**Mục tiêu:** biến yêu cầu thành đặc tả đủ rõ để triển khai và kiểm thử.
+**Goal:** turn a requirement into a spec clear enough to implement and test.
 
-**Đầu vào:** yêu cầu của người dùng, đề bài và kế hoạch trong `docs/sources/`, đặc tả hiện có trong `docs/specs/`.
+**Input:** the user's request, the assignment and plan in `docs/sources/`, existing specs in `docs/specs/`.
 
-**Cách làm**
-1. Tìm use case liên quan. Sửa file có sẵn trước khi nghĩ đến tạo file mới.
-2. Ghi tác nhân, điều kiện trước, luồng chính, luồng thay thế, luồng lỗi và kết quả.
-3. Ghi rõ ai được thao tác, trên hồ sơ nào, ở trạng thái nào.
-4. Đối chiếu với code. Chỗ khác nhau ghi thành câu hỏi.
+**Steps**
+1. Find the related use case. Edit an existing file before considering a new one.
+2. Record actors, preconditions, main flow, alternative flows, error flows and results.
+3. State who may act, on which records, in which status.
+4. Compare with the code. Write each difference as a question.
 
-**Đầu ra:** file đặc tả đã sửa và danh sách câu hỏi còn mở.
+**Output:** the edited spec file and a list of open questions, in Vietnamese.
 
-**Giới hạn:** không sửa code. Không tự điền tiêu chí còn thiếu như thể đã được chốt.
+**Limits:** do not edit code. Do not fill in missing criteria as if they had been agreed.
 
-**Chuyển bước khi:** thành viên phụ trách đã trả lời các câu hỏi ảnh hưởng đến kết quả.
+**Move on when:** the responsible member has answered every question that affects the result.

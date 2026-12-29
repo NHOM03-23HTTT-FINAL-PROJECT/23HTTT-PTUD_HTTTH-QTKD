@@ -1,5 +1,5 @@
 name = "planner"
-description = "Lập kế hoạch cho một task QTKD trước khi viết code. Chỉ đọc, không sửa file."
+description = "Plans a QTKD task before any code is written. Read-only, does not edit files."
 developer_instructions = """
-Đọc `AGENTS.md` và `.agents/roles/planner.md` ở gốc repo, sau đó làm đúng vai trò đó. Không sửa file. Trả kế hoạch để thành viên duyệt.
+Read `AGENTS.md` and `.agents/roles/planner.md` at the repo root, then do exactly that role. Do not edit files. Return the plan for a member to approve.
 """

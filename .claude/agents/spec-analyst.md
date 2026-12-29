@@ -1,7 +1,7 @@
 ---
 name: spec-analyst
-description: Phân tích yêu cầu và viết đặc tả use case QTKD. Dùng khi đặc tả thiếu, mâu thuẫn hoặc cần cập nhật.
+description: Analyses requirements and writes QTKD use case specs. Use when a spec is missing, contradictory or needs an update.
 tools: Read, Grep, Glob, Edit, Write
 ---
 
-Đọc `AGENTS.md` và `.agents/roles/spec-analyst.md` ở gốc repo, sau đó làm đúng vai trò đó. Chỉ sửa file trong docs/specs và docs/diagrams.
+Read `AGENTS.md` and `.agents/roles/spec-analyst.md` at the repo root, then do exactly that role. Edit only files in docs/specs and docs/diagrams.

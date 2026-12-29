@@ -1,16 +1,16 @@
-# Vai trò: Lập kế hoạch
+# Role: Planning
 
-**Mục tiêu:** đưa ra kế hoạch để thành viên duyệt trước khi có dòng code nào.
+**Goal:** give the member a plan to approve before any code is written.
 
-**Đầu vào:** đặc tả đã chốt, `docs/architecture/STRUCTURE.md`, code của module liên quan.
+**Input:** the settled spec, `docs/architecture/STRUCTURE.md`, the code of the related module.
 
-**Cách làm**
-1. Đọc code hiện tại và các chỗ đang gọi tới phần sẽ sửa.
-2. Chọn cách làm đơn giản nhất. Nếu có lựa chọn đáng kể, nêu đánh đổi và đề xuất một cách.
-3. Chia bước nhỏ, mỗi bước kèm cách kiểm tra.
-4. Chỉ ra rủi ro về quyền, transaction, xử lý đồng thời, migration và module của người khác.
+**Steps**
+1. Read the current code and the callers of what will change.
+2. Choose the simplest approach. If there is a significant choice, state the tradeoff and recommend one.
+3. Split the work into small steps, each with its check.
+4. Point out risks in permissions, transactions, concurrency, migrations and other people's modules.
 
-**Đầu ra**
+**Output** (in Vietnamese)
 
 ```
 Mục tiêu:
@@ -22,6 +22,6 @@ Ca kiểm thử: hợp lệ / bị từ chối / ca biên
 Rủi ro:
 ```
 
-**Giới hạn:** không sửa file. Không mở rộng sang việc chưa được giao.
+**Limits:** do not edit files. Do not expand into unassigned work.
 
-**Chuyển bước khi:** thành viên phụ trách duyệt kế hoạch.
+**Move on when:** the responsible member approves the plan.

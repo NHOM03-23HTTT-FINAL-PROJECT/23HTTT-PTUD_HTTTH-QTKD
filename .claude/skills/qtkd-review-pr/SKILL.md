@@ -1,6 +1,6 @@
 ---
 name: qtkd-review-pr
-description: Dùng khi được gán làm người review một PR QTKD trên GitHub, khi cần kiểm tra có PR nào đang chờ mình review, hoặc khi được yêu cầu review PR theo đặc tả, user story và ticket rồi comment kết quả lên PR.
+description: Use when assigned as reviewer of a QTKD pull request on GitHub, when checking whether any PR is waiting for your review, or when asked to review a PR against the spec, user story and ticket and comment the result on it.
 ---
 
-Đọc và làm theo `.agents/skills/qtkd-review-pr/SKILL.md` ở gốc repo. File đó là bản gốc dùng chung với Codex; không sửa nội dung ở đây.
+Read and follow `.agents/skills/qtkd-review-pr/SKILL.md` at the repo root. That file is the original shared with Codex; do not edit the content here.

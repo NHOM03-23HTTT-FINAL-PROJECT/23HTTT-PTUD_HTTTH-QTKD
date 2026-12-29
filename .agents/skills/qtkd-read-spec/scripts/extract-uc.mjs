@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 
 const [file, code] = process.argv.slice(2);
-if (!file) { console.error('Thiếu đường dẫn file đã lưu từ Google Doc.'); process.exit(1); }
+if (!file) { console.error('Missing path to the file saved from the Google Doc.'); process.exit(1); }
 const raw = readFileSync(file, 'utf8');
 const text = raw.trimStart().startsWith('{') ? JSON.parse(raw).fileContent : raw;
 
@@ -36,7 +36,7 @@ if (!code) {
   for (const { code: id, tab: where, lines } of blocks) console.log(`${id}\t${where}\t${lines[0].replace(/\s+/g, ' ').slice(0, 120)}`);
 } else {
   const matches = blocks.filter(item => item.code === code.toUpperCase());
-  if (!matches.length) { console.error(`Không thấy ${code} trong tài liệu.`); process.exit(1); }
+  if (!matches.length) { console.error(`${code} not found in the document.`); process.exit(1); }
   for (const { tab: where, lines } of matches) {
     const body = lines.filter(line => line && !/^\|[ :|-]*\|$/.test(line)).join('\n');
     console.log(`===== ${code.toUpperCase()} · tab: ${where} =====\n${body}\n`);
