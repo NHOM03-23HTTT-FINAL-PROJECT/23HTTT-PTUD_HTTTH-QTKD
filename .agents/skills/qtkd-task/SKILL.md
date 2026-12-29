@@ -21,7 +21,7 @@ Chỉ được giao một bước, ví dụ chỉ review, thì làm đúng bư�
 | --- | --- | --- | --- |
 | 1. Đặc tả | `.agents/roles/spec-analyst.md` | Use case đã rõ | Không còn câu hỏi ảnh hưởng kết quả |
 | 2. Kế hoạch | `.agents/roles/planner.md` | Kế hoạch theo mẫu | **Thành viên duyệt** |
-| 3. Viết code | `.agents/roles/implementer.md` | Code và test | Đúng phạm vi đã duyệt |
+| 3. Viết code | `.agents/roles/implementer.md`, skill `qtkd-implement` | Code và test | Đúng phạm vi đã duyệt |
 | 4. Kiểm thử | `.agents/roles/implementer.md` | Kết quả lệnh đã chạy | Kiểm tra liên quan đạt |
 | 5. Review chéo | `.agents/roles/reviewer.md` | Kết luận và danh sách lỗi | Hết P1, P2; **thành viên duyệt PR** |
 | 6. Merge | Thành viên | PR đã merge, tài liệu đã cập nhật | Thành viên thực hiện |

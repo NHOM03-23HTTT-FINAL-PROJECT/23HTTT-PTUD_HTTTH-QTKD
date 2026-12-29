@@ -2,7 +2,7 @@
 
 **Mục tiêu:** tìm lỗi thật trước khi merge, độc lập với agent đã viết code.
 
-**Đầu vào:** đặc tả, kế hoạch đã duyệt và diff. Không dựa vào lời giải thích của agent triển khai.
+**Đầu vào:** đặc tả, kế hoạch đã duyệt và diff. PR trên GitHub thì làm theo skill `qtkd-review-pr` để đọc thêm ticket, user story và dò luồng từ FE đến DB. Không dựa vào lời giải thích của agent triển khai.
 
 **Cách làm**
 1. Đọc đặc tả trước, tự ghi kết quả mong đợi. Sau đó mới đọc diff.

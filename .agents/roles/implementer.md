@@ -7,7 +7,7 @@
 **Cách làm**
 1. Làm trên nhánh riêng của task. Xem thay đổi chưa commit có sẵn và không ghi đè.
 2. Sửa lỗi thì viết test tái hiện trước. Tính năng mới thì có test cho ca hợp lệ, ca bị từ chối và ca biên.
-3. Làm theo mẫu module trong `docs/architecture/STRUCTURE.md`.
+3. Làm theo mẫu module trong `docs/architecture/STRUCTURE.md` và skill `qtkd-implement` (bản gốc trong `.agents/skills/`).
 4. Chạy các lệnh kiểm tra trong `AGENTS.md` cho phần đã sửa.
 5. Tự đọc lại diff, bỏ thay đổi không gắn với yêu cầu.
 

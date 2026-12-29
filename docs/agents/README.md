@@ -29,11 +29,16 @@ Quy tắc và vai trò chỉ viết một lần. Mỗi công cụ có một lớ
 AGENTS.md                         Quy tắc chung (bản gốc)
 .agents/
   roles/*.md                      Bốn vai trò (bản gốc)
-  skills/qtkd-task/SKILL.md       Quy trình một task (bản gốc)
+  skills/qtkd-task/               Quy trình một task (bản gốc)
+  skills/qtkd-read-spec/          Đọc đặc tả SYS theo sprint (bản gốc)
+  skills/qtkd-clean-code/         Code sạch, đúng và đủ theo đặc tả (bản gốc)
+  skills/qtkd-figma/              Đọc và vẽ Figma, dựng giao diện (bản gốc)
+  skills/qtkd-implement/          Triển khai chức năng từ DB, API đến giao diện (bản gốc)
+  skills/qtkd-review-pr/          Review PR được gán và comment lên PR (bản gốc)
 .claude/                          Lớp Claude Code
   CLAUDE.md                       Nạp AGENTS.md
   agents/*.md                     Subagent, trỏ về .agents/roles
-  skills/qtkd-task/SKILL.md       Trỏ về skill gốc
+  skills/*/SKILL.md               Trỏ về skill gốc
 .codex/
   agents/*.toml                   Agent của Codex, trỏ về .agents/roles
 context/                          Bối cảnh, phạm vi sprint, quy tắc từ đề bài
@@ -96,6 +101,9 @@ Module lấy theo cột `Module spec` trong kế hoạch.
 | Việc | Claude Code | Codex |
 | --- | --- | --- |
 | Làm trọn một task | `/qtkd-task <use case hoặc issue>` | "Dùng skill qtkd-task cho <use case hoặc issue>" |
+| Triển khai một chức năng | `/qtkd-implement <use case>` | "Dùng skill qtkd-implement cho <use case>" |
+| Đọc đặc tả, tự soát code, Figma | `/qtkd-read-spec`, `/qtkd-clean-code`, `/qtkd-figma` | "Dùng skill qtkd-... cho ..." |
+| Review PR được gán, comment lên PR | `/qtkd-review-pr` hoặc `/qtkd-review-pr <số PR>`; tự kiểm tra: `/loop 15m /qtkd-review-pr` | "Dùng skill qtkd-review-pr cho PR #..." |
 | Chỉ lập kế hoạch | "Dùng subagent planner cho ..." | "Dùng agent planner cho ..." |
 | Chỉ review | "Dùng subagent reviewer cho PR #..." | "Dùng agent reviewer cho PR #..." |
 
