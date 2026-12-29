@@ -1,6 +1,6 @@
 # API Khu vực (UC-ARE-01, 02, 04, 12, 13)
 
-Nguồn: `frontend/src/features/areas/api/areasApi.ts` và `frontend/src/mocks/areasServer.ts`. Quy ước chung (tiền tố, JWT, Idempotency-Key, mã lỗi) xem [list_api.md](../../list_api.md).
+Nguồn: `frontend/src/features/areas/api/areasApi.ts` và `frontend/src/mocks/areasServer.ts`. Quy ước chung (tiền tố, JWT, Idempotency-Key, mã lỗi) xem [README](README.md).
 
 > Endpoint là đề xuất từ chữ ký hàm FE, chưa đối chiếu đặc tả UC chi tiết và chưa được nhóm BE chốt.
 

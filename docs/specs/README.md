@@ -17,7 +17,7 @@ Mỗi `README.md` của module liệt kê use case, sơ đồ đã có, trang gi
 
 ## Lưu ý về mã UC
 
-Spec cũ trong [archive/specs-cu](../archive/specs-cu/) có một số mã khác với bộ hiện tại. Đặt tên sơ đồ theo mã hiện tại.
+Spec cũ (đã xóa, còn trong lịch sử git) có một số mã khác với bộ hiện tại. Đặt tên sơ đồ theo mã hiện tại.
 
 | Mã cũ | Nội dung | Mã hiện tại |
 | --- | --- | --- |

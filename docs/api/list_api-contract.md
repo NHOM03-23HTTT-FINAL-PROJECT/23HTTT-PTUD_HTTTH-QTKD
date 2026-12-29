@@ -1,6 +1,6 @@
 # API Hợp đồng và phê duyệt (SYS-CTR-01 → 11)
 
-Nguồn: `frontend/src/features/contracts/api/contractsApi.ts`, `approvalApi.ts`, `frontend/src/mocks/contractsServer.ts` và `backend/src/QTKD.Api/Endpoints/ContractApprovalEndpoints.cs`. Quy ước chung (tiền tố, JWT, Idempotency-Key, mã lỗi) xem [list_api.md](../../list_api.md).
+Nguồn: `frontend/src/features/contracts/api/contractsApi.ts`, `approvalApi.ts`, `frontend/src/mocks/contractsServer.ts` và `backend/src/QTKD.Api/Endpoints/ContractApprovalEndpoints.cs`. Quy ước chung (tiền tố, JWT, Idempotency-Key, mã lỗi) xem [README](README.md).
 
 > Sau khi ghép main: CRUD hợp đồng (SYS-CTR-01/02/03/05/06), tệp và US-CTR-19 có controller .NET; rà soát/phê duyệt và phân công người duyệt sử dụng implementation từ main. Trình duyệt (SYS-CTR-04) có endpoint `submit-check` và `submit` trong cùng controller. Xem [cách chạy và giới hạn](../../backend/GETTING-STARTED.md).
 

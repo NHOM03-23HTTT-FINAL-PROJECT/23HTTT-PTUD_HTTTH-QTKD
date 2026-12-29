@@ -12,7 +12,7 @@ CRUD, phạm vi hồ sơ, phân trang và lịch sử dùng EF LINQ; SQL khóa P
 Backend SYS-CUS-03 đã được bổ sung lại theo yêu cầu mới. Bố cục frontend theo main; khách hàng đã nối API cho CRUD,
 tra cứu, chi tiết, rà soát tạm ngưng và quản lý ủy quyền riêng cho tạm ngưng/kích hoạt lại. Nguồn công việc/dịch vụ chưa tính phí,
 xác minh kích hoạt lại và một số hồ sơ liên quan vẫn là phụ thuộc; xác nhận chuyển trạng thái thật bị chặn khi thiếu nguồn.
-Xem [test case và giới hạn đã kiểm chứng](../testing/test-cases/customer-suspension.md).
+Xem [test case và giới hạn đã kiểm chứng](../testing/test-cases/customer-storage-consolidation.md).
 
 ## Nguyên tắc tổ chức
 

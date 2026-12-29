@@ -3,7 +3,7 @@
 ' Mục đích: trình tự gọi từ hồ sơ khách hàng đang Tạm ngưng tới CSDL khi kiểm tra quyền, xem điều kiện
 '           kích hoạt lại và xác nhận, gồm A2, A2.1, A4.1–A4.3, A5, A6, A7, A8.1, A8.2, A9.
 ' Phạm vi: AS-IS theo mã nguồn hiện tại (CustomersController → CustomerService → ICustomerRepository / ICustomerStatusSource, EF Core).
-' Nguồn: docs/archive/specs-cu/customers/sys uc khách hàng.md (SYS-CUS-04); docs/api/list_api-customer.md.
+' Nguồn: đặc tả cũ trong lịch sử git, customers/sys uc khách hàng.md (SYS-CUS-04); docs/api/list_api-customer.md.
 ' Trạng thái: Chưa kiểm tra kết xuất sơ đồ.
 
 title SYS-CUS-04 – Kích hoạt lại khách hàng để tiếp tục giao dịch
