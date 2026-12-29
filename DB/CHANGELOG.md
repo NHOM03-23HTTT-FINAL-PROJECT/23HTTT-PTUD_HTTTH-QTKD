@@ -4,7 +4,7 @@ Tài liệu bàn giao các thay đổi schema cho thành viên tích hợp API, 
 
 - Cấp bổ sung quyền `approvals.track`, `approvals.approve` cho `Accountant` và `payments.view` cho `BoardMember`, `BoardChair` để xem và xử lý bước duyệt được giao.
 
-## 09/12/2026 — Đề xuất gia hạn, không gia hạn và thông báo kết thúc hợp đồng
+## 11/12/2026 — Toàn vẹn tệp bảng thanh toán đã phát hành
 
 Migration [`20261211000100_PaymentIssuedFileIntegrity`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261211000100_PaymentIssuedFileIntegrity.cs) chạy sau [`20261209000200_PaymentApprovalAndIssue`](../backend/src/QTKD.Infrastructure/Persistence/Migrations/20261209000200_PaymentApprovalAndIssue.cs). [SQL migration](../backend/src/QTKD.Infrastructure/Persistence/Migrations/Sql/20261211000100_PaymentIssuedFileIntegrity.sql)
 
@@ -24,6 +24,7 @@ Migration [`20261209000200_PaymentApprovalAndIssue`](../backend/src/QTKD.Infrast
 
 - Bổ sung trigger `payment_statement_guard`, `payment_statement_line_guard` và `payment_issued_attachment_guard`: chặn thay đổi số liệu và dòng dịch vụ khi bảng không ở `Draft / Calculated / Reconciled / Revision`; bắt buộc `issued_by`, `issued_at`, `issued_file_id`, `issued_file_sha256` khi chuyển sang `Issued`; khóa hoàn toàn `UPDATE`/`DELETE` trên bảng `Issued` (`is_locked = true`, `PAY-05`) cũng như `attachment` của bảng đã phát hành; chặn bảng `Rejected` quay lại luồng trình duyệt (`APR-04`).
 - Cấp bổ sung quyền `approvals.track`, `approvals.approve` cho `Accountant` và `payments.view` cho `BoardMember`, `BoardChair` để xem và xử lý bước duyệt được giao.
+
 ## 09/12/2026 — Đề xuất gia hạn, không gia hạn và thông báo kết thúc hợp đồng
 
 | Thứ tự | Migration | Thay đổi chính |
@@ -52,7 +53,7 @@ Migration [`20261208000200_OutputPublicCodes`](../backend/src/QTKD.Infrastructur
 
 Đã kiểm tra build .NET và frontend, `npm run test:ef-parity --prefix DB`, DbTool migrate và seed lại trên DB tách biệt, cùng `npm run test:outputs --prefix DB` trên PostgreSQL local với Edge. Các ca backfill, giữ snapshot, tra cứu mã cũ và cấp mã đồng thời đều đạt.
 
-Migration đã được kiểm chứng trên DB test local. DB dùng chung chưa được áp migration trong lượt này. Khi bàn giao môi trường, kiểm tra đúng kết nối bằng `npm run migrate:status --prefix DB` và áp migration trước khi chạy bản API mới. [Hướng dẫn migration](README.md#chạy-với-supabase)
+Migration đã được kiểm chứng trên DB test local. DB dùng chung chưa được áp migration trong lượt này. Khi bàn giao môi trường, kiểm tra đúng kết nối bằng `npm run migrate:status --prefix DB` và áp migration trước khi chạy bản API mới. [Hướng dẫn migration](README.md#lệnh)
 
 ## 08/12/2026 — Lượt nhập khu vực từ bảng tính
 

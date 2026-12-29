@@ -1,7 +1,7 @@
 @startuml SYS-CTR-10-phan-cong-nguoi-duyet
 ' SYS-CTR-10 – Phân công người duyệt hồ sơ hợp đồng (US-CTR-29)
 ' Luồng web: /phe-duyet/phan-cong (ApprovalAssignmentPage + AssignDialog)
-' Nguồn: docs/archive/specs-cu/approvals/SYS-CTR-10.md
+' Nguồn: đặc tả cũ trong lịch sử git, approvals/SYS-CTR-10.md
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam TitleFontSize 16

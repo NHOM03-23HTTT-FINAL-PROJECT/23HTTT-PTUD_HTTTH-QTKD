@@ -22,8 +22,11 @@ const sqlOnlyIndexes = new Set([
   'price_list_parent_price_list_id_key', 'price_list_line_open_key', 'round_one_running_price_list',
   'mail_outbox_signing_session_id_party_key', 'mail_outbox_price_list_official_key', 'mail_outbox_price_notice_key',
   'output_unlock_one_active', 'output_hold_one_open',
-  'change_request_one_pending_payment_revision',
+  'change_request_one_pending_payment_revision', 'payment_one_adjustment',
 ]);
+
+// Column defaults kept in the database but not declared in the EF model.
+const sqlOnlyDefaults = new Map([['contract_exit | negotiations', "'[]'::jsonb"]]);
 
 async function catalog(db) {
   await db.exec('SET search_path = qtkd, pg_catalog');
@@ -50,6 +53,9 @@ for (const name of (await readdir(sqlDir)).filter((n) => n.endsWith('.sql')).sor
   await fromSql.exec(await readFile(join(sqlDir, name), 'utf8'));
 }
 
+// Added by a C# migration, so it is not in the SQL files.
+await fromSql.exec('ALTER TABLE qtkd.contract_item ADD COLUMN estimated_quantity numeric(15,3)');
+
 const script = spawnSync('dotnet', ['ef', 'dbcontext', 'script', '-p', 'src/QTKD.Infrastructure', '-s', 'src/QTKD.Infrastructure',
   '-c', 'QtkdDbContext', '--no-build'], { cwd: backend, encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32' });
 assert.equal(script.status, 0, script.stderr || script.stdout);
@@ -62,6 +68,11 @@ catch (error) { throw new Error(`EF model DDL failed: ${error.message}`); }
 
 const a = await catalog(fromSql);
 const b = await catalog(fromModel);
+for (const [column, value] of sqlOnlyDefaults) {
+  const index = a.columns.findIndex((x) => x.startsWith(column + ' | ') && x.includes(` | ${value}`));
+  assert.notEqual(index, -1, `allow-listed default of ${column} no longer exists; update the list`);
+  a.columns[index] = a.columns[index].replace(value, '');
+}
 const problems = [];
 for (const key of Object.keys(a)) {
   const onlySql = a[key].filter((x) => !b[key].includes(x));

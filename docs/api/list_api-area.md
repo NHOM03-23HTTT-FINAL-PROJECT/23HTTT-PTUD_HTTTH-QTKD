@@ -1,30 +1,29 @@
-# API Khu vực (UC-ARE-01, 02, 04, 12, 13)
+# API Khu vực
 
-Nguồn: `frontend/src/features/areas/api/areasApi.ts` và `frontend/src/mocks/areasServer.ts`. Quy ước chung (tiền tố, JWT, Idempotency-Key, mã lỗi) xem [list_api.md](../../list_api.md).
+Nguồn: `AreasController.cs`, `AreaImportsController.cs`, `OutputsController` (bàn giao sản lượng). Quy ước chung xem [README](README.md).
 
-> Endpoint là đề xuất từ chữ ký hàm FE, chưa đối chiếu đặc tả UC chi tiết và chưa được nhóm BE chốt.
+## Tra cứu và hồ sơ
 
-| Method | Endpoint | UC | Hàm FE | Ghi chú |
-|---|---|---|---|---|
-| GET | `/areas?keyword&status&type&parentCode&page[&all=true]` | ARE-12 | `areasApi.search` | `all=true` cho sơ đồ cây, trả kèm `context` là các nút cha |
-| GET | `/areas/tree` | ARE-01/02/04/12 | `areasApi.getTree` | Sơ đồ phân cấp hiện hành |
-| GET | `/areas/{code}` | ARE-13 | `areasApi.getArea` | |
-| POST | `/areas` | ARE-01 | `areasApi.create` | Idempotency-Key; `{draft}`; lỗi `DUPLICATE_CODE` / `DUPLICATE_NAME` / `INVALID_PARENT` |
-| PUT | `/areas/{code}` | ARE-04 | `areasApi.update` | Idempotency-Key; `{baseVersion, draft, reason}` |
-| GET | `/areas/{code}/references` | ARE-04 b2 | `areasApi.getReferences` | Tham chiếu trong bảng giá, hợp đồng, sản lượng – quyết định khóa mã (ARE-07). FE đang truyền `areaId`, nên thống nhất dùng `code` |
-| PUT | `/areas/{code}/parent` | ARE-02 | `areasApi.changeParent` | Idempotency-Key; `{baseVersion, parentCode}` → `area`, `changes` (đường dẫn mới của các phân khu con), `previousParent`; chặn vòng lặp và quá 3 cấp |
-| GET | `/areas/{code}/records/{group}` | ARE-13 | `areasApi.getRecords` | `group` = `services \| staff \| priceLists \| contracts` |
-| POST | `/areas/{code}/exports` | ARE-13 (13.11) | `areasApi.recordExport` | `{sections}` → tên người xuất; ghi nhật ký |
+`{code}` nhận mã khu vực hoặc UUID. Mọi lệnh ghi cần CSRF.
 
-## Đã có trên trang chi tiết, chưa gắn mã UC Sprint 1 (cần xác nhận phạm vi)
-
-| Method | Endpoint | Hàm FE | Ghi chú |
+| Method | Endpoint | Quyền | Ghi chú |
 |---|---|---|---|
-| GET | `/areas/operation-catalogs` | `areasApi.getOperationCatalogs` | Nhân viên Khai thác, dịch vụ cảng |
-| POST | `/areas/{code}/staff` | `areasApi.assignStaff` | `{staffCode, title, shift, since}`; chỉ Trưởng phòng Khai thác |
-| POST | `/areas/{code}/staff/{staffCode}/end` | `areasApi.endStaff` | `{reason}` |
-| PUT | `/areas/{code}/services` | `areasApi.setServices` | `{serviceNames, since, reason}` |
-| POST | `/areas/{code}/status` | `areasApi.changeStatus` | `{baseVersion, status, reason}` |
+| GET | `/areas` | `areas.view` | Lọc `keyword`, `status`, `areaType`, `level`, `parentCode`, `incomplete`, `assignedOnly`, `staffing` (`unassigned \| expiring`), `customer`, `contract`; phân trang `pageNumber`, `pageSize` (mặc định 20) |
+| GET | `/areas/tree` | `areas.view` | Cây phân cấp |
+| GET | `/areas/lookup` | `areas.view` | Danh sách để chọn |
+| GET | `/areas/dashboard` | `areas.view` | Số liệu trang làm việc |
+| GET | `/areas/operation-catalogs` | `areas.view` | Nhân viên Khai thác, dịch vụ cảng |
+| GET | `/areas/{code}` | `areas.view` | Hồ sơ, dịch vụ, phân công, lịch sử |
+| GET | `/areas/{code}/references` | `areas.view` | Tham chiếu trong bảng giá, hợp đồng, sản lượng |
+| GET | `/areas/{code}/price-lists` | `areas.view` | Bảng giá áp dụng tại khu vực |
+| GET | `/areas/{code}/contracts` | `areas.view` | Hợp đồng liên kết |
+| POST | `/areas` | `areas.create` | `areaCode`, `areaName`, `areaType`, `parentCode`, `coordinates`, `areaM2`, `capacity`, `technicalDescription` |
+| PUT | `/areas/{code}` | `areas.update` | Các trường trên trừ khu vực cha, thêm `rowVersion`, `reason` |
+| PUT | `/areas/{code}/parent` | `areas.update` | `{newParentCode, rowVersion}`; chặn vòng lặp và quá 3 cấp |
+| PATCH | `/areas/{code}/status` | `areas.manage` | `{status, reason, rowVersion}` |
+| POST | `/areas/{code}/assignments` | `areas.manage` | `{staffCode, title, shift, fromDate, toDate}` |
+| POST | `/areas/{code}/assignments/{assignmentIdOrStaffCode}/end` | `areas.manage` | `{reason}` |
+| PUT | `/areas/{code}/services` | `areas.manage` | `{serviceIds}` hoặc `{serviceNames}` |
 
 ## Lịch sử biến động (SYS-ARE-16)
 
@@ -34,10 +33,6 @@ Chỉ Trưởng phòng Khai thác và Ban Giám đốc; vai trò khác nhận 40
 |---|---|---|
 | GET | `/areas/{code}/history?from&to&actorId&action&page&size` | `action` = `create \| update \| parent \| suspend \| reactivate \| services \| staff`; `size` 10/20/50. Trả `actors` (người đã thao tác) và `items` mới nhất trước, gồm `changes` (cũ → mới), `beforeMissing`, `inheritedFrom` (sự kiện của khu vực cha) |
 | POST | `/areas/{code}/history/exports` | CSRF; `{format: xlsx \| pdf, from, to, actorId, action}` → tập tin; ghi audit `AREA_HISTORY_EXPORTED` |
-
-## Phụ thuộc module Sprint 2/3
-
-Nhóm `priceLists` phụ thuộc module Bảng giá. Nên giữ endpoint nhưng trả rỗng ở Sprint 1.
 
 ## Bàn giao sản lượng khu vực cho OUT (UC-ARE-05)
 

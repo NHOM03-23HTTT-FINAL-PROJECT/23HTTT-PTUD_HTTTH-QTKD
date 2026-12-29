@@ -1,7 +1,6 @@
-# API Identity — TASK-022/023
+# API Xác thực và tài khoản
 
-Tiền tố /api/v1. Hợp đồng theo ADR 0001–0003, được chốt Phase 0 ngày 02/11/2026.
-Đã có source và đăng nhập thật theo bàn giao; integration BE/PostgreSQL chưa có suite PASS đầy đủ. Xem [bằng chứng kiểm tra](../testing/test-cases/identity.md), không suy ra API đã nghiệm thu từ tài liệu này.
+Tiền tố `/api/v1`. Căn cứ: [ADR 0001–0003](../decisions/README.md).
 
 ## Quy tắc chung
 
@@ -73,7 +72,6 @@ Username dùng chữ thường a-z, số, dấu ._-; email chuẩn hóa lowercas
 Không xóa user/department/role qua API để giữ tham chiếu lịch sử.
 Thay role/phòng ban/status thu hồi session user; thay grants được kiểm tra lại mỗi request.
 Chặn tự thay role/phòng ban/status của mình, admin cuối và bỏ quyền admin thiết yếu: 409.
-Lookup department/role cho màn quản trị hiện dành cho QTHT có bộ quyền đầy đủ; chưa thiết kế UI quản trị TASK-025.
 
 ## Ánh xạ role
 
@@ -104,7 +102,7 @@ Khi đăng nhập hoặc xem thông tin tài khoản, người dùng thuộc ph�
 | --- | :---: | :---: |
 | `areas.view` | Có | Có |
 | `outputs.view` | Có | Có |
-| `prices.view` | Có | Có |
+| `prices.view` | Không | Có |
 | `customers.billing-dossier` | Có | Có |
 | `payments.view` | Có | Có |
 | `payments.create` | Có | Có |
@@ -116,16 +114,12 @@ Khi đăng nhập hoặc xem thông tin tài khoản, người dùng thuộc ph�
 | `approvals.assign` | Không | Có |
 | `payments.cancel-approve` | Không | Không |
 | `payments.approve-revision` | Không | Không |
-| **Tổng quyền được cấp** | **11** | **12** |
+| **Tổng quyền được cấp** | **10** | **12** |
 
-Bảng trên là cấu hình mặc định cần đạt. Quản trị viên có thể thay đổi quyền. Backend kiểm tra thêm người lập, bộ phận, trạng thái và bước được giao theo [quy tắc PAY](../../sys-spec-sprint03.md#quy-tắc-phân-quyền-và-tuyến-duyệt-pay). Thiếu quyền thao tác trả `403`, không làm mất phiên hợp lệ.
+Bảng trên là cấu hình mặc định sau khi áp đủ migration. Quản trị viên có thể thay đổi quyền. Backend kiểm tra thêm người lập, bộ phận, trạng thái và bước được giao theo [đặc tả Thanh toán](../specs/payments/README.md). Thiếu quyền thao tác trả `403`, không làm mất phiên hợp lệ.
 
 Chuyển tài khoản quản lý phòng Kế toán hiện hữu sang `AccountingManager` và giữ liên kết quản lý phòng cùng lịch sử. Dữ liệu demo cần ít nhất hai NVKT và một KTT đang hoạt động để kiểm tra phân công chéo. Thay đổi vai trò tài khoản không thay đổi vai trò đã lưu khi lập bảng. Bảng cũ thiếu thông tin đó áp dụng tuyến của NVKT.
 
-## Tích hợp các module tiếp theo
+## Kiểm tra quyền trong module
 
-Policy ResourceAccess nhận resource metadata từ BE đã tải: permission, InScope, OwnerId/AssigneeId nếu cần, StateAllowsAction.
-Không bind trực tiếp ResourceAccess từ body client và không mặc định InScope=true khi thiếu AC.
-Handler chỉ cung cấp cơ chế; chưa chứng minh endpoint duyệt thật đã tích hợp handler.
-
-`passwordChangedAt` được gộp trong user/session. CRUD UI quản trị còn ngoài phần này.
+Mã quyền là policy cùng tên. Quyền đọc từ database ở mỗi request, không lấy từ JWT. Phạm vi hồ sơ, người được giao và trạng thái do service của module kiểm tra; không nhận các thông tin này từ body.

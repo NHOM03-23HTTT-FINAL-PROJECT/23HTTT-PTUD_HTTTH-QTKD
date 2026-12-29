@@ -1,6 +1,6 @@
 @startuml SYS-PRC-03-gui-bang-gia-da-duyet
 ' SYS-PRC-03 – Gửi bảng giá đã duyệt cho khách hàng và Phòng Kế toán
-' Nguồn: docs/archive/specs-cu/prices/sys-spec-PRC.md (SYS-PRC-03)
+' Nguồn: đặc tả cũ trong lịch sử git, prices/sys-spec-PRC.md (SYS-PRC-03)
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam TitleFontSize 16

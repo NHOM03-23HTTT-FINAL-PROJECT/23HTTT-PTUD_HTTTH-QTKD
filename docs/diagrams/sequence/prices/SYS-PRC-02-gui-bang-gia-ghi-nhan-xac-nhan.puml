@@ -1,6 +1,6 @@
 @startuml SYS-PRC-02-gui-bang-gia-ghi-nhan-xac-nhan
 ' SYS-PRC-02 – Gửi bảng giá dự thảo và ghi nhận xác nhận của khách hàng
-' Nguồn: docs/archive/specs-cu/prices/sys-spec-PRC.md (SYS-PRC-02)
+' Nguồn: đặc tả cũ trong lịch sử git, prices/sys-spec-PRC.md (SYS-PRC-02)
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam TitleFontSize 16

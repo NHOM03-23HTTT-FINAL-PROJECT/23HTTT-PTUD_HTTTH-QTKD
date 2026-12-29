@@ -1,0 +1,38 @@
+.out-dialog-form .select-box { height: 40px; }
+.out-choice .select-box:has(.out-choice__list) { z-index: 20; }
+.out-choice .field__input { padding: 0 40px 0 12px; width: 100%; }
+.out-choice .field__input:has(+ .out-choice__clear) { padding-right: 68px; }
+.out-choice__clear {
+  position: absolute;
+  right: 34px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.out-choice__list {
+  position: absolute;
+  z-index: 10;
+  inset: calc(100% + 4px) -1px auto;
+  max-height: min(300px, 40vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.out-choice__list li { padding: 8px; border-radius: var(--radius); }
+.out-choice__list [role="option"] { cursor: pointer; }
+.out-choice__list [aria-selected="true"] { font-weight: 600; }
+.out-choice__list :is(.is-active, [role="option"]:hover) { background: var(--accent-soft); }
+.out-choice__list :is(small, [role="status"]) { display: block; color: var(--text-secondary); }

@@ -2,7 +2,7 @@
 ' SYS-CTR-11 – Theo dõi tiến độ và lịch sử phê duyệt hợp đồng (US-CTR-30)
 ' Luồng web: /hop-dong/{code}/tien-do (ContractProgressPage). Tải hồ sơ một lần;
 ' chọn lượt và lọc lịch sử thực hiện trên dữ liệu đã tải, không gọi lại dịch vụ.
-' Nguồn: docs/archive/specs-cu/approvals/SYS-CTR-11.md
+' Nguồn: đặc tả cũ trong lịch sử git, approvals/SYS-CTR-11.md
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam TitleFontSize 16

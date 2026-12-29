@@ -1,6 +1,6 @@
 @startuml UC-CHUNG-07-xem-trang-lam-viec-theo-vai-tro
 ' UC-CHUNG-07 – Xem trang làm việc theo vai trò
-' Nguồn: docs/archive/specs-cu/common/UC-CHUNG-07.md
+' Nguồn: đặc tả cũ trong lịch sử git, common/UC-CHUNG-07.md
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam TitleFontSize 16

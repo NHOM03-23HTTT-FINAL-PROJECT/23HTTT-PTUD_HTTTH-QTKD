@@ -3,7 +3,7 @@
 ' Mục đích: trình tự gọi từ hồ sơ khách hàng tới CSDL khi kiểm tra quyền, rà soát ảnh hưởng và xác nhận tạm ngưng,
 '           gồm A2, A3, A4.1–A4.4, A5, A6, A7.1, A8.1, A8.2, A9.
 ' Phạm vi: AS-IS theo mã nguồn hiện tại (CustomersController → CustomerService → ICustomerRepository / ICustomerStatusSource, EF Core).
-' Nguồn: docs/archive/specs-cu/customers/sys uc khách hàng.md (SYS-CUS-03); docs/api/list_api-customer.md.
+' Nguồn: đặc tả cũ trong lịch sử git, customers/sys uc khách hàng.md (SYS-CUS-03); docs/api/list_api-customer.md.
 ' Trạng thái: Chưa kiểm tra kết xuất sơ đồ.
 
 title SYS-CUS-03 – Tạm ngưng giao dịch với khách hàng

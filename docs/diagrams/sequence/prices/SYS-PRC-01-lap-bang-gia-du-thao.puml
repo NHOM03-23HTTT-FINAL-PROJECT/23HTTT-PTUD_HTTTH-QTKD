@@ -1,6 +1,6 @@
 @startuml SYS-PRC-01-lap-bang-gia-du-thao
 ' SYS-PRC-01 – Lập bảng giá dự thảo
-' Nguồn: docs/archive/specs-cu/prices/sys-spec-PRC.md (SYS-PRC-01)
+' Nguồn: đặc tả cũ trong lịch sử git, prices/sys-spec-PRC.md (SYS-PRC-01)
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam TitleFontSize 16

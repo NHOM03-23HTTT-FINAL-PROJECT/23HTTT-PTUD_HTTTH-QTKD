@@ -1,11 +1,11 @@
 # API Khách hàng
 
-Thiết kế cập nhật ngày 09/11/2026 theo yêu cầu gộp storage và bỏ cấp quyền cá nhân, đã ghép main `c53b92c`. Tiền tố `/api/v1`. Runtime theo Controller → Application service → Repository EF Core → QtkdDbContext. API không tự migrate.
+Tiền tố `/api/v1`. Quy ước chung xem [README](README.md). Bảng dưới là các endpoint chính; danh sách đầy đủ gồm liên hệ, lịch sử và hồ sơ xuất hóa đơn: [đặc tả Khách hàng](../specs/customers/README.md).
 
 | Method | Endpoint | UC / hành vi |
 |---|---|---|
 | GET | `/customers?keyword&status&sort&page&size` | CUS-05: chỉ trả/đếm khách trong phòng; mặc định Active, trang 1, 8 dòng; size 8/20/50 |
-| GET | `/customers/form-options` | CUS-01/02: danh mục tạm Sprint 1 |
+| GET | `/customers/form-options` | CUS-01/02: nhóm khách hàng và nhóm dịch vụ |
 | GET | `/customers/{code}` | CUS-06: thông tin, lịch sử, quyết định; ngoài phạm vi trả 404 |
 | POST | `/customers` | CUS-01: `{draft}`; mã, chủ hồ sơ, trạng thái do server gán; MST duy nhất kể cả Suspended |
 | PATCH | `/customers/{code}` | CUS-02: `{baseVersion,draft,reason}`; trường hệ thống/MST chỉ đọc; nhân viên chỉ sửa khách phụ trách |
@@ -15,7 +15,7 @@ Thiết kế cập nhật ngày 09/11/2026 theo yêu cầu gộp storage và b�
 | POST | `/customers/{code}/suspend` | CUS-03: `{baseVersion,reasonGroup,reason,evidence,plan,coordinationNote,reviewToken}` |
 | GET | `/customers/{code}/reactivation-context` | CUS-04: quyết định tạm ngưng và điều kiện đã xác minh; nguồn thiếu không cho xác nhận |
 | POST | `/customers/{code}/reactivate` | CUS-04: `{baseVersion,reason,evidence,exception?}` |
-| GET | `/customers/{code}/records/{group}` | CUS-06: quyền nhóm được kiểm tra trước; contracts/priceLists/payments chưa tích hợp đầy đủ trả SOURCE_UNAVAILABLE |
+| GET | `/customers/{code}/records/{group}` | CUS-06: hồ sơ liên quan theo nhóm. Nhóm `payments` cần quyền `payments.view` |
 
 Các API `/customers/delegations...` và trang `/khach-hang/uy-quyen` đã bị bỏ; không giữ endpoint cấp/thu hồi chạy ngầm. SYS-CUS-03/04 chỉ dành cho Trưởng phòng Kinh doanh có `customers.view` và `customers.change-status`, trong phạm vi phòng. Service kiểm tra lại quyền sau xác minh và trước ghi/replay. Quyền vai trò chung không cho nhân viên bỏ qua điều kiện vai trò này.
 
@@ -37,10 +37,6 @@ Mặc định thông báo cho Kinh doanh và bộ phận liên quan xác định
 
 Thông báo chỉ chứa mã khách và hành động; không gửi lý do/công nợ/căn cứ. Inbox vẫn giới hạn người nhận; mở hồ sơ phải kiểm tra lại quyền hiện tại. Audit giữ actor, thời điểm, IP, trạng thái và snapshot trước/sau; đọc tương thích lịch sử cũ, không sửa audit append-only.
 
-## Nguồn thật và migration
+## Rà soát trước khi đổi trạng thái
 
-Khách không phải có khu vực/hợp đồng mới được tạm ngưng. Rà soát đầy đủ và không có hồ sơ là ca hợp lệ; chưa xác minh được không được coi là 0. Nguồn công việc/dịch vụ và xác nhận kích hoạt lại thật còn thiếu; API thật tiếp tục chặn REVIEW_INCOMPLETE theo spec. Tệp chỉ có tên/kích thước không phải bằng chứng đã lưu (EVIDENCE_UNAVAILABLE). Test source kiểm soát chỉ nằm trong project test, không có cờ bỏ xác minh trong ứng dụng.
-
-Migration EF mới `20261108152946_CustomerStorageConsolidation` gộp profile vào customer, chuyển receipts sang bảng chung, chuyển queue sang notification, lưu lịch sử quyền/queue vào audit rồi bỏ 4 bảng phụ. Giữ version/trạng thái/MST/mã và metadata không rõ; gặp xung đột receipt hoặc queue cũ chưa chuyển được thì rollback, không mất dữ liệu. Phải dừng API cũ khi áp migration; không chạy binary mới lên schema cũ. Theo yêu cầu ngày 09/11/2026, Supabase đã áp migration này cùng `20261107074126_CustomerAreaEnumAlignment`, hiện 16 applied / 0 pending. Đã đối chiếu hash dữ liệu trước/sau và chạy lại API mới với env Supabase hiện có.
-
-Xem [thiết kế và kiểm thử](../testing/test-cases/customer-storage-consolidation.md).
+Khách không phải có khu vực hoặc hợp đồng mới được tạm ngưng. Rà soát đầy đủ mà không có hồ sơ là hợp lệ; nguồn chưa đọc được không coi là 0. Khi thiếu nguồn, API trả 503 `REVIEW_INCOMPLETE` kèm `sources`.

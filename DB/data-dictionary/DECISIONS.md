@@ -1,5 +1,7 @@
 # Quyết định chuyển data dictionary thành schema
 
+> Ghi theo thời gian. Mục sau thay mục trước khi khác nhau; schema hiện hành là migration EF Core.
+
 Nguồn là `data-dictionary.md` và `spec nghiệp vụ + hệ thống (8).docx` do người dùng cung cấp. Phạm vi được giao là toàn bộ schema của data dictionary, bao gồm bảng các sprint sau, không triển khai API hoặc chức năng ứng dụng tương ứng.
 
 ## Kiểu dữ liệu và cấu trúc

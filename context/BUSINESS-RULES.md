@@ -1,4 +1,6 @@
-# Quy tắc nghiệp vụ cho Sprint 1
+# Quy tắc nghiệp vụ gốc: hợp đồng và phê duyệt
+
+Tổng hợp từ đề bài trong Sprint 1. Các ghi chú “Sprint 2”, “Sprint 3”, “chưa triển khai” phản ánh thời điểm đó. Nếu khác [đặc tả hiện hành](../docs/specs/README.md), nêu khác biệt và theo đặc tả hiện hành.
 
 Nguồn chính: [PDF](../docs/sources/QTKD_DATH%20%281%29.pdf), mục 4.7, 4.10, 5.1, 5.4 và 5.5. Chi tiết triển khai trong [workbook](../docs/sources/SprintPlan_QTKD.xlsx), TASK-013, 018, 023-024, 040-041, 051-057 và 060-067. Nội dung này là yêu cầu cho lần triển khai sau.
 

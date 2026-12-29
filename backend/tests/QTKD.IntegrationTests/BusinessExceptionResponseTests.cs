@@ -3,7 +3,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using QTKD.Domain.Contracts;
 using Xunit;
 
@@ -21,6 +23,11 @@ public sealed class BusinessErrorProbeController : ControllerBase
         "duplicate" => new BusinessException("DUPLICATE_TAX_CODE", 409, new { existing = new { code = "KH-000123" } }),
         "conflict" => new BusinessException("CONFLICT", 409, new { latest = new { version = 4 } }),
         "source" => new BusinessException("REVIEW_INCOMPLETE", 503, new { sources = new[] { "operations_jobs" } }),
+        // The shapes Npgsql's execution strategy throws when a query or a save loses its connection.
+        "transient-read" => new InvalidOperationException("transient", new NpgsqlException("lost", new TimeoutException())),
+        "transient-save" => new InvalidOperationException("transient", new DbUpdateException("save", new NpgsqlException("lost", new IOException()))),
+        "transient-timeout" => new InvalidOperationException("transient", new TimeoutException()),
+        "rule" => new InvalidOperationException("rule"),
         _ => new BusinessException("VALIDATION", 400),
     };
 }
@@ -32,6 +39,10 @@ public sealed class BusinessExceptionResponseTests
     [InlineData("conflict", 409, "CONFLICT", "latest")]
     [InlineData("source", 503, "REVIEW_INCOMPLETE", "sources")]
     [InlineData("validation", 400, "VALIDATION", null)]
+    [InlineData("transient-read", 503, "DATABASE_UNAVAILABLE", "traceId")]
+    [InlineData("transient-save", 503, "DATABASE_UNAVAILABLE", "traceId")]
+    [InlineData("transient-timeout", 503, "DATABASE_UNAVAILABLE", "traceId")]
+    [InlineData("rule", 400, "BUSINESS_RULE_VIOLATION", "message")]
     public async Task Shared_middleware_preserves_status_code_and_top_level_details(string kind, int status, string code, string? field)
     {
         using var factory = new ApiFactory();

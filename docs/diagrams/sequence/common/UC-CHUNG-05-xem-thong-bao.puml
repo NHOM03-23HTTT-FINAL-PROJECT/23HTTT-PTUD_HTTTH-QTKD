@@ -2,7 +2,7 @@
 ' UC-CHUNG-05 – Xem thông báo
 ' Luồng web: chuông thông báo / khối "Thông báo chưa đọc" / /thong-bao (NotificationInbox)
 '            và đường dẫn email /thong-bao/{id} (NotificationOpenPage).
-' Nguồn: docs/archive/specs-cu/common/UC-CHUNG-05.md
+' Nguồn: đặc tả cũ trong lịch sử git, common/UC-CHUNG-05.md
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam TitleFontSize 16
