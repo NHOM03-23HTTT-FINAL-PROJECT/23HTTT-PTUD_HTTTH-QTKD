@@ -18,8 +18,8 @@ test('seed grants, FE role display and BE role codes match the accepted matrix',
   const inheritedFeOnlyDrift = {
     OperationsStaff: ['payments.confirm-volume'],
     OperationsManager: ['payments.confirm-volume'],
-    BoardMember: ['payments.view'],
-    BoardChair: ['payments.view'],
+    BoardMember: ['payments.cancel-approve', 'payments.view'],
+    BoardChair: ['payments.cancel-approve', 'payments.view'],
   };
   for (const role of roles) {
     const frontend = ROLES[mapping[role.role]];
